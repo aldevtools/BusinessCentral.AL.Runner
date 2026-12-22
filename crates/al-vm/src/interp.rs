@@ -2546,7 +2546,14 @@ impl Session {
             if i < 1 || (dims.len() > 1 && i > i64::from(*d)) {
                 // Index out of bounds.: corpus:"LT ARR Tests", corpus:"LT ErT Runtime Errors"/IndexAndRangeErrors
                 // (zero, negative and too high), corpus:"LT P129 Array Index".
-                return al_builtins::native::raise("Index out of bounds.", "IndexOutOfBounds");
+                let e = al_builtins::native::raise::<()>("Index out of bounds.", "IndexOutOfBounds");
+                // The flag leaves the text of a read of element 0 (corpus PR 2462, LTExRaiseSitesExcludeFlag.al
+                // `ArrayIndex_AssertError` `read_zero`).
+                return Err(match e {
+                    Err(e) if i == 0 && value_read && dims.len() == 1 => al_builtins::native::flag_same_text(e),
+                    Err(e) => e,
+                    Ok(()) => unreachable!("raise is an error"),
+                });
             }
             flat = flat * (*d as usize) + (i as usize - 1);
         }

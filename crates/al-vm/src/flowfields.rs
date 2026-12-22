@@ -235,6 +235,12 @@ impl Session {
         al_version::gate_on(self.engine.target.as_ref(), gate)
     }
 
+    /// Whether `CalcFields` of the field is the call corpus PR 2462 measured: a normal Decimal, Integer or Text field.
+    pub(crate) fn calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer | RtType::Text(_))
+    }
+
     /// Why a field cannot be handed to `CalcFields`, or `Ok` when it is a
     /// FlowField with a formula this runtime can calculate.
     pub(crate) fn check_calc_field(&mut self, table: usize, pos: usize) -> Result<(), Signal> {
@@ -417,7 +423,15 @@ impl Session {
         let (blobs, positions): (Vec<usize>, Vec<usize>) = all.iter().partition(|p| is_blob(**p));
         let positions = &positions[..];
         for &p in positions {
-            self.check_calc_field(table, p)?;
+            // The flag answers the not-classified text for a normal field (corpus PR 2462,
+            // LTExRaiseSitesExcludeFlag.al `CalcFieldsNormal_AssertError`).
+            if let Err(e) = self.check_calc_field(table, p) {
+                return Err(if self.calc_field_of_normal_measured(table, p) {
+                    al_builtins::native::flag_measured(e, ErrorOrigin::Redacted(NOT_CLASSIFIED.into()))
+                } else {
+                    e
+                });
+            }
         }
         self.load_blobs(rec, &blobs)?;
         if !blobs.is_empty() {

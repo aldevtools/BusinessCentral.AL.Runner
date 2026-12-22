@@ -92,6 +92,7 @@ pub(crate) struct ErrorInfoNode {
     custom_dimensions: Option<Frozen>,
     actions: u32,
     built: ErrorInfoBuilt,
+    collected_field_error: Option<String>,
     collected_internal: Option<CollectedInternal>,
     /// The `Callstack` a collected error carries, kept by the cell in a thread-local side table (al-builtins
     /// errorinfo.rs `CALLSTACKS`), not in the state.
@@ -205,6 +206,7 @@ impl Walker<'_> {
             custom_dimensions,
             actions,
             built,
+            collected_field_error,
             collected_internal,
         } = e;
         let opt = |w: &mut Self, v: &Option<al_builtins::value::Value>, what: &str| {
@@ -227,6 +229,7 @@ impl Walker<'_> {
             custom_dimensions: opt(self, custom_dimensions, "custom dimensions")?,
             actions: *actions,
             built: *built,
+            collected_field_error: collected_field_error.clone(),
             collected_internal: collected_internal.clone(),
             callstack: None,
         })
@@ -315,6 +318,7 @@ impl Maker<'_> {
             custom_dimensions: opt(&e.custom_dimensions),
             actions: e.actions,
             built: e.built,
+        collected_field_error: e.collected_field_error,
             collected_internal: e.collected_internal.clone(),
         }
     }

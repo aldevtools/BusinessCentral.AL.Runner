@@ -53,6 +53,14 @@ pub(crate) fn uncreated_result(used: bool, nav: &str, answer: Value) -> Result<V
     }
 }
 
+/// The NotInitialized error of a statement on a stream never created whose `GetLastErrorText(true)` corpus PR 2462
+/// measured as the text itself (LTExRaiseSitesExcludeFlag.al `OutStreamUncreated_AssertError`,
+/// `InStreamUncreated_AssertError`: `WriteText`, `Write(Integer)`, `Write(Text)`, `ReadText`, `Read(Integer)` and
+/// `CopyStream` of two such streams). `r` is what the call gave; any other signal is unchanged.
+pub(crate) fn measured_uncreated(r: Result<Value, Signal>) -> Result<Value, Signal> {
+    r.map_err(crate::native::flag_same_text)
+}
+
 /// `InStream.ResetPosition()` as a statement on an InStream never created raises NotInitialized naming NavInStream
 /// (corpus:"LT UH Untouched Streams"/Untouched_InStream_ResetPosition `Untouched_InStream_ResetPosition`, step `inreset`
 /// corpus:"LT UH Untouched Streams"/Try). Other forms and a cleared stream go on (and refuse there).

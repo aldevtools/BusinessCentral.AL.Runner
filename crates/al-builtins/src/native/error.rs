@@ -310,6 +310,22 @@ pub fn with_origin<T>(r: Result<T, Signal>, origin: ErrorOrigin) -> Result<T, Si
     })
 }
 
+/// `s` as the error of a raise site whose `GetLastErrorText(true)` text corpus PR 2462 measured: the flag answers `origin`
+/// through assumption `last-error-flag-runtime-errors`. Only that reader marks it. Each caller cites its cell; a signal
+/// that is no AL error is unchanged.
+pub fn flag_measured(mut s: Signal, origin: ErrorOrigin) -> Signal {
+    if let Signal::Error(e) = &mut s {
+        e.origin = origin;
+        e.text_read_hit = Some(crate::assumptions::Assumption::LastErrorFlagRuntimeErrors);
+    }
+    s
+}
+
+/// [`flag_measured`] where the flag leaves the text as it is.
+pub fn flag_same_text(s: Signal) -> Signal {
+    flag_measured(s, ErrorOrigin::SameText)
+}
+
 /// Refuses what the runtime does not implement (ADR-071 decision 4: the one helper; do not add a private copy). Takes
 /// free text (key `legacy`) or a keyed refusal: `unsupported(refuse!(keys::NAME, "text {}", value))`.
 pub fn unsupported<T>(what: impl Into<Refusal>) -> Result<T, Signal> {
