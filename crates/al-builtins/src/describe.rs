@@ -302,6 +302,7 @@ pub(crate) mod tests {
             fields: Default::default(),
             filters: Default::default(),
             decimal_cut_filters: Vec::new(),
+            filter_generation: Default::default(),
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,

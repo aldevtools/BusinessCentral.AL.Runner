@@ -40,6 +40,7 @@ const FIND_PAGES: PinnedPart = PinnedPart {
     view_filter: false,
     sibling_parts: true,
     user_filter: true,
+    temporary: false,
 };
 
 /// The rule that asks `Session::find_part_calls`.

@@ -23,11 +23,13 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
+                self.card_number_read_ends(st_of(st), None, method.method(), args);
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
+                self.card_number_read_ends(&c.page, Some(&c.target), method.method(), args);
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;
             }
@@ -254,6 +256,9 @@ impl Session {
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
+                if record.is_some() && self.no_source_refuses_rec(&st, args.len(), n == 0) {
+                    return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
+                }
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
                     if self.page_rec(&st).borrow().table != r.borrow().table {
@@ -335,6 +340,31 @@ impl Session {
             }
             other => unsupported(format!("{method} on {}", other.describe())),
         }
+    }
+
+    /// A call that only reads, on a page, a control or the filter, and runs no page code: a field's value (`field_read`; a
+    /// `Value` with an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable,
+    /// Enabled, Visible, HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded, the filter's
+    /// GetFilter and CurrentKey). Its answer does not depend on what a part shows, and it changes nothing.
+    pub(super) fn method_only_reads(m: PageMethod) -> bool {
+        Self::field_read(m)
+            || matches!(
+                m,
+                PageMethod::AssertEquals
+                    | PageMethod::Caption
+                    | PageMethod::Editable
+                    | PageMethod::Enabled
+                    | PageMethod::Visible
+                    | PageMethod::HideValue
+                    | PageMethod::ShowMandatory
+                    | PageMethod::OptionCount
+                    | PageMethod::GetOption
+                    | PageMethod::ValidationErrorCount
+                    | PageMethod::GetValidationError
+                    | PageMethod::IsExpanded
+                    | PageMethod::GetFilter
+                    | PageMethod::CurrentKey
+            )
     }
 
     /// A call that reads a field's value and changes nothing.
@@ -883,8 +913,7 @@ impl Session {
                 // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
                 if !args.is_empty() && !st.borrow().open {
                     if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
-                        st.borrow_mut().caption = Some(t.to_string());
-                        st.borrow_mut().caption_assigned_closed = true;
+                        st.borrow_mut().assign_caption(t.to_string(), true);
                         return Ok(Value::Null);
                     }
                 }
@@ -895,8 +924,7 @@ impl Session {
                 match args.first() {
                     Some(v) => match al_builtins::native::text_of(v) {
                         Some(t) => {
-                            st.borrow_mut().caption = Some(t.to_string());
-                            st.borrow_mut().caption_assigned_closed = false;
+                            st.borrow_mut().assign_caption(t.to_string(), false);
                             Ok(Value::Null)
                         }
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
@@ -1186,7 +1214,7 @@ impl Session {
                         "Page.SetSelectionFilter into a record with MarkedOnly and no marks, or with the selected row marked among others (not pinned)",
                     );
                 }
-                dst.borrow_mut().filters.clear();
+                dst.borrow_mut().clear_filters();
                 let new = src.borrow().fields.clone();
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWriter::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
