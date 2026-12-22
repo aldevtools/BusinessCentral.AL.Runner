@@ -25,8 +25,12 @@ Do not copy these rules into your code comments or PR body. Follow them.
 
 - Each new path's entry condition is one allowlist predicate next to its owner, every pinned fact by equality with
   its citation. Everything else keeps main's result until a probe measures it (no lost pass). Unpinned: `CLAUDE.md` rule 3, `docs/agents/assumptions.md`.
-- Write the fact table (self-check 1) and the neighbor app (self-check 2) before the code. Each neighbor goes into the
-  area table: PINNED, ASSUMED (id and open probe PR), REFUSED, or main's behavior.
+- Matrix first (owner, 2026-12-15). Before the code, take `probe-facts.tsv` from the probe writer's hand-over: every
+  fact the probe held constant or flipped. A fact your gate would read or serve that is not in it: ask for one probe
+  matrix that flips each such fact once, before you write the gate. Do not find them one review round at a time.
+- Write the axis table (self-check 1) and the neighbor app (self-check 2) before the code. The gate serves exactly
+  that table, in one owner module. Each neighbor goes into the area table: PINNED, ASSUMED (id and open probe PR),
+  REFUSED, or main's behavior.
 - Put each rule at the one site its pin covers. Never in a shared helper whose other callers no one measured.
 
 ## Before you hand back: the self-check
@@ -34,10 +38,12 @@ Do not copy these rules into your code comments or PR body. Follow them.
 After the gates of `docs/agents/brief.md`, before you push, on `git diff origin/main...HEAD`. Each item leaves its
 artifact in the PR body; without it the item is not done. Fix what you find, red test first.
 
-1. **Fact table.** Per new condition: the facts its pin has (`file:line`) and the facts the condition reads, each by
-   positive equality (no `!=`, no "not X", no subset, open mode as an exact flag). Each pin fact it does not read is a
-   neighbor row. A condition that compares trigger, procedure or subscriber names also compares their bodies, or
-   refuses (recurring item 25).
+1. **Axis table.** `axes.tsv` and `probe-facts.tsv` in the neighbor folder (`tests/neighbors/README.md`, "Axis
+   table"); `tools/neighbor-diff.sh --plan` checks them. Per new condition, one row per fact the probe has. The
+   condition reads each `cells` fact by positive equality (no `!=`, no "not X", no subset, open mode as an exact
+   flag) and reads no fact the table does not have. Each `cells` value it does not serve is a neighbor row. A
+   condition that compares trigger, procedure or subscriber names also compares their bodies, or refuses (recurring
+   item 25).
 2. **Neighbor diff.** An app under `tests/neighbors/<topic>/` with one test per neighbor row, per new refusal and per
    reader of a new mark (`tests/neighbors/README.md`). `tools/neighbor-diff.sh --changed` exits 0. Paste its tables.
 3. **Other sites.** Per rule you add or change: every other caller, lowering site (direct, interface, event),
@@ -78,8 +84,13 @@ train, not per draft push.
 
 A fix round has the same self-check, and these rules:
 
+- Answer every finding. The fix answer in the PR lists each HIGH of the round, the reviewer's and the review bot's,
+  one line each: fixed (where), measured (the cell), or disputed (why). A HIGH without a line comes back.
 - Write the probe apps the reviewer asked for into `tests/neighbors/<topic>-review-rN/` and run
-  `tools/neighbor-diff.sh --changed` on the fix head. Every shape the reviewer named now has a row and an entry.
+  `tools/neighbor-diff.sh --changed` on the fix head, in every fix round: it compares the head with main, and most
+  regressions against main come from fix rounds. Every shape the reviewer named now has a row and an entry. Paste
+  the tables of this round.
+- A newly measured shape is a new row of `probe-facts.tsv` and of `axes.tsv`. The gate changes only with the table.
 - Every gate, mark or refusal the fix adds gets its own neighbor tests (items 1, 2 and 7). A fix is a new change.
 - Per fixed rule, grep every other site (item 3). Fix all of them; never one site only.
 - A finding about an unmeasured shape is not a reason to narrow the PR or to refuse the shape. A probe writer

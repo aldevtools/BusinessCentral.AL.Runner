@@ -88,6 +88,60 @@ or give it the version column.
 A difference is another status (pass, fail, not run, missing), another set of assumption ids (a clean pass that
 became flagged), or another failure message. Another refusal text is not a difference.
 
+## Axis table
+
+A pull request whose head newly serves a shape (a `PINNED` or `ASSUMED` row in a `differences.tsv`) ships one axis
+table in one of its neighbor folders: two files, `probe-facts.tsv` and `axes.tsv`. An axis is one fact of the probe
+fixture that BC could see: a property, a count, a position, a sibling's state, a trigger, an open mode, the kind of
+app. The table says, per axis, what the probe measured and what the gate serves. `tools/axis_table.py` compares
+the two (`tools/neighbor-diff.sh --plan` and `--changed` run it, so does the CI job `neighbor check`). A value the
+gate serves without a probe cell fails before review. A pull request with several gates uses one folder per gate, or
+puts the gate's name in front of each axis name.
+
+`probe-facts.tsv` comes from the probe writer's hand-over, unchanged. One row per value: axis, value, cell.
+
+```
+# axis	value	cell
+UseLax	true	corpus-pr1650:"XPL Tests"/Lax_On
+UseLax	false	corpus-pr1650:"XPL Tests"/Lax_Off
+MinOccurs	Once	corpus-pr1650:"XPL Tests"/Lax_On
+MinOccurs	Zero	NOT MEASURED the port does not compile on BC 27
+element count	2	corpus-pr1650:"XPL Tests"/Lax_On
+```
+
+- The cell is the citation of the probe test that ran with this value: `corpus:...` when the probe is pinned,
+  `corpus-pr<N>:...` while its pull request is open.
+- An axis with one measured value was held constant. An axis with two or more was flipped.
+- `NOT MEASURED reason` in the cell column: the probe names this value and did not measure it. Every line of the
+  probe header's "Not measured" list is such a row.
+
+`axes.tsv` comes from the implementer. One row per axis: axis, kind, then the values or the reason. A comment line
+names the gate: its owner file and function.
+
+```
+# gate: al-vm/src/xmlport/lax_order.rs, lax_order_measured
+UseLax	rule
+MinOccurs	cells	Once
+element count	cells	2
+app of the port	no-shape	BC does not tell the app of a port apart (CLAUDE.md rule 3)
+```
+
+- `rule`: the gate serves every value of the axis (it does not read the fact, or it computes the answer from it).
+  The probe measured at least two values, and lists none as not measured.
+- `cells`: the gate compares the fact by equality with exactly these values (`a|b`). Each has a measured cell.
+  Every other value keeps main's result.
+- `no-shape`: the gate does not read the fact, and the fact is no shape: depth, hop count, the app of a
+  pass-through hop (`CLAUDE.md`, rule 3), or a fact BC cannot see. The reason is required, the check prints it, and
+  the reviewer judges it.
+
+Pull requests that were open when the check landed (2026-12-15) need no table: their folders are listed in
+`tools/axis-table-exempt.txt`, and a folder named `<line>-...` (a review round) counts too. The list only shrinks.
+
+The check fails on: a `rule` over a fact held constant or over a value listed as not measured; a served value without
+a cell; a probe fact without a row; a served axis that `probe-facts.tsv` does not have; one file without the other;
+a malformed row. The gate in the code is this table: one allowlist lookup in one owner module, each `cells` value by
+equality with its citation. The reviewer reads the gate against `axes.tsv`, row by row.
+
 ## Run it
 
 ```
