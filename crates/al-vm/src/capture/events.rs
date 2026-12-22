@@ -164,8 +164,10 @@ pub struct RecordEvents {
     pub value_seq: Vec<u32>,
     /// The `seq` of `Captured::messages`, one per message.
     pub message_seq: Vec<u32>,
-    /// Writes or loads were dropped because `MAX_RECORD_EVENTS` was reached.
+    /// Writes were dropped because `MAX_RECORD_EVENTS` was reached.
     pub truncated: bool,
+    /// Loads were dropped because their own `MAX_RECORD_EVENTS` was reached.
+    pub loads_truncated: bool,
     /// Transaction ends were dropped because their own `MAX_RECORD_EVENTS` was reached.
     pub ends_truncated: bool,
 }
@@ -787,7 +789,7 @@ impl Session {
         let here = Here::of(c);
         let r = c.events.as_mut()?;
         let seq = r.number();
-        if !room(r.out.writes.len() + r.out.loads.len(), &mut r.out.truncated) {
+        if !room(r.out.writes.len(), &mut r.out.truncated) {
             return None;
         }
         let variable = match call.by_platform || here.in_dependency {

@@ -332,7 +332,7 @@ nothing changes in the output or in the work a run does. It needs neither `captu
 
 | Field | Meaning |
 |---|---|
-| `seq` | The place in the order of the test, from 0. With `recordEvents`, each `capturedValues` record and each tagged message has a `seq` of the same count, so a client can put all three in one order. A number may be missing (see `recordEventsTruncated` and `transactionEndsTruncated`). |
+| `seq` | The place in the order of the test, from 0. With `recordEvents`, each `capturedValues` record and each tagged message has a `seq` of the same count, so a client can put all three in one order. A number may be missing (see `recordEventsTruncated`, `recordLoadsTruncated` and `transactionEndsTruncated`). |
 | `kind` | `write`, `load` or `transactionEnd`. **Skip a `kind` and an `operation` you do not know**: later builds may add some. |
 | `operation` | `insert`, `modify`, `delete`, `rename`, `modifyAll`, `deleteAll` or `truncate`. |
 | `ok` | `false`: the call failed, with an error or with the answer `false`. |
@@ -366,9 +366,9 @@ not hold: a `deleteAll` or `truncate` never has `fields`, and a `modifyAll` has 
 `rows` above 0 tells that rows reached the store before the error. A write that is rolled back later, by an error, an `asserterror` or the end of the test, stays
 in the list: it took place.
 
-At most 50 000 writes and loads together are kept per test; past that the line has `recordEventsTruncated: true`. A dropped
-event still uses up its `seq`: `seq` counts on, so the missing numbers are the dropped events. A loop that reads many rows
-counts against the same bound as the writes.
+At most 50 000 writes are kept per test; past that the line has `recordEventsTruncated: true`. Loads have a bound of their
+own, also 50 000, and past it the line has `recordLoadsTruncated: true`: a loop that reads many rows never pushes a write out
+of the list. A dropped event still uses up its `seq`: `seq` counts on, so the missing numbers are the dropped events.
 
 **Loads** (al-runner issue 10894 part 2; check the capability `recordLoads`). Each `Get`, `Find`, `FindFirst`, `FindLast`,
 `FindSet`, `Next` and `GetBySystemId` that AL code runs, on a Record or a RecordRef, is an event in the same list and the
@@ -392,6 +392,9 @@ same `seq` count:
 The values of the loaded fields are not sent. An event gets its `seq` when the call ends. A call that the runner refuses
 before it reaches the record has no event, and neither has a `RecordRef.Get` or `GetBySystemId` that has no table to load
 from (a ref that is not open, a blank `RecordId`).
+
+**The place of a condition** is the statement it belongs to: a `Next` in `until Rec.Next() = 0` has the line of its
+`repeat`.
 
 **Not reported as a load**, because no AL statement calls one of the methods above:
 

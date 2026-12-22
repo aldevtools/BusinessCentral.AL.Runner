@@ -20,7 +20,9 @@
 
 mod events;
 
-pub use events::{FieldChange, FieldValue, LoadEvent, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
+pub use events::{
+    FieldChange, FieldValue, LoadEvent, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent,
+};
 
 use crate::exec::CapSite;
 use crate::{Frame, Session};

@@ -360,12 +360,14 @@ fn coverage_field(fields: &Map<String, Value>) -> Result<(bool, bool), String> {
 /// The fields the run adds to a test line (`capture::json`, and the frames of a failure, `run::with_frames`), on
 /// `runTests` and `execute` alike. The tagged `messages` are not among them: a `runTests` test line carries its own,
 /// `execute` puts them on its response.
-const LINE_CAPTURE: [&str; 6] = [
+const LINE_CAPTURE: [&str; 8] = [
     "capturedValues",
     "loops",
     "capturedValuesTruncated",
     "recordEvents",
     "recordEventsTruncated",
+    "recordLoadsTruncated",
+    "transactionEndsTruncated",
     "frames",
 ];
 

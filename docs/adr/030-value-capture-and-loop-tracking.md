@@ -181,6 +181,6 @@ Additive, tooling only (ADR-009), al-runner issue 10894 part 2. With `recordEven
   once.
 - **The key** is read from the record variable after the call. Only a `Get` that found nothing builds it again, with the
   functions the Get builds it with (`get_record_id_key`, `get_key`); nothing reads the store.
-- **One bound and one flag with the writes** (`MAX_RECORD_EVENTS`, `recordEventsTruncated`), so a loop that reads many rows
-  can push later writes past the bound.
+- **A bound and a flag of their own** (`MAX_RECORD_EVENTS`, `recordLoadsTruncated`), as the transaction ends have: a loop
+  that reads many rows never pushes a write out of the list.
 

@@ -1,7 +1,9 @@
 //! `captureValues` and `iterationTracking` (ADR-030): what a test's code did, as the JSON of AL Runner v2's `execute`.
 
 use al_testrun::events::CapturedAt;
-use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, LoadEvent, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
+use al_vm::{
+    CaptureConfig, ClosedBy, FieldChange, FieldValue, LoadEvent, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent,
+};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -217,9 +219,10 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
     }
     let events = c.events.as_ref().filter(|_| cfg.events);
     if let Some(e) = events {
-        // What a bound dropped (`al_vm::MAX_RECORD_EVENTS`): writes and loads, transaction ends.
+        // What a bound dropped (`al_vm::MAX_RECORD_EVENTS`, one per list): writes, loads, transaction ends.
         let missing = [
             ("recordEventsTruncated", e.truncated),
+            ("recordLoadsTruncated", e.loads_truncated),
             ("transactionEndsTruncated", e.ends_truncated),
         ];
         for (name, missing) in missing {
@@ -425,6 +428,7 @@ mod tests {
         let mut c = sample();
         c.events = Some(RecordEvents {
             loads: Vec::new(),
+            loads_truncated: false,
             writes: vec![WriteEvent {
                 seq: 1,
                 operation: RecordOp::Modify,

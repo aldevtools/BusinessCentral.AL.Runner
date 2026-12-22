@@ -96,8 +96,8 @@ impl Session {
         let here = super::Here::of(c);
         let Some(r) = c.events.as_mut() else { return };
         let seq = r.number();
-        // Loads and writes share one bound and one flag.
-        if !room(r.out.writes.len() + r.out.loads.len(), &mut r.out.truncated) {
+        // A bound of their own, so a read loop pushes no write out of the list.
+        if !room(r.out.loads.len(), &mut r.out.loads_truncated) {
             return;
         }
         let variable = match here.in_dependency {
@@ -132,8 +132,7 @@ impl Session {
             return Vec::new();
         };
         // An empty RecordId that the Get passed on is no key value.
-        let empty_id =
-            |v: &Value| matches!(v, Value::Library(_, l) if matches!(&*l.borrow(), LibraryValue::Empty));
+        let empty_id = |v: &Value| matches!(v, Value::Library(_, l) if matches!(&*l.borrow(), LibraryValue::Empty));
         if args.len() > primary.len() || args.iter().any(empty_id) {
             return Vec::new();
         }

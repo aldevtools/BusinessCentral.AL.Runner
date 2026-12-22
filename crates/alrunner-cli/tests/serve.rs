@@ -1544,9 +1544,7 @@ fn loads_are_record_events_with_the_key_they_read_or_asked_for() {
         }
     }
     let table = json!({"id": 50320, "name": "Loaded Line"});
-    let key = |line: u64| {
-        json!([{"id": 1, "name": "Header No.", "value": "H1"}, {"id": 2, "name": "Line No.", "value": line}])
-    };
+    let key = |line: u64| json!([{"id": 1, "name": "Header No.", "value": "H1"}, {"id": 2, "name": "Line No.", "value": line}]);
     assert_eq!(
         loads,
         [
@@ -1558,6 +1556,35 @@ fn loads_are_record_events_with_the_key_they_read_or_asked_for() {
                    "scopeName": "Loads", "variableName": "L", "line": 28}),
         ]
     );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Each bound's flag reaches the test line: more loads and more transaction ends than a list holds.
+#[test]
+fn a_test_line_says_which_record_events_are_missing() {
+    let d = tempfile::tempdir().unwrap();
+    let many = LOAD_APP.replace(
+        "if L.FindFirst() then;",
+        "for I := 1 to 50001 do begin\n            if L.FindFirst() then;\n            Commit();\n        end;",
+    );
+    let many = many.replace(
+        "L: Record \"Loaded Line\";",
+        "L: Record \"Loaded Line\";\n        I: Integer;",
+    );
+    let a = app(d.path(), "many", &many);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "recordEvents": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{}", t["message"]);
+    let flags = [
+        "recordEventsTruncated",
+        "recordLoadsTruncated",
+        "transactionEndsTruncated",
+    ]
+    .map(|k| &t[k]);
+    assert_eq!(flags, [&Value::Null, &json!(true), &json!(true)]);
     s.send(json!({"command": "shutdown"}));
     s.line();
 }

@@ -41,7 +41,7 @@ fn run_all(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
 }
 
 /// Every result of a run of `objects` (with `TABLES`) with the capture `opts` names.
-fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
+pub(super) fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
     let code = [TABLES, objects].concat();
     let rt = CorpusRuntime::try_run_suites_with(
         vec![app("a", &[], code)],
@@ -63,7 +63,7 @@ fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResu
 }
 
 /// The values, the loops and the record events.
-const ALL: CaptureConfig = CaptureConfig {
+pub(super) const ALL: CaptureConfig = CaptureConfig {
     values: true,
     loops: true,
     events: true,

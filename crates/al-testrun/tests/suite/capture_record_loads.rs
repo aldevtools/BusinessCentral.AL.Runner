@@ -2,9 +2,9 @@
 //! per `Get`, `Find`, `FindFirst`, `FindLast`, `FindSet`, `Next` and `GetBySystemId` of AL code, on a Record or a RecordRef.
 //! Tooling output (ADR-009), so no corpus test pins the events; what each call loads is what the runtime does.
 
-use super::capture_transaction_ends::{events_of, line_in, run_on_run, sender};
+use super::capture_transaction_ends::{ALL, events_of, line_in, run_capturing, run_on_run, sender};
 use al_testrun::Outcome;
-use al_testrun::runtime::TestResult;
+use al_testrun::runtime::{RunOptions, TestResult};
 use al_vm::{LoadEvent, MAX_RECORD_EVENTS, Rendered};
 
 fn value(v: &Rendered) -> String {
@@ -98,7 +98,12 @@ fn next_reports_each_step_and_the_end_of_the_set() {
          \x20       B.FindSet();\n        repeat\n            N += 1;\n        until B.Next() = 0;\n\
          \x20       B.Next(-1);\n        B.Next(5);",
     );
-    let r = run_on_run(&objects);
+    // Loop tracking is on: the loads of a loop carry it.
+    let opts = RunOptions {
+        capture: ALL,
+        ..RunOptions::default()
+    };
+    let r = run_capturing(&objects, true, opts).remove(0);
     assert_eq!(r.outcome, Outcome::Pass, "{r:?}");
     assert_eq!(
         loads(&r),
@@ -113,7 +118,8 @@ fn next_reports_each_step_and_the_end_of_the_set() {
     let c = r.captured.as_ref().unwrap();
     let e = events_of(&r);
     let line = |l: &LoadEvent| c.locations[&l.statement.unwrap()].line;
-    assert_eq!(line(&e.loads[1]), line_in(&objects, "until B.Next() = 0;"));
+    // A statement has one position id: a call in an `until` condition is placed at the `repeat`.
+    assert_eq!(line(&e.loads[1]), line_in(&objects, "repeat"));
     assert_eq!(e.loads[0].scope.as_deref(), Some("OnRun"));
     assert_eq!(e.loads[0].iteration, None);
     assert_eq!(
@@ -183,17 +189,19 @@ fn loads_writes_and_transaction_ends_share_one_order() {
     assert_eq!(e.ends[1].undone, [3]);
 }
 
-/// Loads and writes share one bound and one flag; a dropped load still uses up its `seq`.
+/// The loads have a bound and a flag of their own: a read loop past it leaves every write in the list, those after it too.
+/// A dropped load still uses up its `seq`.
 #[test]
-fn loads_past_the_bound_are_dropped_and_said_to_be_missing() {
+fn loads_past_their_bound_are_dropped_and_no_write_is() {
     let body = format!(
-        "        B.Id := 1;\n        B.Insert();\n        for i := 1 to {MAX_RECORD_EVENTS} do\n            B.Get(1);\n\
+        "        B.Id := 1;\n        B.Insert();\n        for i := 1 to {MAX_RECORD_EVENTS} + 1 do\n            B.Get(1);\n\
          \x20       B.Delete();\n        Commit();"
     );
     let r = run_on_run(&sender("B: Record Box; i: Integer;", &body));
     assert_eq!(r.outcome, Outcome::Pass, "{r:?}");
     let e = events_of(&r);
-    assert!(e.truncated && !e.ends_truncated);
-    assert_eq!((e.writes.len(), e.loads.len()), (1, MAX_RECORD_EVENTS - 1));
-    assert_eq!(e.ends[0].seq, MAX_RECORD_EVENTS as u32 + 2);
+    assert_eq!((e.truncated, e.loads_truncated, e.ends_truncated), (false, true, false));
+    assert_eq!((e.writes.len(), e.loads.len()), (2, MAX_RECORD_EVENTS));
+    assert_eq!(e.writes[1].seq, MAX_RECORD_EVENTS as u32 + 2);
+    assert_eq!(e.ends[0].seq, MAX_RECORD_EVENTS as u32 + 3);
 }
