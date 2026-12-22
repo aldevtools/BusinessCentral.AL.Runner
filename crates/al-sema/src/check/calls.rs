@@ -30,6 +30,12 @@ impl<'a> Checker<'a> {
             .is_some_and(|f| self.ws.kinds.get(f.app) == Some(&crate::workspace::AppKind::Dependency))
     }
 
+    /// Whether `c` is an overload the code of `file` does not have, because only a runtime newer than the target's has
+    /// it. A dependency app has them all: alc compiled it at its own runtime (al-runner issue 10437).
+    pub(crate) fn hidden_in(&self, file: usize, c: &Cand) -> bool {
+        c.hidden.is_some() && !self.in_dependency(file)
+    }
+
     /// Whether alc compiles the builtin call `id` with `argc` arguments at some runtime before `at` but not at `at`:
     /// a method removed in an older runtime.
     fn removed_at(&self, id: &str, argc: usize, at: al_version::Runtime) -> bool {
@@ -134,17 +140,15 @@ impl<'a> Checker<'a> {
         let variant_args = std::mem::take(&mut self.variant_args);
         // The best arity match by how many arguments fit; the first wins a tie.
         // An app under test that declares a runtime below the catalog's sees only the overloads of its own runtime
-        // (al-runner issue 5573): a tagged overload newer than it is hidden for it too. In a dependency app no
-        // overload is hidden: alc compiled it at its own runtime, whatever the tested apps declare (al-runner issue 10437).
+        // (al-runner issue 5573): a tagged overload newer than it is hidden for it too.
         let declared = self.declared_runtime(sc.file);
-        let dependency = self.in_dependency(sc.file);
         let since_of = |c: &Cand| match &c.target {
             Res::Builtin(id) => c.hidden.or_else(|| self.catalog.by_id(id).and_then(|s| s.since)),
             _ => c.hidden,
         };
         let is_hidden = |c: &Cand| match declared {
             Some(r) => since_of(c).is_some_and(|s| s > r),
-            None => c.hidden.is_some() && !dependency,
+            None => self.hidden_in(sc.file, c),
         };
         // How many arguments fit a candidate, how many count, and whether one needs an enum conversion (`enum_overload`).
         let fit_of = |c: &Cand| {
@@ -256,7 +260,7 @@ impl<'a> Checker<'a> {
             if let Res::Builtin(id) = &c.target {
                 let id = id.clone();
                 // The app's runtime: the one it declares, else the catalog's (a dependency app is never gated).
-                let at = declared.or(self.catalog.runtime()).filter(|_| !dependency);
+                let at = declared.or(self.catalog.runtime()).filter(|_| !self.in_dependency(sc.file));
                 if let Some(r) = at {
                     // Below the runtime floor the catalog's tags say nothing: the AL compiler's measurement decides.
                     // At or above it, only a method removed before the app's runtime (TestPage.Prev: must-not-compile
@@ -377,7 +381,7 @@ impl<'a> Checker<'a> {
         if !c.is_empty() && sc.codeunit_on_run && sc.rec_unqualified && n.eq_ignore_ascii_case("isdirty") {
             if let Some(rec) = sc.rec.clone() {
                 let record = self.catalog_cands("Record", n, true, &rec);
-                if record.iter().any(|r| r.hidden.is_none()) {
+                if record.iter().any(|r| !self.hidden_in(sc.file, r)) {
                     c = record;
                 }
             }

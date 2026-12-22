@@ -875,7 +875,7 @@ impl<'a> Checker<'a> {
     ) -> Ty {
         let e = self.infer(sc, target);
         if let E::Callable(c) = &e {
-            let visible: Vec<&Cand> = c.iter().filter(|c| c.hidden.is_none()).collect();
+            let visible: Vec<&Cand> = c.iter().filter(|c| !self.hidden_in(sc.file, c)).collect();
             // A bare name is an assignment call only for a global builtin whose assignment form is the call (`Sleep := 1`,
             // corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms); a bare procedure name keeps its own resolution (lowering).
             if target.kind() == SyntaxKind::NameRef
@@ -1663,7 +1663,7 @@ impl<'a> Checker<'a> {
                         self.types.get(&(sc.file, r.start().into(), r.end().into())).cloned()
                     });
                 let cands: Vec<&Cand> = match &target {
-                    E::Callable(c) => c.iter().filter(|c| c.hidden.is_none()).collect(),
+                    E::Callable(c) => c.iter().filter(|c| !self.hidden_in(sc.file, c)).collect(),
                     _ => Vec::new(),
                 };
                 let unknown_callee = matches!(target, E::Val(Ty::Unknown));

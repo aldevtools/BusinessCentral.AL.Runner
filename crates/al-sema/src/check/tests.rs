@@ -1341,7 +1341,8 @@ fn a_dependency_app_sees_every_overload_whatever_the_target_runtime() {
     // 10437: Microsoft's Test Runner calls the runtime 30.0 ModifyAll while the tested apps declare 18.0).
     // A newer overload that fits better (Run), a member that is only newer (FullyQualifiedName) and a newer data type.
     let dep = "codeunit 50190 D { procedure P() var R: Record \"ALT Universal\"; X: DataSourceContext; T: Text; \
-               begin Codeunit.Run('E'); T := R.FullyQualifiedName(); end; }\
+               begin Codeunit.Run('E'); T := R.FullyQualifiedName(); \
+               R.ModifyAll(\"No.\", 'a', Amount, 0); end; }\
                codeunit 50191 E { }";
     let app = |id: &str, deps: Vec<String>, files: Vec<&str>| AppSource {
         id: id.into(),
