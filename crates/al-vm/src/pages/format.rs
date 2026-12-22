@@ -1562,9 +1562,13 @@ impl Session {
     }
 
     pub(super) fn page_editable(&self, st: &St) -> bool {
+        st.borrow().mode != PageMode::View && self.editable_as_a_whole(st)
+    }
+
+    /// `page_editable` apart from the open mode: neither the page's property, `CurrPage.Editable(false)` nor a lookup lock says no.
+    pub(super) fn editable_as_a_whole(&self, st: &St) -> bool {
         // What lookup mode locks depends on the page type (`lookup_lock`).
-        st.borrow().mode != PageMode::View
-            && !(st.borrow().editable_off && self.open_lock(st) != Some(PageMode::New))
+        !(st.borrow().editable_off && self.open_lock(st) != Some(PageMode::New))
             && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
             && !self.says_editable_false(st)
     }
@@ -1671,11 +1675,10 @@ impl Session {
         }
         // A page that opened for edit over an empty view shows no row, and its fields read No (pages/properties/
         // corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable `codeEditable`).
-        if st.borrow().blank_on_open
-            && st.borrow().cursor == Cursor::None
-            && matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
-        {
-            return Ok(false);
+        // A list's blank record keeps the repeater's Editable (R11, corpus PR 2392 TestBlankRowListInsertNotAllowed);
+        // a held one is not editable.
+        if let Some(editable) = self.blank_field_editable(st, idx) {
+            return Ok(editable);
         }
         // ModifyAllowed = false makes the fields of a stored row read-only (corpus:"LT P113 ModifyAllowed":
         // P113_MA_CardEditable: the page is editable, its controls are not; a new row, which can be inserted, is).
