@@ -76,8 +76,8 @@
 //! the end of the test read the part as PR 2182 measures; after other calls they keep main's path, reading nothing,
 //! until the Close after those calls is measured on its part (owner's decision of 2026-12-13:
 //! no new refusal of a shape main runs). The exception to all of the above: once an open marks the log the host was served
-//! on, what would run its part code is refused (`refuse_marked_since_open`): a call on the part that does more than read, a
-//! landing, and the host's Close or OK when it reads the part. The reads the end of the test makes still run, as BC makes them. Entry points: `Session::unlinked_part_reads` and
+//! on, what would run its part code is refused: a landing (`served`), and a call on the part that does more than read and
+//! the host's Close or OK when it reads the part (`refuse_marked_since_open`). The reads the end of the test makes still run, as BC makes them. Entry points: `Session::unlinked_part_reads` and
 //! `Session::note_unserved_open` (by `page_first_row_from`), `Session::unlinked_part_view_lands_at_start` (by `filter_changed`),
 //! `Session::unlinked_part_keeps_at_host_filter` (by `sync_part`), `Session::unlinked_part_previous_at_open` (by
 //! `end_move_without_read`), `Session::unlinked_parts_read_at_close` (by `close_with`), `Session::unlinked_parts_read_at_test_end`
@@ -900,9 +900,9 @@ impl Session {
         }
     }
 
-    /// Refuses a part call, or the read a Close or OK makes, on open `host` when an open marked the log it was served on since then: its entries would land
-    /// in a log that lacks what BC logged at that open (`mark_unserved`; a second page's open may write no row, so no call
-    /// list sees it).
+    /// Refuses a part call that does more than read, or the read a Close or OK makes, on open `host` when an open marked
+    /// the log it was served on since then: its entries would land in a log that lacks what BC logged at that open
+    /// (`mark_unserved`; a second page's open may write no row, so no call list sees it).
     pub(in crate::pages) fn refuse_marked_since_open(&self, host: &St) -> Result<(), Signal> {
         let h = host.borrow();
         // A closed host runs no part code: a new open lands the part again (`served`), and any other call is BC's error.

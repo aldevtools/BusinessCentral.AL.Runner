@@ -964,8 +964,8 @@ pub struct PageState {
     /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
     /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     pub pinned_end: Option<crate::pages::pinned_shape::PinnedEnd>,
-    /// The log of the unlinked part this host, on no row, was served (`unlinked_part.rs`): a later mark on it refuses the
-    /// host's calls.
+    /// The log of the unlinked part this host, on no row, was served (`unlinked_part.rs`): a later mark on it refuses what
+    /// would run its part code.
     pub unlinked_served_log: Option<usize>,
     /// The steps of the cells of `validate_view_refresh.rs` the test took on this page since it opened.
     pub validate_view: crate::pages::validate_view_refresh::ValidateView,
