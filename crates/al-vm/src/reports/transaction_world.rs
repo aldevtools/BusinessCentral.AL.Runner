@@ -16,6 +16,7 @@ use crate::{Session, Signal};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::unsupported;
 use al_builtins::value::Value;
+use std::rc::Rc;
 
 /// Members of the TransactionType option (corpus:"Probe System Enum Members"/TransactionType_MembersAndOrdinals).
 const UPDATE: i32 = 1;
