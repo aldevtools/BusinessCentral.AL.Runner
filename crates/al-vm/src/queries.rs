@@ -735,6 +735,10 @@ impl Session {
         column: usize,
         global: Option<(usize, usize)>,
     ) -> Result<Value, Signal> {
+        // Reading a buffered column bypasses builtin dispatch and makes no store access.
+        if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
+            *hook = crate::stale_own_modify::HookGet::Unmeasured;
+        }
         let Value::Query(qs) = q else {
             return unsupported(format!("a query column of {}", q.describe()));
         };
@@ -1102,7 +1106,7 @@ impl Session {
         }
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
-            self.note_indirect_read(*table);
+            self.note_table_read(*table);
         }
         // A page background task's worker does not see the rows the test session's insert queue holds (records/insert_buffer.rs).
         let hidden = self.hide_queued_from_query(def)?;
@@ -1554,7 +1558,7 @@ impl Session {
         {
             let mut r = rc.borrow_mut();
             r.fields = row.to_vec().into();
-            r.filters = flow.to_vec();
+            r.filters = flow.to_vec().into();
             r.temporary = false;
             r.temp_id = None;
         }

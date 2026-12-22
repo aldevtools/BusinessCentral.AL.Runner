@@ -14,6 +14,7 @@ use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
 use crate::storage_checkpoint::runner_rollback::Committed;
+use crate::storage_kind::{StorageKind, StorageKinds};
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
@@ -113,8 +114,12 @@ pub(crate) struct Notes {
     /// The sequences `Next` or `Range` took numbers from since [`Session::take_numbers_taken`] (al-testrun
     /// `order_hint.rs`, ADR-070 decision 3).
     taken: std::collections::BTreeSet<Key>,
-    /// The NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
-    storage_calls: u64,
+    /// The kinds of NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
+    storage_calls: StorageKinds,
+    /// The sequences (company, name) those NumberSequence calls named ([`Session::sequence_calls`]).
+    sequence_calls: std::collections::BTreeSet<Key>,
+    /// The isolated storage slots those IsolatedStorage calls named ([`Session::isolated_calls`]).
+    isolated_calls: crate::IsoScope,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -442,12 +447,12 @@ impl Session {
         }
     }
 
-    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`]), not an
-    /// asserterror's or the runner's.
+    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`],
+    /// [`RollbackBy::FailedCommit`]), not an asserterror's or the runner's.
     pub(crate) fn rollback_by_failed_run(&self) -> bool {
         matches!(
             self.access_notes.rollback_by,
-            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun)
+            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun | RollbackBy::FailedCommit)
         )
     }
 
@@ -480,33 +485,89 @@ impl Session {
 
     /// Counts the NumberSequence and IsolatedStorage calls of this session from zero ([`Session::storage_calls`]).
     pub fn start_counting_storage_calls(&mut self) {
-        self.access_notes.storage_calls = 0;
+        self.access_notes.storage_calls = StorageKinds::NONE;
+        self.access_notes.sequence_calls.clear();
+        self.access_notes.isolated_calls = Default::default();
     }
 
-    /// The NumberSequence and IsolatedStorage calls of this session since [`Session::start_counting_storage_calls`],
+    /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
+    /// stretch of a run apart (al-testrun `run.rs`: one test, `PerTest`) takes the calls before it and keeps them apart;
+    /// it puts the union back once, with [`Session::add_storage_calls`], when the codeunit ends.
+    pub fn take_storage_calls(&mut self) -> crate::StorageCalls {
+        crate::StorageCalls {
+            kinds: std::mem::replace(&mut self.access_notes.storage_calls, StorageKinds::NONE),
+            sequences: std::mem::take(&mut self.access_notes.sequence_calls),
+            isolated: std::mem::take(&mut self.access_notes.isolated_calls),
+        }
+    }
+
+    /// Adds `calls` to the counted ones ([`Session::take_storage_calls`]).
+    pub fn add_storage_calls(&mut self, calls: &crate::StorageCalls) {
+        self.access_notes.storage_calls |= calls.kinds;
+        self.access_notes.sequence_calls.extend(calls.sequences.iter().cloned());
+        self.access_notes.isolated_calls.merge(&calls.isolated);
+    }
+
+    /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call
+    /// named none ([`crate::IsoScope`]).
+    pub fn isolated_calls(&self) -> &crate::IsoScope {
+        &self.access_notes.isolated_calls
+    }
+
+    /// The sequences (company, name) the counted NumberSequence calls named ([`Session::storage_calls`]): a call reads
+    /// only the sequence it names, so a run that named none of the sequences a carry changed saw what a fresh store holds.
+    pub fn sequence_calls(&self) -> &std::collections::BTreeSet<(String, String)> {
+        &self.access_notes.sequence_calls
+    }
+
+    /// The kinds of NumberSequence and IsolatedStorage calls of this session since [`Session::start_counting_storage_calls`],
     /// made outside the test runner's steps ([`Session::in_runner_step`]) or in [`Session::in_counted_runner_step`].
     /// They are the only calls that read or change what a number sequence or isolated storage holds (`sessionops.rs`
     /// `session_op`), so a session with none saw nothing of it through its tests, their handlers and the counted steps
     /// (al-testrun `carry_after.rs`, the roots main's static reach walked).
-    pub fn storage_calls(&self) -> u64 {
+    pub fn storage_calls(&self) -> StorageKinds {
         self.access_notes.storage_calls
     }
 
     /// Runs `f`, a step of the test runner ([`Session::in_runner_step`]) whose storage calls count as the test codeunit's
     /// own ([`Session::storage_calls`]): the codeunit's OnRun (al-testrun `run.rs`), a root of main's static reach.
     pub fn in_counted_runner_step<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.in_runner_step(|s| {
+        let writes = self.tx.write_counts.all;
+        let r = self.in_runner_step(|s| {
             let counted = std::mem::replace(&mut s.access_notes.storage_counted_steps, s.runner_steps);
             let r = f(s);
             s.access_notes.storage_counted_steps = counted;
             r
-        })
+        });
+        self.runner_log_on_run(writes);
+        r
     }
 
-    /// A NumberSequence or IsolatedStorage call begins ([`Session::storage_calls`]).
-    pub(crate) fn note_storage_call(&mut self) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
-            self.access_notes.storage_calls += 1;
+    /// The code that runs is the test codeunit's own, not a step of the test runner around a test.
+    pub(crate) fn outside_uncounted_step(&self) -> bool {
+        self.runner_steps <= self.access_notes.storage_counted_steps
+    }
+
+    /// A NumberSequence or IsolatedStorage call of `kind` begins ([`Session::storage_calls`]).
+    pub(crate) fn note_storage_call(&mut self, kind: StorageKind) {
+        if self.outside_uncounted_step() {
+            self.access_notes.storage_calls = self.access_notes.storage_calls.with(kind);
+        }
+    }
+
+    /// A NumberSequence call named the sequence `key` ([`Session::sequence_calls`]), counted as [`Session::note_storage_call`].
+    pub(crate) fn note_sequence_named(&mut self, key: &Key) {
+        if self.outside_uncounted_step() {
+            self.access_notes.sequence_calls.insert(key.clone());
+        }
+    }
+
+    /// An IsolatedStorage call named the slot `slot` (`None`: a method that names no slot, [`crate::IsoScope`]), counted as
+    /// [`Session::note_storage_call`].
+    pub(crate) fn note_isolated_named(&mut self, slot: Option<(String, String)>) {
+        if self.outside_uncounted_step() {
+            let named = slot.map_or(crate::IsoScope::Any, |s| crate::IsoScope::Keys([s].into()));
+            self.access_notes.isolated_calls.merge(&named);
         }
     }
 
@@ -575,14 +636,41 @@ impl Session {
         }
     }
 
-    /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes.
+    /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes. The record events hear of
+    /// it first, while the notes still say who ended it.
     pub(crate) fn note_tx_end(&mut self, commit: bool) {
+        if self.capture.is_some() {
+            let op = match commit {
+                true => crate::TxEndOp::Commit,
+                false => crate::TxEndOp::Rollback,
+            };
+            self.cap_tx_end(op, self.reported_tx_end(commit));
+        }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,
         });
+    }
+
+    /// What the record events name the end [`Session::note_tx_end`] notes now (ADR-030 amendment 2026-12-19): an end that AL
+    /// code reached in the test's own session, by the note its owner left. `None`: no note (the runner's ends, the seeding
+    /// commits) or a background session's end, which no corpus test pins (maintainer, al-runner issue 10894, answers 2 and 7).
+    fn reported_tx_end(&self, commit: bool) -> Option<crate::TxEndBy> {
+        use crate::TxEndBy as By;
+        let notes = &self.access_notes;
+        match (self.background_session, commit, notes.commit_by, notes.rollback_by) {
+            (false, true, Some(CommitBy::Statement), _) => Some(By::Statement),
+            (false, true, Some(CommitBy::GuardedRun), _) => Some(By::GuardedRun),
+            (false, true, Some(CommitBy::IsolatedEvent), _) => Some(By::IsolatedEvent),
+            (false, true, Some(CommitBy::Other), _) => Some(By::Run),
+            (false, false, _, Some(RollbackBy::AssertError { .. })) => Some(By::AssertError),
+            (false, false, _, Some(RollbackBy::GuardedRun)) => Some(By::GuardedRun),
+            (false, false, _, Some(RollbackBy::FailedCommit)) => Some(By::FailedCommit),
+            (false, false, _, Some(RollbackBy::OtherInRun)) => Some(By::Run),
+            _ => None,
+        }
     }
 
     fn note_tx_point(&mut self, kind: TxPointKind) {

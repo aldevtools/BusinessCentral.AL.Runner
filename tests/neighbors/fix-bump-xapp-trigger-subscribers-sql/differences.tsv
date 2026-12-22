@@ -1,2 +1,2 @@
 # key	entry
-NRP Setup Ask Tests::A_ReadPermissionInSetupAsk	ASSUMED sql-setup-ask-read-permission (corpus PR 1571, merged, not pinned)
+NRP Setup Ask Tests::A_ReadPermissionInSetupAsk	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:439 plain first = 1); main passed flagged sql-setup-ask-read-permission
