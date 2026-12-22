@@ -38,7 +38,7 @@ NB IsoMore Tests::None_StatementRunWithoutError	ASSUMED isolated-subscriber-own-
 NB IsoMore Tests::None_UsedRunStays	ASSUMED isolated-subscriber-commit-kept,isolated-subscriber-own-transaction (corpus PR 2466 N6)
 NB IsoMore Tests::RequestPageReportStays	ASSUMED isolated-subscriber-commit-kept (corpus PR 2466 Q3)
 NB IsoMore Tests::RequestPageUpdateReportStays	ASSUMED isolated-subscriber-commit-kept (corpus PR 2466 Q4)
-NB IsoMore Tests::SnapshotReportCannotWrite	PINNED corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites (an Insert in a Snapshot report)
+NB IsoMore Tests::SnapshotReportCannotWrite	ASSUMED transaction-type-read-only-writes (corpus PR 2466 Q1)
 NB IsoMore Tests::UsedInstanceImportStays	ASSUMED isolated-subscriber-commit-kept (corpus PR 2466 I1)
 NB IsoMore Tests::SnapshotReportCannotModify	ASSUMED transaction-type-read-only-writes (corpus PR 2466 Q5)
 NB IsoMore Tests::SnapshotReportCannotDelete	ASSUMED transaction-type-read-only-writes (corpus PR 2466 Q6)

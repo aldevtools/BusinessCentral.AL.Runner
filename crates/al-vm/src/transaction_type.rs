@@ -189,9 +189,9 @@ impl Session {
             // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
             // TxU15 of corpus pull request 1488).
             Some((UPDATE, _)) => return Ok(()),
-            // One of TransactionType = Snapshot does not: an Insert (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites;
-            // its app subscribes to the global triggers, which are off for the table), and as statements a Modify and a Delete
-            // (corpus PR 2466, IsolatedSubscriberMoreCommits.al Q5 and Q6). Any other write, and one in a Codeunit.Run the report
+            // One of TransactionType = Snapshot does not: an Insert as a condition (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites;
+            // its app subscribes to the global triggers, which are off for the table), and as statements an Insert, a Modify and a
+            // Delete (corpus PR 2466, IsolatedSubscriberMoreCommits.al Q1, Q5 and Q6). Any other write, and one in a Codeunit.Run the report
             // does, keeps the answer from before: no cell is measured.
             Some((SNAPSHOT, world))
                 if world == self.tx.tx_world
@@ -204,7 +204,7 @@ impl Session {
                     && !self.global_enabled(t, global_op(method))?
                     && self.write_changes_a_row(method, t, rec, cx)? =>
             {
-                if method != RecordOp::Insert {
+                if !self.ret_used {
                     al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
                 }
                 return Err(type_is_read_only());
