@@ -1,0 +1,11 @@
+{
+  "id": "7d1c2a64-3b0e-4c55-9a1e-5b8d0f3c9e11",
+  "name": "Neighbors bump block pages",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.1",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50300, "to": 50399 }],
+  "dependencies": []
+}

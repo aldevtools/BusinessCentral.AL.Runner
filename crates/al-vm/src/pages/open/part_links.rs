@@ -1,4 +1,5 @@
 use super::*;
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -144,7 +145,9 @@ impl Session {
             .host
             .as_ref()
             .and_then(|(h, _)| h.upgrade())
-            .is_some_and(|h| h.borrow().blank_on_open && h.borrow().host.is_none())
+            .is_some_and(|h| {
+                h.borrow().no_row() != crate::pages::blank_record::NoRow::Off && h.borrow().host.is_none()
+            })
             && !rec.borrow().temporary;
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
             let first = n == 0;
@@ -642,4 +645,16 @@ pub(in crate::pages) enum StampOrder {
     /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;
     /// :1539 RunModal0_Rev_Empty_Both_NoFails: a failing "No." validates no later key field).
     PrimaryKey,
+}
+
+/// A call `name` on a part whose link value failed its validation as the host opened (`part_open_link_validate_failed`):
+/// Last() answers No and runs nothing (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors
+/// `last = ok No`, `log-last` empty); any other call is refused.
+pub(in crate::pages) fn part_call_after_link_validate_failed(name: PageMethod) -> Result<Value, Signal> {
+    if name == PageMethod::Last {
+        return Ok(Value::Boolean(false));
+    }
+    unsupported(format!(
+        "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
+    ))
 }

@@ -4,7 +4,7 @@
 //! `open_part_on_moved_rec`, al-runner issue 10534; any other state keeps main's read from the first row, review of runner
 //! PR 10543, round 3, HIGH 6). Its second read at the open: `part_refill_at_open.rs` `reread_moved_rec_part`.
 
-use super::super::part_refill_from_host::{HostRefill, RefillFrom};
+use super::super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::super::pinned_body::{Names, callees_deep_are, routine_text};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -394,7 +394,7 @@ impl Session {
         };
         let mut s = st.borrow_mut();
         s.part_opened_on_moved_rec = Some(opened);
-        s.host_refill = HostRefill::Done(RefillFrom::MovedRec);
+        s.host_refill = HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default());
         Ok(true)
     }
 
@@ -603,7 +603,7 @@ impl Session {
             _ => temporary && matches!(host_type, Some(al_ir::PageType::ListPlus)),
         };
         let h = host.borrow();
-        st.borrow().host_refill == HostRefill::Done(RefillFrom::MovedRec)
+        matches!(st.borrow().host_refill, HostRefill::Done(RefillFrom::MovedRec, _))
             && h.test_open_edit()
             && source
             && h.calls_after_open.moves().is_some()

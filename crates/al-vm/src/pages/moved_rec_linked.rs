@@ -13,7 +13,7 @@
 //! the count or the line, only on the part holding all the lines of its link (nothing unread beyond its edges). Under assumption
 //! `plain-part-get-later-row`; any other host, part or call takes main's path.
 
-use super::part_refill_from_host::{HostRefill, RefillFrom};
+use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::{self, TestCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -153,12 +153,12 @@ impl Session {
             rec.borrow_mut().fields = last.clone().into();
         }
         let mut s = part.borrow_mut();
-        s.window = held;
+        s.window = held.into();
         s.window_from_start = true;
         s.window_eof = true;
         s.window_whole = true;
         s.cursor = Cursor::Row;
-        s.host_refill = HostRefill::Done(RefillFrom::MovedRec);
+        s.host_refill = HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default());
         Ok(())
     }
 }

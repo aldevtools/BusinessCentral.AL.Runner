@@ -1,6 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
-use crate::records::whole_write_cells::WholeWrite;
+use crate::records::WholeWriter;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -12,6 +12,7 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = Self::by_id_call(control_of(c), method.method())?
         {
@@ -22,11 +23,13 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
+                self.card_number_read_ends(st_of(st), None, method.method(), args);
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
+                self.card_number_read_ends(&c.page, Some(&c.target), method.method(), args);
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;
             }
@@ -69,6 +72,7 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
         // (corpus:"Probe Write Tx None Model"/NoneModel_Test11_ClearsTheMarkerAgain, corpus:"Probe Write Tx None Model"/NoneModel_Test12_TestPageOperations_LeaveNoWriteTransaction, corpus:"Probe Write Tx None Model"/NoneModel_Test08_RunModal_HandlerEditsAndWrites, corpus:"Probe Write Tx None Model"/NoneModel_Test09_ClearsTheMarker, corpus:"Probe Write Tx None Model"/NoneModel_Test10_PageRun_HandlerEditsAndWrites).
@@ -252,6 +256,9 @@ impl Session {
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
+                if record.is_some() && self.no_source_refuses_rec(&st, args.len(), n == 0) {
+                    return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
+                }
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
                     if self.page_rec(&st).borrow().table != r.borrow().table {
@@ -285,6 +292,7 @@ impl Session {
                 self.fresh_page_for_held_reopen(method, st);
                 let st = st_of(st).clone();
                 Self::note_page_code_call(&st, method);
+                let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
                 self.pending_add_in_reread(&st, method.method())?;
                 self.factbox_line_call(method, &st, None, args)?;
@@ -300,7 +308,8 @@ impl Session {
                         s.shown_client_call(method, &st, None, arg_false, |s| s.test_page_op_held(method, &st, args))
                     })
                 });
-                self.test_call_ended(&st, &moved, method.recv() == PageRecv::Page);
+                self.test_call_ended(method, &st, &moved);
+                self.end_hand_on_step(&st, step, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -308,6 +317,7 @@ impl Session {
             Some(Value::TestControl(c)) => {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
+                let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
                 self.pending_add_in_reread(&page, method.method())?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
@@ -319,7 +329,8 @@ impl Session {
                         })
                     })
                 });
-                self.test_call_ended(&page, &result, false);
+                self.test_call_ended(method, &page, &result);
+                self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -329,6 +340,31 @@ impl Session {
             }
             other => unsupported(format!("{method} on {}", other.describe())),
         }
+    }
+
+    /// A call that only reads, on a page, a control or the filter, and runs no page code: a field's value (`field_read`; a
+    /// `Value` with an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable,
+    /// Enabled, Visible, HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded, the filter's
+    /// GetFilter and CurrentKey). Its answer does not depend on what a part shows, and it changes nothing.
+    pub(super) fn method_only_reads(m: PageMethod) -> bool {
+        Self::field_read(m)
+            || matches!(
+                m,
+                PageMethod::AssertEquals
+                    | PageMethod::Caption
+                    | PageMethod::Editable
+                    | PageMethod::Enabled
+                    | PageMethod::Visible
+                    | PageMethod::HideValue
+                    | PageMethod::ShowMandatory
+                    | PageMethod::OptionCount
+                    | PageMethod::GetOption
+                    | PageMethod::ValidationErrorCount
+                    | PageMethod::GetValidationError
+                    | PageMethod::IsExpanded
+                    | PageMethod::GetFilter
+                    | PageMethod::CurrentKey
+            )
     }
 
     /// A call that reads a field's value and changes nothing.
@@ -350,6 +386,7 @@ impl Session {
     /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
     fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
         self.refuse_after_part_insert(st, Some(name), false)?;
+        self.refuse_after_swallowed_part_save(st, name, None)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"
@@ -361,14 +398,11 @@ impl Session {
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
+        if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
+            return Ok(v);
+        }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
-            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.
-            if name == PageMethod::Last {
-                return Ok(Value::Boolean(false));
-            }
-            return unsupported(format!(
-                "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
-            ));
+            return super::open::part_call_after_link_validate_failed(name);
         }
         if name != PageMethod::Close || st.borrow().unpinned_close {
             self.refuse_unpinned_state(st)?;
@@ -669,8 +703,10 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
+        st.borrow_mut().updates_asked += 1;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
+        self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);
@@ -876,8 +912,7 @@ impl Session {
                 // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
                 if !args.is_empty() && !st.borrow().open {
                     if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
-                        st.borrow_mut().caption = Some(t.to_string());
-                        st.borrow_mut().caption_assigned_closed = true;
+                        st.borrow_mut().assign_caption(t.to_string(), true);
                         return Ok(Value::Null);
                     }
                 }
@@ -888,8 +923,7 @@ impl Session {
                 match args.first() {
                     Some(v) => match al_builtins::native::text_of(v) {
                         Some(t) => {
-                            st.borrow_mut().caption = Some(t.to_string());
-                            st.borrow_mut().caption_assigned_closed = false;
+                            st.borrow_mut().assign_caption(t.to_string(), false);
                             Ok(Value::Null)
                         }
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
@@ -1179,9 +1213,9 @@ impl Session {
                         "Page.SetSelectionFilter into a record with MarkedOnly and no marks, or with the selected row marked among others (not pinned)",
                     );
                 }
-                dst.borrow_mut().filters.clear();
+                dst.borrow_mut().clear_filters();
                 let new = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWrite::Page);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWriter::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
@@ -1326,7 +1360,7 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
-                Self::note_currpage_save(st, method == PageOp::PageSaveRecord, save);
+                self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if !(method == PageOp::PageSaveRecord) {
                     self.ask_update_refresh(st, save, args.first())?;
                 }

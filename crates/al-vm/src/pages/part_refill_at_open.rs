@@ -50,7 +50,7 @@ use super::code_close_veto::TriggerKind;
 use super::moved_rec_actions::Window;
 use super::moved_rec_parts::ask_flags;
 use super::part_open_pins::OpenRead;
-use super::part_refill_from_host::{HostRefill, RefillFrom};
+use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::TestCall;
 use super::state::AfterOpenCall;
 use super::*;
@@ -311,7 +311,7 @@ impl Session {
             self.page_trigger(part, "onaftergetrecord", vec![])?;
         }
         self.open_part_on_moved_row(part)?;
-        part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRec);
+        part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default());
         Ok(())
     }
 
@@ -344,7 +344,7 @@ impl Session {
             .filter(|(_, p)| {
                 matches!(
                     p.borrow().host_refill,
-                    HostRefill::Done(RefillFrom::MovedRec | RefillFrom::MovedRecHostMove)
+                    HostRefill::Done(RefillFrom::MovedRec | RefillFrom::MovedRecHostMove, _)
                 )
             })
             .cloned()
@@ -415,7 +415,7 @@ impl Session {
             // `OpenEdit_ListPlus_LinkedAndTemporary_AskUpdateFalse_HostNext` `hostnext` `U(G1);U(G2);P21;...;P25;P21;Q2;...;Q2;Q1;`:
             // the linked part reads first, then the temporary one), see `reread_moved_rec_parts_pending`.
             part.borrow_mut().moved_reread_pending = asked_once;
-            part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRecHostMove);
+            part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRecHostMove, AsksInHostCall::default());
         }
         Ok(())
     }

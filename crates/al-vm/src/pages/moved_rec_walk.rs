@@ -90,8 +90,8 @@ impl Session {
                 }
                 if up {
                     new_rows.reverse();
-                    new_rows.append(&mut b.window);
-                    b.window = new_rows;
+                    new_rows.append(&mut b.window.take());
+                    b.window = new_rows.into();
                 } else {
                     b.window.append(&mut new_rows);
                 }

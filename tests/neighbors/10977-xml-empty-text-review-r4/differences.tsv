@@ -1,0 +1,8 @@
+# key	entry
+NXE R4 Lists::DocList_DocTypeCommentPiRoot_OneTextNode	ASSUMED xml-empty-string-content (corpus branch p1220-review-cells, XmlElementCreateNodeList.al DocList_DeclDoctypeCommentPiRoot); refused on main
+NXE R4 Lists::DocList_EmptyNamespaceThenList_NoNamespace	ASSUMED xml-empty-string-content (XmlElementCreateNodeList.al F8); refused on main
+NXE R4 Lists::DocList_NamespaceTextThenList_NamespaceKept	ASSUMED xml-empty-string-content (XmlElementCreateNodeList.al F7); refused on main
+NXE R4 Lists::DocList_NoDocType_OneTextNode	ASSUMED xml-empty-string-content (XmlElementCreateNodeList.al DocList_CommentRoot); refused on main
+NXE R4 Lists::XPath_Slash_DocumentIsTheMember	ASSUMED xml-empty-string-content (XmlElementCreateNodeList.al XPath_Doc_Slash); refused on main
+NXE R4 XPath::XPath_NodeTest_SkipsDocType	ASSUMED xml-xpath-node-skips-doctype (XmlElementCreateNodeList.al XPath_Doc_AllNodes); main listed the document type
+NXE R4 XPath::XPath_PrecedingSibling_SkipsDocType	ASSUMED xml-xpath-node-skips-doctype (XmlElementCreateNodeList.al XPath_Root_PrecedingSibling); main listed the document type
