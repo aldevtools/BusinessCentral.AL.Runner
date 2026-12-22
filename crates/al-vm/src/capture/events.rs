@@ -13,6 +13,8 @@
 //! store when the call ends. A successful call that handed over no row is an event all the same, marked `incomplete`: a
 //! path this module does not know shows itself.
 //!
+//! **Loads** (ADR-030 amendment 2026-12-22, al-runner issue 10894 part 2): `events/loads.rs`.
+//!
 //! **Transaction ends** (ADR-030 amendment 2026-12-19, al-runner issue 10894 part 3): `cap_tx_end` hears every commit and
 //! rollback, takes the writes whose rows reached the session's store since the end before (`Recorder::reached`, fed
 //! where the row reaches the store), and keeps an event for each end that AL code reached, with the `seq` of those
@@ -21,7 +23,12 @@
 //! The recorder only looks: it changes no value, no outcome, no count of the store and nothing its watch sees
 //! (`al_data::memory::MemStore::read_silently`).
 
-use super::{Place, Rendered};
+mod loads;
+
+pub use loads::LoadEvent;
+use loads::loads;
+
+use super::{Capture, Place, Rendered};
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::filter::FieldFilter;
@@ -34,8 +41,8 @@ use al_ir as ir;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// The most writes a test keeps, and the most transaction ends: each list has this bound of its own (maintainer,
-/// al-runner issue 10894, the bound: proposal (a)). Past it an event is dropped, a flag of `RecordEvents` says so,
+/// The most writes a test keeps, the most loads and the most transaction ends: each list has this bound of its own
+/// (maintainer, al-runner issue 10894, the bound: proposal (a)). Past it an event is dropped, a flag of `RecordEvents` says so,
 /// and the dropped event still uses up its `seq` (`room`).
 pub const MAX_RECORD_EVENTS: usize = 50_000;
 
@@ -149,6 +156,8 @@ pub struct TxEndEvent {
 pub struct RecordEvents {
     /// In the order of `seq`.
     pub writes: Vec<WriteEvent>,
+    /// In the order of `seq`.
+    pub loads: Vec<LoadEvent>,
     /// The transaction ends, in the order of `seq`.
     pub ends: Vec<TxEndEvent>,
     /// The `seq` of `Captured::values`, one per record.
@@ -157,6 +166,8 @@ pub struct RecordEvents {
     pub message_seq: Vec<u32>,
     /// Writes were dropped because `MAX_RECORD_EVENTS` was reached.
     pub truncated: bool,
+    /// Loads were dropped because their own `MAX_RECORD_EVENTS` was reached.
+    pub loads_truncated: bool,
     /// Transaction ends were dropped because their own `MAX_RECORD_EVENTS` was reached.
     pub ends_truncated: bool,
 }
@@ -231,8 +242,8 @@ pub(super) struct Recorder {
     open: Vec<OpenWrite>,
     /// The record a method of AL code is about to write (`cap_al_write`), by address.
     al_write: Option<usize>,
-    /// The variable each statement asked about so far calls a write method on, by position id.
-    variables: HashMap<u32, Option<String>>,
+    /// The variable each statement asked about so far calls a method of a kind on, by position id.
+    variables: HashMap<(u32, Called), Option<String>>,
     /// The kept writes whose rows reached the session's store since the last transaction end, by index in
     /// `RecordEvents::writes`: what a rollback undoes.
     tx_writes: Vec<usize>,
@@ -260,6 +271,24 @@ impl Recorder {
         }
         let (event, in_store) = (w.event, w.in_session_store);
         self.reached(event, in_store);
+    }
+
+    /// The variable the statement at `here` calls a method of the kind `called` on.
+    fn variable_at(&mut self, engine: &crate::Engine, here: &Here, called: Called) -> Option<String> {
+        let (Some(pos), Some((object, routine))) = (here.statement, here.routine) else {
+            return None;
+        };
+        (self.variables.entry((pos, called)))
+            .or_insert_with(|| {
+                let o = engine.program.objects.get(object)?;
+                let code = o.routines.get(routine)?;
+                let slot = match called_variable(statement_at(&code.body, pos)?, called)? {
+                    Variable::Local(i) => code.locals.get(i)?,
+                    Variable::Global(i) => o.globals.get(i)?,
+                };
+                Some(slot.name.clone())
+            })
+            .clone()
     }
 
     fn number(&mut self) -> u32 {
@@ -318,9 +347,56 @@ enum Variable {
     Global(usize),
 }
 
-/// The record variable `s` itself (not a statement nested in it) calls a write method on: when it has exactly one such call, on
-/// a whole local or global.
-fn written_variable(s: &ir::Stmt) -> Option<Variable> {
+/// What a method does that an event names the variable of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Called {
+    Write,
+    Load,
+}
+
+impl Called {
+    fn is(self, op: RecordOp) -> bool {
+        match self {
+            Called::Write => op.writes(),
+            Called::Load => loads(op),
+        }
+    }
+}
+
+/// Where the statement that runs is.
+struct Here {
+    in_dependency: bool,
+    scope: Option<String>,
+    routine: Option<(usize, usize)>,
+    statement: Option<u32>,
+    loop_id: Option<u32>,
+    iteration: Option<u32>,
+}
+
+impl Here {
+    fn of(c: &Capture) -> Here {
+        let (loop_id, iteration) = c.innermost();
+        let in_dependency = c.frames.last().is_some_and(|f| !f.tracked);
+        let Place {
+            scope,
+            routine,
+            statement,
+        } = c.place();
+        Here {
+            in_dependency,
+            scope,
+            routine,
+            statement,
+            loop_id,
+            iteration,
+        }
+    }
+}
+
+/// The record variable `s` itself (not a statement nested in it) calls a method of the kind `called` on: when it has exactly one
+/// such call, and that on a whole local or global. A call on a RecordRef counts and names no variable, so its event never
+/// takes the name of a Record of the same statement.
+fn called_variable(s: &ir::Stmt, called: Called) -> Option<Variable> {
     let mut calls: Vec<Option<Variable>> = Vec::new();
     ir::types::stmt_roots_nested(s, &mut |root, nested| {
         if nested {
@@ -330,8 +406,11 @@ fn written_variable(s: &ir::Stmt) -> Option<Variable> {
             let ir::Expr::Builtin { id, receiver, .. } = e else {
                 return;
             };
-            if id.name().starts_with("Record.") && RecordOp::from_name(id.method()).is_some_and(RecordOp::writes) {
-                calls.push(match receiver.as_deref() {
+            let record = id.name().starts_with("Record.");
+            if (record || id.name().starts_with("RecordRef."))
+                && RecordOp::from_name(id.method()).is_some_and(|op| called.is(op))
+            {
+                calls.push(match receiver.as_deref().filter(|_| record) {
                     Some(ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p))) => match p {
                         ir::Place::Local(i) => Some(Variable::Local(*i)),
                         ir::Place::Global(i) => Some(Variable::Global(*i)),
@@ -659,15 +738,17 @@ impl Session {
     /// The primary key of `row`.
     fn cap_key(&self, t: &TableDef, row: &[Value]) -> Vec<FieldValue> {
         (t.keys.first().into_iter().flatten())
-            .filter_map(|&i| {
-                let f = t.fields.get(i)?;
-                Some(FieldValue {
-                    id: crate::refs::al_field_no(f.id),
-                    name: f.name.clone(),
-                    value: self.field_shown(&f.ty, row.get(i)?),
-                })
-            })
+            .filter_map(|&i| self.cap_field(t.fields.get(i)?, row.get(i)?))
             .collect()
+    }
+
+    /// The field `f` with `value`, as an event shows it.
+    fn cap_field(&self, f: &al_data::FieldDef, value: &Value) -> Option<FieldValue> {
+        Some(FieldValue {
+            id: crate::refs::al_field_no(f.id),
+            name: f.name.clone(),
+            value: self.field_shown(&f.ty, value),
+        })
     }
 
     /// The stored fields that differ between `before` and `after`; a missing row stands for one as `Init` gives it. Left out: the
@@ -716,33 +797,15 @@ impl Session {
         let engine = self.engine.clone();
         let object = engine.program.objects.get(call.table as usize)?;
         let c = self.capture.as_mut()?;
-        let (loop_id, iteration) = c.innermost();
-        let in_dependency = c.frames.last().is_some_and(|f| !f.tracked);
-        let Place {
-            scope,
-            routine,
-            statement,
-        } = c.place();
+        let here = Here::of(c);
         let r = c.events.as_mut()?;
         let seq = r.number();
         if !room(&r.out.writes, &mut r.out.truncated) {
             return None;
         }
-        let variable = match (statement, routine) {
-            (Some(pos), Some((object, routine))) if !call.by_platform && !in_dependency => r
-                .variables
-                .entry(pos)
-                .or_insert_with(|| {
-                    let o = engine.program.objects.get(object)?;
-                    let code = o.routines.get(routine)?;
-                    let slot = match written_variable(statement_at(&code.body, pos)?)? {
-                        Variable::Local(i) => code.locals.get(i)?,
-                        Variable::Global(i) => o.globals.get(i)?,
-                    };
-                    Some(slot.name.clone())
-                })
-                .clone(),
-            _ => None,
+        let variable = match call.by_platform || here.in_dependency {
+            true => None,
+            false => r.variable_at(&engine, &here, Called::Write),
         };
         r.out.writes.push(WriteEvent {
             seq,
@@ -755,15 +818,15 @@ impl Session {
             table_name: object.name.clone(),
             temporary: call.temporary,
             by_platform: call.by_platform,
-            in_dependency,
+            in_dependency: here.in_dependency,
             key: parts.key,
             fields: parts.fields,
             rows: None,
-            scope,
+            scope: here.scope,
             variable,
-            statement,
-            loop_id,
-            iteration,
+            statement: here.statement,
+            loop_id: here.loop_id,
+            iteration: here.iteration,
         });
         Some(r.out.writes.len() - 1)
     }
