@@ -842,7 +842,7 @@ impl WriteCall {
             Served::TvCells => true,
             Served::Main => false,
         };
-        in_cells && !self.beyond_cells.get()
+        in_cells && !self.beyond_cells.get() && self.row_subscribers.get() != RowSubscribers::Unmeasured
     }
 
     /// Whether the row's record `r` is in a state the cells run, for a reader at `place`: a table of theirs
@@ -861,11 +861,6 @@ impl WriteCall {
             && !r.load.partial
             && r.filter_group == 0
             && (!r.temporary || place == CopyPlace::OwnTrigger)
-    }
-
-    /// Whether `x` is an xRec of the call that holds a copy the cells measure ([`HandedXrec::pinned`]).
-    fn holds_pinned(&self, x: &Rec) -> bool {
-        (self.xrecs.borrow().iter()).any(|h| h.pinned && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
     }
 
     /// Whether `x` is an xRec the call handed out.
@@ -1635,14 +1630,6 @@ impl Session {
                 call.note_subscriber_act(method, rec);
                 call.note_cell_act(method, own.as_ref().is_some_and(|o| Rc::ptr_eq(o, call)));
             }
-        }
-    }
-
-    /// Record method `method` runs on `x`: an unmarked copy of a call takes `xrec-copy-at-call`, for the cells read its
-    /// fields and `GetFilters` only.
-    pub(crate) fn note_copy_record_op(&self, method: RecordOp, x: &Rec) {
-        if method != RecordOp::GetFilters && self.write_calls.borrow().iter().any(|c| c.holds_pinned(x)) {
-            x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
         }
     }
 

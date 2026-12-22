@@ -2469,7 +2469,6 @@ impl Session {
         Self::note_filter_write(method, rec, args);
         let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
-            self.note_copy_record_op(method, rec);
             write_call_xrec::note_buffer_read(rec);
         }
         if !self.validate_sites.is_empty() {

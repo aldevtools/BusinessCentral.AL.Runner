@@ -21,8 +21,6 @@ table 69980 "PIN Row"
                 if Mode = 2 then
                     Get(Id);
                 Log.Add(xRec.Note + ' ' + xRec.GetFilters());
-                if Mode = 3 then
-                    Log.Add(Format(xRec.Count()));
             end;
         }
         field(4; Mode; Integer) { }
@@ -33,8 +31,14 @@ table 69980 "PIN Row"
         Note := 'TRIG';
         if Mode = 1 then
             Get(Id);
+        if Mode = 4 then
+            SetRange(Id, Id);
         Validate(Aux, 9);
     end;
+}
+tableextension 69984 "PIN Ext" extends "PIN Row"
+{
+    fields { field(69984; Extra; Integer) { } }
 }
 codeunit 69981 "PIN Log"
 {
@@ -42,6 +46,17 @@ codeunit 69981 "PIN Log"
     var Seen: Text;
     procedure Add(T: Text) begin Seen += T + ';'; end;
     procedure Take(): Text var T: Text; begin T := Seen; Seen := ''; exit(T); end;
+}
+codeunit 69983 "PIN Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"PIN Row", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure S(var Rec: Record "PIN Row")
+    begin
+        if Rec.Mode = 4 then begin
+            Rec.Note := 'SUB';
+            Rec.Aux := 1;
+        end;
+    end;
 }
 codeunit 69982 C
 {
@@ -75,7 +90,7 @@ codeunit 69982 C
         Error(Log.Take());
     end;
     [Test] procedure Plain() begin Rows(0); end;
-    [Test] procedure CountOfXRec() begin Rows(3); end;
+    [Test] procedure SubscriberWritesTwo() begin Rows(4); end;
     [Test] procedure MarkedRows() begin Marked(); end;
     [Test] procedure SortedRows() begin Sorted(); end;
     [Test] procedure GetBefore() begin Rows(1); end;
@@ -106,8 +121,8 @@ fn a_get_on_rec_after_the_copy_was_given_marks_it() {
 }
 
 #[test]
-fn a_record_method_on_the_copy_marks_it() {
-    assert!(run("CountOfXRec").1);
+fn an_unmeasured_subscriber_marks_the_copy_after_the_triggers_own_set_range() {
+    assert!(run("SubscriberWritesTwo").1);
 }
 
 #[test]
