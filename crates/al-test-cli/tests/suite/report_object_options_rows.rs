@@ -403,6 +403,15 @@ fn assert_clean_pass(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
     }
 }
 
+/// Passed, through the path `saved-request-values-row` marks: a save no pinned case measures.
+fn assert_flagged_pass(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
+    for n in names {
+        let (_, r, h) = outcome(o, n);
+        assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
+        assert_eq!(h, &[Assumption::SavedRequestValuesRow], "{n}");
+    }
+}
+
 fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
     for n in names {
         let (_, r, _) = outcome(o, n);
@@ -592,11 +601,10 @@ fn issue_8250_saved_values_live_in_object_options_rows() {
     );
 }
 
-/// The shapes corpus:"OBO Object Options Tests" does not measure: a Report.Run that would read a deleted row, a delete still pending under
-/// AutoRollback, and a save the runtime keeps outside the rows (a SaveValues page with a non-Text field) whose report's
-/// rows AL changed after. A save outside the measured shapes without any later change to the rows keeps main's result.
+/// Report.Run after a delete shows blank (corpus:"OBV Var Run Tests"/VarRun_DeleteRows_NextRunShowsBlank). A delete still
+/// pending under AutoRollback is not measured and refuses. An Integer's row gives its value back.
 #[test]
-fn issue_8250_unmeasured_shapes_refuse_and_others_keep_mains_result() {
+fn issue_8815_run_after_delete_is_blank_and_a_pending_delete_refuses() {
     let o = run_tests_in_order(
         r#"
     [Test]
@@ -607,8 +615,10 @@ fn issue_8250_unmeasured_shapes_refuse_and_others_keep_mains_result() {
         RunSet(Report::"Repro Saved Values", 'OBO-RUN');
         ClearRows(Report::"Repro Saved Values");
         Mode := Mode::Read;
+        SeenTxt := 'not read';
         Commit();
         Report.Run(Report::"Repro Saved Values");
+        Expect('next run', SeenTxt, '');
     end;
 
     // Runs after M, in the same session: report A's values stand in a row M deleted.
@@ -628,12 +638,13 @@ fn issue_8250_unmeasured_shapes_refuse_and_others_keep_mains_result() {
 "#,
         TestIsolation::Codeunit,
     );
-    assert_refused(&o, &["M_RunAfterDelete", "N_PendingDeleteUnderAutoRollback"]);
+    assert_clean_pass(&o, &["M_RunAfterDelete"]);
+    assert_refused(&o, &["N_PendingDeleteUnderAutoRollback"]);
     let o = run_tests(
         r#"
     [Test]
     [HandlerFunctions('HandlerI')]
-    procedure P_IntegerSaveKeepsMainsResult()
+    procedure P_IntegerSaveShowsItsValue()
     begin
         Mode := Mode::Set;
         SetInt := 9;
@@ -648,14 +659,12 @@ fn issue_8250_unmeasured_shapes_refuse_and_others_keep_mains_result() {
     end;
 "#,
     );
-    assert_clean_pass(&o, &["P_IntegerSaveKeepsMainsResult"]);
+    assert_flagged_pass(&o, &["P_IntegerSaveShowsItsValue"]);
 }
 
-/// Issue 8250: a save outside the measured shapes (an Integer variable) keeps its values outside the rows; when AL then
-/// changes the Object Options rows, which of them BC's next run shows is not measured, so the run refuses. Its own run:
-/// a refused test before it would block it.
+/// Issue 8815: an Integer save writes its row, so deleting another report's row leaves its value.
 #[test]
-fn issue_8250_rows_changed_after_an_unmeasured_save_refuse() {
+fn issue_8815_another_reports_delete_keeps_an_integer_row() {
     let o = run_tests(
         r#"
     [Test]
@@ -670,11 +679,13 @@ fn issue_8250_rows_changed_after_an_unmeasured_save_refuse() {
         RunSet(Report::"Repro Saved Values", 'OBO-O');
         ClearRows(Report::"Repro Saved Values");
         Mode := Mode::Read;
+        SeenInt := 0;
         Report.RunModal(Report::"Repro Saved Int");
+        Expect('shown', Format(SeenInt), '7');
     end;
 "#,
     );
-    assert_refused(&o, &["O_IntegerSaveThenRowsChanged"]);
+    assert_flagged_pass(&o, &["O_IntegerSaveThenRowsChanged"]);
 }
 
 /// The rollback that ends a test under TestIsolation = Function puts the store back, without the row a save of the test
@@ -795,10 +806,9 @@ fn issue_8250_save_of_another_report_keeps_a_delete() {
     assert_clean_pass(&o, &["C2_DeleteThenSaveOther"]);
 }
 
-/// Review of PR 8511, HIGH-1: a change to the rows after a save kept outside them still refuses after a later save of another
-/// report writes its row.
+/// Review of PR 8511, HIGH-1: a row inserted and deleted again, then a save of another report, leaves the first report's row.
 #[test]
-fn issue_8250_save_of_another_report_keeps_a_refusal() {
+fn issue_8815_save_of_another_report_keeps_a_row() {
     let o = run_tests(
         r#"
     [Test]
@@ -819,12 +829,14 @@ fn issue_8250_save_of_another_report_keeps_a_refusal() {
         Commit();
         RunSet(Report::"Repro Saved B", 'OBO-B');
         Mode := Mode::Read;
+        SeenInt := 0;
         Commit();
         Report.RunModal(Report::"Repro Saved Int");
+        Expect('shown', Format(SeenInt), '5');
     end;
 "#,
     );
-    assert_refused(&o, &["C4_UnmirroredThenChangeThenSaveOther"]);
+    assert_flagged_pass(&o, &["C4_UnmirroredThenChangeThenSaveOther"]);
 }
 
 /// Review of PR 8511, HIGH-2: the row has a SystemId, as every stored row; the stamps the probe did not read refuse.
@@ -897,12 +909,10 @@ fn issue_8250_nested_run_keeps_the_outer_save() {
     );
 }
 
-/// Saves outside the measured shapes keep main's result: no row, and the next run shows the stored value. A report variable's
-/// RunModal (the probe runs `Report.RunModal(Id)`, :111), two saved Text controls (the probe report has one, :33), a report
-/// with a data item, and one whose OnPreReport deletes its rows (review of PR 8511, MED-4; the probe reports have neither,
-/// :20-40).
+/// Issue 8815: a report variable's RunModal, two saved Text controls and a report with a data item write their row; a row
+/// OnPreReport deletes is gone, so the next run shows blank.
 #[test]
-fn issue_8250_saves_outside_the_measured_shapes_keep_mains_result() {
+fn issue_8815_other_saves_write_their_row() {
     let o = run_tests(
         r#"
     [Test]
@@ -916,7 +926,7 @@ fn issue_8250_saves_outside_the_measured_shapes_keep_mains_result() {
         SetTxt := 'OBO-VAR';
         Commit();
         R.RunModal();
-        Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '0');
+        Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '1');
         Expect('next run', RunRead(Report::"Repro Saved Values"), 'OBO-VAR');
     end;
 
@@ -926,7 +936,7 @@ fn issue_8250_saves_outside_the_measured_shapes_keep_mains_result() {
     begin
         ClearRows(Report::"Repro Two Texts");
         RunSet(Report::"Repro Two Texts", 'OBO-TWO');
-        Expect('rows', Format(RowCount(Report::"Repro Two Texts")), '0');
+        Expect('rows', Format(RowCount(Report::"Repro Two Texts")), '1');
         Expect('next run', RunRead(Report::"Repro Two Texts"), 'OBO-TWO');
     end;
 
@@ -936,7 +946,7 @@ fn issue_8250_saves_outside_the_measured_shapes_keep_mains_result() {
     begin
         ClearRows(Report::"Repro Data Item");
         RunSet(Report::"Repro Data Item", 'OBO-ITEM');
-        Expect('rows', Format(RowCount(Report::"Repro Data Item")), '0');
+        Expect('rows', Format(RowCount(Report::"Repro Data Item")), '1');
         Expect('next run', RunRead(Report::"Repro Data Item"), 'OBO-ITEM');
     end;
 
@@ -947,17 +957,17 @@ fn issue_8250_saves_outside_the_measured_shapes_keep_mains_result() {
         ClearRows(Report::"Repro Saved Del");
         RunSet(Report::"Repro Saved Del", 'OBO-DEL');
         Expect('rows', Format(RowCount(Report::"Repro Saved Del")), '0');
-        Expect('next run', RunRead(Report::"Repro Saved Del"), 'OBO-DEL');
+        Expect('next run', RunRead(Report::"Repro Saved Del"), '');
     end;
 "#,
     );
     assert_clean_pass(&o, &["V_ReportVariable", "W_TwoTexts", "X_DataItem", "Y_BodyDeletes"]);
 }
 
-/// Review of PR 8511 round 2, A: the probe saves through `Report.RunModal(Id)` only (:111). A save through another overload of
-/// the static RunModal keeps main's result: no row, and the next run shows the stored value.
+/// Issue 8815: a save through another overload of the static RunModal writes the row too, and deleting it blanks the next run
+/// (corpus-pr2464:"SRR Saved Row Tests"/SRR_StaticRunModalWithRecord_OkWritesRow).
 #[test]
-fn issue_8250_other_run_modal_overloads_keep_mains_result() {
+fn issue_8815_other_run_modal_overloads_write_the_row() {
     let o = run_tests(
         r#"
     [Test]
@@ -969,9 +979,9 @@ fn issue_8250_other_run_modal_overloads_keep_mains_result() {
         SetTxt := 'OBO-N01';
         Commit();
         Report.RunModal(Report::"Repro Saved Values", true);
-        Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '0');
+        Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '1');
         ClearRows(Report::"Repro Saved Values");
-        Expect('next run', RunRead(Report::"Repro Saved Values"), 'OBO-N01');
+        Expect('next run', RunRead(Report::"Repro Saved Values"), '');
     end;
 
     [Test]
@@ -983,9 +993,9 @@ fn issue_8250_other_run_modal_overloads_keep_mains_result() {
         SetTxt := 'OBO-N02';
         Commit();
         Report.RunModal(Report::"Repro Saved Values", true, false);
-        Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '0');
+        Expect('rows', Format(RowCount(Report::"Repro Saved Values")), '1');
         ClearRows(Report::"Repro Saved Values");
-        Expect('next run', RunRead(Report::"Repro Saved Values"), 'OBO-N02');
+        Expect('next run', RunRead(Report::"Repro Saved Values"), '');
     end;
 "#,
     );
@@ -1044,10 +1054,9 @@ fn issue_8250_substituted_run_keeps_mains_result() {
     assert_clean_pass(&o, &["N10_Substituted"]);
 }
 
-/// Review of PR 8511 round 2, B: the probe never confirms a second OK while a row stands (every test deletes the rows first).
-/// The SystemId of the row after such a re-save is not pinned: its read refuses.
+/// Issue 8815: a second OK over a standing row keeps its SystemId (corpus-pr2464:"SRR Saved Row Tests"/SRR_SaveAgain_KeepsSystemId).
 #[test]
-fn issue_8250_second_save_over_a_row_refuses_its_system_id() {
+fn issue_8815_second_save_over_a_row_keeps_its_system_id() {
     let o = run_tests(
         r#"
     [Test]
@@ -1063,11 +1072,11 @@ fn issue_8250_second_save_over_a_row_refuses_its_system_id() {
         First := ObjectOptions.SystemId;
         RunSet(Report::"Repro Saved Values", 'OBO-N08b');
         FindRow(Report::"Repro Saved Values", ObjectOptions);
-        Expect('same SystemId', Format(First = ObjectOptions.SystemId), 'No');
+        Expect('same SystemId', Format(First = ObjectOptions.SystemId), 'Yes');
     end;
 "#,
     );
-    assert_refused(&o, &["N08_SecondSaveSystemId"]);
+    assert_flagged_pass(&o, &["N08_SecondSaveSystemId"]);
 }
 
 /// Review of PR 8511 round 2, C: the probe reads the row as written (:218) and an exact copy inserted again (:277). A row
@@ -1095,9 +1104,9 @@ fn issue_8250_edit_of_another_column_refuses() {
     assert_refused(&o, &["N09_PublicVisible"]);
 }
 
-/// Review of PR 8511 round 2, L1: the probe report has one global (:37-38). A report with a second global keeps main's result.
+/// Issue 8815: a second global that no control binds changes nothing: the row is written and deleting it blanks the next run.
 #[test]
-fn issue_8250_report_with_another_global_keeps_mains_result() {
+fn issue_8815_report_with_another_global_writes_the_row() {
     let o = run_tests(
         r#"
     [Test]
@@ -1106,19 +1115,19 @@ fn issue_8250_report_with_another_global_keeps_mains_result() {
     begin
         ClearRows(Report::"Repro Extra Global");
         RunSet(Report::"Repro Extra Global", 'OBO-N07');
-        Expect('rows', Format(RowCount(Report::"Repro Extra Global")), '0');
+        Expect('rows', Format(RowCount(Report::"Repro Extra Global")), '1');
         ClearRows(Report::"Repro Extra Global");
-        Expect('next run', RunRead(Report::"Repro Extra Global"), 'OBO-N07');
+        Expect('next run', RunRead(Report::"Repro Extra Global"), '');
     end;
 "#,
     );
     assert_clean_pass(&o, &["N07_ExtraGlobal"]);
 }
 
-/// Review of PR 8511 round 3, D: an OK over a row AL inserted under the key writes no row. AL's columns stay and the values
-/// are kept outside the rows: main's result.
+/// Issue 8815: an OK over a row AL inserted under the key writes over it and keeps AL's columns
+/// (corpus-pr2464:"SRR Saved Row Tests").
 #[test]
-fn issue_8250_save_over_a_row_al_wrote_keeps_mains_result() {
+fn issue_8815_save_over_a_row_al_wrote_keeps_its_columns() {
     let o = run_tests(
         r#"
     [Test]
@@ -1147,5 +1156,5 @@ fn issue_8250_save_over_a_row_al_wrote_keeps_mains_result() {
     end;
 "#,
     );
-    assert_clean_pass(&o, &["N11_SaveOverALRow"]);
+    assert_flagged_pass(&o, &["N11_SaveOverALRow"]);
 }

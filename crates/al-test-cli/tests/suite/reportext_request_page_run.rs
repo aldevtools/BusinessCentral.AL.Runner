@@ -1,8 +1,9 @@
 //! A reportextension that changes the run (a modified data item trigger) and adds a field to the request page (al-runner issue
 //! 6302): the value a request page handler sets reaches the extension's trigger. Mirrors corpus reports/
-//! corpus:"LT WD Report Ext Request Page". SaveValues, a field bound to a report variable and a trigger on the extension's request page that
-//! writes a variable are not pinned with such an extension and stay refused.
+//! corpus:"LT WD Report Ext Request Page". A trigger on the extension's request page that writes a variable is not pinned with
+//! such an extension and stays refused. With SaveValues the OK close is served (al-runner issue 8815).
 
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 fn objects(save_values: bool, ext_trigger: bool) -> String {
@@ -48,7 +49,7 @@ reportextension 62702 "RX Statement Ext" extends "RX Statement"
     )
 }
 
-fn outcome(save_values: bool, ext_trigger: bool) -> Outcome {
+fn outcome(save_values: bool, ext_trigger: bool) -> (Outcome, Vec<Assumption>) {
     let src = format!(
         r#"{}
 codeunit 62790 T
@@ -67,28 +68,26 @@ codeunit 62790 T
 }}"#,
         objects(save_values, ext_trigger)
     );
-    let o = al_testkit::outcomes_in(&src, "T");
-    o[0].1.clone()
+    let o = al_testkit::outcomes_and_marks_in(&src, "T");
+    (o[0].1.clone(), o[0].2.clone())
 }
 
 #[test]
 fn a_request_page_field_of_an_extension_that_changes_the_run_reaches_its_trigger() {
-    assert_eq!(outcome(false, false), Outcome::Pass);
+    assert_eq!(outcome(false, false), (Outcome::Pass, Vec::new()));
 }
 
 #[test]
-fn save_values_or_a_trigger_on_the_extension_request_page_stays_refused() {
-    let o = outcome(false, true);
+fn a_trigger_on_the_extension_request_page_stays_refused_and_save_values_is_served() {
+    let (o, _) = outcome(false, true);
     assert!(
         matches!(&o, Outcome::NotRun(why) if why.contains("changes the run and extends the request page")),
         "{o:?}"
     );
-    // With SaveValues the close by OK is not pinned (the SaveAsXml and Cancel closes are: corpus al-language-onprem/report/
-    // corpus:"LT Y60 OP Ext SaveAsXml").
-    let o = outcome(true, false);
-    assert!(
-        matches!(&o, Outcome::NotRun(why) if why.contains("SaveValues") && why.contains("OK")),
-        "{o:?}"
+    // With SaveValues the close by OK of a run awaits corpus-pr2464:"SRR Saved Row Tests"/SRR_ExtensionThatChangesTheRun_OkWritesRow.
+    assert_eq!(
+        outcome(true, false),
+        (Outcome::Pass, vec![Assumption::SavedRequestValuesRow])
     );
 }
 

@@ -80,11 +80,13 @@ impl Session {
         modal: bool,
         printer: Option<&Value>,
         bare: bool,
+        substituted: bool,
         run: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
         let outer = self.report.start_run(crate::state::RunStart {
             modal,
             bare,
+            substituted,
             by_variable: false,
         });
         let printer = matches!(printer, Some(Value::Boolean(true)));

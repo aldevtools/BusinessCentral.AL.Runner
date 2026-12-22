@@ -30,9 +30,9 @@ impl Session {
     /// (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen, SaveValues_Ext_OkThenReopen `second_B`, `second_D`,
     /// `second_E`); a request page keeps its own, and the own ones of a reportextension that changes the run
     /// (corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun:
-    /// `basis=Details showall=Yes`), and those of another report extension (corpus:"OBV Var Run
-    /// Tests"/VarRunModal_NoDelete_NextVarRunShowsTheValues `Ext Note`; other types than Text await corpus-pr2464:"SRR Saved Row
-    /// Tests"/SRR_ExtensionThatOnlyAddsFields_NextRunShowsThem, `Assumption::SavedRequestValuesRow`).
+    /// `basis=Details showall=Yes`), and those of another report extension (
+    /// corpus:"OBV Var Run Tests"/VarRunModal_NoDelete_NextVarRunShowsTheValues `Ext Note`; other types than Text await
+    /// corpus-pr2464:"SRR Saved Row Tests"/SRR_ExtensionThatOnlyAddsFields_NextRunShowsThem, `Assumption::SavedRequestValuesRow`).
     pub(in crate::pages) fn var_slots(&self, st: &St) -> Vec<(Option<usize>, usize)> {
         let engine = self.engine();
         let request = self.is_request_page(st);
@@ -67,8 +67,8 @@ impl Session {
     /// base and the extension, and the close by Cancel stores nothing (al-language-onprem/reports/layouts-saveas/
     /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). The close by `close` (OK, an error) is not pinned, except
     /// the OK close when every control of a run-changing extension is one al-sema `ext_mirror` marks `EXT_MIRROR_SAVED_OK`,
-    /// or, on the page of a run, one bound to the extension's own variable (awaits corpus-pr2464:"SRR Saved Row
-    /// Tests"/SRR_ExtensionThatChangesTheRun_OkWritesRow).
+    /// or, on the page of a run, one bound to the extension's own variable (awaits
+    /// corpus-pr2464:"SRR Saved Row Tests"/SRR_ExtensionThatChangesTheRun_OkWritesRow).
     pub(in crate::pages) fn refuse_ext_save_values_close(&self, st: &St, close: &str) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];

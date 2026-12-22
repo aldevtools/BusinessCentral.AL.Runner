@@ -123,8 +123,8 @@ impl Session {
             match self.report_enter_world(&schema, window, ReportCall::variable(id == ids::REPORT_RUNMODAL_1)) {
                 Ok(enters) => {
                     let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
-                    // `UseRequestPage(false)` and `RunModal` (corpus:"OBV Var Run
-                    // Tests"/NoRequestPage_WithRow_RunsWithSavedValuesAndKeepsOneRow); `Run` is not measured.
+                    // `UseRequestPage(false)` and `RunModal` (
+                    // corpus:"OBV Var Run Tests"/NoRequestPage_WithRow_RunsWithSavedValuesAndKeepsOneRow); `Run` is not measured.
                     let ran = self.reading_saved_values(!window && id == ids::REPORT_RUNMODAL_1, |s| {
                         s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
                     });
@@ -605,7 +605,7 @@ impl Session {
                     s.reading_saved_values(reads_saved, |s| s.report_run(&inst, &schema, Entry::Run, window, None))
                 };
                 let bare = args.len() == 1 && number.is_none();
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
+                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, number.is_some(), run)
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
@@ -626,8 +626,8 @@ impl Session {
                 let result = match quit {
                     true => Ok(()),
                     false => {
-                        // A variable's `Execute('')` reads the saved values (corpus:"OBV Var Run
-                        // Tests"/VarExecute_WithRow_RunsWithSavedValues); `Report.Execute(Id, '')` does not.
+                        // A variable's `Execute('')` reads the saved values (
+                        // corpus:"OBV Var Run Tests"/VarExecute_WithRow_RunsWithSavedValues); `Report.Execute(Id, '')` does not.
                         self.reading_saved_values(parameters.is_none() && args.get(1).is_none(), |s| {
                             s.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute)
                         })

@@ -99,8 +99,8 @@ impl Session {
         let run = self.report_prepare(inst, schema, false)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-        // A variable's page shows the saved values, `Report.RunRequestPage(Id)` shows the defaults (corpus:"OBV Var Run
-        // Tests"/VarRunRequestPage_ShowsSavedValuesAndBlankAfterDelete, StaticRunRequestPage_ShowsBlankEvenWithRow). With
+        // A variable's page shows the saved values, `Report.RunRequestPage(Id)` shows the defaults (
+        // corpus:"OBV Var Run Tests"/VarRunRequestPage_ShowsSavedValuesAndBlankAfterDelete, StaticRunRequestPage_ShowsBlankEvenWithRow). With
         // parameters given, not measured: the defaults under them, as before.
         let start = if call.form == PageForm::Variable && call.seed.is_none() {
             crate::state::ReportStart::RequestOnlyShowingSaved
