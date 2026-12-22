@@ -8,7 +8,7 @@
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::ops;
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RtType, Value, VersionHow};
 use al_ir as ir;
 
 /// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back; with the set and the
@@ -56,7 +56,7 @@ pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKin
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
-pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
+pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept, UnkeptSequence};
 mod capture;
 mod ctx;
 mod debug;
@@ -315,7 +315,7 @@ pub struct Engine {
     pub(crate) field_facts: Arc<[Vec<ir::FieldFacts>]>,
     /// Per table object, the positions of the fields `RecordRef.FieldCount` and `FieldIndex` enumerate, in their order
     /// (`refs.rs` `enumerable_fields`), worked out on first use: they depend on the program alone (al-runner issue 5911).
-    pub(crate) enumerable_fields: Arc<[std::sync::OnceLock<Box<[usize]>>]>,
+    pub(crate) enumerable_fields: Arc<[std::sync::OnceLock<refs::FieldOrder>]>,
     /// Names this engine among all those the process built: state shared between sessions of one engine is keyed by it.
     pub uid: u64,
     /// The lookups of `platform::objects::Catalog` by object name and id, built on the first ask. The program is shared
@@ -944,6 +944,8 @@ pub struct Session {
     pub(crate) call_stack: Vec<CallFrame>,
     /// The object whose routine raised the last AL error that left a routine (the innermost frame of its call stack).
     pub(crate) error_raised_in: Option<usize>,
+    /// `error_raised_in` before that error (`faultsite.rs`).
+    raised_before: Option<usize>,
     /// The test runner's frames below a test, in `Callstack` form (`callstack.rs`); empty outside a test run.
     pub(crate) runner_frames: String,
     /// `faultsite.rs`: whether to record where errors and refusals leave from, and the last one.
@@ -1386,7 +1388,7 @@ pub struct Session {
     pub(crate) sysid_load: bool,
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
-    pub(crate) find_load: bool,
+    pub(crate) find_load: Option<VersionHow>,
     /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
     pub(crate) find_through_recordref: bool,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
@@ -1532,7 +1534,7 @@ impl Session {
             ui_caption_translated: Vec::new(),
             get_load: false,
             sysid_load: false,
-            find_load: false,
+            find_load: None,
             find_through_recordref: false,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
@@ -1638,6 +1640,7 @@ impl Session {
             next_call: Default::default(),
             call_stack: Vec::new(),
             error_raised_in: None,
+            raised_before: None,
             runner_frames: String::new(),
             fault_trace: false,
             fault_site_lost: false,
@@ -2717,7 +2720,7 @@ impl Session {
         // An error that leaves the routine takes the routine's frame into its call stack.
         if let (Err(Signal::Error(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
             if e.call_stack.is_empty() {
-                self.error_raised_in = Some(object);
+                self.raised_before = self.error_raised_in.replace(object);
             }
             self.add_leaving_frame(e, object, top);
         }

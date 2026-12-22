@@ -385,7 +385,9 @@ pub(crate) struct LiveCall {
     after_whole_write: bool,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
     touched: Rc<Cell<bool>>,
-    /// A trigger changed the xRec it got (fields or view): which xRec a later trigger sees is not measured.
+    /// A trigger changed the view of the xRec it got, or the fields of an xRec that is not the call's (main's xRec of the
+    /// table's own trigger): which xRec a later trigger sees is not measured. The fields and the load state of the call's
+    /// xRec are handed on (`write_call_xrec.rs` `XrecBuffer`).
     changed: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
@@ -547,18 +549,13 @@ fn own_xrec_uses(program: &al_ir::Program, table: usize) -> OwnXrecUses {
     uses
 }
 
-/// Whether record `x` holds exactly `fields` (`Value::identical`, so a Blob compares too) and `view`.
-fn holds(x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
-    fields_identical(&x.fields, fields) && XrecView::of(x).same(view)
-}
-
-/// [`holds`] for an xRec of `live`: for a single statement its filters follow Rec's (`write_call_xrec.rs`), so they are no
-/// change of the xRec.
-fn holds_of(live: &LiveCall, x: &RecordState, fields: &[Value], view: &XrecView) -> bool {
+/// Whether xRec `x` of `live` holds `view`: for a single statement its filters follow Rec's (`write_call_xrec.rs`), so
+/// they are no change of the xRec.
+fn view_held(live: &LiveCall, x: &RecordState, view: &XrecView) -> bool {
     if live.statement {
-        fields_identical(&x.fields, fields) && XrecView::of(x).same_beside_filters(view)
+        XrecView::of(x).same_beside_filters(view)
     } else {
-        holds(x, fields, view)
+        XrecView::of(x).same(view)
     }
 }
 
@@ -657,7 +654,7 @@ pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
 /// `Row_Copy_DeleteTrue` :3122) and `SetLoadFields` (the same file `Row_LoadFields_InsertTrue` :4877,
 /// `Row_LoadFields_DeleteTrue` :5000, `Cust_LoadFields_InsertTrue` :9086, `Cust_LoadFields_DeleteTrue` :9183; corpus PR
 /// 2401 XRecLoadFieldsTests.Codeunit.al :211-:818). xRec is Rec at the call, buffer and load state
-/// (`write_call_xrec.rs` `WriteCall::give_load`), under `xrec-insert-delete-call`.
+/// (`write_call_xrec.rs` `WriteCall::give_buffer`), under `xrec-insert-delete-call`.
 pub(super) fn record_miss(r: &RecordState, delete_all: bool, statement: bool) -> Result<(), ExtXrecMiss> {
     let facts = [
         (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
@@ -901,7 +898,7 @@ impl Session {
     }
 
     /// Whether the call is still in its measured shape: no unmeasured method ran on Rec, its view is the view at the call, and no
-    /// trigger changed its xRec.
+    /// trigger changed its xRec's view ([`LiveCall::changed`]).
     fn call_measured_now(live: &LiveCall, rec: &Rec) -> bool {
         Self::call_miss_now(live, rec).is_ok()
     }
@@ -950,7 +947,7 @@ impl Session {
             let view_read = self.own_xrec_uses(live.table).view;
             let as_main = main.as_ref().is_some_and(|m| {
                 let m = m.borrow();
-                fields_identical(&m.fields, &live.fields) && (XrecView::of(&m).same(&live.xview) || !view_read)
+                c.write.call().xrec_holds(&m.fields) && (XrecView::of(&m).same(&live.xview) || !view_read)
             });
             if at_call.is_some() || !as_main {
                 live.serve();
@@ -1245,13 +1242,8 @@ impl Session {
             self.ext_xrec_triggers -= 1;
             ran?;
             if measured {
-                let loaded = call.write.call().take_load(&x);
-                if !holds_of(
-                    live,
-                    &x.borrow(),
-                    loaded.as_deref().unwrap_or(&live.fields),
-                    &live.xview,
-                ) {
+                call.write.call().trigger_returned(&x);
+                if !view_held(live, &x.borrow(), &live.xview) {
                     live.changed.set(true);
                 }
             }
@@ -1344,9 +1336,9 @@ impl Session {
 
     /// Runs the table's own trigger `name` (`OnInsert`, `OnDelete`), if the table declares it, with the xRec of
     /// [`Self::insert_delete_table_xrec`] (from the call, `at_call` and `main`): a table without the trigger gives no xRec to
-    /// read, so it flags nothing. In a measured call, a write of the trigger to that xRec ends the measured shape for the
-    /// triggers after it: in BC the triggers that run after a write to xRec see it (XRecMsMultiAppsTests.al header, for a
-    /// write in an extension), and no cell measures such a write in the table's trigger.
+    /// read, so it flags nothing. In a measured call, what the trigger leaves in the call's xRec is the buffer of the triggers
+    /// after it (`write_call_xrec.rs` `WriteCall::trigger_returned`); a write to main's xRec, which is not the call's, ends
+    /// the measured shape for them ([`LiveCall::changed`]).
     ///
     /// `by`: the measured call, if any, and whether a single `Insert(true)` or `Delete(true)` statement of AL code on a Record
     /// variable runs the trigger (no row of a `DeleteAll`, [`ByStatement`]); only then may the trigger run the methods of
@@ -1390,11 +1382,12 @@ impl Session {
         }
         ran?;
         if let Some(x) = x {
-            let loaded = by.write().and_then(|w| w.take_load(x));
-            if let (Some(c), Some((fields, view))) = (call, before)
-                && !holds_of(&c.live, &x.borrow(), loaded.as_deref().unwrap_or(&fields), &view)
-            {
-                c.live.changed.set(true);
+            let taken = call.is_some() && by.write().is_some_and(|w| w.trigger_returned(x));
+            if let (Some(c), Some((fields, view))) = (call, before) {
+                let xs = x.borrow();
+                if !((taken || fields_identical(&xs.fields, &fields)) && view_held(&c.live, &xs, &view)) {
+                    c.live.changed.set(true);
+                }
             }
         }
         Ok(())

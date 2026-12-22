@@ -8,6 +8,17 @@ use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
+    /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver, and for
+    /// `CopyFilter` its target argument.
+    pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
+        if method.writes_filters() {
+            rec.borrow_mut().filter_generation.bump();
+        }
+        if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
+            target.borrow_mut().filter_generation.bump();
+        }
+    }
+
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
     pub(super) fn is_read_call(method: RecordOp) -> bool {
@@ -553,7 +564,7 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (corpus:"Test Trigger Dispatch Order"/TriggerOrder_Insert_RecordPipeline_IsStable).
-                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
+                let insert_hook = self.insert_db_hook(&t, rec, of_al, [statement, run, keep_id])?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {
@@ -752,7 +763,7 @@ impl Session {
                             self.null_system_id_after_failed_insert(rec, id_slot, &before_ins, [run, keep_id]);
                         }
                         let r = self.fail(&t, &row, true);
-                        self.note_failed_insert(&t, rec, &r);
+                        self.note_failed_insert(&t, rec, &r, insert_hook);
                         // A guarded Insert of the key whose statement-form Insert is pending drops that pending error: a Commit
                         // or a read after it raises nothing, and GetLastErrorText gives its text (corpus:"LT Y38 DK Tests"
                         // DK_AfterEvent_Statement_ThenGuardedInsert,
@@ -797,6 +808,7 @@ impl Session {
             }
             RecordOp::Modify => {
                 let run = arg_bool(args, 0)?;
+                let ret_used = self.ret_used;
                 let caller = self.take_modify_caller();
                 let read_rolled = Self::modify_read_the_rolled_row(rec, &t, caller);
                 self.tenant_license_state_refuses(&t, "modify")?;
@@ -868,13 +880,14 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
-                self.global_trigger(&t, GlobalOp::Modify, rec, xrec.as_ref())?;
-                self.before_row_write(&t, rec, Some((&pk, entry_version.as_ref(), entry_counter)))?;
-                if self.is_user_row(&t, rec.borrow().temporary) {
-                    self.user_before_modify(&t, rec)?;
-                }
-                self.check_code_storage(&t, rec, true)?;
-                self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
+                let failed_insert_source_version = self.finish_modify_database_checks(
+                    &t,
+                    rec,
+                    xrec.as_ref(),
+                    stored_row.as_deref(),
+                    (run, ret_used),
+                    (&pk, entry_version.as_ref(), entry_counter),
+                )?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
                 let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
@@ -929,7 +942,7 @@ impl Session {
                 let before = self.store.change_counter();
                 match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, (run, changed));
+                        self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
                         self.note_row_written(rec, &t);
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
@@ -1172,9 +1185,10 @@ impl Session {
                     Some(row) => {
                         // Every form of Find gives the origin FindFirst gives (corpus:"LT Y89 Stale Find",
                         // Y89_Part1_find_*, against corpus:"LT Y76 Stale Buffers" Y76_Part1_*).
-                        self.find_load = true;
+                        self.find_load =
+                            Some(self.find_version_how(rec, method == RecordOp::FindSet && args.is_empty() && asc));
                         let loaded = self.as_find_first(method, rec, |s| s.load(rec, row));
-                        self.find_load = false;
+                        self.find_load = None;
                         loaded?;
                         Ok(Value::Boolean(true))
                     }
@@ -1338,9 +1352,9 @@ impl Session {
                         Some(row) => {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
                             // Y89_Part1_next, Y89_Part1_findset_next, Y89_Part1_descending_next; corpus:"LT Y89 Stale Find"/Y89_Part1_transfer_find_plus transfer_next).
-                            self.find_load = true;
+                            self.find_load = Some(self.next_version_how(rec, &t, forward && args.is_empty()));
                             let loaded = self.load(rec, row);
-                            self.find_load = false;
+                            self.find_load = None;
                             loaded?;
                             moved += 1;
                         }
@@ -2218,7 +2232,7 @@ impl Session {
     /// and SystemRowVersion (corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp, `shared copy insert`).
     fn init_fields(&mut self, t: &TableDef, rec: &Rec) -> al_builtins::record_fields::Fields {
         let mut fresh = self.initial_fields(t.object as usize);
-        if self.temp_never_stamps(t, rec) {
+        if self.temp_never_stamps(rec) {
             let r = rec.borrow();
             let facts = &self.engine.table_facts[t.object as usize].sql_timestamp;
             for (i, f) in t.fields.iter().enumerate() {
