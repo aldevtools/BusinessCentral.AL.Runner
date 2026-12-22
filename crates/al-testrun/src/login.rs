@@ -93,16 +93,17 @@ pub(crate) fn watched(session: &al_vm::Session, disabled: bool) -> Option<&'stat
 
 /// Whether the login of test codeunit `test` is raised through Microsoft's code in a session `watched` like this, on a
 /// first run or on the run again after a refusal (`after_refusal`): [`decide`] answers [`Login::Raise`] and the session has
-/// a client. The only login a session can replay (`login_start.rs`). Once per engine, codeunit, watch and run. A codeunit
+/// a client. `Some(fallback)` is its answer, the only login a session can replay (`login_start.rs`); the login key holds
+/// it, so two codeunits with another answer never share a start. Once per engine, codeunit, watch and run. A codeunit
 /// that becomes `Raise` only because the checklist is set up (`install::open_test_session_company`) runs its login.
-pub(crate) fn raises(
+pub(crate) fn raised(
     engine: &Engine,
     lowered: &Lowered,
     test: usize,
     watched: Option<&'static str>,
     after_refusal: bool,
-) -> bool {
-    type Raises = std::sync::Mutex<std::collections::HashMap<(usize, Option<&'static str>, bool), bool>>;
+) -> Option<bool> {
+    type Raises = std::sync::Mutex<std::collections::HashMap<(usize, Option<&'static str>, bool), Option<bool>>>;
     #[derive(Default)]
     struct Memo(Raises);
     let memo = engine.derived(Memo::default);
@@ -114,11 +115,10 @@ pub(crate) fn raises(
     {
         return known;
     }
-    let raised = watched != Some(NO_CLIENT)
-        && matches!(
-            decide(engine, lowered, test, watched, after_refusal),
-            Login::Raise { .. }
-        );
+    let raised = match (watched != Some(NO_CLIENT)).then(|| decide(engine, lowered, test, watched, after_refusal)) {
+        Some(Login::Raise { fallback }) => Some(fallback),
+        _ => None,
+    };
     memo.0
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

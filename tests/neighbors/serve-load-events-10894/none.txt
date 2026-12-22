@@ -1,0 +1,1 @@
+Serve protocol output only: recordEvents now also lists the loads of records, from a recorder that reads and changes no value, outcome or counter; one end-of-call check in the record method of AL code now also records the load. No AL-visible answer changes.
