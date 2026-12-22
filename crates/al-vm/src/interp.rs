@@ -4,6 +4,7 @@
 //! `application_area`, constants.
 use super::*;
 use crate::blob_transfer::{BlobMove, FieldKind, Holder};
+use crate::clear_all_reset::TempRecords;
 use crate::platform::relation_field_no_readers::relation_field_no_value_read;
 use crate::var_option::Store;
 use al_builtins::builtin_id::BuiltinId;
@@ -348,7 +349,7 @@ impl Session {
         };
         let table_like = matches!(o.kind, al_ir::ObjKind::Table | al_ir::ObjKind::TableExtension);
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
-        self.alias_any(&f.instance, f)?;
+        let own = self.clear_all_unwatched(&f.instance, f)?;
         let globals = f.instance.borrow().globals.clone();
         let site = crate::clear_shared_codeunit::ClearAllSite {
             instance: &f.instance,
@@ -367,23 +368,12 @@ impl Session {
         let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
-        let fresh = self.cleared_slot_defaults(&o.globals);
         self.marked_wrote(&f.instance);
-        let mut inst = f.instance.borrow_mut();
-        for (i, v) in fresh.into_iter().enumerate() {
-            if !keep.contains(&i) {
-                if !matches!(v, Value::Array(_)) || kept_tables.contains(&i) {
-                    keep_temp_table(&inst.globals[i], &v);
-                }
-                inst.globals[i] = v;
-            }
-        }
+        self.clear_all_store(own, &keep, TempRecords::KeepTables(&kept_tables))?;
         if table_like {
-            drop(inst);
             return self.clear_all_other_table_instances(f);
         }
         if page_ext {
-            drop(inst);
             return self.clear_all_base_page(f);
         }
         // ClearAll in a page resets the globals of its page extensions too: a flag an extension set in its OnOpenPage reads
@@ -394,11 +384,10 @@ impl Session {
         let o = &engine.program.objects[object];
         if o.kind == al_ir::ObjKind::Page {
             let curr = o.page.as_ref().map(|p| p.curr_page_slot);
-            let st = curr.and_then(|c| match &inst.globals[c] {
+            let st = curr.and_then(|c| match &f.instance.borrow().globals[c] {
                 Value::TestPage(st) => Some(crate::pages::st_of(st).clone()),
                 _ => None,
             });
-            drop(inst);
             if let Some(st) = st {
                 let exts = st.borrow().ext_instances.clone();
                 for (e, ext) in exts {
@@ -409,22 +398,14 @@ impl Session {
                         .chain(eo.xrec_slot)
                         .chain(eo.globals.iter().position(|g| g.name == "CurrPage"))
                         .collect();
+                    let unwatched = self.clear_all_unwatched(&ext, f)?;
                     let ext_globals = ext.borrow().globals.clone();
                     self.clear_all_bound_globals(&ext_globals, &keep, None)?;
-                    let fresh = self.cleared_slot_defaults(&eo.globals);
-                    let mut ei = ext.borrow_mut();
-                    for (i, v) in fresh.into_iter().enumerate() {
-                        if keep.contains(&i) {
-                            continue;
-                        }
-                        // A temporary record of an extension is not pinned (see above): refused.
-                        if matches!(&ei.globals[i], Value::Record(r) if r.borrow().temporary) {
-                            return Err(Signal::Unsupported(
-                                "ClearAll in a page whose extension has a global temporary record (not pinned)".into(),
-                            ));
-                        }
-                        ei.globals[i] = v;
-                    }
+                    // A temporary record of an extension is not pinned (see above): refused.
+                    let temp = TempRecords::Refuse(
+                        "ClearAll in a page whose extension has a global temporary record (not pinned)",
+                    );
+                    self.clear_all_store(unwatched, &keep, temp)?;
                 }
             }
         }
@@ -525,21 +506,11 @@ impl Session {
             ));
         }
         for (o, inst) in others {
-            self.alias_any(&inst, f)?;
-            let keep = slots(o);
-            let fresh = self.cleared_slot_defaults(&objects[o].globals);
-            let mut i = inst.borrow_mut();
-            for (g, v) in fresh.into_iter().enumerate() {
-                if keep.contains(&g) {
-                    continue;
-                }
-                if matches!(&i.globals[g], Value::Record(r) if r.borrow().temporary) {
-                    return Err(Signal::Unsupported(
-                        "ClearAll in a table or table extension whose other part has a global temporary record (not pinned)".into(),
-                    ));
-                }
-                i.globals[g] = v;
-            }
+            let unwatched = self.clear_all_unwatched(&inst, f)?;
+            let temp = TempRecords::Refuse(
+                "ClearAll in a table or table extension whose other part has a global temporary record (not pinned)",
+            );
+            self.clear_all_store(unwatched, &slots(o), temp)?;
         }
         Ok(Value::Null)
     }
@@ -1271,7 +1242,7 @@ impl Session {
     #[inline(never)]
     fn alias_access_slow(&self, i: usize, f: &Frame) -> Result<(), Signal> {
         for w in &self.var_alias_watch {
-            if w.global != i || !self.watch_covers(w, &f.instance, f) {
+            if w.global != i || !self.watch_covers(w, &f.instance, Some(f)) {
                 continue;
             }
             if let Some(id) = w.assumed {
@@ -1291,14 +1262,20 @@ impl Session {
         Ok(())
     }
 
-    /// Whether watch `w` counts when code of frame `f` reaches a global of `instance` by its name: the one condition of
-    /// `alias_access`, `alias_access_of` and `alias_any`. A pinned scalar counts for code of the instance itself, as on
-    /// main. A global handed to a MockGraphQuery parameter counts for any code, once the session has built a mock
-    /// object: before that every such variable is empty, and main's answer is kept.
-    fn watch_covers(&self, w: &crate::AliasWatch, instance: &Rc<RefCell<Instance>>, f: &Frame) -> bool {
+    /// Whether watch `w` counts when a global of `instance` is reached: by its name from code of frame `by`, or by a reset
+    /// of the whole instance that no code names (`None`). The one condition of `alias_access`, `alias_access_of` and the
+    /// resets (`clear_all_reset.rs`). A pinned scalar counts for code of the instance itself, as on main. A global handed
+    /// to a MockGraphQuery parameter counts for any code and any reset, once the session has built a mock object: before
+    /// that every such variable is empty, and main's answer is kept.
+    pub(crate) fn watch_covers(
+        &self,
+        w: &crate::AliasWatch,
+        instance: &Rc<RefCell<Instance>>,
+        by: Option<&Frame>,
+    ) -> bool {
         Rc::ptr_eq(&w.instance, instance)
             && match w.assumed {
-                None => Rc::ptr_eq(instance, &f.instance),
+                None => by.is_some_and(|f| Rc::ptr_eq(instance, &f.instance)),
                 Some(_) => self.dotnet.mocks_made > 0,
             }
     }
@@ -1311,7 +1288,7 @@ impl Session {
         if self.var_alias_watch.is_empty() {
             return Ok(());
         }
-        match (self.var_alias_watch.iter()).find(|w| w.global == i && self.watch_covers(w, instance, f)) {
+        match (self.var_alias_watch.iter()).find(|w| w.global == i && self.watch_covers(w, instance, Some(f))) {
             Some(_) => Err(self.alias_refusal(i, instance, ONE_VARIABLE_NOT_PINNED)),
             None => Ok(()),
         }
@@ -1330,20 +1307,11 @@ impl Session {
         }
     }
 
-    fn alias_refusal(&self, i: usize, instance: &Rc<RefCell<Instance>>, why: &str) -> Signal {
+    pub(crate) fn alias_refusal(&self, i: usize, instance: &Rc<RefCell<Instance>>, why: &str) -> Signal {
         let name = &self.engine.program.objects[instance.borrow().object as usize].globals[i].name;
         Signal::unsupported(format!(
             "the global variable {name} is read or changed by its name while a procedure it was passed to by var runs {why}"
         ))
-    }
-
-    /// Whether any global of `instance` is watched (`watch_covers`), for ClearAll in frame `f`, which resets them all: not
-    /// pinned for a global a running procedure got by var.
-    pub(crate) fn alias_any(&self, instance: &Rc<RefCell<Instance>>, f: &Frame) -> Result<(), Signal> {
-        match (self.var_alias_watch.iter()).find(|w| self.watch_covers(w, instance, f)) {
-            Some(w) => Err(self.alias_refusal(w.global, instance, "(ClearAll of it is not pinned)")),
-            None => Ok(()),
-        }
     }
 
     /// The final value of a by-reference parameter goes back to the caller's place. An `HttpContent` the callee only worked on is the

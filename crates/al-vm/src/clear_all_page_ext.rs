@@ -43,7 +43,7 @@ impl Session {
         let Some(base) = st.borrow().instance.clone() else {
             return Ok(Value::Null);
         };
-        self.alias_any(&base, f)?;
+        let unwatched = self.clear_all_unwatched(&base, f)?;
         let bo = &objects[base.borrow().object as usize];
         let keep: Vec<usize> = bo
             .rec_slot
@@ -51,19 +51,10 @@ impl Session {
             .chain(bo.xrec_slot)
             .chain(bo.page.as_ref().map(|p| p.curr_page_slot))
             .collect();
-        let fresh = self.cleared_slot_defaults(&bo.globals);
-        let mut b = base.borrow_mut();
-        for (g, v) in fresh.into_iter().enumerate() {
-            if keep.contains(&g) {
-                continue;
-            }
-            if matches!(&b.globals[g], Value::Record(r) if r.borrow().temporary) {
-                return Err(Signal::Unsupported(
-                    "ClearAll in a page extension whose base page has a global temporary record (not pinned)".into(),
-                ));
-            }
-            b.globals[g] = v;
-        }
+        let temp = crate::clear_all_reset::TempRecords::Refuse(
+            "ClearAll in a page extension whose base page has a global temporary record (not pinned)",
+        );
+        self.clear_all_store(unwatched, &keep, temp)?;
         Ok(Value::Null)
     }
 }

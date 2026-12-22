@@ -504,7 +504,7 @@ impl Session {
                         // trigger raises is not pinned and leaves the variable as it is.
                         Err(e) => {
                             if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
-                                self.report_clear(&inst);
+                                self.report_clear(&inst)?;
                             }
                             Err(e)
                         }
@@ -521,7 +521,7 @@ impl Session {
                 // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
                 // master ac3499d6: `found=Yes visited=2 userp=No`).
                 if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
-                    self.report_clear(&inst);
+                    self.report_clear(&inst)?;
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
                     self.report.report_run_modal_done.retain(|w| w.strong_count() > 0);
@@ -1152,18 +1152,6 @@ impl Session {
             f.rerun = true;
         }
         fresh
-    }
-
-    fn report_clear(&mut self, inst: &Inst) {
-        let object = inst.borrow().object as usize;
-        let fresh = self.instance(object);
-        let globals = std::mem::take(&mut fresh.borrow_mut().globals);
-        inst.borrow_mut().globals = globals;
-        inst.borrow_mut().rerun = true;
-        inst.borrow_mut().exts.clear();
-        self.report
-            .request_captions
-            .retain(|(w, ..)| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
     }
 
     // ------------------------------------------------------------------ table views

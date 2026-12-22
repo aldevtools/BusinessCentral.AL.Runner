@@ -90,6 +90,7 @@ mod caller_writes;
 mod callstack;
 mod caught_errors;
 mod clear_all_page_ext;
+mod clear_all_reset;
 mod clear_shared_codeunit;
 mod code_storage_check;
 mod column_formatter;
