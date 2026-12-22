@@ -18,7 +18,7 @@ impl Session {
         }
         let shape = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.stale && !s.dirty && s.host.is_none() && s.window_from_start
+            s.cursor == Cursor::Row && !s.draft && !s.stale && !s.dirty && s.host.is_none() && s.window.from_start
         };
         if !shape {
             return Ok(false);

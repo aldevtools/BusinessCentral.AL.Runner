@@ -506,13 +506,7 @@ impl Session {
         // A list longer than its window first reads on to the end of the view (the new line goes after the last row).
         let reads_on = {
             let s = st.borrow();
-            keep_focus
-                && s.host.is_none()
-                && s.cursor == Cursor::Row
-                && !s.draft
-                && s.window_from_start
-                && s.window.len() == Self::WINDOW
-                && !s.window_eof
+            keep_focus && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && s.window.one_load_from_start()
         } && self.is_list(st)
             && self.declares(st, "onaftergetrecord")
             && self.declares(st, "onaftergetcurrrecord")
@@ -528,10 +522,10 @@ impl Session {
                 && self.is_list(st)
                 && s.cursor == Cursor::Row
                 && !s.draft
-                && s.window_from_start
-                && (s.window.len() < Self::WINDOW || s.window_whole))
-                .then(|| s.window.last().map(|w| w.stored.clone()))
-                .flatten()
+                && s.window.from_start
+                && s.window.short_or_whole())
+            .then(|| s.window.last().map(|w| w.stored.clone()))
+            .flatten()
         };
         // New() from the untouched placeholder line the cursor moved onto keeps the row above it as the lower neighbour and
         // burns one interval on the placeholder (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine:
