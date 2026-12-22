@@ -273,6 +273,8 @@ impl Session {
         // (`self_filled_part.rs`, corpus PR 2072 OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow). It is asked at every
         // landing, as an open it does not serve (OpenEdit, OpenNew) marks the part's log there.
         let cell_reads = self.self_filled_part_reads(st)?;
+        // That read starts from `=>`, as the cells measure (:989 `F:=>=Yes;R:R1;...`), not from the `=><` chosen for a part.
+        let which = if cell_reads { "=>" } else { which };
         let host_shows_no_row = (view_host_no_row && !cell_reads) || edit_host_no_row;
         if !host_shows_no_row && self.nav_find(st, which)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although

@@ -334,8 +334,8 @@ codeunit 79620 "NB OFR Tests"
     end;
 
     // Review of runner PR 10506 (H2): other hosts of the part (corpus PR 2072). BC fills the part of a host with no row
-    // (HostNoRow_OpenView_PartFirstRow); the runner, main and head alike, reads nothing there: a gap of its own, not the
-    // Which. A host OnAfterGetRecord with code keeps main's answer and log (BC: HostUpdatesPart_OpenView_PartFirstRow reads
+    // (HostNoRow_OpenView_PartFirstRow); the runner reads only the cell's own part there (`self_filled_part.rs`), and
+    // nothing on this shape, main and head alike. A host OnAfterGetRecord with code keeps main's answer and log (BC: HostUpdatesPart_OpenView_PartFirstRow reads
     // twice, each `=>`), or is refused (HostMovesPartToSecond_OpenView_PartFirstRow).
     [Test]
     procedure NoRowHost_OpenView_PartFirstRow()
