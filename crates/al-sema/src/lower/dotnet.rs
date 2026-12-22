@@ -5,8 +5,6 @@ use super::*;
 
 // Refusals of a by-value `MockGraphQuery` parameter (`is_mock_graph_query`): each is a shape no corpus cell measures (probe
 // cells: handoff mock-graph-query-r3.md, section 5).
-pub(super) const MOCK_PARAM_BY_VAR: &str = "a by-value MockGraphQuery parameter passed on by var (not pinned)";
-pub(super) const MOCK_PARAM_SHARED: &str = "an assignment to a by-value MockGraphQuery parameter of an event subscriber or of an object that implements an interface (not pinned)";
 
 impl Lowerer<'_> {
     /// An argument of a DotNet member: a plain variable goes by place, so a by-reference .NET
@@ -259,7 +257,7 @@ impl Lowerer<'_> {
     /// The argument of a DotNet parameter that is not an ordinary by-value copy: a `[RunOnClient]` variable
     /// (`run_on_client_arg`), or a variable handed to a by-value `MockGraphQuery` parameter, which goes by reference
     /// (`is_mock_graph_query`; the parameter's type was written in the file of `callee`, an (object, routine)). `None` for any
-    /// other argument. A by-value mock parameter passed on to a `var` parameter refuses the routine (`mock_param_refusal`).
+    /// other argument. A by-value mock parameter passed on to a `var` parameter marks its assumption (`note_mock_param_by_var`).
     pub(crate) fn dotnet_param_arg(
         &mut self,
         callee: (usize, usize),
@@ -267,9 +265,7 @@ impl Lowerer<'_> {
         ty: &Ty,
         a: &SyntaxNode,
     ) -> L<Option<ir::Arg>> {
-        if let Some(why) = self.mock_param_refusal(by_var, a) {
-            return Err(why.into());
-        }
+        self.note_mock_param_by_var(by_var, a);
         Ok(self.run_on_client_arg(by_var, ty, a).or_else(|| {
             let by_ref = !by_var && self.is_mock_graph_query(self.ws.objects[callee.0].file, ty);
             by_ref.then(|| self.place(a).ok().map(ir::Arg::Ref)).flatten()
@@ -281,11 +277,11 @@ impl Lowerer<'_> {
     /// mock to a by-value parameter, and the caller's variable then holds it (corpus
     /// tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock, which passes on
     /// BC 27.5, 28.5 and 29.0 only when GraphQuery(MockGraphQuery) of the "Azure AD Graph Test Library" reads that mock).
-    /// Measured: that one by-value parameter of that class reaches the caller while the caller's variable is empty. The caller
-    /// holding a mock is served only for a callee that reads or fills that same mock: an assignment to the parameter then
-    /// refuses (`DotNetOp::MockParamAssign`), as do passing it on by `var` (`mock_param_refusal`) and an assignment in an event
-    /// subscriber or in an object that implements an interface (`assigns_shared_mock_param`). The other classes keep the by-value copy as on main, until
-    /// a probe measures them (cells: handoff mock-graph-query-r3.md, sections 5 and 6).
+    /// Measured: that one by-value parameter of that class, called by name, reaches the caller while the caller's variable is
+    /// empty. Which assignment to the parameter is served is decided when it runs, by how the parameter was bound
+    /// (`DotNetOp::MockParamAssign`, al-vm `dotnet/mock_param.rs`); passing it on by `var` is assumed (`note_mock_param_by_var`). The
+    /// other classes keep the by-value copy as on main, until a probe measures them (`docs/probes-needed.md`, row
+    /// "DotNet MockGraphQuery").
     pub(crate) fn is_mock_graph_query(&self, file: usize, ty: &Ty) -> bool {
         let Ty::DotNet(alias) = ty else { return false };
         self.ws
@@ -294,27 +290,18 @@ impl Lowerer<'_> {
     }
 
     /// Whether `a` names a by-value `MockGraphQuery` parameter of the routine being lowered. Such a parameter stands for the
-    /// caller's variable: it may be read, filled while empty (`MockParamAssign`) and passed on by value; passing it on by
-    /// `var` refuses (the callee could then change a mock the caller holds, not measured). `Clear` of one that holds a mock
-    /// refuses at run time, as for every DotNet variable.
-    pub(crate) fn is_mock_value_param(&self, a: &SyntaxNode) -> bool {
+    /// caller's variable: it may be read, assigned (`MockParamAssign`) and passed on.
+    fn is_mock_value_param(&self, a: &SyntaxNode) -> bool {
         matches!(self.res(a), Some(Res::Local(n))
             if self.locals.get(n).and_then(|&j| self.mock_value_params.get(j)).copied().unwrap_or(false))
     }
 
-    /// Why a call with `a` as the argument of a parameter passed by `var` is refused: `a` is a by-value `MockGraphQuery`
-    /// parameter of this routine (the callee could change a mock the caller holds).
-    pub(crate) fn mock_param_refusal(&self, by_var: bool, a: &SyntaxNode) -> Option<&'static str> {
-        (by_var && self.is_mock_value_param(a)).then_some(MOCK_PARAM_BY_VAR)
-    }
-
-    /// Whether the routine being lowered is an event subscriber or belongs to an object that implements an interface. The
-    /// by-value mock parameter of such a routine may be bound to a variable the publisher or the interface caller holds, and
-    /// whether an assignment reaches it is not measured (probe cells: handoff mock-graph-query-r3.md, section 5). Main built
-    /// no mock at all, so refusing the assignment loses no pass.
-    fn assigns_shared_mock_param(&self) -> bool {
-        self.routine_has_attribute(self.oi, self.routine_idx, &["EventSubscriber"])
-            || !self.ws.objects[self.oi].implements.is_empty()
+    /// A call that hands `a`, a by-value `MockGraphQuery` parameter of this routine, to a parameter passed by `var`: the
+    /// callee then works on the first caller's variable (assumption `mock-graph-query-by-value-parameter`).
+    pub(crate) fn note_mock_param_by_var(&self, by_var: bool, a: &SyntaxNode) {
+        if by_var && self.is_mock_value_param(a) {
+            self.assume(al_builtins::assumptions::Assumption::MockGraphQueryByValueParameter);
+        }
     }
 
     /// `P := value` where `P` is a `var` DotNet parameter: it stands for a `[RunOnClient]` variable when the caller passed one
@@ -325,9 +312,6 @@ impl Lowerer<'_> {
                 if self.var_params.get(*j).copied().unwrap_or(false) && matches!(target_ty, Ty::DotNet(_)) =>
             {
                 let by_value_mock = self.mock_value_params.get(*j).copied().unwrap_or(false);
-                if by_value_mock && self.assigns_shared_mock_param() {
-                    return ir::Expr::Refused(MOCK_PARAM_SHARED.to_string());
-                }
                 ir::Expr::DotNet {
                     ty: None,
                     receiver: Some(Box::new(value)),

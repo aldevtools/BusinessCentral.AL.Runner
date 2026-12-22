@@ -20,6 +20,7 @@ mod graph_query;
 mod gzip_inflate;
 pub(crate) mod instream_arg;
 mod invoke_exception;
+pub(crate) mod mock_param;
 mod last_error;
 mod not_created;
 mod null_value_type;
@@ -198,6 +199,8 @@ pub struct DotNetState {
     /// Bit `i` set: argument `i` of the call `dotnet_apply` is about to make is a DateTime parameter (`zone_rules.rs`
     /// `al_datetime_args`; taken at its start).
     pub(crate) al_datetime_args: u64,
+    /// Set by `finish_call` just before a call, taken by the callee's frame (`mock_param.rs`, `Frame::direct_dotnet`).
+    pub(crate) next_direct_params: mock_param::DirectParams,
     /// The last .NET result was a null `string` (ADR-024). Set by the reply of a host call and
     /// cleared at the start of every `DotNet` member, so a settle step that runs right after
     /// the member reads the declared type of the null it got.
@@ -238,6 +241,7 @@ impl DotNetState {
             entry_streams,
             result_ty,
             al_datetime_args,
+            next_direct_params,
             null_string,
             password_rng,
             host_calls,
@@ -258,6 +262,7 @@ impl DotNetState {
             && entry_streams.is_empty()
             && result_ty.is_none()
             && *al_datetime_args == 0
+            && next_direct_params.is_none()
             && !null_string
             && password_rng.is_none()
             && *host_calls == 0
@@ -285,6 +290,7 @@ impl DotNetState {
             entry_streams,
             result_ty: _,
             al_datetime_args: _,
+            next_direct_params: _,
             null_string: _,
             password_rng,
             host_calls,
@@ -431,18 +437,6 @@ fn run_on_client_call(kind: MemberKind, member: &str, clr_type: Option<&str>, ar
     ))
 }
 
-/// `Target := recv` where `Target` is a by-value `MockGraphQuery` parameter (`ir::DotNetOp::MockParamAssign`; `args` holds the
-/// target's value). An empty target takes `recv`: the caller's variable is filled (corpus
-/// tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock). A target that holds
-/// a mock refuses: whether the caller's variable keeps it is not measured (probe cells: handoff mock-graph-query-r3.md,
-/// section 5).
-fn mock_param_assign(recv: Value, args: &[Value]) -> Result<Value, Signal> {
-    match args.first() {
-        Some(Value::Null) => Ok(recv),
-        _ => unsupported("an assignment to a by-value MockGraphQuery parameter that already holds a mock (not pinned)"),
-    }
-}
-
 impl Session {
     /// `Target := recv` where the target may be a `[RunOnClient]` variable (`ir::DotNetOp::ClientAssign`): `args` is empty when
     /// the target is one, else it holds the target's value. A service-tier object cannot go to the client: the error names
@@ -553,7 +547,7 @@ impl Session {
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
             ir::DotNetOp::ClientAssign => return self.run_on_client_assign(recv, &values),
-            ir::DotNetOp::MockParamAssign => return mock_param_assign(recv, &values),
+            ir::DotNetOp::MockParamAssign => return Ok(mock_param::mock_param_assign(recv, &values, &places, f)),
             ir::DotNetOp::ClientCall(why) => return unsupported(why.clone()),
             _ => {}
         }

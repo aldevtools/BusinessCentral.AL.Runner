@@ -1025,6 +1025,9 @@ impl Session {
         if facts.var_decimals {
             self.events.next_decimal_fields = self.decimal_fields_of((object, routine), args, &values, try_call, f);
         }
+        if facts.dotnet_refs {
+            self.dotnet.next_direct_params = self.direct_dotnet_params((object, routine), args, f);
+        }
         let var_lens = facts.var_lens;
         if var_lens {
             self.events.next_var_lens = self.var_lens_of(object, routine, args, f);
@@ -1072,6 +1075,7 @@ impl Session {
         }
         // A call refused before its frame was made leaves them behind.
         self.events.next_decimal_fields = None;
+        self.dotnet.next_direct_params = None;
         if var_lens {
             self.events.next_var_lens.clear();
         } else if facts.publisher {

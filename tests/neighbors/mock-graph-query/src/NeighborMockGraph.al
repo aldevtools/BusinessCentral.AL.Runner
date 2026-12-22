@@ -26,6 +26,7 @@ codeunit 88400 "NG Holder"
 {
     var
         Mock: DotNet NgMock;
+        Own: DotNet NgMock;
 
     procedure Make()
     begin
@@ -70,6 +71,43 @@ codeunit 88400 "NG Holder"
     procedure PassOnByValue(Target: DotNet NgMock)
     begin
         GiveByValue(Target);
+    end;
+
+    // A mock that holds user 'b-1': the tests tell it from a mock of their own.
+    procedure MarkedMock(): DotNet NgMock
+    var
+        M: DotNet NgMock;
+        U: DotNet NgUser;
+    begin
+        M := M.MockGraphQuery();
+        U := U.UserInfo();
+        U.ObjectId := 'b-1';
+        M.AddUser(U);
+        exit(M);
+    end;
+
+    procedure MakeMarked()
+    begin
+        Mock := MarkedMock();
+    end;
+
+    procedure GiveThenError(Target: DotNet NgMock)
+    begin
+        Target := Mock;
+        Error('boom');
+    end;
+
+    // The global and the parameter while the call runs: what the global shows after the parameter is assigned.
+    procedure GlobalShowsParameterInside(): Boolean
+    begin
+        Clear(Own);
+        exit(FillAndLookAtGlobal(Own));
+    end;
+
+    local procedure FillAndLookAtGlobal(Target: DotNet NgMock): Boolean
+    begin
+        Target := Mock;
+        exit(not IsNull(Own));
     end;
 
     procedure GiveBuilderByValue(Target: DotNet NgBuilder)

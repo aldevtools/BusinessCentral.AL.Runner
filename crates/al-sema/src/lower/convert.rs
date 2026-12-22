@@ -942,12 +942,11 @@ impl<'a> Lowerer<'a> {
         let mut out = Vec::new();
         for (i, a) in args.iter().enumerate() {
             let p = sig.params.get(i).ok_or("too many arguments")?;
-            if p.by_var && self.is_mock_value_param(a) {
-                return Ok(ir::Expr::Refused(format!(
-                    "call `{}`: {}",
-                    sig.name,
-                    super::dotnet::MOCK_PARAM_BY_VAR
-                )));
+            self.note_mock_param_by_var(p.by_var, a);
+            // A by-value `MockGraphQuery` parameter of the interface procedure goes by reference, as in a call by name.
+            if !p.by_var && self.is_mock_graph_query(self.ws.objects[iface].file, &p.ty) {
+                out.push(ir::Arg::Ref(self.place(a)?));
+                continue;
             }
             if p.by_var {
                 let arg = ir::Arg::Ref(self.place(a)?);

@@ -466,6 +466,8 @@ pub(crate) struct RoutineFacts {
     /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
     /// `Frame::decimal_fields`).
     pub var_decimals: bool,
+    /// A DotNet parameter passed by reference: a call hands the frame how each one is bound (`dotnet/mock_param.rs`).
+    pub dotnet_refs: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -493,6 +495,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
     f.var_decimals = var_decimal_field::may_bind_decimal_fields(r);
+    f.dotnet_refs = dotnet::mock_param::has_dotnet_ref_param(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
     f
@@ -2644,6 +2647,7 @@ impl Session {
             locals,
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
+            direct_dotnet: self.dotnet.take_direct_params((object, routine)),
             option_hops,
             hand_on_origins,
             option_carried,
@@ -2912,6 +2916,9 @@ struct Frame {
     /// Per parameter: what `MaxStrLen` of a `var` Text or Code parameter answers, the declared length of the variable or
     /// field the caller passed (set by `finish_call`; `None`: not known, and `MaxStrLen` refuses).
     var_lens: Vec<Option<i32>>,
+    /// Per parameter: a DotNet parameter passed by reference is bound directly (set by `finish_call`,
+    /// `dotnet/mock_param.rs`). Empty for a frame no call by name made.
+    direct_dotnet: Vec<bool>,
     /// Per parameter: the caller handed this `var` Option parameter with members a variable the probes measure handing on
     /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_hops_of`).
     option_hops: Vec<bool>,
