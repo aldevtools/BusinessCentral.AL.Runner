@@ -11,7 +11,7 @@
 //! for them is not measured here), every subscriber of a dependency app (Microsoft's apps), which keep the places they
 //! have, and every order in which a dependency app's subscriber sits among the places of the apps under test (main's order). Entry point: [`by_dependencies`].
 //!
-//! The corpus pins the order itself (corpus-pr2092). The assumption and the whole conflict check below ([`Step`],
+//! The corpus pins the order itself (corpus pull request 2092). The assumption and the whole conflict check below ([`Step`],
 //! [`Moves::conflict`]) only count the passes that rest on it until the corpus bump pins it: that bump deletes them.
 
 use crate::install::Opens;
