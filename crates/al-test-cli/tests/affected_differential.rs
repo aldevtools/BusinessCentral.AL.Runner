@@ -12,6 +12,11 @@
 //! (default 8). `AL_AFFECTED_DIFF_PART=i/n` takes every n-th edit, so n CI jobs cover them all. The corpus test runs
 //! in release only (`--ignored`); the small test next to it checks that the harness finds a miss.
 //!
+//! Each job adds its own three edits ([`shape_edits`]): an object rename and a caption change, of an object whose name or
+//! caption a test file spells out, and an `Error` call in a test. A job that skipped no codeunit, changed no outcome or
+//! had no rename or caption edit checked nothing and fails. The first job also makes the fixed edit of
+//! `fixtures/affected-install-helper`: a helper that only install code calls, and a test that reads what it wrote.
+//!
 //! A codeunit that reached .NET is selected in every narrowed run (ADR-050 decision 4), so it is only checked for the
 //! narrowed run's own result. Such codeunits must stay a minority.
 
@@ -97,12 +102,60 @@ fn stored_of(rt: &CorpusRuntime, objects: Vec<al_testrun::affected::ObjectFacts>
     Stored::default().merge(Header::default(), objects, &existing, ran, true)
 }
 
-/// An edit of one file of the tested app.
+/// An edit of the tested app: the new texts of the files it changes, and the file and line it is about.
 #[derive(Debug, Clone)]
 struct Edit {
-    file: usize,
+    place: (usize, usize),
     what: String,
-    text: String,
+    files: Vec<(usize, String)>,
+    shape: Shape,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Rename,
+    Caption,
+    Other,
+}
+
+impl Edit {
+    fn one(file: usize, line: usize, what: String, text: String) -> Self {
+        Edit {
+            place: (file, line),
+            what,
+            files: vec![(file, text)],
+            shape: Shape::Other,
+        }
+    }
+
+    fn apply(&self, app: &mut AppSource) {
+        for (file, text) in &self.files {
+            app.files[*file].1 = text.clone();
+        }
+    }
+}
+
+/// The files of an app in path order.
+fn by_path(app: &AppSource) -> Vec<usize> {
+    let mut files: Vec<usize> = (0..app.files.len()).collect();
+    files.sort_by(|&a, &b| app.files[a].0.cmp(&app.files[b].0));
+    files
+}
+
+/// An `Error` call at the start of the first `[Test]` procedure of a file.
+fn test_flip(app: &AppSource, f: usize) -> Option<Edit> {
+    let (name, text) = &app.files[f];
+    let lines: Vec<&str> = text.lines().collect();
+    let (header, begin, _) = routines(text)
+        .into_iter()
+        .find(|&(header, _, _)| header > 0 && lines[header - 1].trim().eq_ignore_ascii_case("[Test]"))?;
+    let pad = " ".repeat(indent(lines[begin]) + 4);
+    Some(Edit::one(
+        f,
+        header,
+        format!("an Error call at the start of the test in {name}:{}", header + 1),
+        with_line(text, begin + 1, &format!("{pad}Error('affected differential edit');")),
+    ))
 }
 
 fn indent(line: &str) -> usize {
@@ -202,8 +255,7 @@ fn first_object(text: &str) -> Option<(usize, String)> {
 /// The edits of the tested app: `routine_edits` routines spread evenly over all of them, and one blank line above the
 /// first object of each kind.
 fn edits(app: &AppSource, routine_edits: usize) -> Vec<Edit> {
-    let mut files: Vec<usize> = (0..app.files.len()).collect();
-    files.sort_by(|&a, &b| app.files[a].0.cmp(&app.files[b].0));
+    let files = by_path(app);
     let all: Vec<(usize, (usize, usize, usize))> = files
         .iter()
         .flat_map(|&f| routines(&app.files[f].1).into_iter().map(move |r| (f, r)))
@@ -215,10 +267,13 @@ fn edits(app: &AppSource, routine_edits: usize) -> Vec<Edit> {
         let lines: Vec<&str> = text.lines().collect();
         let pad = " ".repeat(indent(lines[begin]) + 4);
         let routine = lines[header].trim();
-        let insert = |what: &str, stmt: &str| Edit {
-            file: f,
-            what: format!("{what} in {name}:{} `{routine}`", header + 1),
-            text: with_line(text, begin + 1, &format!("{pad}{stmt}")),
+        let insert = |what: &str, stmt: &str| {
+            Edit::one(
+                f,
+                header,
+                format!("{what} in {name}:{} `{routine}`", header + 1),
+                with_line(text, begin + 1, &format!("{pad}{stmt}")),
+            )
         };
         let edit = match n % 4 {
             0 => insert("an Error call", "Error('affected differential edit');"),
@@ -227,20 +282,18 @@ fn edits(app: &AppSource, routine_edits: usize) -> Vec<Edit> {
                 .map(|(j, l)| {
                     let mut lines = lines.clone();
                     lines[j] = &l;
-                    Edit {
-                        file: f,
-                        what: format!("a changed literal in {name}:{} `{routine}`", j + 1),
-                        text: lines.join("\n") + "\n",
-                    }
+                    let what = format!("a changed literal in {name}:{} `{routine}`", j + 1);
+                    Edit::one(f, j, what, lines.join("\n") + "\n")
                 })
                 .unwrap_or_else(|| insert("an Error call", "Error('affected differential edit');")),
             2 => insert("a statement that changes nothing", "if 1 = 0 then Error('');"),
             _ => match first_object(text) {
-                Some((at, _)) => Edit {
-                    file: f,
-                    what: format!("a blank line above the object of {name}"),
-                    text: with_line(text, at, ""),
-                },
+                Some((at, _)) => Edit::one(
+                    f,
+                    at,
+                    format!("a blank line above the object of {name}"),
+                    with_line(text, at, ""),
+                ),
                 None => continue,
             },
         };
@@ -249,40 +302,133 @@ fn edits(app: &AppSource, routine_edits: usize) -> Vec<Edit> {
     // Edits that must flip an outcome, so the sensitivity check below has something to see whatever the corpus holds:
     // an `Error` call at the start of the first `[Test]` procedure of a few files. The even sample above reaches a
     // tested routine only by luck, and it stopped doing so when the corpus grew.
-    let mut flips = 0;
-    for &f in &files {
-        let (name, text) = &app.files[f];
-        let lines: Vec<&str> = text.lines().collect();
-        let test = routines(text)
-            .into_iter()
-            .find(|&(header, _, _)| header > 0 && lines[header - 1].trim().eq_ignore_ascii_case("[Test]"));
-        if let Some((header, begin, _)) = test {
-            let pad = " ".repeat(indent(lines[begin]) + 4);
-            out.push(Edit {
-                file: f,
-                what: format!("an Error call at the start of the test in {name}:{}", header + 1),
-                text: with_line(text, begin + 1, &format!("{pad}Error('affected differential edit');")),
-            });
-            flips += 1;
-            if flips == 3 {
-                break;
-            }
-        }
-    }
+    out.extend(files.iter().filter_map(|&f| test_flip(app, f)).take(3));
     let mut kinds = BTreeSet::new();
     for &f in &files {
         let (name, text) = &app.files[f];
         if let Some((at, kind)) = first_object(text) {
             if kinds.insert(kind.clone()) {
-                out.push(Edit {
-                    file: f,
-                    what: format!("a blank line above the {kind} of {name}"),
-                    text: with_line(text, at, ""),
-                });
+                out.push(Edit::one(
+                    f,
+                    at,
+                    format!("a blank line above the {kind} of {name}"),
+                    with_line(text, at, ""),
+                ));
             }
         }
     }
     out
+}
+
+/// The name in quotes of an object declaration line.
+fn object_name(line: &str) -> Option<&str> {
+    line.split('"').nth(1)
+}
+
+/// The object-level `Caption = '...';` line of a file and its text.
+fn object_caption(text: &str) -> Option<(usize, &str)> {
+    text.lines().enumerate().find_map(|(i, l)| {
+        let value = l.strip_prefix("    Caption = '")?;
+        Some((i, &value[..value.find('\'')?]))
+    })
+}
+
+/// Object renames that keep the app compiling: every quoted reference of the name is renamed too. The name is of one
+/// object, has a space (so every reference is quoted), leaves room in BC's 30 characters, and a test file spells it out,
+/// so a test can see the change.
+fn renames(app: &AppSource, spelled: &str) -> Vec<Edit> {
+    let declared: Vec<(usize, usize, &str)> = by_path(app)
+        .into_iter()
+        .filter_map(|f| {
+            let (at, _) = first_object(&app.files[f].1)?;
+            Some((f, at, object_name(app.files[f].1.lines().nth(at)?)?))
+        })
+        .collect();
+    declared
+        .iter()
+        .filter(|(_, _, name)| {
+            name.contains(' ')
+                && name.len() <= 28
+                && declared.iter().filter(|d| d.2.eq_ignore_ascii_case(name)).count() == 1
+                && spelled.contains(&format!("'{name}'"))
+        })
+        .map(|&(f, at, name)| {
+            let (old, new) = (format!("\"{name}\""), format!("\"{name} R\""));
+            Edit {
+                place: (f, at),
+                what: format!("a rename of the object {old} of {}", app.files[f].0),
+                files: (0..app.files.len())
+                    .filter(|&i| app.files[i].1.contains(&old))
+                    .map(|i| (i, app.files[i].1.replace(&old, &new)))
+                    .collect(),
+                shape: Shape::Rename,
+            }
+        })
+        .collect()
+}
+
+/// Changes of an object caption that a test file spells out, and that no other object has.
+fn captions(app: &AppSource, spelled: &str) -> Vec<Edit> {
+    let all: Vec<(usize, usize, &str)> = by_path(app)
+        .into_iter()
+        .filter_map(|f| object_caption(&app.files[f].1).map(|(at, c)| (f, at, c)))
+        .collect();
+    all.iter()
+        .filter(|(_, _, c)| {
+            c.len() >= 8
+                && c.contains(' ')
+                && all.iter().filter(|o| o.2 == *c).count() == 1
+                && spelled.contains(&format!("'{c}'"))
+        })
+        .map(|&(f, at, caption)| {
+            let (name, text) = &app.files[f];
+            let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+            lines[at] = lines[at].replacen(&format!("'{caption}'"), &format!("'{caption} edited'"), 1);
+            Edit {
+                shape: Shape::Caption,
+                ..Edit::one(
+                    f,
+                    at,
+                    format!("a changed caption '{caption}' of the object of {name}"),
+                    lines.join("\n") + "\n",
+                )
+            }
+        })
+        .collect()
+}
+
+/// The three edits each of `n` jobs makes whatever the sample holds, for job `i` from 0: a rename, a caption change and
+/// an `Error` call in a test. The jobs take candidates spread evenly over the app.
+fn shape_edits(app: &AppSource, i: usize, n: usize) -> Vec<Edit> {
+    let spelled: String = app
+        .files
+        .iter()
+        .filter(|(_, text)| text.contains("[Test]"))
+        .map(|(_, text)| text.as_str())
+        .collect();
+    let flips: Vec<Edit> = by_path(app)
+        .into_iter()
+        .filter_map(|f| test_flip(app, f))
+        .skip(3)
+        .collect();
+    [renames(app, &spelled), captions(app, &spelled), flips]
+        .into_iter()
+        .filter_map(|mut of| {
+            let at = i * of.len() / n;
+            (at < of.len()).then(|| of.swap_remove(at))
+        })
+        .collect()
+}
+
+/// The edits of one job, and how many of their places the sample of [`edits`] does not have.
+fn sample(app: &AppSource, routine_edits: usize, spec: Option<&str>) -> (Vec<Edit>, usize) {
+    let routine = edits(app, routine_edits);
+    let earlier: BTreeSet<(usize, usize)> = routine.iter().map(|e| e.place).collect();
+    let (i, n) = part_of(spec);
+    let mut out = part(routine, spec);
+    out.extend(shape_edits(app, i - 1, n));
+    let new = out.iter().filter(|e| !earlier.contains(&e.place)).count();
+    (out, new)
 }
 
 /// What a differential found.
@@ -301,6 +447,24 @@ struct Found {
     changed: usize,
     /// Tests whose outcome differs between two runs of the unedited apps; they are not compared.
     unstable: usize,
+    /// The object renames and the caption changes among the edits.
+    renames: usize,
+    captions: usize,
+}
+
+impl Found {
+    /// What the differential did not see at all, each a reason why it checked nothing.
+    fn unchecked(&self) -> Vec<&'static str> {
+        [
+            (self.skipped, "no codeunit was skipped"),
+            (self.changed, "no edit changed an outcome"),
+            (self.renames, "no edit renamed an object"),
+            (self.captions, "no edit changed a caption"),
+        ]
+        .into_iter()
+        .filter_map(|(n, why)| (n == 0).then_some(why))
+        .collect()
+    }
 }
 
 fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
@@ -340,7 +504,7 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
     let workspace = a.workspace;
     for e in edits {
         let mut apps = a.apps.clone();
-        apps[a.tested].files[e.file].1 = e.text.clone();
+        e.apply(&mut apps[a.tested]);
         let decided: Seen<(Selection, Vec<Key>)> = Arc::default();
         let (d, s, r) = (decided.clone(), stored.clone(), rule.clone());
         let narrow = Narrow(Arc::new(move |input: &NarrowInput| {
@@ -368,13 +532,17 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
         let narrowed = outcomes(&run(a, apps.clone(), Some(narrow)), &ids);
         let (selection, codeunits) = decided.lock().unwrap().take().expect("the narrow callback ran");
         found.edits += 1;
-        if selection.full.is_some() {
+        found.renames += usize::from(e.shape == Shape::Rename);
+        found.captions += usize::from(e.shape == Shape::Caption);
+        if let Some(why) = &selection.full {
+            println!("full run ({why}): {}", e.what);
             continue;
         }
         found.narrowed += 1;
         let full = outcomes(&run(a, apps, None), &ids);
         let kept: BTreeMap<Key, &Vec<(String, Outcome)>> =
             stored.codeunits.iter().map(|c| (c.id_key(), &c.tests)).collect();
+        let (skipped, changed) = (found.skipped, found.changed);
         for k in &codeunits {
             let ran = selection.run.contains(k);
             found.skipped += usize::from(!ran);
@@ -407,18 +575,29 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
                 }
             }
         }
+        println!(
+            "skipped {} of {} codeunits, {} outcomes changed: {}",
+            found.skipped - skipped,
+            codeunits.len(),
+            found.changed - changed,
+            e.what
+        );
     }
     found
 }
 
-/// Every n-th item from the i-th one for `i/n`, `i` from 1; all of them without a part.
-fn part<T>(items: Vec<T>, spec: Option<&str>) -> Vec<T> {
-    let Some(spec) = spec else { return items };
-    let (i, n) = spec
-        .split_once('/')
+/// `i` and `n` of a part `i/n`, `i` from 1; without a part 1 of 1.
+fn part_of(spec: Option<&str>) -> (usize, usize) {
+    let Some(spec) = spec else { return (1, 1) };
+    spec.split_once('/')
         .and_then(|(i, n)| Some((i.parse::<usize>().ok()?, n.parse::<usize>().ok()?)))
         .filter(|&(i, n)| 1 <= i && i <= n)
-        .unwrap_or_else(|| panic!("AL_AFFECTED_DIFF_PART is i/n with 1 <= i <= n, not {spec:?}"));
+        .unwrap_or_else(|| panic!("AL_AFFECTED_DIFF_PART is i/n with 1 <= i <= n, not {spec:?}"))
+}
+
+/// Every n-th item from the i-th one of a part.
+fn part<T>(items: Vec<T>, spec: Option<&str>) -> Vec<T> {
+    let (i, n) = part_of(spec);
     items.into_iter().skip(i - 1).step_by(n).collect()
 }
 
@@ -432,6 +611,70 @@ fn the_parts_cover_every_item_once() {
     of_parts.sort();
     assert_eq!(of_parts, items);
     assert_eq!(part(items.clone(), None), items);
+}
+
+const SHAPES: &str = r#"
+codeunit 50500 "Aa Tests"
+{
+    Subtype = Test;
+    [Test]
+    procedure Reads()
+    begin
+        if Txt <> 'Some Row' then Error('name');
+        if Txt <> 'Some Table Caption' then Error('caption');
+    end;
+}
+"#;
+
+#[test]
+fn every_job_gets_a_rename_a_caption_change_and_a_flip() {
+    let test_file = |i: usize| {
+        let text = SHAPES.replace("50500 \"Aa Tests", &format!("5050{i} \"T{i} Tests"));
+        (format!("t{i}.al"), text)
+    };
+    let table = "table 50510 \"Some Row\"\n{\n    Caption = 'Some Table Caption';\n}\n";
+    let user = "codeunit 50511 \"Uses It\"\n{\n    var\n        R: Record \"Some Row\";\n}\n";
+    let mut app = small().apps.remove(0);
+    app.files = (0..5).map(test_file).collect();
+    app.files.push(("row.al".into(), table.into()));
+    app.files.push(("user.al".into(), user.into()));
+    for spec in ["1/2", "2/2"] {
+        let (edits, _) = sample(&app, 2, Some(spec));
+        let shapes: Vec<Shape> = edits.iter().map(|e| e.shape).collect();
+        assert!(
+            shapes.contains(&Shape::Rename) && shapes.contains(&Shape::Caption),
+            "{edits:#?}"
+        );
+    }
+    let (all, new) = sample(&app, 2, None);
+    let rename = all.iter().find(|e| e.shape == Shape::Rename).unwrap();
+    let mut edited = app.clone();
+    rename.apply(&mut edited);
+    assert!(
+        edited.files[5].1.starts_with("table 50510 \"Some Row R\""),
+        "{rename:#?}"
+    );
+    assert!(edited.files[6].1.contains("Record \"Some Row R\""), "{rename:#?}");
+    assert!(
+        edited.files[0].1.contains("'Some Row'"),
+        "the literal stays, so a test can see the change"
+    );
+    // The fourth test file is the flip no other job and no earlier sample has.
+    assert!(all.iter().any(|e| e.place.0 == 3), "{all:#?}");
+    assert!(new >= 2, "{new}");
+}
+
+#[test]
+fn a_differential_that_saw_nothing_says_each_thing_it_did_not_see() {
+    assert_eq!(Found::default().unchecked().len(), 4);
+    let all = Found {
+        skipped: 1,
+        changed: 1,
+        renames: 1,
+        captions: 1,
+        ..Default::default()
+    };
+    assert!(all.unchecked().is_empty());
 }
 
 /// The DotNet host of the corpus run: the sidecar, on the .NET major of the BC major. Company initialization of the
@@ -560,6 +803,11 @@ fn the_affected_selection_misses_no_test_on_the_corpus_app() {
 }
 
 fn corpus_differential() {
+    let spec = std::env::var("AL_AFFECTED_DIFF_PART").ok();
+    // Before the long part, in the first job only.
+    if part_of(spec.as_deref()).0 == 1 {
+        install_helper_differential();
+    }
     let tests = root().join("corpus/tests");
     assert!(
         tests.join("al-language/app.json").exists(),
@@ -591,12 +839,11 @@ fn corpus_differential() {
     // The edits come from the tested app itself, the last of `dirs`. Its dependencies come first, and since the
     // multi-app fixtures (corpus 3c0336c) there are several of them, so a fixed index named a fixture app: its file
     // texts were written over the tested app's files, every edit broke the compile, and every selection was a full run.
-    let spec = std::env::var("AL_AFFECTED_DIFF_PART").ok();
-    let edits = part(edits(&a.apps[tested], n), spec.as_deref());
+    let (edits, new_places) = sample(&a.apps[tested], n, spec.as_deref());
     let started = std::time::Instant::now();
     let found = differential(&a, &edits, the_rule());
     println!(
-        "affected differential, part {}: {} of {} test codeunits reached .NET; {} edits, {} narrowed, {} codeunits skipped in all, {} test outcomes changed by the edits, {} unstable tests not compared, {} misses, {:.0} s",
+        "affected differential, part {}: {} of {} test codeunits reached .NET; {} edits, {} narrowed, {} codeunits skipped in all, {} test outcomes changed by the edits, {} unstable tests not compared, {} rename edits, {} caption edits, {new_places} edited places new against the earlier sample, {} misses, {:.0} s",
         spec.as_deref().unwrap_or("1/1"),
         found.dotnet,
         found.codeunits,
@@ -605,6 +852,8 @@ fn corpus_differential() {
         found.skipped,
         found.changed,
         found.unstable,
+        found.renames,
+        found.captions,
         found.misses.len(),
         started.elapsed().as_secs_f64()
     );
@@ -621,11 +870,56 @@ fn corpus_differential() {
     );
     assert!(found.narrowed > 0, "no edit was narrowed: the check checked nothing");
     assert!(
-        found.skipped > 0,
-        "no codeunit was skipped: the check checked nothing"
+        found.unchecked().is_empty(),
+        "the check checked nothing: {}",
+        found.unchecked().join(", ")
     );
+}
+
+/// The fixed edit of `fixtures/affected-install-helper`: only install code calls the changed helper, and a test reads
+/// the row it wrote. The install baseline runs with the Microsoft apps only, so `--affected` must do a full run or
+/// select the reader here, and no small app without them can check it.
+fn install_helper_differential() {
+    let dir = root().join("crates/al-test-cli/tests/fixtures/affected-install-helper");
+    let (target, symbols, deps) = corpus_environment(&dir, &[]);
+    let mut apps = vec![runtime::load_app(&dir).unwrap()];
+    let mut manifests = vec![runtime::load_manifest(&dir).unwrap()];
+    runtime::Manifest::set_implied_dependencies(
+        &mut manifests,
+        deps.add_implied_to_folders(&mut apps, std::slice::from_ref(&dir))
+            .unwrap(),
+    );
+    apps.extend(deps.apps);
+    manifests.extend(deps.manifests);
+    let a = Apps {
+        dotnet: corpus_dotnet(target.bc.major),
+        apps,
+        workspace: 1,
+        manifests,
+        symbols,
+        target: Some(target),
+        tested: 0,
+    };
+    let (file, (_, text)) = (a.apps[0].files.iter().enumerate())
+        .find(|(_, (_, text))| text.contains("'init-one';"))
+        .expect("the fixture writes 'init-one'");
+    let text = text.replacen("'init-one';", "'init-two';", 1);
+    let edit = Edit::one(file, 0, "a changed helper of install code".into(), text);
+    let mut edited = a.apps.clone();
+    edit.apply(&mut edited[0]);
+    let broken = run(&a, edited, None);
     assert!(
-        found.changed > 0,
-        "no edit changed an outcome: the check checked nothing"
+        broken
+            .results()
+            .iter()
+            .any(|r| r.test == "SeesInitRow" && r.outcome != Outcome::Pass),
+        "the edit breaks no test, so it checks nothing: {:#?}",
+        broken.results()
+    );
+    let found = differential(&a, &[edit], the_rule());
+    assert!(
+        found.misses.is_empty(),
+        "selection misses:\n{}",
+        found.misses.join("\n")
     );
 }

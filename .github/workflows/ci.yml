@@ -1047,6 +1047,8 @@ jobs:
   # skipped codeunits must equal a full run. A run of the corpus app with the Microsoft apps takes about 65 s and 10 GB,
   # and a narrowed edit needs two, so the edits are split over n jobs (3 by default): each runs the unedited app and
   # every n-th edit. A manual run can raise the routine edits (8) and the jobs: `affected_diff_edits`, `affected_diff_parts`.
+  # Each job also makes its own object rename, caption change and test failure, and fails when it saw no skipped
+  # codeunit, no changed outcome, no rename or no caption change. The first job runs the install-helper fixture too.
   # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04). The `if` repeats NIGHTLY_SET,
   # which a job's `if` cannot read.
   # The matrix of the differential: a job's matrix cannot count, so the part numbers come from here.
