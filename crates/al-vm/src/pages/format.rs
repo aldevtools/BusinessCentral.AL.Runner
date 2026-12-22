@@ -1628,7 +1628,13 @@ impl Session {
     }
 
     pub(super) fn page_editable(&self, st: &St) -> bool {
-        (st.borrow().mode != PageMode::View || self.view_opens_editable(st)) && self.editable_as_a_whole(st)
+        st.borrow().mode != PageMode::View && self.editable_as_a_whole(st)
+    }
+
+    /// What a test's `Editable()` of the page and its controls reads: `page_editable`, or a page whose `OpenView` opens
+    /// editable (`view_opens_editable`). The runtime's own steps keep asking `page_editable`: only the read is measured.
+    pub(super) fn test_read_editable(&self, st: &St) -> bool {
+        self.page_editable(st) || (self.view_opens_editable(st) && self.editable_as_a_whole(st))
     }
 
     /// `TestPage.OpenView` of a Worksheet, StandardDialog or NavigatePage opens editable (assumption
@@ -1686,6 +1692,11 @@ impl Session {
     /// Editable and Enabled follow the page state live (corpus
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_EditableAndEnabledFollowIt, corpus:"Test Page Editable Tests").
     pub(super) fn control_editable(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        self.control_editable_for(st, idx, false)
+    }
+
+    /// `control_editable`; `test_read`: a test's `Editable()` asks (`test_read_editable`).
+    pub(super) fn control_editable_for(&mut self, st: &St, idx: usize, test_read: bool) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
         if self.failed_step_reads_blank(st, idx) {
             return Ok(false);
@@ -1821,7 +1832,11 @@ impl Session {
                 }
             }
         }
-        let page_editable = self.page_editable(st) && !(rec_bound && open_lock == Some(PageMode::New));
+        let page_editable = if test_read {
+            self.test_read_editable(st)
+        } else {
+            self.page_editable(st)
+        } && !(rec_bound && open_lock == Some(PageMode::New));
         // A Worksheet opened for view answers the Editable expression of a repeater control, read-only as the page is
         // (corpus:"LT RT Ed Tests"/RT_EdWs_OpenView_GoToRecord_AB
         // RT_EdWs_OpenView_GoToRecord_AB `A:No/No`, `B:Yes/Yes`). Only that reason for a read-only page is pinned.

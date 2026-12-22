@@ -1319,7 +1319,7 @@ impl Session {
         Ok(Value::Boolean(match self.part_field_editable(st, idx)? {
             Some(b) => b,
             None if self.read_only_expression_control(st, idx) => false,
-            None => self.control_editable(st, idx)?,
+            None => self.control_editable_for(st, idx, true)?,
         }))
     }
 

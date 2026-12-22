@@ -1,7 +1,7 @@
 //! A page whose property says `Editable = false`: every control reads Editable() = No, a control over a global variable
 //! too, also one with its own `Editable = true` and one in a group outside the repeater; on a List and a Card, opened for
 //! edit or for view (corpus:"LT RM Ro Var Control Tests"/RM_List_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_List_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_List_PageRun, corpus:"LT RM Ro Var Control Tests"/RM_List_RunModal, corpus:"LT RM Ro Var Control Tests"/ListModalHandler, corpus:"LT RM Ro Var Control Tests"/RM_List_EmptyTable_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_Card_RunModal, al-runner issue 5755).
-//! A page of another type is not pinned.
+//! The other page types with fields are assumption readonly-page-variable-control-page-types.
 
 use al_testkit::{run_in, text};
 
@@ -69,9 +69,7 @@ fn a_variable_control_of_a_read_only_card_opened_for_view_reads_not_editable() {
 }
 
 #[test]
-fn a_variable_control_of_a_read_only_worksheet_is_refused() {
-    assert!(matches!(
-        run_in(SRC, "C", "Worksheet"),
-        Err(al_builtins::native::Signal::Unsupported(_))
-    ));
+fn a_variable_control_of_a_read_only_worksheet_reads_not_editable() {
+    // Assumption readonly-page-variable-control-page-types; the `OpenEdit_RoWksh` cell of corpus PR @NEW@ "LT POM Tests".
+    assert_eq!(text(run_in(SRC, "C", "Worksheet")), "No");
 }

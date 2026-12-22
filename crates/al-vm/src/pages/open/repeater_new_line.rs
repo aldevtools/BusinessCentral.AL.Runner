@@ -58,7 +58,7 @@ impl Session {
         if let Some(b) = self.factbox_part_editable(st) {
             return Ok(b);
         }
-        if self.page_editable(st) {
+        if self.test_read_editable(st) {
             return Ok(true);
         }
         // A preset of false on these page types locks the fields and leaves the page Editable() Yes (assumption
