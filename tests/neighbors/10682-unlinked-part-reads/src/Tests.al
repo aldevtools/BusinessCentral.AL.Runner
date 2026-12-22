@@ -490,28 +490,6 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
-    // The cell's host opened for edit (the cells open it for view): main.
-    [Test]
-    procedure Card_NoRow_OpenEdit()
-    var
-        H: TestPage "NB NRH Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('none');
-        H.OpenEdit();
-        H.Close();
-        Log.Clear();
-        H.OpenEdit();
-        Open := Log.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
-    end;
-
     // A Document host with an empty OnOpenPage: the host is no deciding fact (corpus PR 2179 NoRowHostCalls.al:2015,
     // :2271; PR 2151 NoRowHostNeighborsMore.al:1729). Served.
     [Test]
@@ -600,28 +578,6 @@ codeunit 80630 "NB NRH Tests"
         Cur := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
-    end;
-
-    // The stored part linked by SubPageLink to the host's key: the pinned no row (PartLineBeforeHostKey.al:1797).
-    [Test]
-    procedure StoredLinked_NoRow_Rows()
-    var
-        H: TestPage "NB NRH Card Host Linked";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('R1R3');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Open := Log.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
     end;
 
     // The log codeunit with one more procedure: main.
@@ -858,28 +814,6 @@ codeunit 80630 "NB NRH Tests"
         Cur := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
-    end;
-
-    // The stored part with two rows (measured: none, one, three, sixty): main.
-    [Test]
-    procedure NrxStored_TwoRows_NoRow()
-    var
-        H: TestPage "NB NRX Card Host Stored";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('R1R2');
-        H.OpenView();
-        H.Close();
-        NrxLog.Clear();
-        H.OpenView();
-        Open := NrxLog.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
     end;
 
     // PR 2151 :1917: a filter on Name lands at the view's start. Served. The Close after a call: Card_NoRow_Then*ThenClose*.
@@ -1161,5 +1095,73 @@ codeunit 80630 "NB NRH Tests"
         CallLog := NrxLog.Take();
         After := H.Lines.NoCtl.Value();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R1;N:1=1;R:R3;N:1=0;] after=[R1]');
+    end;
+
+    // The last three open a measured part and log without being served, which marks the log for the rest of its life
+    // (unlinked_part.rs `note_unserved_open`), so they run after every served test of this codeunit.
+    // The cell's host opened for edit (the cells open it for view): main.
+    [Test]
+    procedure Card_NoRow_OpenEdit()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenEdit();
+        H.Close();
+        Log.Clear();
+        H.OpenEdit();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // The stored part linked by SubPageLink to the host's key: the pinned no row (PartLineBeforeHostKey.al:1797).
+    [Test]
+    procedure StoredLinked_NoRow_Rows()
+    var
+        H: TestPage "NB NRH Card Host Linked";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('R1R3');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The stored part with two rows (measured: none, one, three, sixty): main.
+    [Test]
+    procedure NrxStored_TwoRows_NoRow()
+    var
+        H: TestPage "NB NRX Card Host Stored";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('R1R2');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
     end;
 }

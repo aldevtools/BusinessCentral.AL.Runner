@@ -29,7 +29,7 @@ codeunit 79684 "NB OFR Other Host Tests"
     end;
 }
 
-codeunit 79685 "NB OFR Unmeasured Host OneMethod"
+codeunit 79685 "NB OFR OnOpen Method"
 {
     Subtype = Test;
     TestIsolation = Codeunit;
@@ -54,7 +54,7 @@ codeunit 79685 "NB OFR Unmeasured Host OneMethod"
     end;
 }
 
-codeunit 79687 "NB OFR Unmeasured Host TwoMethods"
+codeunit 79687 "NB OFR OnOpen Methods"
 {
     Subtype = Test;
     TestIsolation = Codeunit;

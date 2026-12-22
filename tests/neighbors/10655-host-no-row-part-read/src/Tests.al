@@ -174,20 +174,6 @@ codeunit 79670 "NB OFR Tests"
     end;
 
     [Test]
-    procedure ReadOnlyPartControl_NoRow()
-    var
-        H: TestPage "NB OFR Host RO Part";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
     procedure FindReturnsFalse_NoRow()
     var
         H: TestPage "NB OFR Host FindFalse";
@@ -610,8 +596,22 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The last two open the cell's part and log without being served, which marks the log for the rest of its life
-    // (unlinked_part.rs `note_unserved_open`), so they run after every served test of this codeunit.
+    // The last three open the cell's part and log without being served (a host no cell measures), which marks the log for
+    // the rest of its life (unlinked_part.rs `note_unserved_open`), so they run after every served test of this codeunit.
+    [Test]
+    procedure ReadOnlyPartControl_NoRow()
+    var
+        H: TestPage "NB OFR Host RO Part";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
     [Test]
     procedure LinkedPart_NoRow()
     var
