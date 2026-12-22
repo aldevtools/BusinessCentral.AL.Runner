@@ -496,7 +496,12 @@ fn a_crossed_step_that_writes_rows_marks_every_test_beside_any_step() {
 /// What the company open of a chain A <- B under test does with `a_body` in A (the lower app) and `b_body` in B, with the
 /// codeunit ids `ids` of A and B and, above them, an app X of the codeunit id `x`: the marks every test carries, or why the
 /// company did not open. Each body has a record `L` of table Seen and the SingleInstance codeunit `M`.
-fn after_a_read(a_body: &str, b_body: &str, ids: (u32, u32), x: u32) -> Result<al_builtins::assumptions::HitBits, String> {
+fn after_a_read(
+    a_body: &str,
+    b_body: &str,
+    ids: (u32, u32),
+    x: u32,
+) -> Result<al_builtins::assumptions::HitBits, String> {
     let vars = "L: Record Seen; M: Codeunit Single;";
     let a = format!("{LOG} {SINGLE} {}", step(ids.0, "A", vars, a_body));
     let b = step(ids.1, "B", vars, b_body);
