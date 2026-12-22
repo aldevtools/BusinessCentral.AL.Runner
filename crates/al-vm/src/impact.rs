@@ -157,18 +157,19 @@ impl crate::Session {
     }
 
     /// A .NET call of code that no test's own code started, with only dependency-app routines on its part of the stack,
-    /// is no test's state (ADR-050 decision 6): the install baseline with `Company-Initialize`, the test session's company
-    /// open, and the `GetDatabaseTableTriggerSetup` ask of a table's first write. The Microsoft apps make such calls
-    /// there, and they would mark every codeunit.
+    /// is no test's state (ADR-050 decision 4): the install baseline with `Company-Initialize`, the test session's company
+    /// open, a step of the test runner around a test method (`in_runner_step`: the `Permissions Mock` start makes a
+    /// `PermissionTestHelper` before every method), and the `GetDatabaseTableTriggerSetup` ask of a table's first write.
+    /// The Microsoft apps make such calls there, and they would mark every codeunit. The ask's part of the stack starts at
+    /// the ask, also inside one of the others: a workspace routine below it made the write, not the call.
     #[inline]
     pub(crate) fn note_dotnet(&self) {
         if !self.coverage.impact_on {
             return;
         }
         let program = &self.engine.program;
-        let started = (self.opening_company || self.in_install_scope())
-            .then_some(0)
-            .or(self.events.db_setup_ask);
+        let platform_started = self.opening_company || self.in_install_scope() || self.runner_steps > 0;
+        let started = self.events.db_setup_ask.or(platform_started.then_some(0));
         if let Some(from) = started
             && self.frames[from..]
                 .iter()

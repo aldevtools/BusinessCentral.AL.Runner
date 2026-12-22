@@ -28,6 +28,8 @@ enum Phase {
     Test,
     Install,
     CompanyOpen,
+    /// One of the test runner's steps around a test method (`Session::in_runner_step`).
+    RunnerStep,
 }
 
 /// Whether the trace says .NET was reached after `Step.<procedure>`, run in `phase`. The call itself has no .NET host
@@ -67,11 +69,14 @@ fn traced(dep: &str, ws: &str, object: &str, procedure: &str, phase: Phase) -> b
     session.set_install_scope(matches!(phase, Phase::Install));
     session.opening_company = matches!(phase, Phase::CompanyOpen);
     let inst = session.instance(o);
-    let _ = session.call(o, r, inst, Vec::new());
+    let _ = match phase {
+        Phase::RunnerStep => session.in_runner_step(|s| s.call(o, r, inst, Vec::new())),
+        _ => session.call(o, r, inst, Vec::new()),
+    };
     session.take_impact_trace().dotnet
 }
 
-const SHARED_START: [Phase; 2] = [Phase::Install, Phase::CompanyOpen];
+const SHARED_START: [Phase; 3] = [Phase::Install, Phase::CompanyOpen, Phase::RunnerStep];
 
 #[test]
 fn dotnet_of_a_dependency_app_in_the_shared_start_is_no_tests_state() {
@@ -124,4 +129,13 @@ fn dotnet_of_the_trigger_setup_ask_of_a_tests_write_counts_only_for_workspace_co
         traced(table, ws_answers, "Sub", "Write", Phase::Test),
         "a workspace subscriber answered the ask"
     );
+    // A workspace routine below the ask is not on the ask's part of the stack, in the shared start too: every corpus
+    // session's company open ran a workspace subscriber whose first write of a table asked.
+    for phase in SHARED_START {
+        assert!(
+            !traced(ASKED, WRITE, "Sub", "Write", phase),
+            "a workspace write in the shared start made its codeunit a .NET one"
+        );
+        assert!(traced(table, ws_answers, "Sub", "Write", phase));
+    }
 }
