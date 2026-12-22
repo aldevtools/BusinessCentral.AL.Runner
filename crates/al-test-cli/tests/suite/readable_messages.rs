@@ -16,6 +16,11 @@ use std::path::{Path, PathBuf};
 const KEPT: &[(&str, &str, &str)] = &[
     (
         "al-vm/src/platform/objects.rs",
+        r#"Ok(()) => format!("{r:?}"),"#,
+        "the metadata row of an object that `--affected` compares between two compiles, not a message",
+    ),
+    (
+        "al-vm/src/platform/objects.rs",
         r#".map(|col| format!("{col}={:?};", value(col)))"#,
         "the row facts of an object that `--affected` compares between two compiles, not a message",
     ),
