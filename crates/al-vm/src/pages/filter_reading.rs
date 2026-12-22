@@ -12,11 +12,10 @@
 //!   (with or without OptionCaption). An OR of tokens (HandedFilterCardLanding.al:1197 `b4b` reads the member names
 //!   `Order|Invoice`), an Enum (it reads as `Record.GetFilter` does, which already writes the number) and every other type
 //!   read as `Record.GetFilter` (assumption testfilter-view-filter-number).
-//! - How AL code wrote the filter of a record decides nothing, nor does the call depth. The cells wrote it with SetRange, SetFilter
-//!   (`%1` and the text `Yes`), a FieldRef (HFS:213-:270, :438) and CopyFilters (HFS:1592). Every other writer (SetView, Copy, CopyFilter,
-//!   SetRecFilter, SetSelectionFilter, a RecordRef) has no reading cell of its own: it leaves a record filter that selects the same rows
-//!   (SetView, Copy and CopyFilters on a Boolean field: corpus:"LT K12 Page Run Filters"/Y7412_Run0_FilterGroup_View_Copies), and the
-//!   reading of a record filter at an action's end is measured (HFS:1192), so it is a chain of the two.
+//! - The call depth and the app of the code that wrote a record's filter decide nothing; the record method does. Only the writers a
+//!   cell reads back count (`records/filter_writer.rs`): SetRange, SetFilter, a FieldRef with SetTable, CopyFilters, and on a Boolean
+//!   field SetView and Copy. A filter SetRecFilter, SetSelectionFilter or CopyFilter wrote, or SetView or Copy on a field that is not
+//!   Boolean, is not `held`: it reads as main reads it, until SetRange or SetFilter replaces it, also on a record handed to the page.
 //! - Only a filter a measured writer left on Rec reads as the number: the open's end, an action body that ended without a
 //!   subscriber or a page extension trigger around it, a TestPage SetFilter step the cells measured. The reading keeps the
 //!   filters it saw then (`held`) and the write counter of Rec (`Record::filter_generation`, bumped by every write of a
@@ -115,6 +114,16 @@ impl FilterReading {
     }
 }
 
+/// The filters of `rec` a writer with a reading cell put there (`records/filter_writer.rs`).
+fn measured_filters(rec: &Rec) -> Vec<FieldFilter> {
+    let r = rec.borrow();
+    r.filters
+        .iter()
+        .filter(|f| !r.filters.has_unread_writer(f))
+        .cloned()
+        .collect()
+}
+
 /// The number of a Boolean, Option or Enum value.
 fn number(v: &Value) -> Option<i64> {
     match v {
@@ -194,7 +203,7 @@ impl Session {
         let Some(generation) = self.rec_generation(st) else {
             return;
         };
-        let now = self.page_rec(st).borrow().filters.to_vec();
+        let now = measured_filters(&self.page_rec(st));
         if let FilterReading::PageSources {
             held, generation: g, ..
         } = &mut st.borrow_mut().filter_reading
@@ -290,6 +299,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let now = rec.borrow().filters.to_vec();
+        let held = measured_filters(&rec);
         let handed: Vec<FieldFilter> = match record.filter(|_| handed_run) {
             Some(r) => r
                 .borrow()
@@ -317,9 +327,9 @@ impl Session {
                     )
             });
         FilterReading::PageSources {
-            test_set: fresh || handed_start,
+            test_set: (fresh || handed_start) && held.len() == now.len(),
             handed,
-            held: now,
+            held,
             generation: self.rec_generation(st).unwrap_or(0),
         }
     }

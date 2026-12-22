@@ -1,5 +1,6 @@
 // Facts of a Card action no cell of corpus PR 2058 has: a `with`, and an observation call on an object that is no codeunit. Below them, a
-// List whose action writes the filter through SetView, CopyFilters or a table trigger: each step has its own pin.
+// List whose action writes the filter through SetView, CopyFilters or a table trigger, and a List on an Option key for the writers no cell reads back
+// (SetRecFilter, SetSelectionFilter, CopyFilter; SetView and Copy on an Option field), which keep main's text.
 //
 // A `with` in the body of a Card action, or in the observation codeunit it calls. The lowering keeps only the statement inside a `with`,
 // so its record expression, which can run code, is in no statement the gate reads. No cell of corpus PR 2058 has a `with`.
@@ -175,6 +176,16 @@ page 51705 "R11 List"
                     Other.CopyFilter(Flag, Rec.Flag);
                 end;
             }
+            action(ByCopy)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Other := Rec;
+                    Other.SetRange(Flag, true);
+                    Rec.Copy(Other);
+                end;
+            }
             action(ByRecordRefView)
             {
                 ApplicationArea = All;
@@ -235,8 +246,67 @@ page 51707 "R11 Kind List"
                     CurrPage.SetSelectionFilter(Rec);
                 end;
             }
+            action(ByView)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetView('where(Kind=const(Order))');
+                end;
+            }
+            action(ByCopy)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Other := Rec;
+                    Other.SetRange(Kind, Other.Kind::Order);
+                    Rec.Copy(Other);
+                end;
+            }
+            action(ByCopyFilter)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Other.SetRange(Kind, Other.Kind::Order);
+                    Other.CopyFilter(Kind, Rec.Kind);
+                end;
+            }
+            action(ByCopyFilters)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Other.SetRange(Kind, Other.Kind::Order);
+                    Rec.CopyFilters(Other);
+                end;
+            }
+            action(ByRecordRefRecFilter)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Ref.GetTable(Rec);
+                    Ref.SetRecFilter();
+                    Ref.SetTable(Rec);
+                end;
+            }
+            action(ByRecFilterThenRange)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRecFilter();
+                    Rec.SetRange(Kind, Rec.Kind::Order);
+                end;
+            }
         }
     }
+
+    var
+        Other: Record "R11 Kind";
+        Ref: RecordRef;
 }
 
 page 51700 "R11 Card"

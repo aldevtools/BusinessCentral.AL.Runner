@@ -33,6 +33,7 @@ mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
+mod filter_writer;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
@@ -2494,6 +2495,7 @@ impl Session {
         self.relation_field_no_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
+            self.note_filter_writer(method, rec, args);
             self.xrec_view_to_rec(method, rec, args);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {

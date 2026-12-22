@@ -25,6 +25,8 @@ pub(crate) struct RecordNode {
     change_company_called: bool,
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
+    /// The (field, group) of the filters under a note (`FilterSet::note_unread_writer`).
+    unread_writers: Vec<(usize, i32)>,
     decimal_cut_filters: Vec<PlainFilter>,
     filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
@@ -85,6 +87,7 @@ impl RecordNode {
             });
         all(&self.fields)
             + self.filters.len() * size_of::<PlainFilter>()
+            + self.unread_writers.len() * size_of::<(usize, i32)>()
             + self
                 .marks
                 .iter()
@@ -337,6 +340,7 @@ impl Walker<'_> {
             change_company_called: *change_company_called,
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
+            unread_writers: filters.unread_writers().to_vec(),
             decimal_cut_filters: plain_cut_filters,
             filter_generation: *filter_generation,
             filter_group: *filter_group,
@@ -523,6 +527,7 @@ impl Maker<'_> {
             change_company_called,
             fields,
             filters,
+            unread_writers,
             decimal_cut_filters,
             filter_generation,
             filter_group,
@@ -574,7 +579,11 @@ impl Maker<'_> {
             crm: false,
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
             fields: self.field_values(fields).into(),
-            filters: filters.iter().map(PlainFilter::filter).collect(),
+            filters: {
+                let mut set: al_builtins::filter_set::FilterSet = filters.iter().map(PlainFilter::filter).collect();
+                set.note_unread_writer(|f| unread_writers.contains(&(f.field, f.group)));
+                set
+            },
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,
             filter_group: *filter_group,
