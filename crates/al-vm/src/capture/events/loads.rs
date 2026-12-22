@@ -72,14 +72,19 @@ impl Session {
         }
     }
 
-    /// `RecordRef.GetBySystemId`, which reads without `record_op_of_al`: the read and its load event.
+    /// `RecordRef.GetBySystemId`, which reads without `record_op_of_al`: its permission check, the read and its load event.
+    /// A denied read is an event too, as on a Record.
     pub(crate) fn recordref_get_by_system_id(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         args: &[Value],
     ) -> Result<Value, Signal> {
-        let got = self.get_by_system_id(rec, t, args, RecordCaller::RecordRef);
+        let allowed = match self.permission_checks() {
+            true => self.permission_gate_record(RecordOp::GetBySystemId, rec, args, RecordCaller::RecordRef),
+            false => Ok(()),
+        };
+        let got = allowed.and_then(|()| self.get_by_system_id(rec, t, args, RecordCaller::RecordRef));
         self.cap_load(RecordOp::GetBySystemId, rec, args, &got);
         got
     }

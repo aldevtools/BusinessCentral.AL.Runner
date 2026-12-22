@@ -394,7 +394,8 @@ impl Here {
 }
 
 /// The record variable `s` itself (not a statement nested in it) calls a method of the kind `called` on: when it has exactly one
-/// such call, on a whole local or global.
+/// such call, and that on a whole local or global. A call on a RecordRef counts and names no variable, so its event never
+/// takes the name of a Record of the same statement.
 fn called_variable(s: &ir::Stmt, called: Called) -> Option<Variable> {
     let mut calls: Vec<Option<Variable>> = Vec::new();
     ir::types::stmt_roots_nested(s, &mut |root, nested| {
@@ -405,8 +406,11 @@ fn called_variable(s: &ir::Stmt, called: Called) -> Option<Variable> {
             let ir::Expr::Builtin { id, receiver, .. } = e else {
                 return;
             };
-            if id.name().starts_with("Record.") && RecordOp::from_name(id.method()).is_some_and(|op| called.is(op)) {
-                calls.push(match receiver.as_deref() {
+            let record = id.name().starts_with("Record.");
+            if (record || id.name().starts_with("RecordRef."))
+                && RecordOp::from_name(id.method()).is_some_and(|op| called.is(op))
+            {
+                calls.push(match receiver.as_deref().filter(|_| record) {
                     Some(ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p))) => match p {
                         ir::Place::Local(i) => Some(Variable::Local(*i)),
                         ir::Place::Global(i) => Some(Variable::Global(*i)),

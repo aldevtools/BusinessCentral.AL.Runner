@@ -334,7 +334,7 @@ nothing changes in the output or in the work a run does. It needs neither `captu
 |---|---|
 | `seq` | The place in the order of the test, from 0. With `recordEvents`, each `capturedValues` record and each tagged message has a `seq` of the same count, so a client can put all three in one order. A number may be missing (see `recordEventsTruncated`, `recordLoadsTruncated` and `transactionEndsTruncated`). |
 | `kind` | `write`, `load` or `transactionEnd`. **Skip a `kind` and an `operation` you do not know**: later builds may add some. |
-| `operation` | `insert`, `modify`, `delete`, `rename`, `modifyAll`, `deleteAll` or `truncate`. |
+| `operation` | `insert`, `modify`, `delete`, `rename`, `modifyAll`, `deleteAll` or `truncate`; `load` on a load. |
 | `ok` | `false`: the call failed, with an error or with the answer `false`. |
 | `errorDeferred` | `true`: the insert failed on a key that exists, and BC raises the error later, at the next access of the table, at a `Commit` or at the end. `ok` is `false`, though the code goes on. |
 | `incomplete` | `true`: the write succeeded, but the recorder saw no row of it. `key` is the variable's and there are no `fields`. Known cases: a `modify` that writes nothing because an earlier `modify` of the same unchanged record was rolled back, and the `delete` of a Tenant Media row. Please report any other. |

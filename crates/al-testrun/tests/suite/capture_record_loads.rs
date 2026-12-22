@@ -3,6 +3,7 @@
 //! Tooling output (ADR-009), so no corpus test pins the events; what each call loads is what the runtime does.
 
 use super::capture_transaction_ends::{ALL, events_of, line_in, run_capturing, run_on_run, sender};
+use super::permission_writes::run_main;
 use al_testrun::Outcome;
 use al_testrun::runtime::{RunOptions, TestResult};
 use al_vm::{LoadEvent, MAX_RECORD_EVENTS, Rendered};
@@ -170,6 +171,82 @@ fn a_record_ref_load_is_an_event() {
             "found Box[1]",
         ]
     );
+}
+
+/// A statement with a call on a Record and one on a RecordRef names no variable: the event of the RecordRef's row must not
+/// carry the Record's name (review of pull request 11112).
+#[test]
+fn a_record_and_a_record_ref_call_in_one_statement_name_no_variable() {
+    let got = loads_of(
+        "R: RecordRef; N: Integer;",
+        "        R.Open(Database::Box);\n        if B.Get(2) and R.FindFirst() then;\n\
+         \x20       repeat\n            N += 1;\n        until (R.Next() = 0) or B.Get(1);",
+    );
+    assert_eq!(got, ["found Box[2]", "found Box[1]", "found Box[2]", "found Box[1]"]);
+}
+
+#[test]
+fn a_write_of_a_record_and_of_a_record_ref_in_one_statement_names_no_variable() {
+    let r = run_on_run(&sender(
+        "B: Record Box; R: RecordRef;",
+        "        B.Id := 1;\n        B.Insert();\n        B.Id := 2;\n        B.Insert();\n        R.Open(Database::Box);\n\
+         \x20       R.FindLast();\n        B.Get(1);\n        if B.Delete() and R.Delete() then;",
+    ));
+    assert_eq!(r.outcome, Outcome::Pass, "{r:?}");
+    let got: Vec<_> = events_of(&r).writes.iter().map(|w| w.variable.clone()).collect();
+    assert_eq!(got, [Some("B".to_string()), Some("B".to_string()), None, None]);
+}
+
+/// A `GetBySystemId` the permissions deny raised an error: one event with no row, on a Record as on a RecordRef.
+#[test]
+fn a_denied_get_by_system_id_is_an_event_on_both_forms() {
+    let main = r#"
+table 50201 Sealed { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 50202 Open { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+permissionset 50201 "Only Open" { Assignable = true; Permissions = tabledata Open = R; }
+codeunit 50201 "Denied Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure Denied()
+    var
+        S: Record Sealed;
+        R: RecordRef;
+        Mock: Codeunit "Permissions Mock";
+        G: Guid;
+    begin
+        S.Id := 1;
+        S.Insert();
+        // Each `asserterror` rolls back what is not committed.
+        Commit();
+        G := S.SystemId;
+        R.Open(Database::Sealed);
+        Mock.Start();
+        Mock.ClearAssignments();
+        Mock.Set('Only Open');
+        asserterror S.GetBySystemId(G);
+        if not GetLastErrorText().Contains('TableData 50201 Sealed Read') then
+            Error('Record: %1', GetLastErrorText());
+        ClearLastError();
+        asserterror R.GetBySystemId(G);
+        if not GetLastErrorText().Contains('TableData 50201 Sealed Read') then
+            Error('RecordRef: %1', GetLastErrorText());
+        Mock.Stop();
+    end;
+}
+"#;
+    let opts = RunOptions {
+        capture: ALL,
+        ..RunOptions::default()
+    };
+    let rt = run_main(main, &opts);
+    let r = &rt.results()[0];
+    assert_eq!(r.outcome, Outcome::Pass, "{r:?}");
+    let got: Vec<String> = loads(r).into_iter().filter(|l| l.contains("Sealed")).collect();
+    assert_eq!(got, ["miss Sealed as S", "miss Sealed"]);
 }
 
 /// Loads are in the one count with the writes and the transaction ends.
