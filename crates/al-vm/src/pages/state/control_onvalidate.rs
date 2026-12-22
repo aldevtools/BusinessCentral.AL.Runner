@@ -25,6 +25,9 @@ pub struct ControlOnValidate {
     pub record_writes: crate::state::WriteLogMark,
     /// The `CurrPage.SaveRecord` and `CurrPage.Update` calls on the page since it began, in order, the running one last.
     pub saves: Vec<CurrPageSave>,
+    /// Whether the page's Rec held a filter when the first `CurrPage.Update` call of this OnValidate ran (`None` before it): the
+    /// OnValidate sets its filter before the Update (`true`) or after it (`false`; `validate_left_row.rs`).
+    pub update_on_filtered_view: Option<bool>,
     /// The last record call of page code since it began that loaded a row into the page's Rec or moved it
     /// (`Session::note_page_rec_call`), `None` before the first.
     pub positioned: Option<RecCall>,
@@ -51,6 +54,7 @@ impl ControlOnValidate {
             changes,
             record_writes,
             saves: Vec::new(),
+            update_on_filtered_view: None,
             positioned: None,
             row_version: None,
             part_updates: Vec::new(),

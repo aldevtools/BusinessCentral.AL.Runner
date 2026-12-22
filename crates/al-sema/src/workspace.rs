@@ -22,7 +22,6 @@ mod implied_use;
 mod moved_tables;
 pub(crate) mod stored;
 mod subscriber_publisher;
-mod verbatim;
 
 use stored::GivenFile;
 pub use stored::{StoredFile, StoredWorkspace};
@@ -911,7 +910,7 @@ impl Workspace {
     /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
     /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
     /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
-    /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
+    /// and a diamond are corpus pull request 1786 (IxMultiExtends*.al) (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
         let mut next = 0;
@@ -928,8 +927,8 @@ impl Workspace {
         out
     }
 
-    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
-    /// `interface-multi-extends` (a diamond needs two bases too).
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of interface
+    /// lists (corpus pull request 1786; a diamond needs two bases too).
     pub fn interface_multi_extends(&self, i: usize) -> bool {
         self.interface_family(i)
             .into_iter()
@@ -1585,6 +1584,20 @@ impl Workspace {
         } else {
             self.resolve_ref_certain(file, kind, parts)
         }
+    }
+
+    /// The table a `TableRelation` path names and, when the path ends in a field of it, that field's name: the whole path names
+    /// a table, or all but the last part do. One rule for lowering and for the checks.
+    pub fn relation_path_target<'p>(&self, file: usize, path: &'p [String]) -> Option<(usize, Option<&'p str>)> {
+        let table = |parts: &[String]| match self.resolve_relation_target(file, ObjKind::Table, parts) {
+            Resolution::Found(t) => Some(t),
+            _ => None,
+        };
+        if let Some(t) = table(path) {
+            return Some((t, None));
+        }
+        let (field, rest) = path.split_last().filter(|(_, rest)| !rest.is_empty())?;
+        table(rest).map(|t| (t, Some(field.as_str())))
     }
 
     /// `check_usable`: leave out objects of a dependency file that does not parse. That parses

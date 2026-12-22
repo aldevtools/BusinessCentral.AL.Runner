@@ -70,7 +70,7 @@ impl Session {
             };
             let v = ops::convert(v.clone(), &t.fields[at].ty)
                 .map_err(|_| Signal::unsupported(format!("field {id} of table {}: a value of another type", t.name)))?;
-            rec.borrow_mut().fields[at] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, at, v);
         }
         Ok(Value::Record(rec))
     }
