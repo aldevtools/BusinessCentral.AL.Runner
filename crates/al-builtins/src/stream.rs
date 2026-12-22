@@ -121,8 +121,8 @@ pub struct BlobBuf {
     /// A stream write clears it; a copy does not keep it.
     pub never_loaded_insert: bool,
     /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId, Find or Next handed out (al-vm
-    /// `Session::measured_temp_read`), or the unloaded Blob a temporary Rename kept (`Session::renamed_blob`). The row an
-    /// XMLport pass loads itself does not carry it. A copy does not keep it.
+    /// `Session::measured_temp_read`), or an XMLport export's pass (`Session::mark_pass_read`), or the unloaded Blob a
+    /// temporary Rename kept (`Session::renamed_blob`). A copy does not keep it.
     pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding

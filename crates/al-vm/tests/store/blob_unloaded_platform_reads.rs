@@ -166,6 +166,21 @@ codeunit 50131 C
     procedure StaleGet(): Text begin exit(Stale('get', 'T1')); end;
     procedure StaleFindSet(): Text begin exit(Stale('findset', 'T1')); end;
     procedure StaleOtherRow(): Text begin exit(Stale('get', 'T2')); end;
+    procedure CopyOntoOwnTable(): Text
+    var A: Record "Bp Row" temporary; C: Record "Bp Row" temporary;
+    begin
+        Lib.Seed(A);
+        C.K := 'T1';
+        Lib.Write(C, 'own');
+        C.Insert();
+        A.Get('T1');
+        C := A;
+        C.Note := 'copy';
+        C.Modify();
+        C.Get('T1');
+        C.CalcFields(Body);
+        exit(C.Note + ' ' + Lib.Show(C));
+    end;
 }
 "#;
 
@@ -195,4 +210,10 @@ fn a_modify_of_a_stale_temporary_record_keeps_the_rows_newer_blob() {
 fn a_modify_of_a_temporary_record_under_another_rows_key_is_as_before() {
     // No cell measures it: main's answer.
     assert_eq!(text(run_in(SRC, "C", "StaleOtherRow")), "by A Yes[hello-1]");
+}
+
+#[test]
+fn a_modify_of_a_copy_onto_a_row_of_its_own_temporary_table_is_as_before() {
+    // No cell measures it: main's answer.
+    assert_eq!(text(run_in(SRC, "C", "CopyOntoOwnTable")), "copy Yes[hello-1]");
 }

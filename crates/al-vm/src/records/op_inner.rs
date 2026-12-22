@@ -923,7 +923,7 @@ impl Session {
                     let shape = (caller, stored_row.is_some(), run);
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
-                self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
+                self.blobs_to_modify(rec, &t, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 self.modify_before_insert_write(&t, rec)?;
                 let before = self.store.change_counter();

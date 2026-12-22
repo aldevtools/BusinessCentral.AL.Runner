@@ -32,14 +32,27 @@ impl Session {
         self.blob_saves.isolation_codeunit = on;
     }
 
-    /// The temporary read a load runs is a record method: Get, GetBySystemId, any form of Find, or Next, the reads that
-    /// the corpus measures before the T12 form (a new key and Insert, no Rename) and before a copy and its Insert
-    /// (BlobInsertUnloaded.al T12, T13, I2; BlobInsertUnloadedTemp.al:286 of corpus pull request 1670, merged at
-    /// 06dc758f, not pinned yet; BlobInsertUnloadedTempForms.al of corpus pull request 2436, open: T12_FindSet to
-    /// T12_RecordRefGet, C_FindSet to C_FindMinus, H_Copy to H_SourceCleared). Its Blobs carry `BlobBuf::temp_read`.
-    /// The rows an XMLport pass loads itself are not measured and keep the content.
+    /// The temporary read a load runs is Get, GetBySystemId, any form of Find, or Next. Measured for the AL record methods
+    /// before the T12 form (a new key and Insert, no Rename) and before a copy and its Insert (BlobInsertUnloaded.al T12,
+    /// T13, I2; BlobInsertUnloadedTemp.al:286 of corpus pull request 1670, merged at 06dc758f, not pinned yet;
+    /// BlobInsertUnloadedTempForms.al of corpus pull request 2436, merged, not pinned yet: T12_FindSet to T12_RecordRefGet, C_FindSet to
+    /// C_FindMinus, H_Copy to H_SourceCleared), and for the platform, which runs the same methods: a report's dataitem loop
+    /// and a page's opening and navigation (BlobReadByPlatform.al of corpus pull request 2451, open: Report_*, Page_*).
+    /// Its Blobs carry `BlobBuf::temp_read`. An XMLport pass loads its rows itself ([`Session::mark_pass_read`]).
     pub(crate) fn measured_temp_read(&self) -> bool {
         self.get_load || self.sysid_load || self.find_load
+    }
+
+    /// `rec` holds the row an XMLport export's pass just loaded: its unloaded temporary Blobs count as a measured read's, in the
+    /// row's trigger and after the pass (BlobReadByPlatform.al XmlPort_First_Copy to XmlPort_After_Rekey).
+    pub(crate) fn mark_pass_read(rec: &Rec) {
+        for v in rec.borrow().fields.iter() {
+            if let Value::Blob(b) = v
+                && b.borrow().temp_row
+            {
+                b.borrow_mut().temp_read = true;
+            }
+        }
     }
 
     /// A Blob that holds stored content the record never loaded, and that no stream wrote since. A temporary row's Blob
@@ -104,12 +117,15 @@ impl Session {
     /// M3 Insert then Modify of the same variable, R1 a row another variable cleared; codeunit 73783 M4 Modify(true),
     /// M5 RecordRef.Modify, M6 a by-value copy modified in the callee; BlobInsertUnloadedTempForms.al of corpus pull request
     /// 2436 H_DatabaseModify_FindSet and H_DatabaseModify_Get, a copy of a temporary row). The row as it was read holds the same bytes
-    /// (corpus:"LT BC3 Record Moves"/ByValue_Get#'bv get row' `bv get row`). A temporary record, and one that called ChangeCompany (M7), are
-    /// not served and store as before. A database row's Blob that the Modify leaves as it was keeps the row's
+    /// (corpus:"LT BC3 Record Moves"/ByValue_Get#'bv get row' `bv get row`). A temporary record keeps the row's Blob when it modifies
+    /// the row it last read, whose Blob another variable of the shared table wrote since (BlobReadByPlatform.al
+    /// SharedTable_Get_StaleModify, SharedTable_FindSet_StaleModify). A temporary record under another row's key, a row an Insert
+    /// or Rename left without content, and a record that called ChangeCompany (M7) are not served and store as before. A database row's Blob that the Modify leaves as it was keeps the row's
     /// `never_loaded_insert` ([`Session::keep_row_mark`]). Then the Blobs are marked as not an Insert's.
-    pub(crate) fn blobs_to_modify(&self, rec: &Rec, stored: &mut [Value], old: Option<&[Value]>) {
+    pub(crate) fn blobs_to_modify(&self, rec: &Rec, t: &TableDef, stored: &mut [Value], old: Option<&[Value]>) {
         // Not served: a record that called ChangeCompany (M7, BC raises DB:RecordChanged, the runner modifies the row).
-        let measured = !rec.borrow().temporary && !rec.borrow().change_company_called;
+        let temporary = rec.borrow().temporary;
+        let measured = !rec.borrow().change_company_called && (!temporary || Self::at_the_row_read(rec, t));
         // A database table's row holds its own copy of each Blob (`to_store`).
         if let (Some(old), true) = (old, rec.borrow().temp_id.is_none()) {
             Self::keep_row_mark(rec, stored, old);
@@ -119,7 +135,8 @@ impl Session {
                 let (Value::Blob(b), Value::Blob(o)) = (v, &old[i]) else {
                     continue;
                 };
-                if Self::never_loaded(v) && b.borrow().bytes != o.borrow().bytes {
+                let left_empty = temporary && (b.borrow().never_loaded_insert || o.borrow().never_loaded_insert);
+                if Self::never_loaded(v) && !left_empty && b.borrow().bytes != o.borrow().bytes {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
                     let kept = al_builtins::stream::copy_blob(o, true);
                     // A row the assumption stored with no Blob keeps the mark that flags its reads.
@@ -129,6 +146,14 @@ impl Session {
             }
         }
         Self::mark_blobs_inserted(rec, stored, false);
+    }
+
+    /// Whether `rec` still has the primary key of the row it last read (`RecordState::position`).
+    fn at_the_row_read(rec: &Rec, t: &TableDef) -> bool {
+        let r = rec.borrow();
+        let key = t.primary_key(&r.fields);
+        (r.position.as_deref())
+            .is_some_and(|read| read.len() == key.len() && read.iter().zip(&key).all(|(a, b)| a.identical(b)))
     }
 
     /// A row Blob the assumption stored with no content (`never_loaded_insert`) that the Modify stores again as it was:
