@@ -2261,7 +2261,11 @@ impl Session {
             expr,
             group: 0,
         }];
-        let cx = self.cx.clone();
+        // The rows of the record's company, as Get reads them (corpus PR 2351, GetBySystemIdOtherCompany.al, R1 to R4 and F1 to F5).
+        let cx = self.cx_for(rec, t)?;
+        if t.per_company && cx.company != self.cx.company {
+            assume(Assumption::GetBySystemIdRecordCompany);
+        }
         self.store_for(rec)?
             .next(
                 &cx,

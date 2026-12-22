@@ -1,0 +1,3 @@
+# Two declared companies: the records read the second one.
+--companies
+CRONUS International Ltd.,NSC Other Co

@@ -1131,14 +1131,14 @@ fn a_version_read_leaves_what_a_worker_sees() {
 /// inserted in the open transaction or committed before, the same.
 #[test]
 fn an_unmeasured_access_in_another_company_leaves_the_batch_in_doubt() {
-    // A GetBySystemId that finds the row of the other company is not here: the runtime looks the SystemId up in the session company
-    // (recmeta.rs `first_row_where`), as on main.
-    const ACCESSES: [&str; 9] = [
+    const ACCESSES: [&str; 11] = [
         "get",
         "getmiss",
         "guardedsame",
         "statementother",
+        "sysidhit",
         "sysidmiss",
+        "refsysidhit",
         "refsysidmiss",
         "approx",
         "flowfield",
