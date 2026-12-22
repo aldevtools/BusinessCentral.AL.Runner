@@ -1,0 +1,2 @@
+# key	entry
+NR Own Sequence::ReadsOwnSequence	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a later codeunit after the refused readers of an earlier Disabled codeunit's sequences uses its own)

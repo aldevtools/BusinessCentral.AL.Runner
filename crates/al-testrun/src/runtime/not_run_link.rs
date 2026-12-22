@@ -262,6 +262,7 @@ pub(super) fn not_run_link(
         } else {
             Default::default()
         },
+        restart_unfollowed: false,
         storage_by_reach: false,
         storage_why: storage.then_some(reason),
         after_refused: None,
