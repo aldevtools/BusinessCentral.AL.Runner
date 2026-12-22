@@ -724,7 +724,7 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
-    let out = moved_blob(cur, v, how, holder, kind)?;
+    let out = end_saved_write(how, moved_blob(cur, v, how, holder, kind)?);
     unmeasured_after_move(how, &out);
     Ok(out)
 }
@@ -814,21 +814,42 @@ fn moved_blob(
     }))
 }
 
-/// The copy of a measured cell. `RecordRef.GetTable`, `SetTable` and `FieldRef.Value` keep `BlobBuf::saved_write`
-/// (corpus-pr2467:"LT Y49 Blob Saves"/Blob_AfterInsertOrModifyWithContent_EqualsUnreadAndLoadedRow); no probe measured
-/// another move of a saved Blob.
+/// The copy of a measured cell.
 fn cell_copy(how: BlobMove, b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
     let copy = copy_for_assignment(b);
-    if matches!(
-        how,
-        BlobMove::GetTable | BlobMove::SetTable | BlobMove::SetTableShared | BlobMove::FieldRefValue
-    ) {
-        copy.borrow_mut().saved_write = b.borrow().saved_write;
-    }
+    copy.borrow_mut().saved_write = !how.writes_a_field() && b.borrow().saved_write;
     copy
 }
 
+/// `BlobBuf::saved_write` after move `how` gave `v`: a move of a whole record keeps it, a write of one field into a record
+/// does not, and the source keeps its own (`blob-compare-record-states`; standalone probe on the 28 series, minor 5, corpus case still to write). A buffer the source
+/// still holds is copied here, because it cannot hold both.
+fn end_saved_write(how: BlobMove, v: Value) -> Value {
+    match v {
+        Value::Blob(b) if how.writes_a_field() && b.borrow().saved_write && !b.borrow().bytes.is_empty() => {
+            if std::sync::Arc::strong_count(&b) > 1 {
+                return Value::Blob(copy_for_assignment(&b));
+            }
+            b.borrow_mut().saved_write = false;
+            Value::Blob(b)
+        }
+        v => v,
+    }
+}
+
 impl BlobMove {
+    /// Whether the move writes one field of a record from a value (`FieldRefValue` here is the `FieldRef.Value` setter; a
+    /// read hands out the record's buffer).
+    fn writes_a_field(self) -> bool {
+        matches!(
+            self,
+            BlobMove::Assign { .. }
+                | BlobMove::FieldRefValue
+                | BlobMove::FieldRefValidate
+                | BlobMove::TransferFields(_)
+        )
+    }
+
     /// The name of the move in the refusal of [`moved`], for the moves [`refused_before`] names.
     fn text(self) -> &'static str {
         match self {
