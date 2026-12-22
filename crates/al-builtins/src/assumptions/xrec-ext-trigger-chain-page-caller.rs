@@ -5,7 +5,17 @@ XRecExtTriggerChainPageCaller => {
     probe: "Corpus PR 2459 (aldevtools/BusinessCentral.AL.Language.Tests, branch probe-xrec-page-chain-11090), the XPH_ tests in codeunit \"LT XSM Tests\" with their page objects, measured on a local BC with one Location extension: a card insert after a typed key (with a Name typed after it, and with Close right after it) and a card whose OnNewRecord sets Name, each in the modes chain1, chain2 and chain3. Not measured there: the chain in OnBeforeInsert and OnInsert, Modify, Rename, a part, the built-in page delete.",
     awaiting: Awaiting {
         issues: &[11090],
-        cases: &[r#"corpus-pr2459:"LT XSM Tests""#],
+        cases: &[
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_Card_OpenNew_KeyName_Chain1"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_Card_OpenNew_KeyName_Chain2"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_Card_OpenNew_KeyName_Chain3"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_Card_OpenNew_KeyClose_Chain1"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_Card_OpenNew_KeyClose_Chain2"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_Card_OpenNew_KeyClose_Chain3"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_CardDef_OpenNew_OnNewRecord_Chain1"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_CardDef_OpenNew_OnNewRecord_Chain2"#,
+            r#"corpus-pr2459:"LT XSM Tests"/XPH_CardDef_OpenNew_OnNewRecord_Chain3"#,
+        ],
         since: "2026-12-22",
     },
 }
