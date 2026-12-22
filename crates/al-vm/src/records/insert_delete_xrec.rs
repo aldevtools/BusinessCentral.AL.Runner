@@ -12,7 +12,9 @@
 //! of the xRec (every layout of corpus PR 1912 sets S and O1-O3 gives the record at the call; the extensions run in the
 //! order of `ext_validate_order.rs` `ext_triggers_in_order`), the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
-//! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
+//! (`Session::call_site_miss`). A single `Insert(true)` or `Delete(true)` statement instead ignores the frames above the
+//! test method and the write history of its buffer (`write_call_xrec.rs` `Session::write_call_miss`, owner decision 2026-12-17),
+//! but not a field's `OnValidate` of its own table in them or an operation running on the table (`running_ops.rs`, `Session::nested_statement_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call of an
@@ -35,6 +37,11 @@
 //! An unmarked served xRec flags the test only where its code can read what differs from main's xRec ([`OwnXrecUses`]): the
 //! table trigger's xRec when its fields differ, or its view differs and the trigger can read the view; the subscriber
 //! procedure's xRec when a procedure of the table names xRec.
+//!
+//! Two shapes of a single `Insert(true)` or `Delete(true)` statement come from corpus PR 2401 (assumption
+//! `xrec-insert-delete-call`, open probe): a statement on a record other than the running one, on another row, inside an operation of its table
+//! (`write_call_xrec.rs` `Session::nested_statement_miss`), and a record with a `SetLoadFields` list that fetched nothing
+//! (`record_miss` `load_fields`); a record that fetched a row under a list keeps main's answer.
 //!
 //! Entry points: `Session::insert_delete_call`, `Session::run_insert_delete_ext_trigger`,
 //! `Session::run_insert_delete_table_trigger`.
@@ -372,9 +379,9 @@ pub(crate) struct LiveCall {
     /// The table is not Microsoft's: its own `OnInsert`/`OnDelete` and its procedures are measured (Microsoft's are not,
     /// XRecPartialMsTests.al header "Not measured").
     app_table: bool,
-    /// Another record's fields went into Rec before the call (`RecordState::fields_from_other`, in the writes of
-    /// `whole_write_cells.rs`): the table of those cells declares no `OnInsert` or `OnDelete`, no procedure and no subscriber
-    /// that calls one, so the table's own code keeps main's xRec as on a Microsoft table ([`LiveCall::table_code_measured`]).
+    /// Another record's fields went into Rec before the call (`RecordState::fields_from_other`): the table of the cells of
+    /// corpus PR 1949 declares no `OnInsert` or `OnDelete`, no procedure and no subscriber that calls one, so the table's own
+    /// code keeps main's xRec as on a Microsoft table ([`LiveCall::table_code_measured`]).
     after_whole_write: bool,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
     touched: Rc<Cell<bool>>,
@@ -637,22 +644,32 @@ pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
 
 /// The record facts of the measured calls: no mark, fields of its own (no `:=`, `TransferFields`, `RecordRef.SetTable`,
 /// `Page.GetRecord`, `Page.SetSelectionFilter` since the last `Clear`; `write_call_xrec.rs` `Session::write_call_miss`
-/// also admits the whole writes of `whole_write_cells.rs` and hands that answer in as `fields_own`), no `Copy` into it
+/// hands in `fields_own` true for a single `Insert(true)` or `Delete(true)` statement), no `Copy` into it
 /// since the last `Clear`, no `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
 pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
-    record_miss(r, delete_all, !r.fields_from_other).is_ok()
+    record_miss(r, delete_all, !r.fields_from_other, false).is_ok()
 }
 
 /// [`record_as_measured`], with the first fact that does not hold. `fields_own`: the answer of the fact about whole writes
-/// into the record.
-pub(super) fn record_miss(r: &RecordState, delete_all: bool, fields_own: bool) -> Result<(), ExtXrecMiss> {
+/// into the record. `load_fields`: a single `Insert(true)` or `Delete(true)` statement, which may hold a load list when
+/// nothing was fetched into the record (corpus PR 2401 XRecLoadFieldsTests.Codeunit.al `Ins_LoadA_Init`, `Ins_LoadB_Init`,
+/// `Ins_LoadA_KeyOnly`, `Ins_LoadA_NoInit` for `Insert(true)`; `Del_LoadA_KeyOnly` :556 for `Delete(true)`, control `Del_None_KeyOnly` :585: no read of an unloaded field loads from a row there). A record that fetched a row
+/// under a load list keeps main's answer: the cells that read an unloaded field of it in a trigger need the load model's
+/// InconsistentRead of a changed loaded field and of a new key after the fetch, which `partial.rs` does not reproduce.
+pub(super) fn record_miss(
+    r: &RecordState,
+    delete_all: bool,
+    fields_own: bool,
+    load_fields: bool,
+) -> Result<(), ExtXrecMiss> {
     let facts = [
         (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
         (fields_own, ExtXrecMiss::FieldsFromOther),
         (!r.copied_in, ExtXrecMiss::CopiedIn),
         (
-            r.load.list.request().is_none() && !r.load.partial,
+            (r.load.list.request().is_none() && !r.load.partial)
+                || (load_fields && r.load.buffer.is_none() && !r.load.partial),
             ExtXrecMiss::LoadFields,
         ),
         (r.company.is_none(), ExtXrecMiss::OtherCompany),
@@ -861,15 +878,18 @@ impl Session {
         self.plain_frames_miss(end).is_ok()
     }
 
+    /// The newest `[Test]` method frame below `end`, or [`ExtXrecMiss::NoTestMethod`].
+    pub(super) fn test_method_below(&self, end: usize) -> Result<usize, ExtXrecMiss> {
+        (0..end)
+            .rev()
+            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
+            .ok_or(ExtXrecMiss::NoTestMethod)
+    }
+
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
-        let Some(test) = (0..end)
-            .rev()
-            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
-        else {
-            return Err(ExtXrecMiss::NoTestMethod);
-        };
+        let test = self.test_method_below(end)?;
         (test..end).try_for_each(|i| {
             let (o, f) = (self.frames[i], &self.call_stack[i]);
             let routine = &objects[o].routines[f.routine];
@@ -960,7 +980,7 @@ impl Session {
     ///   `insert_delete_cells.rs` `Session::base_application_table_id`; the cells ran on the W1 Base Application);
     /// - no reader on every other Microsoft table, statement and record ([`XrecReaders::Kept`]): there a row of a
     ///   `DeleteAll` of a [`CallPath::Plain`] call runs no call;
-    /// - no reader in a [`CallPath::AfterWholeWrite`] call, on every table: the cells of `whole_write_cells.rs` run no code
+    /// - no reader in a [`CallPath::AfterWholeWrite`] call, on every table: the cells of corpus PR 1949 run no code
     ///   of the table ([`LiveCall::after_whole_write`]) and the cells above no whole write, so the table's own code keeps
     ///   main's xRec ([`LiveCall::table_code_measured`]).
     fn own_trigger_readers(

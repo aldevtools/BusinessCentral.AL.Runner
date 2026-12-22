@@ -1654,11 +1654,8 @@ impl Session {
             d.field_descending = s.field_descending;
             // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
             d.read_isolation = s.read_isolation;
-            let write = crate::records::whole_write_cells::WholeWrite::SetTable {
-                args: args.len(),
-                source_temporary: s.temporary,
-            };
-            let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
+            let before =
+                self.replace_record_fields(dst, &mut d, s.fields.clone(), crate::records::WholeWriter::SetTable);
             // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
             // 2325, open, record/crud/FailedInsertEdgeShapes.al: Get and FindSet; W5 and R1 of corpus PR 2327, open: a RecordRef).
             let entry = s.version_entry.carried(VersionVia::SetTable);

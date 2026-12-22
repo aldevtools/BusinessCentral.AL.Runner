@@ -857,14 +857,15 @@ jobs:
           done
 
       # ADR-065, owner decision 3: the coverage maps are not committed. Each run on main uploads them (static, seconds).
+      # They compile the corpus for the default version, BC 27, so the BC 27 leg makes them: a leg fetches its own apps only.
       - name: Coverage maps
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 27
         run: |
           mkdir -p "$RUNNER_TEMP/coverage-maps"
           ./target/release/al-test-cli --root . --coverage-map "$RUNNER_TEMP/coverage-maps"
           ./target/release/al-test-cli --root . --behavior-coverage-map "$RUNNER_TEMP/coverage-maps"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 27
         with:
           name: coverage-maps-${{ github.run_id }}
           path: ${{ runner.temp }}/coverage-maps/

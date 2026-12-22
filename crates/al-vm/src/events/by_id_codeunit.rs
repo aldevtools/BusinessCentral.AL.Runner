@@ -1,4 +1,5 @@
-//! The codeunit shapes of the assumption `subscriber-publisher-by-id` that corpus PR 2092 measured
+//! The codeunit shapes that corpus PR 2092 measured, each with the entry that waits for its cells (`by-id-dependency-codeunit`,
+//! `by-id-format-address`, `by-id-system-initialization`),
 //! (tests/al-language/events/subscriber-by-id/SbiCodeunitTests.al, head bff63fcf0; local runs on BC 27.5, 28.5 and 29.0 gave the
 //! same results): a subscriber that names a codeunit by its bare object id is called as the one that names it by name, in the
 //! same order. Each shape is read by equality of every fact it names; `by_id_measured` (events.rs) calls this module, and every
@@ -25,6 +26,7 @@
 //! runtime does not, name form included). Line numbers are those of SbiCodeunitTests.al at bff63fcf0.
 
 use super::{flag, is_manual, microsoft_app, split_args};
+use al_builtins::assumptions::Assumption;
 use al_ir as ir;
 
 /// "Format Address" and the events of its one `FormatAddr` call (:110).
@@ -44,26 +46,31 @@ fn equal_skip_flags(args: &[String]) -> bool {
     flag(args, 4) == flag(args, 5)
 }
 
-/// Whether the bare-id subscriber `o` (attribute arguments `args`) to `event` of codeunit `p` is in a shape of this module.
-/// `app` gives the app of an object.
+/// The entry of the shape of the bare-id subscriber `o` (attribute arguments `args`) to `event` of codeunit `p`, when it is in a
+/// shape of this module: a dependency app's codeunit `ByIdDependencyCodeunit`, "Format Address" `ByIdFormatAddress`, "System
+/// Initialization" `ByIdSystemInitialization`. Each entry waits for the cells of its shape, which pass or fail apart. `app` gives
+/// the app of an object.
 pub(super) fn measured<'a>(
     app: impl Fn(&ir::ObjectHead) -> Option<&'a ir::AppInfo>,
     (o, p): (&ir::ObjectHead, &ir::ObjectHead),
     event: &str,
     args: &[String],
-) -> bool {
+) -> Option<Assumption> {
     let (Some(subscriber_app), Some(publisher_app)) = (app(o), app(p)) else {
-        return false;
+        return None;
     };
     if !equal_skip_flags(args) {
-        return false;
+        return None;
     }
     // A codeunit of a dependency app: the app's own subscribers (the same app) and the app under test's.
     let of_dependency = publisher_app.dependency && (p.app == o.app || !subscriber_app.dependency);
     if of_dependency && !microsoft_app(publisher_app) {
-        return dependency_event(p, event);
+        return dependency_event(p, event).then_some(Assumption::ByIdDependencyCodeunit);
     }
-    !is_manual(o) && microsoft_event(p, (subscriber_app, publisher_app), event)
+    if is_manual(o) {
+        return None;
+    }
+    microsoft_event(p, (subscriber_app, publisher_app), event)
 }
 
 /// `event` is an IntegrationEvent (IncludeSender true or false, GlobalVarAccess false, not isolated) or a BusinessEvent
@@ -89,13 +96,17 @@ fn microsoft_event(
     p: &ir::ObjectHead,
     (subscriber_app, publisher_app): (&ir::AppInfo, &ir::AppInfo),
     event: &str,
-) -> bool {
+) -> Option<Assumption> {
     let named = |(id, name): (u32, &str)| p.id == Some(id) && p.name.eq_ignore_ascii_case(name);
-    (named(FORMAT_ADDRESS)
+    if named(FORMAT_ADDRESS)
         && publisher_app.id.eq_ignore_ascii_case(ir::BASE_APPLICATION_APP_ID)
-        && FORMAT_ADDRESS_EVENTS.contains(&event))
-        || (named(SYSTEM_INITIALIZATION)
-            && !subscriber_app.dependency
-            && ir::is_system_application_codeunit(SYSTEM_INITIALIZATION.1, &p.name, &publisher_app.id)
-            && SYSTEM_INITIALIZATION_EVENTS.contains(&event))
+        && FORMAT_ADDRESS_EVENTS.contains(&event)
+    {
+        return Some(Assumption::ByIdFormatAddress);
+    }
+    (named(SYSTEM_INITIALIZATION)
+        && !subscriber_app.dependency
+        && ir::is_system_application_codeunit(SYSTEM_INITIALIZATION.1, &p.name, &publisher_app.id)
+        && SYSTEM_INITIALIZATION_EVENTS.contains(&event))
+    .then_some(Assumption::ByIdSystemInitialization)
 }
