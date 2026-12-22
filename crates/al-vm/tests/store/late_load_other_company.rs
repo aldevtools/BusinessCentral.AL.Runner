@@ -239,7 +239,7 @@ codeunit 50100 C
         exit(Format(RR.Field(2).Value));
     end;
     procedure C2(): Text var Row: Record "LL Row"; begin Setup(); GetPartial(Row, ''); exit(Row.Name); end;
-    local procedure SameRows(OtherName: Text)
+    local procedure SameRows(OtherName: Text; Pause: Integer)
     var
         Row: Record "LL Row";
         SameId: Guid;
@@ -257,10 +257,11 @@ codeunit 50100 C
                 Row.Name := OtherName;
             Row.Amount := 10;
             Row.SystemId := SameId;
+            Sleep(Pause);
             Row.Insert(false, true);
         end;
     end;
-    procedure L13(): Text var Row: Record "LL Row"; begin Setup(); SameRows('other'); GetPartial(Row, ''); Row.ChangeCompany('B'); exit(Tried(Row)); end;
+    procedure L13(): Text var Row: Record "LL Row"; begin Setup(); SameRows('other', 100); GetPartial(Row, ''); Row.ChangeCompany('B'); exit(Tried(Row)); end;
     procedure Shared(): Text
     var
         Row: Record "LL Shared";
@@ -328,7 +329,8 @@ fn issue_11100_a_later_load_reads_the_records_company() {
             "L12",
             format!("No||JustInTimeFieldLoad|{}", &GONE[..GONE.len().min(90)]),
         ),
-        ("L13", "Yes|other||".into()),
+        // The same SystemId, but the row of the new company was created later.
+        ("L13", CHANGED.replace("'$systemId'", "'SystemCreatedAt'")[..CHANGED.len()].into()),
         ("G1", format!("JustInTimeFieldLoad|{GONE}")),
         ("G2", "other".into()),
         ("G3", format!("JustInTimeFieldLoad|{GONE}")),
