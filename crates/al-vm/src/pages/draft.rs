@@ -1273,7 +1273,13 @@ impl Session {
             }
             _ => false,
         };
-        if st.borrow().draft && in_row && prev.is_some() && !delayed && non_key && self.saves_nothing_at_close(st).is_none() {
+        if st.borrow().draft
+            && in_row
+            && prev.is_some()
+            && !delayed
+            && non_key
+            && self.saves_nothing_at_close(st).is_none()
+        {
             self.insert_at_second_control(st, setting_value)?;
             self.inserted_outside_view(st, idx)?;
         }
