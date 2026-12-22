@@ -20,15 +20,7 @@ impl Session {
         if mode == PageMode::New {
             let object = st.borrow().object as usize;
             let engine = self.engine();
-            if engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet) {
-                let Some(id) = engine.program.objects[object].id else {
-                    return unsupported("OpenNew of a Worksheet without an id (the error text is not pinned)");
-                };
-                return Err(error_code(
-                    format!("The view mode 'Create' is not supported by the page ID '{id}'."),
-                    "NotSupportedPageViewMode",
-                ));
-            }
+            self.refuse_worksheet_create(object)?;
             if matches!(&engine.object_facts[object].page_type, Some(al_ir::PageType::Other(t)) if t == "api") {
                 return Err(self.api_open_new_denied(st)?);
             }
@@ -43,6 +35,23 @@ impl Session {
         st.borrow_mut().page_run = None;
         self.pages.test_open = true;
         self.open_page(st, mode, None, None).map(|_| Value::Null)
+    }
+
+    /// The error of a Worksheet asked for the Create view mode, by `OpenNew` or by an action with `RunPageMode = Create`
+    /// (corpus:"LT BL Implicit Creation"/Worksheet_OpenNew; the action: corpus-pr2227:"LT RCI Tests"/Create_InsOffWorksheet_TwoRows,
+    /// Create_PlainWorksheet_TwoRows).
+    pub(in crate::pages) fn refuse_worksheet_create(&self, object: usize) -> Result<(), Signal> {
+        let engine = self.engine();
+        if engine.object_facts[object].page_type != Some(al_ir::PageType::Worksheet) {
+            return Ok(());
+        }
+        let Some(id) = engine.program.objects[object].id else {
+            return unsupported("the Create view mode of a Worksheet without an id (the error text is not pinned)");
+        };
+        Err(error_code(
+            format!("The view mode 'Create' is not supported by the page ID '{id}'."),
+            "NotSupportedPageViewMode",
+        ))
     }
 
     /// Whether the page has a source table (and so a `Rec`).
@@ -1775,6 +1784,7 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
     s.draft_from_new = false;
+    s.create_shown_row = false;
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;

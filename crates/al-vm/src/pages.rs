@@ -149,6 +149,21 @@ fn effective_prop(engine: &Engine, object: usize, name: &str) -> Result<Option<S
     }
 }
 
+/// Whether the page says `Editable = false`: the property is the page's and its extensions', and an extension's value wins
+/// (assumption trap-page-editable-preset, the `XT` and `XF` cells). Several extensions that set it are not pinned: the page's
+/// own value then, as before.
+fn editable_says_false(engine: &Engine, object: usize) -> bool {
+    let is_false = |v: &str| v.trim().eq_ignore_ascii_case("false");
+    match effective_prop(engine, object, "Editable") {
+        Ok(v) => v.is_some_and(|v| is_false(&v)),
+        Err(_) => {
+            let own = &engine.program.objects[object].properties;
+            own.iter()
+                .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && is_false(v))
+        }
+    }
+}
+
 /// Whether the page declares InsertAllowed or ModifyAllowed as false, extensions counted
 /// (ZInsertAllowed_1 to _4, ZModifyAllowed_1 to _4 in the same file). An extension's value other than a
 /// literal true or false is not pinned.

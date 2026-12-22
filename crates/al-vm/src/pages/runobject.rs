@@ -144,6 +144,9 @@ impl Session {
             ir::RunMode::View => PageMode::View,
             ir::RunMode::Create => PageMode::New,
         };
+        if mode == PageMode::New {
+            self.refuse_worksheet_create(target)?;
+        }
         // A page caught by TestPage.Trap() is not answered by a handler (corpus
         // corpus:"ARPM Tests"/RunPageModeCreate_Trapped_Triggers).
         let mut target_state = Rc::new(RefCell::new(PageState::closed(target as u32)));
@@ -169,12 +172,13 @@ impl Session {
         }
         target_state.borrow_mut().modal = modal;
         target_state.borrow_mut().page_run = None;
-        // A Create of a page that cannot insert shows its first row (`open_mode`): only a caught run of an action with no
-        // RunPageOnRec, RunPageLink or RunPageView, whose handed record the measured shape does not have.
-        let mode = match (trapped && !ro.on_rec && ro.link.is_none())
-            .then(|| self.open_on(&target_state, OpenRoute::TrappedAction, mode))
-        {
-            Some(OpenOn::FirstRow(first_row)) => first_row,
+        // A Create of a page that cannot insert shows a stored row (`open_mode`): the handed one, or the first of its view.
+        let mut create_shown_row = false;
+        let mode = match self.open_on(&target_state, OpenRoute::CreateAction, mode) {
+            OpenOn::FirstRow(first_row) => {
+                create_shown_row = true;
+                first_row
+            }
             _ => mode,
         };
         let record = self.run_object_record(st, &target_state, ro, mode)?;
@@ -208,6 +212,7 @@ impl Session {
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
         let handler = opened?;
+        target_state.borrow_mut().create_shown_row = create_shown_row;
         let answered = match handler {
             Some(h) => self.answer_page(&target_state, h, modal).map(|_| ()),
             None if trapped => Ok(()),

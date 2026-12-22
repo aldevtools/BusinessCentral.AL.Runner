@@ -1352,6 +1352,19 @@ impl Session {
     /// corpus:"LT P113 DataCaption" (P113_DC_CardCaption, _CardNewRecord, _PageLevelDataCaptionFields, _EmptyDataCaptionFields, _ListCaption,
     /// _EmptyTable). A `DataCaptionExpression` is refused: the expression is not evaluated here.
     pub(super) fn test_page_caption(&mut self, st: &St) -> Result<String, Signal> {
+        let caption = self.shown_page_caption(st)?;
+        // The stored row a Create action shows keeps `New - ` in front, on a list too, but not on a NavigatePage
+        // (assumption run-page-mode-create-insert-off-first-row).
+        let navigate =
+            self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::NavigatePage);
+        Ok(match st.borrow().create_shown_row && !navigate {
+            true => format!("New - {caption}"),
+            false => caption,
+        })
+    }
+
+    /// `test_page_caption` without the prefix of a Create action.
+    fn shown_page_caption(&mut self, st: &St) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
         let base = self.page_caption(st);
         let engine = self.engine();
@@ -1575,10 +1588,7 @@ impl Session {
 
     /// Whether page `st`'s own property says `Editable = false`.
     pub(super) fn says_editable_false(&self, st: &St) -> bool {
-        self.engine.program.objects[st.borrow().object as usize]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"))
+        editable_says_false(&self.engine(), st.borrow().object as usize)
     }
 
     /// The open mode, when the page is read-only only because its OnOpenPage called `CurrPage.Editable(false)`. What that

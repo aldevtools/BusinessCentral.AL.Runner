@@ -505,6 +505,9 @@ pub struct PageState {
     /// The new row is the one TestPage.OpenNew started (not a later New() or a filter's new row): its parts' blank reads are
     /// pinned (`card_part_new_host.rs`).
     pub draft_from_open: bool,
+    /// A `RunPageMode = Create` action of a page that cannot insert shows a stored row (`open_mode`): the caption keeps
+    /// `New - ` in front.
+    pub create_shown_row: bool,
     /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
     /// OpenNew's row (`new_host_part_access.rs`).
     pub draft_from_new: bool,

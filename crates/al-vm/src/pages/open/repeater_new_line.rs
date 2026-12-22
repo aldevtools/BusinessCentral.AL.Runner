@@ -85,10 +85,7 @@ impl Session {
             let s = st.borrow();
             s.mode == PageMode::View && !s.editable_off && !s.lookup && s.host.is_none()
         };
-        let page_says_read_only = self.engine().program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
+        let page_says_read_only = self.says_editable_false(st);
         Ok(worksheet && only_view && !page_says_read_only && self.repeater_line(st)? == RepeaterLine::Denied)
     }
 }
