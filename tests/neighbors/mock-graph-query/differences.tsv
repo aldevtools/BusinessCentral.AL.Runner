@@ -29,3 +29,5 @@ NG Mock Parameter Tests::HeldGlobalByValue_CalleeChangesItByName_KeepsTheNewMock
 NG Mock Parameter Tests::GlobalByVar_CalleeChangesItByName_KeepsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
 NG Mock Parameter Tests::EmptyVariableTwice_CalleeAssignsFirst_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
 NG Mock Parameter Tests::HeldVariableTwice_CalleeAssignsFirst_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::ParameterAssignedThenGlobalByName_Refused	REFUSED a MockGraphQuery parameter and the variable it stands for were both assigned during the call
+NG Mock Parameter Tests::VariableTwice_BothAssigned_Refused	REFUSED a MockGraphQuery parameter and the variable it stands for were both assigned during the call

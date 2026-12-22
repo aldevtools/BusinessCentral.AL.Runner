@@ -15,12 +15,13 @@
 //! A by-reference mock parameter goes back to the caller only when it no longer holds the object it was bound with
 //! (`settle_mock_params`). The callee may change that variable by another way meanwhile (a global by its name, a second
 //! parameter), and the old value must not overwrite it (same PR, ByValue_GlobalAssigned_ParamFollows).
+//! When the parameter and that variable were both assigned during the call, their order is not kept: the call refuses.
 //!
 //! When a corpus bump pins the assumption, the bindings go with it (`Frame::direct_dotnet`, `RoutineFacts::dotnet_refs`).
 //! Entry points: `Session::direct_dotnet_params` (the call), `DotNetState::take_direct_params` (the callee's frame),
 //! `mock_param_assign` (the assignment), `bound_mocks` and `Session::settle_mock_params` (the return).
 
-use crate::{Frame, Session};
+use crate::{Frame, Session, Signal};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::MOCK_GRAPH_QUERY;
 use al_builtins::value::{RtType, Value};
@@ -49,6 +50,9 @@ pub(crate) fn bound_mocks(program: &ir::Program, r: &ir::Routine, values: &[Valu
         .collect()
 }
 
+const BOTH_ASSIGNED: &str = "a MockGraphQuery parameter and the variable it stands for were both assigned during the call: \
+                             the order of the two assignments is not kept";
+
 /// The same object, or nothing both times.
 fn still_holds(now: &Value, was: &Value) -> bool {
     match (now, was) {
@@ -62,6 +66,8 @@ impl Session {
     /// Before a call's final values go back: a mock parameter that still holds what it was bound with is added to `kept`, so
     /// the caller's variable stays as it is. The assumption is marked when that variable no longer holds the bound object,
     /// and when an error (`failed`) leaves a parameter changed (corpus PR 2449, ByValue_AssignThenError_Kept).
+    ///
+    /// Unsupported: a changed parameter whose variable also took another value, by its name or through a second parameter.
     pub(crate) fn settle_mock_params(
         &mut self,
         bound: &[(usize, Value)],
@@ -70,10 +76,19 @@ impl Session {
         failed: bool,
         kept: &mut Vec<usize>,
         f: &mut Frame,
-    ) {
+    ) -> Result<(), Signal> {
         for (i, was) in bound {
             let Some(now) = finals.get(*i) else { continue };
             if !still_holds(now, was) {
+                let by_name = matches!(args.get(*i), Some(ir::Arg::Ref(p))
+                    if !self.read(p, f).is_ok_and(|caller| still_holds(&caller, was) || still_holds(&caller, now)));
+                let by_parameter = bound.iter().any(|(j, was_j)| {
+                    args.get(*j) == args.get(*i)
+                        && finals.get(*j).is_some_and(|other| !still_holds(other, was_j) && !still_holds(other, now))
+                });
+                if by_name || by_parameter {
+                    return Err(Signal::unsupported(BOTH_ASSIGNED.to_string()));
+                }
                 if failed {
                     assume(Assumption::MockGraphQueryByValueParameter);
                 }
@@ -86,6 +101,7 @@ impl Session {
                 assume(Assumption::MockGraphQueryByValueParameter);
             }
         }
+        Ok(())
     }
 
     /// For a call by name of `callee` from frame `f`: per parameter, whether it is bound directly (see the module header).

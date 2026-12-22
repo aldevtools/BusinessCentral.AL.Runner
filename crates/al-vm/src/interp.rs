@@ -1105,7 +1105,7 @@ impl Session {
                 return Err(crate::var_option::heard_publisher_error());
             }
             if let Some(finals) = self.error_finals.take() {
-                self.settle_mock_params(&bound, args, &finals, true, &mut kept, f);
+                self.settle_mock_params(&bound, args, &finals, true, &mut kept, f)?;
                 self.write_backs((object, routine), args, finals.into_iter(), &kept, f)?;
             }
         }
@@ -1124,7 +1124,7 @@ impl Session {
         };
         let mut finals = finals;
         crate::var_option::heard_finals(&heard, &finals)?;
-        self.settle_mock_params(&bound, args, &finals, false, &mut kept, f);
+        self.settle_mock_params(&bound, args, &finals, false, &mut kept, f)?;
         self.write_backs((object, routine), args, finals.drain(..), &kept, f)?;
         self.return_vec(finals);
         Ok(ret)
