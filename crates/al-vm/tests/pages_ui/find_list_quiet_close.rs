@@ -376,6 +376,18 @@ codeunit 50125 T3
     end;
 
     // The close list over the walker of corpus PR 2155, 49f798a02 (its Read calls ErrorIfAt first), no error armed.
+    procedure Err13WalkerCloseListClose(StartDayNo: Integer): Text
+    var
+        List: TestPage "Wide Day Err13 Close List";
+        ErrWalker: Codeunit "Wide Day Err13 Walker";
+    begin
+        ErrWalker.SetDays(60, StartDayNo);
+        List.OpenView();
+        ErrWalker.Take();
+        List.Close();
+        exit(ErrWalker.Take());
+    end;
+
     procedure ErrWalkerCloseListClose(StartDayNo: Integer): Text
     begin
         exit(ErrWalkerClose(StartDayNo, ''));
@@ -530,9 +542,10 @@ fn built() -> Built {
         files: vec![("split.al".into(), split_log)],
     };
     let mut main = al_testkit::app(&format!(
-        "{SRC}{MORE}{}{split_list}{}",
+        "{SRC}{MORE}{}{split_list}{}{}",
         short_log_objects(),
-        err_walker_objects()
+        err_walker_objects(),
+        err13_walker_objects()
     ));
     main.dependencies = vec!["split".into()];
     Built::new(al_testkit::compile_apps(vec![split, main]))
@@ -611,6 +624,22 @@ fn err_walker_objects() -> String {
     format!(
         "\ntable 50132 \"Wide Day Err Row\"\n{{\n    fields\n    {{\n        field(1; Id; Integer) {{ }}\n        field(2; Name; Text[30]) {{ }}\n    }}\n\n    keys\n    {{\n        key(PK; Id) {{ Clustered = true; }}\n    }}\n}}\n\n{walker}\n{list}"
     )
+}
+
+/// `err_walker_objects` with the walker of the corpus change after PR 2155 (corpus PR 2185, 72917b68a; the pin 0c7dc97e66, not yet
+/// pinned; PnF06FindListMoves.al:8250 to 8256): ErrorIfAt has the kind 13 branch, `Row.Get(-7)`. Other ids and names.
+fn err13_walker_objects() -> String {
+    let objects = err_walker_objects()
+        .replace("50130", "50133")
+        .replace("50131", "50134")
+        .replace("50132", "50135")
+        .replace("Wide Day Err ", "Wide Day Err13 ")
+        .replace(
+            "            14:\n",
+            "            13:\n                Row.Get(-7);\n            14:\n",
+        );
+    assert!(objects.contains("Row.Get(-7);") && objects.contains("Err13 Walker"));
+    objects
 }
 
 /// The object of `SRC` that starts with `head`, to its closing brace.
@@ -814,6 +843,16 @@ fn close_reads_the_cursor_row_over_the_walker_with_error_arming() {
     let mut b = built();
     assumptions::clear_hits();
     assert_eq!(on_day(&mut b, "ErrWalkerCloseListClose", 30), "R30;Q;C;");
+    assert!(assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// The walker of corpus PR 2185 (72917b68a, in the pin 0c7dc97e66, not yet pinned) adds the kind 13 branch `Row.Get(-7)` to ErrorIfAt: with
+// no error armed the same cell reads the same (PnF06FindListMoves.al:8250 to 8256, the cell :3274, `R30;Q;C;`).
+#[test]
+fn close_reads_the_cursor_row_over_the_walker_with_the_get_error_kind() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "Err13WalkerCloseListClose", 30), "R30;Q;C;");
     assert!(assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }
 
