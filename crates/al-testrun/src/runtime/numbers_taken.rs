@@ -38,7 +38,6 @@ pub(super) fn onrun_left(
         storage_why: None,
         storage,
         unpinned: Default::default(),
-        restart_unfollowed: false,
         after_refused: None,
         as_started,
         hub_disabled: false,
@@ -88,7 +87,6 @@ fn left_after_tests(
                 storage_why: None,
                 storage: Default::default(),
                 unpinned: Default::default(),
-                restart_unfollowed: false,
                 storage_by_reach: false,
                 after_refused: None,
                 as_started: false,
@@ -115,11 +113,10 @@ fn left_after_tests(
         // Only the sequences the session changed otherwise are not followed: a later codeunit that names none of them
         // finds what `b` holds, as the sequences of `b` it left alone. No corpus cell reads a sequence untouched after such a
         // codeunit; SeqCarry.al:206-277 ("LT Y56 D2 Reads" later_d) reads one it deleted without taking numbers at `b`'s state,
-        // and a sequence outside `names` is `b`'s here too. A later link that read one of `names` is refused, and widens the
+        // and a sequence outside `names` is `b`'s here too. A later link that read one of `names` is refused and widens the
         // set (`carry_after.rs` `follow`).
         Some(Err(names)) => {
             left.storage.merge(&any_sequence());
-            left.restart_unfollowed = true;
             left.unpinned.merge(&al_vm::StorageSet::new(
                 al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
                 al_vm::SeqScope::Keys(names),
@@ -138,7 +135,7 @@ fn left_after_tests(
 }
 
 /// Any number sequence: the numbers taken or the restart or delete is not followed by name.
-pub(super) fn any_sequence() -> al_vm::StorageSet {
+fn any_sequence() -> al_vm::StorageSet {
     al_vm::StorageSet {
         kinds: al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
         seq: al_vm::SeqScope::Any,

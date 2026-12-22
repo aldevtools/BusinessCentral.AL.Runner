@@ -1,4 +1,4 @@
-codeunit 53600 "NR Setup"
+codeunit 53601 "NR Setup"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -18,19 +18,46 @@ codeunit 53600 "NR Setup"
     end;
 }
 
-codeunit 53601 "NR Reads Setup"
+codeunit 53602 "NR Reads Setup"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     [Test]
-    procedure ReadsSetupSequence()
+    procedure ReadsSetupAndTakesFromOther()
     begin
         if NumberSequence.Exists('NR-SETUP') then;
+        NumberSequence.Next('NR-OTHER');
+        if not NumberSequence.Exists('NR-MADE') then
+            NumberSequence.Insert('NR-MADE', 1, 1);
     end;
 }
 
-codeunit 53602 "NR Own Sequence"
+codeunit 53603 "NR Reads Other"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsSequenceThatExisted()
+    begin
+        NumberSequence.Next('NR-OTHER');
+    end;
+}
+
+codeunit 53604 "NR Reads Made"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsSequenceTheRefusedRunNamed()
+    begin
+        if NumberSequence.Exists('NR-MADE') then;
+    end;
+}
+
+codeunit 53605 "NR Own Sequence"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -39,19 +66,43 @@ codeunit 53602 "NR Own Sequence"
     procedure ReadsOwnSequence()
     begin
         NumberSequence.Insert('NR-OWN', 1, 1);
-        if not NumberSequence.Exists('NR-OWN') then
-            Error('missing');
+        if NumberSequence.Next('NR-OWN') <> 1 then
+            Error('wrong');
     end;
 }
 
-codeunit 53603 "NR Reads Setup Again"
+codeunit 53606 "NR Exists Untouched"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     [Test]
-    procedure ReadsSetupSequenceAgain()
+    procedure ExistsOfAnUntouchedName()
     begin
-        if NumberSequence.Exists('NR-SETUP') then;
+        if NumberSequence.Exists('NR-NOBODY') then
+            Error('exists');
+    end;
+}
+
+codeunit 53607 "NR Reads Own Of Other"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsOwnSequenceOfAnEarlierKnownRun()
+    begin
+        NumberSequence.Next('NR-OWN');
+    end;
+}
+
+codeunit 53608 "NR Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    begin
+        if not NumberSequence.Exists('NR-OTHER') then
+            NumberSequence.Insert('NR-OTHER', 500, 1);
     end;
 }

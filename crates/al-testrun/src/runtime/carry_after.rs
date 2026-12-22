@@ -161,14 +161,15 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
     left.storage.merge(&before.storage);
     left.unpinned.merge(&before.unpinned);
-    // After a Restart or Delete that is not followed by name (`numbers_taken.rs`), a run that was refused for reading one
-    // of those names (or that did not end) took its numbers from a state BC may not have had, so what it leaves of any
-    // sequence is not known either. Without such a link the names stay: they are the sequences a Disabled codeunit
-    // changed (corpus:"SQFI Setup F"/Setup_SequencesExist), and a refused reader of them must not refuse every later
-    // codeunit's own sequences (corpus:"SQFI F CM C A"/Z_Report, corpus:"SQFI Setup F P"/Setup_SequencesExist).
-    left.restart_unfollowed |= before.restart_unfollowed;
-    if !known_run && before.restart_unfollowed {
-        left.unpinned.merge(&super::numbers_taken::any_sequence());
+    // A run that was refused for reading one of the sequences `before` did not follow (or that did not end) took its
+    // numbers from a state BC may not have had, so what it leaves of any sequence is not known either (main refused every
+    // later reader of any sequence there: `numbers_taken.rs` named all of them).
+    if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+        left.unpinned.merge(&al_vm::StorageSet::new(
+            al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+            al_vm::SeqScope::Any,
+            Default::default(),
+        ));
     }
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
     let partial = left.unfinished.is_some() || left.after_refused.is_some();
@@ -534,7 +535,6 @@ mod tests {
     fn a_refused_link_leaves_every_sequence_unpinned() {
         let key = |n: &str| ("".to_string(), n.to_string());
         let mut before = Carried::nothing();
-        before.restart_unfollowed = true;
         before.unpinned = al_vm::StorageSet::new(
             StorageKinds::only(StorageKind::Sequences),
             al_vm::SeqScope::Keys([key("S1")].into()),
@@ -552,15 +552,6 @@ mod tests {
         follow(&mut known, &before, true);
         assert!(reads(&refused, "S3") && reads(&refused, "S1"));
         assert!(reads(&known, "S1") && !reads(&known, "S3"));
-        // The mark goes on to the links after a known one.
-        let mut later = Carried::nothing();
-        follow(&mut later, &known, false);
-        assert!(reads(&later, "S3"));
-        // Names a Disabled codeunit changed, no Restart or Delete: a refused link leaves them as they are.
-        before.restart_unfollowed = false;
-        let mut disabled = Carried::nothing();
-        follow(&mut disabled, &before, false);
-        assert!(reads(&disabled, "S1") && !reads(&disabled, "S3"));
     }
 
     /// `follow` keeps the kinds of the links before: two links that changed one store each carry both.

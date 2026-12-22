@@ -1763,7 +1763,6 @@ fn carry_disabled(
         unfinished,
         storage_why,
         unpinned: storage.clone(),
-        restart_unfollowed: false,
         storage,
         storage_by_reach: false,
         after_refused,
@@ -2141,9 +2140,6 @@ pub(crate) struct Carried {
     /// pinned (an OnRun's, `numbers_taken.rs`) and is not refused for the reason of another link (`carry_after.rs`
     /// `After::refusal`).
     pub unpinned: al_vm::StorageSet,
-    /// A link restarted or deleted a sequence in a way that is not followed by name (`numbers_taken.rs`): a later link
-    /// that does not run to a known result then widens `unpinned` to any sequence (`carry_after.rs` `follow`).
-    pub restart_unfollowed: bool,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
@@ -2173,7 +2169,6 @@ impl Carried {
             unbounded: false,
             storage: Default::default(),
             unpinned: Default::default(),
-            restart_unfollowed: false,
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,

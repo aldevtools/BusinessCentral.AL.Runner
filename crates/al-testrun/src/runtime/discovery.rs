@@ -548,7 +548,6 @@ pub(super) fn run_pass(
         unfinished,
         storage,
         unpinned,
-        restart_unfollowed: false,
         storage_by_reach: false,
         after_refused: None,
         as_started: false,

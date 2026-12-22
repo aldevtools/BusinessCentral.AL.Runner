@@ -1,0 +1,3 @@
+# BcContainerHelper's route: the run calls each codeunit's OnRun inside the runner's isolation (discovery::run_onrun_left).
+--test-driver
+bccontainerhelper
