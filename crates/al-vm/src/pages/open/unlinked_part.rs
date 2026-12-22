@@ -58,6 +58,9 @@
 //!   the calls of `PARTS_CLOSE_MORE_AFTER` (:1569 - :3041), `CUR_CLOSE_AFTER` (:4955 - :5063) and `STORED_CLOSE_AFTER`
 //!   (:3105 - :4795). Assumption::NoRowHostUnlinkedPartCloseMore.
 //!
+//! An open that is not served, on a host that stands on no stored row, marks the log's single instance for as long as it
+//! lives (`note_unserved_open`): no later open of that log is served (`UNSERVED_BEFORE`).
+//!
 //! Served: a part, its table and the whole log codeunit its triggers call that read line for line as a measured one
 //! (`KINDS`, `pinned_body.rs`), on a host of `NO_ROW_HOSTS` (the test's own OpenView on no row, any open of it), landing as
 //! the host opens; after that open the test's calls of `THEN` (the stored part: none), each landing as measured. On the
@@ -71,8 +74,8 @@
 //! 10724). The host's Close and OK run after any start of the kind's `then`: after the calls its `close` measures they and
 //! the end of the test read the part as PR 2182 measures; after other calls they keep main's path, reading nothing,
 //! until the Close after those calls is measured on its part (owner's decision of 2026-12-13:
-//! no new refusal of a shape main runs). Entry points: `Session::unlinked_part_reads` (by
-//! `page_first_row_from`), `Session::unlinked_part_view_lands_at_start` (by `filter_changed`),
+//! no new refusal of a shape main runs). Entry points: `Session::unlinked_part_reads` and
+//! `Session::note_unserved_open` (by `page_first_row_from`), `Session::unlinked_part_view_lands_at_start` (by `filter_changed`),
 //! `Session::unlinked_part_keeps_at_host_filter` (by `sync_part`), `Session::unlinked_part_previous_at_open` (by
 //! `end_move_without_read`), `Session::unlinked_parts_read_at_close` (by `close_with`), `Session::unlinked_parts_read_at_test_end`
 //! (by `close_test_pages_at_test_end`).
@@ -565,9 +568,9 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     steps_assumption: Some(Assumption::NoRowHostUnlinkedPartCalls),
 };
 
-/// The refusal of a served open after an unserved open of the same log's part in the test method (`served`).
+/// The refusal of a served open of a log that an earlier open of its part, not served, wrote into (`served`).
 const UNSERVED_BEFORE: &str = "an unlinked part read on a host that shows no row after an earlier open of it that was not \
-                               served is not measured: the log lacks that open's entries (corpus PR 2187, \
+                               served is not measured: the log may not hold what BC logged there (corpus PR 2187, \
                                NoRowHostPartLogs.al:1522)";
 
 const R1_R3: &[&str] = &["R1", "R2", "R3"];
@@ -846,39 +849,58 @@ impl Session {
         if !served && Self::after_served_open(&Self::tree_root(st).0) {
             return unsupported(NOT_MEASURED_AFTER);
         }
-        if !served && Self::part_steps(st).is_some_and(|steps| steps.is_empty()) {
-            self.note_unserved_open(st)?;
-        }
         Ok(served)
     }
 
-    /// At an open of part `st` on a host with no row that is not served: when the part, its table and log read as a
-    /// measured kind's on a host of `NO_ROW_HOSTS` (in whatever mode, opened however), main's landing logs nothing where BC
-    /// reads the part (in OneRow `F:=>=Yes;R:R1;N:1=0;N:-1=0;`, corpus PR 2179 NoRowHostCalls.al:2533; an OpenEdit reads
-    /// it in full, :1990), so the log is noted (`PageClients::unlinked_part_unserved`) for `served`.
-    fn note_unserved_open(&mut self, st: &St) -> Result<(), Signal> {
+    /// At an open of part `st` that is not served, on a host that stands on no stored row (a new record is not one): when the
+    /// part, its table and log read as a measured kind's, on any host, in whatever mode, opened however, the log is marked
+    /// for as long as it lives. Main's path does not log there what BC logs: in OneRow BC reads `F:=>=Yes;R:R1;N:1=0;N:-1=0;`
+    /// (corpus PR 2179, NoRowHostCalls.al:2533; PR 2187, NoRowHostPartLogs.al:1522), and after an OpenEdit the View action
+    /// logs `F:==Yes;R:R1;` (PR 2179, NoRowHostCalls.al:1990), which the runner does not.
+    pub(in crate::pages) fn note_unserved_open(&mut self, st: &St) -> Result<(), Signal> {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
-        if host.borrow().cursor != Cursor::None {
+        let on_stored_row = {
+            let h = host.borrow();
+            h.cursor == Cursor::Row && !h.draft
+        };
+        // Only the open: a later landing of the host adds nothing to the mark.
+        if on_stored_row || !Self::part_steps(st).is_some_and(|steps| steps.is_empty()) || !self.has_source(st) {
             return Ok(());
         }
         for kind in KINDS {
-            for h in NO_ROW_HOSTS {
-                if !self.part_pages_are(st, &kind.pinned(h, Landing::Open))? {
-                    continue;
-                }
-                if let Some(log) = self.kind_log(&host, st, h, kind)? {
-                    let mark = (log, self.pages.test_methods_started);
-                    self.pages.unlinked_part_unserved.retain(|&(_, t)| t == mark.1);
-                    if !self.pages.unlinked_part_unserved.contains(&mark) {
-                        self.pages.unlinked_part_unserved.push(mark);
-                    }
-                    return Ok(());
-                }
+            if let Some(log) = self.kind_log(&host, st, None, kind)? {
+                self.mark_unserved(log);
+                break;
             }
         }
         Ok(())
+    }
+
+    /// Marks the single instance of `log` (`PageClients::unlinked_part_unserved`), made here if nothing used it yet: a
+    /// part over the stored table calls it only as it reads.
+    fn mark_unserved(&mut self, log: usize) {
+        let inst = match self.singletons.get(&log) {
+            Some(inst) => inst.clone(),
+            None => {
+                let inst = self.instance(log);
+                self.shared_instance(inst)
+            }
+        };
+        let marks = &mut self.pages.unlinked_part_unserved;
+        marks.retain(|m| m.strong_count() > 0);
+        if !marks.iter().any(|m| std::ptr::eq(m.as_ptr(), Rc::as_ptr(&inst))) {
+            marks.push(Rc::downgrade(&inst));
+        }
+    }
+
+    /// Whether the single instance of `log` carries the mark of `mark_unserved`.
+    fn unserved_before(&self, log: usize) -> bool {
+        self.singletons.get(&log).is_some_and(|inst| {
+            (self.pages.unlinked_part_unserved.iter())
+                .any(|m| m.strong_count() > 0 && std::ptr::eq(m.as_ptr(), Rc::as_ptr(inst)))
+        })
     }
 
     /// Whether the test's `Filter.SetFilter`, `SetCurrentKey` or `Ascending` on part `st` lands from `-` with no step back,
@@ -1007,7 +1029,7 @@ impl Session {
         }
     }
 
-    /// The kind with a `close` that part `part` of `host` reads as, on a host of `NO_ROW_HOSTS`.
+    /// The kind with a `close` that part `part` of `host` reads as, on a host of `NO_ROW_HOSTS`, .
     fn close_kind(&mut self, host: &St, part: &St) -> Result<Option<&'static Kind>, Signal> {
         for kind in KINDS {
             if kind.close.is_empty() {
@@ -1017,7 +1039,7 @@ impl Session {
                 if !self.part_pages_are(part, &kind.pinned(h, Landing::Filter))? {
                     continue;
                 }
-                let Some(log) = self.kind_log(host, part, h, kind)? else {
+                let Some(log) = self.kind_log(host, part, Some(h), kind)? else {
                     continue;
                 };
                 if !kind.mode_first_row || self.log_in_first_row(log) {
@@ -1097,7 +1119,7 @@ impl Session {
                 if !self.part_pages_are(st, &kind.pinned(h, landing))? {
                     continue;
                 }
-                let Some(log) = self.kind_log(&host, st, h, kind)? else {
+                let Some(log) = self.kind_log(&host, st, Some(h), kind)? else {
                     continue;
                 };
                 if kind.mode_first_row && !self.log_in_first_row(log) {
@@ -1106,18 +1128,14 @@ impl Session {
                 let Some(view) = self.part_view_lands(st, kind, landing)? else {
                     continue;
                 };
-                // A served open after an unserved one of the same log in the same test method would read into a log that
-                // lacks that open's entries, cleared since or not (nothing tells a Clear apart from a log that was already
-                // empty): BC's log holds both opens (corpus PR 2187, NoRowHostPartLogs.al:1522: the OneRow open logs
-                // F:=>=Yes;R:R1;N:1=0;N:-1=0; before the FirstRow open's full read), so the served read is refused (hard
-                // rule 4; review of al-runner PR 10669 round 5). An open in an earlier test method is not counted: each
-                // test starts its log as its own (the cells and the neighbors clear it).
-                if landing == Landing::Open && no_row {
-                    let test = self.pages.test_methods_started;
-                    self.pages.unlinked_part_unserved.retain(|&(_, t)| t == test);
-                    if self.pages.unlinked_part_unserved.contains(&(log, test)) {
-                        return unsupported(UNSERVED_BEFORE);
-                    }
+                // A served open of a marked log (`note_unserved_open`), in this test method or a later one (the log is
+                // SingleInstance: its entries outlive the method), would read into a log that lacks the earlier open's
+                // entries, cleared since or not (nothing tells a Clear apart from a log that was already empty): BC's log
+                // holds both opens (corpus PR 2187, NoRowHostPartLogs.al:1522: the OneRow open logs
+                // F:=>=Yes;R:R1;N:1=0;N:-1=0; before the FirstRow open's full read), so it is refused (hard rule 4). A
+                // later landing needs a served open first, and another open between them is refused already.
+                if landing == Landing::Open && no_row && self.unserved_before(log) {
+                    return unsupported(UNSERVED_BEFORE);
                 }
                 if landing == Landing::Open {
                     assume(kind.reads);
@@ -1231,20 +1249,23 @@ impl Session {
         Ok(Some(keys))
     }
 
-    /// The log codeunit when the host reads as `h` and the part (layout and triggers, and globals and procedures), the
-    /// part's table and the whole log codeunit its triggers call read line for line as `kind`'s (under any object names),
-    /// nothing subscribing to the log; `None` otherwise.
-    fn kind_log(&self, host: &St, part: &St, h: &Host, kind: &Kind) -> Result<Option<usize>, Signal> {
+    /// The log codeunit when the host reads as `h` (`None`: any host) and the part (layout and triggers, and globals and
+    /// procedures), the part's table and the whole log codeunit its triggers call read line for line as `kind`'s (under any
+    /// object names), nothing subscribing to the log; `None` otherwise.
+    fn kind_log(&self, host: &St, part: &St, h: Option<&Host>, kind: &Kind) -> Result<Option<usize>, Signal> {
         let table = self.table(&self.page_rec(part))?.object as usize;
         let (host_object, part_object) = (host.borrow().object as usize, part.borrow().object as usize);
         let engine = self.engine();
         let mut callees = Callees::new();
         let mut names = Names::default();
-        let lines = page_is(&engine, host_object, h.lines, &mut callees, &mut names)
+        let host_is = h.is_none_or(|h| {
+            page_is(&engine, host_object, h.lines, &mut callees, &mut names)
+                && object_code_reads_as(&engine.program, host_object, &[], &mut callees, &mut names)
+                && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
+        });
+        let lines = host_is
             && page_is(&engine, part_object, kind.part, &mut callees, &mut names)
-            && object_code_reads_as(&engine.program, host_object, &[], &mut callees, &mut names)
             && object_code_reads_as(&engine.program, part_object, kind.part_code, &mut callees, &mut names)
-            && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(&engine, table, TABLE, &mut callees, &mut names)
             && names.bound('T') == Some(engine.program.objects[table].name.as_str());
         let Some(&(log, _)) = callees.first() else {

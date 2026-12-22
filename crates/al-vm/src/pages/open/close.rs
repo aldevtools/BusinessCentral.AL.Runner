@@ -52,6 +52,9 @@ impl Session {
         if let Some(r) = self.after_failed_close_save(st, &r) {
             return r;
         }
+        if let Some(r) = self.after_open_new_temp_insert_failed(st, &r) {
+            return r;
+        }
         // A refused TestPage.Close() leaves the variable not open all the same (corpus
         // corpus:"QCV Close Veto Tests": PlainVeto_SecondCloseRaisesNotOpen), and so does an error of OnQueryClosePage
         // shown as an unhandled message (testpage/CcPageLeads.al:611-621 TriggerError_OnQueryClosePage).
@@ -98,11 +101,7 @@ impl Session {
                 // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
                 // al-runner issue 5769). Pinned outside a page handler only.
                 self.last_error = if self.ui_state.page_handler_depth == 0 {
-                    al_builtins::native::AlError {
-                        message: "The page cannot be closed at this time.".into(),
-                        code: "FormCloseNotAllowed".into(),
-                        ..Default::default()
-                    }
+                    crate::pages::state::veto_error()
                 } else {
                     al_builtins::native::unpinned_error()
                 };

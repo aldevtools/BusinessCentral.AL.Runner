@@ -16,10 +16,10 @@ impl Session {
             return;
         }
         let rec = self.page_rec(st);
-        let (dropped, kept) = std::mem::take(&mut rec.borrow_mut().filters)
+        let (dropped, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut rec.borrow_mut().filters)
             .into_iter()
             .partition(|f| f.group == al_builtins::filter::OR_GROUP);
-        rec.borrow_mut().filters = kept;
+        rec.borrow_mut().filters = kept.into();
         st.borrow_mut().or_group_handed = dropped;
     }
 

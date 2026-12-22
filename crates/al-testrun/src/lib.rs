@@ -13,6 +13,7 @@ mod baseline_roots;
 pub mod cache_gc;
 pub mod capture;
 pub mod company_data;
+mod company_open_marks;
 pub mod compile_cache;
 pub mod coverage;
 mod cpuclock;

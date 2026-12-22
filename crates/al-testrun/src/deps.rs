@@ -10,7 +10,7 @@
 use al_deps::artifact::{ArtifactUse, Fetch, HttpCdn, load_with_artifacts, pick_build};
 use al_deps::build::BuildQuery;
 use al_deps::load::{AppJson, Request, WorkspaceApp, load_dependencies, parse_app_json};
-use al_deps::select::{MissingPolicy, SelectError};
+use al_deps::select::{MissingPolicy, SYSTEM_APPLICATION_APP_ID, SelectError};
 use al_sema::workspace::AppSource;
 use std::path::{Path, PathBuf};
 
@@ -96,17 +96,26 @@ impl Dependencies {
     }
 
     /// The corpus apps (al-runner issue 10028): [`add_implied_dependencies`](Self::add_implied_dependencies) for each app
-    /// of `apps` built from the app folder of the same position in `dirs`, only in the form corpus PR 1843 measures (XApp
-    /// P, tests/al-language-xapp-p/app.json: `platform` and `application` set, `dependencies` empty). Every other corpus
-    /// app keeps its declared dependencies, as before. Returns, per app of `apps`, the ids it added (empty: none), for
+    /// of `apps` built from the app folder of the same position in `dirs`, only in the two forms the corpus measures:
+    /// `platform` and `application` set and `dependencies` empty (corpus PR 1843, XApp P,
+    /// tests/al-language-xapp-p/app.json), or declaring System Application and apps of `apps` only (login-session
+    /// LoginC.al:330 and LoginE.al:360 name `GlobalTriggerManagement` of Base Application; real BC passes
+    /// oracle/27/junit-login-session.xml T03_LoginCHolder). Every other corpus app keeps its declared dependencies, as before. Returns, per app of `apps`, the ids it added (empty: none), for
     /// `runtime::Manifest::implied_dependencies`: the run carries the assumption only when the compile used one of them
     /// (al-sema `workspace/implied_use.rs`).
     pub fn add_implied_to_folders(&self, apps: &mut [AppSource], dirs: &[PathBuf]) -> Result<Vec<Vec<String>>, String> {
         let mut implied = Vec::new();
+        let ids: Vec<String> = apps.iter().map(|a| a.id.clone()).collect();
         for (app, dir) in apps.iter_mut().zip(dirs) {
             let json = app_json(dir)?;
             let declared = app.dependencies.len();
-            if json.platform.is_some() && json.application.is_some() && json.dependencies.is_empty() {
+            let siblings_only = json.dependencies.iter().any(|d| d.id == SYSTEM_APPLICATION_APP_ID)
+                && json
+                    .dependencies
+                    .iter()
+                    .all(|d| d.id == SYSTEM_APPLICATION_APP_ID || ids.contains(&d.id));
+            if json.platform.is_some() && json.application.is_some() && (json.dependencies.is_empty() || siblings_only)
+            {
                 self.add_implied_dependencies(app, &json);
             }
             implied.push(app.dependencies[declared..].to_vec());
@@ -199,40 +208,56 @@ pub fn corpus_publish_dirs_without(app_dir: &Path, suites: &[PathBuf]) -> Result
     // The apps of `apps` left, in folder-name order. One that depends on no app at all goes last; one whose dependencies
     // are all loaded already goes right after the last of them (after earlier ones added there). Repeated until no app
     // fits, so an app that depends on an added one comes after it.
+    let main_id = app_json(app_dir)?.id;
     let id_of = |dir: &PathBuf| apps.iter().find(|(p, _)| p == dir).map(|(_, j)| j.id.clone());
     let mut added: Vec<PathBuf> = Vec::new();
-    loop {
-        let mut progress = false;
-        for (dir, json) in &apps {
-            if dirs.contains(dir) || suites.contains(&dir.canonicalize().unwrap_or_else(|_| dir.clone())) {
-                continue;
-            }
-            let ids: Vec<Option<String>> = dirs.iter().map(&id_of).collect();
-            let at: Option<Vec<usize>> = json
-                .dependencies
-                .iter()
-                .map(|d| {
-                    ids.iter()
-                        .position(|i| i.as_ref().is_some_and(|i| i.eq_ignore_ascii_case(&d.id)))
-                })
-                .collect();
-            let Some(at) = at else { continue };
-            let pos = match at.into_iter().max() {
-                None => dirs.len(),
-                Some(last) => {
-                    let mut pos = last + 1;
-                    while dirs.get(pos).is_some_and(|d| added.contains(d)) {
-                        pos += 1;
-                    }
-                    pos
+    // The first rounds leave out the apps that depend on Microsoft's apps; the rounds after them place those last.
+    for late in [false, true] {
+        loop {
+            let mut progress = false;
+            for (dir, json) in &apps {
+                if dirs.contains(dir) || suites.contains(&dir.canonicalize().unwrap_or_else(|_| dir.clone())) {
+                    continue;
                 }
-            };
-            dirs.insert(pos, dir.clone());
-            added.push(dir.clone());
-            progress = true;
-        }
-        if !progress {
-            break;
+                let ids: Vec<Option<String>> = dirs.iter().map(&id_of).collect();
+                // A dependency that no folder of `parent` holds and that is not the main app is Microsoft's: a package.
+                let is_package = |id: &str| {
+                    !main_id.eq_ignore_ascii_case(id) && !apps.iter().any(|(_, j)| j.id.eq_ignore_ascii_case(id))
+                };
+                let at: Option<Vec<usize>> = json
+                    .dependencies
+                    .iter()
+                    .filter(|d| !is_package(&d.id))
+                    .map(|d| {
+                        ids.iter()
+                            .position(|i| i.as_ref().is_some_and(|i| i.eq_ignore_ascii_case(&d.id)))
+                    })
+                    .collect();
+                let Some(at) = at else { continue };
+                let on_packages = json.dependencies.iter().any(|d| is_package(&d.id));
+                if on_packages && (at.is_empty() || !late) {
+                    continue;
+                }
+                let pos = match at.into_iter().max() {
+                    None => dirs.len(),
+                    // The apps of a corpus fixture folder that also depend on Microsoft's apps (XApp M, F, Q, R: XApp A and the
+                    // two) come last, as CI publishes them (corpus `.github/workflows/ci.yml`, `app_dirs`: after N and T).
+                    Some(_) if on_packages => dirs.len(),
+                    Some(last) => {
+                        let mut pos = last + 1;
+                        while dirs.get(pos).is_some_and(|d| added.contains(d)) {
+                            pos += 1;
+                        }
+                        pos
+                    }
+                };
+                dirs.insert(pos, dir.clone());
+                added.push(dir.clone());
+                progress = true;
+            }
+            if !progress {
+                break;
+            }
         }
     }
     Ok(dirs)
@@ -696,8 +721,10 @@ mod tests {
     /// it depends on. An app with no dependency at all (XApp N) goes last, and an app that depends only on such an app
     /// (XApp T) after it: CI publishes both after C, and the subscriber-order probe needs them
     /// (corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps, `N;A;M;T;`). An app that depends on the main app (a
-    /// suite's test app) or on an app that is not loaded (a Microsoft app, or an app that is itself left out) is not one of
-    /// them; one that depends only on a loaded app (`on-d`, on D) follows it.
+    /// suite's test app) or on an app that is left out is not one of them; one that depends only on a loaded app (`on-d`, on D)
+    /// follows it. One that depends on a loaded app and on Microsoft's apps (`mixed`: XApp M, F, Q and R, which CI publishes
+    /// after N and T, and the cells of corpus:"LT XRM Apps Tests"/Insert_True_XAOrder_SixApps need M and F) goes last; one
+    /// that depends on Microsoft's apps only (`runner-only`) is not one of them.
     #[test]
     fn a_fixture_app_outside_the_main_apps_dependencies_is_published_after_its_own() {
         let tmp = tempfile::tempdir().unwrap();
@@ -722,7 +749,7 @@ mod tests {
         assert_eq!(
             names,
             [
-                "fixture", "xapp-a", "xapp-d", "on-d", "xapp-b", "xapp-c", "xapp-n", "xapp-t"
+                "fixture", "xapp-a", "xapp-d", "on-d", "xapp-b", "xapp-c", "xapp-n", "xapp-t", "mixed"
             ]
         );
     }
@@ -829,6 +856,14 @@ mod tests {
                 "declared",
                 r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[{"id":"sysapp","name":"S","publisher":"X","version":"1.0.0.0"}]"#,
             ),
+            (
+                "siblings",
+                r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[{"id":"63ca2fa4-4f03-4f2b-a480-172fef340d3f","name":"System Application","publisher":"X","version":"1.0.0.0"},{"id":"measured","name":"measured","publisher":"X","version":"1.0.0.0"}]"#,
+            ),
+            (
+                "foreign",
+                r#""platform":"29.0.0.0","application":"29.0.0.0","dependencies":[{"id":"63ca2fa4-4f03-4f2b-a480-172fef340d3f","name":"System Application","publisher":"X","version":"1.0.0.0"},{"id":"elsewhere","name":"elsewhere","publisher":"X","version":"1.0.0.0"}]"#,
+            ),
             ("no-platform", r#""application":"29.0.0.0","dependencies":[]"#),
             ("platform-only", r#""platform":"29.0.0.0","dependencies":[]"#),
         ];
@@ -853,9 +888,19 @@ mod tests {
         let main = apps.clone();
         let implied = deps.add_implied_to_folders(&mut apps, &dirs).unwrap();
         assert_eq!(implied[0], [app, "sysapp", "base", sys]);
-        assert!(implied[1..].iter().all(Vec::is_empty), "{implied:?}");
+        // "siblings": System Application and an app of the workspace (login-session LoginC.al:330, LoginE.al:360).
+        assert_eq!(implied[2], [app, "sysapp", "base", sys]);
+        assert!(
+            implied[1].is_empty() && implied[3..].iter().all(Vec::is_empty),
+            "{implied:?}"
+        );
         assert_eq!(apps[0].dependencies, [app, "sysapp", "base", sys]);
-        for (head, main) in apps.iter().zip(&main).skip(1) {
+        for (head, main) in apps
+            .iter()
+            .zip(&main)
+            .enumerate()
+            .filter_map(|(i, p)| (i != 0 && i != 2).then_some(p))
+        {
             assert_eq!(head.dependencies, main.dependencies, "{}", head.id);
         }
         // al-runner's own apps: every form, as on main (no id: only the corpus run names the implied ids).

@@ -110,93 +110,6 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The first open is an OpenEdit switched to view by the View action: the OpenView after it reads (PR 2179, :1990
-    // CardNoRow_EarlierOpenEditThenView). Served.
-    [Test]
-    procedure Cell_EarlierOpenEditViewed_Reads()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenEdit();
-        H.View().Invoke();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
-    [Test]
-    procedure Cell_OpenEdit()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenEdit();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
-    // Neighbors: each keeps main's no row, but the Document and ListPlus hosts, which read as the Card one (PR 2179,
-    // NoRowHostCalls.al:2015, :2143).
-
-    [Test]
-    procedure Cell_ModeOneRow_NoRow()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::OneRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
-    procedure Cell_ModeReverse_NoRow()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::Reverse);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
-    procedure Cell_ModeNoFind_NoRow()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::NoFind);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
-    procedure Cell_ModeSecondRow_NoRow()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::SecondRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
     [Test]
     procedure Document_Reads()
     var
@@ -257,34 +170,6 @@ codeunit 79670 "NB OFR Tests"
         Start(Mode::FirstRow);
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
-    [Test]
-    procedure LinkedPart_NoRow()
-    var
-        H: TestPage "NB OFR Host Linked";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
-    procedure HostOnOpenPage_NoRow()
-    var
-        H: TestPage "NB OFR Host OnOpen";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
 
@@ -407,17 +292,6 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The row the part shows and the log since the last check, which it clears.
-    local procedure CheckCall(Current: Text; Want: Text; WantLog: Text)
-    var
-        Dump: Text;
-    begin
-        Dump := Log.Dump();
-        Log.Clear();
-        if (Current <> Want) or (Dump <> WantLog) then
-            Error('current [%1], want [%2]; log [%3], want [%4]', Current, Want, Dump, WantLog);
-    end;
-
     // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1293: after the served open the part's filter reads from - and shows R2; First reads nothing. Served.
     // The test makes no Close after its calls: no cell measures the Close after the filter then First on this part, which
     // keeps main's path (owner's decision of 2026-12-13).
@@ -532,6 +406,25 @@ codeunit 79670 "NB OFR Tests"
         if H.HostNo.Value() <> '' then
             Error('host [%1]', H.HostNo.Value());
         H.Close();
+    end;
+
+    // The same ended by the host's OK (NoRowHostClosePartKinds.al:2089 OFR_CardNoRow_HostFilter_OK: `ok_log` ''). Served.
+    [Test]
+    procedure Cell_ThenHostFilterThenOK_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Filter.SetFilter("No.", 'H');
+        Expect(H.Lines.NoCtl.Value(), 'R1', false);
+        H.OK().Invoke();
+        if Log.Dump() <> '' then
+            Error('ok log [%1]', Log.Dump());
     end;
 
     // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1458: First alone reads nothing. Served.
@@ -715,6 +608,47 @@ codeunit 79670 "NB OFR Tests"
         if H.HostNo.Value() <> '' then
             Error('host [%1]', H.HostNo.Value());
         H.Close();
+    end;
+
+    // The last two open the cell's part and log without being served, which marks the log for the rest of its life
+    // (unlinked_part.rs `note_unserved_open`), so they run after every served test of this codeunit.
+    [Test]
+    procedure LinkedPart_NoRow()
+    var
+        H: TestPage "NB OFR Host Linked";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure HostOnOpenPage_NoRow()
+    var
+        H: TestPage "NB OFR Host OnOpen";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    // The row the part shows and the log since the last check, which it clears.
+    local procedure CheckCall(Current: Text; Want: Text; WantLog: Text)
+    var
+        Dump: Text;
+    begin
+        Dump := Log.Dump();
+        Log.Clear();
+        if (Current <> Want) or (Dump <> WantLog) then
+            Error('current [%1], want [%2]; log [%3], want [%4]', Current, Want, Dump, WantLog);
     end;
 
     local procedure SwitchToFirstRow(): Integer

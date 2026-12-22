@@ -228,7 +228,7 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let mut p = probe.borrow_mut();
-            p.filters = handed.filters.clone();
+            p.filters = handed.filters.clone().into();
             p.marks.clear();
             p.marked_only = false;
         }
