@@ -157,7 +157,7 @@ impl Session {
     /// that parameter and Text globals of the codeunit to a Text global (`Entries += What + ';'`, corpus:"LT SD Floor 1753" with
     /// `LT SD Floor Log`), or is the shared trace's Add (`trace_log_routine`: it keeps the line in a List of the codeunit and
     /// its table write is never on). A rolled-back write takes neither back: the state of a
-    /// SingleInstance codeunit is not part of the transaction (corpus:codeunit:"QEvt Iso Witness").
+    /// SingleInstance codeunit is not part of the transaction (corpus:"QEvt Iso Witness").
     fn log_body(&self, t: &TableDef, object: usize, routine: usize) -> bool {
         if trace_log_routine(&self.engine, object, routine, &[t.object as usize]) {
             return self.runnable(object, routine);
