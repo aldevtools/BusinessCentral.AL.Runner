@@ -1646,7 +1646,10 @@ fn an_own_app_extension_format_record_id_one_gives_the_source_caption_flagged() 
         matches!(outcome, Outcome::Fail(m) if m == "Own Captioned: A"),
         "{outcome:?}"
     );
-    assert_eq!(assumed, &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption]);
+    assert_eq!(
+        assumed,
+        &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption]
+    );
 }
 
 /// The `Get(RecordId)` error text stays refused for an own-app extended table: BC writes the whole sentence in the session's

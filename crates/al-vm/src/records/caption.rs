@@ -115,7 +115,10 @@ impl Session {
             return unsupported("Get of a RecordId of a table that was not compiled");
         };
         let other = self.caption_checked(&o, CaptionReader::Other)?;
-        Err(record_id_of_other_table(&other, &self.caption_checked(t, CaptionReader::Other)?))
+        Err(record_id_of_other_table(
+            &other,
+            &self.caption_checked(t, CaptionReader::Other)?,
+        ))
     }
 
     pub(crate) fn caption_refused(&self, object: usize) -> Option<String> {
