@@ -70,7 +70,11 @@ impl Session {
 
     /// Whether a denied `Truncate` of `rec` raises nothing: the table holds no row (corpus PR 2487). The cells truncate a
     /// Record variable; a RecordRef keeps the same answer unflagged, as before the RecordRef was checked.
-    pub(crate) fn truncates_empty_table(&mut self, rec: &crate::records::Rec, caller: RecordCaller) -> Result<bool, Signal> {
+    pub(crate) fn truncates_empty_table(
+        &mut self,
+        rec: &crate::records::Rec,
+        caller: RecordCaller,
+    ) -> Result<bool, Signal> {
         let empty = self.permission_row_count(rec, &[])? == 0;
         if empty && caller == RecordCaller::Record {
             assume(Assumption::InherentPermissionsLowerCaseLetters);
@@ -108,7 +112,12 @@ impl Session {
     /// A denied write whose row state has its own error (no row to touch, an Insert of a key that exists) is denied first, as
     /// one without that state (corpus PR 2487). The cells write through a Record variable and run no trigger: every other
     /// such write is refused.
-    pub(crate) fn row_state_write_denial(&self, access: Access, caller: RecordCaller, triggers: bool) -> Result<(), Signal> {
+    pub(crate) fn row_state_write_denial(
+        &self,
+        access: Access,
+        caller: RecordCaller,
+        triggers: bool,
+    ) -> Result<(), Signal> {
         if caller != RecordCaller::Record || triggers {
             return Err(Signal::unsupported(unpinned_denial(
                 access,

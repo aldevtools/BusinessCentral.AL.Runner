@@ -779,8 +779,14 @@ fn assert_refused(major: u16, test: &str, reason: &str) {
 fn measured_no_match_reads_pass_and_neighbors_refuse() {
     assert_clean(28, "NoMatchFindSetDenied");
     assert_clean(28, "NoMatchIsEmptyAllowed");
+    // BC 28.5 denies these (the fixture run as a standalone app); corpus PR 2487 measures the row-count axis. Assumption
+    // inherent-permissions-lower-case-letters.
     for test in ["NoMatchThreeRows", "NoMatchOtherValue", "NoMatchInTestMethod"] {
-        assert_refused(28, test, "a read other than FindFirst that finds no row");
+        let outcome = &result(28, test).outcome;
+        assert!(
+            matches!(outcome, Outcome::Fail(why) if why.contains("PQ T Read")),
+            "{test}: {outcome:?}"
+        );
     }
 }
 

@@ -94,7 +94,8 @@ impl Session {
         by: usize,
         caller: RecordCaller,
     ) -> Option<Result<(), Signal>> {
-        if caller != RecordCaller::Record || !cells_read_order(rec) {
+        // No cell has a license that limits the table: main's refusal there.
+        if caller != RecordCaller::Record || !cells_read_order(rec) || !self.engine.license_leaves_read(access.id) {
             return None;
         }
         let denied = match (method, args) {

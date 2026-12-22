@@ -1715,13 +1715,20 @@ impl Session {
         ))
     }
 
-    fn bulk_goes_by_row(&self, t: &al_data::TableDef, method: al_builtins::record_op::RecordOp, run_trigger: bool) -> bool {
+    fn bulk_goes_by_row(
+        &self,
+        t: &al_data::TableDef,
+        method: al_builtins::record_op::RecordOp,
+        run_trigger: bool,
+    ) -> bool {
         use al_builtins::record_op::RecordOp as R;
         let (events, trigger) = match method {
             R::ModifyAll => (["onbeforemodifyevent", "onaftermodifyevent"], "OnModify"),
             _ => (["onbeforedeleteevent", "onafterdeleteevent"], "OnDelete"),
         };
-        events.iter().any(|e| self.engine.events.is_subscribed(t.object as usize, e))
+        events
+            .iter()
+            .any(|e| self.engine.events.is_subscribed(t.object as usize, e))
             || (run_trigger && self.table_trigger(t, trigger).is_some())
     }
 
@@ -1900,8 +1907,13 @@ impl Session {
         if method == R::CalcSums {
             // The matrix has the level from permission sets and attributes. Where the sets allow and the license caps the
             // read, no cell has the answer: main's refusal.
-            if matches!(self.sets_verdict(access, Some(t.object as usize), Calc::Sums), Verdict::Allow) {
-                return refuse("a read shape other than a CalcSums the permission sets deny (the license denies this one)");
+            if matches!(
+                self.sets_verdict(access, Some(t.object as usize), Calc::Sums),
+                Verdict::Allow
+            ) {
+                return refuse(
+                    "a read shape other than a CalcSums the permission sets deny (the license denies this one)",
+                );
             }
             // Main raised this with a matching row, by code without the grant.
             if n == 0 || self.object_grant_of(access, by) == Ok(true) {
