@@ -1064,7 +1064,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         InsertLinkedDetail(Host);
         Host.Detail.Marker.AssistEdit();
         RemovePositionedDetail(false, 2);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, false);
     end;
 
     [Test]
@@ -1090,7 +1090,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         InsertLinkedDetail(Host);
         Host.Detail.Marker.AssistEdit();
         RemovePositionedDetail(true, 2);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, false);
     end;
 
     [Test]
@@ -1108,7 +1108,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     [Test]
     procedure AssistEdit_DuplicateThenDeleteThenKey_Reinserts()
-    // CLAIM: After Duplicate and Delete, Key reinserts the row and leaves all controls blank.
+    // CLAIM: After Duplicate and Delete, Key reinserts the row and displays DETAIL-A, 1 and LOCAL.
     var
         Host: TestPage "PAG ON Assist Document";
     begin
@@ -1116,7 +1116,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         InsertLinkedDetail(Host);
         CheckDuplicateKey(Host);
         RemovePositionedDetail(false, 1);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, true);
     end;
 
     [Test]
@@ -1134,7 +1134,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     [Test]
     procedure AssistEdit_DuplicateThenDeleteAllThenKey_Reinserts()
-    // CLAIM: After Duplicate and DeleteAll, Key reinserts the row and leaves all controls blank.
+    // CLAIM: After Duplicate and DeleteAll, Key reinserts the row and displays DETAIL-A, 1 and LOCAL.
     var
         Host: TestPage "PAG ON Assist Document";
     begin
@@ -1142,7 +1142,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         InsertLinkedDetail(Host);
         CheckDuplicateKey(Host);
         RemovePositionedDetail(true, 1);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, true);
     end;
 
     [Test]
@@ -1160,7 +1160,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     [Test]
     procedure AssistEdit_FirstThenDeleteThenKey_Reinserts()
-    // CLAIM: After First and Delete, Key reinserts the row and leaves all controls blank.
+    // CLAIM: After First and Delete, Key reinserts the row and displays DETAIL-A, 1 and LOCAL.
     var
         Host: TestPage "PAG ON Assist Document";
     begin
@@ -1169,7 +1169,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         if not Host.Detail.First() then
             Error('First did not find the linked detail.');
         RemovePositionedDetail(false, 1);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, true);
     end;
 
     [Test]
@@ -1188,7 +1188,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     [Test]
     procedure AssistEdit_FirstThenDeleteAllThenKey_Reinserts()
-    // CLAIM: After First and DeleteAll, Key reinserts the row and leaves all controls blank.
+    // CLAIM: After First and DeleteAll, Key reinserts the row and displays DETAIL-A, 1 and LOCAL.
     var
         Host: TestPage "PAG ON Assist Document";
     begin
@@ -1197,7 +1197,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         if not Host.Detail.First() then
             Error('First did not find the linked detail.');
         RemovePositionedDetail(true, 1);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, true);
     end;
 
     [Test]
@@ -1216,7 +1216,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     [Test]
     procedure AssistEdit_GoToKeyThenDeleteThenKey_Reinserts()
-    // CLAIM: After GoToKey and Delete, Key reinserts the row and leaves all controls blank.
+    // CLAIM: After GoToKey and Delete, Key reinserts the row and displays DETAIL-A, 1 and LOCAL.
     var
         Host: TestPage "PAG ON Assist Document";
     begin
@@ -1225,7 +1225,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         if not Host.Detail.GoToKey('DETAIL-A') then
             Error('GoToKey did not find the linked detail.');
         RemovePositionedDetail(false, 1);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, true);
     end;
 
     [Test]
@@ -1244,7 +1244,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
     [Test]
     procedure AssistEdit_GoToKeyThenDeleteAllThenKey_Reinserts()
-    // CLAIM: After GoToKey and DeleteAll, Key reinserts the row and leaves all controls blank.
+    // CLAIM: After GoToKey and DeleteAll, Key reinserts the row and displays DETAIL-A, 1 and LOCAL.
     var
         Host: TestPage "PAG ON Assist Document";
     begin
@@ -1253,7 +1253,7 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         if not Host.Detail.GoToKey('DETAIL-A') then
             Error('GoToKey did not find the linked detail.');
         RemovePositionedDetail(true, 1);
-        CheckKeyAfterRemoval(Host);
+        CheckKeyAfterRemoval(Host, true);
     end;
 
     [Test]
@@ -1267,6 +1267,36 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         if not Host.Detail.GoToKey('DETAIL-A') then
             Error('GoToKey did not find the linked detail.');
         RemovePositionedDetail(true, 1);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_DeleteThenEmptyFirstThenKey_Reinserts()
+    // CLAIM: After deleting the current row and a failed First, the key action inserts the linked row with an empty display.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(false, 2);
+        if Host.Detail.First() then
+            Error('First found a detail after deletion.');
+        CheckKeyAfterRemoval(Host, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_DeleteThenEmptyFirstThenMarker_MissingRow()
+    // CLAIM: After deleting the current row and a failed First, Marker reports the missing row with an empty display.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(false, 2);
+        if Host.Detail.First() then
+            Error('First found a detail after deletion.');
         CheckMarkerAfterRemoval(Host);
     end;
 
@@ -1285,11 +1315,14 @@ codeunit 59070 "PAG OpenNew Assist Tests"
             Error('The positioned detail was not removed.');
     end;
 
-    local procedure CheckKeyAfterRemoval(var Host: TestPage "PAG ON Assist Document")
+    local procedure CheckKeyAfterRemoval(var Host: TestPage "PAG ON Assist Document"; ShowsReturnedRow: Boolean)
     begin
         Host.Detail.Code.AssistEdit();
         CheckOriginalDetail();
-        CheckPart(Host, '', '', '');
+        if ShowsReturnedRow then
+            CheckPart(Host, 'DETAIL-A', '1', 'LOCAL')
+        else
+            CheckPart(Host, '', '', '');
         Host.Close();
     end;
 

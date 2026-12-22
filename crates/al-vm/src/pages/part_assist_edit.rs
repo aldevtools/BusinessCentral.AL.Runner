@@ -306,30 +306,44 @@ impl Session {
         // A marker action does not consume the link. Look up the current row on
         // every call so neither a Modify nor a Delete can leave a stale copy here.
         let Some(row) = self.view_rows(&rec, 1)?.pop() else {
-            // PR 2374 deletes behind a blank display. After a successful Marker,
-            // a duplicate or navigation the buffer still contains a deleted row.
-            // Neither its displayed values nor a replacement trigger result is pinned.
-            if st.borrow().cursor == Cursor::Row {
-                return unsupported("AssistEdit after deletion of the current linked CardPart row");
-            }
-            // PR 2374: after Delete or DeleteAll the same trigger can insert again.
-            // A failed Marker sees the key too, but must not leave it on display.
-            let empty = rec.borrow().fields.to_vec();
+            // Corpus PR 2428: a missing row clears the stale buffer, even when
+            // an empty First already moved the cursor off it. Only a key retry
+            // after positioning or a duplicate displays the replacement.
+            let show_returned = repeat_key && st.borrow().cursor == Cursor::Row && !st.borrow().linked_marker_updated;
+            let empty = self.initial_fields(self.table(&rec)?.object as usize);
+            st.borrow_mut().cursor = Cursor::None;
+            rec.borrow_mut().fields = empty.clone();
             let seed = LinkedAssistSeed {
                 field,
                 key: key.clone(),
                 blank: empty[field].clone(),
-                empty_fields: Some(empty),
+                empty_fields: Some(empty.to_vec()),
             };
             rec.borrow_mut().fields[field] = key;
             let result = self.owner_routine(st, owner, routine);
-            self.finish_empty_card_part_assist_edit(st, Some(seed), result.is_ok())?;
+            if show_returned
+                && result.is_ok()
+                && self.view_row_count(st)? == 1
+                && let Some(stored) = self.stored_row(&rec)?
+                && self.linked_assist_returned_row(&rec, &stored)?
+            {
+                st.borrow_mut().cursor = Cursor::Row;
+                self.set_xrec_fields(st, stored);
+            } else if result.is_err() {
+                rec.borrow_mut().fields = empty;
+            } else {
+                self.finish_empty_card_part_assist_edit(st, Some(seed), true)?;
+            }
+            st.borrow_mut().linked_marker_updated = false;
             return result.map(|_| Value::Null);
         };
         rec.borrow_mut().fields = row.into();
         st.borrow_mut().cursor = Cursor::Row;
+        st.borrow_mut().linked_marker_updated = false;
         if !repeat_key {
-            return self.owner_routine(st, owner, routine).map(|_| Value::Null);
+            self.owner_routine(st, owner, routine)?;
+            st.borrow_mut().linked_marker_updated = true;
+            return Ok(Value::Null);
         }
 
         // Only a key action on the stored row raises a duplicate inside the try call.
