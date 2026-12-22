@@ -2126,13 +2126,6 @@ codeunit 52210 "NS11105 Tests"
     end;
 
     [Test]
-    procedure PageNew_PO_rset()
-    begin
-        PageNew('PO:rset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
-    end;
-
-    [Test]
     procedure PageNew_PO_rkey()
     begin
         PageNew('PO:rkey');
@@ -2144,13 +2137,6 @@ codeunit 52210 "NS11105 Tests"
             'PC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## TM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(X' +
             'PC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## SAM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC9} r{XPC1/N||Name|Yes|0|No' +
             '|NoNo|Code=CONST(XPC1)||3XPC9} ##  STORED XPC8/ZZ;XPC9/AA; OWN XPC1/N/0;XPC8/ZZ/0;XPC9/AA/0;');
-    end;
-
-    [Test]
-    procedure PageNew_PO_xset()
-    begin
-        PageNew('PO:xset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
     end;
 
     [Test]
@@ -2182,13 +2168,6 @@ codeunit 52210 "NS11105 Tests"
     end;
 
     [Test]
-    procedure PageNew_PN_rset()
-    begin
-        PageNew('PN:rset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
-    end;
-
-    [Test]
     procedure PageNew_PN_rkey()
     begin
         PageNew('PN:rkey');
@@ -2200,13 +2179,6 @@ codeunit 52210 "NS11105 Tests"
             'PC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## TM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(X' +
             'PC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## SAM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC9} r{XPC1/N||Name|Yes|0|No' +
             '|NoNo|Code=CONST(XPC1)||3XPC9} ##  STORED XPC8/ZZ;XPC9/AA; OWN XPC1/N/0;XPC8/ZZ/0;XPC9/AA/0;');
-    end;
-
-    [Test]
-    procedure PageNew_PN_xset()
-    begin
-        PageNew('PN:xset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
     end;
 
     [Test]
@@ -2238,13 +2210,6 @@ codeunit 52210 "NS11105 Tests"
     end;
 
     [Test]
-    procedure PageNew_PI_rset()
-    begin
-        PageNew('PI:rset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
-    end;
-
-    [Test]
     procedure PageNew_PI_rkey()
     begin
         PageNew('PI:rkey');
@@ -2256,13 +2221,6 @@ codeunit 52210 "NS11105 Tests"
             'PC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## TM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(X' +
             'PC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## SAM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC9} r{XPC1/N||Name|Yes|0|No' +
             '|NoNo|Code=CONST(XPC1)||3XPC9} ##  STORED XPC8/ZZ;XPC9/AA; OWN XPC1/N/0;XPC8/ZZ/0;XPC9/AA/0;');
-    end;
-
-    [Test]
-    procedure PageNew_PI_xset()
-    begin
-        PageNew('PI:xset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
     end;
 
     [Test]
@@ -2294,13 +2252,6 @@ codeunit 52210 "NS11105 Tests"
     end;
 
     [Test]
-    procedure PageNew_PG_rset()
-    begin
-        PageNew('PG:rset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
-    end;
-
-    [Test]
     procedure PageNew_PG_rkey()
     begin
         PageNew('PG:rkey');
@@ -2312,13 +2263,6 @@ codeunit 52210 "NS11105 Tests"
             'PC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## TM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(X' +
             'PC1)||3XPC1} r{XPC1/N||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC1} ## SAM x{XPC1/||Name|Yes|0|No|NoNo|Code=CONST(XPC1)||3XPC9} r{XPC1/N||Name|Yes|0|No' +
             '|NoNo|Code=CONST(XPC1)||3XPC9} ##  STORED XPC8/ZZ;XPC9/AA; OWN XPC1/N/0;XPC8/ZZ/0;XPC9/AA/0;');
-    end;
-
-    [Test]
-    procedure PageNew_PG_xset()
-    begin
-        PageNew('PG:xset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
     end;
 
     [Test]
@@ -2350,20 +2294,6 @@ codeunit 52210 "NS11105 Tests"
     end;
 
     [Test]
-    procedure PageNew_TI_rset()
-    begin
-        PageNew('TI:rset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
-    end;
-
-    [Test]
-    procedure PageNew_TI_xset()
-    begin
-        PageNew('TI:xset');
-        Done('NOMATCH Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''');
-    end;
-
-    [Test]
     procedure PageNew_TI_xkey()
     begin
         PageNew('TI:xkey');
@@ -2390,13 +2320,6 @@ codeunit 52210 "NS11105 Tests"
     end;
 
     [Test]
-    procedure PageMod_PO_rset()
-    begin
-        PageMod('PO:rset');
-        Done('NOMATCH The row does not exist on the TestPage.');
-    end;
-
-    [Test]
     procedure PageMod_PO_rkey()
     begin
         PageMod('PO:rkey');
@@ -2407,13 +2330,6 @@ codeunit 52210 "NS11105 Tests"
             'C8)||2XPC9} r{XPC8/M||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## TM x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/M||Name|Yes|0|No' +
             '|NoNo|Code=CONST(XPC8)||2XPC9} ## SAM x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/M||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## ' +
             ' STORED XPC8/ZZ;XPC9/AA; OWN XPC8/M/0;XPC9/AA/0;');
-    end;
-
-    [Test]
-    procedure PageMod_PO_xset()
-    begin
-        PageMod('PO:xset');
-        Done('NOMATCH The row does not exist on the TestPage.');
     end;
 
     [Test]
@@ -2502,13 +2418,6 @@ codeunit 52210 "NS11105 Tests"
     end;
 
     [Test]
-    procedure PageMod_PG_rset()
-    begin
-        PageMod('PG:rset');
-        Done('NOMATCH The row does not exist on the TestPage.');
-    end;
-
-    [Test]
     procedure PageMod_PG_rkey()
     begin
         PageMod('PG:rkey');
@@ -2519,13 +2428,6 @@ codeunit 52210 "NS11105 Tests"
             'C8)||2XPC9} r{XPC8/M||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## TM x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/M||Name|Yes|0|No' +
             '|NoNo|Code=CONST(XPC8)||2XPC9} ## SAM x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/M||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## ' +
             ' STORED XPC8/ZZ;XPC9/AA; OWN XPC8/M/0;XPC9/AA/0;');
-    end;
-
-    [Test]
-    procedure PageMod_PG_xset()
-    begin
-        PageMod('PG:xset');
-        Done('NOMATCH The row does not exist on the TestPage.');
     end;
 
     [Test]

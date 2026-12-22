@@ -47,14 +47,17 @@ use std::rc::Rc;
 pub(crate) type ExtBeforeWatch = Rc<RefCell<Vec<(usize, Rc<Cell<bool>>, WatchedBy)>>>;
 
 /// Which measured call a watch entry belongs to: the reads each probe runs on Rec before its xRec read differ.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum WatchedBy {
     /// An [`AtCall`] (part (2), corpus PR 1611): `SetRange` and `SetCurrentKey` only (XebXRecAfterExtBeforeTrigger.al:590, :627).
     ExtBeforeCall,
     /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
     /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec), and the methods of
     /// `insert_delete_cells.rs` `CellReads::measured` (corpus PR 1829).
-    InsertDeleteCall(super::insert_delete_cells::CellReads),
+    ///
+    /// The second fact is set by a method that reads or writes only Rec's view (`xrec_view_to_rec.rs` `one_view_method`):
+    /// the call stays measured and the xRec of a later extension trigger takes Rec's view (`LiveCall::view_touched`).
+    InsertDeleteCall(super::insert_delete_cells::CellReads, Rc<Cell<bool>>),
 }
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger, naming fact `$fact`.
@@ -330,12 +333,16 @@ impl Session {
         );
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
-            let measured_read = match by {
-                WatchedBy::ExtBeforeCall => false,
-                WatchedBy::InsertDeleteCall(cell) => read || cell.measured(method),
-            };
-            if *h == handle && !measured_read {
-                touched.set(true);
+            if *h != handle {
+                continue;
+            }
+            match by {
+                WatchedBy::ExtBeforeCall => touched.set(true),
+                WatchedBy::InsertDeleteCall(cell, _) if read || cell.measured(method) => {}
+                WatchedBy::InsertDeleteCall(_, view) if method.is_some_and(super::xrec_view_to_rec::one_view_method) => {
+                    view.set(true);
+                }
+                WatchedBy::InsertDeleteCall(..) => touched.set(true),
             }
         }
     }

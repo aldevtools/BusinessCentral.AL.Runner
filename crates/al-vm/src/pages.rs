@@ -660,6 +660,9 @@ impl Session {
             let started = self.page_rec(st).borrow().fields.clone();
             st.borrow_mut().agcr_started = Some(started.into_vec());
         }
+        if declared {
+            self.share_page_view(name, &self.page_records(st));
+        }
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.
         let vars_before = (declared && name == "onaftergetcurrrecord" && stored_row).then(|| self.row_var_values(st));
         if let Some(r) = page.triggers.iter().find(|(n, _)| n == name).map(|(_, r)| *r) {

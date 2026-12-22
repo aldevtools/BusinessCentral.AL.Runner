@@ -940,7 +940,7 @@ impl Session {
                 return unsupported(format!("{event} without an xRec"));
             };
             self.note_xrec(x);
-            self.share_view(rec, x);
+            self.share_view_now(rec, x);
             args.push(Value::Record(x.clone()));
         }
         args.push(tail);
@@ -1585,7 +1585,7 @@ impl Session {
         let xr = match (xrec, xs) {
             (Some(x), _) => {
                 self.note_xrec(x);
-                self.share_view(&rec, x);
+                self.share_view_now(&rec, x);
                 if x.borrow().globals.is_unset() {
                     let g = rec.borrow().globals.xrec();
                     x.borrow_mut().globals = g;
@@ -1607,7 +1607,7 @@ impl Session {
                 // 7375). It is marked as after an Init, which loads no field from the row.
                 crate::partial::note_init(&mut st);
                 let x = Rc::new(RefCell::new(st));
-                self.share_view(&rec, &x);
+                self.share_view_now(&rec, &x);
                 Some(Value::Record(x))
             }
             (None, None) => None,
@@ -2492,11 +2492,13 @@ impl Session {
         let hidden = self.hide_queued_from_worker(method, rec)?;
         let recorded = self.cap_write_open(method, rec, args);
         let partners = self.shared_view_before(method, rec);
+        let bulk = self.shared_views.bulk_op_starts(method);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        self.shared_views.bulk_op_ends(bulk);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());
         }

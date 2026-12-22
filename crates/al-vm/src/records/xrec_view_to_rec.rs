@@ -39,12 +39,14 @@ type Handle = Weak<RefCell<RecordState>>;
 pub(crate) struct SharedViews {
     pairs: Vec<(Handle, Handle)>,
     ref_ops: u32,
+    /// The `DeleteAll` and `ModifyAll` calls running now: the pairs of their rows are not made equal when handed out.
+    bulk_ops: u32,
 }
 
 impl SharedViews {
     /// No RecordRef method runs (`session_fields.rs`). The pairs hold no value of their own.
     pub(crate) fn at_rest(&self) -> bool {
-        self.ref_ops == 0
+        self.ref_ops == 0 && self.bulk_ops == 0
     }
 
     /// A RecordRef method starts: the pairs of an operation it starts are not taken.
@@ -54,6 +56,17 @@ impl SharedViews {
 
     pub(crate) fn ref_op_ends(&mut self) {
         self.ref_ops -= 1;
+    }
+
+    /// `method` starts: whether it is a `DeleteAll` or a `ModifyAll`, for [`SharedViews::bulk_op_ends`].
+    pub(crate) fn bulk_op_starts(&mut self, method: RecordOp) -> bool {
+        let bulk = matches!(method, RecordOp::DeleteAll | RecordOp::ModifyAll);
+        self.bulk_ops += u32::from(bulk);
+        bulk
+    }
+
+    pub(crate) fn bulk_op_ends(&mut self, bulk: bool) {
+        self.bulk_ops -= u32::from(bulk);
     }
 }
 
@@ -119,6 +132,7 @@ fn view_writer(method: RecordOp) -> bool {
         method,
         RecordOp::SetRange
             | RecordOp::SetFilter
+            | RecordOp::SetRecFilter
             | RecordOp::FilterGroup
             | RecordOp::SetCurrentKey
             | RecordOp::Ascending
@@ -128,22 +142,36 @@ fn view_writer(method: RecordOp) -> bool {
     )
 }
 
+/// The page triggers whose Rec and xRec the cells dump (lowered names, `pages.rs` `page_trigger_run`).
+const PAGE_TRIGGERS_ONE_VIEW: [&str; 5] = [
+    "onopenpage",
+    "onnewrecord",
+    "oninsertrecord",
+    "onmodifyrecord",
+    "onaftergetcurrrecord",
+];
+
 /// Whether `why` marks an xRec whose view the cells measure as Rec's: the xRec of a table extension's insert or delete
 /// trigger, at a statement and under a card's insert.
 fn one_view_mark(why: &str) -> bool {
     why == super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL || why == super::page_insert_xrec::XREC_OF_PAGE_INSERT
 }
 
-/// A record method on an xRec marked `why` that the cells run on it: the writers of the view and the reads of the dump
-/// (`GetFilters`, `CurrentKey`, `HasFilter`, `GetPosition`; `Ascending`, `FilterGroup`, `Mark` and `MarkedOnly` read too).
-/// It runs with the mark kept and flags the test.
+/// The record methods the cells run on Rec and on xRec that touch only the view: its writers ([`view_writer`]) and the
+/// reads of the dump (`GetFilters`, `CurrentKey`, `HasFilter`, `GetPosition`; `Ascending`, `FilterGroup`, `Mark` and
+/// `MarkedOnly` read too).
+pub(crate) fn one_view_method(method: RecordOp) -> bool {
+    view_writer(method)
+        || matches!(
+            method,
+            RecordOp::GetFilters | RecordOp::CurrentKey | RecordOp::HasFilter | RecordOp::GetPosition
+        )
+}
+
+/// A record method on an xRec marked `why` that the cells run on it ([`one_view_method`]). It runs with the mark kept and
+/// flags the test.
 pub(crate) fn one_view_method_served(why: &str, method: RecordOp) -> bool {
-    let served = one_view_mark(why)
-        && (view_writer(method)
-            || matches!(
-                method,
-                RecordOp::GetFilters | RecordOp::CurrentKey | RecordOp::HasFilter | RecordOp::GetPosition
-            ));
+    let served = one_view_mark(why) && one_view_method(method);
     if served {
         assume(Assumption::XRecRecOneView);
     }
@@ -168,19 +196,57 @@ fn flag_at_read(r: &mut RecordState) {
     }
 }
 
+/// Any read of `x`, the xRec of an extension trigger handed out after the view was touched, flags the shared view
+/// (`RecordState::buffer_assumption`). An xRec that already holds another assumption for its buffer flags now.
+pub(crate) fn flag_at_buffer_read(x: &mut RecordState) {
+    match x.buffer_assumption {
+        None => x.buffer_assumption = Some(Assumption::XRecRecOneView),
+        Some(_) => assume(Assumption::XRecRecOneView),
+    }
+}
+
 impl Session {
     /// Code receives `rec` as its Rec and `x` as its xRec: the two have one view from here on. Not taken, with main's
     /// answer: a temporary record, and a pair of an operation a RecordRef method started.
-    pub(crate) fn share_view(&mut self, rec: &Rec, x: &Rec) {
+    fn share_view(&mut self, rec: &Rec, x: &Rec) -> bool {
         let measured =
             self.shared_views.ref_ops == 0 && !Rc::ptr_eq(rec, x) && !rec.borrow().temporary && !x.borrow().temporary;
         if !measured {
-            return;
+            return false;
         }
         let pairs = &mut self.shared_views.pairs;
         pairs.retain(|(r, x)| r.strong_count() > 0 && x.strong_count() > 0);
         if !pairs.iter().any(|(r, y)| std::ptr::eq(r.as_ptr(), Rc::as_ptr(rec)) && std::ptr::eq(y.as_ptr(), Rc::as_ptr(x))) {
             pairs.push((Rc::downgrade(rec), Rc::downgrade(x)));
+        }
+        true
+    }
+
+    /// [`Session::share_view`] where a trigger, a subscriber or a procedure receives the pair: an xRec whose view differs
+    /// from Rec's takes Rec's, flagged at its read. In every measured source the two are equal when the code starts. The
+    /// rows of a `DeleteAll` and of a `ModifyAll` are not measured: their xRec keeps the view main gives it.
+    pub(crate) fn share_view_now(&mut self, rec: &Rec, x: &Rec) {
+        if !self.share_view(rec, x) || self.shared_views.bulk_ops != 0 {
+            return;
+        }
+        self.pull_xrec_view(x);
+        let view = {
+            let (r, o) = (rec.borrow(), x.borrow());
+            if View::same(&r, &o) {
+                return;
+            }
+            View::of(&r)
+        };
+        let mut o = x.borrow_mut();
+        view.put(&mut o);
+        flag_at_read(&mut o);
+    }
+
+    /// The page trigger `name` starts with the page's `records` (Rec, xRec): the triggers the cells measure
+    /// ([`PAGE_TRIGGERS_ONE_VIEW`]) share one view from their start.
+    pub(crate) fn share_page_view(&mut self, name: &str, records: &[Rec]) {
+        if let ([rec, x], true) = (records, PAGE_TRIGGERS_ONE_VIEW.contains(&name)) {
+            self.share_view_now(rec, x);
         }
     }
 
@@ -189,16 +255,27 @@ impl Session {
         if self.shared_views.pairs.is_empty() || !view_writer(method) {
             return Vec::new();
         }
-        let h = Rc::as_ptr(rec);
+        // Every handle a chain of pairs links to `rec`: the xRec of a Validate and the xRec of the trigger that called it
+        // are both partners of the one Rec.
         let r = rec.borrow();
-        (self.shared_views.pairs.iter())
-            .filter_map(|(a, b)| match (std::ptr::eq(a.as_ptr(), h), std::ptr::eq(b.as_ptr(), h)) {
-                (true, false) => b.upgrade(),
-                (false, true) => a.upgrade(),
-                _ => None,
-            })
-            .filter(|p| p.try_borrow().is_ok_and(|p| View::same(&r, &p)))
-            .collect()
+        let mut found: Vec<Rec> = Vec::new();
+        let mut at = vec![Rc::as_ptr(rec)];
+        while let Some(h) = at.pop() {
+            for (a, b) in &self.shared_views.pairs {
+                let other = match (std::ptr::eq(a.as_ptr(), h), std::ptr::eq(b.as_ptr(), h)) {
+                    (true, false) => b,
+                    (false, true) => a,
+                    _ => continue,
+                };
+                let Some(p) = other.upgrade() else { continue };
+                let new = !Rc::ptr_eq(&p, rec) && !found.iter().any(|f| Rc::ptr_eq(f, &p));
+                if new && p.try_borrow().is_ok_and(|p| View::same(&r, &p)) {
+                    at.push(Rc::as_ptr(&p));
+                    found.push(p);
+                }
+            }
+        }
+        found
     }
 
     /// After `method` ran on `rec`: `partners` ([`Session::shared_view_before`]) take its view. First what main already
