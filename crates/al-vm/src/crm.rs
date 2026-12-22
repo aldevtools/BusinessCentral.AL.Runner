@@ -23,6 +23,7 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
@@ -140,6 +141,19 @@ impl Session {
             ),
             Some(_) => Ok(()),
             None => Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument")),
+        }
+    }
+
+    /// `RecordRef.GetTable` of `src`: a use of the record, so [`Session::connection_check`]'s error with no default connection
+    /// (corpus PR 2479, FieldIndexKeyOrder.al, assumption `recordref-gettable-crm-connection`). GetTable reads no row, so rows after
+    /// a rollback do not matter to it.
+    pub(crate) fn gettable_connection_check(&self, src: &Rec) -> Result<(), Signal> {
+        match self.connection_check(src) {
+            Err(e @ Signal::Error(_)) => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
+                Err(e)
+            }
+            _ => Ok(()),
         }
     }
 

@@ -245,4 +245,93 @@ codeunit 50860 "NFI Tests"
         if RR.FieldIndex(RR.FieldCount() + 1).Number() <> 2000000000 then
             Error('was %1', RR.FieldIndex(RR.FieldCount() + 1).Number());
     end;
+
+    // RecordRef.GetTable of a record of the CRM table (corpus PR 2479): a plain record needs the default table connection.
+    [Test]
+    procedure GetTable_CrmNoConnection()
+    begin
+        DropConnection();
+        CheckNoConnection(false);
+    end;
+
+    [Test]
+    procedure GetTable_CrmNoConnectionVariant()
+    begin
+        DropConnection();
+        CheckNoConnection(true);
+    end;
+
+    [Test]
+    procedure GetTable_CrmConnectionNotDefault()
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        CheckNoConnection(false);
+        DropConnection();
+    end;
+
+    [Test]
+    procedure GetTable_CrmTestConnection()
+    begin
+        CheckTestConnection(false);
+    end;
+
+    [Test]
+    procedure GetTable_CrmTestConnectionVariant()
+    begin
+        CheckTestConnection(true);
+    end;
+
+    [Test]
+    procedure GetTable_CrmTemporary()
+    var
+        Row: Record "NFI Table Type CRM" temporary;
+        RR: RecordRef;
+    begin
+        DropConnection();
+        RR.GetTable(Row);
+        CheckOrder(RR, '2,3,1');
+    end;
+
+    local procedure CheckNoConnection(ByVariant: Boolean)
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        if TryGetTable(RR, ByVariant) then
+            Error('GetTable ran');
+        if GetLastErrorCode() <> 'Argument' then
+            Error('was %1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    local procedure CheckTestConnection(ByVariant: Boolean)
+    var
+        RR: RecordRef;
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
+        TryGetTable(RR, ByVariant);
+        CheckOrder(RR, '2,3,1');
+        DropConnection();
+    end;
+
+    [TryFunction]
+    local procedure TryGetTable(var RR: RecordRef; ByVariant: Boolean)
+    var
+        Row: Record "NFI Table Type CRM";
+        Holder: Variant;
+    begin
+        if ByVariant then begin
+            Holder := Row;
+            RR.GetTable(Holder);
+        end else
+            RR.GetTable(Row);
+    end;
+
+    local procedure DropConnection()
+    begin
+        if HasTableConnection(TableConnectionType::CRM, 'NFI') then
+            UnregisterTableConnection(TableConnectionType::CRM, 'NFI');
+    end;
 }

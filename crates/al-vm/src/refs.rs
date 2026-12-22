@@ -1247,6 +1247,9 @@ impl Session {
                 if matches!(args.first(), Some(Value::Record(src)) if crate::records::media_key_marked(src)) {
                     return unsupported(format!("RecordRef.GetTable of a record {}", crate::records::MEDIA_KEY));
                 }
+                if let Some(Value::Record(src)) = args.first() {
+                    self.gettable_connection_check(src)?;
+                }
                 let src = match args.first() {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany
                     // (corpus:"LT CW Variant ChangeCompany"/CW_Variant_KeepsOrDropsChangeCompany `variant to recordref`,
