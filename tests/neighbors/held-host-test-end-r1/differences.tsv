@@ -1,78 +1,73 @@
 # key	entry
-HR Held Host Sa::A_S6_Card_Disabled	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host Sa::A_S6_Doc_Disabled	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host Sb::A_S6_Card_Codeunit	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host Sb::A_S6_Doc_Codeunit	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S1_Card_close_Close	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Card_close_Save	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Card_close_SetRec	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Card_close_Upd0	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Card_close_Upd1	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
-HR Held Host::A_S1_Card_open_Close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Card_open_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Card_open_SetRec	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Card_open_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Card_open_Upd1	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S1_Card_open_Close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S1_Card_open_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S1_Card_open_SetRec	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S1_Card_open_Upd1	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S1_Doc_close_Close	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Doc_close_Save	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Doc_close_SetRec	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Doc_close_Upd0	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
 HR Held Host::A_S1_Doc_close_Upd1	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
-HR Held Host::A_S1_Doc_open_Close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Doc_open_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Doc_open_SetRec	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Doc_open_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S1_Doc_open_Upd1	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S1_Doc_open_Close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S1_Doc_open_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S1_Doc_open_SetRec	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S1_Doc_open_Upd0	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S1_Doc_open_Upd1	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S2_Card_keeper_close	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
-HR Held Host::A_S2_Card_keeper_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S2_Card_keeper_open	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S2_Card_sitry_close	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
-HR Held Host::A_S2_Card_sitry_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S2_Card_sitry_open	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S2_Card_var_close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S2_Card_var_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S2_Doc_keeper_close	PINNED corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches (the A half only opens and closes the TestPage; main flags it only as a run after its refused tests)
-HR Held Host::A_S2_Doc_keeper_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S2_Doc_keeper_open	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S2_Doc_var_close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S2_Doc_var_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S3_Card_EvAllowFalse	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S3_Card_EvAllowFalse	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S3_Card_QcFalse	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S3_Doc_EvAllowFalse	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S3_Doc_EvAllowFalse	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S3_Doc_QcFalse	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S5_Bare0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S5_Bare1	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S5_Bare2	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S5_Bare0	PINNED corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery the pinned close, no flag
+HR Held Host::A_S5_Bare1	PINNED corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery the pinned close, no flag
+HR Held Host::A_S5_Bare2	PINNED corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery the pinned close, no flag
 HR Held Host::A_S5_Bare2Veto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S5_Bare3	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S5_Bare3	PINNED corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery the pinned close, no flag
 HR Held Host::A_S5_Bare3Veto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S5_CardX	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S5_CardX	PINNED corpus:"LT SC Tests"/Y7345_Write1_EditValid_NoQuery the pinned close, no flag
 HR Held Host::A_S5_CardXVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_del_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_del_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_edit_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_edit_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_empty_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_empty_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S7_Card_del_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Card_del_Upd0	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Card_edit_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Card_edit_Upd0	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Card_empty_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Card_empty_Upd0	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S7_Card_new_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S7_Card_new_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_newkey_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Card_newkey_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Doc_del_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Doc_del_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Doc_edit_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Doc_edit_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Doc_empty_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Held Host::A_S7_Doc_empty_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S7_Card_newkey_Save	PINNED corpus:"LT SC Tests"/Y7345_Write6_OpenNewNewKey_NoQuery the pinned close, no flag
+HR Held Host::A_S7_Card_newkey_Upd0	PINNED corpus:"LT SC Tests"/Y7345_Write6_OpenNewNewKey_NoQuery the pinned close, no flag
+HR Held Host::A_S7_Doc_del_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Doc_del_Upd0	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Doc_edit_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Doc_edit_Upd0	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Doc_empty_Save	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
+HR Held Host::A_S7_Doc_empty_Upd0	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag
 HR Held Host::A_S7_Doc_new_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S7_Doc_new_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S7_Doc_newkey_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S7_Doc_newkey_Upd0	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::A_S9_PI_close	ASSUMED delete-all-live-cursor,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes (main only adds ran-after-refused-step)
-HR Held Host::A_S9_PI_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S9_PI_open	ASSUMED delete-all-live-cursor,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 HR Held Host::A_S9_PO_close	ASSUMED delete-all-live-cursor,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes (main only adds ran-after-refused-step)
-HR Held Host::A_S9_PO_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S9_PO_open	ASSUMED page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 HR Held Host::A_S9_SI_close	ASSUMED delete-all-live-cursor,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes (main only adds ran-after-refused-step)
-HR Held Host::A_S9_SI_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S9_SI_open	ASSUMED delete-all-live-cursor,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 HR Held Host::A_S9_SO_close	ASSUMED delete-all-live-cursor,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes (main only adds ran-after-refused-step)
-HR Held Host::A_S9_SO_open	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+HR Held Host::A_S9_SO_open	ASSUMED delete-all-live-cursor,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 HR Held Host::B_S1_Card_close_Close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::B_S1_Card_close_Save	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Held Host::B_S1_Card_close_SetRec	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
@@ -147,9 +142,7 @@ HR Own 01::A_R_Card_EvErrVeto	ASSUMED held-host-closed-at-test-end (corpus PR 24
 HR Own 01::B_R_Card_EvErrVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 02::A_R_Card_EvErrNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 02::B_R_Card_EvErrNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 03::A_R_Card_QcErr	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 03::B_R_Card_QcErr	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 04::A_R_Card_QcConfirmNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 04::B_R_Card_QcConfirmNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 05::A_R_Card_EvConfirmNoneNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 05::B_R_Card_EvConfirmNoneNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
@@ -159,9 +152,7 @@ HR Own 07::A_R_Doc_EvErrVeto	ASSUMED held-host-closed-at-test-end (corpus PR 243
 HR Own 07::B_R_Doc_EvErrVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 08::A_R_Doc_EvErrNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 08::B_R_Doc_EvErrNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 09::A_R_Doc_QcErr	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 09::B_R_Doc_QcErr	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 10::A_R_Doc_QcConfirmNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 10::B_R_Doc_QcConfirmNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 11::A_R_Doc_EvConfirmNoneNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 11::B_R_Doc_EvConfirmNoneNoVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
@@ -169,21 +160,14 @@ HR Own 12::A_R_Doc_EvConfirmNoneVeto	ASSUMED held-host-closed-at-test-end (corpu
 HR Own 12::B_R_Doc_EvConfirmNoneVeto	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 13::A_R_Card_QcConfirmNo	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 13::B_R_Card_QcConfirmNo	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 14::A_R_Card_QcConfirmYes	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 14::B_R_Card_QcConfirmYes	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 15::A_R_Doc_QcConfirmNo	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 15::B_R_Doc_QcConfirmNo	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 16::A_R_Card_EvConfirmNoVetoYes	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 16::B_R_Card_EvConfirmNoVetoYes	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 17::A_R_PO_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 17::B_R_PO_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 18::A_R_SO_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 18::B_R_SO_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 19::A_R_PI_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 19::B_R_PI_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 20::A_R_SI_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 20::B_R_SI_LinesNone	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 21::A_R_PI_LinesNo	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 21::B_R_PI_LinesNo	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-HR Own 22::A_R_PI_LinesYes	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 HR Own 22::B_R_PI_LinesYes	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
