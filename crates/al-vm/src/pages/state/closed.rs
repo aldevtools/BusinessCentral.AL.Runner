@@ -102,6 +102,7 @@ closed_check! {
     static_run_record_only: !*static_run_record_only,
     open_editable: untouched(open_editable),
     open_preset: untouched(open_preset),
+    oninit_editable_stands: untouched(oninit_editable_stands),
     editable_set_after_open: !*editable_set_after_open,
     test_filters: test_filters.is_empty(),
     filter_reading: matches!(filter_reading, crate::pages::filter_reading::FilterReading::Main),

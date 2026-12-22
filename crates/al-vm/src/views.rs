@@ -911,6 +911,12 @@ pub(crate) fn view_parts(view: &str) -> Option<Vec<(String, &str)>> {
     )
 }
 
+/// Whether the view has an `ORDER` and no `SORTING`.
+pub(crate) fn orders_without_sorting(view: &str) -> bool {
+    view_parts(view)
+        .is_some_and(|parts| parts.iter().any(|(w, _)| w == "ORDER") && parts.iter().all(|(w, _)| w != "SORTING"))
+}
+
 /// [`view_parts`] with each word as the view writes it (its case kept).
 pub(crate) fn view_parts_as_written(view: &str) -> Option<Vec<(&str, &str)>> {
     let mut out = Vec::new();

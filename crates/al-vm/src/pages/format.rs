@@ -5,6 +5,7 @@
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
 use crate::platform::relation_field_no_readers as rfn;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The value a control shows: its binding, read now.
@@ -1353,11 +1354,13 @@ impl Session {
     /// _EmptyTable). A `DataCaptionExpression` is refused: the expression is not evaluated here.
     pub(super) fn test_page_caption(&mut self, st: &St) -> Result<String, Signal> {
         let caption = self.shown_page_caption(st)?;
-        // The stored row a Create action shows keeps `New - ` in front, on a list too, but not on a NavigatePage
-        // (assumption run-page-mode-create-insert-off-first-row).
-        let navigate =
-            self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::NavigatePage);
-        Ok(match st.borrow().create_shown_row && !navigate {
+        // The stored row a Create action shows keeps `New - ` in front, on a list too, but not on a NavigatePage or a
+        // StandardDialog (assumption run-page-mode-create-insert-off-first-row).
+        let dialog = matches!(
+            self.engine.object_facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::NavigatePage | al_ir::PageType::StandardDialog)
+        );
+        Ok(match st.borrow().create_shown_row && !dialog {
             true => format!("New - {caption}"),
             false => caption,
         })
@@ -1408,6 +1411,9 @@ impl Session {
         // without it before, which is wrong on real BC (corpus:"LT U Page Props Tests" PageExt_PageLevel_Editable_And_DataCaptionExpression).
         if !has_prop("DataCaptionExpression") && effective_prop(&engine, object, "DataCaptionExpression")?.is_some() {
             return unsupported("the caption of a page whose DataCaptionExpression a page extension sets (not pinned)");
+        }
+        if let Some(caption) = self.caption_by_page_type(st, &base, has_prop("DataCaptionExpression"))? {
+            return Ok(caption);
         }
         if has_prop("DataCaptionExpression") {
             return self.data_caption_expression_caption(st, base);
@@ -1513,6 +1519,49 @@ impl Session {
         self.card_caption(st, base)
     }
 
+    /// The captions the page type decides for a page over a source table that assigned none (assumption
+    /// page-caption-by-page-type): a NavigatePage shows `base` alone; a new record of a List or ListPlus that is not filtered
+    /// has `New - ` in front of `base`; a ListPlus that is not filtered shows its stored row as a Card does, whatever its
+    /// repeater. `None`: the other rules of `shown_page_caption` answer.
+    fn caption_by_page_type(&mut self, st: &St, base: &str, expression: bool) -> Result<Option<String>, Signal> {
+        use al_ir::PageType as T;
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let (cursor, draft, new_record, assigned) = {
+            let s = st.borrow();
+            (
+                s.cursor,
+                s.draft,
+                s.draft && s.mode == PageMode::New,
+                s.caption.is_some(),
+            )
+        };
+        if assigned || !self.has_source(st) {
+            return Ok(None);
+        }
+        let page_type = engine.object_facts[object].page_type.clone();
+        if page_type == Some(T::NavigatePage) {
+            if cursor != Cursor::None {
+                assume(Assumption::PageCaptionByPageType);
+            }
+            return Ok(Some(base.to_string()));
+        }
+        if !matches!(page_type, Some(T::List | T::ListPlus)) || !self.page_rec(st).borrow().filters.is_empty() {
+            return Ok(None);
+        }
+        let plus = page_type == Some(T::ListPlus);
+        let names_fields = effective_prop(&engine, object, "DataCaptionFields")?.is_some();
+        if new_record && (plus || (!expression && !names_fields)) {
+            assume(Assumption::PageCaptionByPageType);
+            return Ok(Some(format!("New - {base}")));
+        }
+        if plus && !expression && !draft && cursor == Cursor::Row {
+            assume(Assumption::PageCaptionByPageType);
+            return self.card_caption(st, base.to_string()).map(Some);
+        }
+        Ok(None)
+    }
+
     /// The caption of a page that is no list (`test_page_caption`): `base`, then ` - ` and the values of the data caption fields
     /// of the row, joined by ` ∙ `, empty ones left out; a new record has `New - ` in front.
     pub(super) fn card_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
@@ -1568,14 +1617,37 @@ impl Session {
         if !parts.is_empty() {
             caption = format!("{caption} - {}", parts.join(" \u{2219} "));
         }
-        if draft {
+        // A StandardDialog has no `New - ` (assumption page-caption-by-page-type).
+        let object = st.borrow().object as usize;
+        if draft && engine.object_facts[object].page_type == Some(al_ir::PageType::StandardDialog) {
+            assume(Assumption::PageCaptionByPageType);
+        } else if draft {
             caption = format!("New - {caption}");
         }
         Ok(caption)
     }
 
     pub(super) fn page_editable(&self, st: &St) -> bool {
-        st.borrow().mode != PageMode::View && self.editable_as_a_whole(st)
+        (st.borrow().mode != PageMode::View || self.view_opens_editable(st)) && self.editable_as_a_whole(st)
+    }
+
+    /// `TestPage.OpenView` of a Worksheet, StandardDialog or NavigatePage opens editable (assumption
+    /// open-view-editable-page-types).
+    fn view_opens_editable(&self, st: &St) -> bool {
+        use al_ir::PageType as T;
+        let s = st.borrow();
+        let opens = s.mode == PageMode::View
+            && s.opened_by_test
+            && !s.mode_switched_since_open
+            && s.host.is_none()
+            && matches!(
+                self.engine.object_facts[s.object as usize].page_type,
+                Some(T::Worksheet | T::StandardDialog | T::NavigatePage)
+            );
+        if opens {
+            assume(Assumption::OpenViewEditablePageTypes);
+        }
+        opens
     }
 
     /// `page_editable` apart from the open mode: neither the page's property, `CurrPage.Editable(false)` nor a lookup lock says no.
@@ -1597,7 +1669,18 @@ impl Session {
     /// OpenNew keeps the page editable and locks the Rec controls (corpus:"LT CD TestPage Leads"/Item49_LockCard_OpenNew, Item49_LockCard_OpenNew).
     pub(super) fn open_lock(&self, st: &St) -> Option<PageMode> {
         let s = st.borrow();
-        (s.editable_off && s.editable_off_in_open).then_some(s.mode)
+        if !(s.editable_off && s.editable_off_in_open) {
+            return None;
+        }
+        // The stored row a Create action shows locks as a new row does, not on a dialog (assumption
+        // open-editable-false-new-row).
+        use al_ir::PageType as T;
+        let as_new = s.create_shown_row
+            && matches!(
+                self.engine.object_facts[s.object as usize].page_type,
+                Some(T::Card | T::Document | T::List | T::ListPlus)
+            );
+        Some(if as_new { PageMode::New } else { s.mode })
     }
 
     /// Editable and Enabled follow the page state live (corpus
@@ -1624,21 +1707,38 @@ impl Session {
                 ir::Binding::Var(_) | ir::Binding::BaseVar(_)
             );
         let open_lock = self.open_lock(st);
+        // A new row of a page whose OnOpenPage called `CurrPage.Editable(false)` reads page-variable controls No
+        // (assumption open-editable-false-new-row); another page type is not.
         if var_bound && open_lock == Some(PageMode::New) {
-            return unsupported(
-                "Editable() of a page-variable control on a page opened with OpenNew whose OnOpenPage called \
-                 CurrPage.Editable(false) (not pinned)",
-            );
+            use al_ir::PageType as T;
+            if !matches!(
+                self.engine.object_facts[st.borrow().object as usize].page_type,
+                None | Some(T::Card | T::Document | T::List | T::ListPlus)
+            ) {
+                return unsupported(
+                    "Editable() of a page-variable control on a page opened with OpenNew whose OnOpenPage called \
+                     CurrPage.Editable(false) (not pinned)",
+                );
+            }
+            assume(Assumption::OpenEditableFalseNewRow);
         }
         // A page whose property says `Editable = false` makes its page-variable controls read No as well, also one with its own
         // `Editable = true` and one in a group outside the repeater: pinned for a List and a Card, opened for edit, for view, by
-        // Page.Run and run modally (corpus:"LT RM Ro Var Control Tests"/RM_List_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_List_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_List_PageRun, corpus:"LT RM Ro Var Control Tests"/RM_List_RunModal, corpus:"LT RM Ro Var Control Tests"/ListModalHandler, corpus:"LT RM Ro Var Control Tests"/RM_List_EmptyTable_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_Card_RunModal). Another page type is not.
+        // Page.Run and run modally (corpus:"LT RM Ro Var Control Tests"/RM_List_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_List_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_List_PageRun, corpus:"LT RM Ro Var Control Tests"/RM_List_RunModal, corpus:"LT RM Ro Var Control Tests"/ListModalHandler, corpus:"LT RM Ro Var Control Tests"/RM_List_EmptyTable_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_Card_RunModal). The other page types with fields are the
+        // assumption readonly-page-variable-control-page-types.
         let page_says_read_only = self.says_editable_false(st);
         if var_bound && page_says_read_only && !self.is_request_page(st) && !self.is_list_page(st) && !self.is_card(st)
         {
-            return unsupported(
-                "Editable() of a page-variable control on a page that says Editable = false, other than a List or a Card (not pinned)",
-            );
+            use al_ir::PageType as T;
+            if !matches!(
+                self.engine.object_facts[st.borrow().object as usize].page_type,
+                Some(T::Document | T::ListPlus | T::Worksheet | T::StandardDialog | T::NavigatePage)
+            ) {
+                return unsupported(
+                    "Editable() of a page-variable control on a page that says Editable = false, of a page type not pinned",
+                );
+            }
+            assume(Assumption::ReadonlyPageVariableControlPageTypes);
         }
         let rec_bound = !var_bound
             || (page_says_read_only && !self.is_request_page(st))

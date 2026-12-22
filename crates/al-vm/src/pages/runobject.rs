@@ -3,6 +3,7 @@
 //! cites the corpus test that measured it on real BC.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
@@ -540,15 +541,13 @@ impl Session {
                 });
             }
             if let Some(view) = &link.view {
-                self.set_view_in(
-                    &rec,
-                    &table,
-                    &crate::views::property_view(view),
-                    Some(RUN_VIEW_GROUP),
-                    false,
-                    false,
-                    false,
-                )?;
+                let view = crate::views::property_view(view);
+                // An `order()` without `sorting()` is ignored, as in a SubPageView (assumption
+                // run-page-view-order-without-sorting).
+                if crate::views::orders_without_sorting(&view) {
+                    assume(Assumption::RunPageViewOrderWithoutSorting);
+                }
+                self.set_view_in(&rec, &table, &view, Some(RUN_VIEW_GROUP), false, true, false)?;
             }
         }
         Ok(Some(rec))

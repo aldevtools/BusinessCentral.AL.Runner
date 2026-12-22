@@ -2,8 +2,7 @@
 //! (`Editable`, `InsertAllowed`, `ModifyAllowed`, its extensions counted): the one owner both routes of a new record ask,
 //! `TestPage.OpenNew` (`page_open`) and an action with `RunPageMode = Create` (`run_object_page`). A Create action of a page
 //! that cannot insert shows a stored row, editable. `OpenNew` of a page that is not editable shows its first stored row; of a
-//! page that cannot insert it fails, and on a StandardDialog or NavigatePage that cannot insert or modify it shows its first
-//! stored row. A page that cannot modify takes the new record with read-only fields (`modify_locks_fields`). Every other
+//! page that cannot insert it fails. `OpenNew` of a StandardDialog or NavigatePage shows its first stored row. A page that cannot modify takes the new record with read-only fields (`modify_locks_fields`). Every other
 //! page, route and property value keeps the mode the caller asked for.
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -103,9 +102,9 @@ impl Session {
                 if [editable, insert, modify].contains(&Flag::Other) {
                     return OpenOn::AsAsked;
                 }
-                // A dialog that cannot insert or modify opens on its first row (assumption open-new-dialog-restricted-first-row).
-                if dialog && (insert == Flag::False || modify == Flag::False) {
-                    assume(Assumption::OpenNewDialogRestrictedFirstRow);
+                // A StandardDialog or NavigatePage opens on its first row (assumption open-new-dialog-first-row).
+                if dialog {
+                    assume(Assumption::OpenNewDialogFirstRow);
                     return OpenOn::FirstRow(PageMode::Edit);
                 }
                 if card && insert == Flag::False {

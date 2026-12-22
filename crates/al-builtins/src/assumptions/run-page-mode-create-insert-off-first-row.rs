@@ -4,7 +4,7 @@ RunPageModeCreateInsertOffFirstRow => {
     tests: "No Microsoft test. The reporter of al-runner issues 10768, 10770 and 10776 measured parts of it on all three BC majors the corpus CI runs.",
     probe: "Corpus PR 2227 (merged), RunPageModeCreateInsertDenied.al, \"LT RCI Tests\" (31 cells). Corpus PR @NEW@ (open), \"LT POM Tests\".",
     awaiting: Awaiting {
-        issues: &[10776],
+        issues: &[10768, 10770, 10776],
         cases: &[
             r#"corpus-pr2227:"LT RCI Tests""#,
         ],

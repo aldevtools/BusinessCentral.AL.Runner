@@ -1127,6 +1127,9 @@ pub struct PageState {
     pub editable_preset: Option<bool>,
     /// The preset the last run took (`take_editable_preset`): a run consumes `editable_preset`.
     pub open_preset: Option<bool>,
+    /// The open that starts is a non-modal `Page.Run` of a Card (`begin_handled_run`): what its OnInit assigned to
+    /// `CurrPage.Editable` stands. `editable_after_init` consumes it.
+    pub oninit_editable_stands: bool,
     /// `CurrPage.Caption := x` (corpus:page:"TP Dynamic Caption Card"/OnOpenPage); reset when the page opens.
     pub caption: Option<String>,
     /// Where `caption` was set: the page's OnOpenPage or elsewhere (`state/caption_set.rs`); reset when the page opens.
@@ -1567,16 +1570,22 @@ impl PageState {
     }
 
     /// OnInit has run: the Editable set on the page variable before it ran applies now, and what OnInit assigned to
-    /// `CurrPage.Editable` is forgotten (`open_editable` keeps that it happened).
+    /// `CurrPage.Editable` is forgotten (`open_editable` keeps that it happened). On a non-modal `Page.Run` of a Card
+    /// with no preset it stands (assumption trap-page-editable-preset; a `TestPage.Open*` and a RunObject action forget it,
+    /// corpus PR @NEW@ "LT POM Tests").
     pub(crate) fn editable_after_init(&mut self) {
-        // With no preset, what OnInit assigned to `CurrPage.Editable` stands (assumption trap-page-editable-preset).
+        let stands = std::mem::take(&mut self.oninit_editable_stands);
         match self.take_editable_preset() {
             Some(on) => {
                 self.editable_off = !on;
                 self.editable_off_in_open = false;
             }
-            None if self.editable_off => assume(Assumption::TrapPageEditablePreset),
-            None => {}
+            None if stands && self.editable_off => assume(Assumption::TrapPageEditablePreset),
+            None if stands => {}
+            None => {
+                self.editable_off = false;
+                self.editable_off_in_open = false;
+            }
         }
         self.editable_set_later = None;
         self.open_editable = self.open_editable.after_init();
