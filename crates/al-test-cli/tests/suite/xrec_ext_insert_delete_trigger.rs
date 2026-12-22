@@ -168,11 +168,12 @@ fn the_refusal_names_the_fact_that_failed() {
         &run_unmeasured("Z Read"),
         "(an adhoc key or descending order on the record)",
     );
+    // The frames that hold an `Insert(true)` statement are no fact of the call (corpus PR 1910, merged, not pinned:
+    // tableextension/general/LTXRFFramesTests.Codeunit.al, header "the frame makes no difference"; assumption
+    // `xrec-insert-delete-call`): a procedure that declares an attribute below the statement serves.
     let attribute = SRC.replace("    procedure Run(How", "    [NonDebuggable] procedure Run(How");
-    not_run(
-        &al_testkit::outcomes_in(&attribute, "Z Read"),
-        "(a procedure that declares an attribute runs between the [Test] method and the call)",
-    );
+    let o = al_testkit::outcomes_in(&attribute, "Z Read");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "attribute frame: {o:?}");
     let touched = SRC.replace(
         "trigger OnInsert() begin end;",
         "trigger OnInsert() begin if Rec.IsEmpty() then; end;",

@@ -150,7 +150,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
-- `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
+- `record_fields.rs`: `Fields`, a record's field buffer, with the one value mark al-vm `platform/relation_field_no_readers/marks.rs` owns. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088). Entry: `Marks`.
 - `load_list.rs`: The SetLoadFields list; its one reader marks a list SetTable handed on. Entry: `LoadList::request`.
 - `value.rs`: Runtime values (ADR-010). Entry: `Value`.
@@ -223,7 +223,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
 - `calcformula.rs`: The `CalcFormula` property of a FlowField, as syntax. Entry: `Formula`.
-- `check/` (24 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
+- `check/` (25 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
 - `lib.rs`: Crate root of the semantic model.
 - `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); the file list is in `lower/mod.rs`. Entry: `Lowered`.
 - `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.
@@ -409,7 +409,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
-- `events.rs`: Event publishers and subscribers. Entry: `Registry`.
+- `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
 - `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
@@ -455,14 +455,14 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `Session::lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
-- `platform/` (33 files): Platform system table rows. Entry: `Providers`.
+- `platform/` (35 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
 - `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (59 files): `caption.rs`: the table caption and the `Get(RecordId)` error text; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. `followed_target.rs`: failed Inserts. Other files: see the directory.
+- `records/` (61 files): `caption.rs`: the table caption and the `Get(RecordId)` error text; `xrec_operation.rs`: xRec shapes. Entry: `Session::gettable_xrec_copy`. `followed_target.rs`: failed Inserts. `running_ops.rs`: the operations that run now (statement, depth). `insert_buffer.rs`: the insert queue, sent at a write too. `stale.rs`: row versions, the stale and written-during-statement checks. `system_id_unique.rs`: the SystemId of an Insert is unique.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.

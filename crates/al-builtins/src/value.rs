@@ -669,7 +669,7 @@ pub struct RecordState {
     pub crm: bool,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
-    pub filters: Vec<crate::filter::FieldFilter>,
+    pub filters: crate::filter_set::FilterSet,
     /// Copies of the filters in `filters` that a measured setter set on a Decimal field whose SQL column cuts their values
     /// (al-vm `decimal_column::measured_setter`): a read compares such a filter cut only while the identical filter is here.
     /// `SetRange` and `SetFilter` drop the entry of their field and group; every copy of the record copies it with `filters`.
@@ -732,13 +732,13 @@ pub struct RecordState {
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
-    /// One of those writes since the last `Clear` was none that corpus PR 1949 measures before an `Insert(true)` or
-    /// `Delete(true)` (al-vm `records/whole_write_cells.rs` `Session::whole_write_measured`). Read only by the measured call
-    /// of al-vm `records/write_call_xrec.rs` (`Session::write_call_miss`).
-    pub whole_write_unmeasured: bool,
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
     /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
     pub copied_in: bool,
+    /// The variable is an element of an array of records (al-vm `lib.rs` `Session::default_value`), and so is a clone of it. An
+    /// unmeasured source of a nested statement: no cell runs a record from an array element. A property of the variable:
+    /// `Clear` keeps it. Read only by al-vm `records/write_call_xrec.rs` `nested_statement_miss`.
+    pub array_element: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -1166,8 +1166,9 @@ pub struct RowOrigin {
     pub own_modified: bool,
     /// A read by a Find, FindFirst, FindLast, FindSet or Next, not by Get, gave the buffer its committed version.
     pub from_find: bool,
-    /// Which read gave the buffer its version, committed or written in the open transaction. Read only by the xRec rule of
-    /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `measured_buffer`).
+    /// Which read gave the buffer its version, committed or written in the open transaction. Read by the xRec rule of
+    /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `measured_buffer`) and by the lock in another
+    /// company of corpus PR 2325 (al-vm `records/stale_rule.rs` `open_tx_contact`).
     pub read_by: ReadBy,
     /// Where the open transaction's write log ended when a Get or Find gave the buffer its version (al-vm `load_origin`);
     /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"

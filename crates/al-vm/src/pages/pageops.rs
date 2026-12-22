@@ -1,6 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
-use crate::records::whole_write_cells::WholeWrite;
+use crate::records::WholeWriter;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -1188,7 +1188,7 @@ impl Session {
                 }
                 dst.borrow_mut().filters.clear();
                 let new = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWrite::Page);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWriter::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
@@ -1333,7 +1333,7 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
-                Self::note_currpage_save(st, method == PageOp::PageSaveRecord, save);
+                self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if !(method == PageOp::PageSaveRecord) {
                     self.ask_update_refresh(st, save, args.first())?;
                 }

@@ -18,6 +18,7 @@
 mod after_go_to_key;
 mod calls_after_open;
 mod close;
+mod closed;
 mod control_onvalidate;
 mod list_view;
 mod lookup_left;
@@ -27,7 +28,7 @@ mod part_kept_view;
 mod refresh;
 mod row_keyed;
 mod stages;
-mod window_find;
+mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use close::{CloseOutcome, veto_error};
@@ -40,6 +41,7 @@ pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
 pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
+pub use window::Window;
 
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
@@ -96,6 +98,18 @@ pub(crate) fn test_control_by_id(page: Rc<RefCell<PageState>>, idx: usize, by_id
 /// leaves in one.
 pub(crate) fn closed_page(object: u32) -> PageHandle {
     PageHandle::new(Rc::new(RefCell::new(PageState::closed(object))))
+}
+
+/// The page object of a `Value::TestPage` that is exactly what `closed_page` builds and that nothing else holds: the state
+/// equals `PageState::closed` field by field (`PageState::is_closed`), and no other value, trap or part holds the handle. What
+/// a declared variable holds, which a new session's variable holds too. `None`: a call opened it, trapped it or changed it in
+/// any other way, or another holder shares it.
+pub(crate) fn never_opened(handle: &PageHandle) -> Option<u32> {
+    let st = handle
+        .get::<Rc<RefCell<PageState>>>()
+        .filter(|st| Rc::strong_count(st) == 1 && Rc::weak_count(st) == 0)?;
+    let st = st.try_borrow().ok()?;
+    st.is_closed().then_some(st.object)
 }
 
 /// Tells `Value::default_for` how a closed page is built (it has no `Ctx` to ask). Every engine does this before it
@@ -376,7 +390,7 @@ impl ValidateStart {
     pub fn new(rec: &crate::records::Rec) -> Self {
         let r = rec.borrow();
         Self {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
             left_new_line: false,
             ran: None,
@@ -503,9 +517,7 @@ pub struct PageState {
     /// Where an action of a Document page stands that saved a SetValue of the host before its trigger (`stages.rs`).
     pub field_captions_action_save: ActionSaveCaptions,
     /// Primary keys of the rows a repeater page has populated (its window).
-    pub window: Vec<WindowRow>,
-    /// Where `window_at` found its last row (`window_find.rs`).
-    window_found: std::cell::Cell<usize>,
+    pub window: Window,
     /// The window holds the rows from the first row of the view on, with none missing: the page
     /// opened on its first row, or read on from there. A GoToKey reads on in blocks only then.
     pub window_from_start: bool,

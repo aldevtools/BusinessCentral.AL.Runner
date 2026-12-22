@@ -713,6 +713,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         relation_meta,
         relation_runtime,
         relation_texts: _,
+        relation_set_by: _,
         flow_filter: _,
         tdd_length_unknown: _,
         calc,
@@ -1234,6 +1235,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_rec_routines: _,
         request_page_ok_only: _,
         request_page_ext_triggers: _,
+        request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
         output: _,
@@ -1265,6 +1267,9 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
     }
     for e in extensions {
         obj(v, e);
+    }
+    for t in request_page_trace_tables {
+        object32(v, t);
     }
 }
 

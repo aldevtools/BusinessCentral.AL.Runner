@@ -1,0 +1,1 @@
+Internal data structure of a page's read rows (a hash index of their keys); no answer changes, shown by the search-equivalence tests in window.rs and the unchanged baseline-diff on BC 27, 28 and 29.

@@ -308,6 +308,9 @@ macro_rules! session_fields {
                 // What the run saw of a RecordRef over the database Field table lives with its buffer. Not held of
                 // install code, whose RecordRefs end with it.
                 relation_field_no_refs [image_only] => |s: &Session| s.relation_field_no_refs.as_new(),
+                // The marks of the stored rows of temporary Field tables live beside those tables: an image takes a login
+                // that left none. Not held of install code, whose temporary tables end with it.
+                relation_field_no_stored [image_only] => |s: &Session| s.relation_field_no_stored.is_empty(),
                 // Set only by a test page call (`pages/part_update_left_view.rs`), which install code never makes.
                 test_filter_steps [image_only] => |s: &Session| s.test_filter_steps.is_none(),
                 pages => |s: &Session| crate::install_left::clients::pages_as_new(&s.pages, crate::install_left::reads::Weaks::All);
@@ -365,6 +368,7 @@ macro_rules! session_fields {
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
                 insert_delete_calls => |s: &Session| s.insert_delete_calls.borrow().is_empty(),
                 write_calls => |s: &Session| s.write_calls.borrow().is_empty(),
+                running_ops => |s: &Session| s.running_ops.borrow().is_empty(),
                 statement_table_triggers => |s: &Session| s.statement_table_triggers.is_empty(),
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).

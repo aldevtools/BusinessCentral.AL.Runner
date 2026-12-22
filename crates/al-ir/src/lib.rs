@@ -355,6 +355,13 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// The app's place in the list of the run that installs the apps in list order (ADR-082 decision 1), when the
+    /// program's order is not that list: a pass that keeps or grows the compile of another pass has the kept apps first
+    /// (ADR-063), and installs them in the order the same pass compiled from source does (al-testrun
+    /// `install::InstallView`, al-runner issue 11002). Every app 0 where the program's order is the list. Set by the
+    /// front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub list_position: usize,
     /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
     /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
@@ -771,6 +778,10 @@ pub struct Report {
     /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
     #[serde(default)]
     pub request_page_ext_triggers: bool,
+    /// The tables (object indices) that the shared trace's `Add`, which those triggers call, writes when its `AlsoToTable` is true
+    /// (al-sema `ext_request_triggers::shared_trace_add`); the VM refuses a write to them while the request page is open.
+    #[serde(default)]
+    pub request_page_trace_tables: Vec<u32>,
     /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
     /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
     #[serde(default)]
@@ -1841,6 +1852,16 @@ pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
 }
 
+/// What set a field's `TableRelation`: its declaration (also when nothing did), or the `modify(..)` block of one table
+/// extension, or those of two or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RelationSetBy {
+    #[default]
+    Declaration,
+    OneModify,
+    SeveralModifies,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Field {
     pub id: u32,
@@ -1904,6 +1925,9 @@ pub struct Field {
     /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
+    /// What set the field's `TableRelation`. Only the Field platform table reads it.
+    #[serde(default)]
+    pub relation_set_by: RelationSetBy,
     /// `--tdd` (ADR-051 decision 10): the field is a stub Text or Code field whose real length is not known yet; a
     /// write longer than its declared length raises `Signal::Unsupported` with this reason (FieldRef, TransferFields;
     /// assignment and Validate use `Expr::TddFit`). `None` without `--tdd`.

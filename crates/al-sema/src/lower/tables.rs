@@ -219,19 +219,12 @@ impl Lowerer<'_> {
                 });
             }
             // The whole path names a table, or all but the last part do and the last is a field.
-            let resolve = |parts: &[String]| match self.ws.resolve_relation_target(file, ObjKind::Table, parts) {
-                Resolution::Found(t) => Some(t),
-                _ => None,
-            };
-            let (table, field) = match resolve(&a.path) {
-                Some(t) => (Some(t), None),
-                None if a.path.len() > 1 => match resolve(&a.path[..a.path.len() - 1]) {
-                    Some(t) => match field_pos(&self.members[t], &a.path[a.path.len() - 1]) {
-                        Some(p) => (Some(t), Some(p)),
-                        None => return Vec::new(),
-                    },
-                    None => (None, None),
+            let (table, field) = match self.ws.relation_path_target(file, &a.path) {
+                Some((t, Some(name))) => match field_pos(&self.members[t], name) {
+                    Some(p) => (Some(t), Some(p)),
+                    None => return Vec::new(),
                 },
+                Some((t, None)) => (Some(t), None),
                 None => (None, None),
             };
             // A relation onto SystemRowVersion relates to the primary key instead (BC encodes
@@ -244,7 +237,9 @@ impl Lowerer<'_> {
                 (Some(ws), Some(t)) => ws
                     .iter()
                     .map(|w| match w {
-                        crate::relation::ParsedWhere::Value { related, text, filter } => {
+                        crate::relation::ParsedWhere::Value {
+                            related, text, filter, ..
+                        } => {
                             let p = field_pos(&self.members[t], related)?;
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
@@ -912,6 +907,7 @@ impl Lowerer<'_> {
                     }
                     _ => (None, None),
                 };
+                let (relation_texts, relation_set_by) = f.modified_relation();
                 let (arms, runtime_arms, meta) = if self.early_relations {
                     self.field_relations(oi, f)
                 } else {
@@ -969,7 +965,8 @@ impl Lowerer<'_> {
                     relation_arms: arms,
                     relation_runtime: runtime_arms,
                     relation_meta: meta,
-                    relation_texts: Vec::new(),
+                    relation_texts,
+                    relation_set_by,
                     on_validate: match (f.declared_in, f.on_validate) {
                         (Some(o), Some(off)) => routine_at.get(&(o, off)).map(|r| (o, r)),
                         _ => None,

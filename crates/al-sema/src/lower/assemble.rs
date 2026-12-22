@@ -620,31 +620,28 @@ pub(crate) fn build_shared<'a>(
         page_reasons[oi].extend(request.reasons.iter().cloned());
         // A request page that declares `SourceTable` has a `Rec` of that table (corpus
         // corpus:"Probe RPS Source Table").
-        if let Some(t) = request_section
-            .as_ref()
-            .and_then(|s| s.properties().find(|p| p.name().eq_ignore_ascii_case("SourceTable")))
-            .map(|p| p.value_text())
-        {
-            match ws.resolve_ref(o.file, ObjKind::Table, &crate::types::property_object_parts(&t)) {
-                Resolution::Found(t) => table_of[oi] = Some(t),
-                _ => page_reasons[oi].push(format!("source table: {}", ws.outside_workspace(ObjKind::Table, &t))),
-            }
-        }
-        // `SourceTableTemporary = true` gives the request page a temporary `Rec`: empty at OnOpenPage, and what it inserts stays out
-        // of the table (corpus:"LT Y Request Page Tests"/SourceTableTemporary_RequestPageRecords_AreNotStored).
+        request_source_table(
+            ws,
+            o.file,
+            request_section.as_ref(),
+            &mut table_of[oi],
+            &mut page_reasons[oi],
+        );
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
         // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
-        let ext_triggers = pinned.is_none()
-            && super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here);
-        let request_page_assumes =
-            Vec::from_iter(super::ext_request_triggers::order_assumption(ws, &exts).filter(|_| ext_triggers));
+        let ext_triggers = super::ext_request_triggers::admitted(
+            ws,
+            (oi, &obj, request_section.as_ref()),
+            (&exts, &changing_here),
+            pinned.is_none(),
+        );
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some() || ext_triggers,
+            pinned.is_some() || ext_triggers.is_some(),
         ));
         layouts[oi] = Some(request);
         let (order, extension_reasons) =
@@ -664,8 +661,7 @@ pub(crate) fn build_shared<'a>(
             extension_assumes: order.assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
-            request_page_ext_triggers: ext_triggers,
-            request_page_assumes,
+            request_page_ext: ext_triggers,
         };
         let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));
@@ -828,6 +824,26 @@ pub(crate) fn build_shared<'a>(
 /// The heads, positions, drivers and (with `export`) the blocks of a cache layer, from the objects as linked
 /// (`lower_core`). A block shares its object with the program (no copy); its positions are copied. A hard memory limit
 /// stops it at the next object (`halt.rs`).
+/// The `SourceTable` of the request page `section` (file `file`): its table into `table`, or why it is outside the workspace into
+/// `reasons`.
+fn request_source_table(
+    ws: &Workspace,
+    file: usize,
+    section: Option<&ast::Section>,
+    table: &mut Option<usize>,
+    reasons: &mut Vec<String>,
+) {
+    let source = section
+        .and_then(|s| s.properties().find(|p| p.name().eq_ignore_ascii_case("SourceTable")))
+        .map(|p| p.value_text());
+    if let Some(t) = source {
+        match ws.resolve_ref(file, ObjKind::Table, &crate::types::property_object_parts(&t)) {
+            Resolution::Found(t) => *table = Some(t),
+            _ => reasons.push(format!("source table: {}", ws.outside_workspace(ObjKind::Table, &t))),
+        }
+    }
+}
+
 fn export_blocks(
     set: &mut crate::provided::DepSet,
     program: &ir::Program,
@@ -1480,6 +1496,7 @@ fn derive_relations(
         Vec<ir::RelationArm>,
         Vec<ir::MetaRelationArm>,
         Vec<String>,
+        ir::RelationSetBy,
     )>;
     let ws = shared.ws;
     let tables: Vec<usize> = (0..objects.len())
@@ -1497,14 +1514,9 @@ fn derive_relations(
                     .fields
                     .iter()
                     .map(|f| {
-                        let texts: Vec<String> = f
-                            .properties
-                            .iter()
-                            .filter(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
-                            .map(|(_, v)| v.clone())
-                            .collect();
                         let (arms, runtime, meta) = lw.field_relations(oi, f);
-                        (arms, runtime, meta, if texts.len() > 1 { texts } else { Vec::new() })
+                        let (texts, set_by) = f.modified_relation();
+                        (arms, runtime, meta, texts, set_by)
                     })
                     .collect();
                 (oi, relations)
@@ -1518,11 +1530,12 @@ fn derive_relations(
         let Some(table) = objects[oi].as_mut().and_then(|o| o.table.as_mut()) else {
             continue;
         };
-        for (f, (arms, runtime, meta, texts)) in table.fields.iter_mut().zip(relations) {
+        for (f, (arms, runtime, meta, texts, set_by)) in table.fields.iter_mut().zip(relations) {
             f.relation_arms = arms;
             f.relation_runtime = runtime;
             f.relation_meta = meta;
             f.relation_texts = texts;
+            f.relation_set_by = set_by;
         }
     }
 }
@@ -2659,7 +2672,8 @@ fn sorted_diagnostics(d: &[crate::workspace::Diagnostic]) -> Vec<crate::workspac
     d
 }
 
-/// The request page `s` states `SourceTableTemporary = true`.
+/// The request page `s` states `SourceTableTemporary = true`, which gives it a temporary `Rec`: empty at OnOpenPage, and what it
+/// inserts stays out of the table (corpus:"LT Y Request Page Tests"/SourceTableTemporary_RequestPageRecords_AreNotStored).
 fn source_table_temporary(s: &ast::Section) -> bool {
     s.properties().any(|p| {
         p.name().eq_ignore_ascii_case("SourceTableTemporary") && p.value_text().trim().eq_ignore_ascii_case("true")
