@@ -198,3 +198,4 @@ mod enum_caption_ml_readers;
 mod isolated_subscriber_own_transaction;
 mod layout_files_legacy;
 mod manifest_listed_dependencies;
+mod snapshot_report_writes;
