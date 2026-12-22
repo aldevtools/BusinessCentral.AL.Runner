@@ -2,6 +2,7 @@
 //! connection name, used through the default connection (corpus:"LT Y16 CRM Connection Ops"
 //! corpus:"LT Y16 CRM Connection Ops", codeunit 98620, BC 27.5/28.5/29.0; corpus:"Test Database TableConn CRM"/Record_Insert_CrmTable_TestConnection_AssignsGuidPk).
 
+use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -12,7 +13,30 @@ table 60292 \"ALT CRM Trig\" { TableType = CRM;
     fields { field(1; Id; Guid) { } field(2; Name; Text[100]) { } }
     keys { key(PK; Id) { } }
     trigger OnInsert() begin Name := 'trig'; end; }
+table 60293 \"ALT CRM Order\" { TableType = CRM;
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Guid) { } }
+    keys { key(PK; B) { } } }
 codeunit 50100 C {
+    [TryFunction] local procedure TryGetTable(ByVariant: Boolean; var Ref: RecordRef)
+    var O: Record \"ALT CRM Order\"; V: Variant;
+    begin
+        if ByVariant then begin V := O; Ref.GetTable(V); end else Ref.GetTable(O);
+    end;
+    local procedure GetTableOrder(ByVariant: Boolean): Text
+    var Ref: RecordRef; I: Integer; R: Text;
+    begin
+        if not TryGetTable(ByVariant, Ref) then exit(GetLastErrorText() + '|' + GetLastErrorCode());
+        for I := 1 to Ref.FieldCount() do R += Format(Ref.FieldIndex(I).Number()) + ';';
+        exit(R);
+    end;
+    procedure GetTableNoConnection(): Text begin Cleanup(); exit(GetTableOrder(false)); end;
+    procedure GetTableTestConnection(): Text begin Cleanup(); Reg(); exit(GetTableOrder(false)); end;
+    procedure GetTableTemporary(): Text
+    var O: Record \"ALT CRM Order\" temporary; Ref: RecordRef;
+    begin
+        Cleanup(); Ref.GetTable(O);
+        exit(Format(Ref.FieldIndex(1).Number()));
+    end;
     local procedure Cleanup()
     begin
         if HasTableConnection(TableConnectionType::CRM, 'TEST') then UnregisterTableConnection(TableConnectionType::CRM, 'TEST');
@@ -229,4 +253,14 @@ fn an_unpinned_method_on_a_crm_table_is_refused() {
 #[test]
 fn rows_after_a_rollback_are_refused() {
     refused("RowsAfterRollback", "rollback");
+}
+
+// Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection and _GetTableTestConnection: RecordRef.GetTable of a
+// plain record is a use of it, so it needs the default connection; with one, FieldIndex gives the key first (al-runner issue 10886).
+#[test]
+fn get_table_needs_the_default_connection() {
+    assert_eq!(text("GetTableNoConnection"), MUST_REGISTER);
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
+    assert_eq!(text("GetTableTestConnection"), "2;3;1;");
+    assert_eq!(text("GetTableTemporary"), "2");
 }
