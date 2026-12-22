@@ -436,6 +436,7 @@ impl<'a> Render<'a> {
             source,
             via,
             failed_inserts,
+            failed_insert_hook,
             failed_insert_before_copy,
             deleted,
             fields_replaced,
@@ -477,6 +478,7 @@ impl<'a> Render<'a> {
         let held = (
             via,
             failed_inserts,
+            failed_insert_hook,
             failed_insert_before_copy,
             deleted,
             fields_replaced,
@@ -485,7 +487,7 @@ impl<'a> Render<'a> {
         format!(
             "{} {}",
             self.version_of(temp, *version),
-            content(&((key, how, table_written, company), stamped, held))
+            content(&((key, how, table_written, company), stamped, held)),
         )
     }
 
