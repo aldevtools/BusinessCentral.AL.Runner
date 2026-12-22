@@ -475,3 +475,60 @@ fn a_crossed_step_that_sets_the_last_error_marks_every_test() {
     let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
     assert!(global.has(Assumption::CompanyOpenOrderAcrossApps));
 }
+
+/// A SingleInstance codeunit that holds `global` (set by `Set`), with a reader `Has`.
+fn memo(global: &str, set: &str) -> String {
+    format!(
+        "codeunit 50909 Memo {{ SingleInstance = true; var {global} N: Integer; procedure Set() begin {set} end; procedure Has(): Boolean begin exit(N = 0); end; }}"
+    )
+}
+
+/// Apps X <- A <- B under test with the ids X 50910, B 50920, A 50990: only A and B cross. X runs `first` before both; A
+/// runs `a_body`, B runs `b_body`, each with a `M: Codeunit Memo` local. Whether every test carries the mark.
+fn after_a_first_step(memo: &str, a_body: &str, b_body: &str) -> bool {
+    let x = format!(
+        "{LOG} {READER} {memo} {}",
+        step(50910, "X", "M: Codeunit Memo;", "M.Set();")
+    );
+    let a = step(50990, "A", "M: Codeunit Memo;", a_body);
+    let b = step(50920, "B", "M: Codeunit Memo;", b_body);
+    marked(opened(&[("X", &[], &x, true), ("A", &[0], &a, true), ("B", &[1], &b, true)]).1)
+}
+
+const SECRET: &str = "S: SecretText;";
+const SET_SECRET: &str = "S := SecretStrSubstNo('x');";
+
+/// An earlier step left a SecretText in a SingleInstance codeunit (the login subscriber of
+/// corpus:"LGN RS Write Subs"/AfterLogin does). A SecretText has no comparable form, so the stamp counts the codeunit as
+/// changed by every later step. Two crossed steps that make no call on the codeunit did not change it: no mark.
+#[test]
+fn a_secret_text_an_earlier_step_left_is_not_changed_by_steps_that_do_not_call_its_codeunit() {
+    assert!(!after_a_first_step(&memo(SECRET, SET_SECRET), "", ""));
+}
+
+/// The same, but one crossed step calls the codeunit and the other reads it: whether the call changed the SecretText is not
+/// known, so the pair conflicts.
+#[test]
+fn a_secret_text_counts_as_changed_by_a_step_that_calls_its_codeunit() {
+    assert!(after_a_first_step(
+        &memo(SECRET, SET_SECRET),
+        "M.Set();",
+        "if M.Has() then;"
+    ));
+    assert!(after_a_first_step(
+        &memo(SECRET, SET_SECRET),
+        "if M.Has() then;",
+        "if M.Has() then;"
+    ));
+}
+
+/// The same with another global without a comparable form beside the SecretText: a variable elsewhere can share such a
+/// value, so the codeunit counts as changed by steps that do not call it, as before.
+#[test]
+fn another_global_without_a_comparable_form_still_counts_as_changed() {
+    let both = memo(
+        "S: SecretText; H: HttpClient;",
+        "S := SecretStrSubstNo('x'); H.Timeout(5);",
+    );
+    assert!(after_a_first_step(&both, "", ""));
+}

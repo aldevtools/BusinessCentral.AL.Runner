@@ -16,6 +16,8 @@ use crate::install::{CompanyOpenWrites, HeldMarks};
 use crate::open_order_apps::{Moves, Step};
 use crate::stability::MethodOrder;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits};
+use al_builtins::library_kind::LibraryKind;
+use al_builtins::value::RtType;
 use al_sema::lower::Lowered;
 use al_vm::{Engine, LeftStamp, Session};
 use std::collections::BTreeSet;
@@ -107,7 +109,10 @@ impl Followed {
                 changed: tables.iter().chain(&group1).copied().collect(),
                 accessed: log.tables,
                 whole_store: log.whole_store,
-                singles_changed: change.singles.keys().copied().collect(),
+                singles_changed: (change.singles.iter())
+                    .filter(|&(&o, globals)| log.other.contains(&o) || !only_secret_texts(session, o, globals))
+                    .map(|(&o, _)| o)
+                    .collect(),
                 singles_touched: log.other,
                 rows: !tables.is_empty(),
                 state: unfollowed || bindings || start.unstamped != session.unstamped_lines(),
@@ -155,6 +160,21 @@ impl Followed {
             marks: self.marks,
         });
     }
+}
+
+/// Whether each of the globals `globals` of codeunit `o` is declared as a SecretText. A SecretText has no comparable form, so
+/// a stamp counts one that is set as changed at every step (al-vm `LeftChange::singles`), also in the session where the
+/// login left one before the steps (corpus:"LGN RS Write Subs"/AfterLogin, tests/al-language/events/platform-triggers/
+/// LgnRunnerSessions.al:618). It is a value no other variable shares and no method changes, so only an assignment to the
+/// global changes it, and only code that runs on the codeunit's instance assigns its globals: a step that made no call on
+/// the instance (al-vm `Session::shared_instance` notes every call) did not change it.
+fn only_secret_texts(session: &Session, o: usize, globals: &BTreeSet<usize>) -> bool {
+    let slots = &session.engine.program.objects[o].globals;
+    (globals.iter()).all(|&g| {
+        slots
+            .get(g)
+            .is_some_and(|s| s.ty == RtType::Library(LibraryKind::SecretText))
+    })
 }
 
 /// A Company Triggers subscriber of another app that runs in an app's install session: the app and the store's change
