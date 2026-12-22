@@ -109,8 +109,8 @@ impl Followed {
                 whole_store: log.whole_store,
                 singles_changed: change.singles.keys().copied().collect(),
                 singles_touched: log.other,
-                state: unfollowed || start.unstamped != session.unstamped_lines(),
-                bindings,
+                rows: !tables.is_empty(),
+                state: unfollowed || bindings || start.unstamped != session.unstamped_lines(),
             };
             step.accessed.extend(step.changed.iter().copied());
             step.singles_touched.extend(step.singles_changed.iter().copied());
@@ -131,9 +131,12 @@ impl Followed {
     }
 
     /// After the last step: the tests that see what the steps wrote carry their marks (`wrote.company_open_marks`); where
-    /// the writes cannot be followed, every test does.
+    /// the writes cannot be followed, every test does. Every test carries `company-open-order-across-apps` where the order
+    /// of two steps the dependency order reversed can show ([`Moves::conflict`]).
     pub fn finish(self, wrote: &mut CompanyOpenWrites) {
-        self.finish_order(wrote);
+        if self.moves.conflict(&self.steps) {
+            add_hit_bits(HitBits::EMPTY.with(Assumption::CompanyOpenOrderAcrossApps));
+        }
         if self.marks == HitBits::EMPTY {
             return;
         }
@@ -150,32 +153,6 @@ impl Followed {
             singles: Some(self.singles),
             setups: BTreeSet::new(),
             marks: self.marks,
-        });
-    }
-
-    /// The mark of the order of the steps ([`Moves::conflicting`]): the tests that see what a conflicting step wrote carry
-    /// `company-open-order-across-apps`. Every test does where a step of a crossed pair, or one that read what a conflicting
-    /// step changed, changed state a read cannot be followed to; a read of the manual event bindings does where one changed
-    /// them.
-    fn finish_order(&self, wrote: &mut CompanyOpenWrites) {
-        let mark = HitBits::EMPTY.with(Assumption::CompanyOpenOrderAcrossApps);
-        let conflicts = self.moves.conflicting(&self.steps);
-        if conflicts.state {
-            add_hit_bits(mark);
-        }
-        if conflicts.bindings {
-            wrote.company_open_bindings = wrote.company_open_bindings | mark;
-        }
-        let seen: Vec<&Step> = conflicts.steps.iter().filter_map(|&i| self.steps.get(i)).collect();
-        if seen.is_empty() {
-            return;
-        }
-        wrote.company_open_order = Some(HeldMarks {
-            tables: seen.iter().flat_map(|w| w.changed.iter().copied()).collect(),
-            session: false,
-            singles: Some(seen.iter().flat_map(|w| w.singles_changed.iter().copied()).collect()),
-            setups: BTreeSet::new(),
-            marks: mark,
         });
     }
 }

@@ -1513,9 +1513,6 @@ pub(crate) struct CompanyOpenWrites {
     /// The marks of install facts the company-open step read (`company_open_marks`): a test carries them only when it sees
     /// what the step wrote, a table or a SingleInstance codeunit's global.
     pub company_open_marks: Option<HeldMarks>,
-    /// The mark of the order the steps ran in when the dependency order changed it (`company_open_marks::Followed::
-    /// finish_order`): a test carries it only when it sees what such a step wrote.
-    pub company_open_order: Option<HeldMarks>,
     /// The marks of those that a read of the manual event bindings carries too (`company_open_marks`).
     pub company_open_bindings: al_builtins::assumptions::HitBits,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
@@ -1577,12 +1574,9 @@ impl CompanyOpenWrites {
     }
 
     /// The sets of marks a test carries only when it sees what a step wrote: the held login's ([`HeldMarks`]) and the
-    /// company-open step's (`company_open_marks`, `company_open_order`).
+    /// company-open step's (`company_open_marks`).
     pub fn held_sources(&self) -> impl Iterator<Item = &HeldMarks> {
-        self.held_marks
-            .iter()
-            .chain(&self.company_open_marks)
-            .chain(&self.company_open_order)
+        self.held_marks.iter().chain(&self.company_open_marks)
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by

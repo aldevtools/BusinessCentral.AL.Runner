@@ -88,14 +88,15 @@ fn opened_with(
     (text, wrote, global)
 }
 
-/// [`opened_with`]: the log and the marks of the order a test that sees what a crossed step wrote carries.
-fn opened(apps: &[App<'_>]) -> (String, Option<al_builtins::assumptions::HitBits>) {
-    let (text, wrote, _) = opened_with(apps);
-    (text, wrote.company_open_order.map(|m| m.marks))
+/// [`opened_with`]: the log and the marks every test carries.
+fn opened(apps: &[App<'_>]) -> (String, al_builtins::assumptions::HitBits) {
+    let (text, _, global) = opened_with(apps);
+    (text, global)
 }
 
-fn marked(marks: Option<al_builtins::assumptions::HitBits>) -> bool {
-    marks.is_some_and(|m| m.has(Assumption::CompanyOpenOrderAcrossApps))
+/// Every test carries the mark of the order.
+fn marked(marks: al_builtins::assumptions::HitBits) -> bool {
+    marks.has(Assumption::CompanyOpenOrderAcrossApps)
 }
 
 /// Apps A <- B <- C under test, the subscriber codeunit ids falling along the chain: dependency order, the apps' subscribers
@@ -178,15 +179,79 @@ fn one_app_runs_in_codeunit_id_order() {
     assert!(!marked(marks));
 }
 
-/// Steps that share nothing (each writes a table of its own, no SingleInstance codeunit between them) run in dependency
-/// order too, but no test can see the difference: no mark.
+/// MED 1 of review round 3. Two crossed steps that each insert into a table of their own share no table, but both draw from
+/// the one row version counter: the order of the two `SystemRowVersion` values is the other one than by codeunit id, and a
+/// test that compares them across the two tables sees it. Every test carries the mark.
 #[test]
-fn steps_that_share_nothing_carry_no_mark() {
+fn two_crossed_steps_that_both_write_rows_mark_every_test() {
     let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
     let b = format!("{OTHER_LOG} {}", sub_in(50920, "B", "OnCompanyOpen", "SeenToo"));
     let (log, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
     assert_eq!(log, "A;");
+    assert!(marked(marks));
+}
+
+/// A crossed step that reads the last used row version while the other writes a row: the value it reads is the other one
+/// than by codeunit id.
+#[test]
+fn a_crossed_step_that_reads_the_last_used_row_version_meets_one_that_writes() {
+    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let b = step(50920, "B", "V: BigInteger;", "V := Database.LastUsedRowVersion();");
+    assert!(marked(opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]).1));
+}
+
+/// Steps that share nothing (one writes a table of its own, the other reads its own table and writes nothing; no
+/// SingleInstance codeunit between them) run in dependency order too, but the two orders leave the same: no mark.
+#[test]
+fn steps_that_share_nothing_carry_no_mark() {
+    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let b = format!(
+        "{OTHER_LOG} {}",
+        step(50920, "B", "U: Record SeenToo;", "if U.IsEmpty() then;")
+    );
+    let (log, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
+    assert_eq!(log, "A;");
     assert!(!marked(marks));
+}
+
+/// HIGH 1 of review round 3. A (the lower app, the higher codeunit id) inserts into Seen. B inserts into Flag only when Seen
+/// is empty. By codeunit id B runs first and Flag holds a row; in dependency order A runs first and Flag stays empty. No
+/// step of the order that ran wrote Flag, so no recorded set names it: a test that reads only Flag must carry the mark.
+#[test]
+fn a_write_only_the_other_order_makes_marks_every_test() {
+    let flag = "table 50915 Flag { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
+    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let b = format!(
+        "{flag} {}",
+        step(
+            50920,
+            "B",
+            "S: Record Seen; F: Record Flag;",
+            "if S.IsEmpty() then begin F.Id := 1; F.Insert(); end;"
+        )
+    );
+    let (log, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
+    assert_eq!(log, "A;");
+    assert!(marked(marks));
+}
+
+/// HIGH 2 of review round 3. A binds a manual subscriber that stays bound (a SingleInstance codeunit holds it). B raises the
+/// event, and the subscriber inserts into Flag. By codeunit id B runs first and nothing is bound; in dependency order A runs
+/// first and Flag gets a row. B accessed nothing A changed in a table or a SingleInstance codeunit: the binding is what B's
+/// raise read. A test that reads only Flag must carry the mark.
+#[test]
+fn a_binding_one_step_makes_and_a_later_step_raises_into_marks_every_test() {
+    let manual = "table 50915 Flag { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } codeunit 50906 Pub { [IntegrationEvent(false, false)] procedure Raise() begin end; } codeunit 50907 ManualSub { EventSubscriberInstance = Manual; [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'Raise', '', false, false)] local procedure R() var F: Record Flag; begin F.Id := 1; F.Insert(); end; } codeunit 50908 Holder { SingleInstance = true; var M: Codeunit ManualSub; procedure Bind() begin BindSubscription(M); end; }";
+    let reads_flag =
+        "codeunit 50902 Reader { procedure Take(): Text var F: Record Flag; begin exit(Format(F.Count())); end; }";
+    let a = format!(
+        "{manual} {reads_flag} {}",
+        step(50990, "A", "H: Codeunit Holder;", "H.Bind();")
+    );
+    let b = step(50920, "B", "P: Codeunit Pub;", "P.Raise();");
+    let (log, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
+    assert_eq!(log, "1", "A bound before B raised");
+    assert!(marked(marks));
 }
 
 /// A subscriber `id` that runs `body` with the locals `vars`, at OnCompanyOpen.
@@ -198,7 +263,7 @@ fn step(id: u32, name: &str, vars: &str, body: &str) -> String {
 
 const SINGLE: &str = "codeunit 50905 Single { SingleInstance = true; var N: Integer; procedure Set(V: Integer) begin N := V; end; procedure Get(): Integer begin exit(N); end; }";
 const TRIG: &str = "table 50903 Trig { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
-const SUB: &str = "codeunit 50904 TrigSub { [EventSubscriber(ObjectType::Table, Database::Trig, 'OnAfterInsertEvent', '', false, false)] local procedure H() var S: Record Seen; U: Record SeenToo; begin U.Id := S.Count(); U.E := 'T'; U.Insert(); end; }";
+const SUB: &str = "codeunit 50904 TrigSub { [EventSubscriber(ObjectType::Table, Database::Trig, 'OnAfterInsertEvent', '', false, false)] local procedure H() var S: Record Seen; begin if S.IsEmpty() then; end; }";
 
 /// A subscriber `id` of OnCompanyOpenCompleted that does nothing.
 fn completed(id: u32, name: &str) -> String {
@@ -236,34 +301,24 @@ fn a_dependency_apps_subscriber_outside_the_places_does_not_stop_the_order() {
     assert_eq!(order, ["A 50990", "B 50920", "D 50999"]);
 }
 
-/// B reads table Seen through a RecordRef and writes the count to SeenToo; A wrote Seen. The reach of B is not known
-/// statically, so the pair conflicts and a test that sees what B wrote carries the mark.
+/// B reads table Seen through a RecordRef.
 #[test]
 fn a_step_that_opens_a_recordref_conflicts() {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
-    let b = format!(
-        "{OTHER_LOG} {}",
-        step(
-            50920,
-            "B",
-            "R: RecordRef; L: Record SeenToo;",
-            "R.Open(50900); L.Id := R.Count(); L.E := 'B'; L.Insert();"
-        )
-    );
-    let (_, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
-    assert!(marked(marks));
+    assert!(b_reads_seen_by(
+        "",
+        "R: RecordRef;",
+        "R.Open(50900); if R.IsEmpty() then;"
+    ));
 }
 
-/// B's insert into table Trig raises a subscriber that reads Seen, which A wrote: the reach of B includes its subscribers.
+/// B's insert into table Trig raises a subscriber that reads Seen: what a step's subscribers access counts.
 #[test]
 fn a_step_whose_subscriber_reads_what_the_other_wrote_conflicts() {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
-    let b = format!(
-        "{OTHER_LOG} {TRIG} {SUB} {}",
-        step(50920, "B", "L: Record Trig;", "L.Id := 1; L.Insert();")
-    );
-    let (_, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
-    assert!(marked(marks));
+    assert!(b_reads_seen_by(
+        &format!("{TRIG} {SUB}"),
+        "L: Record Trig temporary;",
+        "L.Id := 1; L.Insert();"
+    ));
 }
 
 /// A sets a SingleInstance codeunit's global; B's table subscriber reads it: the singles of B's subscribers count.
@@ -305,68 +360,23 @@ fn a_crossed_step_that_kept_its_place_and_set_work_date_marks_every_test() {
     assert!(global.has(Assumption::CompanyOpenOrderAcrossApps));
 }
 
-/// The same chain where no step sets such state: no mark of every test.
+/// The same chain where no step sets such state and only one writes rows: no mark.
 #[test]
 fn a_crossed_step_that_changes_no_such_state_marks_no_test_of_every_test() {
     let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
     let b = step(50950, "B", "", "");
-    let c = sub_in(50910, "C", "OnCompanyOpen", "Seen");
+    let c = step(50910, "C", "", "");
     let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
     assert!(!global.has(Assumption::CompanyOpenOrderAcrossApps));
 }
 
-/// A step that binds a manual subscriber and moved: a read of the manual event bindings carries the mark.
-#[test]
-fn a_crossed_step_that_binds_a_manual_subscriber_marks_the_bindings_read() {
-    // The binding outlives the step: a SingleInstance codeunit holds the bound instance.
-    let manual = "codeunit 50906 Pub { [IntegrationEvent(false, false)] procedure Raise() begin end; } codeunit 50907 ManualSub { EventSubscriberInstance = Manual; [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'Raise', '', false, false)] local procedure R() begin end; } codeunit 50908 Holder { SingleInstance = true; var M: Codeunit ManualSub; procedure Bind() begin BindSubscription(M); end; }";
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
-    let b = format!("{manual} {}", step(50920, "B", "H: Codeunit Holder;", "H.Bind();"));
-    let (_, wrote, _) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
-    assert!(wrote.company_open_bindings.has(Assumption::CompanyOpenOrderAcrossApps));
-}
-
-/// A filter in filter group 1 that a crossed step sets applies to every access to its table: the table of the filter is one
-/// the order mark follows, though the step changed no row of it (the steps conflict on a SingleInstance codeunit).
-#[test]
-fn a_filter_group_1_a_crossed_step_sets_marks_the_tests_that_read_its_table() {
-    let a = format!("{SINGLE} {}", step(50990, "A", "S: Codeunit Single;", "S.Set(7);"));
-    let b = format!(
-        "{OTHER_LOG} {}",
-        step(
-            50920,
-            "B",
-            "L: Record SeenToo; S: Codeunit Single;",
-            "S.Set(8); L.FilterGroup(1); L.SetRange(Id, 5);"
-        )
-    );
-    let apps: [App; 2] = [("A", &[], &a, true), ("B", &[0], &b, true)];
-    let (_, wrote, _) = opened_with(&apps);
-    let other = program(&apps)
-        .0
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == "SeenToo")
-        .unwrap() as u32;
-    let held = wrote.company_open_order.expect("the steps conflict");
-    assert!(held.tables.contains(&other));
-}
-
-/// A (50990, the app lower in the chain) inserts into Seen. B (50920) runs `body` with `vars` and writes its own table
-/// SeenToo, so the only thing the two share is what `body` reads of Seen, through the route under test. `extra`: more objects
-/// of B's app. Whether a test that sees what B wrote carries the mark.
+/// A (50990, the app lower in the chain) inserts into Seen. B (50920) runs `body` with `vars` and writes no row of the
+/// database (a route that needs an insert takes a temporary record), so the two draw no row versions against each other
+/// and the only thing they share is what `body` reads of Seen, through the route under test. `extra`: more objects of B's
+/// app. Whether every test carries the mark.
 fn b_reads_seen_by(extra: &str, vars: &str, body: &str) -> bool {
     let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
-    let b = format!(
-        "{OTHER_LOG} {extra} {}",
-        step(
-            50920,
-            "B",
-            &format!("U: Record SeenToo; {vars}"),
-            &format!("{body} U.Id := 1; U.E := 'B'; U.Insert();")
-        )
-    );
+    let b = format!("{OTHER_LOG} {extra} {}", step(50920, "B", vars, body));
     marked(opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]).1)
 }
 
@@ -374,7 +384,11 @@ fn b_reads_seen_by(extra: &str, vars: &str, body: &str) -> bool {
 #[test]
 fn a_table_trigger_that_reads_what_the_other_wrote_conflicts() {
     let t = "table 50910 TrigR { fields { field(1; Id; Integer) { } field(2; N; Integer) { } } keys { key(PK; Id) { } } trigger OnInsert() var S: Record Seen; begin N := S.Count(); end; }";
-    assert!(b_reads_seen_by(t, "T: Record TrigR;", "T.Id := 1; T.Insert(true);"));
+    assert!(b_reads_seen_by(
+        t,
+        "T: Record TrigR temporary;",
+        "T.Id := 1; T.Insert(true);"
+    ));
 }
 
 /// B reads Seen through a Query.
@@ -438,57 +452,15 @@ fn a_flowfield_that_counts_what_the_other_wrote_conflicts() {
     let t = "table 50913 Flow { fields { field(1; Id; Integer) { } field(2; C; Integer) { FieldClass = FlowField; CalcFormula = count(Seen); } } keys { key(PK; Id) { } } }";
     assert!(b_reads_seen_by(
         t,
-        "F: Record Flow;",
+        "F: Record Flow temporary;",
         "F.Id := 1; F.Insert(); F.CalcFields(C);"
     ));
 }
 
-/// B does not touch Seen at all: no conflict however it runs.
+/// B does not touch Seen at all and writes no row: no conflict however it runs.
 #[test]
 fn a_step_that_reads_nothing_the_other_wrote_does_not_conflict() {
-    assert!(!b_reads_seen_by("", "", ""));
-}
-
-/// Chain A <- B <- C, ids B (50920) < A (50930) < C (50990): A and B swap and both insert into Seen. C keeps its place, reads
-/// the first row of Seen (which the swap changed) and copies it to SeenToo: what C wrote is what a test that reads SeenToo
-/// sees, so the order mark follows it.
-#[test]
-fn a_later_step_that_reads_what_a_conflict_changed_carries_the_mark_on_what_it_writes() {
-    let a = format!("{LOG} {READER} {}", sub(50930, "A", "OnCompanyOpen"));
-    let b = sub(50920, "B", "OnCompanyOpen");
-    let c = format!(
-        "{OTHER_LOG} {}",
-        step(
-            50990,
-            "C",
-            "S: Record Seen; U: Record SeenToo;",
-            "if S.FindFirst() then begin U.Id := 1; U.E := S.E; U.Insert(); end;"
-        )
-    );
-    let (_, wrote, _) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
-    let l = program(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]).0;
-    let table = |name: &str| l.program.objects.iter().position(|o| o.name == name).unwrap() as u32;
-    let held = wrote.company_open_order.expect("the steps conflict");
-    assert!(held.tables.contains(&table("Seen")));
-    assert!(held.tables.contains(&table("SeenToo")), "{:?}", held.tables);
-}
-
-/// The same chain where C reads and writes only its own table: C is not followed into the mark.
-#[test]
-fn a_later_step_that_touches_nothing_held_adds_nothing() {
-    let a = format!("{LOG} {READER} {}", sub(50930, "A", "OnCompanyOpen"));
-    let b = sub(50920, "B", "OnCompanyOpen");
-    let c = format!("{OTHER_LOG} {}", sub_in(50990, "C", "OnCompanyOpen", "SeenToo"));
-    let (_, wrote, _) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
-    let l = program(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]).0;
-    let other = l.program.objects.iter().position(|o| o.name == "SeenToo").unwrap() as u32;
-    assert!(
-        !wrote
-            .company_open_order
-            .expect("the steps conflict")
-            .tables
-            .contains(&other)
-    );
+    assert!(!b_reads_seen_by("", "U: Record SeenToo;", "if U.IsEmpty() then;"));
 }
 
 /// B leaves a last error that a later read of it sees: state no recorder follows, so every test carries the mark.

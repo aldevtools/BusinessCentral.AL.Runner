@@ -23,75 +23,57 @@ pub(crate) struct Step {
     pub changed: BTreeSet<u32>,
     /// The tables it accessed (read or wrote), with `changed`.
     pub accessed: BTreeSet<u32>,
-    /// It read the whole store: every table counts as accessed.
+    /// It read the whole store, or the last used row version, which every write to any table moves: every table counts as
+    /// accessed.
     pub whole_store: bool,
     /// The SingleInstance codeunits (object index) whose globals it changed, and the ones it called into.
     pub singles_changed: BTreeSet<usize>,
     pub singles_touched: BTreeSet<usize>,
-    /// It changed state no reader is recorded for: the session language, WorkDate, a number sequence, isolated storage,
-    /// `Random`, the last error, a session field the login image writes. Any code reads those.
+    /// It changed rows. Every row written draws from the session's one row version counter (al-vm `Session::
+    /// next_row_version`), so the order of two steps that both write shows in the `SystemRowVersion` of their rows, also
+    /// across two tables.
+    pub rows: bool,
+    /// It changed state no reader is recorded for: the session language, WorkDate, the manual event bindings (every raise of
+    /// an event reads them), a number sequence, isolated storage, `Random`, the last error, a session field the login image
+    /// writes, the count of rollbacks. Any code reads those.
     pub state: bool,
-    /// It changed the manual event bindings.
-    pub bindings: bool,
 }
 
 impl Step {
-    /// One changes what the other accessed (the whole store counts as everything): then the order of the two can change
-    /// what either did.
+    /// The order of the two can change what either did or left: one changes what the other accessed (the whole store counts
+    /// as everything), or both draw row versions.
     fn meets(&self, other: &Self) -> bool {
         let sees = |changed: &Self, seen: &Self| {
             (seen.whole_store && !changed.changed.is_empty())
                 || !changed.changed.is_disjoint(&seen.accessed)
                 || !changed.singles_changed.is_disjoint(&seen.singles_touched)
         };
-        sees(self, other) || sees(other, self)
+        (self.rows && other.rows) || sees(self, other) || sees(other, self)
     }
-
-    /// It accessed a table or called a SingleInstance codeunit that `held` holds.
-    fn touches(&self, held: &Held) -> bool {
-        self.whole_store || !self.accessed.is_disjoint(&held.tables) || !self.singles_touched.is_disjoint(&held.singles)
-    }
-}
-
-/// What the steps that conflict changed, in run order: the tables and SingleInstance codeunits a later step that touches them
-/// can pass on.
-#[derive(Default)]
-struct Held {
-    tables: BTreeSet<u32>,
-    singles: BTreeSet<usize>,
 }
 
 /// The steps whose order the dependency order changed: the pairs of steps whose order it reversed, by their place in the
 /// order the steps run (every step of an open, the two events one after the other). Every step is recorded while it runs once
-/// a pair crossed ([`Moves::follows`]), also one that kept its place (a step crossed by two that moved still saw the order
-/// change) and one that crossed nothing (it can read what a crossed step changed).
+/// a pair crossed ([`Moves::follows`]).
 ///
-/// Why the sets of the one order that ran decide: two crossed steps A and B commute when neither's accessed tables and called
-/// SingleInstance codeunits meet the other's changes. If B accessed nothing A changed, B does the same in the order where it
-/// runs first (its reads see what they saw before, as A's changes are not among them), and A then runs on what B left, which
-/// B's changes did not touch, as A accessed nothing B changed. So every table and SingleInstance codeunit the two leave is
-/// the same in either order. A step that changed state no reader is recorded for ([`Step::state`]), and a step that is not
-/// a subscriber (the raise of System Application's login, whose run may be a replay), count as a conflict: never silence.
-/// What a later step read from a conflicting one differs too: it passes the difference on to what it changes, so from the
-/// first conflicting step on, every step that touched what a conflicting step changed is conflicting (in run order, so
-/// the difference travels through any number of steps).
+/// Why the sets of the one order that ran decide whether the order shows at all: two crossed steps A and B commute when
+/// neither's accessed tables and called SingleInstance codeunits meet the other's changes. If B accessed nothing A changed, B
+/// does the same in the order where it runs first (its reads see what they saw before, as A's changes are not among them),
+/// and A then runs on what B left, which B's changes did not touch, as A accessed nothing B changed. So everything the two
+/// leave is the same in either order, and the order by codeunit id is reached from the order that ran by swapping two
+/// neighbors of a crossed pair at a time, each swap between two steps that commute. A step that changed state no reader is
+/// recorded for ([`Step::state`]), two steps that both draw row versions ([`Step::rows`]), and a step that is not a
+/// subscriber (the raise of System Application's login, whose run may be a replay), count as a conflict: never silence.
+///
+/// Why they do not decide what a conflict can show: a step of a conflicting pair can do in the other order what it did not
+/// do in this one (write another table, bind a subscriber a later step's event reaches), and no set recorded here holds that.
+/// So one conflicting pair marks every test ([`Moves::conflict`]), and nothing lists what a conflict reaches.
 #[derive(Default)]
 pub(crate) struct Moves {
     /// Pairs of places, in run order, whose steps run in the other order than by codeunit id.
     crossed: Vec<(usize, usize)>,
     /// The places of steps that are not subscribers.
     unknown: BTreeSet<usize>,
-}
-
-/// The steps the order can show a difference in, and the state their change leaves that no reader is recorded for.
-#[derive(Default)]
-pub(crate) struct Conflicts {
-    /// The places of the conflicting steps.
-    pub steps: BTreeSet<usize>,
-    /// A step of a crossed pair or a conflicting step changed [`Step::state`].
-    pub state: bool,
-    /// A step of a crossed pair or a conflicting step changed [`Step::bindings`].
-    pub bindings: bool,
 }
 
 impl Moves {
@@ -114,35 +96,13 @@ impl Moves {
         !self.crossed.is_empty()
     }
 
-    /// The conflicting steps, given what each did while it ran (`steps`, by place; a place without a step did nothing).
-    pub fn conflicting(&self, steps: &[Step]) -> Conflicts {
+    /// Whether the order of a crossed pair can show, given what each step did while it ran (`steps`, by place; a place
+    /// without a step did nothing): then every test rests on the order.
+    pub fn conflict(&self, steps: &[Step]) -> bool {
         let none = Step::default();
         let at = |i: usize| steps.get(i).unwrap_or(&none);
-        let mut out = Conflicts::default();
-        for &(a, b) in &self.crossed {
-            let pair = self.unknown.contains(&a) || self.unknown.contains(&b) || at(a).meets(at(b));
-            out.state |= at(a).state || at(b).state;
-            out.bindings |= at(a).bindings || at(b).bindings;
-            if pair {
-                out.steps.extend([a, b]);
-            }
-        }
-        let Some(&first) = out.steps.first() else {
-            return out;
-        };
-        let mut held = Held::default();
-        for i in first..steps.len() {
-            let step = at(i);
-            if !out.steps.contains(&i) && !(self.unknown.contains(&i) || step.touches(&held)) {
-                continue;
-            }
-            out.steps.insert(i);
-            out.state |= step.state;
-            out.bindings |= step.bindings;
-            held.tables.extend(&step.changed);
-            held.singles.extend(&step.singles_changed);
-        }
-        out
+        let alone = |i: usize| self.unknown.contains(&i) || at(i).state;
+        (self.crossed.iter()).any(|&(a, b)| alone(a) || alone(b) || at(a).meets(at(b)))
     }
 }
 

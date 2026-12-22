@@ -45,8 +45,9 @@ impl MemStore {
         }
     }
 
-    /// Notes a read of the whole store for the log.
-    pub(super) fn log_whole_store(&self) {
+    /// Notes a read of the whole store for the log: the store's own, and a caller's read of a value every write to any table
+    /// moves (al-vm `Session::last_used_row_version`).
+    pub fn log_whole_store(&self) {
         if let Some(l) = &self.access_log {
             l.borrow_mut().whole_store = true;
         }
