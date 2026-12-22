@@ -115,8 +115,11 @@ macro_rules! session_fields {
             plain {
                 // A caught error of the login stays GetLastErrorText (state_stamp.rs `last error`).
                 last_error: al_builtins::native::AlError,
-                // The object that raised the last error; goes with `last_error`.
+                // The object that raised the last error; goes with `last_error`. AL code reads it: a failed save of a page
+                // close names TestField only for the page's own error (`pages/close_save_failed.rs`). An install routine
+                // that ended with an uncaught error puts it back ([`Session::forget_uncaught_raise`]).
                 error_raised_in: Option<usize>,
+                raised_before: Option<usize>,
                 isolated_storage: HashMap<(String, String), (String, bool, bool)>,
                 isolated_committed: HashMap<(String, String), (String, bool, bool)>,
                 isolated_written_in_codeunit: HashSet<(String, String)>,
@@ -346,6 +349,8 @@ macro_rules! session_fields {
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),
                 runner_frames => |s: &Session| s.runner_frames.is_empty(),
+                // Diagnostics of a refusal (`--explain`, the reason text): AL code cannot read `fault_site`, `fault_site_lost` or
+                // `error_finals`. An install routine the runner stopped clears them ([`Session::forget_refusal`]).
                 fault_site => |s: &Session| s.fault_site.is_empty(),
                 fault_site_lost => |s: &Session| !s.fault_site_lost,
                 install_scope => |s: &Session| !s.install_scope,
