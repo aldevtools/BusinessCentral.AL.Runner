@@ -216,6 +216,63 @@ codeunit 88424 "NG Alias Host"
         Look(Target);
     end;
 
+    // The parameter is assigned, then the global is put back by its name to what it held at the call.
+    procedure ParamThenGlobalRestored(Held: Boolean): Text
+    begin
+        Start(Held);
+        PParamThenGlobalRestored(G);
+        exit(Answer());
+    end;
+
+    local procedure PParamThenGlobalRestored(Target: DotNet NgMock)
+    var
+        Old: DotNet NgMock;
+    begin
+        Old := Target;
+        Lib.Make(Target, 'B');
+        G := Old;
+        Look(Target);
+    end;
+
+    // The parameter of the caller stands for the global: the callee gets the global by its name and by that parameter.
+    procedure GlobalAndItsParameter(): Text
+    begin
+        Start(false);
+        PHandsGlobalAndParameter(G);
+        exit(Answer());
+    end;
+
+    local procedure PHandsGlobalAndParameter(Target: DotNet NgMock)
+    begin
+        PSecondThenFirst(G, Target);
+    end;
+
+    // Two elements of one array, or two values that are no variable.
+    procedure Elements(Shape: Integer): Text
+    var
+        Arr: array[2] of DotNet NgMock;
+        I: Integer;
+    begin
+        I := 1;
+        case Shape of
+            1:
+                PSecondThenFirst(Arr[1], Arr[I]);
+            2:
+                PSecondThenFirst(Arr[1], Arr[2]);
+            3:
+                PSecondThenFirst(NewMock(), NewMock());
+        end;
+        exit('1=' + Lib.Desc(Arr[1]) + ' 2=' + Lib.Desc(Arr[2]));
+    end;
+
+    local procedure NewMock(): DotNet NgMock
+    var
+        M: DotNet NgMock;
+    begin
+        Lib.Make(M, 'C');
+        exit(M);
+    end;
+
     // The parameter is only read after the global changed.
     procedure GlobalOnly(Held: Boolean): Text
     begin
@@ -586,6 +643,30 @@ codeunit 88425 "NG Alias Tests"
     end;
 
     [Test]
+    procedure EmptyGlobal_ParamAssignedThenGlobalPutBackByName_AllEmpty()
+    var
+        Host: Codeunit "NG Alias Host";
+    begin
+        Expect('inside: param=null global=null after=null', Host.ParamThenGlobalRestored(false));
+    end;
+
+    [Test]
+    procedure HeldGlobal_ParamAssignedThenGlobalPutBackByName_AllHoldTheOldMock()
+    var
+        Host: Codeunit "NG Alias Host";
+    begin
+        Expect('inside: param=mock[A] global=mock[A] after=mock[A]', Host.ParamThenGlobalRestored(true));
+    end;
+
+    [Test]
+    procedure TwoValueArguments_BothAssigned_Runs()
+    var
+        Host: Codeunit "NG Alias Host";
+    begin
+        Expect('1=null 2=null', Host.Elements(3));
+    end;
+
+    [Test]
     procedure HeldLocalTwice_BothOnlyRead_BothShowIt()
     var
         Host: Codeunit "NG Alias Host";
@@ -742,5 +823,50 @@ codeunit 88435 "NG Alias Twice Tests I"
     begin
         if Host.GlobalTwice(false) <> 'inside: first=mock[C] second=mock[C] after=mock[C]' then
             Error('the parameters do not follow the global');
+    end;
+}
+
+codeunit 88438 "NG Alias Twice Tests J"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure OneArrayElementTwice_ConstantAndVariableIndex_SecondAssignedThenFirst_Refused()
+    var
+        Host: Codeunit "NG Alias Host";
+    begin
+        if Host.Elements(1) <> '1=mock[A] 2=null' then
+            Error('the element does not hold the mock of the later assignment');
+    end;
+}
+
+codeunit 88439 "NG Alias Twice Tests K"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GlobalAndTheParameterThatStandsForIt_SecondAssignedThenFirst_Refused()
+    var
+        Host: Codeunit "NG Alias Host";
+    begin
+        if Host.GlobalAndItsParameter() <> 'inside:  after=mock[A]' then
+            Error('the global does not hold the mock of the later assignment');
+    end;
+}
+
+codeunit 88440 "NG Alias Twice Tests L"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure TwoElementsOfOneArray_ConstantIndexes_BothAssigned_Refused()
+    var
+        Host: Codeunit "NG Alias Host";
+    begin
+        if Host.Elements(2) <> '1=mock[A] 2=mock[]' then
+            Error('an element does not hold its own mock');
     end;
 }

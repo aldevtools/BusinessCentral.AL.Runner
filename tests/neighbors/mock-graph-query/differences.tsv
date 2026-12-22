@@ -43,4 +43,12 @@ NG Alias Tests::HeldGlobal_ParamHandedOnAndAssigned_GlobalReadByNameShowsIt_Then
 NG Alias Tests::EmptyGlobal_ParamAssignedThenGlobalByNameThenError_GlobalKeepsItsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_AssignThenError_Kept)
 NG Alias Tests::GlobalToAnotherCodeunit_CalleeAssigns_ReachesTheGlobal	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_PassOtherCodeunit_GetsNew)
 NG Alias Tests::HeldLocalTwice_BothOnlyRead_BothShowIt	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
-# The refused shapes (NG Alias Other Codeunit Tests, NG Alias Twice Tests A to I) are not run on both binaries: main refuses at DotNet new.
+NG Alias Tests::EmptyGlobal_ParamAssignedThenGlobalPutBackByName_AllEmpty	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::HeldGlobal_ParamAssignedThenGlobalPutBackByName_AllHoldTheOldMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::TwoValueArguments_BothAssigned_Runs	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; no variable, nothing is written back)
+NG Alias Other Codeunit Tests::GlobalToAnotherCodeunit_GlobalReadByNameDuringTheCall_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+NG Alias Twice Tests C::LocalTwice_FirstAssigned_SecondReadDuringTheCall_Refused	REFUSED one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery
+NG Alias Twice Tests E::LocalTwice_FirstHandedOnAndAssigned_Refused	REFUSED one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery
+NG Alias Twice Tests F::LocalTwice_FirstHandedToAnInterfaceAndAssigned_Refused	REFUSED one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery
+NG Alias Twice Tests I::GlobalTwice_GlobalChangedByName_BothRead_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+# The other refused shapes (NG Alias Twice Tests A, B, D, G, H, J, K, L) are not run on both binaries and show no difference: main refuses at DotNet new.

@@ -1160,7 +1160,7 @@ impl Session {
             if !mock && !values.get(i).is_some_and(is_alias_scalar) {
                 continue;
             }
-            let same = own && !(mock && crate::dotnet::mock_param::handed_twice(args, i));
+            let same = own && !(mock && crate::dotnet::mock_param::handed_twice(args, i, f));
             let assumed = mock.then_some(al_builtins::assumptions::Assumption::MockGraphQueryByValueParameter);
             // A subscriber's parameter that is a global of the publisher's instance (`dispatch`), handed on by `var`: to a
             // procedure of the subscriber's own instance it stays that global, at any depth (events/binding-senders/
@@ -2682,7 +2682,7 @@ impl ForKind {
 }
 
 /// The global of the frame's own instance that parameter `slot` aliases.
-fn own_alias_of_slot(f: &Frame, slot: usize) -> Option<usize> {
+pub(crate) fn own_alias_of_slot(f: &Frame, slot: usize) -> Option<usize> {
     f.aliases
         .iter()
         .find(|(s, inst, _)| *s == slot && Rc::ptr_eq(inst, &f.instance))

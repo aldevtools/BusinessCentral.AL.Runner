@@ -10,7 +10,8 @@
 //! parameter is "bound directly" when a call by name handed it a variable of the caller (a local that is no parameter, or a
 //! global of the caller's own instance), or a parameter of the caller that is itself bound directly. A parameter bound by
 //! an event raise, by an interface call or by any other argument is not, and neither is one that was handed on from it.
-//! A variable handed to two parameters of one call is not bound directly either.
+//! A variable handed to two parameters of one call is not bound directly either (`handed_twice`: also two elements of one
+//! array, and a global together with the caller's parameter that stands for it).
 //!
 //! While the call runs, a by-reference mock parameter (`var` or not) and a global of the caller's own instance are one
 //! variable: `interp.rs` `watch_var_globals` aliases them as it does a scalar passed by `var` (same PR,
@@ -62,9 +63,27 @@ pub(crate) fn is_mock_ref_param(program: &ir::Program, r: &ir::Routine, i: usize
         && matches!(&r.locals[i].ty, RtType::DotNet(t) if program.dotnet_types[*t as usize].type_name == MOCK_GRAPH_QUERY)
 }
 
-/// Whether the call hands the variable of argument `i` to another parameter too.
-pub(crate) fn handed_twice(args: &[ir::Arg], i: usize) -> bool {
-    matches!(&args[i], ir::Arg::Ref(p) if args.iter().filter(|a| matches!(a, ir::Arg::Ref(q) if q == p)).count() > 1)
+/// Whether the call from frame `f` hands the variable of argument `i` to another parameter too: the two places have one
+/// root (`variable_of`). Two elements of one array count as one variable, whatever their indexes.
+pub(crate) fn handed_twice(args: &[ir::Arg], i: usize, f: &Frame) -> bool {
+    let ir::Arg::Ref(p) = &args[i] else {
+        return false;
+    };
+    let root = variable_of(p, f);
+    (args.iter().enumerate()).any(|(j, a)| j != i && matches!(a, ir::Arg::Ref(q) if variable_of(q, f) == root))
+}
+
+/// The variable that place `p` is or is part of, as frame `f` knows it: an element or a field belongs to its array or
+/// record, and a parameter that stands for a global of the frame's own instance (`Frame::aliases`) is that global.
+fn variable_of(p: &ir::Place, f: &Frame) -> ir::Place {
+    match p {
+        ir::Place::Index(base, _) | ir::Place::Field(base, _) | ir::Place::RecGlobal(base, _, _) => variable_of(base, f),
+        ir::Place::Local(slot) => match crate::interp::own_alias_of_slot(f, *slot) {
+            Some(g) => ir::Place::Global(g),
+            None => p.clone(),
+        },
+        _ => p.clone(),
+    }
 }
 
 const SHARED: &str = "one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery";
@@ -88,7 +107,7 @@ impl Session {
                 ir::Arg::Ref(ir::Place::Local(slot)) if *slot < caller_params && of_caller(*slot) == Bound::Shared => {
                     Bound::Shared
                 }
-                ir::Arg::Ref(_) if handed_twice(args, i) => match is_mock_ref_param(program, r, i) {
+                ir::Arg::Ref(_) if handed_twice(args, i, f) => match is_mock_ref_param(program, r, i) {
                     true => Bound::Shared,
                     false => Bound::Other,
                 },
