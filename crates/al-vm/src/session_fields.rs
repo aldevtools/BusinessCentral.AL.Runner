@@ -173,7 +173,7 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
-                // TestIsolation = Codeunit, and the Find method whose load runs (`records/blob_saves.rs`).
+                // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,
                 // The login replay key holds it in a field of its own (al-testrun `Key::test_codeunit`), not in the
                 // state lines, so the check can compare the logins of two test codeunits.

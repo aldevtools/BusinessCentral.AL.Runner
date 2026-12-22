@@ -120,9 +120,9 @@ pub struct BlobBuf {
     /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
     /// A stream write clears it; a copy does not keep it.
     pub never_loaded_insert: bool,
-    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
-    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
-    /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
+    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId, Find or Next handed out (al-vm
+    /// `Session::measured_temp_read`), or the unloaded Blob a temporary Rename kept (`Session::renamed_blob`). The row an
+    /// XMLport pass loads itself does not carry it. A copy does not keep it.
     pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding

@@ -17,14 +17,12 @@ pub(crate) struct BlobSaves {
     /// The test codeunit runs under TestIsolation = Codeunit (al-testrun `enter_test_codeunit`), the isolation of test
     /// runner 130450 under which codeunit 73783 S3 is measured.
     isolation_codeunit: bool,
-    /// The Find method whose load runs (`Session::as_find_first`), if one does.
-    find: Option<RecordOp>,
 }
 
 impl BlobSaves {
-    /// Whether nothing is set: no isolation noted and no Find running.
+    /// Whether nothing is set: no isolation noted.
     pub(crate) fn is_default(&self) -> bool {
-        !self.isolation_codeunit && self.find.is_none()
+        !self.isolation_codeunit
     }
 }
 
@@ -34,17 +32,14 @@ impl Session {
         self.blob_saves.isolation_codeunit = on;
     }
 
-    /// Notes the Find method whose step runs (`Session::as_find_first`); answers the one noted before.
-    pub(crate) fn blob_saves_find(&mut self, find: Option<RecordOp>) -> Option<RecordOp> {
-        std::mem::replace(&mut self.blob_saves.find, find)
-    }
-
-    /// The temporary read a load runs is one that the corpus measures before the T12 form (a new key and Insert, no
-    /// Rename): Get, GetBySystemId and FindFirst (BlobInsertUnloaded.al T12, T13, I2; BlobInsertUnloadedTemp.al:286 of
-    /// corpus pull request 1670, merged at 06dc758f, not pinned yet). Its Blobs carry `BlobBuf::temp_read`. Every other
-    /// temporary read keeps main's answer there; before a Rename every read is measured ([`Session::renamed_blob`]).
+    /// The temporary read a load runs is a record method: Get, GetBySystemId, any form of Find, or Next, the reads that
+    /// the corpus measures before the T12 form (a new key and Insert, no Rename) and before a copy and its Insert
+    /// (BlobInsertUnloaded.al T12, T13, I2; BlobInsertUnloadedTemp.al:286 of corpus pull request 1670, merged at
+    /// 06dc758f, not pinned yet; BlobInsertUnloadedTempForms.al of corpus pull request 2436, open: T12_FindSet to
+    /// T12_RecordRefGet, C_FindSet to C_FindMinus, H_Copy to H_SourceCleared). Its Blobs carry `BlobBuf::temp_read`.
+    /// The rows an XMLport pass loads itself are not measured and keep the content.
     pub(crate) fn measured_temp_read(&self) -> bool {
-        self.get_load || self.sysid_load || (self.find_load && self.blob_saves.find == Some(RecordOp::FindFirst))
+        self.get_load || self.sysid_load || self.find_load
     }
 
     /// A Blob that holds stored content the record never loaded, and that no stream wrote since. A temporary row's Blob

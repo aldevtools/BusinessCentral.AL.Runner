@@ -803,7 +803,16 @@ fn a_temporary_findlast_then_a_new_key_and_insert_stores_no_blob() {
 fn every_temporary_find_or_next_then_a_new_key_and_insert_stores_no_blob() {
     // BlobInsertUnloadedTempForms.al of corpus pull request 2436: T12_FindSet, T12_FindSetNext, T12_NextWithoutFind,
     // T12_FindMinus, T12_FindPlus, T12_FindEquals, T12_FindBefore, T12_FindAfter.
-    let cells = ["FindSet", "FindSetNext", "Next", "FindMinus", "FindPlus", "FindEquals", "FindLess", "FindGreater"];
+    let cells = [
+        "FindSet",
+        "FindSetNext",
+        "Next",
+        "FindMinus",
+        "FindPlus",
+        "FindEquals",
+        "FindLess",
+        "FindGreater",
+    ];
     let wrong: Vec<String> = (cells.iter())
         .map(|c| format!("{c}: {}", text(run_in(SRC, "C", &format!("NewKey{c}")))))
         .filter(|r| !r.ends_with(": Yes[] Yes No[]"))
@@ -820,7 +829,10 @@ fn a_copy_of_a_temporary_findset_row_inserts_no_blob() {
 #[test]
 fn a_copy_of_a_temporary_findset_row_after_calcfields_inserts_its_blob() {
     // C_FindSetCalcFields_Control.
-    assert_eq!(text(run_in(SRC, "C", "TempCopyFindSetCalc")), "Yes[hello] Yes Yes[hello]");
+    assert_eq!(
+        text(run_in(SRC, "C", "TempCopyFindSetCalc")),
+        "Yes[hello] Yes Yes[hello]"
+    );
 }
 
 #[test]
