@@ -75,7 +75,7 @@ codeunit 52110 "NB11090 Tests"
         Start();
         M := 'chain3';
         R.Init(); R.Code := 'XPC1'; R.Validate(R.Name, 'CALLER'); Log.SetMode(M); R.Insert(true);
-        Done('OBS BI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## I r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## AI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## chain3 V r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes xi=XPC1|CALLER|0 ri=1 ## chain2 rp=XPC1|CALLER|Yes');
+        Done('OBS BI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## I r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## AI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## chain3 V r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes xi=XPC1|CALLER|0 ri=1 ## chain2 rp=XPC1|CALLER|Yes ##  STORED XPC1|CALLER|0|0 ;');
     end;
 
     [Test]
@@ -111,7 +111,7 @@ codeunit 52110 "NB11090 Tests"
         Start();
         M := 'chain3';
         Seed('XPC1', 'CALLER'); R.Get('XPC1'); Log.SetMode(M); R.Delete(true);
-        Done('OBS BD r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## D r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## AD r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## chain3 V r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes xi=XPC1|CALLER|0 ri=1 ## chain2 rp=XPC1|CALLER|Yes');
+        Done('OBS BD r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## D r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## AD r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes f=Yes rp=XPC1|CALLER|Yes ## chain3 V r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes xi=XPC1|CALLER|0 ri=1 ## chain2 rp=XPC1|CALLER|Yes ##  STORED');
     end;
 
     [Test]
@@ -399,7 +399,7 @@ codeunit 52110 "NB11090 Tests"
         Start();
         M := 'chain3';
         Seed('XPC1', 'ONE'); Log.SetMode(M); Card.OpenEdit(); Card.GoToKey('XPC1'); Card.Name.SetValue('EDITED'); Card.DeleteTrue.Invoke();
-        Done('OBS BD r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes f=Yes rp=XPC1|EDITED|Yes ## D r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes f=Yes rp=XPC1|EDITED|Yes ## AD r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes f=Yes rp=XPC1|EDITED|Yes ## chain3 V r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes xi=XPC1|EDITED|0 ri=1 ## chain2 rp=XPC1|EDITED|Yes');
+        Done('OBS BD r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes f=Yes rp=XPC1|EDITED|Yes ## D r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes f=Yes rp=XPC1|EDITED|Yes ## AD r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes f=Yes rp=XPC1|EDITED|Yes ## chain3 V r=XPC1|EDITED|Yes x=XPC1|EDITED|Yes xi=XPC1|EDITED|0 ri=1 ## chain2 rp=XPC1|EDITED|Yes ##  STORED');
     end;
 
     [Test]

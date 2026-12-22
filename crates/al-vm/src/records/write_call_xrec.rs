@@ -43,7 +43,10 @@
 //!   the row ([`RowSubscribers`]).
 //!
 //! Entry points: `Session::open_write_call`, `Session::write_call_miss`, `Session::write_call_proc_xrec`,
-//! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`.
+//! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`. The chain from an
+//! extension's `OnAfterInsert` or `OnAfterDelete` through a codeunit: `ext_trigger_chain.rs`.
+
+mod ext_trigger_chain;
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, record_miss};
