@@ -4,6 +4,7 @@
 //! flagged (corpus PR 2452).
 
 use super::permission_writes::{BASE, run_main_on_target};
+use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, TestResult};
 
@@ -748,12 +749,23 @@ fn result(major: u16, test: &str) -> &'static TestResult {
         .unwrap_or_else(|| panic!("{test} did not run"))
 }
 
-const LETTERS: &str = "inherent-permissions-lower-case-letters";
+const LETTERS: Assumption = Assumption::InherentPermissionsLowerCaseLetters;
 
 fn assert_clean(major: u16, test: &str) {
     let r = result(major, test);
     assert_eq!(r.outcome, Outcome::Pass, "{test} on {major}");
     assert!(r.assumptions.is_empty(), "{test} on {major}: {:?}", r.assumptions);
+}
+
+// Another step of the shared run may be refused before this test, which adds its own mark.
+fn assert_flagged(major: u16, test: &str) {
+    let r = result(major, test);
+    assert_eq!(r.outcome, Outcome::Pass, "{test} on {major}");
+    assert!(
+        r.assumptions.contains(&LETTERS),
+        "{test} on {major}: {:?}",
+        r.assumptions
+    );
 }
 
 fn assert_refused(major: u16, test: &str, reason: &str) {
@@ -783,12 +795,7 @@ fn measured_indirect_letters_pass_and_neighbors_refuse() {
     }
     // Shapes corpus PR 2452 (open) measures: served, and flagged.
     for test in ["TwoLetters", "LetterISetGrantsRead", "LetterITableWithTrigger"] {
-        let r = result(28, test);
-        assert_eq!(
-            (&r.outcome, r.assumptions.as_slice()),
-            (&Outcome::Pass, &[LETTERS][..]),
-            "{test}"
-        );
+        assert_flagged(28, test);
     }
     // No Permissions property: the set's Read does not allow the Insert, which fails with BC's denial.
     let r = result(28, "LetterINoPermsSetGrantsRead");
@@ -798,17 +805,17 @@ fn measured_indirect_letters_pass_and_neighbors_refuse() {
         r.outcome
     );
     // A Get denied to code whose Permissions grants it names `IndirectRead`, with or without an attribute (PR 2452).
-    let r = result(28, "IndirectReadWithoutAttribute");
-    assert_eq!(
-        (&r.outcome, r.assumptions.as_slice()),
-        (&Outcome::Pass, &[LETTERS][..])
+    assert_flagged(28, "IndirectReadWithoutAttribute");
+    // Find('=') of an existing row: the same text (PR 2452), which the test does not catch.
+    let r = result(28, "IndirectFindEq");
+    assert!(
+        matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ T IndirectRead"))
+            && r.assumptions.contains(&LETTERS),
+        "{:?} {:?}",
+        r.outcome,
+        r.assumptions
     );
-    for test in [
-        "IndirectNext",
-        "IndirectNoMatchFindFirst",
-        "IndirectFindEq",
-        "IndirectGetBySystemId",
-    ] {
+    for test in ["IndirectNext", "IndirectNoMatchFindFirst", "IndirectGetBySystemId"] {
         assert_refused(28, test, "by code whose Permissions property grants it");
     }
 }

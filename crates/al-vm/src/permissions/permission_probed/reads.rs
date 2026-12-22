@@ -91,7 +91,7 @@ impl Session {
             .iter()
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(access.id));
         if measured && let Some(t) = table {
-            self.flag_indirect_read(method, access, t);
+            self.flag_indirect_read(method, access, t, by);
             return self.denial_error(access, "IndirectRead", "Read", by);
         }
         Signal::unsupported(format!(
@@ -326,7 +326,7 @@ impl Session {
 
     /// Whether the InherentPermissions property of table object `table`, or an attribute of a routine on the stack, gives levels on
     /// the table for which `is` holds, or is not read. The levels are those of Read, Insert, Modify, Delete and Execute.
-    pub(super) fn inherent_right(&self, access: Access, table: usize, is: fn(&[u8; 5]) -> bool) -> bool {
+    fn inherent_right(&self, access: Access, table: usize, is: fn(&[u8; 5]) -> bool) -> bool {
         let engine = &self.engine;
         let model = SetModel::of(engine);
         crate::platform::table_inherent(engine, table).is_some_and(|p| p.map_or(true, |l| is(&l)))

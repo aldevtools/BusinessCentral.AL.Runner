@@ -1,0 +1,26 @@
+# key	entry
+NL Tests::InsertI_Pinned	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::InsertI_ChainOtherCodeunit	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::InsertI_SetGrantsRead	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::InsertI_SetGivesIndirect	ASSUMED error-text-procedure-result
+NL Tests::InsertI_NoProperty	ASSUMED error-text-procedure-result
+NL Tests::InsertI_PageWriter	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::InsertI_TableTrigger	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Insert_MaskRimd	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Insert_MaskMixedCase	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Modify_GetUnderR	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Modify_GetUnderNone	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Modify_FindEqualUnderNone	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Modify_NoRead	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Modify_NoReadNoProperty	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Modify_PropertyWithoutLetter	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Delete_GetUnderR	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Read_NoLetter	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::Read_UpperLetterOfModify	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::TableProperty_M_ReadUnderNone	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2452)
+NL Tests::TableProperty_I_AttributeM_Insert	ASSUMED error-text-procedure-result,inherent-permissions-indirect-and-objects
+NL Tests::Execute_LowerX	ASSUMED error-text-procedure-result
+NL Tests::Modify_FindDashUnderNone	REFUSED a denied read (read permission on object type 0 id 78900) by
+NL Tests::AfterRefusal_Spacer	REFUSED the test runner codeunit 130450 "Test Runner - Isol. Codeuni
+NL Tests::Modify_FindSetUnderNone	REFUSED a denied read (read permission on object type 0 id 78900) by
+NL Tests::AfterRefusal_Last	REFUSED the test runner codeunit 130450 "Test Runner - Isol. Codeuni

@@ -916,13 +916,13 @@ impl Session {
             }
         }
         // The attributes on the stack with a lower-case letter for this access, read once the object grant is known.
-        let mut lower: Vec<Levels> = Vec::new();
-        for (&object, frame) in self.frames.iter().zip(&self.call_stack) {
+        let mut lower: Vec<(Levels, usize)> = Vec::new();
+        for (i, (&object, frame)) in self.frames.iter().zip(&self.call_stack).enumerate() {
             for g in model.inherent_of(&engine, object, frame.routine).iter() {
                 match g {
                     Ok(Some((k, id, l))) if *k == access.kind && *id == access.id => {
                         if l[p] == 2 {
-                            lower.push(*l);
+                            lower.push((*l, i));
                         } else {
                             u = merge(u, l[p]);
                         }
@@ -963,7 +963,7 @@ impl Session {
         };
         // A lower-case letter raises a blank level to indirect (`permission_probed/inherent_letter.rs`).
         if u == 0 && assumed != 2 && !lower.is_empty() {
-            match self.lower_case_level(access, &lower, target, grant) {
+            match self.lower_case_level(access, &lower, caller, target, grant) {
                 Ok(level) => u = level,
                 Err(why) => unpinned = Some(why.into()),
             }

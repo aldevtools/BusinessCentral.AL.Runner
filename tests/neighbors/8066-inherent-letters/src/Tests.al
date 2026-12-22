@@ -232,44 +232,6 @@ codeunit 78930 "NL Tests"
     end;
 
     [Test]
-    procedure Modify_FindDashUnderNone()
-    var
-        Steps: Codeunit "NL Steps";
-    begin
-        Steps.Seed();
-        Steps.SetOnly('NL None');
-        asserterror Op12();
-        Error(Steps.Done());
-    end;
-
-    local procedure Op12()
-    var
-        W: Codeunit "NL Writer";
-    begin
-        W.ModifyFindDash();
-        Error('NL ok');
-    end;
-
-    [Test]
-    procedure Modify_FindSetUnderNone()
-    var
-        Steps: Codeunit "NL Steps";
-    begin
-        Steps.Seed();
-        Steps.SetOnly('NL None');
-        asserterror Op13();
-        Error(Steps.Done());
-    end;
-
-    local procedure Op13()
-    var
-        W: Codeunit "NL Writer";
-    begin
-        W.ModifyFindSet();
-        Error('NL ok');
-    end;
-
-    [Test]
     procedure Modify_NoRead()
     var
         Steps: Codeunit "NL Steps";
@@ -438,5 +400,55 @@ codeunit 78930 "NL Tests"
     begin
         C.Call();
         Error('NL ok');
+    end;
+
+    [Test]
+    procedure Modify_FindDashUnderNone()
+    var
+        Steps: Codeunit "NL Steps";
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NL None');
+        asserterror Op12();
+        Error(Steps.Done());
+    end;
+
+    local procedure Op12()
+    var
+        W: Codeunit "NL Writer";
+    begin
+        W.ModifyFindDash();
+        Error('NL ok');
+    end;
+
+    // A refused test leaves the lowered permissions set, and the test runner's trigger of the next test meets it: this
+    // test takes that hit, so the second refused shape is reached.
+    [Test]
+    procedure AfterRefusal_Spacer()
+    begin
+    end;
+
+    [Test]
+    procedure Modify_FindSetUnderNone()
+    var
+        Steps: Codeunit "NL Steps";
+    begin
+        Steps.Seed();
+        Steps.SetOnly('NL None');
+        asserterror Op13();
+        Error(Steps.Done());
+    end;
+
+    local procedure Op13()
+    var
+        W: Codeunit "NL Writer";
+    begin
+        W.ModifyFindSet();
+        Error('NL ok');
+    end;
+
+    [Test]
+    procedure AfterRefusal_Last()
+    begin
     end;
 }
