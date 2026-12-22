@@ -277,6 +277,8 @@ impl Session {
     /// on the blank record (:162 `open=F.AGCR();`, `part=`).
     pub(super) fn sync_parts_at_list_open(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_code_inserted_parts_host(st)?;
+        // Which parts had an `Update(false)` asked before they read (`part_find_again_at_open.rs`).
+        self.note_host_row_read_before_parts(st);
         let empty =
             Self::on_untouched_line(st) && self.factbox_line_pages(st)?.is_some() && self.view_row_count(st)? == 0;
         if !empty {

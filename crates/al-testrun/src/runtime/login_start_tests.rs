@@ -562,25 +562,22 @@ fn the_session_before_the_login_is_taken_only_to_record_a_start_or_for_the_check
     assert_eq!(checked, 2, "GUARD: the check compares every session");
 }
 
-// An uncaught error of the install code leaves `error_finals` on the session (`install_once`'s fallback makes the install
-// session the test session), and the login's calls clear it: the session that records is not a thaw target before its
-// login (`LoginBase::target_why`), so it keeps no start, as a later such session takes none (`thaw_target_why`).
+// An uncaught error of the install code leaves `error_finals` on the install session, which AL code cannot read: the
+// runner forgets it with the other diagnostics of the refusal (`Session::forget_refusal`), so the install run is shared
+// and each test session starts from a new session's state: its logins replay and keep a start as without the error.
 #[test]
-fn an_uncaught_install_error_keeps_error_finals_and_no_start_is_made_or_taken() {
+fn an_uncaught_install_error_leaves_no_error_finals_so_logins_replay() {
     let failing = r#"
 codeunit 77495 "RPL Failing Install" { Subtype = Install; trigger OnInstallAppPerCompany() begin Error('install boom'); end; }
 "#;
     let (engine, l) = compiled_with(&format!("{MAIN}{failing}"));
     let ran = sessions(&engine, &l, "RPL Tests A", 3, &on());
-    assert_eq!(starts(&engine).replayed(), 0, "GUARD");
-    assert_eq!(starts(&engine).kept(), 0);
+    assert_eq!(starts(&engine).replayed(), 2, "GUARD");
+    assert_eq!(starts(&engine).kept(), 1);
     assert_eq!(ran.outcomes[0], ran.outcomes[1]);
     assert_eq!(ran.outcomes[0], ran.outcomes[2]);
-    let line = starts(&engine).line().expect("the refused key is reported");
-    assert!(
-        line.contains("3 refused by the gate (3: target: error_finals)"),
-        "{line}"
-    );
+    let line = starts(&engine).line().expect("a login start line");
+    assert!(line.contains(", 0 refused by the gate,"), "{line}");
 }
 
 // What the starts' report line says, names only: replays, starts kept with their size, why keys were not
