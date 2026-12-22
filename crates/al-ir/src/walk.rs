@@ -782,6 +782,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
             conditions,
             filters: _,
             values: _,
+            blank_member: _,
             table,
             field,
         } = m;

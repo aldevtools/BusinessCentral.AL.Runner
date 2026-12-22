@@ -104,6 +104,7 @@ mod field_relation_field_no;
 mod field_relation_field_no_reader_neighbors;
 mod field_relation_field_no_readers;
 mod field_relation_field_no_without_field;
+mod field_relation_filter_branch;
 mod filtergroup_or;
 mod find_list_descending;
 mod fixes2;
