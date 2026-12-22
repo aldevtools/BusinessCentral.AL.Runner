@@ -786,6 +786,7 @@ const MOCK_LIFECYCLE_PIN: &str = "permissions/TestPermissionsMockLifecycle.al:29
 /// assigned sets are the session's.
 fn permission_helper_new(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "PermissionTestHelper constructor")?;
+    s.report_changes_sets_refused()?;
     s.clear_permission_sets();
     Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
         type_name: PERMISSION_TEST_HELPER.into(),
@@ -796,12 +797,14 @@ fn permission_helper_new(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Ar
 /// `Clear()` and `Dispose()`: back to no assigned set, the user's own permissions (`MOCK_LIFECYCLE_PIN`).
 fn permission_helper_clear(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "PermissionTestHelper.Clear")?;
+    s.report_changes_sets_refused()?;
     s.clear_permission_sets();
     Ok(Value::Null)
 }
 
 fn permission_helper_dispose(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "PermissionTestHelper.Dispose")?;
+    s.report_changes_sets_refused()?;
     s.clear_permission_sets();
     Ok(Value::Null)
 }
@@ -832,6 +835,7 @@ fn permission_helper_add_set(s: &mut Session, _: Option<&Rc<DotNetObject>>, args
             "DotNet PermissionTestHelper.AddEffectivePermissionSet takes one Text or Code".into(),
         ));
     };
+    s.report_changes_sets_refused()?;
     let role = role.to_string();
     s.assign_permission_set(&role);
     Ok(Value::Null)

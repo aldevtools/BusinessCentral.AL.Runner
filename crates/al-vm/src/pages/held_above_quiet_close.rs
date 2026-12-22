@@ -305,7 +305,7 @@ impl Session {
             && held.top_read_last
             && held.rows == s.window.len()
             && !s.stale
-            && s.window_from_start
+            && s.window.from_start
             && s.cursor == Cursor::Row
             && !s.draft
             && !s.dirty
