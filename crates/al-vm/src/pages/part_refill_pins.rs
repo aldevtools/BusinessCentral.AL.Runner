@@ -18,7 +18,7 @@
 //! `part_update_left_view.rs` `measured_reread`).
 
 use super::part_update_left_view::HostStep;
-use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, routine_text, table_is};
+use super::pinned_body::{Callees, Names, callees_with_calls_are, object_named, page_is, routine_text, table_is};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -886,9 +886,4 @@ fn task_is(engine: &crate::Engine, want: &str, callees: &mut Callees, names: &mu
         && o.properties.is_empty()
         && !engine.events.any_subscriber_of(task)
         && routine_text(&engine.program, task, 0, callees).is_some_and(|text| names.line_is(&text, want))
-}
-
-/// The object of kind `kind` named `name`.
-fn object_named(program: &ir::Program, name: &str, kind: ir::ObjKind) -> Option<usize> {
-    program.objects.iter().position(|o| o.kind == kind && o.name == name)
 }
