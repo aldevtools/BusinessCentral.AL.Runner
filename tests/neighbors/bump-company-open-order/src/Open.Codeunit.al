@@ -79,4 +79,99 @@ codeunit 50430 "NB COO Open Tests"
         if Seen.Contains('dep-open') then
             Error('log: %1', Seen);
     end;
+
+    // One app, two OnCompanyOpen subscribers: they share one transaction (as on main).
+    [Test]
+    procedure PendingInsert_ReachesNextOpenSubscriber()
+    var
+        Met: Codeunit "NB COO Met";
+    begin
+        if Met.Open() <> 'write=true' then
+            Error('met: %1', Met.Open());
+    end;
+
+    // The same on OnCompanyOpenCompleted: the later subscriber starts with no write transaction (main: write=true).
+    [Test]
+    procedure PendingInsert_CommittedBeforeNextCompletedSubscriber()
+    var
+        Met: Codeunit "NB COO Met";
+    begin
+        if Met.Completed() <> 'write=false' then
+            Error('met: %1', Met.Completed());
+    end;
+}
+
+table 50440 "NB COO Pending"
+{
+    fields { field(1; PK; Integer) { } }
+    keys { key(K; PK) { } }
+}
+
+codeunit 50440 "NB COO Met"
+{
+    SingleInstance = true;
+
+    var
+        OpenV: Text;
+        CompletedV: Text;
+
+    procedure Open(): Text
+    begin
+        exit(OpenV);
+    end;
+
+    procedure Completed(): Text
+    begin
+        exit(CompletedV);
+    end;
+
+    procedure SetOpen(New: Text)
+    begin
+        OpenV := New;
+    end;
+
+    procedure SetCompleted(New: Text)
+    begin
+        CompletedV := New;
+    end;
+}
+
+codeunit 50441 "NB COO Pending Writer"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure Open()
+    var
+        P: Record "NB COO Pending";
+    begin
+        P.PK := 1;
+        if P.Insert() then;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Completed()
+    var
+        P: Record "NB COO Pending";
+    begin
+        P.PK := 2;
+        if P.Insert() then;
+    end;
+}
+
+codeunit 50442 "NB COO Pending Reader"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure Open()
+    var
+        Met: Codeunit "NB COO Met";
+    begin
+        Met.SetOpen('write=' + Format(Database.IsInWriteTransaction(), 0, 9));
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Completed()
+    var
+        Met: Codeunit "NB COO Met";
+    begin
+        Met.SetCompleted('write=' + Format(Database.IsInWriteTransaction(), 0, 9));
+    end;
 }

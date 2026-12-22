@@ -1818,7 +1818,10 @@ fn open_test_session_company(
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
     let mut followed = crate::company_open_marks::Followed::default();
-    let completed = engine.events.subscribers.get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
+    let completed = engine
+        .events
+        .subscribers
+        .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
     for slot in order {
         let start = crate::company_open_marks::Followed::begin(session);
         let of_completed = match slot {

@@ -206,7 +206,7 @@ fn after(first: &str, act: &str, event: &str, (vars, call, answer): (&str, &str,
         &format!("{call} R.Id := 10; R.E := {answer}; R.Insert();"),
     )
     .replace("'OnCompanyOpen'", &format!("'{event}'"));
-    let port = "xmlport 50900 P { Direction = Import; schema { textelement(Root) { tableelement(T; Imp) { fieldelement(K; T.K) { } } } } } table 50901 Imp { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } } table 50903 Src { fields { field(1; K; Integer) { } field(2; B; Blob) { } } keys { key(PK; K) { } } }";
+    let port = "xmlport 50900 P { Direction = Import; schema { textelement(Root) { tableelement(T; Imp) { MinOccurs = Zero; fieldelement(K; T.K) { } } } } } table 50901 Imp { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } } table 50903 Src { fields { field(1; K; Integer) { } field(2; B; Blob) { } } keys { key(PK; K) { } } }";
     let all = opened(&[
         ("A", &[], &format!("{LOG} {READER} {port} {a}"), true),
         ("B", &[0], &b, true),
@@ -225,7 +225,7 @@ const TX_TYPE: (&str, &str, &str) = (
 );
 const XML: (&str, &str, &str) = (
     "S: Record Src temporary; I: InStream; O: OutStream; Ok: Boolean;",
-    "S.B.CreateOutStream(O, TextEncoding::UTF8); O.WriteText('<?xml version=\"1.0\"?><Root></Root>'); S.B.CreateInStream(I, TextEncoding::UTF8); Ok := Xmlport.Import(50900, I);",
+    "S.B.CreateOutStream(O, TextEncoding::UTF8); O.WriteText('<?xml version=\"1.0\" encoding=\"UTF-8\"?><Root></Root>'); S.B.CreateInStream(I, TextEncoding::UTF8); Ok := Xmlport.Import(50900, I);",
     "CopyStr(Format(Ok, 0, 9) + ' ' + GetLastErrorCode(), 1, 30)",
 );
 
