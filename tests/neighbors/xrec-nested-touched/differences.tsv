@@ -1,0 +1,25 @@
+# key	entry
+XNT Tests::Touch_FieldNo_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldName_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldCaption_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_TableCaption_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_TableName_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_IsTemporary_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_RecordId_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_HasFilter_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_GetPosition_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_None_ValidateInExtOnInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldNo_ValidateInExtOnInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldCaption_ValidateInExtOnInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_DIR_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CU_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_TAB_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_TABREC_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_EXT_StoredOuter	ASSUMED xrec-insert-delete-call,xrec-sites-composed corpus PR 2469
+XNT Tests::Nest_SUB_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CHAIN_StoredOuter	ASSUMED xrec-insert-delete-call,xrec-sites-composed corpus PR 2469
+XNT Tests::Nest_XBV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_XAV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_XFV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CU_UnstoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CHAIN_UnstoredOuter	ASSUMED xrec-insert-delete-call,xrec-sites-composed corpus PR 2469

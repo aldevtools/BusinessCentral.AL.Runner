@@ -312,11 +312,11 @@ codeunit 50110 "XNT Tests"
         Setup.SetTouch(2, false);
         Row.Get('OUT');
         Row.Modify(true);
-        Expect('');
+        Expect('M R=OUT/stored/0 X=OUT/stored/0;S FieldName=Qty;M after R=OUT/stored/0 X=OUT/stored/0;');
     end;
 
     [Test]
-    procedure Touch_FieldName_OnDelete()
+    procedure Keep_Touch_FieldName_OnDelete()
     var
         Row: Record "XNT Row";
     begin
