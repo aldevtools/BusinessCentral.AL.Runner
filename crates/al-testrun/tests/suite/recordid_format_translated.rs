@@ -7,7 +7,7 @@
 //!
 //! al-runner issue 8135: format 1 names the table by its caption as the source declares it, never translated: the unit for
 //! the table's own caption gives `TableCaption` its text, not format 1, and an app that extends the table leaves format 1 as
-//! it is (R7184BaseAppCaption.al:305-336). Only those two shapes run; the others stay refused.
+//! it is (R7184BaseAppCaption.al:305-336). A table that only its own app extends also runs; the others stay refused.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -105,6 +105,16 @@ using ALR.Ext;
 codeunit 50833 "ALR RecordId Format Tests"
 {
     Subtype = Test;
+
+    [Test]
+    procedure Format1OfAnOwnTableTheTranslatingAppAlsoExtendsUnderDanish()
+    var
+        R: Record "ALR Own Row";
+    begin
+        R."No." := 'O1';
+        GlobalLanguage(1030);
+        Error('%1', Format(R.RecordId(), 0, 1));
+    end;
 
     [Test]
     procedure Format9OfTheExtendedTableUnderDanish()
@@ -221,16 +231,6 @@ codeunit 50833 "ALR RecordId Format Tests"
         R: Record "ALR Bare Row";
     begin
         R."No." := 'B1';
-        GlobalLanguage(1030);
-        Error('%1', Format(R.RecordId(), 0, 1));
-    end;
-
-    [Test]
-    procedure Format1OfAnOwnTableTheTranslatingAppAlsoExtendsUnderDanish()
-    var
-        R: Record "ALR Own Row";
-    begin
-        R."No." := 'O1';
         GlobalLanguage(1030);
         Error('%1', Format(R.RecordId(), 0, 1));
     end;
@@ -400,15 +400,15 @@ fn format_1_in_unmeasured_shapes_stays_refused() {
     }
 }
 
-/// An own table of the translating app that the app also extends: a shape no probe measured, so format 1 stays refused.
+/// An own table of the translating app that the app also extends, without a unit for its caption in the app's file: format 1
+/// gives the source caption, clean, because no translated text exists. The same table with a unit reads the unit, flagged
+/// (corpus-pr2203:"TlCaptionExtendedTable"; its cells are in `translated_reads`).
 #[test]
-fn format_1_of_an_own_table_the_translating_app_also_extends_stays_refused() {
+fn format_1_of_an_own_table_the_translating_app_also_extends_without_a_unit_gives_the_source_caption_clean() {
     let got = run();
-    let (_, outcome, _) = find(&got, "Format1OfAnOwnTableTheTranslatingAppAlsoExtendsUnderDanish");
-    assert!(
-        matches!(outcome, Outcome::NotRun(m) if m.contains("standard format 1 where the table caption is not known")),
-        "{outcome:?}"
-    );
+    let (_, outcome, assumed) = find(&got, "Format1OfAnOwnTableTheTranslatingAppAlsoExtendsUnderDanish");
+    assert!(matches!(outcome, Outcome::Fail(m) if m == "Own Row: O1"), "{outcome:?}");
+    assert!(assumed.is_empty(), "{assumed:?}");
 }
 
 /// A captioned table of the translating app itself, which that app also extends: its own file could translate the caption,
