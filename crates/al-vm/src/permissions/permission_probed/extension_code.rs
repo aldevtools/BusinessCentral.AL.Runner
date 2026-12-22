@@ -16,6 +16,7 @@
 use crate::Session;
 use crate::permission_bulk_no_match::{RecordCall, RecordCaller};
 use crate::permissions::{Access, Op, SetModel};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 
@@ -40,6 +41,36 @@ impl Session {
             _ => true,
         };
         Some(covers && base_grant)
+    }
+
+    /// The object grant of a procedure of a table extension or page extension in every other shape: the `Permissions` property
+    /// of the table or page it extends, of the same app (corpus PR 2487, assumption
+    /// `inherent-permissions-lower-case-letters`). A table extension gets none where the gate of the pinned shapes says so.
+    pub(crate) fn extended_object_grant(&self, access: Access, caller: usize) -> Option<bool> {
+        let engine = self.engine.clone();
+        let heads = engine.program.objects.heads();
+        let ext = &engine.program.objects[caller];
+        let kind = ext.kind.extended()?;
+        let base = heads
+            .iter()
+            .position(|o| o.kind == kind && ext.extends_id.is_some() && o.id == ext.extends_id)?;
+        let procedure = ext.routines.get(self.call_stack.last()?.routine).is_some_and(|r| !r.is_trigger);
+        let measured = matches!(ext.kind, al_ir::ObjKind::TableExtension | al_ir::ObjKind::PageExtension)
+            && access.kind == 0
+            && procedure
+            && heads[base].app == heads[caller].app
+            && self.frames.last() == Some(&caller);
+        if !measured {
+            return None;
+        }
+        let grant = match &*SetModel::of(&engine).object_grants(&engine, base) {
+            Ok(c) => c.level_of(access.kind, access.id, access.op as usize) != 0,
+            Err(_) => return None,
+        };
+        assume(Assumption::InherentPermissionsLowerCaseLetters);
+        let none = ext.kind == al_ir::ObjKind::TableExtension
+            && al_version::gate_on(engine.target.as_ref(), al_version::Gate::ExtensionCodeWithoutBaseTableGrantFrom29);
+        Some(grant && !none)
     }
 
     /// The error of a denied `access` by the code of `by`, when `by` is a page extension in the measured shape: the page

@@ -1434,7 +1434,10 @@ impl Session {
             // As Record.Truncate: every row the filters select goes, with or without the argument
             // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
             // Truncate_WithoutTriggerArgument).
-            "Truncate" => self.recordref_record_op(method, &rec, args),
+            "Truncate" => {
+                self.recordref_permission_call();
+                self.recordref_record_op(method, &rec, args)
+            }
             // Field(FieldName): the name is matched case-insensitively and as given, never trimmed, and a caption is not a
             // name; an unknown name raises FieldNotFound with the supplied text
             // (corpus:"LT P107 RecRef Names"/P107_FieldByName).
@@ -2047,6 +2050,7 @@ impl Session {
                 {
                     return unsupported("FieldRef.CalcSum on a field of another type (not pinned)");
                 }
+                self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
                 Ok(Value::Boolean(true))
             }

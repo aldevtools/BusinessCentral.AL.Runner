@@ -59,20 +59,38 @@ enum OneAway {
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
     /// property grants the read. See [`Session::read_denial_of`].
-    pub(crate) fn read_denial(&self, method: RecordOp, access: Access, indirect: bool, by: usize) -> Signal {
-        let measured = matches!(method, RecordOp::Get | RecordOp::FindFirst);
-        self.read_denial_of(method, measured, access, indirect, by)
-    }
-
-    /// [`Session::read_denial`] for a `Find('=')` that finds a row.
-    pub(crate) fn read_denial_find_equal(&self, access: Access, indirect: bool, by: usize) -> Signal {
-        self.read_denial_of(RecordOp::Find, true, access, indirect, by)
+    pub(crate) fn read_denial(&self, method: RecordOp, args: &[Value], access: Access, indirect: bool, by: usize) -> Signal {
+        self.read_denial_of(method, measured_read(method, args), access, indirect, by)
     }
 
     /// BC's error for a denied FindFirst whose filter matches no row of a table that holds rows (corpus:"LT AE Dependency Reads"
     /// `Customer_filter_no_match`), as [`Session::read_denial`].
     pub(crate) fn read_denial_no_match(&self, access: Access, indirect: bool, by: usize) -> Signal {
-        self.read_denial_of(RecordOp::FindFirst, false, access, indirect, by)
+        // With the grant, the cells of corpus PR 2487.
+        if indirect {
+            assume(Assumption::InherentPermissionsLowerCaseLetters);
+        }
+        self.read_denial_of(RecordOp::FindFirst, true, access, indirect, by)
+    }
+
+    /// The result `denied` of a denied read `method` of `rec`: in another company than the session's, the reads the cells of
+    /// corpus PR 2487 make name the company and the session, not the app, with `IndirectRead` or `Read` as in the own company.
+    pub(crate) fn in_other_company(
+        &self,
+        method: RecordOp,
+        rec: &crate::records::Rec,
+        args: &[Value],
+        access: Access,
+        indirect: bool,
+        denied: Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        let short = matches!(&denied, Err(Signal::Error(e)) if e.message.starts_with("Sorry, "));
+        if !short || !measured_read(method, args) || !self.reads_other_company(rec) {
+            return denied;
+        }
+        assume(Assumption::InherentPermissionsLowerCaseLetters);
+        let word = if indirect { "IndirectRead" } else { "Read" };
+        Err(self.other_company_text(rec, access, word))
     }
 
     /// BC's error for denied read `method`. Without the grant of the Permissions property the text names `Read`
@@ -95,7 +113,7 @@ impl Session {
             return self.denial_error(access, "IndirectRead", "Read", by);
         }
         Signal::unsupported(format!(
-            "a denied read ({}) by code whose Permissions property grants it: `IndirectRead` is measured for Get, Find('=') and FindFirst of an existing row only",
+            "a denied read ({}) by code whose Permissions property grants it: `IndirectRead` is not measured for this read",
             access.describe()
         ))
     }
@@ -307,16 +325,19 @@ impl Session {
     /// BC's error for FindSet with no match in another company (corpus-pr2329:"REC DnRd Tests", OC_findset_none,
     /// DeniedReadOtherShapes.al:239). It names the company and the session, not the app that reads.
     fn read_denial_other_company(&self, rec: &crate::records::Rec, access: Access, by: usize) -> Signal {
-        let denial = self.denial_error(access, "Read", "Read", by);
-        if !matches!(denial, Signal::Error(_)) {
-            return denial;
+        match self.denial_error(access, "Read", "Read", by) {
+            Signal::Error(_) => self.other_company_text(rec, access, "Read"),
+            refusal => refusal,
         }
+    }
+
+    fn other_company_text(&self, rec: &crate::records::Rec, access: Access, word: &str) -> Signal {
         let r = rec.borrow();
         let name = &self.engine.program.objects.heads()[r.table as usize].name;
         let company = r.company.as_deref().unwrap_or(&self.cx.company);
         crate::transactions::al_error_code(
             &format!(
-                "You do not have the following permissions on TableData {} {name}: Read for company {company}.\\\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: '{}'.",
+                "You do not have the following permissions on TableData {} {name}: {word} for company {company}.\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: '{}'.",
                 access.id,
                 self.session_id()
             ),
@@ -340,6 +361,21 @@ impl Session {
                         Err(_) => true,
                     })
             })
+    }
+}
+
+/// Whether the cells of corpus PR 2487 measure the denial of read `method`: Get, FindFirst, FindSet, Next, GetBySystemId,
+/// and Find with `=` or `-`.
+fn measured_read(method: RecordOp, args: &[Value]) -> bool {
+    use RecordOp as R;
+    match method {
+        R::Get | R::FindFirst | R::FindSet | R::Next | R::GetBySystemId => true,
+        R::Find => match args.first() {
+            None => true,
+            Some(Value::Text(s)) => matches!(s.as_str(), "=" | "-"),
+            _ => false,
+        },
+        _ => false,
     }
 }
 

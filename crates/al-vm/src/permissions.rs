@@ -28,6 +28,7 @@ use crate::{Engine, Session};
 
 // The permission cells corpus:"LT PC Probes" and corpus:"LT IA Inherent Lower Case" pin, a child of this module.
 mod permission_probed;
+use permission_probed::grant::Calc;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use std::collections::HashMap;
@@ -852,15 +853,15 @@ impl Session {
     ///
     /// The license caps what the sets allow (ADR-062 amendment 1 point 5): an access the sets allow goes on to
     /// [`Session::license_verdict`] when the license limits some table (license_ceiling.rs).
-    fn permission_verdict(&mut self, access: Access, target: Option<usize>, flowfield: bool) -> Verdict {
-        match self.sets_verdict(access, target, flowfield) {
-            Verdict::Allow if self.engine.license_caps() => self.license_verdict(access, target, flowfield),
+    fn permission_verdict(&mut self, access: Access, target: Option<usize>, calc: Calc) -> Verdict {
+        match self.sets_verdict(access, target, calc) {
+            Verdict::Allow if self.engine.license_caps() => self.license_verdict(access, target, calc == Calc::FlowField),
             v => v,
         }
     }
 
     /// The permission sets' part of [`Session::permission_verdict`]: Allow in an unrestricted session.
-    fn sets_verdict(&mut self, access: Access, target: Option<usize>, flowfield: bool) -> Verdict {
+    fn sets_verdict(&mut self, access: Access, target: Option<usize>, calc: Calc) -> Verdict {
         let Some(caller) = self.permission_caller.or_else(|| self.frames.last().copied()) else {
             return Verdict::Allow;
         };
@@ -937,37 +938,22 @@ impl Session {
         }
         // The object grant `G`: the caller's own `Permissions` property (pin 4: corpus:"LT Y19 Perm Composition"/Y19_P7_FrameRule, the frame's
         // object only). Code of an extension object: below.
-        let grant = if flowfield {
-            true
-        } else if o.kind.extended().is_some() {
-            // The shapes corpus:"LT PC Probes" pins (`permissions/permission_probed/extension_code.rs`).
-            match self.extension_code_grant(access, caller) {
-                Some(g) => g,
-                None => {
-                    return Verdict::Refuse(format!(
-                        "the code of {} {} makes an access the assigned permission sets do not grant directly; which Permissions property covers an extension object's code is not pinned (ADR-062)",
-                        o.kind, o.name
-                    ));
-                }
-            }
-        } else {
-            match &*model.object_grants(&engine, caller) {
-                Ok(c) => c.level_of(access.kind, access.id, p) != 0,
-                Err(why) => {
-                    return Verdict::Refuse(format!(
-                        "the Permissions property of {} {} is not read: {why}",
-                        o.kind, o.name
-                    ));
-                }
-            }
+        let mut grant = match calc {
+            Calc::FlowField => true,
+            _ => match self.object_grant_of(access, caller) {
+                Ok(g) => g,
+                Err(why) => return Verdict::Refuse(why),
+            },
         };
         // A lower-case letter raises a blank level to indirect (`permission_probed/inherent_letter.rs`).
         if u == 0 && assumed != 2 && !lower.is_empty() {
-            match self.lower_case_level(access, &lower, caller, target, grant) {
+            match self.lower_case_level(access, &lower, caller, target, grant, calc == Calc::Sums) {
                 Ok(level) => u = level,
                 Err(why) => unpinned = Some(why.into()),
             }
+            grant |= calc == Calc::Sums && u == 1;
         }
+        let letter_beside_level = !lower.is_empty() && (assumed == 2 || eff.level(access) == 2);
         let decision = match decide(u, grant) {
             Decision::Deny { .. } if assumed != 0 && decide(merge(u, assumed), grant) == Decision::Allow => {
                 assume(Assumption::InherentPermissionsIndirectAndObjects);
@@ -987,7 +973,13 @@ impl Session {
                 access.describe(),
                 eff.why_incomplete.join("; ")
             )),
-            Decision::Deny { indirect } => Verdict::Deny { indirect, by: caller },
+            Decision::Deny { indirect } => {
+                // Cells of corpus PR 2487: the sets' own level and a lower-case letter are both indirect.
+                if letter_beside_level {
+                    assume(Assumption::InherentPermissionsLowerCaseLetters);
+                }
+                Verdict::Deny { indirect, by: caller }
+            }
         }
     }
 
@@ -1029,7 +1021,7 @@ impl Session {
             if op == Op::Read && ALWAYS_READABLE.contains(&id) {
                 continue;
             }
-            match self.permission_verdict(Access { kind: 0, id, op }, Some(object), false) {
+            match self.permission_verdict(Access { kind: 0, id, op }, Some(object), Calc::No) {
                 Verdict::Allow => {}
                 Verdict::Refuse(why) => refused = refused.or(Some(why)),
                 Verdict::Deny { .. } if temporary => {
@@ -1151,7 +1143,7 @@ impl Session {
         if access.kind < 0 {
             return Verdict::Allow;
         }
-        self.permission_verdict(access, Some(object), false)
+        self.permission_verdict(access, Some(object), Calc::No)
     }
 
     /// Execute on `object`, used by code of another object (Codeunit.Run, a report run, XmlPort.Export, Query.Open, a call on a
@@ -1345,7 +1337,7 @@ impl Session {
             id,
             op: Op::Read,
         };
-        match self.permission_verdict(access, Some(table), true) {
+        match self.permission_verdict(access, Some(table), Calc::FlowField) {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             Verdict::Deny { .. } if self.permission_page_calc => Err(Signal::unsupported(unpinned_denial(
@@ -1436,7 +1428,7 @@ impl Session {
             id,
             op: Op::Read,
         };
-        match self.permission_verdict(access, Some(table), true) {
+        match self.permission_verdict(access, Some(table), Calc::FlowField) {
             Verdict::Allow => Ok(false),
             Verdict::Refuse(why) if self.shadow_active => {
                 self.shadow_note("unknown", "flowfield page control", &why);
@@ -1485,7 +1477,7 @@ impl Session {
             if ALWAYS_READABLE.contains(&id) {
                 continue;
             }
-            match self.permission_verdict(access, Some(table), false) {
+            match self.permission_verdict(access, Some(table), Calc::No) {
                 Verdict::Allow => {}
                 Verdict::Refuse(why) => return Err(Signal::unsupported(why)),
                 Verdict::Deny { indirect, by } => {
@@ -1543,7 +1535,8 @@ impl Session {
         }
         // The reads the runtime makes for a running xmlport count as the xmlport's.
         self.permission_caller = if from_al { None } else { self.permission_run_object };
-        let verdict = self.permission_verdict(access, Some(object), false);
+        let calc = if method == al_builtins::record_op::RecordOp::CalcSums { Calc::Sums } else { Calc::No };
+        let verdict = self.permission_verdict(access, Some(object), calc);
         self.permission_caller = None;
         match verdict {
             Verdict::Allow => Ok(()),
@@ -1609,7 +1602,8 @@ impl Session {
                      this read is neither",
                 );
             }
-            return self.read_denied(method, rec, args, access, indirect, by, caller);
+            let denied = self.read_denied(method, rec, args, access, indirect, by, caller);
+            return self.in_other_company(method, rec, args, access, indirect, denied);
         }
         let word = match access.op {
             Op::Insert => "Insert",
@@ -1651,6 +1645,7 @@ impl Session {
                     );
                 }
             }
+            R::Truncate => self.truncate_denial_measured(rec, access)?,
             _ => return refuse("ADR-062 section 2"),
         }
         let heads = self.engine.program.objects.heads();
@@ -1791,7 +1786,7 @@ impl Session {
             let found = al_data::Store::get(&*self.store_for(rec)?, &cx, &t, &pk)
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             return if found.is_some() {
-                Err(self.read_denial(method, access, indirect, by))
+                Err(self.read_denial(method, args, access, indirect, by))
             } else {
                 Ok(())
             };
@@ -1816,7 +1811,7 @@ impl Session {
             let found = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             return if found > 0 && *g != [0; 16] {
-                Err(self.read_denial(method, access, indirect, by))
+                Err(self.read_denial(method, args, access, indirect, by))
             } else {
                 Ok(())
             };
@@ -1828,7 +1823,7 @@ impl Session {
         };
         if method == R::Find && exact {
             return if self.row_exists(rec)? {
-                Err(self.read_denial_find_equal(access, indirect, by))
+                Err(self.read_denial(method, args, access, indirect, by))
             } else if self.key_is_blank(rec, &t)? {
                 // A blank key finds no row and raises nothing (corpus:"LT AE Dependency Reads" `Customer_find_eq`).
                 Ok(())
@@ -1854,11 +1849,15 @@ impl Session {
             R::Next if !filters.is_empty() || !self.key_is_blank(rec, &t)? => {
                 refuse("Next on a record with a filter or a position")
             }
-            R::Next => Err(self.read_denial(method, access, indirect, by)),
+            R::Next => Err(self.read_denial(method, args, access, indirect, by)),
             R::Find | R::FindFirst | R::FindLast | R::FindSet | R::Count | R::CountApprox | R::IsEmpty => {
-                Err(self.read_denial(method, access, indirect, by))
+                Err(self.read_denial(method, args, access, indirect, by))
             }
-            R::CalcSums if !indirect && self.session_read_level(access) == 0 => {
+            R::CalcSums if self.session_read_level(access) == 0 => {
+                // With the grant, the cells of corpus PR 2487.
+                if indirect {
+                    assume(Assumption::InherentPermissionsLowerCaseLetters);
+                }
                 Err(self.denial_error(access, "IndirectRead", "Read", by))
             }
             _ => refuse("a read shape other than the ones Y24PermReads.al pins"),

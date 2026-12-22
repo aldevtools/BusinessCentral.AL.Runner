@@ -24,17 +24,28 @@ impl Session {
         caller: usize,
         table: Option<usize>,
         grant: bool,
+        sums: bool,
     ) -> Result<u8, &'static str> {
+        use al_ir::ObjKind as K;
+        let last = self.frames.len().wrapping_sub(1);
+        // Corpus PR 2487 measures the letter on the accessing procedure for pages, reports and extensions; a letter on a
+        // caller is measured for codeunits, their triggers-in-tables and queries only. An xmlport is not measured.
+        match self.engine.program.objects.heads()[caller].kind {
+            K::Codeunit | K::Table | K::Query => {}
+            K::Page | K::Report | K::TableExtension | K::PageExtension if letters.iter().any(|&(_, i)| i == last) => {}
+            _ => return Err("a lower-case [InherentPermissions] letter in a shape no probe measures"),
+        }
         if access.kind != 0 {
             return Err("a lower-case [InherentPermissions] letter for an object that is not table data");
         }
-        if !letters
+        let pinned = letters
             .iter()
-            .all(|&(l, i)| self.pinned_letter(access, l, i, caller, table, grant))
-        {
+            .all(|&(l, i)| self.pinned_letter(access, l, i, caller, table, grant));
+        if sums || !pinned {
             assume(Assumption::InherentPermissionsLowerCaseLetters);
         }
-        Ok(2)
+        // A CalcSums under a letter needs no grant (corpus PR 2487): the level is Yes.
+        Ok(if sums { 1 } else { 2 })
     }
 
     /// Whether the letter is in the shape corpus:"LT IA Inherent Lower Case" pins.
