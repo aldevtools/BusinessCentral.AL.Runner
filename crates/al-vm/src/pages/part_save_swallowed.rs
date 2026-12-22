@@ -197,11 +197,10 @@ impl Session {
 
     /// A call `m` on `st` (on `target` of it, or on the page itself) after the swallowed save of a part call of its host
     /// (`swallow_part_call_save`): only the calls corpus PR 2213 measures afterwards pass (module header). A field read of a
-    /// host control, and Close, after any of them; and any chain of the calls the cells make one of, each of which runs nothing
-    /// and moves nothing: after a plain `Error()`
-    /// (`SwallowedSave::PlainError`) the moves of `host_move_after_swallowed_part_save`, a SetValue of the control the test
-    /// typed (Fail_*_ThenTypedAgain), and Visible() or Editable() of the part; after the same error with an OnValidate on the
-    /// typed field (`SwallowedSave::ValidatedError`) a SetValue of the typed control, which raises TestValidation
+    /// host control, and Close, after any of them. The others pass only while `host_as_swallowed` holds: after a plain
+    /// `Error()` (`SwallowedSave::PlainError`) any chain of the moves of `host_move_after_swallowed_part_save` and Visible()
+    /// or Editable() of the part; and one SetValue of the control the test typed, which ends that state (Fail_*_ThenTypedAgain),
+    /// or, with an OnValidate on the typed field (`SwallowedSave::ValidatedError`), raises TestValidation
     /// (Fail_*_ThenTypedValidated). Review of runner PR 10823 (round 1, H2): a SetValue of any other control is refused.
     pub(super) fn refuse_after_swallowed_part_save(
         &self,
