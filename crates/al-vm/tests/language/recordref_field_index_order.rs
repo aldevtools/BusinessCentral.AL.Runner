@@ -98,6 +98,26 @@ tableextension 69895 "FIO Temporary Extension" extends "FIO Temporary Extended"
 {
     fields { field(69895; X; Integer) { } }
 }
+table 69917 "FIO Temporary Procedure"
+{
+    TableType = Temporary;
+    fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
+    keys { key(PK; C) { } }
+}
+tableextension 69896 "FIO Temporary Procedure Ext" extends "FIO Temporary Procedure"
+{
+    procedure Nothing() begin end;
+}
+table 69918 "FIO CRM Procedure"
+{
+    TableType = CRM; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+tableextension 69897 "FIO CRM Procedure Ext" extends "FIO CRM Procedure"
+{
+    procedure Nothing() begin end;
+}
 table 69910 "FIO Type CRM"
 {
     TableType = CRM; ExternalName = 'fio';
@@ -161,6 +181,8 @@ codeunit 69890 C
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure TableTypeTemporary(): Text begin exit(Order(Database::"FIO Table Type Temporary", true)); end;
     procedure TemporaryWithExtension(): Text begin exit(Order(Database::"FIO Temporary Extended", true)); end;
+    procedure TemporaryWithProcedureExtension(): Text begin exit(Order(Database::"FIO Temporary Procedure", true)); end;
+    procedure CrmWithProcedureExtension(): Text begin exit(Order(Database::"FIO CRM Procedure", true)); end;
     procedure TypeCRM(): Text begin exit(Order(Database::"FIO Type CRM", true)); end;
     procedure TypeExternalSQL(): Text var Row: Record "FIO Type ExternalSQL" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
     procedure TypeExchange(): Text var Row: Record "FIO Type Exchange" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
@@ -224,6 +246,9 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
     // No cell has a table extension on a table of another TableType, so main's order.
     assert_eq!(order("TemporaryWithExtension"), ("1 2 3 69895 ".to_string(), false));
+    // Nor one that adds no field.
+    assert_eq!(order("TemporaryWithProcedureExtension"), ("1 2 3 ".to_string(), false));
+    assert_eq!(order("CrmWithProcedureExtension"), ("1 2 3 ".to_string(), false));
     // The tables of the other types are refused before a RecordRef is on them.
     for kind in ["ExternalSQL", "Exchange", "MicrosoftGraph", "CDS"] {
         let got = al_testkit::run_in(SRC, "C", &format!("Type{kind}"));

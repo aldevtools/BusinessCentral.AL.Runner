@@ -46,6 +46,25 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '2,3,1');
     end;
 
+    // An extension that adds no field, on a table of these types: the order of main.
+    [Test]
+    procedure Main_TemporaryWithProcedureExtension()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Temp Procedure", true);
+        CheckOrder(RR, '1,2,3');
+    end;
+
+    [Test]
+    procedure Main_CrmWithProcedureExtension()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI CRM Procedure", true);
+        CheckOrder(RR, '1,2,3');
+    end;
+
     [Test]
     procedure Order_TwoKeys()
     var

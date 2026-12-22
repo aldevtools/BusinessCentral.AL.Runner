@@ -255,3 +255,39 @@ table 50870 "NFI Table Type CRM"
         key(PK; B) { }
     }
 }
+
+// The same two tables, each with an extension that adds no field: no cell has one, so they keep the order of main.
+table 50887 "NFI Temp Procedure"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+        field(3; C; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; C) { }
+    }
+}
+
+table 50888 "NFI CRM Procedure"
+{
+    TableType = CRM;
+    ExternalName = 'nfi';
+
+    fields
+    {
+        field(3; C; Integer) { }
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; B) { }
+    }
+}
