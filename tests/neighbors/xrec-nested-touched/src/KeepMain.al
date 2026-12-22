@@ -155,7 +155,18 @@ codeunit 50134 "XNK Tests"
     end;
 
     [Test]
-    procedure Keep_IntegrSub_Delete_Proc()
+    procedure Keep_TableProc_Modify()
+    var
+        Row: Record "XNK Row";
+    begin
+        Fresh(Row);
+        Log.Arm(4);
+        Row.Insert(true);
+        Error('OBS %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure IntegrSub_Delete_Proc()
     var
         Row: Record "XNK Row";
     begin
@@ -201,7 +212,7 @@ codeunit 50134 "XNK Tests"
     end;
 
     [Test]
-    procedure Keep_IntegrSub_ManualBinding_Proc()
+    procedure IntegrSub_ManualBinding_Proc()
     var
         Row: Record "XNK Row";
         Manual: Codeunit "XNK Manual Subs";
@@ -220,17 +231,6 @@ codeunit 50134 "XNK Tests"
     begin
         Fresh(Row);
         Log.Arm(2);
-        Row.Insert(true);
-        Error('OBS %1', Log.Dump());
-    end;
-
-    [Test]
-    procedure Keep_TableProc_Modify()
-    var
-        Row: Record "XNK Row";
-    begin
-        Fresh(Row);
-        Log.Arm(4);
         Row.Insert(true);
         Error('OBS %1', Log.Dump());
     end;

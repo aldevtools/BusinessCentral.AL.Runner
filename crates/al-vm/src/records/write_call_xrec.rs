@@ -49,13 +49,13 @@
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss};
-use crate::records::{Rec, same_filters};
+use crate::records::{Rec, same_filters, same_key};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{LoadState, RecordState, Value, VersionHow, VersionVia};
+use al_builtins::value::{HeldVersion, LoadState, RecordState, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
 use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
@@ -175,6 +175,9 @@ pub(crate) struct WriteCall {
     /// no whole write went into it (`RecordState::fields_from_other`: no such cell has one).
     /// Or the version of its own `Get` (`VersionHow::Get`), the other source the cells measure.
     measured_source: bool,
+    /// [`Self::measured_source`] of its own `Insert`, or of a `Get` whose row Rec's primary key still names: the sources
+    /// after which BC runs a `Delete` without `DB:RecordChanged` (XRecNestedMatrix*, `DelT_*`, corpus PR 2483).
+    delete_source: bool,
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
     insert_delete: Option<Rc<LiveCall>>,
@@ -1086,6 +1089,21 @@ impl Session {
                 shared: r.load.partial,
             }
         };
+        let (measured_source, delete_source) = {
+            let r = rec.borrow();
+            let own = r.version_entry.0.as_ref().filter(|e| {
+                matches!(
+                    (e.source.how, e.via, r.fields_from_other),
+                    (VersionHow::OwnInsert | VersionHow::Get, VersionVia::Own, false)
+                )
+            });
+            let table = self.engine.tables[r.table as usize].as_ref();
+            let deletes = |e: &HeldVersion| {
+                e.source.how == VersionHow::OwnInsert
+                    || table.is_some_and(|t| same_key(&e.source.key, &t.primary_key(&r.fields)))
+            };
+            (own.is_some(), own.is_some_and(deletes))
+        };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
             rec: Rc::downgrade(rec),
@@ -1097,15 +1115,8 @@ impl Session {
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
             row_view: Cell::new(row_view),
-            measured_source: {
-                let r = rec.borrow();
-                r.version_entry.0.as_ref().is_some_and(|e| {
-                    matches!(
-                        (e.source.how, e.via, r.fields_from_other),
-                        (VersionHow::OwnInsert | VersionHow::Get, VersionVia::Own, false)
-                    )
-                })
-            },
+            measured_source,
+            delete_source,
             insert_delete,
             after_whole_write: rec.borrow().fields_from_other,
             scope,
@@ -1456,11 +1467,16 @@ impl Session {
 
     /// The frames of [`Self::integration_subscriber_of_call_at`]: the newest frame is the subscriber, the one below it
     /// the publisher's, the one below that a trigger of `call` on `rc` or a procedure it called; `call` a single `Insert`
-    /// or `Delete` statement on a normal record.
+    /// or `Delete` statement on a normal record. A `Delete` only with [`WriteCall::delete_source`]: after `Get` of another
+    /// row BC raises `DB:RecordChanged` once the trigger ran, which the runner does not, so main's answer stays there
+    /// (XRecNestedMatrix*, `DelT_GetOther_I_*_Proc`, corpus PR 2483).
     fn integration_subscriber_runs(&self, call: &WriteCall, rc: &Rec) -> bool {
         let n = self.frames.len();
         let table = rc.borrow().table as usize;
         if n < 3 || n - 3 < call.depth || !call.single_insert_or_delete() || rc.borrow().temporary {
+            return false;
+        }
+        if call.kind == CallKind::Delete && !call.delete_source {
             return false;
         }
         let objects = &self.engine.program.objects;

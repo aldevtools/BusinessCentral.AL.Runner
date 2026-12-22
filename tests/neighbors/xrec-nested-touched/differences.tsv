@@ -76,3 +76,25 @@ LT XNM Tests::InsertTrue_IntegrSub_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec
 LT XNM Tests::InsertTrue_IntegrSub_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
 LT XNM Tests::InsertTrue_TableTrg_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
 LT XNM Tests::InsertTrue_TableTrg_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualIntegration_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualIntegration_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualIntegration_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualIntegration_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XNK Tests::IntegrSub_Delete_Proc	ASSUMED xrec-insert-delete-call corpus PR 2483
+XNK Tests::IntegrSub_ManualBinding_Proc	ASSUMED xrec-insert-delete-call,ran-after-refused-step corpus PR 2483

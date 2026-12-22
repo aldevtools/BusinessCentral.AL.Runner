@@ -310,4 +310,25 @@ codeunit 50147 "XMR Tests"
     begin
         RunDelete(3, false, false, 'X=NEW/buf R=NEW/buf;');
     end;
+
+    // Delete of a buffer moved to another row: BC raises "cannot be saved" after the trigger, the runner does not yet,
+    // so the integration subscriber's table procedure keeps main's answer.
+    [Test]
+    procedure Keep_DeleteTrue_MovedKey_IntegrSub()
+    var
+        Row: Record "XMR Row";
+        Subs: Codeunit "XMR Manual Subs";
+    begin
+        Log.Arm(0, false);
+        Row.DeleteAll();
+        Row.K := 'OUT';
+        Row.Insert();
+        Row.K := 'NEW';
+        Row.Insert();
+        Row.Get('OUT');
+        Row.K := 'NEW';
+        BindSubscription(Subs);
+        Log.Arm(2, false);
+        Row.Delete(true);
+    end;
 }
