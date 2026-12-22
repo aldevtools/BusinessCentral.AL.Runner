@@ -346,11 +346,7 @@ impl Session {
 
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
-        {
-            let mut s = st.borrow_mut();
-            s.dirty = false;
-            // A row read again computes the sources again (`part_find_again_at_open.rs`).
-        }
+        st.borrow_mut().dirty = false;
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;
         if !st.borrow().refresh.keeps_xrec() {

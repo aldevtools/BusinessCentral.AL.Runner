@@ -4,8 +4,9 @@
 //! `host-open-read-part-finds-again` until the probes are pinned. Cells: pages/onopenpage-moves-rec/OpenFirstRowWhich.al
 //! (corpus PRs 2072, 2157, 2191), the same on BC 27.5, 28.5 and 29.0; line numbers below are of corpus master 4e1ff9528.
 //!
-//! - **The ask** (:1201 from the host's OnAfterGetRecord, :1322 from a field's source): one `Update(false)` of the part
-//!   before its first read (`note_host_row_read_before_parts`). Who asks, and through how many calls, is no part of it.
+//! - **The ask** (:1201, from the host's OnAfterGetRecord): one `Update(false)` of the part
+//!   before its first read (`note_host_row_read_before_parts`). Who asks, and through how many calls, is no part of
+//!   it. An ask from a field's source (:1322) is not served: field sources run when read.
 //! - **The second read** (:1201, :1412): after its open read the part finds `=>` and reads its window, with no
 //!   OnAfterGetRecord before the find (`find_part_again_at_open`).
 //!

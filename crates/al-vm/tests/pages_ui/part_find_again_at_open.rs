@@ -71,6 +71,11 @@ page 71204 "PF Five Row Part"
 
     var
         Log: Codeunit "PF Log";
+        TempLog: Codeunit "PF Temp Log";
+        ListLog: Codeunit "PF List Log";
+        InitLog: Codeunit "PF Init Log";
+        AssignLog: Codeunit "PF Assign Log";
+        DeleteAllLog: Codeunit "PF DeleteAll Log";
 
     trigger OnOpenPage()
     var
@@ -103,6 +108,11 @@ page 71204 "PF Five Row Part"
     begin
         Ok := Rec.Find(Which);
         Log.Add('F:' + Which + '=' + Format(Ok));
+        TempLog.Add();
+        ListLog.Add();
+        InitLog.Add();
+        AssignLog.Add();
+        DeleteAllLog.Add();
         exit(Ok);
     end;
 
@@ -833,6 +843,62 @@ codeunit 71226 "PF Other"
     procedure Get(): Integer begin exit(Kept); end;
 }
 
+table 71227 "PF Entry"
+{
+    fields { field(1; "No."; Integer) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 71228 "PF Temp Log"
+{
+    SingleInstance = true;
+    var
+        Entry: Record "PF Entry" temporary;
+
+    procedure Add() begin Entry.Init(); Entry."No." += 1; Entry.Insert(); end;
+    procedure Total(): Integer begin exit(Entry.Count()); end;
+}
+
+codeunit 71229 "PF List Log"
+{
+    SingleInstance = true;
+    var
+        Entries: List of [Integer];
+
+    procedure Add() begin Entries.Add(1); end;
+    procedure Total(): Integer begin exit(Entries.Count()); end;
+}
+
+codeunit 71230 "PF Init Log"
+{
+    SingleInstance = true;
+    var
+        Entry: Record "PF Entry" temporary;
+
+    procedure Add() begin Entry.Init(); end;
+    procedure Total(): Integer begin exit(Entry.Count()); end;
+}
+
+codeunit 71231 "PF Assign Log"
+{
+    SingleInstance = true;
+    var
+        Entry: Record "PF Entry" temporary;
+
+    procedure Add() begin Entry."No." := 5; end;
+    procedure Total(): Integer begin exit(Entry.Count()); end;
+}
+
+codeunit 71232 "PF DeleteAll Log"
+{
+    SingleInstance = true;
+    var
+        Entry: Record "PF Entry" temporary;
+
+    procedure Add() begin Entry.DeleteAll(); end;
+    procedure Total(): Integer begin exit(Entry.Count()); end;
+}
+
 codeunit 71212 "PF Runner"
 {
     local procedure SeedOne()
@@ -1080,6 +1146,41 @@ codeunit 71212 "PF Runner"
         exit(Format(Other.Get()));
     end;
 
+    procedure TempLog_Read(): Integer
+    var
+        TempLog: Codeunit "PF Temp Log";
+    begin
+        exit(TempLog.Total());
+    end;
+
+    procedure ListLog_Read(): Integer
+    var
+        ListLog: Codeunit "PF List Log";
+    begin
+        exit(ListLog.Total());
+    end;
+
+    procedure InitLog_Read(): Integer
+    var
+        Log: Codeunit "PF Init Log";
+    begin
+        exit(Log.Total());
+    end;
+
+    procedure AssignLog_Read(): Integer
+    var
+        Log: Codeunit "PF Assign Log";
+    begin
+        exit(Log.Total());
+    end;
+
+    procedure DeleteAllLog_Read(): Integer
+    var
+        Log: Codeunit "PF DeleteAll Log";
+    begin
+        exit(Log.Total());
+    end;
+
     procedure RetainedLog_Step1()
     var
         C: TestPage "PF Card Stored";
@@ -1198,4 +1299,22 @@ fn a_single_instance_the_second_read_does_not_write_carries_no_assumption() {
     let hit = assumptions::take_hits().contains(&Assumption::HostOpenReadPartFindsAgain);
     assert_eq!(al_testkit::text(v), "7");
     assert!(!hit);
+}
+
+#[test]
+fn a_single_instance_the_second_read_writes_in_place_keeps_the_assumption() {
+    for read in [
+        "TempLog_Read",
+        "ListLog_Read",
+        "InitLog_Read",
+        "AssignLog_Read",
+        "DeleteAllLog_Read",
+    ] {
+        let mut b = al_testkit::Built::from_source(SRC);
+        b.run_in("PF Runner", "RetainedLog_Step1").expect("step 1");
+        assumptions::clear_hits();
+        b.run_in("PF Runner", read).expect("read");
+        let hit = assumptions::take_hits().contains(&Assumption::HostOpenReadPartFindsAgain);
+        assert!(hit, "{read}");
+    }
 }

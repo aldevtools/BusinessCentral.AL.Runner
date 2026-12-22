@@ -48,7 +48,7 @@ impl Session {
         self.mark_single(object, SingleMark::Assumed(a));
     }
 
-    /// Runs `f` and marks with entry `a` the single instances it wrote a global of, and those it created; an instance that
+    /// Runs `f` and marks with entry `a` the single instances it read or wrote a global of, and those it created; an instance that
     /// carries a mark keeps it.
     pub(crate) fn marking_single_writes<T>(&mut self, a: Assumption, f: impl FnOnce(&mut Self) -> T) -> T {
         let held: std::collections::BTreeSet<usize> = self.singletons.keys().copied().collect();
@@ -60,7 +60,8 @@ impl Session {
             self.mark_single_assumed(o, a);
         }
         let (r, uses) = self.marked_uses_in(f);
-        for o in lent.iter().filter(|o| !uses.wrote.contains(o)) {
+        // A write into what a global holds (a temporary record, a nested codeunit) shows only as a read of the global.
+        for o in (lent.iter()).filter(|o| !uses.wrote.contains(o) && !uses.read.contains(o)) {
             if let Some(i) = self.singletons.get(o) {
                 i.borrow_mut().unmeasured = None;
             }
