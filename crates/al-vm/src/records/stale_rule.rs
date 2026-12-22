@@ -649,6 +649,7 @@ impl Session {
     pub(crate) fn recordref_get(&mut self, rec: &Rec, key: &mut [Value]) -> Result<Value, Signal> {
         let before = self.tx.open.reads.chain.count;
         let got = self.record_op(RecordOp::Get, rec, key);
+        self.cap_load(RecordOp::Get, rec, key, &got);
         if before == 0
             && let Some(r) = &mut self.tx.open.reads.chain.first
         {
