@@ -606,13 +606,13 @@ impl Session {
     /// - **Own**: made by the OnRun trigger (not in `start`). The later codeunits see it as OnRun left it, whatever the
     ///   tests did to it: Next, Restart, Delete (assumption `later-codeunit-sequences`, cells N1-N3; the later codeunit
     ///   of corpus-pr2429:"NSQ Reader"/A_Current finds every cell sequence at Current 1). Nothing is carried.
-    /// - **Older**: in `start` and untouched by OnRun. Main's rule stands: a Restart is seen as it was before the step, a Delete
-    ///   after numbers were taken is not measured (the probe cells O3, O4 and M1 do measure it with an asserterror, corpus-pr2429:"NSQ Reader"/A_Current,
-    ///   but their codeunits' own later tests are refused on the sequence, so the state is not known here).
+    /// - **Older**: in `start` and untouched by OnRun. A Restart is seen as it was before the step. A step an asserterror
+    ///   undid is gone and the numbers taken after it stay; one it kept is seen as it was before the step, a Delete too
+    ///   (`Session::later_read_step_fate`, cells O1-O7). Any other Delete after numbers were taken is not measured.
     /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
     ///
-    /// The sequences this decides where main refused or answered otherwise go to `b.later_codeunit_sequences`: a later
-    /// codeunit's calls on them are flagged (assumption `later-codeunit-sequences`).
+    /// The own sequences this decides, and those the session already marked, go to `b.later_codeunit_sequences` whatever
+    /// this returns: a later codeunit's calls on them are flagged (assumption `later-codeunit-sequences`).
     ///
     /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a sequence
     /// of `b` was changed otherwise, which is not pinned; `b` is left as it was, and `names` are the sequences of the
@@ -633,18 +633,17 @@ impl Session {
             })
             .map(|(k, _)| k.clone())
             .collect();
+        // The one place the marks go to the later codeunits, ahead of every return below.
+        b.later_codeunit_sequences.extend(served);
+        b.later_codeunit_sequences.extend(self.later_codeunit_sequences.iter().cloned());
         for (k, then) in &b.sequences {
             if own(k) {
                 continue;
             }
             if let Some(c) = self.sequences_changed.get(k) {
-                // A later test of the codeunit was refused on the sequence and took no numbers from it. BC counts them after
-                // the rollback (corpus-pr2429:"NSQ Reader"/A_Current, cells O2 and O3 read 2, not 1): the state is not known.
-                // Refused only where the codeunit also touched an own sequence; every other codeunit keeps main's answer.
-                if c.later_tests_refused && !served.is_empty() {
-                    return Some(Err(self.numbers_not_followed(b, &own)));
-                }
                 let seen = match (c.restarted, c.deleted) {
+                    // corpus-pr2429:"NSQ Reader"/A_Current, cells O4, O6, O7: a step an asserterror kept.
+                    _ if c.kept_by_rollback => &c.before,
                     (true, false) => &c.before,
                     (false, true) if c.before == *then => then,
                     _ => return Some(Err(self.numbers_not_followed(b, &own))),
@@ -673,7 +672,6 @@ impl Session {
             }
             taken.push((k.clone(), now.clone()));
         }
-        b.later_codeunit_sequences.extend(served);
         if taken.is_empty() && !rolled_back {
             return None;
         }
@@ -735,6 +733,7 @@ impl Session {
         self.held_logins = b.held_logins.clone();
         self.codeunit_left = b.codeunit_left;
         self.later_codeunit_sequences = b.later_codeunit_sequences.clone();
+        self.mark_later_codeunit_sequences();
         self.company_unknown = b
             .company_unknown
             .iter()

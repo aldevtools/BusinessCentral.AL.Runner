@@ -77,30 +77,16 @@ fn numbers_taken_alone_are_followed() {
     assert!(matches!(s.carry_numbers_taken(&mut b, None), Some(Ok(()))));
 }
 
-/// `TakeAndRestart`, with a later test refused on the restarted `S1`.
-fn restart_with_later_tests_refused() -> (Session, Baseline) {
-    let (mut s, b) = after("TakeAndRestart");
-    let (_, change) = (s.sequences_changed.iter_mut())
-        .find(|((_, name), _)| name == "S1")
-        .expect("S1 was restarted");
-    change.later_tests_refused = true;
-    (s, b)
-}
-
-// Red before the fix: main carries an older Restart, and the guard refused it for a codeunit with no own sequence.
+// Red before the fix: the `Err` returns came before the marks of the own sequences.
 #[test]
-fn a_refused_later_test_keeps_mains_answer_without_own_sequences() {
-    let (s, mut b) = restart_with_later_tests_refused();
-    assert!(matches!(s.carry_numbers_taken(&mut b, None), Some(Ok(()))));
-}
-
-#[test]
-fn a_refused_later_test_is_not_followed_when_own_sequences_were_touched() {
-    let (s, mut b) = restart_with_later_tests_refused();
+fn own_sequences_are_marked_when_an_older_one_is_not_followed() {
+    let (s, mut b) = after("TakeAndDelete");
     let mut start = b.clone();
     start.sequences.retain(|(_, name), _| name != "S2");
-    let Some(Err(names)) = s.carry_numbers_taken(&mut b, Some(&start)) else {
-        panic!("the older Restart is not followed beside a touched own sequence");
-    };
-    assert!(names.iter().any(|(_, name)| name == "S1"), "{names:?}");
+    assert!(matches!(
+        s.carry_numbers_taken(&mut b, Some(&start)),
+        Some(Err(_))
+    ));
+    let marked: Vec<_> = b.later_codeunit_sequences.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(marked, ["S2"]);
 }

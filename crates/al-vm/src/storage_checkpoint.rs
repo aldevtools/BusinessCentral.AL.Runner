@@ -636,7 +636,12 @@ impl Session {
             runner_log,
             ..Unmeasured::default()
         };
-        // What the number sequence rule decided for the sequences this session started from (`restore_baseline`).
+        self.mark_later_codeunit_sequences();
+    }
+
+    /// What the number sequence rule decided for the sequences this session holds (`restore_baseline`): every call on
+    /// them passes through assumption `later-codeunit-sequences`, in the codeunit's OnRun and in its tests.
+    pub(crate) fn mark_later_codeunit_sequences(&mut self) {
         for k in self.later_codeunit_sequences.clone() {
             self.assume_sequence(&k, Assumption::LaterCodeunitSequences);
         }

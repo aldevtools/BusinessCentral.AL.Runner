@@ -18,9 +18,9 @@ pub(crate) struct SequenceChange {
     pub before: Sequence,
     pub restarted: bool,
     pub deleted: bool,
-    /// The rollback left the sequence unmeasured (`settle_tx_changes`), so the later tests of the codeunit are refused on
-    /// it and take no numbers from it.
-    pub later_tests_refused: bool,
+    /// An asserterror kept the step (`Session::later_read_step_fate`): the later codeunits still see the sequence as
+    /// `before`.
+    pub kept_by_rollback: bool,
 }
 
 /// One `NumberSequence`.
@@ -524,8 +524,9 @@ impl Session {
             before,
             restarted: false,
             deleted: false,
-            later_tests_refused: false,
+            kept_by_rollback: false,
         });
+        change.kept_by_rollback = false;
         match step {
             SequenceStep::Restart => change.restarted = true,
             SequenceStep::Delete => change.deleted = true,

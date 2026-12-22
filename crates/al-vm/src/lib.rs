@@ -986,8 +986,8 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
-    /// The sequences a later codeunit gets from the rule of assumption `later-codeunit-sequences`
-    /// (`Baseline::later_codeunit_sequences`).
+    /// The sequences whose calls in a later codeunit pass through assumption `later-codeunit-sequences`: those of the
+    /// baseline the session started from and those `later_read_step_fate` answered (`Baseline::later_codeunit_sequences`).
     pub(crate) later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
