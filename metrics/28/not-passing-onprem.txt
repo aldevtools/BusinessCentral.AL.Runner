@@ -152,7 +152,6 @@
 61287 SaveAsXml_File_Instance_AndByNumber
 61287 SaveAs_File_BadPaths
 61288 PActivate_NoDebugger
-61296 AzureAdGraphUser_WithoutDirectory_OnTheTier
 98003 SR_Denied_FindFirst
 98003 SR_Denied_IsEmpty
 98003 SR_Rows
