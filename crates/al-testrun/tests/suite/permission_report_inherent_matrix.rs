@@ -292,6 +292,13 @@ fn kinds() -> Vec<Kind> {
             )),
         },
         Kind {
+            key: "K10g",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ requestpage {{ layout {{ area(Content) {{ field(ExtF; ExtF) {{ ApplicationArea = All; }} }} }} }} trigger OnPreReport() begin ExtF := 'e'; end; var ExtF: Text;"
+            )),
+        },
+        Kind {
             key: "K10f",
             page: false,
             body: leak(format!(

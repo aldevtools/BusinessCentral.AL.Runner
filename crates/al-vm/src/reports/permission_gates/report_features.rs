@@ -14,7 +14,7 @@
 //!   `Commit`, and an error raised after them; G5_22 to G5_27 (:2963-:3153): OnPreReport and OnPostReport alone or both, in
 //!   ProcessingOnly bodies that delete, read a query, call an interface with `Insert(true)`, show a message and ask a Confirm.
 //! - OnPostReport (G2_11b1 to b4 :3677-:3887): a codeunit call, a read, a write and an error.
-//! - the three item triggers (G2_11e :4100-:4190) and a reportextension's OnPreReport and plain added column (G2_11d :4010-:4070; `extensions_measured`).
+//! - the three item triggers (G2_11e :4100-:4190) and a reportextension's OnPreReport (G2_11d :4010-:4070), with a plain added column in FRX (ReportInherentTwins.al :7229 and on; `extensions_measured`).
 //! - OnInitReport: empty, one call `Log.Add('init')` on a global codeunit variable of the report (no other expression gives the codeunit) of a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit, and that call followed by
 //!   `CurrReport.Quit()`. No cell read another table, wrote, raised an error or has a `with` there, so such a body keeps main's refusal
 //!   (`init_body`); a `Quit` keeps it too (`quit_unmeasured`).
@@ -332,12 +332,18 @@ fn columns_measured(po: bool, i: &ir::ReportItem) -> bool {
     })
 }
 
-/// The reportextensions of the report are what the cells' are (FRX, G2_11d of Twin10): an OnPreReport of its own and plain columns added to
+/// The reportextensions of the report are what the cells' are (FRX :7229 and on; G2_11d :4010-:4070 of Twin10, OnPreReport alone): an OnPreReport of its own and plain columns added to
 /// items of the report, no property. `Report::items` holds none of what an extension adds, so a data item, a `modify` block, labels and a
 /// layout refuse here. An extension that changes no run (`Report::extensions` leaves it out: a request page alone) has no cell either.
 fn extensions_measured(engine: &crate::Engine, object: usize, r: &ir::Report) -> bool {
     let objects = &engine.program.objects;
+    // The page of the report lists the extensions that have a `requestpage` section, whether the report has one or not.
+    let request_page = objects[object]
+        .page
+        .as_ref()
+        .is_some_and(|p| !p.extensions.is_empty() || !p.ext_triggers.is_empty());
     r.extension_layouts.is_empty()
+        && !request_page
         && crate::reports::excel_sheets::extensions_of(objects, object).all(|e| {
             let x = &objects[e];
             r.extensions.contains(&e)
