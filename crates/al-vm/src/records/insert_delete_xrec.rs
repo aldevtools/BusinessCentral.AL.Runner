@@ -722,6 +722,28 @@ impl Session {
     /// `delete_all`: the record of such a `DeleteAll` whose row `rec` is (per row xRec is the row as read with the caller's
     /// filters and key, XRecPartialDepTests.al `DepBI_DeleteAll_True`). xRec gets Rec's fields as they are now (for an insert,
     /// before `assign_system_id`). `run_trigger`: the statement's RunTrigger argument. The second value is the call of a table where [`ExtXrecMiss::NoExtensionTrigger`] holds.
+    /// Whether `rec`, filled under `SetLoadFields`, no longer matches the row stored under its key: that row changed
+    /// after the fetch, or the key did. BC raises InconsistentRead or DB:RecordChanged in that `Delete(true)` (al-runner
+    /// PR 11106 review round 2, cells `C_S9`, `C_S10`, `C_S19`, corpus PR 2478; al-runner issues 10939 and 11109), which
+    /// is not built, so xRec there keeps main's refusal. A store error counts as changed.
+    fn fetched_row_changed(&mut self, t: &TableDef, rec: &Rec) -> bool {
+        let fetched = {
+            let r = rec.borrow();
+            match &r.load.buffer {
+                Some(b) if r.load.list.request().is_some() && !r.temporary => b.fetched.0.clone(),
+                _ => None,
+            }
+        };
+        let Some(fetched) = fetched else {
+            return false;
+        };
+        let stored = self.cx_for(rec, t).and_then(|cx| {
+            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+            al_data::Store::get(&*self.store_for(rec)?, &cx, t, &pk).map_err(|e| Signal::unsupported(format!("{e}")))
+        });
+        !matches!(stored, Ok(Some(row)) if fields_identical(&row, &fetched))
+    }
+
     pub(crate) fn insert_delete_call(
         &mut self,
         t: &TableDef,
@@ -735,6 +757,9 @@ impl Session {
         let caller = delete_all.map_or(rec, RowOf::caller);
         if let Err(miss) = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some()) {
             return (Err(miss), None);
+        }
+        if delete_all.is_none() && kind == CallKind::Delete && self.fetched_row_changed(t, rec) {
+            return (Err(ExtXrecMiss::LoadFields), None);
         }
         // Where no extension declares one of the six triggers, no extension trigger gets the served xRec: outside main's
         // placements the table's own trigger gets main's fields in its xRec and the subscribers main's answer (a table without
@@ -1328,36 +1353,46 @@ impl Session {
         self.record_op_unflagged(method, rec, args)
     }
 
-    /// A `Modify` through the call's xRec `x` (or a copy of it) that BC answers with DB:RecordChanged, at once or at the
-    /// statement's own write, in a single statement while the row under the xRec's key is stored:
-    /// - in a `Delete(true)`: the Modify writes the row, and the delete then raises it after the extension's OnDelete
-    ///   (al-runner PR 11106 review round 2, cells `C_S1_*_13`, `_14`, `C_S2_*_13`, `_14` at `E.BD`, `T.D`, `E.D`, corpus
-    ///   PR 2478);
-    /// - in an `Insert(true)` whose xRec holds another row version than the inserted row: the Modify raises it
-    ///   (`C_S3_EAI_13`, `_14`; with the row's own version it writes, `C_S4_EAI_13`).
+    /// A `Modify` through the call's xRec `x` (or a copy of it) that keeps main's refusal:
+    /// - in an `Insert(true)` statement whose xRec holds another row version than the inserted row: BC raises
+    ///   DB:RecordChanged at the Modify (al-runner PR 11106 review round 2, cells `C_S3_EAI_13`, `_14`; with the row's own
+    ///   version it writes, `C_S4_EAI_13`; corpus PR 2478). That compare is not built (al-runner issue 11109);
+    /// - in a row of a `DeleteAll(true)` whose row is gone (`C_S5_EAD_13`, `_14`);
+    /// - in a `Delete(true)` statement with the answer used or inside a TryFunction (no cell).
     ///
-    /// The compare of the fetched row version at these writes is not built (al-runner issue 11109), so they keep main's
-    /// refusal. Where no row is stored the Modify raises DB:RecordNotFound as it does (`C_S1_EAD_13`, `C_S3_EBI_13`), and
-    /// in a row of a `DeleteAll(true)` it writes and the row is deleted (`C_S5_*_13`, `C_S6_*_13`).
+    /// Every other one runs: in a `Delete(true)` statement it writes the row and the delete raises DB:RecordChanged; where
+    /// no row is stored it raises DB:RecordNotFound (`C_S1_EAD_13`, `C_S3_EBI_13`).
     fn xrec_modify_before_version_compare(&mut self, x: &Rec) -> Result<bool, Signal> {
         let table = x.borrow().table as usize;
         let call = (self.insert_delete_calls.borrow().iter().rev())
             .find(|c| c.table == table)
             .map(|c| (c.statement, c.kind));
-        let Some((true, kind)) = call else {
+        let Some((statement, kind)) = call else {
             return Ok(false);
         };
+        if statement && matches!(kind, CallKind::Delete) {
+            // Served (`running_ops.rs` `xrec_modify_under_delete`); a `Modify` whose answer is used, or in a TryFunction,
+            // is not measured. With `SetLoadFields` (`C_S1_EBD_13`, `_14`) BC's Rec then reads the written value in the
+            // delete's triggers, which is not built (the delete loads Rec before them, al-runner issue 10939).
+            let partial = x.borrow().load.list.request().is_some();
+            return Ok(partial || self.ret_used || self.tx.try_depth != 0);
+        }
         let t = self.table(x)?;
         let cx = self.cx_for(x, &t)?;
         let pk = Self::sql_key(x, &t, &x.borrow().fields);
         let stored =
             al_data::Store::get(&*self.store_for(x)?, &cx, &t, &pk).map_err(|e| Signal::unsupported(format!("{e}")))?;
         let Some(stored) = stored else {
-            return Ok(false);
+            // In a row of a `DeleteAll` whose row is gone (`C_S5_EAD_13`, `_14`), BC's DB:RecordNotFound reaches a guarded
+            // `Codeunit.Run`, which is not reproduced here.
+            return Ok(!statement);
         };
+        if !statement {
+            return Ok(false);
+        }
         let version = (t.fields.iter()).position(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION);
         let same_version = version.is_some_and(|i| x.borrow().fields[i].identical(&stored[i]));
-        Ok(matches!(kind, CallKind::Delete) || !same_version)
+        Ok(!same_version)
     }
 
     /// The routine running now is a trigger `OnBeforeInsert` or `OnBeforeDelete` (of a table extension, at the caller).

@@ -160,6 +160,8 @@ pub(crate) struct WriteCall {
     xrec: RefCell<XrecBuffer>,
     /// The xRecs handed out in the call ([`HandedXrec`]); entries of dropped xRecs leave at the next hand-out.
     xrecs: RefCell<Vec<HandedXrec>>,
+    /// By-value copies of xRecs of the call ([`Session::note_xrec_copy`]).
+    xrec_copies: RefCell<Vec<std::rc::Weak<RefCell<RecordState>>>>,
     /// A record method outside [`MEASURED_ACTS`], or a write of a whole record, ran on Rec since the call
     /// ([`Session::note_write_call_touch`]): the call answers as main does from then on, except for the view of its
     /// xRecs, which keeps following Rec ([`Session::pull_xrec_view`]).
@@ -729,6 +731,12 @@ impl WriteCall {
         handed
     }
 
+    /// Whether `x` is an xRec the call gave its buffer, or a by-value copy of one.
+    fn is_xrec(&self, x: &Rec) -> bool {
+        (self.xrecs.borrow().iter()).any(|h| h.buffer && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
+            || (self.xrec_copies.borrow().iter()).any(|c| std::ptr::eq(c.as_ptr(), Rc::as_ptr(x)))
+    }
+
     /// Whether `fields` are the fields of the call's xRec buffer.
     pub(crate) fn xrec_holds(&self, fields: &[Value]) -> bool {
         fields_identical(&self.xrec.borrow().fields, fields)
@@ -958,6 +966,18 @@ impl Session {
     ///
     /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
     /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
+    /// Whether `x` is the xRec of a running call, or a by-value copy of it.
+    pub(crate) fn is_call_xrec(&self, x: &Rec) -> bool {
+        self.write_calls.borrow().iter().any(|c| c.is_xrec(x))
+    }
+
+    /// `copy` was made by value from `source`.
+    pub(crate) fn note_xrec_copy(&self, source: &Rec, copy: &Rec) {
+        for c in self.write_calls.borrow().iter().filter(|c| c.is_xrec(source)) {
+            c.xrec_copies.borrow_mut().push(Rc::downgrade(copy));
+        }
+    }
+
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
@@ -1076,6 +1096,7 @@ impl Session {
             fields,
             xrec: RefCell::new(xrec),
             xrecs: RefCell::new(Vec::new()),
+            xrec_copies: RefCell::default(),
             touched: Cell::new(false),
             row_view: Cell::new(row_view),
             after_own_insert: {
