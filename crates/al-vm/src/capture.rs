@@ -20,7 +20,7 @@
 
 mod events;
 
-pub use events::{FieldChange, FieldValue, MAX_RECORD_EVENTS, RecordEvents, WriteEvent};
+pub use events::{FieldChange, FieldValue, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
 
 use crate::exec::CapSite;
 use crate::{Frame, Session};
@@ -163,6 +163,22 @@ struct CapFrame {
     stmt_base: usize,
 }
 
+/// What was open at a moment: the lengths of `Capture::stmt` and `Capture::active` (`Session::cap_open_now`).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct CapOpen {
+    stmt: usize,
+    active: usize,
+}
+
+/// Where a record event takes place (`Capture::place`).
+struct Place {
+    scope: Option<String>,
+    /// The object and the index of the routine.
+    routine: Option<(usize, usize)>,
+    /// The statement: its position id.
+    statement: Option<u32>,
+}
+
 pub(crate) struct Capture {
     cfg: CaptureConfig,
     out: Captured,
@@ -180,6 +196,16 @@ impl Capture {
     /// Whether the routine running now is captured.
     pub(crate) fn tracking(&self) -> bool {
         self.frames.last().is_some_and(|f| f.tracked)
+    }
+
+    /// The routine of the app under test whose statement runs, and that statement: a frame without an open statement has none.
+    fn place(&self) -> Place {
+        let at = (self.frames.iter().rev()).find(|f| f.tracked && self.stmt.len() > f.stmt_base);
+        Place {
+            scope: at.map(|f| f.scope.clone()),
+            routine: at.map(|f| (f.object, f.routine)),
+            statement: at.and(self.stmt.last().copied()),
+        }
     }
 
     fn innermost(&self) -> (Option<u32>, Option<u32>) {
@@ -491,14 +517,26 @@ impl Session {
         }
     }
 
-    /// The depth of the open statements (an `asserterror` that catches an error drops what the error left open).
-    pub(crate) fn cap_stmt_depth(&self) -> usize {
-        self.capture.as_ref().map_or(0, |c| c.stmt.len())
+    /// What is open now: the statements and the loops (`Session::cap_close_to`).
+    pub(crate) fn cap_open_now(&self) -> CapOpen {
+        self.capture.as_ref().map_or(CapOpen::default(), |c| CapOpen {
+            stmt: c.stmt.len(),
+            active: c.active.len(),
+        })
     }
 
-    pub(crate) fn cap_stmt_truncate(&mut self, n: usize) {
-        if let Some(c) = self.capture.as_mut() {
-            c.stmt.truncate(n);
+    /// An error that a statement catches (an `asserterror`, the arguments of a TryFunction call) went through what was
+    /// opened since `at`: the statements it left open are closed, and so are the loops it left, as `Unfinished` (an
+    /// error went through them). What the error left in a called routine ended with that routine (`cap_leave_frame`).
+    pub(crate) fn cap_close_to(&mut self, at: CapOpen) {
+        let Some(c) = self.capture.as_mut() else { return };
+        c.stmt.truncate(at.stmt);
+        let left: Vec<u32> = c.active.drain(at.active.min(c.active.len())..).collect();
+        for &id in &left {
+            c.close(id, ClosedBy::Unfinished);
+        }
+        if let Some(fr) = c.frames.last_mut() {
+            fr.loops.retain(|l| !left.contains(l));
         }
     }
 

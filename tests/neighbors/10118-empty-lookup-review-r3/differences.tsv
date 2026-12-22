@@ -1,7 +1,0 @@
-# key	entry
-# Temporary caller record of Page.RunModal(0, Rec): the open is served (corpus PR 1873 :870) and marks; the caller's record
-# keeps main's answer until corpus issue 1904 measures it. The statement TpClose tests do not differ: main's refusal.
-NR ELK3 Temp Tests::RunModal0_TempRec_TpCancel	ASSUMED empty-view-open-stamps-key (corpus PR 1873 open; the close keeps main's answer)
-NR ELK3 Temp Tests::RunModal0_TempRec_TpNoAction	ASSUMED empty-view-open-stamps-key (corpus PR 1873 open; the close keeps main's answer)
-NR ELK3 Temp Tests::RunModal0_TempRec_TpOKCaught	ASSUMED empty-view-open-stamps-key (corpus PR 1873 open; the close keeps main's answer)
-NR ELK3 Temp Tests::RunModal0_TempRec_Hidden_TpCancel	ASSUMED empty-view-open-stamps-key (corpus PR 1873 open; the close keeps main's answer)

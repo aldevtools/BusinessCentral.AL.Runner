@@ -97,8 +97,8 @@ impl Session {
         let left_on = new_rows.len();
         let (shown, stored) = {
             let mut s = st.borrow_mut();
-            new_rows.append(&mut s.window);
-            s.window = new_rows;
+            new_rows.append(&mut s.window.take());
+            s.window = new_rows.into();
             let triggers_run = s.triggers_run;
             s.window_held_above = Some(HeldAbove {
                 rows: s.window.len(),
@@ -293,8 +293,8 @@ impl Session {
         }
         let (shown, stored) = {
             let mut s = st.borrow_mut();
-            new_rows.append(&mut s.window);
-            s.window = new_rows;
+            new_rows.append(&mut s.window.take());
+            s.window = new_rows.into();
             s.window_held_above = Some(HeldAbove {
                 rows: s.window.len(),
                 stopped: false,

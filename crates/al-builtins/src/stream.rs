@@ -2552,6 +2552,17 @@ fn write_text_length(enc: Encoding, a: &[Value]) -> Result<Option<usize>, Signal
     }
 }
 
+/// What `OutStream.WriteText` writes for U+0301 on a default, MS-DOS or Windows stream: U+00B4 (code page 1252's best fit),
+/// whose byte the encoding gives, D6 by the Byte to Char table and B4 on Windows (assumption `write-text-accent-bytes`).
+/// U+0301 only; UTF-8 and UTF-16 write it plainly.
+fn accent_fit(enc: Encoding, text: String) -> String {
+    if !matches!(enc, Encoding::MsDos | Encoding::Windows) || !text.contains('\u{301}') {
+        return text;
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::WriteTextAccentBytes);
+    text.replace('\u{301}', "\u{B4}")
+}
+
 /// `WriteText(Text)` writes the text in the stream's encoding and no terminator; `WriteText()` writes
 /// CR LF (:OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed).
 fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -2595,6 +2606,8 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         Some(n) => text.chars().take(n).collect(),
         None => text,
     };
+    // Only `WriteText(Text)` is measured; `WriteText(Text, Length)` keeps what it wrote before.
+    let text = if a.len() == 1 { accent_fit(enc, text) } else { text };
     let bytes = if enc == Encoding::MsDos && text.contains('\u{A7}') {
         // `OutStream.WriteText` writes `§` to an MS-DOS stream as the code page's 0x15 (corpus PR 1549
         // JsonYamlFinalStreams.al:95 `sect-m-*`, read back by ReadFromYaml as U+0015). Only this writer is measured.

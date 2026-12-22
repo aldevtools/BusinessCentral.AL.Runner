@@ -4,8 +4,7 @@
 use super::*;
 
 /// The table and the field whose OptionCaption an Option column shows: the bare field, or `Item.Field` where al-sema
-/// `reports/column_source.rs` `option_caption_measured` admits it (assumption `report-column-qualified-option-caption`, corpus
-/// PR 1652: DataItemNamesDottedQualifier.al:678 at cf6884b9). Any other qualified Option column shows the member name.
+/// `reports/column_source.rs` `option_caption_measured` admits it (corpus DataItemNamesDottedQualifier.al:616, :678). Any other qualified Option column shows the member name.
 pub(super) fn option_field<'a>(
     t: &'a Option<Arc<al_data::TableDef>>,
     c: &ir::ReportColumn,
@@ -14,18 +13,6 @@ pub(super) fn option_field<'a>(
         .item_field
         .filter(|_| c.measured_field == ir::MeasuredField::OptionCaption);
     Some((t.as_ref()?, c.field.or(qualified)?))
-}
-
-/// [`option_field`] of a column that shows the caption: marks the assumption when the field is the qualified one.
-pub(super) fn shown_option_field<'a>(
-    t: &'a Option<Arc<al_data::TableDef>>,
-    c: &ir::ReportColumn,
-) -> Option<(&'a Arc<al_data::TableDef>, usize)> {
-    let at = option_field(t, c)?;
-    if c.field.is_none() {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportColumnQualifiedOptionCaption);
-    }
-    Some(at)
 }
 
 /// Whether column `c` of the report itself (`own`, not one a reportextension adds) reads a field of a global record variable
