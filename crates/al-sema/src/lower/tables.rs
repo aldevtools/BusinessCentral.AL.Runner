@@ -374,7 +374,7 @@ impl Lowerer<'_> {
             let mut conditions = Vec::new();
             let mut filters = Vec::new();
             let mut values = Vec::new();
-            let mut blank_not_first = Vec::new();
+            let mut blank_member = Vec::new();
             for (k, (name, text)) in a.conditions.iter().enumerate() {
                 let Some(pos) = field_pos(own, name) else {
                     return Vec::new();
@@ -382,7 +382,8 @@ impl Lowerer<'_> {
                 conditions.push(pos);
                 let is_filter = a.filter_conditions.get(k).copied().unwrap_or(false);
                 filters.push(is_filter);
-                blank_not_first.push(!is_filter && blank_member_not_first(&own.fields[pos].ty, text));
+                let blank = blank_const_member(&own.fields[pos].ty, text).flatten();
+                blank_member.push(blank.filter(|_| !is_filter));
                 // The value the table lists: the ordinal of an option member, the ordinals of an alternative
                 // `A | B` of members joined by `|` (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition). Any other
                 // shape of a filter is not pinned.
@@ -472,7 +473,7 @@ impl Lowerer<'_> {
                 conditions,
                 filters,
                 values,
-                blank_not_first,
+                blank_member,
                 table,
                 field,
             });
@@ -1439,10 +1440,4 @@ fn blank_const_member(ty: &Ty, value: &str) -> Option<Option<usize>> {
         }
         _ => None,
     }
-}
-
-/// Whether the condition is `const(" ")` on an Option whose blank member is not its first one: it has no arm the runtime applies,
-/// and reads 0/0 in the Field table (corpus PR 2324, FieldRelationFieldNoTypePairs.al, ConstBranch).
-fn blank_member_not_first(ty: &Ty, value: &str) -> bool {
-    matches!(blank_const_member(ty, value), Some(Some(n)) if n > 0)
 }

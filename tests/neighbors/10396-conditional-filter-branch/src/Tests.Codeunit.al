@@ -199,8 +199,8 @@ codeunit 50150 "NB CFB Tests"
         Check(Database::"NB CFB Parcel", 22, 0, 0);
     end;
 
-    // Applied_*: one const() the runtime applies, 0/0 as on main (corpus PR 2370, FieldTable_ConstKinds). Unmeasured_*: a const() beside a
-    // filter of a kind no cell has keeps main's answer, a refusal of RelationFieldNo; 0/0 is what BC gives every other conditional relation.
+    // Applied_*: one const() the runtime applies, 0/0 as on main (corpus PR 2370, FieldTable_ConstKinds). Unmeasured_*: a Decimal const()
+    // beside a filter, which the cells have only with 0, keeps main's answer, a refusal of RelationFieldNo; 0/0 is what BC gives every other conditional relation.
 
     [Test]
     procedure Applied_ConstBlankFirst()
@@ -263,20 +263,92 @@ codeunit 50150 "NB CFB Tests"
     end;
 
     [Test]
-    procedure Unmeasured_BooleanConstAndFilter()
+    procedure Measured_BooleanConstAndFilter()
     begin
         Check(Database::"NB CFB Parcel", 40, 0, 0);
     end;
 
     [Test]
-    procedure Unmeasured_TextConstAndFilter()
+    procedure Measured_TextConstAndFilter()
     begin
         Check(Database::"NB CFB Parcel", 41, 0, 0);
     end;
 
     [Test]
-    procedure Unmeasured_BlankFirstConstAndFilter()
+    procedure Measured_BlankFirstConstAndFilter()
     begin
         Check(Database::"NB CFB Parcel", 42, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_CodeBlankAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 43, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_EnumBlankFirstAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 44, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_EnumBlankLaterAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 45, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_OptionBlankLaterAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 46, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_BooleanFalseAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 47, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_TextBlankAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 48, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_DateTimeAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 49, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_IntegerZeroAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 50, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_IntegerFiveAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 51, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_FilterThenCode()
+    begin
+        Check(Database::"NB CFB Parcel", 52, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_TwoConstsAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 53, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_DecimalAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 54, 0, 0);
     end;
 }

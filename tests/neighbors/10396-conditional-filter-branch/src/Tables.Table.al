@@ -34,11 +34,15 @@ table 50101 "NB CFB Parcel"
         field(21; ConstBlankMember; Code[20]) { TableRelation = if (Place = const(" ")) "NB CFB Shelf"; }
         field(22; ConstDateTime; Code[20]) { TableRelation = if (Moment = const(0DT)) "NB CFB Shelf"; }
         // Fields 30 to 34: one const() the runtime applies, 0/0 on both. Fields 35 to 39: beside a filter, and three or more conditions
-        // (corpus PR 2370). Fields 40 to 42: no cell has the kind beside a filter.
+        // (corpus PR 2370). Fields 40 to 53: the other kinds and the blank
+        // values beside a filter (corpus PR 2453). Field 54: a Decimal is measured only with 0.
         field(23; Slot; Option) { OptionMembers = " ",A,B; }
         field(24; Sort; Enum "NB CFB Sort") { }
         field(25; Flag; Boolean) { }
         field(26; Label; Text[20]) { }
+        field(27; First; Enum "NB CFB First") { }
+        field(28; Later; Enum "NB CFB Later") { }
+        field(29; Amount; Decimal) { }
         field(30; ConstBlankFirst; Code[20]) { TableRelation = if (Slot = const(" ")) "NB CFB Shelf"; }
         field(31; ConstEnum; Code[20]) { TableRelation = if (Sort = const(Y)) "NB CFB Shelf"; }
         field(32; ConstBoolean; Code[20]) { TableRelation = if (Flag = const(true)) "NB CFB Shelf"; }
@@ -52,10 +56,24 @@ table 50101 "NB CFB Parcel"
         field(40; BooleanConstAndFilter; Code[20]) { TableRelation = if (Flag = const(true), Kind = filter(A | B)) "NB CFB Shelf"; }
         field(41; TextConstAndFilter; Code[20]) { TableRelation = if (Label = const('X'), Kind = filter(A | B)) "NB CFB Shelf"; }
         field(42; BlankFirstConstAndFilter; Code[20]) { TableRelation = if (Slot = const(" "), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(43; CodeBlankAndFilter; Code[20]) { TableRelation = if ("Group Code" = const(''), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(44; EnumBlankFirstAndFilter; Code[20]) { TableRelation = if (First = const(" "), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(45; EnumBlankLaterAndFilter; Code[20]) { TableRelation = if (Later = const(" "), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(46; OptionBlankLaterAndFilter; Code[20]) { TableRelation = if (Place = const(" "), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(47; BooleanFalseAndFilter; Code[20]) { TableRelation = if (Flag = const(false), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(48; TextBlankAndFilter; Code[20]) { TableRelation = if (Label = const(''), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(49; DateTimeAndFilter; Code[20]) { TableRelation = if (Moment = const(0DT), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(50; IntegerZeroAndFilter; Code[20]) { TableRelation = if (Level = const(0), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(51; IntegerFiveAndFilter; Code[20]) { TableRelation = if (Level = const(5), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(52; FilterThenCode; Code[20]) { TableRelation = if (Kind = filter(A | B), "Group Code" = const('X')) "NB CFB Shelf"; }
+        field(53; TwoConstsAndFilter; Code[20]) { TableRelation = if ("Group Code" = const('X'), Sort = const(Y), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(54; DecimalAndFilter; Code[20]) { TableRelation = if (Amount = const(5), Kind = filter(A | B)) "NB CFB Shelf"; }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+enum 50105 "NB CFB First" { value(0; " ") { } value(1; A) { } }
+enum 50106 "NB CFB Later" { value(0; A) { } value(1; " ") { } }
 enum 50104 "NB CFB Sort" { value(0; X) { } value(1; Y) { } }
 
 tableextension 50103 "NB CFB Category Ext" extends "Item Category"
