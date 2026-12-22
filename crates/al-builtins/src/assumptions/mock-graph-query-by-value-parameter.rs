@@ -4,7 +4,7 @@ MockGraphQueryByValueParameter => {
     tests: "No Microsoft test beyond the pinned one. Measured on a local BC of each supported major (corpus PR 2449), 30 shapes each for System.Text.StringBuilder, List`1 and MockGraphQuery, the caller's variable empty and held: the caller sees the callee's new instance in every shape.",
     probe: "corpus PR 2449",
     awaiting: Awaiting {
-        issues: &[],
+        issues: &[11080],
         cases: &[r#"corpus-pr2449:"DN Ref Mock Test""#],
         since: "2026-12-22",
     },
