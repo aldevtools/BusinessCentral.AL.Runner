@@ -638,6 +638,17 @@ pub(crate) enum Op {
 }
 
 impl Op {
+    /// The word of BC's texts and codes (`IndirectRead`, `DB:ClientReadDenied`).
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Op::Read => "Read",
+            Op::Insert => "Insert",
+            Op::Modify => "Modify",
+            Op::Delete => "Delete",
+            Op::Execute => "Execute",
+        }
+    }
+
     /// The permission in plain words, for messages.
     fn describe(self) -> &'static str {
         match self {
@@ -940,8 +951,9 @@ impl Session {
         }
         // The object grant `G`: the caller's own `Permissions` property (pin 4: corpus:"LT Y19 Perm Composition"/Y19_P7_FrameRule, the frame's
         // object only). Code of an extension object: below.
-        let mut grant = match calc {
-            Calc::FlowField => true,
+        // A CalcFields or CalcSums needs none (corpus:"LT Y24 Perm Reads" for a FlowField; corpus PR 2487 for CalcSums).
+        let grant = match calc {
+            Calc::FlowField | Calc::Sums => true,
             _ => match self.object_grant_of(access, caller) {
                 Ok(g) => g,
                 Err(why) => return Verdict::Refuse(why),
@@ -953,7 +965,6 @@ impl Session {
                 Ok(level) => u = level,
                 Err(why) => unpinned = Some(why.into()),
             }
-            grant |= calc == Calc::Sums && u == 1;
         }
         let letter_beside_level = !lower.is_empty() && (assumed == 2 || eff.level(access) == 2);
         let decision = match decide(u, grant) {
@@ -964,7 +975,12 @@ impl Session {
             d => d,
         };
         match decision {
-            Decision::Allow => Verdict::Allow,
+            Decision::Allow => {
+                if calc == Calc::Sums && self.object_grant_of(access, caller) != Ok(true) {
+                    assume(Assumption::InherentPermissionsLowerCaseLetters);
+                }
+                Verdict::Allow
+            }
             Decision::Deny { .. } if unpinned.is_some() => Verdict::Refuse(format!(
                 "a permission denial ({}) where an inherent permission is not read: {}",
                 access.describe(),
@@ -1371,7 +1387,8 @@ impl Session {
                         "a FlowField over an empty source table; Y24PermReads.al pins it with rows",
                     )));
                 }
-                Err(self.denial_error(access, "IndirectRead", "Read", by))
+                let denied = Err(self.denial_error(access, "IndirectRead", "Read", by));
+                self.in_other_company(rec, access, true, denied)
             }
         }
     }
@@ -1548,7 +1565,10 @@ impl Session {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             Verdict::Deny { by, .. } if let Some(close) = self.extension_page_denial(access, by) => Err(close),
-            Verdict::Deny { indirect, by } => self.write_denied(method, rec, args, access, indirect, by, caller),
+            Verdict::Deny { indirect, by } => {
+                let denied = self.write_denied(method, rec, args, access, indirect, by, caller);
+                self.in_other_company(rec, access, indirect, denied)
+            }
         }
     }
 
@@ -1608,21 +1628,21 @@ impl Session {
                      this read is neither",
                 );
             }
-            let denied = self.read_denied(method, rec, args, access, indirect, by, caller);
-            return self.in_other_company(method, rec, args, access, indirect, denied);
+            return self.read_denied(method, rec, args, access, indirect, by, caller);
         }
-        let word = match access.op {
-            Op::Insert => "Insert",
-            Op::Modify => "Modify",
-            Op::Delete => "Delete",
-            _ => return refuse("ADR-062 section 2"),
-        };
+        if !matches!(access.op, Op::Insert | Op::Modify | Op::Delete) {
+            return refuse("ADR-062 section 2");
+        }
+        let word = access.op.word();
         match method {
             R::Insert if self.row_exists(rec)? => {
-                return refuse("an Insert of a key that exists (which error comes first is not pinned)");
+                let triggers = !matches!(args, [] | [Value::Boolean(false)]);
+                self.row_state_write_denial(access, caller, triggers)?;
             }
+            // Rename's arguments are the new key: it has no RunTrigger.
             R::Modify | R::Delete | R::Rename if !self.row_exists(rec)? => {
-                return refuse("on a row that does not exist (which error comes first is not pinned)");
+                let triggers = method != R::Rename && matches!(args, [Value::Boolean(true)]);
+                self.row_state_write_denial(access, caller, triggers)?;
             }
             R::Insert | R::Modify | R::Delete | R::Rename => {}
             R::ModifyAll | R::DeleteAll => {
@@ -1645,13 +1665,12 @@ impl Session {
                 let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
                     .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
                 if matching == 0 && !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
-                    return refuse(
-                        "with a filter that matches no row of a table with rows, in a shape no probe measured \
-                         (record/Y19PermWrites.al:294-307 and record/Y19PermNoMatchShapes.al pin some)",
-                    );
+                    self.row_state_write_denial(access, caller, triggers)?;
                 }
             }
-            R::Truncate => self.truncate_denial_measured(rec, access)?,
+            // Truncate of an empty table raises nothing (corpus PR 2487).
+            R::Truncate if self.truncates_empty_table(rec, caller)? => return Ok(()),
+            R::Truncate => self.truncate_denial(rec, access, caller)?,
             _ => return refuse("ADR-062 section 2"),
         }
         let heads = self.engine.program.objects.heads();
@@ -1740,8 +1759,7 @@ impl Session {
     ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
     /// - on an empty table nothing raises a permission error and the method answers as usual.
     ///
-    /// A method that finds no row on a table that has rows: [`Session::read_no_match`]. A Next and an indirect CalcSums are not
-    /// pinned: they refuse.
+    /// A method that finds no row on a table that has rows: [`Session::read_no_match`].
     #[allow(clippy::too_many_arguments)]
     fn read_denied(
         &mut self,
@@ -1843,12 +1861,26 @@ impl Session {
         }
         let n = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
+        // A CalcSums is denied whether a row matches or not (corpus PR 2487).
+        if method == R::CalcSums {
+            // Main raised this with a matching row, by code without the grant.
+            if n == 0 || self.object_grant_of(access, by) == Ok(true) {
+                assume(Assumption::InherentPermissionsLowerCaseLetters);
+            }
+            return Err(self.denial_error(access, "IndirectRead", "Read", by));
+        }
         if n == 0 {
             // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`).
             if method == R::FindFirst {
                 return Err(self.read_denial_no_match(access, indirect, by));
             }
-            return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
+            let answer = self.read_no_match(method, rec, args, access, indirect, by, caller, total);
+            return match answer {
+                Err(Signal::Unsupported(refusal)) => self
+                    .probed_no_row_read(method, rec, args, access, indirect, by, caller)
+                    .unwrap_or(Err(Signal::Unsupported(refusal))),
+                answer => answer,
+            };
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).
@@ -1858,13 +1890,6 @@ impl Session {
             R::Next => Err(self.read_denial(method, args, access, indirect, by)),
             R::Find | R::FindFirst | R::FindLast | R::FindSet | R::Count | R::CountApprox | R::IsEmpty => {
                 Err(self.read_denial(method, args, access, indirect, by))
-            }
-            R::CalcSums if self.session_read_level(access) == 0 => {
-                // With the grant, the cells of corpus PR 2487.
-                if indirect {
-                    assume(Assumption::InherentPermissionsLowerCaseLetters);
-                }
-                Err(self.denial_error(access, "IndirectRead", "Read", by))
             }
             _ => refuse("a read shape other than the ones Y24PermReads.al pins"),
         }
@@ -1899,12 +1924,6 @@ impl Session {
         }
         self.permission_from_al = self.permission_checks();
         self.record_op(al_builtins::record_op::RecordOp::Count, rec, &mut [])
-    }
-
-    /// The level the assigned sets give `access` before inherent permissions and object grants.
-    fn session_read_level(&self, access: Access) -> u8 {
-        // An unrestricted session (checked only for the license) holds Yes from its sets.
-        self.permissions.as_ref().map_or(1, |e| e.level(access))
     }
 
     /// Whether every field of `rec`'s primary key holds its blank value.

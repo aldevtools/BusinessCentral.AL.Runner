@@ -15,8 +15,9 @@ use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// The level the lower-case letters `letters` (the levels of an attribute that names `access`, and the index into
-    /// `frames` of its routine) add to a level neither the sets nor the table's property give: indirect. `caller` is the
-    /// object whose code makes the access. `Err` for an object that is no table data, which no cell measures.
+    /// `frames` of its routine) add to a level neither the sets nor the table's property give: indirect, whatever the kind of
+    /// the object that holds the letter and of `caller`, the object whose code makes the access (corpus PR 2487). `Err` for an
+    /// object that is no table data, which no cell measures.
     pub(crate) fn lower_case_level(
         &self,
         access: Access,
@@ -26,15 +27,6 @@ impl Session {
         grant: bool,
         sums: bool,
     ) -> Result<u8, &'static str> {
-        use al_ir::ObjKind as K;
-        let last = self.frames.len().wrapping_sub(1);
-        // Corpus PR 2487 measures the letter on the accessing procedure for pages, reports and extensions; a letter on a
-        // caller is measured for codeunits, their triggers-in-tables and queries only. An xmlport is not measured.
-        match self.engine.program.objects.heads()[caller].kind {
-            K::Codeunit | K::Table | K::Query => {}
-            K::Page | K::Report | K::TableExtension | K::PageExtension if letters.iter().any(|&(_, i)| i == last) => {}
-            _ => return Err("a lower-case [InherentPermissions] letter in a shape no probe measures"),
-        }
         if access.kind != 0 {
             return Err("a lower-case [InherentPermissions] letter for an object that is not table data");
         }
@@ -44,8 +36,7 @@ impl Session {
         if sums || !pinned {
             assume(Assumption::InherentPermissionsLowerCaseLetters);
         }
-        // A CalcSums under a letter needs no grant (corpus PR 2487): the level is Yes.
-        Ok(if sums { 1 } else { 2 })
+        Ok(2)
     }
 
     /// Whether the letter is in the shape corpus:"LT IA Inherent Lower Case" pins.

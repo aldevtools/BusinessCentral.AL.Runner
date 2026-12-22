@@ -1,5 +1,6 @@
 //! The object grant of a permission decision, and the accesses that reach it besides a record method (al-runner issue 8066).
-//! Entry points: `Session::object_grant_of`, `Session::permission_gate_fieldref_calc_sum`, `Session::truncate_denial_measured`.
+//! Entry points: `Session::object_grant_of`, `Session::permission_gate_fieldref_calc_sum`, `Session::truncates_empty_table`,
+//! `Session::truncate_denial`, `Session::row_state_write_denial`.
 //!
 //! Corpus PR 2487 (open; assumption `inherent-permissions-lower-case-letters`) measures: the grant is the `Permissions` property
 //! of the object whose code makes the access; for extension code, of the table or page it extends; for a query, of the query or
@@ -11,8 +12,8 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 
-/// What a permission decision reads for: a FlowField needs no object grant (corpus:"LT Y24 Perm Reads"), a `CalcSums` none
-/// either when a lower-case letter gives its level (corpus PR 2487).
+/// What a permission decision reads for: a FlowField (corpus:"LT Y24 Perm Reads") and a `CalcSums` (corpus PR 2487) need no
+/// object grant.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Calc {
     No,
@@ -52,8 +53,8 @@ impl Session {
         Ok(own)
     }
 
-    /// `FieldRef.CalcSum` reads as a `CalcSums` of a RecordRef: BC's denial where a cell measures it (corpus PR 2487); in every
-    /// other shape the method runs, as before the check.
+    /// `FieldRef.CalcSum` reads as a `CalcSums` of a RecordRef (corpus PR 2487): BC's denial; where the gate refuses (a FlowField
+    /// filter, marked records, a system table) the method runs, as before the check.
     pub(crate) fn permission_gate_fieldref_calc_sum(&mut self, rec: &crate::records::Rec) -> Result<(), Signal> {
         if !self.permission_checks() {
             return Ok(());
@@ -67,18 +68,51 @@ impl Session {
         }
     }
 
-    /// A denied `Truncate` raises the text of a denied Delete when the filters select a row (corpus PR 2487); on no row, not
-    /// measured: refused.
-    pub(crate) fn truncate_denial_measured(&mut self, rec: &crate::records::Rec, access: Access) -> Result<(), Signal> {
+    /// Whether a denied `Truncate` of `rec` raises nothing: the table holds no row (corpus PR 2487). The cells truncate a
+    /// Record variable; a RecordRef keeps the same answer unflagged, as before the RecordRef was checked.
+    pub(crate) fn truncates_empty_table(&mut self, rec: &crate::records::Rec, caller: RecordCaller) -> Result<bool, Signal> {
+        let empty = self.permission_row_count(rec, &[])? == 0;
+        if empty && caller == RecordCaller::Record {
+            assume(Assumption::InherentPermissionsLowerCaseLetters);
+        }
+        Ok(empty)
+    }
+
+    /// A denied `Truncate` of a table with rows raises the text of a denied Delete, whether its filters select a row or not
+    /// (corpus PR 2487).
+    pub(crate) fn truncate_denial(
+        &mut self,
+        rec: &crate::records::Rec,
+        access: Access,
+        caller: RecordCaller,
+    ) -> Result<(), Signal> {
+        let filters = rec.borrow().filters.clone();
+        if self.permission_row_count(rec, &filters)? == 0 {
+            return self.row_state_write_denial(access, caller, false);
+        }
+        assume(Assumption::InherentPermissionsLowerCaseLetters);
+        Ok(())
+    }
+
+    fn permission_row_count(
+        &mut self,
+        rec: &crate::records::Rec,
+        filters: &[al_builtins::filter::FieldFilter],
+    ) -> Result<usize, Signal> {
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
-        let filters = rec.borrow().filters.clone();
-        let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
-            .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
-        if matching == 0 {
+        al_data::Store::count(&*self.store_for(rec)?, &cx, &t, filters)
+            .map_err(|e| Signal::unsupported(format!("store error {e}")))
+    }
+
+    /// A denied write whose row state has its own error (no row to touch, an Insert of a key that exists) is denied first, as
+    /// one without that state (corpus PR 2487). The cells write through a Record variable and run no trigger: every other
+    /// such write is refused.
+    pub(crate) fn row_state_write_denial(&self, access: Access, caller: RecordCaller, triggers: bool) -> Result<(), Signal> {
+        if caller != RecordCaller::Record || triggers {
             return Err(Signal::unsupported(unpinned_denial(
                 access,
-                "a Truncate that removes no row",
+                "a write on a missing or existing row, through a RecordRef or with triggers",
             )));
         }
         assume(Assumption::InherentPermissionsLowerCaseLetters);
