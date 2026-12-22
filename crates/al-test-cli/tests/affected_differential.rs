@@ -472,7 +472,7 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
     let seen: Seen<Vec<al_testrun::affected::ObjectFacts>> = Arc::default();
     let out = seen.clone();
     let record = Narrow(Arc::new(move |input: &NarrowInput| {
-        *out.lock().unwrap() = Some(facts(input.lowered));
+        *out.lock().unwrap() = Some(facts(input.lowered, input.engine));
         None
     }));
     let first = run(a, a.apps.clone(), Some(record));
@@ -509,7 +509,7 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
         let (d, s, r) = (decided.clone(), stored.clone(), rule.clone());
         let narrow = Narrow(Arc::new(move |input: &NarrowInput| {
             let tc = TestCodeunits::of(input, workspace);
-            let objects = facts(input.lowered);
+            let objects = facts(input.lowered, input.engine);
             let header = Header::default();
             let selection = r(
                 &s,
