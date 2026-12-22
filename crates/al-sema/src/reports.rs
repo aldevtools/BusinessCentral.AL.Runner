@@ -784,7 +784,7 @@ fn visit(
                 // Read by `item_ir` (corpus:"Probe DataItemLinkReference").
             } else if pn == "maxiteration" {
                 // Read by `item_ir`; a positive number is pinned for an Integer item (misc/lt-probes-needed-8/
-                // PnH3Link.al:MaxIteration_*) and a record item (reports/dataset/SgMaxIterationTable.al with
+                // corpus:"LT PnH Link Tests":MaxIteration_*) and a record item (corpus:report:"LT SG MaxIter Table Two", corpus:report:"LT SG MaxIter Table Skip", corpus:report:"LT SG MaxIter Table Few Desc", corpus:report:"LT SG MaxIter Table Child" with
                 // corpus:"LT MaxIter Zero", al-runner #6412).
                 let positive = p.value_text().trim().parse::<u32>().is_ok_and(|n| n > 0);
                 if !positive {
@@ -857,7 +857,7 @@ pub fn changes_a_run(ext: &ast::Object) -> bool {
 }
 
 /// Walks reportextension `obj`. Only what the corpus pins is understood
-/// (reportextension/TestReportExtensionTriggers.al): `OnPreReport` and `OnPostReport`,
+/// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`,
 /// `modify(Item)` with its two triggers, `add(Item)` of columns, and `addfirst`, `addlast`, `addbefore` and
 /// `addafter` of data items.
 pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
@@ -1003,9 +1003,7 @@ pub struct Context<'a> {
     /// `lower/ext_request_page.rs` admits the request page with triggers on its extensions' request pages.
     pub request_page_ok_only: bool,
     /// `lower/ext_request_triggers.rs` admits the triggers on the run-changing extensions' request pages.
-    pub request_page_ext_triggers: bool,
-    /// The unprobed assumptions the triggers of that request page rest on (`ir::Report::request_page_assumes`).
-    pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
+    pub(crate) request_page_ext: Option<super::lower::ext_request_triggers::Admitted>,
 }
 
 fn table_object(ws: &Workspace, file: usize, name: &str) -> Option<usize> {
@@ -1161,7 +1159,7 @@ impl<'a> Owner<'a> {
                         .iter()
                         .position(|f| f.name.eq_ignore_ascii_case(&source))
                 });
-                // `Item.Field` on the item's own table (reports/layouts-saveas/BcXmlBlobObjects.al: `Row.Data`). The split
+                // `Item.Field` on the item's own table (corpus:table:"BC Blob Row", corpus:report:"BC Xml Blob Columns", corpus:report:"BC Xml Blob CalcFields", corpus:report:"BC Xml Company Picture": `Row.Data`). The split
                 // skips a dot inside a quoted name; a qualifier that holds one names its own item's field only when `build`
                 // admits the report's dotted columns (`dotted_columns_on`), else it names no field. Another item's dotted
                 // name takes main's rule, as an undotted one does (`caption_sources`).
@@ -1526,8 +1524,13 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
         request_page_ok_only: cx.request_page_ok_only,
-        request_page_ext_triggers: cx.request_page_ext_triggers,
-        request_page_assumes: cx.request_page_assumes.clone(),
+        request_page_ext_triggers: cx.request_page_ext.is_some(),
+        request_page_trace_tables: cx
+            .request_page_ext
+            .iter()
+            .flat_map(|x| x.trace_tables.clone())
+            .collect(),
+        request_page_assumes: cx.request_page_ext.iter().flat_map(|x| x.assumes.clone()).collect(),
         bare_processing_only: bare_processing_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,

@@ -1,6 +1,7 @@
 //! Constructors and properties of the document, name, text, doctype, declaration and processing-instruction nodes.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 pub(super) fn doc_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let doc = new_node(XData::Document {
@@ -63,7 +64,12 @@ pub(super) fn check_name(n: &str) -> Result<(), Signal> {
     }
 }
 
-pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn element_create_name(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    // A list among the content is new; a node alone is main's path and gives what `Add` gives.
+    if a[1..].iter().any(|v| list_nodes(v).is_some()) && node_as_content(a) {
+        assume(Assumption::XmlEmptyStringContent);
+        return create_with_node_content(c, a);
+    }
     let name = arg_text(a, 0)?;
     if a.len() == 1 {
         create_names::check_create_name(&name, create_names::Site::Element)?;
@@ -75,30 +81,148 @@ pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         ns: String::new(),
         attrs: Vec::new(),
         children: Vec::new(),
-        open: false,
-        filled: false,
+        end_tag: EndTag::No,
     });
-    insert(&el, None, content_nodes(&a[1..])?)?;
+    element_content(&a[1..])?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
 }
 
-pub(super) fn element_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+/// A node as the second argument is content, not a namespace: `Create(Name, Node, Content...)` is `Create(Name)` then
+/// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured on 27.5, 28.5 and 29.0, the same (corpus
+/// PR 2410 (branch p1220-probe-train-c), tests/al-language/xml/XmlEmptyStringCreateVsAdd.al, codeunit "LT Xml CreateVsAdd
+/// Tests", 339 cells: each run as `Create` and as `Add` on a new element, the same in every cell): the node kind (XmlText,
+/// XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds one of them); the node never
+/// attached, attached in another tree, attached then removed, the root of a document (a node with a parent is copied, the others
+/// are taken over, so the variable points into the new element); the same variable more than once (the later ones are copies);
+/// nothing, an empty string, a text, an element or a text node after it (a text after a text node is appended to that node); more
+/// nodes after it. An assigned XmlNodeList is content too ([`list_content`]). Gate: the second argument is such a node or list and
+/// each other argument is such a node, a list or a text without marker. Every other call keeps main's path: a namespace text, an
+/// unassigned XmlNodeList, a document, a node of another kind in an XmlNode, a marked text, a Char.
+fn node_as_content(a: &[Value]) -> bool {
+    a.get(1).is_some_and(is_content_node) && a[2..].iter().all(|v| is_content_node(v) || is_plain_text(v))
+}
+
+/// An XML node variable of a kind measured as content: typed as its own kind, or an XmlNode that holds one of those kinds; or an
+/// XmlNodeList that was assigned ([`list_content`]).
+fn is_content_node(v: &Value) -> bool {
+    let Value::Library(name, h) = v else { return false };
+    if list_nodes(v).is_some() {
+        return true;
+    }
+    if !is_xml(h) {
+        return false;
+    }
+    let k = kind(h);
+    let measured = matches!(
+        k,
+        "XmlText" | "XmlElement" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
+    );
+    measured && (name.as_str() == "XmlNode" || name.as_str() == k)
+}
+
+/// The nodes of an assigned XmlNodeList; `None` for every other value, also a list nobody assigned.
+fn list_nodes(v: &Value) -> Option<Vec<Handle>> {
+    match v {
+        Value::Library(name, h) if name.as_str() == "XmlNodeList" => match &*h.borrow() {
+            LibraryValue::XmlList(items, _) => Some(items.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// An XmlNodeList as content is the text of its nodes, each written as by `WriteTo(Text)` and joined, added as text (an empty list
+/// adds nothing, not even the end-tag mark); a text node of the list stays one text (cells `L.*`, `S.L*`, `C.*L*`). That holds for
+/// every kind of member, none is refused or copied as a node: an element, text, CDATA, comment, processing instruction, attribute,
+/// a document type, and the document itself (written with its declaration), from `GetChildNodes()` of a document or from XPath; also
+/// followed by a text, an element, an attribute or a second list, and after an element (corpus branch p1220-review-cells,
+/// tests/al-language/xml/XmlElementCreateNodeList.al, "LT Xml CreateList Cells" DocList_* and XPath_*, BC 27.5, 28.5, 29.0, the same;
+/// `no-open-probe:XmlElementCreateNodeList`).
+fn list_content(nodes: &[Handle]) -> Result<Option<Value>, Signal> {
+    if nodes.is_empty() {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    for n in nodes {
+        match serialize_checked(n, true)? {
+            Ok(t) => text.push_str(&t),
+            Err(_) => {
+                return unsupported(
+                    "a node with a character XML 1.0 does not allow in an XmlNodeList given as content (not pinned)",
+                );
+            }
+        }
+    }
+    Ok(Some(Value::Text(text.into())))
+}
+
+fn is_plain_text(v: &Value) -> bool {
+    matches!(v, Value::Text(t) | Value::Code(t) if !t.has_marker() && !t.has_lone())
+}
+
+pub(super) fn element_create_ns(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    if node_as_content(a) {
+        assume(Assumption::XmlEmptyStringContent);
+        return create_with_node_content(c, a);
+    }
     let (local, ns) = (arg_text(a, 0)?, arg_text(a, 1)?);
     if a.len() == 2 {
         create_names::check_create_name(&local, create_names::Site::ElementNs(&ns))?;
     }
     check_name(&local)?;
+    let content = ns_list_content(a)?;
     let el = new_node(XData::Element {
         prefix: String::new(),
         local,
         ns,
         attrs: Vec::new(),
         children: Vec::new(),
-        open: false,
-        filled: false,
+        end_tag: EndTag::No,
     });
-    insert(&el, None, content_nodes(&a[2..])?)?;
+    element_content(&content)?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
+}
+
+/// `Create(Name, Namespace, List)`: the text second argument is the namespace and the assigned, non-empty list is the content, the text
+/// of its members as for a list after a node ([`list_content`]); measured with the namespaces `x` and the empty text (cells F7, F8 of
+/// corpus branch p1220-review-cells, tests/al-language/xml/XmlElementCreateNodeList.al, `no-open-probe:XmlElementCreateNodeList`).
+/// Any other call with a list after a namespace (an empty list, more content, a text with a marker) keeps main's answer.
+fn ns_list_content(a: &[Value]) -> Result<Vec<Value>, Signal> {
+    if let [_, ns, list] = a
+        && is_plain_text(ns)
+        && let Some(nodes) = list_nodes(list)
+        && let Some(text) = list_content(&nodes)?
+    {
+        assume(Assumption::XmlEmptyStringContent);
+        return Ok(vec![text]);
+    }
+    Ok(a[2..].to_vec())
+}
+
+/// `Create(Name, Node, Content...)` as `Create(Name)` then `Add(Node, Content...)` (see [`node_as_content`]).
+fn create_with_node_content(c: &mut dyn Ctx, a: &mut [Value]) -> NResult {
+    let name = arg_text(a, 0)?;
+    check_name(&name)?;
+    let mut el = tagged(
+        "XmlElement",
+        new_node(XData::Element {
+            prefix: String::new(),
+            local: name,
+            ns: String::new(),
+            attrs: Vec::new(),
+            children: Vec::new(),
+            end_tag: EndTag::No,
+        }),
+    );
+    let mut content = Vec::with_capacity(a.len() - 1);
+    for v in &a[1..] {
+        match list_nodes(v) {
+            Some(nodes) => content.extend(list_content(&nodes)?),
+            None => content.push(v.clone()),
+        }
+    }
+    add(c, Some(&mut el), &mut content)?;
+    Ok(el)
 }
 
 pub(super) fn plain_attribute(name: String, value: String) -> NResult {

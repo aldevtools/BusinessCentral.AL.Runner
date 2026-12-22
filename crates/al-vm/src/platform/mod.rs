@@ -474,6 +474,27 @@ impl Providers {
         )
     }
 
+    /// The whole Windows Language table when the corpus pins it for the target's major (`host_tables::pinned_windows_languages`),
+    /// built once and shared as the other listings are.
+    fn pinned_languages(&self, t: &TableDef) -> Option<Listed> {
+        let kind = Virtual::WindowsLanguage;
+        if let Some(m) = self.listed.borrow().get(&kind) {
+            return Some(m.clone());
+        }
+        let engine = self.engine();
+        let target = engine.target.as_ref();
+        if !host_tables::windows_languages_are_pinned(target) {
+            return None;
+        }
+        let build = || host_tables::pinned_windows_languages(t, target);
+        let m = match SHARED.listing(&engine, kind, build) {
+            Some(m) => Listed::Shared(m),
+            None => Listed::Own(Rc::new(build())),
+        };
+        self.listed.borrow_mut().insert(kind, m.clone());
+        Some(m)
+    }
+
     fn kind(&self, t: &TableDef) -> Virtual {
         self.served[t.object as usize].expect("serves() was true")
     }
@@ -1046,7 +1067,7 @@ impl VirtualTables for Providers {
             }
             Virtual::Integer => integer::get(t, pk),
             Virtual::Date => date::get(t, pk),
-            Virtual::WindowsLanguage => host_tables::windows_language_get(t, pk, self.engine().target.as_ref()),
+            Virtual::WindowsLanguage => host_tables::windows_language_get(t, pk, self.pinned_languages(t).as_deref()),
             Virtual::LicensePermission => {
                 let e = self.engine();
                 host_tables::license_permission_get(t, pk, self.license_cx(&e))
@@ -1087,7 +1108,9 @@ impl VirtualTables for Providers {
             }
             Virtual::Integer => integer::next(t, scan),
             Virtual::Date => date::next(t, scan),
-            Virtual::WindowsLanguage => host_tables::windows_language_next(t, scan, self.engine().target.as_ref()),
+            Virtual::WindowsLanguage => {
+                host_tables::windows_language_next(t, scan, self.pinned_languages(t).as_deref())
+            }
             Virtual::LicensePermission => {
                 let e = self.engine();
                 host_tables::license_permission_next(t, scan, self.license_cx(&e))
@@ -1160,7 +1183,9 @@ impl VirtualTables for Providers {
             }
             Virtual::Integer => integer::count(t, filters),
             Virtual::Date => date::count(t, filters),
-            Virtual::WindowsLanguage => host_tables::windows_language_count(t, filters, self.engine().target.as_ref()),
+            Virtual::WindowsLanguage => {
+                host_tables::windows_language_count(t, filters, self.pinned_languages(t).as_deref())
+            }
             Virtual::LicensePermission => {
                 let e = self.engine();
                 host_tables::license_permission_count(t, filters, self.license_cx(&e))

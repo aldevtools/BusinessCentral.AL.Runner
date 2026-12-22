@@ -1231,10 +1231,15 @@ fn published_app(root: &Path, cfg: &config::OracleFile, version: &config::Versio
 
 /// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
 ///
-/// The folders some suite lists in `extra_dirs` are left out (CI publishes them in that suite's job only); `own` is
-/// the pass's own list, which follows the internals fixture in its order.
+/// The app of every suite of every pass is left out of the automatic neighbor discovery, not only those of this pass. A
+/// suite app that the main app declares as a direct or transitive dependency still loads (`deps.rs:215`).
+/// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
+/// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
+/// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
+/// only); `own` is the pass's own list, which follows the internals fixture in its order.
 fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
-    let mut skip: Vec<PathBuf> = suites.iter().map(|s| root.join(&s.app)).collect();
+    let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
+    let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
     let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
     skip.extend(all_extra.map(|d| root.join(d)));
     let mut dirs = deps::corpus_publish_dirs_without(&root.join(&cfg.corpus_app), &skip)?;
@@ -2782,7 +2787,8 @@ fn slowest_and_chain_lines(p: &al_testrun::runtime::Phases) -> Vec<String> {
 
 #[cfg(test)]
 mod pass_tests;
-
+#[cfg(test)]
+mod publish_dirs_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

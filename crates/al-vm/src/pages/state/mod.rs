@@ -18,6 +18,7 @@
 mod after_go_to_key;
 mod calls_after_open;
 mod close;
+mod closed;
 mod control_onvalidate;
 mod list_view;
 mod lookup_left;
@@ -27,6 +28,7 @@ mod part_kept_view;
 mod refresh;
 mod row_keyed;
 mod stages;
+mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use close::{CloseOutcome, veto_error};
@@ -39,6 +41,7 @@ pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
 pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
+pub use window::Window;
 
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
@@ -97,6 +100,18 @@ pub(crate) fn closed_page(object: u32) -> PageHandle {
     PageHandle::new(Rc::new(RefCell::new(PageState::closed(object))))
 }
 
+/// The page object of a `Value::TestPage` that is exactly what `closed_page` builds and that nothing else holds: the state
+/// equals `PageState::closed` field by field (`PageState::is_closed`), and no other value, trap or part holds the handle. What
+/// a declared variable holds, which a new session's variable holds too. `None`: a call opened it, trapped it or changed it in
+/// any other way, or another holder shares it.
+pub(crate) fn never_opened(handle: &PageHandle) -> Option<u32> {
+    let st = handle
+        .get::<Rc<RefCell<PageState>>>()
+        .filter(|st| Rc::strong_count(st) == 1 && Rc::weak_count(st) == 0)?;
+    let st = st.try_borrow().ok()?;
+    st.is_closed().then_some(st.object)
+}
+
 /// Tells `Value::default_for` how a closed page is built (it has no `Ctx` to ask). Every engine does this before it
 /// makes a value, so no handle of a run holds anything but a `PageState`.
 pub(crate) fn register_closed_page() {
@@ -141,6 +156,19 @@ pub enum LookupKind {
     StaticRunModal,
     /// `TestField.Lookup()` opened the page over a TableRelation.
     Relation,
+}
+
+/// The route a cell has that opened a page and left it as it opened (`PageState::cell_route`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellRoute {
+    /// The test's own OpenView or OpenEdit.
+    TestOpen,
+    /// The static `Page.Run(Id, Rec)` caught by `TestPage.Trap`.
+    TrappedStaticRun,
+    /// The static `Page.Run(Id, Rec)` answered by a PageHandler.
+    PageHandlerStaticRun,
+    /// The static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
+    StaticRunModal,
 }
 
 /// A row a repeater has populated: its primary key, the fields as stored when it was read and as
@@ -362,7 +390,7 @@ impl ValidateStart {
     pub fn new(rec: &crate::records::Rec) -> Self {
         let r = rec.borrow();
         Self {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
             left_new_line: false,
             ran: None,
@@ -489,7 +517,7 @@ pub struct PageState {
     /// Where an action of a Document page stands that saved a SetValue of the host before its trigger (`stages.rs`).
     pub field_captions_action_save: ActionSaveCaptions,
     /// Primary keys of the rows a repeater page has populated (its window).
-    pub window: Vec<WindowRow>,
+    pub window: Window,
     /// The window holds the rows from the first row of the view on, with none missing: the page
     /// opened on its first row, or read on from there. A GoToKey reads on in blocks only then.
     pub window_from_start: bool,
@@ -710,7 +738,9 @@ pub struct PageState {
     pub trapping: bool,
     /// The refresh the page waits for and what was noted for it (`refresh.rs`).
     pub refresh: RefreshRequest,
-    /// The host row to reread before its next SetValue after a CardPart drilldown.
+    /// The first scan on a saved OpenNew Document, independent of the bounded test-call log.
+    pub saved_scan: Option<crate::pages::part_host_update::SavedScan>,
+    /// The host row to reread before SetValue (OpenEdit) or the second scan (saved OpenNew).
     pub deferred_part_drilldown_refresh: Option<crate::pages::part_host_update::DeferredReread>,
     /// `CurrPage.SaveRecord` ran in the action being invoked.
     pub save_record_called: bool,
@@ -948,6 +978,14 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// What the test did to the page since it opened, for the hand-on cells (`pages/hand_on_route.rs`).
+    pub hand_on_move: super::hand_on_cells::HandOnMove,
+    /// How many times the test invoked an action of the page since it opened: no page cell has a second Invoke
+    /// (`pages/hand_on_cells.rs` `page_is_one_of`).
+    pub hand_on_invokes: u32,
+    /// The mode the page had before the first such switch since it opened; read only while `mode_switched_since_open`
+    /// (`opened_in`).
+    pub mode_before_switch: PageMode,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
@@ -1289,6 +1327,24 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// The built-in Edit or View action switches the page to `mode` (`Session::switch_mode`).
+    pub(crate) fn switch_mode_to(&mut self, mode: PageMode) {
+        if !self.mode_switched_since_open {
+            self.mode_before_switch = self.mode;
+        }
+        self.mode = mode;
+        self.mode_switched_since_open = true;
+    }
+
+    /// The mode the page opened in, whatever the Edit or View action switched it to since.
+    pub(crate) fn opened_in(&self) -> PageMode {
+        if self.mode_switched_since_open {
+            self.mode_before_switch
+        } else {
+            self.mode
+        }
+    }
+
     /// The same for the test's own `TestPage.OpenNew`.
     pub(crate) fn test_open_new(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
@@ -1316,11 +1372,27 @@ impl PageState {
     /// action switched the mode since the open and the page is not, and never was, in lookup mode. Not OpenNew, a Page
     /// variable's run (SetRecord, SetTableView, LookupMode), a field argument or a RunModal whose result is used.
     pub(crate) fn opened_by_a_cell_route(&self) -> bool {
-        let test_open = self.opened_by_test && matches!(self.mode, PageMode::View | PageMode::Edit);
-        let trapped =
-            self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
-        let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
-        self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
+        self.cell_route().is_some()
+    }
+
+    /// Which of the routes of `opened_by_a_cell_route` opened this page, for a caller that serves only some of them;
+    /// `None` when none did or the page is no longer as it opened.
+    pub(crate) fn cell_route(&self) -> Option<CellRoute> {
+        if !self.still_as_opened() {
+            return None;
+        }
+        if self.opened_by_test && matches!(self.mode, PageMode::View | PageMode::Edit) {
+            Some(CellRoute::TestOpen)
+        } else if self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
+        {
+            Some(CellRoute::TrappedStaticRun)
+        } else if !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record()) {
+            Some(CellRoute::PageHandlerStaticRun)
+        } else if self.static_run_modal_with_record() {
+            Some(CellRoute::StaticRunModal)
+        } else {
+            None
+        }
     }
 
     /// The page is the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
@@ -1469,6 +1541,8 @@ impl PageState {
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
+        self.hand_on_move = Default::default();
+        self.hand_on_invokes = 0;
         self.stay_answered = false;
         self.next_answered_no = false;
         self.cells_calls_served = 0;

@@ -5,8 +5,8 @@
 use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
-    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
-    login_rows_as_held, own_session_id, thaw_held,
+    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
+    login_once_on_hub, own_session_id, thaw_held,
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
@@ -286,8 +286,11 @@ fn open_company(
                     )
                 }
             };
-            let rows_as_held = !runner && login_rows_as_held(&shared, isolation, session);
-            wrote.held = held_reads(&shared, runner, thaws, rows_as_held);
+            let changed = match runner {
+                true => Default::default(),
+                false => login_changed_tables(&shared, isolation, session),
+            };
+            wrote.held = held_reads(&shared, runner, thaws, &changed);
             (wrote, hits)
         }
         plan @ (LoginPlan::HoldRunner | LoginPlan::HoldHub) => {
@@ -1189,7 +1192,7 @@ fn run_codeunit_inner(
                         if model == al_vm::TxModel::None {
                             session.commit_transaction();
                         }
-                        session.tx_model = model;
+                        session.begin_test_model(model);
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
                         // without a limit.
@@ -1507,10 +1510,10 @@ fn run_codeunit_inner(
             if execute {
                 scratch.messages.push((name.clone(), session.take_messages()));
             }
-            let captured_at = scratch
-                .capture
-                .any()
-                .then(|| crate::capture::resolve(&lowered.program, &scratch.order, session.take_capture()));
+            let captured_at = scratch.capture.any().then(|| {
+                let (captured, events) = (session.take_capture(), session.take_record_events());
+                crate::capture::resolve(&lowered.program, &scratch.order, captured, events)
+            });
             if let Some(c) = &captured_at {
                 scratch.captured.push((name.clone(), c.clone()));
             }
@@ -1729,14 +1732,15 @@ fn carry_disabled(
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
     let mut unbounded = false;
-    if unfinished.is_some() || after_refused.is_some() {
+    let partial = unfinished.is_some() || after_refused.is_some();
+    if partial {
         for r in routines.clone() {
             tables.extend(tables_touched(lowered, object, r));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
-    let storage = session.storage_set_differ(&start);
+    let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \

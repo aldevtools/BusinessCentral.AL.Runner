@@ -447,12 +447,12 @@ impl Session {
         }
     }
 
-    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`]), not an
-    /// asserterror's or the runner's.
+    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`],
+    /// [`RollbackBy::FailedCommit`]), not an asserterror's or the runner's.
     pub(crate) fn rollback_by_failed_run(&self) -> bool {
         matches!(
             self.access_notes.rollback_by,
-            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun)
+            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun | RollbackBy::FailedCommit)
         )
     }
 
@@ -514,24 +514,32 @@ impl Session {
     /// Runs `f`, a step of the test runner ([`Session::in_runner_step`]) whose storage calls count as the test codeunit's
     /// own ([`Session::storage_calls`]): the codeunit's OnRun (al-testrun `run.rs`), a root of main's static reach.
     pub fn in_counted_runner_step<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.in_runner_step(|s| {
+        let writes = self.tx.write_counts.all;
+        let r = self.in_runner_step(|s| {
             let counted = std::mem::replace(&mut s.access_notes.storage_counted_steps, s.runner_steps);
             let r = f(s);
             s.access_notes.storage_counted_steps = counted;
             r
-        })
+        });
+        self.runner_log_on_run(writes);
+        r
+    }
+
+    /// The code that runs is the test codeunit's own, not a step of the test runner around a test.
+    pub(crate) fn outside_uncounted_step(&self) -> bool {
+        self.runner_steps <= self.access_notes.storage_counted_steps
     }
 
     /// A NumberSequence or IsolatedStorage call of `kind` begins ([`Session::storage_calls`]).
     pub(crate) fn note_storage_call(&mut self, kind: StorageKind) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
+        if self.outside_uncounted_step() {
             self.access_notes.storage_calls = self.access_notes.storage_calls.with(kind);
         }
     }
 
     /// A NumberSequence call named the sequence `key` ([`Session::sequence_calls`]), counted as [`Session::note_storage_call`].
     pub(crate) fn note_sequence_named(&mut self, key: &Key) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
+        if self.outside_uncounted_step() {
             self.access_notes.sequence_calls.insert(key.clone());
         }
     }
@@ -539,7 +547,7 @@ impl Session {
     /// An IsolatedStorage call named the slot `slot` (`None`: a method that names no slot, [`crate::IsoScope`]), counted as
     /// [`Session::note_storage_call`].
     pub(crate) fn note_isolated_named(&mut self, slot: Option<(String, String)>) {
-        if self.runner_steps <= self.access_notes.storage_counted_steps {
+        if self.outside_uncounted_step() {
             let named = slot.map_or(crate::IsoScope::Any, |s| crate::IsoScope::Keys([s].into()));
             self.access_notes.isolated_calls.merge(&named);
         }
@@ -610,14 +618,41 @@ impl Session {
         }
     }
 
-    /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes.
+    /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes. The record events hear of
+    /// it first, while the notes still say who ended it.
     pub(crate) fn note_tx_end(&mut self, commit: bool) {
+        if self.capture.is_some() {
+            let op = match commit {
+                true => crate::TxEndOp::Commit,
+                false => crate::TxEndOp::Rollback,
+            };
+            self.cap_tx_end(op, self.reported_tx_end(commit));
+        }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,
         });
+    }
+
+    /// What the record events name the end [`Session::note_tx_end`] notes now (ADR-030 amendment 2026-12-19): an end that AL
+    /// code reached in the test's own session, by the note its owner left. `None`: no note (the runner's ends, the seeding
+    /// commits) or a background session's end, which no corpus test pins (maintainer, al-runner issue 10894, answers 2 and 7).
+    fn reported_tx_end(&self, commit: bool) -> Option<crate::TxEndBy> {
+        use crate::TxEndBy as By;
+        let notes = &self.access_notes;
+        match (self.background_session, commit, notes.commit_by, notes.rollback_by) {
+            (false, true, Some(CommitBy::Statement), _) => Some(By::Statement),
+            (false, true, Some(CommitBy::GuardedRun), _) => Some(By::GuardedRun),
+            (false, true, Some(CommitBy::IsolatedEvent), _) => Some(By::IsolatedEvent),
+            (false, true, Some(CommitBy::Other), _) => Some(By::Run),
+            (false, false, _, Some(RollbackBy::AssertError { .. })) => Some(By::AssertError),
+            (false, false, _, Some(RollbackBy::GuardedRun)) => Some(By::GuardedRun),
+            (false, false, _, Some(RollbackBy::FailedCommit)) => Some(By::FailedCommit),
+            (false, false, _, Some(RollbackBy::OtherInRun)) => Some(By::Run),
+            _ => None,
+        }
     }
 
     fn note_tx_point(&mut self, kind: TxPointKind) {

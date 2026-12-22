@@ -1361,7 +1361,7 @@ impl Session {
                 );
             }
         }
-        let shows_page = self.note_report_start(entry == Entry::Run && window);
+        let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
             Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
@@ -1402,15 +1402,15 @@ impl Session {
         ran.map(|_| ())
     }
 
-    /// Runs `body` as the platform runs a report: a run that enters no world still begins a
-    /// transaction of its own under TransactionModel::None, which ends with the run
-    /// (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone, Test11).
+    /// Runs `body` as the platform runs a report: a run that enters no world still begins a transaction of its own under
+    /// TransactionModel::None, which ends with the run (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone, Test11).
     fn report_in_world<T>(
         &mut self,
         enters: bool,
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::Report);
         self.tx.tx_world += 1;
         let result = body(self);
         self.tx.tx_world -= 1;
@@ -1535,7 +1535,7 @@ impl Session {
                     kept.push(f);
                 }
             }
-            rec.borrow_mut().filters = kept;
+            rec.borrow_mut().filters = kept.into();
             any |= dropped;
         }
         Ok(any)
@@ -1696,8 +1696,8 @@ impl Session {
         self.hand_run_to_report_handler(inst, schema)
     }
 
-    /// Everything of a run after its request page: the triggers and the data items.
-    pub(crate) fn report_after_page(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
+    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
@@ -2013,7 +2013,7 @@ pub(crate) struct Run {
     /// The instance and object index of each extension that changes the run, in object id order.
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
-    dataset: bool,
+    pub(crate) dataset: bool,
 }
 
 impl Run {

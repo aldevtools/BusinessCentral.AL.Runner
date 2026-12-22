@@ -61,6 +61,10 @@ pub struct Program {
     /// `app_graph.rs`).
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
+    /// The enums (index into `objects`, ascending) whose `enum_values` do not stand in the order BC lists them in, each with its ordinals
+    /// in BC's order (al-sema `lower/ext_order.rs`, `enum_value_order`). A reader that shows the list asks al-vm `enum_list_order.rs`.
+    #[serde(default)]
+    pub enum_value_order: Vec<(u32, Vec<i32>)>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -351,6 +355,13 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// The app's place in the list of the run that installs the apps in list order (ADR-082 decision 1), when the
+    /// program's order is not that list: a pass that keeps or grows the compile of another pass has the kept apps first
+    /// (ADR-063), and installs them in the order the same pass compiled from source does (al-testrun
+    /// `install::InstallView`, al-runner issue 11002). Every app 0 where the program's order is the list. Set by the
+    /// front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub list_position: usize,
     /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
     /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
@@ -767,6 +778,10 @@ pub struct Report {
     /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
     #[serde(default)]
     pub request_page_ext_triggers: bool,
+    /// The tables (object indices) that the shared trace's `Add`, which those triggers call, writes when its `AlsoToTable` is true
+    /// (al-sema `ext_request_triggers::shared_trace_add`); the VM refuses a write to them while the request page is open.
+    #[serde(default)]
+    pub request_page_trace_tables: Vec<u32>,
     /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
     /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
     #[serde(default)]
@@ -1599,6 +1614,10 @@ pub struct Control {
     /// its own declaration or an earlier extension ([`apply_modify_prop`]).
     #[serde(default)]
     pub ext_replaced: Vec<String>,
+    /// The page extensions (objects) whose `modify` block names the control, in the order they apply, whatever the block sets:
+    /// a property it adds leaves no trace in `ext_replaced`.
+    #[serde(default)]
+    pub ext_modifies: Vec<usize>,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
@@ -1833,6 +1852,16 @@ pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
 }
 
+/// What set a field's `TableRelation`: its declaration (also when nothing did), or the `modify(..)` block of one table
+/// extension, or those of two or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RelationSetBy {
+    #[default]
+    Declaration,
+    OneModify,
+    SeveralModifies,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Field {
     pub id: u32,
@@ -1896,6 +1925,9 @@ pub struct Field {
     /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
+    /// What set the field's `TableRelation`. Only the Field platform table reads it.
+    #[serde(default)]
+    pub relation_set_by: RelationSetBy,
     /// `--tdd` (ADR-051 decision 10): the field is a stub Text or Code field whose real length is not known yet; a
     /// write longer than its declared length raises `Signal::Unsupported` with this reason (FieldRef, TransferFields;
     /// assignment and Validate use `Expr::TddFit`). `None` without `--tdd`.
@@ -2702,6 +2734,7 @@ mod tests {
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
             implied_compile_apps: vec![1],
+            enum_value_order: vec![(0, vec![0, 2, 1])],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {

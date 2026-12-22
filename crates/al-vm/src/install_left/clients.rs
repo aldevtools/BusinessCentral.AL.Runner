@@ -78,6 +78,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
+        page_events_running,
         test_close,
         close_save_error,
         set_value_insert_error,
@@ -86,9 +87,11 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        watched_calls,
         client_depth,
         code_close_vetoes,
         open_vetoed,
+        trap_adopted,
         test_methods_started,
         onvalidate_pages,
     } = p;
@@ -120,6 +123,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
+        && *page_events_running == 0
         && !test_close
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
@@ -127,9 +131,11 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_frames.is_empty()
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
+        && watched_calls.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
+        && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
 }
@@ -170,6 +176,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        binding_revision: _,
         login_bindings: _,
         page_held,
         pages_with_instance,
