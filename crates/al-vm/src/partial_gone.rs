@@ -7,14 +7,35 @@ use crate::records::Rec;
 use crate::transactions::al_error_code;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{FieldSet, Value};
 use al_data::{Store, TableDef};
 
 const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 const SYSTEM_ID: u32 = 2_000_000_000;
 
-/// The table, the buffer's fields and the loaded set of a partial record.
-type GonePartial = (std::sync::Arc<TableDef>, Vec<Value>, FieldSet);
+/// A partial record and the stored row under its key.
+struct LatePartial {
+    table: std::sync::Arc<TableDef>,
+    fields: Vec<Value>,
+    have: FieldSet,
+    fetched: Option<std::rc::Rc<Vec<Value>>>,
+    row: Option<al_data::Row>,
+}
+
+impl LatePartial {
+    /// What the record holds and what it fetched.
+    fn buffer(&self) -> (&[Value], Option<&[Value]>) {
+        (&self.fields, self.fetched.as_deref().map(Vec::as_slice))
+    }
+}
+
+/// [`Session::late_load_error`]: the row is gone, or it is another row. `pinned`: a corpus test pins the name in it for a read in the
+/// session company.
+pub(crate) enum LateLoadError {
+    Gone(Signal),
+    Inconsistent { error: Signal, pinned: bool },
+}
 
 impl Session {
     /// The row under `pk` that a later load of a partial record reads: the row of the company the record has at that moment, also when
@@ -41,98 +62,127 @@ impl Session {
         Ok(row)
     }
 
-    /// A read of field `p` that is not loaded, whose row was deleted and inserted again under the same key: the row has another
-    /// SystemId, so BC raises InconsistentRead instead of loading it (P170JitLoadGone.al:1006-1020
-    /// PG_RowDeletedAndInsertedAgainWithSameKey). A row of another company with the same SystemId that was created at another time
-    /// raises it for SystemCreatedAt (corpus PR 2461, L13); in the session company that is not measured. `None` when these are the
-    /// same or a side has none.
-    pub(crate) fn jit_inconsistent_read(
+    /// The error BC raises before it loads `names` late, the fields a call needs and the record does not hold; `None` when it loads
+    /// them. `row` is what [`Session::late_load_row`] found.
+    ///
+    /// - The row is gone: the JIT loading error ([`Session::jit_row_gone`]).
+    /// - Another row under the same key: InconsistentRead, naming what differs. A Blob that the fetched row held and this one does not
+    ///   comes first (corpus PR 2461, L14, L16, L17), then the SystemId (P170JitLoadGone.al:1006-1020
+    ///   PG_RowDeletedAndInsertedAgainWithSameKey; L10, L11), then SystemCreatedAt (L13, L15).
+    pub(crate) fn late_load_error(
         &self,
-        rec: &Rec,
         t: &TableDef,
-        fields: &[Value],
-        stored: &[Value],
-        p: usize,
-    ) -> Result<Option<Signal>, Signal> {
+        (fields, fetched): (&[Value], Option<&[Value]>),
+        row: Option<&[Value]>,
+        names: &[usize],
+    ) -> Result<Option<LateLoadError>, Signal> {
+        if names.is_empty() {
+            return Ok(None);
+        }
+        let Some(row) = row else {
+            return Ok(Some(LateLoadError::Gone(self.jit_row_gone(t, fields, names)?)));
+        };
         let differs = |id: u32| {
             let at = t.fields.iter().position(|f| f.id == id);
-            at.is_some_and(|at| !fields[at].identical(&stored[at]))
+            at.is_some_and(|at| !fields[at].identical(&row[at]))
         };
-        let changed = if differs(SYSTEM_ID) {
-            "$systemId"
-        } else if differs(SYSTEM_CREATED_AT) && self.cx_for(rec, t)?.company != self.cx.company {
-            "SystemCreatedAt"
-        } else {
+        let (other_id, other_time) = (differs(SYSTEM_ID), differs(SYSTEM_CREATED_AT));
+        if !other_id && !other_time {
             return Ok(None);
+        }
+        let holds = |v: &Value| matches!(v, Value::Blob(b) if !b.borrow().bytes.is_empty());
+        let lost = fetched.and_then(|f| {
+            (0..t.fields.len())
+                .find(|&p| t.fields[p].stored && matches!(row[p], Value::Blob(_)) && holds(&f[p]) && !holds(&row[p]))
+        });
+        let (changed, pinned) = match lost {
+            Some(p) => (t.fields[p].name.as_str(), false),
+            None if other_id => ("$systemId", true),
+            None => ("SystemCreatedAt", false),
         };
         let key = self.identification(t, fields)?;
-        Ok(Some(al_error_code(
+        let error = al_error_code(
             &format!(
                 "The field '{changed}' on table '{}' has changed in the database between initial and JIT load. The fields causing the JIT load are: '{}'.\\\\The error may be transient if multiple users are editing the same record or permanent if the same user edits the record while keeping an old record.\\\\Identification values: '{key}'\\    ",
                 self.caption(t),
-                t.fields[p].name
+                crate::partial::field_names(t, names)
             ),
             "InconsistentRead",
-        )))
+        );
+        Ok(Some(LateLoadError::Inconsistent { error, pinned }))
     }
 
-    /// The table, the buffer's fields and the loaded set of a partial record that holds a row another variable removed; `None` when
-    /// the record is not partial, does not hold the row's key, or the row exists.
-    fn gone_partial(&mut self, rec: &Rec) -> Result<Option<GonePartial>, Signal> {
-        let (have, held) = {
+    /// The partial record `rec` with the row a late load finds now; `None` when the record is not partial or does not hold the row's key.
+    fn late_partial(&mut self, rec: &Rec) -> Result<Option<LatePartial>, Signal> {
+        let (have, held, fetched) = {
             let r = rec.borrow();
             match &r.load.buffer {
                 Some(b) if r.load.partial && !b.cleared && !b.init && !matches!(b.have, FieldSet::All) => {
-                    (b.have.clone(), b.row.clone())
+                    (b.have.clone(), b.row.clone(), b.fetched.0.clone())
                 }
                 _ => return Ok(None),
             }
         };
-        let t = self.table(rec)?;
+        let table = self.table(rec)?;
         let fields = rec.borrow().fields.clone();
-        if held.as_deref() != Some(crate::partial::row_id(&t, &fields).as_str()) {
+        if held.as_deref() != Some(crate::partial::row_id(&table, &fields).as_str()) {
             return Ok(None);
         }
-        let pk = Self::sql_key(rec, &t, &fields);
-        let stored = self.late_load_row(rec, &t, &pk)?;
-        Ok(stored.is_none().then_some((t, fields.into_vec(), have)))
+        let pk = Self::sql_key(rec, &table, &fields);
+        let row = self.late_load_row(rec, &table, &pk)?;
+        Ok(Some(LatePartial {
+            table,
+            fields: fields.into_vec(),
+            have,
+            fetched,
+            row,
+        }))
     }
 
-    /// A Validate of a field that is not loaded, on a partial record whose row is gone: the JIT error naming that field
-    /// (P170JitLoadGone.al:618-632 PG_Validate_FieldWithoutTrigger). While the row exists nothing happens here.
-    pub(crate) fn validate_jit_gone(&mut self, rec: &Rec, pos: usize) -> Result<(), Signal> {
-        let Some((t, fields, have)) = self.gone_partial(rec)? else {
+    /// A Validate of a field that is not loaded, on a partial record: the error of its late load, naming that field
+    /// (P170JitLoadGone.al:618-632 PG_Validate_FieldWithoutTrigger, a row that is gone; corpus PR 2461, LateLoad_Validate_*, another
+    /// row). While the row is the fetched one nothing happens here.
+    pub(crate) fn validate_late_load(&mut self, rec: &Rec, pos: usize) -> Result<(), Signal> {
+        let Some(p) = self.late_partial(rec)? else {
             return Ok(());
         };
-        let f = &t.fields[pos];
-        if !f.stored || f.id >= FIRST_SYSTEM_FIELD || have.contains(pos) || matches!(fields[pos], Value::Blob(_)) {
+        let f = &p.table.fields[pos];
+        if !f.stored || f.id >= FIRST_SYSTEM_FIELD || p.have.contains(pos) || matches!(p.fields[pos], Value::Blob(_)) {
             return Ok(());
         }
-        Err(self.jit_row_gone(&t, &fields, &[pos]).unwrap_or_else(|e| e))
+        match self.late_load_error(&p.table, p.buffer(), p.row.as_deref(), &[pos])? {
+            None => Ok(()),
+            Some(LateLoadError::Gone(e)) => Err(e),
+            Some(LateLoadError::Inconsistent { error, .. }) => Err(assumed(error)),
+        }
     }
 
-    /// A Rename of a partial record whose row is gone: BC loads every unloaded field first and raises the JIT error naming them all,
-    /// in field order (P170JitLoadGone.al:653-666 PG_Rename_AfterGone). Nothing happens while the row exists (that load is not
-    /// pinned here) or when the buffer does not hold the row's key.
-    pub(crate) fn rename_jit_gone(&mut self, rec: &Rec) -> Result<(), Signal> {
-        let Some((t, fields, have)) = self.gone_partial(rec)? else {
-            return Ok(());
+    /// A Rename or Delete of a partial record loads every unloaded field first, except a Blob, and raises the error of that load naming
+    /// them all in field order: P170JitLoadGone.al:653-666 PG_Rename_AfterGone; corpus PR 2461, LateLoad_Rename_*, LateLoad_Delete_*,
+    /// B1 to B4, G4 and G5. With only a Blob unloaded nothing is loaded, and the call itself finds the row or not (D1 to D4). Answers
+    /// whether the record's row exists.
+    pub(crate) fn write_late_load(&mut self, rec: &Rec, method: RecordOp) -> Result<bool, Signal> {
+        let Some(p) = self.late_partial(rec)? else {
+            return Ok(true);
         };
-        let mut missing: Vec<usize> = (0..t.fields.len())
-            .filter(|&p| t.fields[p].stored && t.fields[p].id < FIRST_SYSTEM_FIELD && !have.contains(p))
-            .collect();
-        // In another company BC leaves the Blob out of the list (corpus PR 2461, G4); in the session company that is not measured.
-        let blob = |p: &usize| matches!(fields[*p], Value::Blob(_));
-        if self.cx_for(rec, &t)?.company != self.cx.company {
-            missing.retain(|p| !blob(p));
-        } else if missing.iter().any(blob) {
-            return Err(Signal::Unsupported(
-                "a Rename of a partial record whose row is gone, with a Blob field not loaded (not pinned)".into(),
-            ));
+        let (blobs, names): (Vec<usize>, Vec<usize>) = (0..p.table.fields.len())
+            .filter(|&f| p.table.fields[f].stored && p.table.fields[f].id < FIRST_SYSTEM_FIELD && !p.have.contains(f))
+            .partition(|&f| matches!(p.fields[f], Value::Blob(_)));
+        match self.late_load_error(&p.table, p.buffer(), p.row.as_deref(), &names)? {
+            None => {
+                if p.row.is_none() && !blobs.is_empty() {
+                    assume(Assumption::LateLoadRecordCompany);
+                }
+                Ok(p.row.is_some())
+            }
+            Some(LateLoadError::Gone(e)) if method == RecordOp::Rename && blobs.is_empty() => Err(e),
+            Some(LateLoadError::Gone(error) | LateLoadError::Inconsistent { error, .. }) => Err(assumed(error)),
         }
-        if missing.is_empty() {
-            return Ok(());
-        }
-        Err(self.jit_row_gone(&t, &fields, &missing).unwrap_or_else(|e| e))
     }
+}
+
+/// `error`, raised through the assumption.
+fn assumed(error: Signal) -> Signal {
+    assume(Assumption::LateLoadRecordCompany);
+    error
 }

@@ -30,6 +30,8 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
 use al_data::TableDef;
 
+use crate::partial_gone::LateLoadError;
+
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
     let mut out: Vec<usize> = Vec::new();
     for a in args {
@@ -98,6 +100,12 @@ fn in_hand(have: &FieldSet, assigned: &[usize], fetched: Option<&Vec<Value>>, p:
             (v, Some(f)) => !v.identical(f),
             (_, None) => true,
         })
+}
+
+/// The fields at `names`, as the errors of a late load list them.
+pub(crate) fn field_names(t: &TableDef, names: &[usize]) -> String {
+    let names: Vec<&str> = names.iter().map(|&p| t.fields[p].name.as_str()).collect();
+    names.join(", ")
 }
 
 /// Whether the record holds field `p`, so that a read of it loads nothing from the row (`load_missing_fields_of`).
@@ -332,11 +340,7 @@ impl Session {
     /// key order with its caption and its Format text, whatever was loaded (PG_Composite_*, PG_TypedKey_*).
     pub(crate) fn jit_row_gone(&self, t: &TableDef, fields: &[Value], names: &[usize]) -> Result<Signal, Signal> {
         let key = self.identification(t, fields)?;
-        let list = names
-            .iter()
-            .map(|&p| t.fields[p].name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
+        let list = field_names(t, names);
         Ok(crate::transactions::al_error_code(
             &format!(
                 "JIT loading of field(s): '{list}' failed for table: '{}' identification values: '{key}'",
@@ -401,10 +405,22 @@ impl Session {
         // A Time a database column holds past the day loads as 00:00:00 (`sqltime::read_back`).
         let mut stored = stored;
         crate::sqltime::read_back(&mut stored);
-        if let Some(p) = read {
-            if let Some(e) = self.jit_inconsistent_read(rec, &t, &fields, &stored, p)? {
-                return Err(e);
+        // A read and `LoadFields` name what they load; a Modify has its own check of the row version (corpus PR 2461, LateLoad_Modify_*).
+        let names: Vec<usize> = match (read, only) {
+            (Some(p), _) => vec![p],
+            (None, Some(o)) => (0..t.fields.len())
+                .filter(|p| o.contains(p) && !in_hand(&have, &assigned, Some(&fetched), *p, &fields[*p]))
+                .filter(|&p| !matches!(fields[p], Value::Blob(_)))
+                .collect(),
+            (None, None) => Vec::new(),
+        };
+        if let Some(LateLoadError::Inconsistent { error, pinned }) =
+            self.late_load_error(&t, (&fields, Some(&fetched)), Some(&stored), &names)?
+        {
+            if read.is_none() || !pinned {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LateLoadRecordCompany);
             }
+            return Err(error);
         }
         let mut merged = fields;
         for p in 0..t.fields.len() {
