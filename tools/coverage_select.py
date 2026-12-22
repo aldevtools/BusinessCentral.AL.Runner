@@ -245,14 +245,19 @@ def named_readers(repo, head, files):
     every = sorted(set().union(*terms.values())) if terms else []
     if not every:
         return found
+    by_term = {}
+    for f in files:
+        for term in terms[f]:
+            by_term.setdefault(term, []).append(f)
     out = git(repo, "grep", "-n", "-I", "-F", *[a for t in every for a in ("-e", t)], head, "--", "crates", ok=(0, 1))
     for line in out.splitlines():
         _rev, hit, _ln, text = line.split(":", 3)
         if not hit.endswith(".rs") or text.lstrip().startswith("//"):
             continue
         for literal in STRING.findall(text):
-            for f in files:
-                if any(t in literal for t in terms[f]) and reads(f, hit, literal, names[f]):
+            # only the files whose name is a part of this string: a large diff has thousands of lines to look at
+            for f in {f for part in re.split(r"[/ :]", literal) for f in by_term.get(part, ())}:
+                if hit not in found[f] and reads(f, hit, literal, names[f]):
                     found[f].add(hit)
     return found
 
