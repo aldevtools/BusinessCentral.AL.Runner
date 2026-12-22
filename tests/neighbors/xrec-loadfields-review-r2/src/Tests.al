@@ -29,7 +29,10 @@ codeunit 50106 "P Tests"
         Mode.Arm(Setup, Site, Act, RFirst);
         Commit();
         ClearLastError();
-        Ok := Worker.Run();
+        if Setup in [5, 6] then
+            Ok := Rows(Setup)
+        else
+            Ok := Worker.Run();
         Out := Format(Ok) + '|' + GetLastErrorCode() + '|' + CopyStr(GetLastErrorText(), 1, 120) + '|' + Log.All() + '|rows ';
         T.Reset();
         if T.FindSet() then
@@ -45,6 +48,20 @@ codeunit 50106 "P Tests"
             Out := CopyStr(Out, 1, StrLen(Bc));
         if Out <> Bc then
             Error('BC: %1 HERE: %2', Bc, Out);
+    end;
+
+    local procedure Rows(Setup: Integer): Boolean
+    var
+        R: Record "P Row";
+        Log: Codeunit "P Log";
+    begin
+        if Setup = 5 then
+            R.SetRange(K, 'K1')
+        else
+            R.SetRange(K, 'K1', 'K3');
+        R.DeleteAll(true);
+        Log.Site('ret r=' + R.K + '/' + R.A + '/' + R.B);
+        exit(true);
     end;
 
     [Test]

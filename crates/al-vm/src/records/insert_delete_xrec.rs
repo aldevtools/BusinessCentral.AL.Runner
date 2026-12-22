@@ -50,7 +50,7 @@ use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
-    XrecReaders,
+    XrecReaders, writes_view,
 };
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
@@ -1251,11 +1251,15 @@ impl Session {
         Ok(())
     }
 
-    /// A record method on an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs` `unpinned_buffer_op`): the reads the probe
-    /// runs on it in code of a table extension (`GetFilters`, `MarkedOnly` and `CurrentKey` :240, :856, :881; `Count` :262; `Get`
-    /// :284, all in `LogTrigger`, XRecInsDelObjects.al:112-137) and the table's metadata (`metadata`: they read neither its
-    /// buffer nor its view, as on main) run with the mark kept; every other refuses, and so do those reads in other code (a
-    /// table procedure that shares the xRec reads only its fields there, :110).
+    /// A record method on an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs` `unpinned_buffer_op`). The call's xRec is
+    /// one buffer (`write_call_xrec.rs` `XrecBuffer`), so a method that acts on its fields or its load state runs with the mark
+    /// kept, in a trigger of a table extension and in code it hands the xRec to, and the triggers after it read what it left:
+    /// `Get` of another row, `Init`, `Clear`, `SetLoadFields` with and without a `Get`, `TransferFields`, `Validate` and
+    /// `Modify`, in each trigger position of a single `Insert(true)` and `Delete(true)` and of the rows of a
+    /// `DeleteAll(true)` (al-runner PR 11106 review round 2, cells `C_S1_*` to `C_S6_*`, acts 3 to 9, 13 and 14, corpus PR
+    /// 2478), and the reads of XRecInsDelObjects.al:112-137 `LogTrigger` (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`).
+    /// A method that writes its view ([`writes_view`]) other than `Clear` keeps main's refusal: no cell runs one. The table's
+    /// metadata (`metadata`) reads neither its buffer nor its view, as on main.
     pub(super) fn insert_delete_xrec_op(
         &mut self,
         method: RecordOp,
@@ -1266,10 +1270,7 @@ impl Session {
         let table = rec.borrow().table as usize;
         let in_extension = (self.frames.last()).is_some_and(|o| extensions_of(&self.engine.program, table).contains(o));
         let measured = match method {
-            RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count => {
-                in_extension && args.is_empty()
-            }
-            RecordOp::Get => in_extension,
+            RecordOp::MarkedOnly => in_extension && args.is_empty(),
             // Its filter group read in the extension's OnBeforeInsert and OnBeforeDelete is Rec's (corpus PR 1938
             // XRecCallShapesTests.al `Flt_ExtBI_GetFilters_FilterGroup2`, `Flt_ExtBD_GetFilters_FilterGroup2`: `G2 x=2 r=2`,
             // `G0 x=0 r=0`), under `xrec-copy-at-call`. In the extension's other triggers it is not measured.
@@ -1277,7 +1278,8 @@ impl Session {
                 assume(Assumption::XrecCopyAtCall);
                 true
             }
-            _ => metadata,
+            RecordOp::Clear => true,
+            m => metadata || !writes_view(Some(m)),
         };
         if !measured {
             return Err(Signal::unsupported(format!(

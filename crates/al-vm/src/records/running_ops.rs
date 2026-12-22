@@ -156,18 +156,16 @@ impl Session {
                 RecordOp::Rename => CallKind::Rename,
                 _ => CallKind::Delete,
             };
+            let run_trigger = method == RecordOp::Rename || matches!(args.first(), Some(Value::Boolean(true)));
+            // `statement` of `outer_record_miss` means `Insert(true)` or `Delete(true)`: with RunTrigger false the copy and
+            // load facts of the record keep main's answer (review of PR 11106 r2, MED 1).
+            let statement = run_trigger && matches!(kind, CallKind::Insert | CallKind::Delete);
             let facts = OpFacts {
                 method,
-                run_trigger: method == RecordOp::Rename || matches!(args.first(), Some(Value::Boolean(true))),
+                run_trigger,
                 of_al,
                 guarded: self.ret_used,
-                record_ok: outer_record_miss(
-                    kind,
-                    &rec.borrow(),
-                    false,
-                    kind == CallKind::Insert || kind == CallKind::Delete,
-                )
-                .is_ok(),
+                record_ok: outer_record_miss(kind, &rec.borrow(), false, statement).is_ok(),
                 outside_try: self.tx.try_depth == 0,
             };
             self.begin_operation(rec, facts)

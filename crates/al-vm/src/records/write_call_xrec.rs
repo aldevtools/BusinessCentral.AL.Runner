@@ -253,7 +253,7 @@ enum RowView {
 
 /// Whether record method `method` on Rec (`None`: a whole record or another record's filters written into it) writes its
 /// view, the filters, the filter group, the key, the marks or the company a `DeleteAll` reads its next row through.
-fn writes_view(method: Option<RecordOp>) -> bool {
+pub(super) fn writes_view(method: Option<RecordOp>) -> bool {
     matches!(
         method,
         None | Some(
