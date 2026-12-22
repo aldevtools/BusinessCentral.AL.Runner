@@ -5,5 +5,5 @@ RC Range Report C::B_Reads	ASSUMED runner-function-report-run (corpus PR 2437, "
 RC Nested Trap C::B_Reads	ASSUMED runner-function-trapped-error (corpus PR 2346, "LT SQAE N1 C")
 RC Nested Failed Run C::B_Reads	ASSUMED runner-function-trapped-error (corpus PR 2437, "LT SQBR M4 F", "LT SQBR M5 C")
 RC Before Empty Rollback C::C_ReadsNext	ASSUMED runner-function-range-commit (corpus PR 2437, "LT SQSF E1 F")
-RC Before Empty Rollback C::D_Reads	ASSUMED runner-function-range-commit (corpus PR 2437, "LT SQSF E1 F")
+RC Before Empty Rollback C::D_Reads	ASSUMED runner-function-next-kept,runner-function-range-commit (corpus PR 2437, "LT SQSF E1 F")
 RC Before Temp Rollback C::C_Reads	ASSUMED runner-function-range-commit (corpus PR 2437, "LT SQSF E2 C")
