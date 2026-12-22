@@ -287,7 +287,7 @@ fn no_match_shapes_no_case_measures_are_refused() {
         "{outcome:?}"
     );
     assert_eq!(result("DeleteAllOnANonKeyFilterInTheTest").outcome, Outcome::Pass);
-    refused("NoMatchDeleteAllThroughARecordRef", "a filter that matches no row");
+    refused("NoMatchDeleteAllThroughARecordRef", "through a RecordRef");
 }
 
 #[test]
