@@ -6,6 +6,7 @@
 //! xRec, and the pinned `OnAfterModify` (corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec), still run, and so do
 //! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
 //! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
+use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
@@ -130,14 +131,20 @@ fn every_reader_of_the_ext_trigger_xrec_refuses() {
 /// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
 /// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose
 /// OnValidate gets the procedure's xRec (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates`); a
-/// copy, a field write and a table procedure called through a codeunit refuse.
+/// field write and a table procedure called through a codeunit refuse. `Copy(xRec)` runs and flags the test `xrec-rec-one-view`:
+/// corpus PR 2490 (open), the OnAfterInsert cells of codeunit "XOV Tests", copy the xRec of this trigger.
 #[test]
 fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
     for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count", "Z Proc", "Z Validate"] {
         let o = run(codeunit);
         assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
     }
-    for codeunit in ["Z CuProc", "Z Copy", "Z Write"] {
+    let copied = al_testkit::outcomes_and_marks_in(SRC, "Z Copy");
+    assert!(
+        matches!(copied.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XRecRecOneView)),
+        "Z Copy: {copied:?}"
+    );
+    for codeunit in ["Z CuProc", "Z Write"] {
         let o = run(codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
