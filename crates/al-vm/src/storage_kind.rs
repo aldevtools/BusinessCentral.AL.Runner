@@ -206,6 +206,29 @@ impl StorageSet {
     }
 }
 
+/// The NumberSequence and IsolatedStorage calls a stretch of a run made (`Session::take_storage_calls`): the kinds, the
+/// sequences they named and the isolated storage slots they named.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StorageCalls {
+    pub kinds: StorageKinds,
+    pub sequences: std::collections::BTreeSet<(String, String)>,
+    pub isolated: IsoScope,
+}
+
+impl StorageCalls {
+    /// Adds the calls of `other`.
+    pub fn merge(&mut self, other: &StorageCalls) {
+        self.kinds |= other.kinds;
+        self.sequences.extend(other.sequences.iter().cloned());
+        self.isolated.merge(&other.isolated);
+    }
+
+    /// Whether these calls read what `set` holds ([`StorageSet::read_by`]).
+    pub fn read(&self, set: &StorageSet) -> bool {
+        set.read_by(self.kinds, &self.sequences, &self.isolated)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

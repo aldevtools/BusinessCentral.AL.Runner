@@ -116,6 +116,11 @@ fn typed_page(kind: UiKind, params: usize, by_var: &[bool], p: Option<&RtType>) 
     kind == UiKind::Page && params == 1 && by_var == [true] && matches!(p, Some(RtType::Page(_)))
 }
 
+/// Whether `r` is a handler function: a routine with a handler attribute.
+pub(crate) fn is_handler_routine(r: &al_ir::Routine) -> bool {
+    r.attributes.iter().any(|a| UiKind::from_attribute(&a.name).is_some())
+}
+
 /// A page handler found for a page: (object, routine, instance).
 pub(crate) type BoundHandler = (usize, usize, Rc<RefCell<Instance>>);
 
@@ -354,6 +359,7 @@ impl Session {
         shown: &str,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        self.note_dialog_call(kind);
         // A dialog of a CaptionClass run is measured only where `CaptionDialogs` lets it run (record/captions/
         // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, al-runner issue 7391).
         if let Some(why) = self.caption_dialog_refusal(kind.label(), kind == UiKind::Message) {
@@ -389,6 +395,7 @@ impl Session {
         h.fired = true;
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;
+        self.note_dialog_handled();
         // A value too long for the handler's parameter fails before the handler runs, with the error of the conversion and no
         // prefix (handlers/... corpus:"LT SyT Message"/Message_Long `af235`).
         let bound: Result<Vec<Value>, Signal> = {
@@ -405,9 +412,12 @@ impl Session {
         };
         let args = match bound {
             Ok(a) => a,
-            Err(e) => {
+            Err(mut e) => {
                 if let Some(scope) = self.ui_state.scope.as_mut() {
                     scope.in_handler = false;
+                }
+                if let Signal::Error(e) = &mut e {
+                    e.raised_by.handler = true;
                 }
                 return Err(e);
             }

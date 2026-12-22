@@ -518,6 +518,8 @@ impl Session {
         self.write_stamps(t, rec, &[(SYSTEM_MODIFIED_AT, at), (SYSTEM_MODIFIED_BY, by)])
     }
 
+    /// Writes system fields only (`values` by id): never RelationFieldNo (field 22), so no mark is at stake
+    /// (`relation_field_no_readers::al_write`); `unstamp` gives back the same fields.
     fn write_stamps(&mut self, t: &al_data::TableDef, rec: &crate::records::Rec, values: &[(u32, Value)]) -> Replaced {
         let mut replaced = Vec::new();
         for (id, v) in values {

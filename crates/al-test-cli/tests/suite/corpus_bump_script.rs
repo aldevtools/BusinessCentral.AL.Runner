@@ -699,7 +699,16 @@ fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists
         !script.contains(r#"python3 -I "$here/corpus_bump_area_issues.py""#),
         "the hand bump writes no issue"
     );
-    assert!(script.contains(r#"tools/corpus_bump_area_issues.py --pin $sha $kept"#));
+    assert!(
+        script.contains(r#"tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin $sha $kept"#)
+    );
+    // ADR-081 decision 3 (owner, 2026-12-13): the count of the pending removals and its trend are printed, listed in the
+    // pull request body, and a count that grew at two bumps in a row is a to-do.
+    assert!(
+        script.contains(r#""$here/pending_removal_step.sh" "$root""#)
+            && script.contains("## Pending removal (ADR-081)")
+    );
+    assert!(script.contains("ask the owner before landing: the pending-removal count grew"));
 }
 
 /// The bump finishes itself: golden files regenerated and named for the commit, the lists pruned again after them,

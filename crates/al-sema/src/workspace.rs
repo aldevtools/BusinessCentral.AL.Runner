@@ -1586,6 +1586,20 @@ impl Workspace {
         }
     }
 
+    /// The table a `TableRelation` path names and, when the path ends in a field of it, that field's name: the whole path names
+    /// a table, or all but the last part do. One rule for lowering and for the checks.
+    pub fn relation_path_target<'p>(&self, file: usize, path: &'p [String]) -> Option<(usize, Option<&'p str>)> {
+        let table = |parts: &[String]| match self.resolve_relation_target(file, ObjKind::Table, parts) {
+            Resolution::Found(t) => Some(t),
+            _ => None,
+        };
+        if let Some(t) = table(path) {
+            return Some((t, None));
+        }
+        let (field, rest) = path.split_last().filter(|(_, rest)| !rest.is_empty())?;
+        table(rest).map(|t| (t, Some(field.as_str())))
+    }
+
     /// `check_usable`: leave out objects of a dependency file that does not parse. That parses
     /// the file of every candidate, which the extension index must not trigger.
     fn resolve_in_scope(

@@ -1,0 +1,10 @@
+{
+  "id": "59d60f94-3429-4e30-8d11-1c67a1d1a596",
+  "name": "Neighbors TestFilter Boolean number Card variants and temporary pages",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 52030, "to": 52059 }]
+}

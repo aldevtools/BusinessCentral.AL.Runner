@@ -299,7 +299,7 @@ impl Session {
             .into_iter()
             .partition(|f| f.group == LINK_GROUP);
         link.extend(rest);
-        r.filters = link;
+        r.filters = link.into();
     }
 
     /// A test call `call` on page `st`: a call that types into a part, filters it or runs one of its actions ends what the

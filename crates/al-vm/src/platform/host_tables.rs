@@ -646,14 +646,17 @@ fn language_listing(t: &TableDef, filters: &[FieldFilter]) -> Result<Mat, StoreE
     Ok(Mat::new(t, rows))
 }
 
+/// Whether the corpus pins the whole table for `target`'s major ([`pinned_windows_languages`]).
+pub(super) fn windows_languages_are_pinned(target: Option<&al_version::Target>) -> bool {
+    target.is_some_and(|v| super::windows_language_rows::MAJORS.contains(&v.bc.major))
+}
+
 /// The whole table of `target`'s major when the corpus pins it (`windows_language_rows.rs`, generated from the corpus):
-/// every row and every column, so a read never refuses and an id with no row is no row.
-fn pinned_table(t: &TableDef, target: Option<&al_version::Target>) -> Option<Mat> {
-    use super::windows_language_rows::{FIELDS, MAJORS, ROWS};
-    let major = target?.bc.major;
-    if !MAJORS.contains(&major) {
-        return None;
-    }
+/// every row and every column, so a read never refuses and an id with no row is no row. A session keeps the table
+/// (`Providers::pinned_languages`): building it for each row read made a scan quadratic.
+pub(super) fn pinned_windows_languages(t: &TableDef, target: Option<&al_version::Target>) -> Mat {
+    use super::windows_language_rows::{FIELDS, ROWS};
+    let major = target.map_or(0, |v| v.bc.major);
     let rows = ROWS
         .iter()
         .filter(|r| (r.0..=r.1).contains(&major))
@@ -670,15 +673,15 @@ fn pinned_table(t: &TableDef, target: Option<&al_version::Target>) -> Option<Mat
             Entry::ok(row)
         })
         .collect();
-    Some(Mat::new(t, rows))
+    Mat::new(t, rows)
 }
 
 pub(super) fn windows_language_get(
     t: &TableDef,
     pk: &[Value],
-    target: Option<&al_version::Target>,
+    pinned: Option<&Mat>,
 ) -> Result<Option<Row>, StoreError> {
-    if let Some(m) = pinned_table(t, target) {
+    if let Some(m) = pinned {
         return m.get(t, pk);
     }
     let id = pk
@@ -702,9 +705,9 @@ pub(super) fn windows_language_get(
 pub(super) fn windows_language_next(
     t: &TableDef,
     scan: &Scan,
-    target: Option<&al_version::Target>,
+    pinned: Option<&Mat>,
 ) -> Result<Option<Row>, StoreError> {
-    if let Some(m) = pinned_table(t, target) {
+    if let Some(m) = pinned {
         return m.next(t, scan);
     }
     language_listing(t, scan.filters)?.next(t, scan)
@@ -713,9 +716,9 @@ pub(super) fn windows_language_next(
 pub(super) fn windows_language_count(
     t: &TableDef,
     filters: &[FieldFilter],
-    target: Option<&al_version::Target>,
+    pinned: Option<&Mat>,
 ) -> Result<usize, StoreError> {
-    if let Some(m) = pinned_table(t, target) {
+    if let Some(m) = pinned {
         return m.count(t, filters);
     }
     language_listing(t, filters)?.count(t, filters)

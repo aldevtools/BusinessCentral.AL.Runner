@@ -296,6 +296,7 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
+        self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
         self.refuse_off_factbox_row(st, call, None)?;
@@ -370,6 +371,9 @@ impl Session {
             let lent = self.lend_view_line(st, call)?;
             let r = self.test_page_op(method, st, args);
             Self::end_view_line_step(st, lent);
+            if name == PageMethod::First {
+                Self::finish_scan_first(st, &r);
+            }
             return Self::journal_next_after_turn(st, name, r);
         }
         let depth = self.frames.len();
@@ -396,7 +400,9 @@ impl Session {
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
+        let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
+        self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
         let control = match c.target {
@@ -411,7 +417,11 @@ impl Session {
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
-        self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args))
+        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        if let Some(next) = scan {
+            Self::finish_saved_scan(st, next, result.is_ok());
+        }
+        result
     }
 
     /// `test_control_op_held` after the call is noted.
@@ -481,7 +491,7 @@ impl Session {
     /// corpus:"LT HS Shape Hidden Raw"/HS07_ShapeHiddenRaw_OpenNewSetKeyInvokeAction HS07 `T:set;h3.getrec(2);sub.hold;action(2);h3.getrec(2);sub.hold;h3.getrec(2)`).
     /// Not implemented: refused before the action saves anything. A new row whose key nobody typed is not stored before the
     /// action (corpus:"TP HX Hidden Ext Part"/Hidden_OpenNew_ActionsBeforeTheKey#'plain' Hidden_OpenNew_ActionsBeforeTheKey `plain` `2 [act-plain]`) and runs as before;
-    /// so does a card without parts (`plain_card_draft`).
+    /// so does a card without parts (`card_draft_delayed`).
     fn refuse_action_on_new_host_with_parts(&mut self, st: &St) -> Result<(), Signal> {
         let new_row = {
             let s = st.borrow();

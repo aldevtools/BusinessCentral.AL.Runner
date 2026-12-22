@@ -303,7 +303,7 @@ impl Lowerer<'_> {
             // An internal procedure of a page extension in another app with the name and parameter types of a public or
             // protected procedure of the page: the page's own code and a Page variable's call from another object run the
             // page's procedure, the extension's own code runs the extension's (corpus:"LT WD PageExt Internal Twin" with
-            // xapp-a WdXaTwin.al and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
+            // xapp-a corpus:table:"LT WD XA Entry", corpus:"LT WD XA Log", corpus:page:"LT WD XA Apply" and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
             // protected-twin`, `base public`; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6294). Only the call
             // that resolves that way is pinned (a Page variable call from an app other than the extension's); the other
             // combinations stay refused. The outside call the corpus pins comes from one third app (the corpus test app);
@@ -779,6 +779,102 @@ impl Lowerer<'_> {
         })
     }
 
+    // Corpus PR 2344, language/operators/general/ProbePredicateTests.Codeunit.al:60-266.
+    // The subscriber and its publisher must both declare exactly (var Row; var Ref: RecordRef).
+    fn membership_subscriber(&self, table: usize, receiver: &str) -> bool {
+        let object = &self.ws.objects[self.oi];
+        if object.kind != ObjKind::Codeunit
+            || object.manual_subscribers
+            || self.ws.objects[table].app != object.app
+            || self.locals.get(receiver) != Some(&0)
+        {
+            return false;
+        }
+        let signature = |routine: &ast::Routine, file| {
+            let mut params = routine.params();
+            let (Some(row), Some(reference), None) = (params.next(), params.next(), params.next()) else {
+                return false;
+            };
+            row.is_var() && reference.is_var() && routine.return_type().is_none()
+                && reference.type_ref().is_some_and(|ty|ty.type_name().eq_ignore_ascii_case("recordref"))
+                && row.type_ref().is_some_and(|ty|ty.type_name().eq_ignore_ascii_case("record") && !ty.is_temporary() &&
+                   matches!(self.ws.resolve_ref(file,ObjKind::Table,&ty.object_name_parts()),Resolution::Found(i) if i==table))
+        };
+        let Some(routine) = self.routine_nodes.get(self.oi).get(self.routine_idx) else {
+            return false;
+        };
+        signature(routine, self.file)
+            && routine.attributes().any(|attr| {
+                if !matches!(self.subscriber_publisher(&attr), ir::PublisherRef::Only(id) if id as usize == table) {
+                    return false;
+                }
+                let Some(name) = attr.args().and_then(|args| args.children().nth(2)) else {
+                    return false;
+                };
+                let text = name.text_string();
+                let event = text.trim().trim_matches(['\'', '"']);
+                self.routine_nodes.get(table).iter().any(|publisher| {
+                    publisher.name().eq_ignore_ascii_case(event)
+                        && publisher
+                            .attributes()
+                            .any(|a| a.name().eq_ignore_ascii_case("IntegrationEvent"))
+                        && signature(publisher, self.ws.objects[table].file)
+                })
+            })
+    }
+
+    fn membership_table_id(&self, entry: &SyntaxNode) -> Option<i32> {
+        let Res::ObjectId(id) = self.res(entry)? else {
+            return None;
+        };
+        let base = entry.children().next()?;
+        if entry.kind() != SyntaxKind::ScopeExpr
+            || base.kind() != SyntaxKind::NameRef
+            || !base.text_string().trim().eq_ignore_ascii_case("database")
+        {
+            return None;
+        }
+        let app = self.ws.objects[self.oi].app;
+        let table = self.ws.lookup(Some(app), ObjKind::Table, &id.to_string())?;
+        (self.ws.objects[table].app == app).then_some(*id)
+    }
+
+    fn membership_blank_enum(&self, receiver: &str, rhs: &SyntaxNode) -> bool {
+        if rhs.kind() != SyntaxKind::ParenExpr {
+            return false;
+        }
+        let Some(eq) = rhs.children().next() else { return false };
+        if eq.kind() != SyntaxKind::BinExpr || sig_tokens(&eq).first().is_none_or(|op| op.text() != "=") {
+            return false;
+        }
+        let mut sides = eq.children();
+        let (Some(field), Some(value)) = (sides.next(), sides.next()) else {
+            return false;
+        };
+        let Some(Res::EnumValue { object, value: 0 }) = self.res(&value) else {
+            return false;
+        };
+        let same_record = |node: &SyntaxNode| {
+            node.kind() == SyntaxKind::MemberExpr
+                && node.children().next().is_some_and(|base| {
+                    base.kind() == SyntaxKind::NameRef
+                        && matches!(self.res(&base), Some(Res::Local(name)) if name == receiver)
+                })
+        };
+        matches!(self.ty_ref(&field), Ty::Enum(_))
+            && matches!(self.res(&field), Some(Res::Field { .. }))
+            && same_record(&field)
+            && value.kind() == SyntaxKind::ScopeExpr
+            && value
+                .children()
+                .next()
+                .is_some_and(|base| same_record(&base) && self.res(&base) == self.res(&field))
+            && self.members[*object]
+                .enum_values
+                .iter()
+                .any(|(ordinal, name)| *ordinal == 0 && name == " ")
+    }
+
     fn guard_numeric_in_followed_by_boolean(&mut self, op: &str, lhs: &SyntaxNode, rhs: &SyntaxNode) -> L<()> {
         let is_membership = |node: &SyntaxNode| {
             node.kind() == SyntaxKind::BinExpr
@@ -797,7 +893,7 @@ impl Lowerer<'_> {
         }
         // The measured shapes (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean, eager right side corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean): an Integer field
         // of a local Record variable `in` a set of two Integer literals, `and` a Boolean field of the same variable (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean)
-        // or an unqualified call of a procedure of the same object (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean). Every other shape keeps the refusal.
+        // or an unqualified call of a procedure of the same object (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean). The table-ID case below has its own guard.
         let local_record = |node: &SyntaxNode| {
             node.children()
                 .next()
@@ -827,25 +923,37 @@ impl Lowerer<'_> {
                     .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef)
                 && matches!(self.res(rhs), Some(Res::Proc { .. }))
         };
-        let two_integer_literals = |set: SyntaxNode| {
-            let entries: Vec<_> = set.children().collect();
-            set.kind() == SyntaxKind::SetExpr
-                && entries.len() == 2
-                && entries
-                    .iter()
-                    .all(|entry| entry.kind() == SyntaxKind::Literal && matches!(self.ty_ref(entry), Ty::Integer))
-        };
-        let measured = op == "and"
-            && subject_record.is_some()
-            && (same_record_boolean() || bare_procedure_call())
-            && operands.next().is_some_and(two_integer_literals);
-        if !measured {
-            return Err(
+        // Read the same two-entry Integer field membership once for both measured forms.
+        if op == "and"
+            && let Some(receiver) = subject_record.as_deref()
+            && let Some(set) = operands.next().filter(|set| set.kind() == SyntaxKind::SetExpr)
+        {
+            let mut entries = set.children();
+            if let (Some(first), Some(second), None) = (entries.next(), entries.next(), entries.next()) {
+                let literal =
+                    |node: &SyntaxNode| node.kind() == SyntaxKind::Literal && matches!(self.ty_ref(node), Ty::Integer);
+                if literal(&first) && literal(&second) && (same_record_boolean() || bare_procedure_call()) {
+                    return Ok(());
+                }
+                if let Some(condition) = lhs.parent()
+                    && condition.parent().is_some_and(|stmt| {
+                        stmt.kind() == SyntaxKind::IfStmt && stmt.children().next().as_ref() == Some(&condition)
+                    })
+                    && let Some(Res::Field { table, .. }) = self.res(&subject)
+                    && self.membership_subscriber(*table, receiver)
+                    && let (Some(a), Some(b)) = (self.membership_table_id(&first), self.membership_table_id(&second))
+                    && a != b
+                    && self.membership_blank_enum(receiver, rhs)
+                {
+                    self.assume(al_builtins::assumptions::Assumption::TableIdMembershipBlankEnum);
+                    return Ok(());
+                }
+            }
+        }
+        Err(
                 "an Integer `in` set followed by and, or or xor with a Boolean: BC answers `1 in [1, 2] and false` with Yes (corpus P143Prec_InAnd_Int), which no reading of the precedence explains (docs/probes-needed.md)"
                     .into(),
-            );
-        }
-        Ok(())
+        )
     }
 
     pub(crate) fn expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
@@ -1199,7 +1307,7 @@ impl Lowerer<'_> {
                         && kids[0].kind() == NameRef
                         && kids[0].text_string().trim().eq_ignore_ascii_case("this") =>
                 {
-                    // `this.Id` (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+                    // `this.Id` (corpus:"PR Query Probe" `PeekThis`).
                     let layout = self.checked.queries[query].as_ref().ok_or("query layout")?;
                     if layout.query.columns[column].filter_element {
                         return Err("reading a filter element of a query (not pinned)".into());
@@ -1391,7 +1499,7 @@ impl Lowerer<'_> {
         let found = layout.controls.iter().position(|c| c.name.eq_ignore_ascii_case(name));
         // A parameterless TestPage method that returns a TestAction, written without parentheses (`P.OK.Invoke()`), is the
         // method when no control has its name: a parameterless method reads the same without parentheses
-        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
+        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
         // A control of that name wins (corpus:"Keyword Action Name Tests"/NonKeywordActionDeleteInvokeRunsItsTrigger).
         if found.is_none() && matches!(self.ty_ref(recv), Ty::TestPage(_)) {
             if let Some(m) = ["OK", "Cancel", "Yes", "No", "Edit", "View"]

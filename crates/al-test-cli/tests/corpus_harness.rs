@@ -1604,7 +1604,11 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // Corpus bump to 600cb7324e, and this harness now runs with the app layers (`cli()`): 312, measured by this run. Of the
     // 326 cases with a different outcome between versions in the three junit files, 224 pass on BC 27 only (not run on 28 and
     // 29), 26 pass on 28 and 29 only and 23 on 29 only. The count of 47 above was a run without the Microsoft apps; the same
-    // run of main at the old pin with the app layers gives 43.
+    // run of main at the old pin with the app layers gives 43. The last merges of main make it 311: 97737
+    // ReportPreview_GetFieldMissingId, 87458 RS_ReadH_Rows and 75682
+    // KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers now pass on more versions.
+    // 312 with the by-value Validate hand-on (assumption by-value-validate-hand-on): 81983 Validate_FindSetSecondRow passes on
+    // BC 29, the only version it is served on.
     assert!(out.contains("runtime: 312 case(s) differ between versions"), "{out}");
     assert!(out.contains("71500 Get_Uses_Primary_Key_Not_Current_Key: 27"), "{out}");
 }

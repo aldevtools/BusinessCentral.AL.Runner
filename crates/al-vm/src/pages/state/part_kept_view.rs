@@ -40,6 +40,18 @@ pub struct KeptPartView {
 }
 
 impl PartKeptView {
+    /// Nothing was noted: the state a page starts with. The pattern has no `..`, so a new field does not compile without a line.
+    pub(crate) fn is_new(&self) -> bool {
+        let PartKeptView {
+            kept,
+            untouched,
+            since_open,
+            opened,
+            host_unmoved,
+        } = self;
+        kept.is_none() && !*untouched && *since_open == SinceOpen::Untouched && opened.is_none() && !*host_unmoved
+    }
+
     /// The part's Update kept `view`; a later Update keeps its own.
     pub fn keep(&mut self, view: KeptPartView) {
         self.kept = Some(view);
