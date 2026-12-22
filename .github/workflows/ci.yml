@@ -680,14 +680,18 @@ jobs:
           AL_STRICT_ORDER_ALL=1 ./target/release/al-test-cli --bc-version 29 --require-dotnet \
             --junit strict-all-junit.xml
 
-      # ADR-073 amendment 2026-12-19: every replay of a recorded login is compared with a real login (the check keeps a
-      # login of every key in memory, 8.7 to 9.8 GB at peak). It fails on any "differ" count above 0 in the lines
-      # "replay vs run" and "round trips", on real logins that differ in content, on 0 replays checked and on no line.
+      # ADR-073 amendment 2026-12-19: every later session of a login key with a start is compared with a thaw of that
+      # start. A key whose session is not imaged is never replayed and is not compared. The step keeps the caps of the
+      # normal run (4000 starts, 4096 MiB); a session that waits for its key's start in parallel is compared too. Peak
+      # memory on BC 29, measured 2026-12-22: 12,168 MiB. It fails on any "differ" count above 0 in the lines "replay
+      # vs run" and "round trips", on real logins that differ in content, on a "no kept start" count above 0, on 0
+      # replays checked and on no line.
       - name: Login replay check (every replay against a real login)
         if: env.NIGHTLY_SET == 'true'
         run: |
           status=0
-          ALRUNNER_LOGIN_REPLAY_CHECK=1 ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
+          ALRUNNER_LOGIN_REPLAY_CHECK=1 ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000 ALRUNNER_LOGIN_REPLAY_MAX_MB=4096 \
+          ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
             > "login-check-$V.log" 2>&1 || { echo "::error::the login replay check run failed for BC $V"; status=1; }
           tools/login_replay_check.sh "$V" "login-check-$V.log" || status=1
           exit $status

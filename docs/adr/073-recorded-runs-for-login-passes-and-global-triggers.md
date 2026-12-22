@@ -568,8 +568,11 @@ What is built:
 - **The gate no longer refuses a set clock start.** `Key::clock` holds the session's clock by content, and a set clock start
   is a `FixedClock` like the run clock. A stability perturbation is still refused. The corpus starts each codeunit's clock at
   the oracle's JUnit timestamp, so a start serves the sessions with the same start second; the others run their login.
-- **The check** drops its tally "across test codeunits": a key holds no codeunit, so "replay vs run" measures every
-  cross-codeunit replay. A first state is kept once per key and its rows, cells and state lines are shared with the other
+- **The check** drops its tally "across test codeunits": a key holds no codeunit, so "replay vs run" covers the
+  cross-codeunit replays. It counts each later session of a key that should have a start and has none ("no kept start":
+  the caps dropped it, or the key's first session was kept from recording one). Passes run in parallel, so the check
+  holds a lock from noting a new key until its start is kept. A key whose session is not imaged is never replayed, so
+  its sessions are not counted there. A first state is kept once per key and its rows, cells and state lines are shared with the other
   keys' (`login_replay/difference.rs` `Interned`): the check's memory stays at that of a run without it (see Evidence).
   The check's twin starts with `Baseline::codeunit_left` too (`PortableBase`): without it, the check named
   `field.codeunit_left` as a difference of a testlibraries-pass session that starts from what a codeunit left; the replay
@@ -577,7 +580,8 @@ What is built:
 - **The replay stays opt-in** (`ALRUNNER_LOGIN_REPLAY=1`). The corpus CI sets it for the normal run with
   `ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000` and `ALRUNNER_LOGIN_REPLAY_MAX_MB=4096`; its eager, fresh and cached comparison
   runs leave it off, so those comparisons are also an on/off check of every outcome. The nightly set runs
-  `ALRUNNER_LOGIN_REPLAY_CHECK=1` per version (`tools/login_replay_check.sh`) and fails on any difference.
+  `ALRUNNER_LOGIN_REPLAY_CHECK=1` per version with the same two caps (`tools/login_replay_check.sh`) and fails on any
+  difference and on any session with no kept start.
 - A session whose state holds a value with no comparable form ("not comparable": a codeunit global such as an open stream)
   has a real login in the check; its state is never imaged (`login_image/freeze.rs`: the image refuses what `state_lines`
   names opaque), so a start of it does not exist and is never replayed.
@@ -602,7 +606,11 @@ change tests and documents only. Every run: cores 0-3, 24 GB memory limit, the c
 - **Condition 3, indirect reads.** The sources are named above (the noted readers; three unnoted callers, each with its reason). An unclassified read counts as a read: the object index is a private field of `TestObject` (`test_object.rs`), its only noting reader is `TestObject::get`, which sets the note before it returns the value, and the one way around it, `by_content`, is listed by the tests `unnoted_reads_are_listed` (al-vm) and `unnoted_reads_of_the_test_codeunit_are_listed` (al-testrun), which fail on any new file that calls it.
 - **Condition 4, the nightly check and its memory.** The check run's peak is 9,456 MB (BC 27), 8,719 MB (BC 28) and
   9,823 MB (BC 29). The CI form of the normal run (`--all-versions`, one process, 16 GB limit, 4000 starts, 4096 MB): peak
-  10,022 MB with the switch off and 12,060 MB on.
+  10,022 MB with the switch off and 12,060 MB on. The peaks of the check runs above are with the default 8 starts and
+  64 MB, which left later sessions uncompared without counting them.
+- **The check as CI runs it now** (4000 starts, 4096 MiB; BC 29, 2026-12-22): 3920 checked, 0 differ, 0 with no kept
+  start, 92 not comparable, round trips 0 differ, peak 12,168 MiB (CI runner: 16 GB). Before the lock, the same caps
+  left 741 sessions with no kept start. BC 27 and BC 28 were not measured in this form.
 - **CPU.** The load of the machine made user seconds a poor measure (two runs of one binary differ by 40 %), so the count
   is user instructions (`perf stat -e instructions:u`), which no load changes; the two runs of a pair ran at the same time.
   Off against on: BC 27 5.013e12 -> 4.134e12 (-17.5 %), BC 28 6.154e12 -> 4.500e12 (-26.9 %), BC 29 5.451e12 -> 3.381e12

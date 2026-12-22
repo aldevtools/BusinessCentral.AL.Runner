@@ -263,6 +263,76 @@ fn the_check_replays_nothing_and_compares_each_later_session_with_a_thaw_of_its_
     );
 }
 
+// A later session of a key whose start the caps dropped is compared with nothing: the check counts it, so that
+// `tools/login_replay_check.sh` cannot read a run that left sessions out as one that compared every replay.
+#[test]
+fn the_check_counts_the_sessions_of_a_known_key_whose_start_was_dropped() {
+    let (engine, l) = compiled();
+    let check = RunOptions {
+        login_replay_check: true,
+        ..Default::default()
+    };
+    starts(&engine).set_limits(limits(1, 64));
+    let run = |ms: i64| {
+        let at = move |s: &mut Scratch| s.clock = crate::host::RunClock::At(ms);
+        let setup = Setup {
+            tweak: Some(&at),
+            ..Default::default()
+        };
+        sessions_with(&engine, &l, "RPL Tests A", 2, &check, &setup);
+    };
+    let (t1, t2) = (1_700_000_000_000, 1_700_000_060_000);
+    run(t1);
+    // Another clock start is another key; its start pushes the first one out.
+    run(t2);
+    run(t1);
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.ends_with("replay vs run: 2 checked, 0 differ; no kept start: 2"),
+        "{report}"
+    );
+}
+
+// Passes run in parallel: a session of a key whose first session is still at its round trip waits for the start and is
+// compared with it, and is not counted as one with none.
+#[test]
+fn the_check_compares_a_session_that_arrives_while_its_keys_start_is_being_made() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static IN_ROUND_TRIP: AtomicBool = AtomicBool::new(false);
+    let (engine, l) = compiled();
+    let check = RunOptions {
+        login_replay_check: true,
+        ..Default::default()
+    };
+    std::thread::scope(|scope| {
+        let thread = || std::thread::Builder::new().stack_size(super::TEST_STACK);
+        let first = thread().spawn_scoped(scope, || {
+            // Holds the first session between its note and its keep, long enough for the second one's login.
+            crate::login_replay::TWIN_PLANT.with(|p| {
+                p.set(Some(|_| {
+                    IN_ROUND_TRIP.store(true, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }))
+            });
+            sessions(&engine, &l, "RPL Tests A", 1, &check);
+        });
+        while !IN_ROUND_TRIP.load(Ordering::SeqCst) {
+            assert!(!first.as_ref().unwrap().is_finished(), "GUARD: no round trip");
+            std::thread::yield_now();
+        }
+        let second = thread().spawn_scoped(scope, || {
+            sessions(&engine, &l, "RPL Tests A", 1, &check);
+        });
+        second.unwrap().join().unwrap();
+        first.unwrap().join().unwrap();
+    });
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.ends_with("replay vs run: 1 checked, 0 differ; no kept start: 0"),
+        "{report}"
+    );
+}
+
 // A planted difference in the thaw the check compares with is reported (`TWIN_PLANT`, as the round trip's is).
 #[test]
 fn a_planted_difference_in_the_replay_is_reported() {
@@ -585,6 +655,48 @@ fn a_key_that_is_not_imaged_runs_the_login_every_time_and_is_frozen_once() {
     let line = starts(&engine).line().expect("a line once a key was refused");
     assert!(line.starts_with("login start: 0 replayed, 0 kept"), "{line}");
     assert!(line.contains(", 1 not imaged"), "one key, frozen once: {line}");
+}
+
+// A key the image refuses is never replayed, so the check does not count its sessions as left out.
+#[test]
+fn the_check_does_not_count_the_sessions_of_a_key_that_is_not_imaged() {
+    let (engine, l) = compiled_with(&format!("{MAIN}{OPAQUE_INSIDE}"));
+    let check = RunOptions {
+        login_replay_check: true,
+        ..Default::default()
+    };
+    sessions(&engine, &l, "RPL Tests A", 3, &check);
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.ends_with("replay vs run: 0 checked, 0 differ; no kept start: 0"),
+        "{report}"
+    );
+}
+
+// The starts remember only so many keys with no start (`login_start::MAX_REFUSED`): the check still does not count a
+// session of one they have forgotten.
+#[test]
+fn the_check_remembers_a_key_that_is_not_imaged_past_the_starts_own_list() {
+    let (engine, l) = compiled_with(&format!("{MAIN}{OPAQUE_INSIDE}"));
+    let check = RunOptions {
+        login_replay_check: true,
+        ..Default::default()
+    };
+    let run = |minute: usize| {
+        let at = move |s: &mut Scratch| s.clock = crate::host::RunClock::At(1_700_000_000_000 + 60_000 * minute as i64);
+        let setup = Setup {
+            tweak: Some(&at),
+            ..Default::default()
+        };
+        sessions_with(&engine, &l, "RPL Tests A", 1, &check, &setup);
+    };
+    (0..=login_start::MAX_REFUSED).for_each(run);
+    run(0);
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.ends_with("replay vs run: 0 checked, 0 differ; no kept start: 0"),
+        "{report}"
+    );
 }
 
 // With the replay alone (no check), the report is the starts line: the keys not imaged, the starts too large and the

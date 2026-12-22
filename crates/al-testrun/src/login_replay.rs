@@ -472,6 +472,9 @@ pub(crate) fn first_difference(a: &LoginState, b: &LoginState) -> Option<String>
 #[derive(Default)]
 pub(crate) struct Check {
     inner: Mutex<CheckState>,
+    /// Held from noting a session until a new key's start is kept ([`checked`]): passes run in parallel, and a session
+    /// of that key would else find the key known and no start yet, and be compared with nothing.
+    keeping: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -480,6 +483,12 @@ struct CheckState {
     image: ImageTally,
     /// Each later session of a key with a start against a thaw of the start (`Check::replay_vs_run`).
     replay_vs_run: Differences,
+    /// The later sessions of a key whose start is not kept though its session was imaged, so they were compared with
+    /// nothing: the caps dropped it, or the key's first session was kept from recording one.
+    no_kept_start: u64,
+    /// The keys whose session got no start (not imaged, too large): the replay runs their login, so their later sessions
+    /// are not counted as uncompared. The starts' own list of them is capped (`login_start::MAX_REFUSED`).
+    never_kept: Vec<StartKey>,
 }
 
 /// Comparisons of thawn twins with real sessions: how many, how many differ, by kind of [`KINDS`], and the first.
@@ -756,13 +765,24 @@ impl Check {
             Err(why) => vec![(0, format!("not comparable: {why}"))],
         });
     }
-    /// `C checked, D differ` of the later sessions compared with a thaw of their key's start.
+    /// `C checked, D differ` of the later sessions compared with a thaw of their key's start, then how many of them had
+    /// no kept start to be compared with.
     fn replay_vs_run_line(&self) -> String {
-        self.inner
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .replay_vs_run
-            .line()
+        let s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        format!("{}; no kept start: {}", s.replay_vs_run.line(), s.no_kept_start)
+    }
+
+    fn note_never_kept(&self, key: StartKey) {
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        s.never_kept.push(key);
+    }
+
+    /// Counts a later session of `key` with no kept start (`CheckState::no_kept_start`), unless its key never had one.
+    fn note_no_kept_start(&self, key: &Key, engine: &Engine) {
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if !s.never_kept.iter().any(|k| k.fits(key, engine)) {
+            s.no_kept_start += 1;
+        }
     }
 
     /// The image line: `None` before a round trip was tried.
@@ -933,25 +953,36 @@ pub(crate) fn checked(
     let check = check(engine);
     let starts = crate::login_start::starts(engine);
     let found = StartKey::of(key.clone(), session);
+    let keeping = check.keeping.lock().unwrap_or_else(PoisonError::into_inner);
     if check.note(engine, found.clone(), state.clone()) {
         let image = check.round_trip(session, base, &state, twin);
         match gate {
             Some(why) => starts.not_taken(why),
-            None => crate::login_start::keep(engine, found, base, || {
-                image.map(|image| crate::login_start::Start {
-                    image,
-                    wrote: wrote.clone(),
-                    hits,
-                })
-            }),
+            None => {
+                crate::login_start::keep(engine, found.clone(), base, || {
+                    image.map(|image| crate::login_start::Start {
+                        image,
+                        wrote: wrote.clone(),
+                        hits,
+                    })
+                });
+                // Known without a start: the starts refused it.
+                if starts.knows(&key, engine) && starts.take(&key, engine).is_none() {
+                    check.note_never_kept(found);
+                }
+            }
         }
         return;
     }
+    drop(keeping);
     if let Some(why) = gate {
         starts.not_taken(why);
         return;
     }
-    let Some(start) = starts.take(&key, engine) else { return };
+    let Some(start) = starts.take(&key, engine) else {
+        check.note_no_kept_start(&key, engine);
+        return;
+    };
     match crate::login_start::target_gate(base.target_why(), base.shape(), &start) {
         Some(why) => starts.not_taken(why),
         None => check.replay_vs_run(&start, base, &state, twin),
