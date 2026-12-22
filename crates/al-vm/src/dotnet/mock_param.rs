@@ -84,7 +84,9 @@ impl Session {
                     if !self.read(p, f).is_ok_and(|caller| still_holds(&caller, was) || still_holds(&caller, now)));
                 let by_parameter = bound.iter().any(|(j, was_j)| {
                     args.get(*j) == args.get(*i)
-                        && finals.get(*j).is_some_and(|other| !still_holds(other, was_j) && !still_holds(other, now))
+                        && finals
+                            .get(*j)
+                            .is_some_and(|other| !still_holds(other, was_j) && !still_holds(other, now))
                 });
                 if by_name || by_parameter {
                     return Err(Signal::unsupported(BOTH_ASSIGNED.to_string()));
