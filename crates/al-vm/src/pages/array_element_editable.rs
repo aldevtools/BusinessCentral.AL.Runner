@@ -31,9 +31,8 @@
 //!   `CurrPage.Editable(false)` in OnOpenPage of a Card that is no part (`*_CurrPageEditableFalseCard`); no page extension of
 //!   the page or its host.
 //!
-//! Measured and refused: a part of a Card that says `Editable = false` reads No for both cells
-//! (`*_ReadOnlyCardHost_PartCells`), where the plain-variable path answers Yes (al-runner issue 10726); the element refuses
-//! rather than copy that answer. A part control that says `Enabled = false` leaves both cells Yes (`*_PartControlEnabledOff`);
+//! Not served here: a part of a Card that says `Editable = false` reads No for both cells (`*_ReadOnlyCardHost_PartCells`);
+//! `read_only_host_part` answers that before this rule is asked (al-runner issue 10726). A part control that says `Enabled = false` leaves both cells Yes (`*_PartControlEnabledOff`);
 //! `part_field_gate` refuses it for every field. A two-dimensional element (`GridData[1, 2]`, Yes, `*_GridAndSumCells`) has no
 //! `array_element` and stays refused with any other expression. Every other page type, route, element type, a request page,
 //! a part of a part, a CardPart's new record and a new row by OpenView refuse.
@@ -70,13 +69,24 @@ pub(super) enum ArrayElementEditable {
 impl Session {
     /// How control `idx` of page `st` answers Editable() as an element of a page array (see the module header).
     pub(super) fn array_element_editable(&self, st: &St, idx: usize) -> ArrayElementEditable {
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let Some((slot, _)) = page.controls[idx].array_element else {
+        let Some(measured_type) = self.array_element_of_measured_type(st, idx) else {
             return ArrayElementEditable::NotElement;
         };
+        if measured_type && self.array_element_state_measured(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ArrayElementControlEditable);
+            ArrayElementEditable::AsVariable
+        } else {
+            ArrayElementEditable::Unmeasured
+        }
+    }
+
+    /// Whether control `idx` of page `st`, bound to an element of a page array, is an element of a type the probe measured
+    /// (Decimal, Integer, Text, Code, Boolean, Date or Option); `None` for a control that is no such element.
+    pub(super) fn array_element_of_measured_type(&self, st: &St, idx: usize) -> Option<bool> {
+        let engine = self.engine();
+        let (slot, _) = page_of(&engine, st).controls[idx].array_element?;
         let object = st.borrow().object as usize;
-        let measured_type = matches!(
+        Some(matches!(
             engine.program.objects[object].globals.get(slot).map(|g| &g.ty),
             Some(RtType::Array(_, el)) if matches!(
                 **el,
@@ -88,14 +98,7 @@ impl Session {
                     | RtType::Date
                     | RtType::Option(_)
             )
-        );
-        drop(engine);
-        if measured_type && self.array_element_state_measured(st) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ArrayElementControlEditable);
-            ArrayElementEditable::AsVariable
-        } else {
-            ArrayElementEditable::Unmeasured
-        }
+        ))
     }
 
     /// The page, row and route facts of the module header: a ListPart or CardPart shown by a Card without a source table the
