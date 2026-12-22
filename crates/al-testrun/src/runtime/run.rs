@@ -699,7 +699,8 @@ fn call_test_onrun(
         if scratch.driver == TestDriver::BcLinux && !scratch.hub {
             s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
         } else {
-            s.call(object, on_run, instance, Vec::new())
+            // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (`numbers_taken.rs`).
+            s.at_sequence_site(al_vm::SequenceSite::OnRun, |s| s.call(object, on_run, instance, Vec::new()))
         }
     })
 }
@@ -1739,7 +1740,7 @@ fn carry_disabled(
     // sequences of `disabled_unpinned`.
     let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    let unpinned = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
+    let (unpinned, followed, from_tests) = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1750,6 +1751,7 @@ fn carry_disabled(
     let mut baseline = session.capture_baseline();
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
+    baseline.sequences_from_tests.extend(from_tests);
     let carried = Carried {
         baseline: Some(baseline),
         unknown: if unfinished.is_some() {
@@ -1767,6 +1769,7 @@ fn carry_disabled(
         after_refused,
         as_started: false,
         hub_disabled: false,
+        followed,
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
 }
@@ -2155,6 +2158,10 @@ pub(crate) struct Carried {
     /// Every writer on the TestRunnerHub that the carry holds ran under RequiredTestIsolation = Disabled
     /// (`carry_after.rs` `writer_disabled`; set by `chain_walk.rs`).
     pub hub_disabled: bool,
+    /// The sequences (company, name) a codeunit of the carry inserted and that are followed by name: `storage` holds them
+    /// and `unpinned` does not (`numbers_taken.rs` `disabled_unpinned`). A later link that is not a known run and can take
+    /// a number of one makes it unpinned again (`carry_after.rs` `follow`). Empty: no rule reads it.
+    pub followed: BTreeSet<(String, String)>,
 }
 
 impl Carried {
@@ -2174,6 +2181,7 @@ impl Carried {
             after_refused: None,
             as_started: false,
             hub_disabled: false,
+            followed: BTreeSet::new(),
         }
     }
 }

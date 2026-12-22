@@ -1,0 +1,11 @@
+DisabledTestSequenceNextCodeunit => {
+    id: "disabled-test-sequence-next-codeunit",
+    assumed: "On BC's TestRunnerHub, a test codeunit that declares RequiredTestIsolation = Disabled (not a test runner codeunit's TestIsolation = Disabled), whose tests all passed, none after a refused step, and whose session rolled no transaction back, leaves a number sequence for the next test codeunits as inserted (Exists, Current and the first Next answer the seed) when one test method body ran the NumberSequence.Insert and the Commit statement that ended its transaction, the sequence was absent when the codeunit started, and the codeunit took no number from it and made no Restart or Delete of it (al-vm `Session::sequences_inserted_and_committed`, `SequenceSite::TestBody`; al-testrun runtime/numbers_taken.rs `disabled_unpinned`). Flagged: every test whose run makes a NumberSequence call on such a sequence in a session that starts from what that codeunit or a later one left (al-vm `Baseline::sequences_from_tests`, `Session::check_unmeasured_sequence`). The same Insert and Commit in the codeunit's OnRun trigger is pinned (corpus:\"SQFI F CM C A\"/A_DrawThenCommitKind) and passes no assumption. Not covered, main's refusal of the later readers: an Insert in OnRun whose Commit runs in a test method or the reverse, an Insert no Commit statement ended (the test's end, a guarded Codeunit.Run), a rollback anywhere in the session, numbers taken, a Restart or a Delete, a failed or refused test, runner 130450.",
+    tests: "No Microsoft test. Local Business Central on Linux, the 28 series, minor 5, standalone app with the probe's objects: 65 of 65 tests passed.",
+    probe: "corpus PR 2492 (open): tests/al-language/codeunits/run-onrun/SeqDisabledNextCodeunit.al, cell W2: codeunit \"SQDN W W2\" inserts two sequences (one company-specific, one not) in a test method and commits; the next codeunit \"SQDN R W2\" (W2_ReadC, W2_ReadF) reads Exists Yes, Current 100, Next 100, Next 101. Asserted from the 28 series on (TestRunnerHub); the 27 series runs these codeunits under runner 130450 and is not asserted.",
+    awaiting: Awaiting {
+        issues: &[],
+        cases: &[r#"corpus-pr2492:"SQDN R W2""#],
+        since: "2026-12-22",
+    },
+}

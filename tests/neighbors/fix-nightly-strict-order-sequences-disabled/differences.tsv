@@ -1,6 +1,6 @@
 # key	entry
 # BC 27 has no TestRunnerHub: it runs these under Codeunit isolation, and nothing differs there.
-ND Reads Inserted::ReadsInserted	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	28
-ND Reads Inserted::ReadsInserted	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	29
-ND Reads Inserted Wide::ReadsInsertedWide	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	28
-ND Reads Inserted Wide::ReadsInsertedWide	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	29
+ND Reads Inserted::ReadsInserted	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
+ND Reads Inserted::ReadsInserted	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29
+ND Reads Inserted Wide::ReadsInsertedWide	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
+ND Reads Inserted Wide::ReadsInsertedWide	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29

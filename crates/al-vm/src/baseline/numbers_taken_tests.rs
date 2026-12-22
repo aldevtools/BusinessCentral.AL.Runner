@@ -53,6 +53,14 @@ codeunit 50100 Seqs
     begin
         NumberSequence.Next('S1');
     end;
+    procedure TakeNew()
+    begin
+        NumberSequence.Next('NEW');
+    end;
+    procedure CommitOnly()
+    begin
+        Commit();
+    end;
 }
 "#;
 
@@ -73,6 +81,11 @@ fn run(s: &mut Session, routine: &str) {
 
 /// The session after `routine`, started from the baseline `Setup` left, and that baseline.
 fn after(routine: &str) -> (Session, Baseline) {
+    after_at(routine, Some(crate::SequenceSite::TestBody))
+}
+
+/// The session after `routine` ran at `site` on the baseline `Setup` left.
+fn after_at(routine: &str, site: Option<crate::SequenceSite>) -> (Session, Baseline) {
     let l = al_testkit::compile(SRC);
     let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
     let mut first = Session::new(engine.clone());
@@ -80,7 +93,10 @@ fn after(routine: &str) -> (Session, Baseline) {
     let b = first.capture_baseline();
     let mut s = Session::new(engine);
     s.restore_baseline(&b);
-    run(&mut s, routine);
+    match site {
+        Some(site) => s.at_sequence_site(site, |s| run(s, routine)),
+        None => run(&mut s, routine),
+    }
     (s, b)
 }
 
@@ -108,8 +124,48 @@ fn numbers_taken_alone_are_followed() {
 fn inserted_and_committed(procedure: &str) -> Vec<String> {
     let (s, b) = after(procedure);
     (s.sequences_inserted_and_committed(&b).into_iter())
-        .map(|(_, name)| name.to_uppercase())
+        .map(|((_, name), _)| name.to_uppercase())
         .collect()
+}
+
+// Review round 4, HIGH 3. Red before the fix: the site was not noted, so every Insert with a Commit was named alike.
+#[test]
+fn the_site_of_the_insert_and_its_commit_is_named_and_code_at_no_site_names_none() {
+    use crate::SequenceSite::{OnRun, TestBody};
+    for site in [OnRun, TestBody] {
+        let (s, b) = after_at("InsertAndCommit", Some(site));
+        let sites: Vec<_> = s.sequences_inserted_and_committed(&b).into_values().collect();
+        assert_eq!(sites, [site]);
+    }
+    let (s, b) = after_at("InsertAndCommit", None);
+    assert!(s.sequences_inserted_and_committed(&b).is_empty());
+}
+
+// An Insert in OnRun whose Commit statement runs in a test method is neither pinned shape.
+#[test]
+fn an_insert_and_a_commit_at_two_sites_name_none() {
+    let (mut s, b) = after_at("InsertOnly", Some(crate::SequenceSite::OnRun));
+    s.at_sequence_site(crate::SequenceSite::TestBody, |s| run(s, "CommitOnly"));
+    assert!(s.sequences_inserted_and_committed(&b).is_empty());
+}
+
+// A session started from a baseline that names a sequence as a test method's passes every call on it through the
+// assumption, and hands the mark on with what it captures.
+#[test]
+fn a_sequence_marked_on_the_baseline_is_assumed_at_each_call_and_stays_marked() {
+    use al_builtins::assumptions::{Assumption, take_hit_bits};
+    let (mut first, _) = after("InsertAndCommit");
+    let mut b = first.capture_baseline();
+    b.sequences_from_tests = b.sequences.keys().filter(|k| k.1.eq_ignore_ascii_case("NEW")).cloned().collect();
+    assert_eq!(b.sequences_from_tests.len(), 1);
+    let mut s = Session::new(first.engine.clone());
+    s.restore_baseline(&b);
+    take_hit_bits();
+    run(&mut s, "TakeOnly");
+    assert!(!take_hit_bits().has(Assumption::DisabledTestSequenceNextCodeunit), "another sequence");
+    run(&mut s, "TakeNew");
+    assert!(take_hit_bits().has(Assumption::DisabledTestSequenceNextCodeunit));
+    assert_eq!(s.capture_baseline().sequences_from_tests, b.sequences_from_tests);
 }
 
 #[test]

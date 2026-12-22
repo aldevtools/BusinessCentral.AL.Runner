@@ -53,7 +53,8 @@
 use super::blocked::tables_touched;
 use super::run::Carried;
 use super::written::{
-    ReachFacts, ReachIndex, call_reach_facts, reach_facts, state, union_reach_facts_without_database_events,
+    ReachFacts, ReachIndex, call_reach_facts, global_triggers_reach_facts, reach_facts, sequence_name, state,
+    union_reach_facts_without_database_events,
 };
 use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
 use al_sema::lower::Lowered;
@@ -188,16 +189,38 @@ pub(crate) fn note_stopped(
     }
 }
 
-/// Whether codeunit `oi` (its tests, the handler functions they name and its OnRun trigger) can change a number
-/// sequence, or part of what it reaches is not known. The reach is the one of [`note_stopped`]: the calls, the table
-/// triggers, the objects run and the subscribers of every event but the `Global Triggers` database events, which every
-/// write brings into a reach and which reach a number sequence from almost any record of Microsoft's apps (the file
-/// header).
-pub(super) fn can_change_sequences(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
+/// The reach of the subscribers of the `Global Triggers` database events (`global_triggers_reach_facts`), once per engine.
+struct DatabaseEventsReach(ReachFacts);
+
+/// Whether codeunit `oi` (its tests, the handler functions they name and its OnRun trigger) can change one of the number
+/// sequences `followed` (`Carried::followed`): part of what it reaches is not known, or a NumberSequence call that writes
+/// names one of them or names its sequence by something other than a text constant (`ReachFacts::seq_writes`).
+/// The reach is the one of [`note_stopped`]: the calls, the table triggers, the objects run and the subscribers of every
+/// event but the `Global Triggers` database events. Their subscribers count too when a write of the codeunit can raise
+/// them: its own reach writes a table, and no scratch ask answered for each of its tables that the write raises none
+/// (`stopped`, [`note_stopped`]; the file header). A codeunit that writes no table raises none.
+pub(super) fn can_change_sequences(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    oi: usize,
+    followed: &BTreeSet<(String, String)>,
+    stopped: Option<&StoppedSession>,
+) -> bool {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = super::handlers::unit_roots(lowered, oi, true);
-    let f = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
-    f.unknown.is_some() || f.state_writes & state::NUMBER_SEQUENCE != 0
+    let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
+    let changes = |f: &ReachFacts| {
+        let named = |(_, name): &(String, String)| f.seq_writes.contains(&sequence_name(name));
+        f.unknown.is_some() || f.seq_writes_unnamed || followed.iter().any(named)
+    };
+    let raises_none = !own.writes_any
+        && (own.writes.is_empty() || stopped.is_some_and(|s| own.writes.is_subset(&s.writes)));
+    changes(&own)
+        || !raises_none && {
+            let events =
+                engine.derived(|| DatabaseEventsReach(global_triggers_reach_facts(&engine.events, lowered, &index, &[])));
+            changes(&events.0)
+        }
 }
 
 /// What chain codeunit `oi`, which was not run (`why`), leaves for the later codeunits. `onrun_only`: it runs under
@@ -279,5 +302,6 @@ pub(super) fn not_run_link(
         after_refused: None,
         as_started: false,
         hub_disabled: false,
+        followed: Default::default(),
     }
 }

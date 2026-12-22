@@ -242,25 +242,29 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
     left.storage.merge(&before.storage);
     left.unpinned.merge(&before.unpinned);
     // A link that is not a known run took its numbers from a state BC may not have had. What it leaves of any sequence is
-    // not known when a link before it changed one that is not followed by name (main refused every later reader of any
-    // sequence there, `numbers_taken.rs` named all of them), and when it can take a number itself (`takes_numbers`: its
-    // run made a NumberSequence call, or its static reach has one, `not_run_link::can_change_sequences`). BC's run
-    // started from another state and may have taken another branch, and with it a number of a sequence an earlier link
-    // inserted, which `unpinned` leaves out (`numbers_taken.rs` `disabled_unpinned`).
-    // A link that cannot take one leaves them as they were: corpus:"LT RQ Handlers Function A" is refused as a whole in
-    // BC's order and reaches no NumberSequence call, and the sequence tests after it hold (corpus:"LT Y56 D1 Deletes"/D1_Report).
-    if !known_run && (before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) || takes_numbers) {
-        left.unpinned.merge(&al_vm::StorageSet::new(
-            al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
-            al_vm::SeqScope::Any,
-            Default::default(),
-        ));
+    // not known when a link before it changed one that is not followed by name (main's rule: it refused every later
+    // reader of any sequence there, `numbers_taken.rs` named all of them).
+    let sequences = |seq| al_vm::StorageSet::new(al_vm::StorageKinds::only(al_vm::StorageKind::Sequences), seq, Default::default());
+    if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+        left.unpinned.merge(&sequences(al_vm::SeqScope::Any));
+        left.followed.clear();
+    } else if !known_run && takes_numbers && !before.followed.is_empty() {
+        // The sequences an earlier link inserted and `unpinned` leaves out (`Carried::followed`): BC's run of this link
+        // started from another state and may have taken another branch, and with it a number of one of them
+        // (`takes_numbers`: `not_run_link::can_change_sequences`). They are unpinned again, as on main, and no other:
+        // with none followed, main's rule above stands alone.
+        // A link that cannot take one leaves them as they were: corpus:"LT RQ Handlers Function A" is refused as a whole in
+        // BC's order and reaches no NumberSequence call, and the sequence tests after it hold (corpus:"LT Y56 D1 Deletes"/D1_Report).
+        left.unpinned.merge(&sequences(al_vm::SeqScope::Keys(before.followed.clone())));
+    } else {
+        left.followed.extend(before.followed.iter().cloned());
     }
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
     let partial = left.unfinished.is_some() || left.after_refused.is_some();
     if partial && !left.storage.is_empty() {
         left.storage = al_vm::StorageSet::all();
         left.unpinned = al_vm::StorageSet::all();
+        left.followed.clear();
     }
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
