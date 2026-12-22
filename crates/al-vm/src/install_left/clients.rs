@@ -377,6 +377,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         region_property,
         region_in_init,
         report_init_depth,
+        admitted_twin,
+        variable_phases,
         report_quit,
         report_trigger,
         report_flow,
@@ -429,6 +431,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !region_property
         && region_in_init.is_none()
         && report_init_depth.is_none()
+        && admitted_twin.is_none()
+        && weaks.none(variable_phases, |(w, _)| reads::lives(w))
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
