@@ -106,7 +106,8 @@ fn is_log_table(engine: &crate::Engine, table: usize) -> bool {
         .is_some_and(|t| matches!(declared_types(t).as_slice(), [RtType::Text(Some(50))]) && t.keys == [vec![0]])
 }
 
-/// OnPreReport of the 2075 report: assigns a text to the first field of a local log record and inserts it, nothing else.
+/// OnPreReport of the 2075 report: assigns a text to the first field of a local log record and inserts it, nothing else (no `with`
+/// either: the lowering drops its record expression, `ir::Routine::has_with`).
 fn log_insert_only(engine: &crate::Engine, routine: &ir::Routine) -> bool {
     use al_builtins::builtin_id::ids;
     use ir::{Expr, Place, Stmt};
@@ -121,17 +122,18 @@ fn log_insert_only(engine: &crate::Engine, routine: &ir::Routine) -> bool {
         routine.locals.as_slice(),
         [slot] if matches!(slot.ty, al_builtins::value::RtType::Record(t, false) if is_log_table(engine, t as usize))
     );
-    log && matches!(
-        body.as_slice(),
-        [
-            Stmt::Assign(Place::Field(rec, 0), Expr::Convert(_, text)),
-            Stmt::Expr(Expr::Builtin { id, receiver: Some(recv), args, ret_used: false }),
-        ] if matches!(**rec, Place::Local(0))
-            && matches!(**text, Expr::Const(_))
-            && *id == ids::RECORD_INSERT_1
-            && matches!(**recv, ir::Arg::Ref(Place::Local(0)))
-            && args.is_empty()
-    )
+    log && !routine.has_with
+        && matches!(
+            body.as_slice(),
+            [
+                Stmt::Assign(Place::Field(rec, 0), Expr::Convert(_, text)),
+                Stmt::Expr(Expr::Builtin { id, receiver: Some(recv), args, ret_used: false }),
+            ] if matches!(**rec, Place::Local(0))
+                && matches!(**text, Expr::Const(_))
+                && *id == ids::RECORD_INSERT_1
+                && matches!(**recv, ir::Arg::Ref(Place::Local(0)))
+                && args.is_empty()
+        )
 }
 
 /// What a report's two properties decide for its Execute: this is the one owner of the rule. Only the texts `X` are measured

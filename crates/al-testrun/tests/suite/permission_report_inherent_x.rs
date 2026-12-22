@@ -746,6 +746,21 @@ report 51635 "RX Other Body X"
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); CurrReport.Skip(); end;
 }
 
+report 52110 "RX With Body X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin with Recs[Src.Pick()] do begin Log.Name := 'x'; Log.Insert(); end; end;
+    var
+        Recs: array[2] of Record "RX Row";
+        Src: Codeunit "RX Pick";
+}
+
+codeunit 52111 "RX Pick" { procedure Pick(): Integer begin Error('Pick ran'); end; }
+
 report 51623 "RX Init X"
 {
     UseRequestPage = false;
@@ -939,6 +954,8 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX Ext Curr X");
             86:
                 Report.Run(Report::"RX Other Body X");
+            213:
+                Report.Run(Report::"RX With Body X");
             210:
                 Report.Run(Report::"RX Report Caption X");
             211:
@@ -1182,6 +1199,8 @@ codeunit 51972 "RX V150" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 52100 "RX V210" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ReportCaption_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 210); end; }
 codeunit 52101 "RX V211" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ItemProperty_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 211); end; }
 codeunit 52102 "RX V212" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ColumnProperty_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 212); end; }
+codeunit 52112 "RX V213" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WithBody_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 213); end; }
+codeunit 52113 "RX V214" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WithBody_X_Lowered() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 213); end; }
 codeunit 51973 "RX V151" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowOtherTable_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 151); end; }
 codeunit 51981 "RX V160" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Permissions_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(160); end; }
 codeunit 51982 "RX V161" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseTemporary_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(161); end; }
@@ -1647,6 +1666,9 @@ fn a_report_whose_body_differs_from_the_probes_is_not_served() {
     refused_granted("ReportCaption_X_Granted");
     refused_granted("ItemProperty_X_Granted");
     refused_granted("ColumnProperty_X_Granted");
+    // A `with` around the log insert: the lowering keeps the two statements only, and `Pick` in its record expression would never run.
+    refused_granted("WithBody_X_Granted");
+    refused("WithBody_X_Lowered");
 }
 
 #[test]
