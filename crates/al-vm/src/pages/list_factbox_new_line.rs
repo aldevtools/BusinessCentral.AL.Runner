@@ -533,7 +533,7 @@ impl Session {
         };
         let on_first = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start && s.window.len() == 1
+            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window.from_start && s.window.len() == 1
         };
         if !(on_first
             && self.factbox_line_pages(st)?.is_some()
