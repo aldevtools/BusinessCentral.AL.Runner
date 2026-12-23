@@ -526,7 +526,7 @@ codeunit 77183 "NB CIA PageExtension"
         Log: Codeunit "NB CIA Log";
 }
 
-codeunit 77184 "NB CIA Subscriber"
+codeunit 77184 "NB CIA SubscriberShape"
 {
     Subtype = Test;
 
