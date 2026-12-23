@@ -192,7 +192,6 @@
 99362 Origin_RoundTripUtc
 99362 Origin_VariantLocal
 99362 Origin_VariantUnspecified
-99391 DotNetMemoryStream_MediaImportStream_Png
 99402 QX_DirectoryInfo_GetFiles
 99402 QX_QueryMetadataReader_TenantWebServiceColumns
 99402 RD_DirectoryExists_Static
