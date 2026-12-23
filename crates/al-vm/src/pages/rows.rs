@@ -1216,6 +1216,9 @@ impl Session {
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);
         }
+        if let Some(moved) = self.move_without_link(st, how)? {
+            return Ok(Value::Boolean(moved));
+        }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }
@@ -2130,6 +2133,13 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, result_used),
             Err(e) => return Err(e),
         };
+        if let Some(found) = self.go_to_key_without_link(st, &want)? {
+            return if found {
+                Ok(Value::Boolean(true))
+            } else {
+                self.go_to_key_miss(st, result_used)
+            };
+        }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }

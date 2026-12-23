@@ -1012,7 +1012,8 @@ impl Session {
             s.blank_after_empty_last && s.cursor == Cursor::NewLine && s.draft && !s.dirty
         };
         st.borrow_mut().blank_after_empty_last = false;
-        if !on_it {
+        let link_left_out = self.on_blank_line_without_link(st);
+        if !on_it && !link_left_out {
             return Ok(());
         }
         let engine = self.engine();
@@ -1031,6 +1032,9 @@ impl Session {
         };
         let rec = self.page_rec(st);
         if self.table(&rec)?.keys[0].contains(&pos) {
+            if link_left_out {
+                return Ok(());
+            }
             return unsupported(
                 "a key field typed on the blank line a part's Last() ran on a view without rows, without DelayedInsert and AutoSplitKey (not pinned)",
             );
