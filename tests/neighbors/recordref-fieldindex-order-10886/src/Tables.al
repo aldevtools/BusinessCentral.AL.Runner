@@ -177,7 +177,49 @@ tableextension 50870 "NFI Ext Key Ext" extends "NFI Ext Key"
     }
 }
 
-// TableType = Temporary, the key on its last field: no cell reads it yet (Order_TableTypeTemporary of corpus PR 2415 is to come).
+// Three extensions of this app: two in ExtensionsA.al, one in ExtensionsB.al.
+table 50880 "NFI Several"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A) { }
+    }
+}
+
+// Its extensions are in the files a/Ext.al, Beta.al and gamma.al of the folder files.
+table 50881 "NFI Files"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A) { }
+    }
+}
+
+// Its extensions are in the files N-a.al, N.al, Na.al, N_a.al and N/X.al of the folder names.
+table 50890 "NFI Names"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A) { }
+    }
+}
+
+// TableType = Temporary, the key on its last field (Order_TableTypeTemporary of corpus PR 2415).
 table 50869 "NFI Table Type Temp"
 {
     TableType = Temporary;
@@ -195,8 +237,44 @@ table 50869 "NFI Table Type Temp"
     }
 }
 
-// TableType = CRM: no cell reads one yet.
+// TableType = CRM (Order_TableTypeCRM of corpus PR 2415).
 table 50870 "NFI Table Type CRM"
+{
+    TableType = CRM;
+    ExternalName = 'nfi';
+
+    fields
+    {
+        field(3; C; Integer) { }
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; B) { }
+    }
+}
+
+// The same two tables, each with an extension that adds no field: no cell has one, so they keep the order of main.
+table 50887 "NFI Temp Procedure"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+        field(3; C; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; C) { }
+    }
+}
+
+table 50888 "NFI CRM Procedure"
 {
     TableType = CRM;
     ExternalName = 'nfi';
