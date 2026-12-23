@@ -1540,12 +1540,7 @@ impl Session {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = key_count(&bt) as i64;
                     if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: format!("The {} table does not have an active key at index {i}.", t.name),
-                            code: "DB:KeyNotFound".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
+                        return Err(self.current_key_index_error(&bt, &t.name, i, count));
                     }
                     let mut r = rec.borrow_mut();
                     if (i as usize) <= base {
@@ -1561,7 +1556,9 @@ impl Session {
                 let r = rec.borrow();
                 Ok(Value::Integer(match &r.adhoc {
                     _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
+                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
+                        self.current_system_key_number(&bt)
+                    }
                     _ => -1,
                 }))
             }

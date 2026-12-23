@@ -7,6 +7,7 @@
 //!   and still refuses on temporary rows.
 
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::{AlError, Signal};
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
@@ -101,12 +102,62 @@ impl Session {
         k < bt.keys.len() && !self.key_enabled(bt, k, rec.borrow().temporary, &KeyUse::CurrentKeyIndex)
     }
 
-    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: its number, or -1 when it is disabled.
+    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: its position among the keys
+    /// `KeyIndex` counts (from 1), or -1 when it is disabled.
     pub(crate) fn current_key_number(&self, bt: &TableDef, rec: &Rec, k: usize) -> i32 {
         if self.current_key_disabled(bt, rec, k) {
             -1
         } else {
             k as i32 + 1
         }
+    }
+
+    /// The number of the key at position `k` in the Key virtual table (`No.`), which counts the Removed keys declared before
+    /// it; `bt.keys.len()` is the hidden SystemId key, after all of them. `CurrentKeyIndex` shows this number in two places:
+    /// what it reads for the SystemId key, and the error of a disabled key. Everywhere else a key's index is its position
+    /// among the keys `KeyIndex` counts.
+    fn key_table_number(&self, bt: &TableDef, k: usize) -> i64 {
+        let before = self.removed_keys(bt).iter().filter(|r| r.before as usize <= k).count();
+        (k + 1 + before) as i64
+    }
+
+    fn removed_keys(&self, bt: &TableDef) -> &[al_ir::RemovedKey] {
+        let object = &self.engine.program.objects[bt.object as usize];
+        object.table.as_ref().map_or(&[], |t| &t.removed_keys)
+    }
+
+    /// What `RecordRef.CurrentKeyIndex()` reads while the hidden SystemId key is current: its Key table `No.`
+    /// (assumption removed-key-current-key-index).
+    pub(crate) fn current_system_key_number(&self, bt: &TableDef) -> i32 {
+        let number = self.key_table_number(bt, bt.keys.len());
+        if number != bt.keys.len() as i64 + 1 {
+            assume(Assumption::RemovedKeyCurrentKeyIndex);
+        }
+        number as i32
+    }
+
+    /// The error of `RecordRef.CurrentKeyIndex(i)` for an `i` that selects no key: outside 1..=`count`, or a disabled key.
+    /// On a table with a Removed key BC raises the array bounds error for an `i` outside (assumption
+    /// removed-key-current-key-index). Else KeyNotFound
+    /// (corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound), which names a disabled key by
+    /// its Key table `No.` (assumption disabled-key-current-key-index).
+    pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: &str, i: i64, count: i64) -> Signal {
+        let inside = i >= 1 && i <= count;
+        let (message, code) = if !inside && !self.removed_keys(bt).is_empty() {
+            assume(Assumption::RemovedKeyCurrentKeyIndex);
+            ("Index was outside the bounds of the array.".to_string(), "AL:IndexOutOfRange")
+        } else {
+            let no = if inside { self.key_table_number(bt, i as usize - 1) } else { i };
+            (
+                format!("The {table} table does not have an active key at index {no}."),
+                "DB:KeyNotFound",
+            )
+        };
+        Signal::Error(Box::new(AlError {
+            message,
+            code: code.into(),
+            call_stack: String::new(),
+            ..Default::default()
+        }))
     }
 }
