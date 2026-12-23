@@ -1020,7 +1020,7 @@ impl Session {
     /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2501:"LT COS Tests", assumption
     /// `company-open-pending-transaction`).
     pub fn commit_before_completed_step(&mut self) {
-        use al_builtins::assumptions::{Assumption, HitBits, assume};
+        use al_builtins::assumptions::{Assumption, assume};
         if self.tx.phase == TxPhase::Write || self.tx.open.locks.any() {
             assume(Assumption::CompanyOpenPendingTransaction);
             self.commit_transaction();
@@ -1028,9 +1028,7 @@ impl Session {
         // A read alone leaves nothing to commit: only the start it made ends.
         self.tx.open.read_started = false;
         if self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
-            let marks = HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
-            self.tx.transaction_type = crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS;
-            self.tx.type_origin = crate::transaction_type::TypeOrigin { marks };
+            self.set_company_open_type(crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS);
         }
     }
 

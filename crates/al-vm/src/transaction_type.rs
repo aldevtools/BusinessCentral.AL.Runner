@@ -126,9 +126,7 @@ impl Session {
         let started = open.locks.any() || open.read_started;
         let done = match (started, from, new) {
             (false, ..) => {
-                let marks =
-                    al_builtins::assumptions::HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
-                (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
+                self.set_company_open_type(new);
                 Ok(())
             }
             (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
@@ -141,6 +139,12 @@ impl Session {
         };
         al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
         Some(done)
+    }
+
+    /// The type the company open sets or resets to: only a reader of the type is flagged.
+    pub(crate) fn set_company_open_type(&mut self, new: i32) {
+        let marks = al_builtins::assumptions::HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
+        (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
     }
 
     /// After a read of a database table while the test session opens the company: whether it started the transaction.
