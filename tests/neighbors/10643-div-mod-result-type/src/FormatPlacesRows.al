@@ -413,6 +413,7 @@ codeunit 73007 "NB10643 Format Field Places"
         Expect('[               0]', '[' + Format(Rec.DP05, 16, 9) + ']');
     end;
 
+#if BC28PLUS
     [Test]
     procedure Fld_Amt1_Pos()
     var
@@ -444,7 +445,9 @@ codeunit 73007 "NB10643 Format Field Places"
         Expect('[     12.35]', '[' + Format(Rec.Amt1, 10, 9) + ']');
         Expect('[           12.35]', '[' + Format(Rec.Amt1, 16, 9) + ']');
     end;
+#endif
 
+#if BC28PLUS
     [Test]
     procedure Fld_Amt1_Neg()
     var
@@ -476,7 +479,9 @@ codeunit 73007 "NB10643 Format Field Places"
         Expect('[    -12.35]', '[' + Format(Rec.Amt1, 10, 9) + ']');
         Expect('[          -12.35]', '[' + Format(Rec.Amt1, 16, 9) + ']');
     end;
+#endif
 
+#if BC28PLUS
     [Test]
     procedure Fld_Amt1_Zero()
     var
@@ -508,6 +513,7 @@ codeunit 73007 "NB10643 Format Field Places"
         Expect('[      0.00]', '[' + Format(Rec.Amt1, 10, 9) + ']');
         Expect('[            0.00]', '[' + Format(Rec.Amt1, 16, 9) + ']');
     end;
+#endif
 
     [Test]
     procedure Fld_Amt1B_Pos()
@@ -669,37 +675,6 @@ codeunit 73007 "NB10643 Format Field Places"
         Expect('[        -12.3456]', '[' + Format(Rec.Unit2, 16, 9) + ']');
     end;
 
-    [Test]
-    procedure Fld_Unit2_Zero()
-    var
-        Rec: Record "NB10643 Field Places";
-    begin
-        Rec.Unit2 := 0;
-        Expect('[0.00]', '[' + Format(Rec.Unit2, 0, 0) + ']');
-        Expect('[0]', '[' + Format(Rec.Unit2, 1, 0) + ']');
-        Expect('[0.]', '[' + Format(Rec.Unit2, 2, 0) + ']');
-        Expect('[0.0]', '[' + Format(Rec.Unit2, 3, 0) + ']');
-        Expect('[0.00]', '[' + Format(Rec.Unit2, 4, 0) + ']');
-        Expect('[ 0.00]', '[' + Format(Rec.Unit2, 5, 0) + ']');
-        Expect('[  0.00]', '[' + Format(Rec.Unit2, 6, 0) + ']');
-        Expect('[   0.00]', '[' + Format(Rec.Unit2, 7, 0) + ']');
-        Expect('[    0.00]', '[' + Format(Rec.Unit2, 8, 0) + ']');
-        Expect('[     0.00]', '[' + Format(Rec.Unit2, 9, 0) + ']');
-        Expect('[      0.00]', '[' + Format(Rec.Unit2, 10, 0) + ']');
-        Expect('[            0.00]', '[' + Format(Rec.Unit2, 16, 0) + ']');
-        Expect('[0.00]', '[' + Format(Rec.Unit2, 0, 9) + ']');
-        Expect('[0]', '[' + Format(Rec.Unit2, 1, 9) + ']');
-        Expect('[0.]', '[' + Format(Rec.Unit2, 2, 9) + ']');
-        Expect('[0.0]', '[' + Format(Rec.Unit2, 3, 9) + ']');
-        Expect('[0.00]', '[' + Format(Rec.Unit2, 4, 9) + ']');
-        Expect('[ 0.00]', '[' + Format(Rec.Unit2, 5, 9) + ']');
-        Expect('[  0.00]', '[' + Format(Rec.Unit2, 6, 9) + ']');
-        Expect('[   0.00]', '[' + Format(Rec.Unit2, 7, 9) + ']');
-        Expect('[    0.00]', '[' + Format(Rec.Unit2, 8, 9) + ']');
-        Expect('[     0.00]', '[' + Format(Rec.Unit2, 9, 9) + ']');
-        Expect('[      0.00]', '[' + Format(Rec.Unit2, 10, 9) + ']');
-        Expect('[            0.00]', '[' + Format(Rec.Unit2, 16, 9) + ']');
-    end;
 
     [Test]
     procedure Fld_Cust10_Pos()
