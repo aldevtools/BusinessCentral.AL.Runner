@@ -23,8 +23,9 @@
 //! as they were after the task (:489, :521) ([`Group1Filters::enter_worker`], [`Group1Filters::leave_worker`]). What the
 //! worker may do on a table whose entry it runs without is in `worker.rs`.
 //!
-//! Modules: `forms` (what another variable reads of an entry in the filter forms of corpus PR 2446, and how it takes
-//! one field back; assumption `group-one-filter-forms-other-variable`), `key_entry` (an entry on a Code key field),
+//! Modules: `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
+//! second variable's SetFilter or SetRange changes; assumption `group-one-filter-forms-other-variable`), `key_entry` (an
+//! entry on a Code key field),
 //! `worker` (a page background task's worker). `measured_read` here holds the calls corpus:"REC FG1 Other Variable"
 //! measured for the pinned one-Integer entry; a call that neither it nor a module allows is refused. The end of an
 //! entry with an app's install session is pinned by corpus:"LT G1S Install Session Tests" (`Group1InstallShape`).
@@ -93,6 +94,9 @@ struct Entry {
     temporary_not_at_clears: Option<(Weak<RefCell<RecordState>>, u8)>,
     /// What a page background task's worker may do on the table while it runs without this entry.
     worker: WorkerReads,
+    /// Another variable changed the set, or took it back, so a variable may hold an old filter: the entry stays when its
+    /// last filter goes, and such a variable reads the set, not its own.
+    stale_holders: bool,
 }
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
@@ -106,6 +110,7 @@ struct ImagedEntry<F> {
     ends: Ends,
     setter: Option<VarKind>,
     worker: WorkerReads,
+    stale_holders: bool,
 }
 
 impl<F> ImagedEntries<F> {
@@ -115,6 +120,7 @@ impl<F> ImagedEntries<F> {
         for (t, e) in &self.0 {
             let filters = e.filters.iter().map(&f).collect::<Option<Vec<G>>>()?;
             let (signature, ends, setter, worker) = (e.signature.clone(), e.ends, e.setter, e.worker);
+            let stale_holders = e.stale_holders;
             out.push((
                 *t,
                 ImagedEntry {
@@ -123,6 +129,7 @@ impl<F> ImagedEntries<F> {
                     ends,
                     setter,
                     worker,
+                    stale_holders,
                 },
             ));
         }
@@ -246,6 +253,7 @@ impl Group1Filters {
                         ends: e.ends,
                         setter: e.setter,
                         worker: e.worker,
+                        stale_holders: e.stale_holders,
                     },
                 )
             })
@@ -270,6 +278,7 @@ impl Group1Filters {
                     find_set_readers: Vec::new(),
                     temporary_not_at_clears: None,
                     worker: e.worker,
+                    stale_holders: e.stale_holders,
                 };
                 (*t, entry)
             })
@@ -367,7 +376,8 @@ impl Session {
                 .and_then(|(owner, left)| (*left > 1).then(|| (owner.clone(), left - 1))),
             _ => None,
         };
-        if signature.is_empty() && !by_another && temporary_not_at_clears.is_none() {
+        let stale_holders = by_another || old.is_some_and(|e| e.stale_holders);
+        if signature.is_empty() && !stale_holders && temporary_not_at_clears.is_none() {
             self.global_group1.filters.by_table.remove(&table);
             return;
         }
@@ -391,6 +401,7 @@ impl Session {
             setter,
             find_set_readers: Vec::new(),
             temporary_not_at_clears,
+            stale_holders,
         };
         self.global_group1.filters.by_table.insert(table, entry);
     }
@@ -625,11 +636,9 @@ enum Group1Set {
     /// filters (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at :748, `ClearGroup1In4` at :793; then a fresh
     /// variable reads every row, :762 and :797, and an empty group 1, :763).
     ClearByAnother,
-    /// A Record variable that holds no group 1 filter takes back the filter of one field of an entry in a form of
-    /// [`Session::entry_forms_measured`]: SetRange(Field) on the field at this position, which the entry filters or not
-    /// (corpus PR 2446, RECFG1OtherVariable.Codeunit.al `FormTakeBack`: eight fields, the key field included; `left` then
-    /// reads every row and an empty group 1). The other filters of the entry stay (form 10, `FormTakeBack` after Fl).
-    TakeBackField(usize),
+    /// Another database Record changes the filter of the field at this position in an entry of
+    /// [`Session::entry_forms_measured`] ([`Session::merge_field`]).
+    Field(usize),
     /// The temporary Record set `<>@` in the measured sequence (AtSignAloneMethods.al:507).
     TemporaryNotAtSet,
     /// One of that sequence's two clears of a stored Code or Text field (`ClearKinds` in the cell).
@@ -656,8 +665,8 @@ impl Session {
         let set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
         let r = self.record_op(method, rec, args)?;
-        if let Group1Set::TakeBackField(field) = set {
-            self.take_back_field(table, field);
+        if let Group1Set::Field(field) = set {
+            self.merge_field(rec, table, field);
             return Ok(r);
         }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
@@ -706,17 +715,17 @@ impl Session {
             Some(e) if !e.signature.is_empty() && own == e.signature => {
                 (!temporary || set_range && args.len() == 1).then_some(Group1Set::Setter)
             }
-            Some(e) if !temporary && own.is_empty() && set_range && args.len() == 1 => {
-                let field = args.first().and_then(|a| match a {
-                    Value::Integer(p) => usize::try_from(*p).ok(),
+            Some(e) if !temporary => {
+                let field = match args {
+                    [Value::Integer(p)] if set_range => usize::try_from(*p).ok(),
                     _ => None,
-                });
-                let pinned = self.entry_pinned(rec, e) && field == e.filters.first().map(|f| f.field);
-                let forms = self.is_al_record_call(method, rec) && self.entry_forms_measured(rec, e);
-                match field {
-                    _ if pinned => Some(Group1Set::ClearByAnother),
-                    Some(field) if forms => Some(Group1Set::TakeBackField(field)),
-                    _ => None,
+                };
+                let pinned =
+                    own.is_empty() && self.entry_pinned(rec, e) && field == e.filters.first().map(|f| f.field);
+                if pinned && field.is_some() {
+                    Some(Group1Set::ClearByAnother)
+                } else {
+                    self.field_set_measured(rec, method, args, e).map(Group1Set::Field)
                 }
             }
             _ => None,
@@ -904,9 +913,9 @@ impl Session {
             return Ok(use_);
         }
         // The filter forms and calls of corpus PR 2446 (merged, not in the pinned corpus yet).
+        // A variable that holds an old group 1 filter reads the table's set, also one with no filter left.
         let forms = !shared
-            && !taken_back
-            && own.is_empty()
+            && (!taken_back || !own.is_empty())
             && (step != LoopStep::Next || in_loop())
             && self.forms_read(rec, entry, op, args);
         if shared || forms {
@@ -983,7 +992,7 @@ impl Session {
     }
 
     /// Runs `f` with `use_` applied to `rec`: the entry's group 1 filters of a [`Group1Use::Shared`] are on the record
-    /// (which holds no group 1 filter of its own) only for the call. The reader stays in its FindSet loop while FindSet
+    /// only for the call, in place of any it holds. The reader stays in its FindSet loop while FindSet
     /// and Next find a row ([`Entry::find_set_readers`]).
     pub(crate) fn with_group1(
         &mut self,
@@ -994,6 +1003,8 @@ impl Session {
         let Group1Use::Shared { table, filters, step } = use_ else {
             return f(self);
         };
+        // An old group 1 filter of the record is never read again: the table's set replaces it.
+        rec.borrow_mut().filters.retain(|f| f.group != 1);
         rec.borrow_mut().filters.extend(filters);
         let sharing = std::mem::replace(&mut self.global_group1.sharing, true);
         let r = f(self);
