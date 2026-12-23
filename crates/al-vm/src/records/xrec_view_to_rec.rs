@@ -467,9 +467,10 @@ impl Session {
     /// always resets the view.
     ///
     /// [`XrecClear::Unmeasured`], with main's refusal of the `Clear`:
-    /// - a temporary record: BC blanks only xRec there and Rec keeps its view (cells `TMP_*`), but the xRec of such a
-    ///   call has a view of its own from the call on (`TMP_*_NONE`: no filter, the primary key), which the runner does
-    ///   not give it;
+    /// - a temporary record, in a single statement and in a `DeleteAll` row. Single statement: BC blanks only xRec there
+    ///   and Rec keeps its view (cells `TMP_*`), but the xRec of such a call has a view of its own from the call on
+    ///   (`TMP_*_NONE`: no filter, the primary key), which the runner does not give it. `DeleteAll` row: not served
+    ///   (`tests/neighbors/xrec-loadfields-review-r8`);
     /// - while a RecordRef method, a `DeleteAll` or a `ModifyAll` of any table or a page's OnInit runs
     ///   ([`SharedViews::at_rest`]): BC resets the one view there too (cells `MA_*`, `DA_*`, `RM_*`, `RI_*`, `RD_*`,
     ///   `PI_*`), but the runner shares no view there ([`Session::share_view`]);
@@ -478,9 +479,12 @@ impl Session {
         let Some(call) = self.call_of_buffer_xrec(x) else {
             return XrecClear::Unmeasured;
         };
+        if x.borrow().temporary {
+            return XrecClear::Unmeasured;
+        }
         match call.statement_view_touch() {
             None => XrecClear::CursorRow,
-            Some(touch) if self.shared_views.at_rest() && !x.borrow().temporary => XrecClear::Statement(touch),
+            Some(touch) if self.shared_views.at_rest() => XrecClear::Statement(touch),
             Some(_) => XrecClear::Unmeasured,
         }
     }
