@@ -23,6 +23,8 @@ table 69980 "PIN Row"
                 Log.Add(xRec.Note + ' ' + xRec.GetFilters());
                 if Mode = 15 then
                     xRec.Note := 'W';
+                if Mode = 16 then
+                    xRec.SetFilter(Id, '2');
             end;
         }
         field(4; Mode; Integer) { }
@@ -186,6 +188,7 @@ codeunit 69982 C
     [Test] procedure OwnUnequalSetFilter() begin Rows(11); end;
     [Test] procedure OwnRangeSetFilter() begin Rows(12); end;
     [Test] procedure XRecWrittenInOnValidate() begin Rows(15); end;
+    [Test] procedure XRecFilteredInOnValidate() begin Rows(16); end;
     [Test] procedure Plain() begin Rows(0); end;
     [Test] procedure SubscriberWritesTwo() begin Rows(4); end;
     [Test] procedure XRecWritten() begin Rows(5); end;
@@ -298,4 +301,9 @@ fn a_write_to_xrec_in_a_procedure_called_on_rec_marks_the_copy() {
 #[test]
 fn a_write_to_the_copy_in_on_validate_marks_the_test() {
     assert!(run("XRecWrittenInOnValidate").1);
+}
+
+#[test]
+fn a_record_method_no_cell_runs_on_the_copy_marks_the_test() {
+    assert!(run("XRecFilteredInOnValidate").1);
 }

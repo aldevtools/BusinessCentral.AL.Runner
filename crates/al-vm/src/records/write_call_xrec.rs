@@ -781,10 +781,11 @@ impl WriteCall {
         }
     }
 
-    /// An OnValidate wrote a field of `x`, a copy it got: BC shows the write in the trigger's xRec afterwards (neighbor
-    /// cell `Direct_w`), which no copy does, so where `x` was unmarked the test takes `xrec-copy-at-call` here, as the
-    /// read in the OnValidate did on main, and the call leaves the cells.
-    pub(super) fn copy_written(&self, x: &Rec) {
+    /// Code wrote a field of `x`, or ran a record method on it that no cell runs there: what that changes beside the
+    /// copy is not measured (a field write shows in the trigger's xRec on BC, neighbor cell `Direct_w`, and no copy does
+    /// that), so where `x` was unmarked the test takes `xrec-copy-at-call`, as its read did on main, and the call leaves
+    /// the cells.
+    pub(super) fn copy_acted_on(&self, x: &Rec) {
         let pinned = (self.xrecs.borrow().iter()).any(|h| h.pinned && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
         if pinned {
             assume(Assumption::XrecCopyAtCall);
@@ -1838,6 +1839,12 @@ impl Session {
             _ => None,
         };
         self.note_view_write(method, rec, own.as_ref());
+        // The cells run `GetFilters` on xRec and no other record method (XRecOwnValidateObjects.al:1297-1298).
+        if !method.is_some_and(|m| m == RecordOp::GetFilters || super::reads_table_metadata(m)) {
+            for call in self.write_calls.borrow().iter() {
+                call.copy_acted_on(rec);
+            }
+        }
         if !measured_act(method) && own.is_none() {
             self.touch_write_calls(method, rec);
         }
