@@ -27,3 +27,4 @@ NB Blob Moves::TransferredThenTargetWritten_SourceKeepsContent	ASSUMED blob-comp
 NB Blob Holders::Blob_LoadedValueHandedOverAndSavedByTheTarget_SourceStaysLoaded	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Holders::Blob_SavedRecordCopied_EachVariableEndsOnlyItsOwnState	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Holders::Blob_SavedValueHandedOver_WholeRecordKeepsTheStateFieldWriteDoesNot	ASSUMED blob-compare-record-states (corpus PR 2497)
+NB Blob Holders::Blob_TemporaryHandedOverAndInserted_TargetOnlyIsSaved	ASSUMED blob-compare-record-states (corpus PR 2497)

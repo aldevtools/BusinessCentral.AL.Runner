@@ -215,10 +215,9 @@ codeunit 50823 "NB Blob Holders"
         exit(Letter(RR.Field(2).Value = RU.Field(2).Value) + Letter(RR.Field(2).Value = RL.Field(2).Value));
     end;
 
-    // CLAIM: a temporary record whose Blob a second variable holds gets no saved state from its Insert, and its row keeps the
-    // variable's buffer. Not measured: answered as before.
+    // CLAIM: a temporary record that inserts a handed-over value gets the saved state, and the source does not.
     [Test]
-    procedure Blob_TemporaryHandedOverAndInserted_StaysLoaded()
+    procedure Blob_TemporaryHandedOverAndInserted_TargetOnlyIsSaved()
     var
         A: Record "NB Move Row";
         C: Record "NB Move Row" temporary;
@@ -227,7 +226,7 @@ codeunit 50823 "NB Blob Holders"
         C.Id := 40;
         C.Validate(Bin, A.Bin);
         C.Insert();
-        Check('FT', TempGot3(C), 'temporary target');
+        Check('TT', TempGot3(C), 'temporary target');
         Check('FFT', Got3(A), 'source');
     end;
 }
