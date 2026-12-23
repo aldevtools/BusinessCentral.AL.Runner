@@ -86,7 +86,7 @@ const KEPT: &[(&str, &str, &str)] = &[
     ),
     (
         "al-testrun/src/runtime/baseline_key.rs",
-        r#"format!("{internals_visible_to:?}").as_bytes(),"#,
+        r#"put("internals_visible_to", format!("{internals_visible_to:?}").as_bytes());"#,
         "a cache key text, not a message",
     ),
     (
