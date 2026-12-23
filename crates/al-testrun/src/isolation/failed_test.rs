@@ -98,6 +98,8 @@ pub fn noting_body<V>(
     model: TxModel,
     body: impl FnOnce(&mut Session) -> Result<V, Signal>,
 ) -> Result<V, Signal> {
+    // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (runtime/numbers_taken.rs).
+    let body = |s: &mut Session| s.at_sequence_site(al_vm::SequenceSite::TestBody, body);
     let Some(sequences) = sequences else {
         return body(session);
     };

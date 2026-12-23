@@ -2804,52 +2804,42 @@ impl Session {
                 self.caption(t)
             ),
         };
-        let mut info_shape = None;
+        let shape = crate::field_error_flag::Shape {
+            value: &row[pos],
+            filled: !is_blank(&row[pos])?,
+            given_text,
+        };
+        // Before the copy gets the full text as its Message.
+        let built = info.as_ref().and_then(al_builtins::errorinfo::built_of);
+        let mut collectible = false;
         if let Some(info) = info {
             if let Some(copy) = al_builtins::errorinfo::copy_of(&info) {
-                let collectible = al_builtins::errorinfo::set_message_of(&copy, &full);
+                collectible = al_builtins::errorinfo::set_message_of(&copy, &full);
+                if shape.collected_measured(built) {
+                    al_builtins::errorinfo::mark_collected_field_error(&copy);
+                }
                 if collectible && self.collect_error(&copy) {
                     return Ok(Value::Null);
                 }
-                info_shape = al_builtins::errorinfo::built_of(&info).map(|built| (collectible, built));
             }
         }
-        // The flag: corpus:"LT P86 Last Error"/FieldError_Exclude (no text); "You must specify" of a blank Text, Code or Date field
-        // (corpus:"LT FET FieldError Text"/FieldErrorBlank_NoMessage_ExcludeFlag); a text written as a literal,
-        // a local Text or Code variable or a concatenation (P86LastError.al:273, :279, FieldErrorTextVariable.al:65-82,
-        // corpus:"LT FET FieldError Text"/FieldErrorBlank_TextVariable_ExcludeFlag); a global Label or TextConst (corpus:"LT Err Text Exclude Label"/ExcludeFlag_FieldErrorWithLabelAndValue,
-        // corpus:"LT FETC FieldError Const"/FieldErrorTextConst_FilledAndBlank_ExcludeFlag); a blank DateTime with no text (corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
-        // An ErrorInfo is pinned only on a Text field that holds a value (corpus:"LT SN LET More Forms"/TryFieldErrorInfo): with a
-        // message and not collectible (`ErrorInfo.Create('ErrorInfo message')`, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag), and with no message, collectible and
-        // raised outside a collecting scope (`ErrorInfo.Create()`, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag). The message there is one string literal given to
-        // `Create` (corpus:"LT SN LET More Forms"/TryFieldErrorInfo), and nothing is set after `Create` (corpus:"LT SN LET More Forms"/TryFieldErrorInfo). A text of another form and any other ErrorInfo are
-        // not pinned.
-        use al_builtins::native::ErrorTextForm;
-        use al_builtins::value::ErrorInfoBuilt;
         let field = format!("{}.{}", self.caption(t), self.field_caption(t, pos));
-        let filled_text = matches!(row[pos], Value::Text(_)) && !is_blank(&row[pos])?;
-        let redacted = match (given_text, blank_value, info_given) {
-            (false, false, false) => Some(format!("FieldError for incorrect value of {field}")),
-            (false, true, false) => Some(format!("FieldError for unspecified value of {field}")),
-            (true, false, true) if filled_text && info_shape == Some((false, ErrorInfoBuilt::CreateLiteral)) => {
-                Some(format!("FieldError on field {field}"))
-            }
-            (false, false, true) if filled_text && info_shape == Some((true, ErrorInfoBuilt::CreateNoMessage)) => {
-                Some(format!("FieldError for incorrect value of {field}"))
-            }
-            (true, _, false) => match (form, args.get(1).and_then(al_builtins::native::text_of)) {
-                (ErrorTextForm::Literal | ErrorTextForm::Computed, _) => Some(format!(
-                    "FieldError on field {field}, message: Use FIELDERROR with a text constant to improve Telemetry details."
-                )),
-                (ErrorTextForm::Constant, Some(text)) if !text.contains("\r\n") => {
-                    Some(format!("FieldError on field {field}, message: {text}"))
-                }
-                _ => None,
-            },
-            _ => None,
+        let redacted = if info_given {
+            shape.redacted_with_info(&field, collectible, built)
+        } else {
+            // A literal text arrives only from a FieldRef (`FieldRef.FieldErrorLiteral#1`), which no test pins. An empty one
+            // answers as no text at all.
+            let pinned = !shape.given_text || form != al_builtins::native::ErrorTextForm::Literal;
+            shape
+                .redacted(&field, blank_value, form, args.get(1))
+                .map(|r| (r, pinned))
         };
         match redacted {
-            Some(r) => Err(error_redacted(full, "NCLCSRTS:TableErrorStr", r)),
+            Some((r, true)) => Err(error_redacted(full, "NCLCSRTS:TableErrorStr", r)),
+            Some((r, false)) => Err(al_builtins::native::flag_measured(
+                error(full, "NCLCSRTS:TableErrorStr"),
+                al_builtins::native::ErrorOrigin::Redacted(r),
+            )),
             None => Err(error(full, "NCLCSRTS:TableErrorStr")),
         }
     }

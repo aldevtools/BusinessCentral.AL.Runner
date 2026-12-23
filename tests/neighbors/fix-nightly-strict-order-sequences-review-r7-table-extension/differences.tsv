@@ -1,0 +1,6 @@
+# key	entry
+# The reader is not run on main and on head: an entry point of this app takes a number of the followed sequence. Its run on
+# head made the NumberSequence call first, on a sequence a test method inserted, so the result carries the assumption id.
+# BC 27 has no TestRunnerHub: nothing differs there.
+NR7C Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
+NR7C Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29

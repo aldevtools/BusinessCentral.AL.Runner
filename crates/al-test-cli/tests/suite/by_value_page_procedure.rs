@@ -1,11 +1,11 @@
 //! A record handed by value from a Card to a procedure of its ListPart or of the Card itself (al-runner issue 9839):
 //! the copy has the view of a fresh record in the shapes corpus PR 1780 (record/filters/ByValuePagePartProcedureView.al,
 //! open) measures, flagged by `by-value-page-procedure`. The shapes it does not measure keep main's refusal. The AL is the
-//! neighbor app's (tests/neighbors/9839-byvalue-page-procedure), one copy.
+//! neighbor app's (9839-byvalue-page-procedure of runner PR 9868), one copy.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
-const SRC: &str = include_str!("../../../../tests/neighbors/9839-byvalue-page-procedure/src/ByValuePageProcedure.al");
+const SRC: &str = include_str!("../fixtures/9839-byvalue-page-procedure/ByValuePageProcedure.al");
 
 #[test]
 fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_measured_shapes() {
