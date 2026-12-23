@@ -1475,7 +1475,8 @@ impl Session {
     /// with no extension trigger outside the measured placements runs the call with no [`LiveCall`]; BC answers the same
     /// there (assumption `xrec-insert-delete-call`, corpus PR 2483, not yet pinned, XRecNestedMatrix*: the cells with
     /// manually bound subscribers, on a table without extensions). Then: one `Insert` or `Delete` statement on a normal
-    /// record of a table outside Microsoft's apps, no whole write into Rec, no method that ends the measured shape.
+    /// record of a table outside Microsoft's apps, no whole write into Rec, no method that ends the measured shape. A
+    /// `Delete` only with [`WriteCall::delete_source`], as in [`Self::integration_subscriber_runs`].
     fn subscriber_call_measured(&self, call: &WriteCall, rc: &Rec) -> bool {
         match &call.insert_delete {
             Some(live) => self.subscriber_chain_measured(live, rc),
@@ -1485,6 +1486,7 @@ impl Session {
                     (r.table as usize, r.temporary)
                 };
                 call.single_insert_or_delete()
+                    && (call.kind != CallKind::Delete || call.delete_source)
                     && !temporary
                     && !call.after_whole_write
                     && !call.touched.get()
@@ -1859,7 +1861,8 @@ impl Session {
     /// both, `Init` and `Clear(Rec.SystemId)` leave no id, and the Modify takes the normal write path; a failed `Get`,
     /// `TransferFields` or a key assignment leaves them, and an assigned id is not the held one, also after a `Get`
     /// (corpus PR 2483, not yet pinned, XRecNestedMatrixModifyActsExtTests.Codeunit.al and
-    /// XRecNestedMatrixModifyActsPlainTests.Codeunit.al `ModifyActs_<place>_<Act>`; CORPUS_R8).
+    /// XRecNestedMatrixModifyActsPlainTests.Codeunit.al `ModifyActs_<place>_<Act>`; corpus PR 2555, not yet pinned,
+    /// XRecNestedMatrixSidActs*Tests.Codeunit.al `SidActs_*`).
     pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let handle = Rc::as_ptr(rec) as usize;
         let table = rec.borrow().table as usize;
