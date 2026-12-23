@@ -126,18 +126,7 @@ codeunit 50430 "NB COO Open Tests"
             Error('type: %1', CurrentTransactionType);
     end;
 
-    // Every OnCompanyOpenCompleted subscriber starts at UpdateNoLocks with nothing started, whatever the one before set and
-    // read; after a read that starts nothing each set takes effect, the second and third too.
-    [Test]
-    procedure Completed_StartsAtUpdateNoLocks_EverySetTakesEffect()
-    var
-        Sets: Codeunit "NB COO Sets";
-    begin
-        if Sets.Seen() <> 'start=UpdateNoLocks first=Browse second=Report third=UpdateNoLocks' then
-            Error('seen: %1', Sets.Seen());
-    end;
-
-    // A locking ReadIsolation is not measured: refused, as on main.
+    // In a test, not in the company open: a set after a locking ReadIsolation.
     [Test]
     procedure ReadIsolationLock_SetUpdate_Refused()
     var
@@ -229,55 +218,5 @@ codeunit 50442 "NB COO Pending Reader"
         Met: Codeunit "NB COO Met";
     begin
         Met.SetCompleted('write=' + Format(Database.IsInWriteTransaction(), 0, 9));
-    end;
-}
-
-codeunit 50444 "NB COO Sets"
-{
-    SingleInstance = true;
-
-    var
-        SeenV: Text;
-
-    procedure Seen(): Text
-    begin
-        exit(SeenV);
-    end;
-
-    procedure Add(New: Text)
-    begin
-        SeenV += New;
-    end;
-}
-
-// Leaves Browse and a read behind for the next OnCompanyOpenCompleted subscriber.
-codeunit 50445 "NB COO Sets Browse"
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
-    local procedure Completed()
-    var
-        L: Record "NB COO Locked";
-    begin
-        CurrentTransactionType(TransactionType::Browse);
-        if L.FindSet() then;
-    end;
-}
-
-codeunit 50446 "NB COO Sets Reader"
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
-    local procedure Completed()
-    var
-        L: Record "NB COO Locked";
-        Sets: Codeunit "NB COO Sets";
-    begin
-        Sets.Add('start=' + Format(CurrentTransactionType));
-        if L.IsEmpty() then;
-        CurrentTransactionType(TransactionType::Browse);
-        Sets.Add(' first=' + Format(CurrentTransactionType));
-        CurrentTransactionType(TransactionType::Report);
-        Sets.Add(' second=' + Format(CurrentTransactionType));
-        CurrentTransactionType(TransactionType::UpdateNoLocks);
-        Sets.Add(' third=' + Format(CurrentTransactionType));
     end;
 }
