@@ -1,1 +1,12 @@
 # key	entry
+# main panics on every test here (the run ends there); head answers the measured shapes and refuses the rest.
+NSF Tests::CardContent_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::CardContent_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::CardFactBox_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::CardFactBox_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::ListPlus_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Document_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::CardContent_Editable	REFUSED this first call on a part without a source table
+NSF Tests::CardContent_PartEditable	REFUSED this first call on a part without a source table
+NSF Tests::CardContent_OpenNew_Value	REFUSED this first call on a part without a source table
+NSF Tests::Worksheet_Value	REFUSED this first call on a part without a source table
