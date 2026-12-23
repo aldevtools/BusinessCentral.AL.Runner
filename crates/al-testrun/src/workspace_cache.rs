@@ -193,8 +193,8 @@ pub struct WorkspaceKey {
     /// which `--require-compile-cache` turns off, `lean` when it is, the suites, how many apps the layers below hold).
     /// Without it a weighed compile or a lean selection could share a key with a compile that differs (decision 5).
     pub path: String,
-    /// Not in the ADR text (review MED 3): the ids of the apps the platform package grants its internals to
-    /// (`internals_grant::granted_app_ids`, sorted), read from every manifest, a dependency's too.
+    /// Not in the ADR text (review MED 3): the apps' internals grants, `granter>granted`
+    /// (`internals_grant::internals_grants`, sorted), read from every manifest, a dependency's too.
     pub granted: Vec<String>,
 }
 
