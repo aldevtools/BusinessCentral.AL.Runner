@@ -132,7 +132,11 @@ fn own_sequences_are_marked_when_an_older_one_is_not_followed() {
     let mut start = b.clone();
     start.sequences.retain(|(_, name), _| name != "S2");
     assert!(matches!(s.carry_numbers_taken(&mut b, Some(&start)), Some(Err(_))));
-    let marked: Vec<_> = b.later_codeunit_sequences.iter().map(|(_, n)| n.as_str()).collect();
+    let marked: Vec<_> = b
+        .later_codeunit_sequences
+        .iter()
+        .map(|((_, n), _)| n.as_str())
+        .collect();
     assert_eq!(marked, ["S2"]);
 }
 
