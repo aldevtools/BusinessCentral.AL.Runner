@@ -1,27 +1,33 @@
 # key	entry
 # HR X1 to X5: the entries come from corpus pull requests 2429 and 2608. These cells have no BC reading under Disabled isolation (see src/Cells.al).
 # A_Seed writes a row and calls Commit(). On main it was not run, or flagged, because an earlier codeunit was not run.
-HR O1::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR O1::B_Act	ASSUMED later-codeunit-sequences
-HR O1::C_Later	ASSUMED later-codeunit-sequences
-HR O2::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR O2::B_Act	ASSUMED later-codeunit-sequences
-HR O2::C_Later	ASSUMED later-codeunit-sequences
-HR O3::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR O3::B_Act	ASSUMED later-codeunit-sequences
-HR O3::C_Later	ASSUMED later-codeunit-sequences
-HR Session::CommitWriteThenTwoNext	ASSUMED failed-session-number-stays,failed-session-rolls-back
-HR Session::WriteThenNext	ASSUMED failed-session-number-stays,failed-session-rolls-back
-HR X1::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR X1::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
-HR X1::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
-HR X2::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR X2::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
-HR X2::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
-HR X3::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR X4::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR X4::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
-HR X4::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
-HR X5::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
-HR X5::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
-HR X5::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit
+HR Session::CommitWriteThenTwoNext	ASSUMED failed-session-number-stays,failed-session-rolls-back	28
+HR Session::CommitWriteThenTwoNext	ASSUMED failed-session-number-stays,failed-session-rolls-back	29
+HR Session::WriteThenNext	ASSUMED failed-session-number-stays,failed-session-rolls-back	28
+HR Session::WriteThenNext	ASSUMED failed-session-number-stays,failed-session-rolls-back	29
+HR X1::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	28
+HR X1::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	29
+HR X1::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X1::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
+HR X1::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X1::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
+HR X2::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	28
+HR X2::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	29
+HR X2::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X2::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
+HR X2::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X2::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
+HR X3::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	28
+HR X3::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	29
+HR X4::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	28
+HR X4::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	29
+HR X4::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X4::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
+HR X4::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X4::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
+HR X5::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	28
+HR X5::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	29
+HR X5::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X5::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
+HR X5::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
+HR X5::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29

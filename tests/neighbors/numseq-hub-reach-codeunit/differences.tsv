@@ -1,0 +1,10 @@
+# key	entry
+HR O1::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
+HR O1::B_Act	ASSUMED later-codeunit-sequences
+HR O1::C_Later	ASSUMED later-codeunit-sequences
+HR O2::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
+HR O2::B_Act	ASSUMED later-codeunit-sequences
+HR O2::C_Later	ASSUMED later-codeunit-sequences
+HR O3::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
+HR O3::B_Act	ASSUMED later-codeunit-sequences
+HR O3::C_Later	ASSUMED later-codeunit-sequences
