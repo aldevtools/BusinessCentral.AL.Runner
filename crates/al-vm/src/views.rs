@@ -371,17 +371,20 @@ impl Session {
             .filters
             .iter()
             .filter(|f| f.field == pos && f.group == r.filter_group)
-            .map(|f| {
-                self.enum_ml_filter_check(&table, f)?;
-                // `<>'XYZ-* '`: corpus PR 1503 (open) record/filters/PlaceholderWildcardSuffix.al Text_NotEqualPlaceholder_StarSuffixValues;
-                // assumption `filter-placeholder-wildcard-edges`.
-                if let Some(p) = f.expr.edge_blank_not_like() {
-                    return Ok(format!("<>'{p}'"));
-                }
-                self.filter_text(&self.with_option_captions(&table, pos, &f.expr))
-            })
+            .map(|f| self.filter_get_text(&table, f))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(parts.join(""))
+    }
+
+    /// One filter of `table` as `GetFilter` writes it (also the filter texts of a profile, `profile_ops.rs`).
+    pub(crate) fn filter_get_text(&self, table: &al_data::TableDef, f: &FieldFilter) -> Result<String, Signal> {
+        self.enum_ml_filter_check(table, f)?;
+        // `<>'XYZ-* '`: corpus PR 1503 (open) record/filters/PlaceholderWildcardSuffix.al Text_NotEqualPlaceholder_StarSuffixValues;
+        // assumption `filter-placeholder-wildcard-edges`.
+        if let Some(p) = f.expr.edge_blank_not_like() {
+            return Ok(format!("<>'{p}'"));
+        }
+        self.filter_text(&self.with_option_captions(table, f.field, &f.expr))
     }
 
     /// The filters of the current filter group, in declaration order (field position).

@@ -1,8 +1,8 @@
 //! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` the Integer 0, 1 or 31 on a Date field of the primary key (issue 9264,
 //! assumption `fieldref-value-integer-into-date`). The key layout is a fact: a layout with a cell in corpus PR 2220, 2259, 2273 or
 //! 2276 is served, any other keeps main's refusal. The route to the field and the steps before the write are no fact: those PRs
-//! vary them, and no cell answers differently. Two record states no cell has keep main's refusal: a key changed after the row was
-//! read, and a table with an InitValue field (`UNMEASURED_STATES`).
+//! vary them, and no cell answers differently; nor does a key changed after the row was read or an InitValue on another field
+//! (corpus PR 2569). An InitValue on the Date field itself has no cell and is refused (`UNMEASURED_STATES`).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -257,6 +257,12 @@ fn write((keys, state, key, route, call, frame, x): Cell) -> Result<Value, Signa
         true => src.replace("field(2; A; Integer) { }", "field(2; A; Integer) { InitValue = 9; }"),
         false => src,
     };
+    // The same steps on a table whose Date field itself declares the InitValue.
+    let src = match state.starts_with("initdate") {
+        true => src.replace("field(1; D; Date) { }", "field(1; D; Date) { InitValue = 20260105D; }"),
+        false => src,
+    };
+    let state = &state.replace("initdate", "initvalue");
     let text = |t: &str| Value::Text(t.into());
     let args = vec![
         text(state),
@@ -370,10 +376,11 @@ const OTHER_STATES: [&str; 24] = [
     "findset_update_next",
     "get_b",
 ];
-/// Two record states no cell has, which keep main's refusal (pull request 10784, review round 4): the Date of the primary key
-/// changed after the row was read (`get_date`, `get_date_validate`), and a table with a field that declares an InitValue
-/// (`initvalue_init`, `initvalue_new`; the cells write the Id explicitly, on tables without one).
-const UNMEASURED_STATES: [&str; 4] = ["get_date", "get_date_validate", "initvalue_init", "initvalue_new"];
+/// The Date of the primary key changed after the row was read, and a table with an InitValue on another field: the same answer
+/// (corpus PR 2569, FvcIntegerIntoPkDateStates.al:147-425).
+const KEY_AND_INITVALUE_STATES: [&str; 4] = ["get_date", "get_date_validate", "initvalue_init", "initvalue_new"];
+/// An InitValue on the Date field that is written: no cell has it.
+const UNMEASURED_STATES: [&str; 2] = ["initdate_init", "initdate_new"];
 /// The ways to the FieldRef, and what came before the write through it.
 const ROUTES: [&str; 9] = [
     "keyindex",
@@ -449,14 +456,26 @@ fn the_route_and_an_earlier_write_are_no_fact() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-#[test]
-fn a_changed_key_and_a_table_with_an_initvalue_keep_mains_refusal() {
+/// Every state of `states` on three key layouts, answered as `served` says.
+fn states_wrong(states: &[&str], served: bool) -> Vec<String> {
     let mut out = Vec::new();
-    for state in UNMEASURED_STATES {
+    for state in states {
         for (keys, key) in [(ALONE, 0), (ALONE_BESIDE_KEY, 2), (STATES, 2)] {
-            out.extend(wrong(one((keys, state, key, "field")), false));
+            out.extend(wrong(one((keys, state, key, "field")), served));
         }
     }
+    out
+}
+
+#[test]
+fn a_changed_key_and_an_initvalue_on_another_field_are_no_fact() {
+    let out = states_wrong(&KEY_AND_INITVALUE_STATES, true);
+    assert!(out.is_empty(), "{out:#?}");
+}
+
+#[test]
+fn an_initvalue_on_the_date_field_is_refused() {
+    let out = states_wrong(&UNMEASURED_STATES, false);
     assert!(out.is_empty(), "{out:#?}");
 }
 
