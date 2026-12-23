@@ -49,7 +49,7 @@ fn cell_with(id: u32, name: &str, onrun: &str, b_attr: &str, b: &str, company: b
 codeunit {id} "P5 {name}"
 {{
     Subtype = Test;
-    var Rows: Codeunit "Rows"; Publisher: Codeunit "P5 Publisher"; InnerErr: Label 'inner';
+    var Rows: Codeunit "Rows"; InnerErr: Label 'inner';
     trigger OnRun() begin {onrun} end;
     [Test] procedure A_{name}WritesCommits() begin Rows.Put('{name}-INIT'); Commit(); end;
     [Test] {b_attr} procedure B_{name}Step() begin {b} end;
