@@ -194,7 +194,6 @@ impl Session {
         let object = st.borrow().object as usize;
         order == (1, false)
             && self.engine.object_facts[object].page_type_lower() == "listpart"
-            && self.unextended_unsubscribed(st)
             && self.object_property(object, "SourceTableView").is_none()
             && !self.declares(st, "onaftergetcurrrecord")
     }
@@ -219,8 +218,8 @@ impl Session {
     /// The host's code set `order` (key, ascending) on the part `st`'s Rec before its open, and the open resets it: the
     /// cells of probe PR 2186 `PartOpenMovedRecOrderProvenance.al`, each by its order and SourceTableView, on a
     /// ListPlus host the test's OpenEdit opened, with a ListPart or CardPart over a temporary source without a link
-    /// that has an OnOpenPage (its own or an extension's) and no OnFindRecord, OnNextRecord or extension's
-    /// OnAfterGetCurrRecord (the gate of the moved-Rec open, `moved_rec_open_measured`):
+    /// that has an OnOpenPage, no OnFindRecord or OnNextRecord, and no page extension or event subscriber (no cell has
+    /// one):
     /// - the second key descending (key 1): no view, or `sorting("No.")` ascending, ListPart (A2, A4, A5, A6) and
     ///   CardPart (A8, A9); `sorting(Seq) order(descending)` ListPart (A11);
     /// - the primary key descending: no view, ListPart (A3, A4b).
@@ -248,11 +247,9 @@ impl Session {
         ) && host.borrow().test_open_edit();
         let part_ok = page_of(&self.engine(), &host).controls[control].part_unlinked()
             && self.page_rec(st).borrow().temporary
-            && self.declares_or_ext_declares(st, "onopenpage")
-            && ["onfindrecord", "onnextrecord"]
-                .iter()
-                .all(|t| !self.declares_or_ext_declares(st, t))
-            && self.declares_or_ext_declares(st, "onaftergetcurrrecord") == self.declares(st, "onaftergetcurrrecord");
+            && self.unextended_unsubscribed(st)
+            && self.declares(st, "onopenpage")
+            && ["onfindrecord", "onnextrecord"].iter().all(|t| !self.declares(st, t));
         if !host_ok || !part_ok || self.sub_page_view(st).is_some() {
             return Ok(false);
         }

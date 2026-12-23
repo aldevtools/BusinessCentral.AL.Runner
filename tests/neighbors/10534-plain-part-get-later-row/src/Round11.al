@@ -155,7 +155,11 @@ codeunit 70980 "NB534R11 Step Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('partnext', 'Yes|2|');
+        Observer.Expect('hostnext', 'Yes|2|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
