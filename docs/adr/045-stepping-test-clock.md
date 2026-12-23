@@ -241,8 +241,8 @@ The lead stops at midnight, so `Today` does not move (`ALRUNNER_REAL_CLOCK` in t
 stamp of the data, so the install code of an app runs after that of its dependencies.
 
 `SystemCreatedAt` of an install row is the clock at the call that adds the row, whatever the insert form; the assumption
-lists the forms. The read of a row `NavApp.LoadPackageData` added passes the assumption only in a table that two or more
-install routines in one part write (the read was refused there before). In every other table it is answered unmarked, as
-before: the order of a loaded row's stamp against the login and against another routine's insert is not measured
-(al-runner issue 11395; CLAUDE.md hard rule 4, shared setup code). The load records the stamps of the rows it adds
-(`EventStats::loaded_stamps`, kept in the baseline).
+lists the forms. The mark follows the value: every DateTime read from a field that lies in the time install code ran passes
+it (`SystemModifiedAt` and a field filled with `CurrentDateTime` included). A Date, a Time or a Text made from the install
+clock is not marked. A row `NavApp.LoadPackageData` adds keeps the run clock, without the lead and without the mark: when
+BC stamps it against the login and against another routine's insert is not measured (al-runner issue 11395; CLAUDE.md hard
+rule 4, shared setup code). Where the order of the install rows of a table is not known, its `SystemCreatedAt` stays refused.
