@@ -143,7 +143,8 @@ impl Session {
             .controls
             .get(control)
             .is_some_and(|c| c.name.eq_ignore_ascii_case("RequiredQty"));
-        if !(at_field && Self::trapped_route(&host)) {
+        let fresh = st.borrow().part_kept_view.untouched_since_open_but_early_writes();
+        if !(at_field && fresh && Self::trapped_route(&host)) {
             return Ok(false);
         }
         let idx = host

@@ -340,7 +340,7 @@ impl Session {
     }
 
     /// Whether the walk of a GoToRecord of `host` to the row `want`, where it stands already, is one the probe measured: the
-    /// second row of the host's view, on the trapped route, over the card or the logging card with OnAfterGetCurrRecord and
+    /// second of the two rows of the host's view, on the trapped route, over the card or the logging card with OnAfterGetCurrRecord and
     /// its temporary part, line for line, after the part kept a view. BC then reads the first row's OnAfterGetRecord once
     /// more, and the part follows each row (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`
     /// `again:AGR(I1);RF(I1)[g4=I2,...];AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];...`,
@@ -377,7 +377,7 @@ impl Session {
         let rec = self.page_rec(host);
         let table = self.table(&rec)?;
         let used = self.ret_used;
-        let rows = self.view_rows(&rec, 2);
+        let rows = self.view_rows(&rec, 3);
         self.ret_used = used;
         Ok(Self::same_key(stood_on, want)
             && matches!(rows?.as_slice(), [_, second] if Self::same_key(&table.primary_key(second), want)))
