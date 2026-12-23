@@ -49,9 +49,11 @@
 //! table` holds that assumption in `RecordState::view_assumption`, marked on a read of its view. An
 //! event subscriber's parameter gets what `subscriber_view` says for its `EventArg`;
 //! `dispatch.rs` `raise_to_subscribers` hands the answers to the subscriber's frame
-//! (`EventState::next_event_args`). An interface call, a parameter of another object kind with
-//! filters, or a subscriber copy of a page's or report's event whose publisher parameter is a by-value
-//! Record (`EventArg::PublisherByValueOther`) without the view of a fresh record (`fresh_view`),
+//! (`EventState::next_event_args`). An interface call, or a procedure of a page, report, table or table extension, in a
+//! shape none of the rules above names gives the view of a fresh record where `by_value_view/fresh_call.rs`
+//! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). Any other call with filters, or a subscriber
+//! copy of a page's or report's event whose publisher parameter is a by-value Record
+//! (`EventArg::PublisherByValueOther`) without the view of a fresh record (`fresh_view`),
 //! gives a copy marked `BY_VALUE_VIEW` whose view reads refuse. Two lists of the methods that read no view: `reads_no_view` for a
 //! Record copy and `by_value_ref_runs` for a RecordRef that took the mark (narrower: Get, Insert, Modify, Reset, CalcFields,
 //! GetFilters and Count run on the Record copy but refuse on the ref; KeyIndex and the CalcField of a Blob field run on the ref
@@ -1084,7 +1086,8 @@ impl Session {
     }
 
     /// The evidence for `source` handed by value to a Record parameter of type `param` of the procedure of `call`, called by
-    /// name; `None` when there is none. An interface call is not measured.
+    /// name; `None` when there is none. These rules name no interface call; `fresh_call` adds
+    /// those shapes afterwards.
     /// - [`Evidence::Pinned`] (corpus:"BVV By Value View Tests"): a codeunit's procedure (`BVV
     ///   Callee`, and `DescribeLocal`, a local procedure of the test codeunit), or a table's procedure whose parameter is a
     ///   record of that table, called from a codeunit on `source` itself (`CountSameStatus`, called as
