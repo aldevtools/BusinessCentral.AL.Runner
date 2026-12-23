@@ -292,7 +292,7 @@ impl Session {
             && h.mode == PageMode::View
             // Not a part of a host on no row: it reads no row (`page_first_row_from`, the pinned
             // PartLineBeforeHostKey.al:1797), but for the self-filled part, whose `=>` is chosen there
-            // (`self_filled_part.rs`, OpenFirstRowWhich.al:989).
+            // (`unlinked_part.rs`, OpenFirstRowWhich.al:989).
             && h.cursor == Cursor::Row
             && self.page_rec(&host).borrow().temporary
             && self.unextended_unsubscribed(&host)
@@ -308,7 +308,7 @@ impl Session {
     /// Its table runs no trigger and nothing subscribes to it. Controls (`plain_control`): fields bound to a normal field
     /// of Rec (`binds_a_stored_field`); the part, unlinked; after it, other unlinked parts
     /// (`later_part`) each of a kind measured next to the first part (`later_parts_measured`). Host code that runs before the part's first fill
-    /// (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a Get and a
+    /// (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 (served by `host_moved_part_rec.rs` instead) and :1046 measure a Get and a
     /// `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
     /// expression: for :1046 the runner's first find is not yet the measured one, and for :1167 it reads once, not twice.
     fn host_measured(&self, object: usize, control: usize, first: FirstPart) -> bool {

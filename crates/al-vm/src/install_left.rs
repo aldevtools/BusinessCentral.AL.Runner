@@ -81,6 +81,9 @@ impl Session {
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            // Scratch of one StartSession call.
+            background_unmeasured: _,
+            background_measured_at: _,
             xrec_operation: _,
             xp_pass_views: _,
             frames: _,
@@ -125,6 +128,8 @@ impl Session {
             held_logins: _,
             // Carried: `Baseline::codeunit_left`.
             codeunit_left: _,
+            // Carried: `Baseline::later_codeunit_sequences`.
+            later_codeunit_sequences: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
@@ -188,6 +193,7 @@ impl Session {
             validate_events: _,
             validate_site: _,
             validate_sites: _,
+            shared_views: _,
             write_trigger_runs: _,
             plain_proc_xrec: _,
             ext_xrec_triggers: _,

@@ -19,11 +19,12 @@ impl Session {
         pos: usize,
         fty: &RtType,
         v: &Value,
+        written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
     ) -> Result<Value, Signal> {
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // The facts are read only for the one pair `integer_into_date_field` answers.
         if let (Value::Integer(_), RtType::Date) = (v, fty) {
-            let write = self.integer_into_date_write(rec, t, pos);
+            let write = self.integer_into_date_write(rec, t, pos, written);
             let cell = al_builtins::fieldref_variant_cells::integer_into_date_field(
                 v,
                 fty,
@@ -36,7 +37,7 @@ impl Session {
                 return Err(e);
             }
         }
-        if let Some(r) = self.variant_into_field_cells(t, pos, v, false)? {
+        if let Some(r) = self.variant_into_field_cells(t, pos, v, false, written)? {
             return r;
         }
         // A text that is no number into an Integer, BigInteger, Decimal or Boolean field raises the Evaluate error from BC 28 and
@@ -109,28 +110,37 @@ impl Session {
 
 impl Session {
     /// The facts of a `FieldRef.Value` write into the field at `pos` of `rec` that
-    /// `fieldref_variant_cells::integer_into_date_field` reads: how lowering saw the value (`Session::written_arg`); whether
-    /// the field is Normal (`stored`: al-sema `lower/tables.rs` stores no FlowField or FlowFilter) and outside the primary
-    /// key, of a non-temporary record of the session's company, as the Date field of every cell is
-    /// (FvcIntegerIntoDateRecordStates.al:59-121, FvcIntegerIntoDateAssertError.al:34-48); and the frame the write runs in.
+    /// `fieldref_variant_cells::integer_into_date_field` reads: how lowering saw the value (`written`); whether
+    /// the field is Normal (`stored`: al-sema `lower/tables.rs` stores no FlowField or FlowFilter), of a
+    /// non-temporary record of the session's company, as the Date field of every cell is
+    /// (FvcIntegerIntoDateRecordStates.al:59-121, FvcIntegerIntoDateAssertError.al:34-48, FvcIntegerIntoSecondaryKeyDate.al:40-56,
+    /// and the tables of the other key cells), outside the primary key or in one of a layout with a cell
+    /// ([`measured_primary_key`]) without an InitValue of its own; and the frame the write runs in.
     fn integer_into_date_write(
         &self,
         rec: &crate::records::Rec,
         t: &TableDef,
         pos: usize,
+        written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
     ) -> al_builtins::fieldref_variant_cells::FieldWrite {
         use al_builtins::fieldref_variant_cells::{FieldWrite, WriteFrame};
         let r = rec.borrow();
-        let in_key = t.keys.first().is_some_and(|k| k.contains(&pos));
-        let field = (t.fields[pos].stored, in_key, r.temporary, r.company.is_none()) == (true, false, false, true);
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        // A Date of the primary key is served in a layout with a cell. The record state is no fact: a key changed after the read
+        // and an InitValue on another field give the same answer (corpus PR 2569, FvcIntegerIntoPkDateStates.al:147-425). An
+        // InitValue on the Date field itself has no cell and is refused. A Date outside the primary key needs neither.
+        let no_init_value = |s: &al_ir::Table| s.fields.get(pos).is_some_and(|f| f.init_text.is_none());
+        let key =
+            !t.keys[0].contains(&pos) || schema.is_some_and(|s| measured_primary_key(t, s, pos) && no_init_value(s));
+        let field = (t.fields[pos].stored, r.temporary, r.company.is_none()) == (true, false, true);
         let frame = match (self.own_used_try_alone(), self.own_lone_assert_alone()) {
             (true, false) => Some(WriteFrame::UsedTry),
             (false, true) => Some(WriteFrame::AssertError),
             _ => None,
         };
         FieldWrite {
-            written: self.written_arg,
-            measured_field: field,
+            written,
+            measured_field: key && field,
             frame,
         }
     }
@@ -177,16 +187,169 @@ impl Session {
     }
 }
 
+/// Whether the cells of corpus PRs 2220 (at c697211c), 2259 (at 902c51a2), 2273 (at 588ca7c1) and 2276 (at
+/// 728e01ec) have the layout of the primary key of `t` that
+/// holds the Date field `i`: the place of the field in a primary key the table itself declares, the properties of that key, the
+/// types of its other fields, and every secondary key of the table. Any other layout is refused. The record state, the route to
+/// the field and the order of the steps are no fact: those PRs vary them, and no cell answers differently.
+fn measured_primary_key(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
+    let own = |f: usize, ty: &RtType| own_field(t, schema, f, ty);
+    let place = |k: usize| {
+        let key = &schema.keys[k];
+        let integers = key.iter().all(|&f| f == i || own(f, &RtType::Integer));
+        (key.iter().position(|&f| f == i).filter(|_| integers)).map(|at| (at + 1, key.len()))
+    };
+    let pk = match schema.key_props.first().map_or(&[][..], Vec::as_slice) {
+        [] => PrimaryKey::Plain,
+        p @ [_] if has_key_prop(p, "Clustered", "true") => PrimaryKey::Clustered,
+        p @ [_] if has_key_prop(p, "Clustered", "false") => PrimaryKey::NotClustered,
+        p @ [_, _] if has_key_prop(p, "Clustered", "true") && measured_sum(&sum_types(t, schema, p)) => {
+            PrimaryKey::OneProperty
+        }
+        p @ [_, _] if has_key_prop(p, "Clustered", "true") && has_key_prop(p, "MaintainSiftIndex", "false") => {
+            PrimaryKey::OneProperty
+        }
+        _ => return false,
+    };
+    // A secondary key: its fields other than the Date are outside the primary key, as in every cell.
+    let secondary = |k: usize| {
+        let key = schema.keys[k].as_slice();
+        if key.iter().any(|f| *f != i && schema.keys[0].contains(f)) {
+            return Secondary::Other;
+        }
+        let integers = (!key.contains(&i) && key.iter().all(|&f| own(f, &RtType::Integer))).then_some(key.len());
+        let declared = schema.key_declared_in.get(k) == Some(&Some(t.object));
+        let clustered = |p: &[(String, String)]| declared && has_key_prop(p, "Clustered", "true");
+        match (
+            place(k),
+            integers,
+            schema.key_props.get(k).map_or(&[][..], Vec::as_slice),
+        ) {
+            (Some(at), _, _) if crate::decimal_column::plain_secondary_key(t, schema, k) => Secondary::Date(at),
+            (None, Some(1), _) if crate::decimal_column::plain_secondary_key(t, schema, k) => Secondary::Integer,
+            (None, Some(1 | 2), p @ [_]) if clustered(p) => Secondary::ClusteredIntegers,
+            (None, Some(1), p @ [_, _]) if clustered(p) && sum_types(t, schema, p) == [Some(&RtType::Decimal)] => {
+                Secondary::ClusteredIntegers
+            }
+            _ => Secondary::Other,
+        }
+    };
+    let secondaries: Vec<Secondary> = (1..schema.keys.len()).map(secondary).collect();
+    if (schema.key_declared_in.first(), t.keys[0] == schema.keys[0]) != (Some(&Some(t.object)), true) {
+        return false;
+    }
+    let Some(place) = place(0) else { return false };
+    matches!(
+        (pk, place, secondaries.as_slice()),
+        // Alone (2220: FvcIntegerIntoPrimaryKeyDate.al:163-532; 2273: FvcIntegerIntoPkDateStoredRows.al:257-3827; 2276:
+        // FvcIntegerIntoPkDateKeyRouteWrites.al:261-2103, :4026-6309).
+        (PrimaryKey::Clustered, (1, 1), [])
+        // Alone beside a key on an Integer (2273: FvcIntegerIntoPkDateStoredRows.al:3854-7762; 2276:
+        // FvcIntegerIntoPkDateKeyRouteWrites.al:2130-4023).
+        | (PrimaryKey::Clustered, (1, 1), [Secondary::Integer])
+        // Second of two, alone in a secondary key, and beside it a key on an Integer (2259:
+        // FvcIntegerIntoPrimaryKeyDateRoutes.al:1000-2749, 2273: FvcIntegerIntoPkDateOtherWrites.al:3003-4944).
+        | (PrimaryKey::Clustered, (2, 2), [Secondary::Date((1, 1)), Secondary::Integer])
+        // Second and first of two (2220: FvcIntegerIntoPrimaryKeyDate.al:535-904, FvcIntegerIntoDateKeyShapes.al:3766-4135).
+        | (PrimaryKey::Clustered, (2, 2) | (1, 2), [])
+        // Each place of three, third of four (2259: FvcIntegerIntoDateMoreKeyShapes.al:552-1293, 2273:
+        // FvcIntegerIntoPkDateOtherWrites.al:537-1278).
+        | (PrimaryKey::Clustered, (1..=3, 3) | (3, 4), [])
+        // Second of two, and alone in a secondary key (2220: FvcIntegerIntoDateKeyShapes.al:4138-4507).
+        | (PrimaryKey::Clustered, (2, 2), [Secondary::Date((1, 1))])
+        // First of two, and alone in a secondary key or second in one of two (2259: FvcIntegerIntoDateMoreKeyShapes.al:1296-1665,
+        // 2273: FvcIntegerIntoPkDateOtherWrites.al:1281-1650).
+        | (PrimaryKey::Clustered, (1, 2), [Secondary::Date((1, 1) | (2, 2))])
+        // Alone and second of two, not clustered. Beside a clustered key of one Integer (2220:
+        // FvcIntegerIntoDateKeyShapes.al:4510-4879; 2259: FvcIntegerIntoDateMoreKeyShapes.al:1854-2037 and 2273:
+        // FvcIntegerIntoPkDateOtherWrites.al:1653-1836), of two, or of one with SumIndexFields (2273:
+        // FvcIntegerIntoPkDateKeyProperties.al:660-2145).
+        | (PrimaryKey::NotClustered, (1, 1) | (2, 2), [Secondary::ClusteredIntegers])
+        // Alone with one more property (2259: FvcIntegerIntoDateMoreKeyShapes.al:2040-2409; 2273:
+        // FvcIntegerIntoPkDateOtherWrites.al:1839-2208 and FvcIntegerIntoPkDateKeyProperties.al:2148-4005).
+        | (PrimaryKey::OneProperty, (1, 1), [])
+        // Alone and second of two without a property (2273: FvcIntegerIntoPkDateKeyProperties.al:4008-4749).
+        | (PrimaryKey::Plain, (1, 1) | (2, 2), [])
+    )
+}
+
+/// The properties of a primary key the cells of [`measured_primary_key`] have.
+enum PrimaryKey {
+    /// No property written.
+    Plain,
+    /// `Clustered = true` and nothing else.
+    Clustered,
+    /// `Clustered = false` and nothing else.
+    NotClustered,
+    /// `Clustered = true` with the `SumIndexFields` of [`measured_sum`], or with `MaintainSiftIndex = false`.
+    OneProperty,
+}
+
+/// A secondary key of a table of [`measured_primary_key`].
+enum Secondary {
+    /// It holds the Date field, at this place of this many fields, and has no properties.
+    Date((usize, usize)),
+    /// One Integer field and no properties.
+    Integer,
+    /// `Clustered = true`, of one or two Integer fields and with nothing else, or of one with `SumIndexFields` of one Decimal
+    /// field.
+    ClusteredIntegers,
+    /// A key no cell has.
+    Other,
+}
+
+/// Whether field `f` is one of type `ty` that the table `t` itself declares.
+fn own_field(t: &TableDef, schema: &al_ir::Table, f: usize, ty: &RtType) -> bool {
+    (schema.fields.get(f)).is_some_and(|x| x.ty == *ty && x.declared_in == Some(t.object))
+}
+
+/// The types of the fields `SumIndexFields` of the key properties `props` names, in order, `None` for a name that is no field of
+/// the table's own; empty without the property.
+fn sum_types<'a>(t: &TableDef, schema: &'a al_ir::Table, props: &[(String, String)]) -> Vec<Option<&'a RtType>> {
+    let sum = props.iter().find(|(n, _)| n.eq_ignore_ascii_case("SumIndexFields"));
+    let field = |name: &str| {
+        let name = name.trim().trim_matches('"');
+        let f = schema.fields.iter().find(|f| f.name.eq_ignore_ascii_case(name))?;
+        (f.declared_in == Some(t.object)).then_some(&f.ty)
+    };
+    sum.map(|(_, v)| v.split(',').map(field).collect()).unwrap_or_default()
+}
+
+/// Whether a cell has a primary key with sums of these types: one Decimal (corpus PR 2259:
+/// FvcIntegerIntoDateMoreKeyShapes.al:247-261), one, two or three Integers, one BigInteger, one Duration (corpus PR 2273:
+/// FvcIntegerIntoPkDateKeyProperties.al, the tables :143-225).
+fn measured_sum(types: &[Option<&RtType>]) -> bool {
+    matches!(
+        types,
+        [Some(
+            RtType::Decimal | RtType::Integer | RtType::BigInteger | RtType::Duration
+        )] | [Some(RtType::Integer), Some(RtType::Integer)]
+            | [Some(RtType::Integer), Some(RtType::Integer), Some(RtType::Integer)]
+    )
+}
+
+/// Whether the key properties `props` hold `name` with the value `value`.
+fn has_key_prop(props: &[(String, String)], name: &str, value: &str) -> bool {
+    (props.iter()).any(|(n, v)| n.eq_ignore_ascii_case(name) && v.trim().eq_ignore_ascii_case(value))
+}
+
 /// An `asserterror` body that is one `FieldRef.Value` write and nothing else, as each cell of corpus PR 1984 writes it
-/// (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48; `asserterror FR0.Value := X;`, :115). Lowering's
-/// position markers are no statement; a `begin ... end` body writes through `FieldRef.Value#1` (al-sema
+/// (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48; `asserterror FR0.Value := X;`, :115). A
+/// `begin ... end` body writes through `FieldRef.Value#1` (al-sema
 /// `plain_fieldref_value_writes`), which `integer_into_date_field` does not answer.
 pub(crate) fn lone_write(body: &[crate::ir::Stmt]) -> bool {
     use crate::ir::{Expr, Stmt};
-    let mut real = body.iter().filter(|s| !matches!(s, Stmt::Pos(_)));
     matches!(
-        (real.next(), real.next()),
-        (Some(Stmt::Expr(Expr::Builtin { id, .. })), None)
-            if id.written_base() == al_builtins::builtin_id::ids::FIELDREF_VALUE_1
+        sole_statement(body),
+        Some(Stmt::Expr(Expr::Builtin { id, .. })) if id.written_base() == al_builtins::builtin_id::ids::FIELDREF_VALUE_1
     )
+}
+
+/// The one statement of `body`, when it holds one and nothing else. Lowering's position markers are no statement.
+pub(crate) fn sole_statement(body: &[crate::ir::Stmt]) -> Option<&crate::ir::Stmt> {
+    let mut real = body.iter().filter(|s| !matches!(s, crate::ir::Stmt::Pos(_)));
+    match (real.next(), real.next()) {
+        (one, None) => one,
+        _ => None,
+    }
 }

@@ -1,4 +1,0 @@
-# Rows of the merged fix (the cells of corpus PR 2067 are in main now) stay as rows that equal main; only the rows the cells of corpus PR 2309 serve differ.
-# key	entry
-NRC Neighbors::ExtensionCode10_IntoCode20_OtherAppTables_FindLast	ASSUMED transferfields-removed-state,ran-after-refused-step (corpus PR 2309, record/transferfields-cross-app/TransferFieldsRemovedState.al at a92efded0b, Source_AfterFindLast_TargetAfterInit :966)
-NRC Neighbors::ExtensionCode10_IntoCode20_OtherVarGet_CommitAfterRead	ASSUMED transferfields-removed-state,ran-after-refused-step (corpus PR 2309, record/transferfields-cross-app/TransferFieldsRemovedState.al at a92efded0b, Source_CommitAfterGet_TargetAfterInit :1236)

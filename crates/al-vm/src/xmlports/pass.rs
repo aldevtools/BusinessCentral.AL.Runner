@@ -6,16 +6,23 @@ impl Session {
     /// One element per row of the table element, in the order of the table view (primary key
     /// order by default), after the table view and the link to the record above
     /// (corpus:"Test XmlPort Advanced"/XmlPort_NestedTableElements_ExportIncludesChildRecordsAndAttribute).
-    pub(super) fn xp_export_table(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<Vec<Elem>, Signal> {
+    /// The elements are pushed to `out` as they are written: an export that an error ends keeps them.
+    pub(super) fn xp_export_table(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+        out: &mut Vec<Elem>,
+    ) -> Result<(), Signal> {
         let unlinked = unlinked_below_table(schema, node);
         if unlinked {
             self.xp_unlinked_pass_start(inst, schema, node)?;
         }
-        let out = self.xp_export_table_pass(inst, schema, node);
-        if unlinked && out.is_ok() {
+        let result = self.xp_export_table_pass(inst, schema, node, out);
+        if unlinked && result.is_ok() {
             self.xp_unlinked_pass_end(inst, schema, node)?;
         }
-        out
+        result
     }
 
     /// The start of a pass of table element `node` without LinkTable right below another table element (writer TU's branch
@@ -115,9 +122,9 @@ impl Session {
         inst: &Inst,
         schema: &Schema,
         node: usize,
-    ) -> Result<Vec<Elem>, Signal> {
+        out: &mut Vec<Elem>,
+    ) -> Result<(), Signal> {
         let n = schema.node(node);
-        let mut out = Vec::new();
         let mut rows = Vec::new();
         self.xp_pass_start(inst, schema, node)?;
         // A linked element is filtered to its parent's row before OnPreXmlItem: it counts the parent's rows only
@@ -126,8 +133,8 @@ impl Session {
         // A Break in OnPreXmlItem leaves the element without rows and without the empty pass (P112_Export_Break, preItem1); a Quit
         // leaves what was written so far.
         match self.xp_site(inst, schema, node, "onprexmlitem") {
-            Ok(Some(Flow::Break)) => return Ok(out),
-            Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(out),
+            Ok(Some(Flow::Break)) => return Ok(()),
+            Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(()),
             other => {
                 other?;
             }
@@ -210,13 +217,8 @@ impl Session {
             // `xmlport-root-once-zero-rows`). The read ahead comes after OnAfterGetRecord, from the position the record holds then, and
             // sees the table as the trigger left it (ROR_Write_* of the same file: another variable's Modify or Delete of the second
             // row, a Delete of the current row, a Get or Next in the body). A Break ends the read at the first row.
-            // With a line element below it the UTF-16 cells have at most two heads (ROZL_Utf16*_TwoHeads); with Encoding = UTF8
-            // the cells run three (ROZM_Existing_ThreeHeads).
-            if zero_once_root_with_lines(schema, node) && !schema.xp().xml_utf8 && rows.len() > 2 {
-                return unsupported(
-                    "XmlPort export of a UTF-16 root with MaxOccurs = Once and a linked line element over three or more rows (not pinned)",
-                );
-            }
+            // With a line element below it the rule is the same for any number of heads: the first head is written and the rest
+            // are read ahead (ROZM_Existing_ThreeHeads with Encoding = UTF8; the UTF-16 cells ROZL_Utf16*_TwoHeads, NoHead, OneHead*).
             read_ahead = true;
             rows.truncate(1);
         } else if n.max_unbounded == Some(false) && rows.len() > 1 {
@@ -261,7 +263,7 @@ impl Session {
             let r = self.xp_export_content(inst, schema, node, &mut e);
             out.push(e);
             match r {
-                Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(out),
+                Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(()),
                 other => other?,
             }
         } else if rows.is_empty() && n.link_node.is_some() {
@@ -302,6 +304,7 @@ impl Session {
                 },
             };
             self.load(&rec, row)?;
+            Self::mark_pass_read(&rec);
             if matches!(
                 rec.borrow().unpinned_buffer,
                 Some(crate::records::XP_ROW_AFTER_ONCE | crate::records::XP_NESTED_ROW_AFTER_ONCE)
@@ -335,7 +338,7 @@ impl Session {
                     if once_zero_root {
                         assume_once_zero_rows(schema, node, rows_read, true);
                     }
-                    return Ok(out);
+                    return Ok(());
                 }
                 Err(e) => return Err(e),
                 Ok(_) => {}
@@ -344,11 +347,11 @@ impl Session {
             let r = self.xp_export_content(inst, schema, node, &mut e);
             out.push(e);
             match r {
-                Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(out),
+                Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(()),
                 other => other?,
             }
             if Self::xp_quit(inst) {
-                return Ok(out);
+                return Ok(());
             }
         }
         if read_ahead && rows_read > 0 {
@@ -369,7 +372,7 @@ impl Session {
         if nested_after {
             rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_NESTED_ROW_AFTER_ONCE);
         }
-        Ok(out)
+        Ok(())
     }
 
     /// The key each table element with LinkTable and no LinkFields below another table element has once the SourceTableViews are
@@ -487,10 +490,20 @@ impl Session {
         let Some(link) = n.link_node else { return Ok(()) };
         let rec = self.xp_record(inst, n)?;
         let parent = self.xp_record(inst, schema.node(link))?;
+        // A measured root-with-lines port: the link is ANDed with the passed record's filter on a link field (corpus PR 2361,
+        // XpRtFilters.al:33 Filter_*_LineRecord) and with the line's SourceTableView filter on it (XpRtLink.al), so it has a filter
+        // group of its own. Every other port keeps the replacing SetRange.
+        let anded = link_group(schema, n);
         for &(own, other) in &n.link_fields {
             let v = parent.borrow().fields[other].clone();
             self.ret_used = false;
-            self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v])?;
+            let group = rec.borrow().filter_group;
+            if let Some(anded) = anded {
+                rec.borrow_mut().filter_group = anded;
+            }
+            let set = self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v]);
+            rec.borrow_mut().filter_group = group;
+            set?;
         }
         Ok(())
     }

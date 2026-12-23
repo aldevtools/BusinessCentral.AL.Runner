@@ -6,7 +6,7 @@ use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
 use al_builtins::describe::Describe;
-use al_builtins::native::Signal;
+use al_builtins::native::{ErrorOrigin, Signal};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 
@@ -450,13 +450,10 @@ impl Session {
                         }
                     }
                 }
-                Op::ForSet { s } => {
-                    let site = &chunk.fors[s as usize];
-                    match site.cap_loop {
-                        None => self.for_set(site, f)?,
-                        Some(r) => self.for_set_captured(site, r, f)?,
-                    }
-                }
+                Op::ForSet { s } => match chunk.fors[s as usize].cap_loop {
+                    None => self.for_set(&chunk.fors[s as usize], f)?,
+                    Some(r) => self.for_set_captured(&chunk.fors[s as usize], r, f)?,
+                },
                 Op::ForNext { s } => self.for_next(&chunk.fors[s as usize], f)?,
                 Op::Call { s, d } => {
                     let v = self.run_call(&chunk.calls[s as usize], f, nl)?;
@@ -468,6 +465,7 @@ impl Session {
                 }
                 Op::CharAt { d, a, b } => self.op_char_at(f, d, a, b, nl)?,
                 Op::BlobFieldRead { r, read } => self.op_blob_field_read(f, r, read)?,
+                Op::CrmIntoVariant { i } => self.crm_into_variant_op(&f.locals[i as usize])?,
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
                     if ops::compare(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Equal {
@@ -540,7 +538,7 @@ impl Session {
     }
 
     /// `asserterror`: runs the body `pc..stop`; returns where the code goes on. Its end without an error passes
-    /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
+    /// `pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
     fn op_assert(
@@ -550,19 +548,21 @@ impl Session {
         pc: usize,
         stop: usize,
         from: u16,
-        lone: bool,
+        lone: LoneBody,
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_open_now();
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
-        let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
+        let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());
+        let outer = std::mem::replace(&mut self.lone_assert, lone_write);
+        let pending_before = self.tx.open.deferred_insert.is_some();
         let body = self.run_range::<true>(chunk, f, pc, stop);
         self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
-                self.refuse_pending_at_assert_end()?;
+                self.pending_at_assert_end(lone == LoneBody::Insert, pending_before)?;
                 Err(Signal::Error(Box::new(al_builtins::native::AlError {
                     message: "An error was expected inside an ASSERTERROR statement.".into(),
                     code: "AssertError".into(),
@@ -787,7 +787,19 @@ impl Session {
                 )));
             };
             let i = int(&f.locals[b as usize])?;
-            Self::char_at(&t, i)?
+            Self::char_at(&t, i).map_err(|e| {
+                // The flag hides the index 0 of a Text read (corpus PR 2462, LTExRaiseSitesExcludeFlag.al
+                // `ArrayIndex_AssertError` `text_index_zero`).
+                if i == 0 && matches!(f.locals[a as usize], Value::Text(_)) {
+                    let redacted = ErrorOrigin::Redacted(
+                        "The value of INDEXING parameter 1 is outside of the permitted range. The current value is: <redacted>. The permitted range is: from 1 to 2,147,483,647."
+                            .into(),
+                    );
+                    al_builtins::native::flag_measured(e, redacted)
+                } else {
+                    e
+                }
+            })?
         };
         release(f, a, nl);
         release(f, b, nl);
@@ -1027,6 +1039,11 @@ impl Session {
         }
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
+        }
+        for &i in &site.crm_into_variant {
+            if let Some(Value::Record(rec)) = values.get(usize::from(i)) {
+                self.handover_connection_check(rec)?;
+            }
         }
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
         let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;

@@ -1378,6 +1378,8 @@ mod company_data_tests;
 #[cfg(test)]
 mod company_open_marks_tests;
 #[cfg(test)]
+mod company_open_order_tests;
+#[cfg(test)]
 mod company_open_task_tests;
 mod compile_halt;
 mod compiled;
@@ -1398,6 +1400,8 @@ mod held_login;
 mod held_login_tests;
 #[cfg(test)]
 mod hub_sequence_tests;
+#[cfg(test)]
+mod impact_dotnet_tests;
 mod install_once;
 #[cfg(test)]
 mod install_reads_tests;

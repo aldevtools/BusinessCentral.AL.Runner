@@ -1,2 +1,0 @@
-# key	entry
-# No test differs: the dependency tables are not compiled under --no-compile-cache, and head keeps main's MetadataNotFound.
