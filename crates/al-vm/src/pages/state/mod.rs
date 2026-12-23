@@ -510,7 +510,7 @@ pub struct PageState {
     /// OpenNew's row (`new_host_part_access.rs`).
     pub draft_from_new: bool,
     /// The page has stood on a new row since it opened, stored or not (`stored_key_write.rs`).
-    pub had_new_row: bool,
+    pub left_opened_shape: bool,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,

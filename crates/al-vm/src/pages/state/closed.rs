@@ -65,7 +65,7 @@ closed_check! {
     draft_start: draft_start.is_none(),
     draft_from_open: !*draft_from_open,
     draft_from_new: !*draft_from_new,
-    had_new_row: !*had_new_row,
+    left_opened_shape: !*left_opened_shape,
     seen_visible: !*seen_visible,
     visible_at_sync: !*visible_at_sync,
     journal_turned: journal_turned.is_none(),

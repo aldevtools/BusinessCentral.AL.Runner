@@ -573,7 +573,7 @@ impl Session {
                 Cursor::Row
             };
             s.draft = true;
-            s.had_new_row = true;
+            s.left_opened_shape = true;
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
