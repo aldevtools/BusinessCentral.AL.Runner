@@ -293,11 +293,13 @@ fn the_insert_event_of_table_twins_is_picked_through_the_assumption() {
     let (r, hits) = run(twin_kind("table", "Repro.Copy", "OnAfterInsertEvent"), "Raise");
     assert!(al_testkit::boolean(r), "the subscriber runs on the insert of 51655");
     assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherTableTwins]);
-    let (r, _) = run(twin_kind("table", "Repro.Base", "OnAfterInsertEvent"), "Raise");
+    let (r, hits) = run(twin_kind("table", "Repro.Base", "OnAfterInsertEvent"), "Raise");
     assert!(
         !al_testkit::boolean(r),
         "the insert of 51650 does not reach a subscriber of 51655"
     );
+    // That no subscriber runs on the other twin depends on the assumption too.
+    assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherTableTwins]);
 }
 
 /// A system event other than OnAfterInsertEvent is not measured for table twins: the subscriber is bound to neither twin and the
@@ -370,10 +372,14 @@ fn an_internal_twin_without_the_grant_is_no_publisher_candidate() {
     let marked = vec![assumptions::Assumption::SubscriberPublisherTableTwins];
     assert_eq!(
         runs_with_grants("PingBase", &[]),
-        (true, marked),
+        (true, marked.clone()),
         "the public twin is bound"
     );
-    assert!(!runs_with_grants("PingCopy", &[]).0);
+    assert_eq!(
+        runs_with_grants("PingCopy", &[]),
+        (false, marked),
+        "that the left-out twin reaches no subscriber is assumed too"
+    );
 }
 
 #[test]

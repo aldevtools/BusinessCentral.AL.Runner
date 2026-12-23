@@ -99,7 +99,7 @@ pub struct Registry {
     /// ([`by_id_measured`]) with the entries of the shapes of those subscribers ([`ByIdPin::Assumed`]): asking for their
     /// subscribers marks each of them.
     by_id_assumed: HashMap<(usize, String), std::collections::BTreeSet<Assumption>>,
-    /// (table twin, lower-case event name) of the events a subscriber is bound to by a pick beyond the pin
+    /// (twin, lower-case event name) of the events of every twin of a subscriber bound by a pick beyond the pin
     /// ([`ir::PublisherRef::PickedAssumed`]): asking for their subscribers marks the assumption `subscriber-publisher-table-twins`.
     twin_assumed: std::collections::HashSet<(usize, String)>,
     /// (object, routine) of the `install_subscribers` written with a bare publisher id ([`Registry::is_by_id_install`]).
@@ -1131,8 +1131,8 @@ impl Registry {
     }
 
     /// Marks the entry of each shape of the subscribers of `event` of `object` that are written with a bare publisher id
-    /// (`by_id_assumed`), and `subscriber-publisher-table-twins` when one is bound to the table twin by a pick beyond the
-    /// pin (`twin_assumed`).
+    /// (`by_id_assumed`), and `subscriber-publisher-table-twins` when a subscriber of this twin or of another one is bound
+    /// by a pick beyond the pin (`twin_assumed`).
     fn note_assumed_event(&self, object: usize, event: &str) {
         if !self.twin_assumed.is_empty() && self.twin_assumed.contains(&(object, event.to_string())) {
             assume(Assumption::SubscriberPublisherTableTwins);
@@ -1304,8 +1304,11 @@ impl Registry {
             // TableSubscriber tests of the first two, table twins with an IntegrationEvent the twin declares.
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
             // The picks beyond that pin (twin-table and twin-access cells) run through the assumption.
-            ir::PublisherRef::PickedAssumed { object, .. } => {
-                self.twin_assumed.insert((*object as usize, event.to_string()));
+            // That no subscriber runs on another twin's event is assumed with the pick, so the event of every twin is
+            // marked.
+            ir::PublisherRef::PickedAssumed { object, twins } => {
+                self.twin_assumed
+                    .extend(twins.iter().map(|&t| (t as usize, event.to_string())));
                 return Some(compiled(*object));
             }
             ir::PublisherRef::Unpicked(twins) => {
