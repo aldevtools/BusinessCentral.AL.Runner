@@ -86,7 +86,7 @@ struct PartControl {
     document_host: bool,
     list_part: bool,
     host_has_source: bool,
-    /// The host is one `Page.Run(Page::"..")` without a record opened under a trap: only `link_not_applied` has cells for it.
+    /// The host is one `Page.Run(Page::"..")`, with or without a record, opened under a trap: only `link_not_applied` has cells for it.
     run_by_id: bool,
 }
 
@@ -220,7 +220,7 @@ impl Session {
         self.host_part(st, locked_measured).filter(|pc| !pc.run_by_id)
     }
 
-    /// `measured_host_part`, also of a host that `Page.Run(Page::"..")` without a record opened under a trap.
+    /// `measured_host_part`, also of a host that `Page.Run(Page::"..")` opened under a trap.
     fn host_part(&self, st: &St, locked_measured: bool) -> Option<PartControl> {
         let (host, idx) = st.borrow().host.clone()?;
         let host = host.upgrade()?;
@@ -241,7 +241,10 @@ impl Session {
         let host_has_source = self.has_source(&host);
         let h = host.borrow();
         let trapped_run = h.trapped_run.filter(|_| h.caught_by_trap && !h.modal);
-        let run_by_id = trapped_run == Some(PageRunCall::StaticWithoutRecord);
+        let run_by_id = matches!(
+            trapped_run,
+            Some(PageRunCall::StaticWithoutRecord | PageRunCall::StaticWithRecord)
+        );
         let route = h.test_open_edit()
             || h.test_open_view()
             || h.test_open_new()

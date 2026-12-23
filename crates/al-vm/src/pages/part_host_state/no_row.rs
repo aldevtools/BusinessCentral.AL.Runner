@@ -16,6 +16,7 @@
 //!   (Ctl_Empty_OpenEdit `CardTrue`). Field-linked and plain unlinked ones are `part_host_says_no`'s.
 
 use super::*;
+use crate::pages::parts::LINK_GROUP;
 use crate::pages::array_element_editable::NewLineEntry;
 use al_builtins::page_op::PageMethod;
 
@@ -29,6 +30,23 @@ const SEES_NO_ROW: [&str; 7] = [
     "onqueryclosepage",
     "onclosepage",
 ];
+
+/// Where a ListPart whose link is not applied stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Line {
+    /// The blank line the part opened on, or one read again.
+    Open,
+    /// A line `New()` started, untouched.
+    New,
+    /// The blank line below the row the test typed and left with `Next()`.
+    BelowStoredRow,
+    /// A line with a key field typed, not stored yet.
+    Typed,
+    /// The same on a line `New()` started, or any value typed there.
+    TypedNew,
+    /// The typed row, stored.
+    Stored,
+}
 
 impl PartControl {
     /// The part controls the `const` cells have: a Card or a Document, without a property or with a literal
@@ -58,12 +76,25 @@ impl Session {
     }
 
     fn part_without_link(&self, child: &St) -> Option<PartControl> {
-        self.host_part(child, false).filter(|pc| {
-            pc.const_cells()
-                && pc.host_has_source
-                && pc.host.borrow().cursor == Cursor::None
-                && !self.part_is_provider(&pc.host, pc.idx)
-        })
+        self.part_with_cells(child)
+            .filter(|pc| pc.host.borrow().cursor == Cursor::None)
+    }
+
+    /// The control of part `child`, where the cells of this file cover it.
+    fn part_with_cells(&self, child: &St) -> Option<PartControl> {
+        self.host_part(child, false)
+            .filter(|pc| pc.const_cells() && pc.host_has_source && !self.part_is_provider(&pc.host, pc.idx))
+    }
+
+    /// Whether part `child` still stands without its link on a host that has its first record now: it applies the link and
+    /// reads its rows (`H1_*_Gain` cells). Flags the test.
+    pub(in crate::pages) fn gains_its_link(&self, child: &St) -> bool {
+        let gains = self.part_with_cells(child).is_some_and(|pc| pc.host.borrow().cursor == Cursor::Row)
+            && !self.page_rec(child).borrow().filters.iter().any(|f| f.group == LINK_GROUP);
+        if gains {
+            assume(Assumption::ConstPartShowsNoRow);
+        }
+        gains
     }
 
     /// Whether part `st` stands, while its link is not applied, on a blank line that is stored at once when a field outside
@@ -76,27 +107,35 @@ impl Session {
         };
         untouched
             && self.part_without_link(st).is_some_and(|pc| match entry {
-                NewLineEntry::Moved | NewLineEntry::OpenOverEmptyTable => pc.list_part,
+                NewLineEntry::Moved | NewLineEntry::OpenOverEmptyTable | NewLineEntry::BelowStoredRow => {
+                    pc.list_part
+                }
                 NewLineEntry::Started => !pc.list_part,
                 NewLineEntry::None => false,
             })
     }
 
-    /// `CurrPage.Update` of host `host`, which stands on no record and refreshes its parts too where `parts` says so: a
-    /// CardPart whose link is not applied and that a call moved onto a row shows the blank record again (Q3 cells `ReadUpd`,
-    /// `after[raw ///`).
-    pub(in crate::pages) fn refresh_card_parts_without_link(&mut self, host: &St, parts: bool) -> Result<(), Signal> {
+    /// `CurrPage.Update` of host `host`, which stands on no record and refreshes its parts too where `parts` says so: a part
+    /// whose link is not applied saves what was typed and opens again (Q3 cells `ReadUpd`; `S_*_Upd`, `New Upd`, `Set Upd`).
+    pub(in crate::pages) fn refresh_parts_without_link(&mut self, host: &St, parts: bool) -> Result<(), Signal> {
         if !parts {
             return Ok(());
         }
         for (i, child) in Self::open_parts_with_hidden(host) {
-            let on_row = {
-                let c = child.borrow();
-                c.open && c.cursor == Cursor::Row && !c.draft
-            };
-            if on_row && self.part_without_link(&child).is_some_and(|pc| !pc.list_part) {
-                self.sync_part(host, i, &child)?;
+            if !child.borrow().open || self.part_without_link(&child).is_none() {
+                continue;
             }
+            if let Left::Stay = self.leave_row(&child, PageMethod::Next)? {
+                continue;
+            }
+            // The line the test stood on is no position to read on from.
+            {
+                let mut c = child.borrow_mut();
+                c.cursor = Cursor::None;
+                c.draft = false;
+                c.dirty = false;
+            }
+            self.sync_part(host, i, &child)?;
         }
         Ok(())
     }
@@ -107,68 +146,147 @@ impl Session {
         let Some(pc) = self.part_without_link(st) else {
             return Ok(None);
         };
-        let (cursor, draft, started) = {
+        if pc.list_part {
+            return self.move_list_part_without_link(st, how).map(Some);
+        }
+        if how == PageMethod::Last {
+            // No, and the CardPart stays where it is: no trigger runs and nothing typed is saved (`S_KC_*_Last`).
+            return Ok(Some(false));
+        }
+        let (cursor, draft) = {
             let s = st.borrow();
-            (s.cursor, s.draft, s.new_line_entry == NewLineEntry::Started)
+            (s.cursor, s.draft)
         };
         let step = matches!(how, PageMethod::Next | PageMethod::Previous);
-        if !pc.list_part && cursor == Cursor::Row && !draft && step {
+        if cursor == Cursor::Row && !draft && step {
             return Ok(None);
         }
         if let Left::Stay = self.leave_row(st, how)? {
             return Ok(Some(false));
-        }
-        if pc.list_part {
-            // The client holds only the row the test typed: First() finds it when a call before stored it, Next() goes to
-            // the blank line below it. A row New() started is not held.
-            let typed = st.borrow().cursor == Cursor::Row;
-            return Ok(Some(match how {
-                _ if !typed => false,
-                _ if draft && started => {
-                    self.walk_onto_new_line(st)?;
-                    false
-                }
-                PageMethod::Next => self.walk_onto_new_line(st)?,
-                PageMethod::Previous => false,
-                _ => !draft,
-            }));
         }
         if !step {
             self.land_card_part_without_link(st)?;
             return Ok(Some(false));
         }
         // From the blank record to the first row after the blank key.
-        let found = how == PageMethod::Next && self.nav_next(st, 1)?;
+        Ok(Some(how == PageMethod::Next && self.read_on_without_link(st)?))
+    }
+
+    /// The next row of the table, read onto a CardPart whose link is not applied; false when there is none.
+    fn read_on_without_link(&mut self, st: &St) -> Result<bool, Signal> {
+        let found = self.nav_next(st, 1)?;
         if found {
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
         }
-        Ok(Some(found))
+        Ok(found)
     }
 
-    /// GoToKey `want` on a part whose link is not applied: a CardPart reads the whole table and shows the next row when none
-    /// has the key, a ListPart reaches no row. `None` for any other part.
+    fn line_without_link(st: &St) -> Line {
+        let s = st.borrow();
+        let started = s.new_line_entry == NewLineEntry::Started;
+        match s.cursor {
+            Cursor::Row if !s.draft => Line::Stored,
+            _ if started && (s.dirty || s.cursor == Cursor::Row) => Line::TypedNew,
+            _ if s.dirty => Line::Typed,
+            _ if started => Line::New,
+            _ if s.new_line_entry == NewLineEntry::BelowStoredRow => Line::BelowStoredRow,
+            _ => Line::Open,
+        }
+    }
+
+    /// A move of a ListPart whose link is not applied (`S_KL_*`, `S_DL_*`, Q1 cells). The client holds the lines the test made,
+    /// none read from the table: a move to a line above reads that line again, which shows the part blank.
+    fn move_list_part_without_link(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        let line = Self::line_without_link(st);
+        // A stored line is the typed row: First() finds it and Previous() has nothing above it, and neither saves it.
+        if line == Line::Stored && matches!(how, PageMethod::First | PageMethod::Previous) {
+            return Ok(how == PageMethod::First);
+        }
+        if let Left::Stay = self.leave_row(st, how)? {
+            return Ok(false);
+        }
+        let (answer, runs) = match (line, how) {
+            (Line::Stored | Line::TypedNew, PageMethod::Next) => {
+                if !self.walk_onto_new_line(st)? {
+                    return Ok(false);
+                }
+                if line == Line::Stored {
+                    st.borrow_mut().new_line_entry = NewLineEntry::BelowStoredRow;
+                }
+                return Ok(true);
+            }
+            (Line::Typed, _) | (_, PageMethod::Next) => return Ok(false),
+            (Line::Open, PageMethod::Last) => (false, 2),
+            (Line::Open, _) => return Ok(false),
+            (_, PageMethod::Last) => (false, 3),
+            (Line::New | Line::TypedNew, PageMethod::Previous) => (true, 1),
+            (Line::New | Line::TypedNew, _) => (false, 1),
+            (Line::BelowStoredRow, PageMethod::Previous) => (true, 2),
+            (Line::BelowStoredRow, _) => (false, 2),
+            (Line::Stored, _) => return Ok(false),
+        };
+        self.reload_blank_line(st, runs)?;
+        Ok(answer)
+    }
+
+    /// The blank line of a ListPart again, with `runs` of OnNewRecord and OnAfterGetCurrRecord. A part opened for view has
+    /// no line to read again.
+    fn reload_blank_line(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
+        if st.borrow().mode == PageMode::View {
+            return Ok(());
+        }
+        st.borrow_mut().dirty = false;
+        self.land_on_part_open_line_runs(st, runs)
+    }
+
+    /// GoToKey `want` on a part whose link is not applied. A CardPart starts at the blank record and reads the table until the
+    /// key; without it the part returns to the row it was on, or stays on the last one. A ListPart reaches no row. `None` for
+    /// any other part.
     pub(in crate::pages) fn go_to_key_without_link(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
         let Some(pc) = self.part_without_link(st) else {
             return Ok(None);
         };
         if pc.list_part {
+            let runs = match Self::line_without_link(st) {
+                Line::Open | Line::Typed => return Ok(Some(false)),
+                Line::New | Line::BelowStoredRow => 2,
+                Line::TypedNew | Line::Stored => 3,
+            };
+            if let Left::Go = self.leave_row(st, PageMethod::Last)? {
+                self.reload_blank_line(st, runs)?;
+            }
             return Ok(Some(false));
         }
         let rec = self.page_rec(st);
-        let key = self.table(&rec)?.keys[0].clone();
-        let mut fresh = self.initial_fields(rec.borrow().table as usize);
-        for (n, f) in key.iter().enumerate() {
-            fresh[*f] = want[n].clone();
-        }
-        rec.borrow_mut().fields = fresh;
-        if !self.nav_find(st, "=>")? {
-            self.land_card_part_without_link(st)?;
+        let on_row = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row && !s.draft
+        };
+        let back = if on_row { Some(self.row_key(&rec)?) } else { None };
+        if let Left::Stay = self.leave_row(st, PageMethod::Last)? {
             return Ok(Some(false));
         }
-        st.borrow_mut().cursor = Cursor::Row;
-        self.arrive(st)?;
-        Ok(Some(Self::same_key(&self.row_key(&rec)?, want)))
+        self.land_card_part_without_link(st)?;
+        while self.read_on_without_link(st)? {
+            if Self::same_key(&self.row_key(&rec)?, want) {
+                return Ok(Some(true));
+            }
+        }
+        if let Some(back) = back {
+            self.land_card_part_without_link(st)?;
+            let key = self.table(&rec)?.keys[0].clone();
+            let mut fresh = self.initial_fields(rec.borrow().table as usize);
+            for (n, f) in key.iter().enumerate() {
+                fresh[*f] = back[n].clone();
+            }
+            rec.borrow_mut().fields = fresh;
+            if self.nav_find(st, "=")? {
+                st.borrow_mut().cursor = Cursor::Row;
+                self.arrive(st)?;
+            }
+        }
+        Ok(Some(false))
     }
 
     /// The blank record a CardPart shows while its link is not applied: OnNewRecord and OnAfterGetCurrRecord run on it, twice

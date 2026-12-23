@@ -540,7 +540,7 @@ impl Session {
                 // A part linked by `const` and `filter` terms only reads nothing off the host's row; whether it reads its rows
                 // again after a move is not pinned.
                 let reads_a_field = entries.iter().any(|e| e.host_field().is_some());
-                if !reads_a_field && child.borrow().open {
+                if !reads_a_field && child.borrow().open && !self.gains_its_link(&child) {
                     return unsupported(
                         "a host move with a part linked by const or filter terms only (whether it reads its rows again is not pinned)",
                     );
