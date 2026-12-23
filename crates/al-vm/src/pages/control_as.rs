@@ -183,10 +183,25 @@ fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
     }
 }
 
+/// The conversion of a value the probe does not measure (a label's caption, a marker text, a closing date): the plain one,
+/// but `AsDecimal` of a Text with no digit raises AL:Format (corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_BlankZeroControlAndEmptyText,
+/// corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_TextControlWithNumberAndNonNumber) and one with digits that does not convert is refused.
+pub(super) fn unmeasured_as(v: Value, to: &RtType) -> Result<Value, Signal> {
+    if let (RtType::Decimal, Value::Text(t)) = (to, &v) {
+        let t = t.to_string();
+        return match ops::convert(v, to) {
+            Ok(d) => Ok(d),
+            Err(_) if !t.bytes().any(|b| b.is_ascii_digit()) => Err(bad_format(&t)),
+            Err(_) => unsupported("AsDecimal of a Text control whose text has digits but is no number (not pinned)"),
+        };
+    }
+    ops::convert(v, to)
+}
+
 /// `v`, the value of a control, as the type `to` its As* method returns.
 pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
     let Some(kind) = held(&v) else {
-        return ops::convert(v, to);
+        return unmeasured_as(v, to);
     };
     match (kind, to) {
         (Held::Temporal(_), RtType::Integer) => Err(uncatchable("AsInteger")),

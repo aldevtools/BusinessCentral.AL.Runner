@@ -36,6 +36,7 @@ page 70103 "CV Card"
         area(Content)
         {
             field(Id; Rec.Id) { }
+            label(WordLabel) { Caption = 'abc'; }
             field(E; Rec.E) { OptionCaption = ' ,c1,,,c4,c5'; }
             field(Tier; Rec.Tier) { }
             field(TxtCtl; Rec.Txt) { }
@@ -195,6 +196,13 @@ codeunit 70105 C
         Seed();
         exit(TxtDec('1x2'));
     end;
+    procedure LabelAsDecimal(): Text
+    var R: Record "CV Row"; P: TestPage "CV Card"; D: Decimal;
+    begin
+        Seed(); R.Get(1); P.OpenView(); P.GoToRecord(R);
+        asserterror D := P.WordLabel.AsDecimal();
+        exit(GetLastErrorText() + '/' + GetLastErrorCode());
+    end;
     procedure ValuesAllowedSet(): Text
     var R: Record "CV Row"; P: TestPage "CV Card"; Res: Text;
     begin
@@ -303,6 +311,15 @@ fn as_decimal_of_a_text_control_that_is_no_number_raises_the_format_error() {
         "12.5#The input string '' was not in a correct format./AL:Format#The input string ' ' was not in a correct format./AL:Format#The input string 'abc' was not in a correct format./AL:Format"
     );
     refused(al_testkit::run_in(SRC, "C", "TextAsDecimalDigits"), "AsDecimal");
+}
+
+#[test]
+fn as_decimal_of_a_label_caption_with_no_digit_raises_the_format_error() {
+    // main's answer, kept: corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_TextControlWithNumberAndNonNumber pins it for a Text control.
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "LabelAsDecimal")),
+        "The input string 'abc' was not in a correct format./AL:Format"
+    );
 }
 
 #[test]

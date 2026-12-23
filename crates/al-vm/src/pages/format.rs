@@ -167,7 +167,7 @@ impl Session {
         // No label control is measured: its caption converts as any Text does.
         let engine = self.engine();
         if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) {
-            return ops::convert(v, to);
+            return super::control_as::unmeasured_as(v, to);
         }
         super::control_as::control_value_as(v, to)
     }
