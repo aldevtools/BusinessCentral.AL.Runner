@@ -843,6 +843,12 @@ impl Session {
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
                         }
+                        (crate::records::ProcXrec::PlainMarked(fields, mark, read_under), Some(Some(x))) => {
+                            let mut x = x.borrow_mut();
+                            x.fields.clone_from(fields);
+                            x.unpinned_buffer = Some(mark);
+                            x.buffer_assumption = Some(*read_under);
+                        }
                         (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
                             if let Some(rc) = &filled_from {
                                 call.fill(x, rc, *place);
@@ -2077,6 +2083,7 @@ impl Session {
                         d.row_source = row_source;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;
+                        d.take_buffer_marks(&src.borrow());
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
@@ -2557,7 +2564,14 @@ impl Session {
             if i < 1 || (dims.len() > 1 && i > i64::from(*d)) {
                 // Index out of bounds.: corpus:"LT ARR Tests", corpus:"LT ErT Runtime Errors"/IndexAndRangeErrors
                 // (zero, negative and too high), corpus:"LT P129 Array Index".
-                return al_builtins::native::raise("Index out of bounds.", "IndexOutOfBounds");
+                let e = al_builtins::native::raise::<()>("Index out of bounds.", "IndexOutOfBounds");
+                // The flag leaves the text of a read of element 0 (corpus PR 2462, LTExRaiseSitesExcludeFlag.al
+                // `ArrayIndex_AssertError` `read_zero`).
+                return Err(match e {
+                    Err(e) if i == 0 && value_read && dims.len() == 1 => al_builtins::native::flag_same_text(e),
+                    Err(e) => e,
+                    Ok(()) => unreachable!("raise is an error"),
+                });
             }
             flat = flat * (*d as usize) + (i as usize - 1);
         }

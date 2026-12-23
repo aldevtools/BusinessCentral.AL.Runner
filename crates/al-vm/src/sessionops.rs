@@ -358,6 +358,7 @@ impl Session {
             return unsupported(format!("builtin {id}"));
         };
         self.note_storage_call(StorageKind::Sequences);
+        self.note_background_unmeasured();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,

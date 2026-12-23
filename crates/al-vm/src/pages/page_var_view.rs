@@ -42,12 +42,18 @@ impl Session {
         // same record and its page reads Rec in OnOpenPage). Pinned in either order, for a list and a card, with the record inside and
         // outside the view: corpus:"LT STV Tests" P157_List_SetRecordThenSetTableView_*,
         // P157_Card_SetRecordThenSetTableView, SF_List_SetRecordThenSetTableView_Run.
-        let kept = st.borrow().set_record.as_ref().map(|p| p.borrow().fields.clone());
-        let fields = match kept {
-            Some(f) if f.len() == copy.borrow().fields.len() => f,
-            _ => self.initial_fields(table),
-        };
-        copy.borrow_mut().fields = fields;
+        let kept = st.borrow().set_record.clone();
+        match kept {
+            Some(k) if k.borrow().fields.len() == copy.borrow().fields.len() => {
+                copy.borrow_mut().take_buffer(&k.borrow());
+            }
+            _ => {
+                let blank = self.initial_fields(table);
+                let mut c = copy.borrow_mut();
+                c.fields = blank;
+                c.holds_own_insert = false;
+            }
+        }
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = true;

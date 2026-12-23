@@ -1662,9 +1662,10 @@ fn char_at_expr(base: ir::Expr, index: ir::Expr) -> ir::Expr {
     if let (ir::Expr::Const(ir::Const::Text(t)), ir::Expr::Const(ir::Const::Integer(i))) = (&base, &index)
         && !(1..=t.encode_utf16().count() as i64).contains(&i64::from(*i))
     {
+        let (message, code) = ir::INDEX_OUTSIDE_ARRAY;
         return ir::Expr::Fail {
-            message: "Index was outside the bounds of the array.".into(),
-            code: "AL:IndexOutOfRange".into(),
+            message: message.into(),
+            code: code.into(),
         };
     }
     ir::Expr::CharAt(Box::new(base), Box::new(index))

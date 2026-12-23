@@ -51,8 +51,7 @@ impl Session {
                 .clone()
                 .filter(|_| !st.borrow().ran && st.borrow().host.is_some());
             if let Some(given) = given.filter(|g| g.borrow().table == dst.borrow().table) {
-                let fields = given.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
+                self.replace_page_record(dst, &given);
                 return Ok(Value::Null);
             }
             let initial = self.initial_fields(dst.borrow().table as usize);
@@ -65,8 +64,7 @@ impl Session {
             // a SetTableView view does not bound the page's Rec, corpus:"LT THR Tests"/SettableView_ThenAssignRecOutsideView).
             // So does an empty temporary Card or NavigatePage handed a record by SetRecord (`empty_temp_card_by_set_record`).
             if st.borrow().handler_set_record || self.empty_temp_card_by_set_record(st, &src)? {
-                let fields = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
+                self.replace_page_record(dst, &src);
                 return Ok(Value::Null);
             }
             if let Some(fields) = self.empty_open_get_record(st, &src)? {
@@ -86,9 +84,15 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
+        self.replace_page_record(dst, &src);
+        Ok(Value::Null)
+    }
+
+    /// Puts the buffer of `src` into the record `dst`, as a page hands it to another record variable.
+    pub(super) fn replace_page_record(&mut self, dst: &Rec, src: &Rec) {
         let fields = src.borrow().fields.clone();
         self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
-        Ok(Value::Null)
+        al_builtins::value::RecordState::copy_buffer_marks(dst, src);
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static
