@@ -15,7 +15,7 @@
 //!   page 68773 :241, its procedure `MoveToSecond` :289);
 //! - corpus PR 2141 (merged as 9a79f35), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al at 9a79f35: the Get
 //!   onto R2 and onto R3 over rows R1, R2, R3 (:996, :1015) and over R1, R2, R3, R4 (:1053, :1072), each `P:R<n>=Yes;R:R1;`
-//!   and then the plain host's read from R1 (:939, :958), `current` `R1` (hosts 68840 :395 and 68841 :426, part 68837
+//!   and then the plain host's read from R1 (:939, :958), `current` `R1` (hosts 68839 :364, 68840 :395 and 68841 :426, part 68837
 //!   :267); the Get onto R1 (:977, :1034) gives `P:R1=Yes;` and then the plain host's read.
 //!
 //! Served under assumption `host-moves-part-rec-before-first-read` until the probes are in the corpus pin.
@@ -33,8 +33,8 @@ use super::pinned_body::{Callees, Names, object_code_reads_as, page_is, procedur
 use super::*;
 use al_builtins::record_op::RecordOp;
 
-/// The host, page 68781 "LT OFR Host Move" (OpenFirstRowWhich.al:529-557 at e5f2752), and pages 68840 and 68841 of
-/// OpenFirstRowCopyAndMoves.al (:395-424, :426-455 at 9a79f35), as `pinned_body::page_lines` writes them: the
+/// The host, page 68781 "LT OFR Host Move" (OpenFirstRowWhich.al:529-557 at e5f2752), and pages 68839, 68840 and 68841
+/// of OpenFirstRowCopyAndMoves.al (:364-393, :395-424, :426-455 at 9a79f35), as `pinned_body::page_lines` writes them: the
 /// OnAfterGetRecord's `CurrPage.Lines.Page.MoveToSecond()` is written `CurrPage.Lines.MoveToSecond()`.
 const HOST_PAGE: &[&str] = &[
     "PageType = Card",
@@ -92,8 +92,8 @@ struct Cell {
 }
 
 /// The cells: OpenFirstRowWhich.al at e5f2752 (log 68771, mode FirstRow :1032, the Get onto R2 of three rows :1027) and
-/// OpenFirstRowCopyAndMoves.al at 9a79f35 (log 68834, modes FirstRow and FourRows :977-1090, the Get onto R2 and R3 of three
-/// and of four rows).
+/// OpenFirstRowCopyAndMoves.al at 9a79f35 (log 68834, modes FirstRow and FourRows :977-1090, the Get onto R1, R2 and R3 of
+/// three and of four rows).
 const CELLS: [Cell; 2] = [
     Cell {
         log: OFR_LOG,
@@ -190,8 +190,8 @@ impl Session {
     }
 
     /// The first read of part `child` (control `control` of `host`) after its open, with `open_row` the fields its OnOpenPage
-    /// left on Rec: in the measured shape (see the module header) Rec comes back to that row and the part's OnAfterGetRecord
-    /// runs on it, before the read. Elsewhere nothing changes.
+    /// left on Rec: in the measured shapes (see the module header), before the read, Rec comes back to that row and the part's
+    /// OnAfterGetRecord runs on it (neither when Rec is still on it), and the read asks `=>`. Elsewhere nothing changes.
     pub(super) fn part_rec_back_to_open_row(
         &mut self,
         host: &St,
