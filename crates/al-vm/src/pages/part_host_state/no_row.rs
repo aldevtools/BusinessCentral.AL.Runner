@@ -5,12 +5,17 @@
 //! - `move_without_link` (First, Next, Previous, Last) and `page_go_to_key_captions`;
 //! - `const_card_part_no_row` (`TestField.Editable()`).
 //!
+//! - `gains_its_link`: a host that gains its first record makes such a part apply the link and read its rows.
+//!
 //! BC's rules (assumption const-part-shows-no-row, until the corpus pins the probe ConstPartNoHostRecord.al, codeunit
 //! 72669, corpus PR 2615; the Editable() reads also PartUnderGroupRowState.al, codeunit 81132, corpus PR 2588):
-//! - a ListPart shows no row and no call reaches one, neither a line that matches the link nor another one;
-//! - a CardPart shows no row either, First() and Last() answer No, but Next() and GoToKey reach any line of the table;
+//! - a ListPart shows no row and no call reaches one from the table, neither a line that matches the link nor another one;
+//!   a move between the lines the test made reads the line again, which shows the part blank;
+//! - a CardPart shows no row either; First() and Last() answer No (First() reads the blank record again, Last() does
+//!   nothing), Next() and GoToKey read any line of the table;
+//! - CurrPage.Update saves what was typed and opens the part again;
 //! - the part's OnNewRecord and OnAfterGetCurrRecord run on the blank row, its OnFindRecord, OnNextRecord and
-//!   OnAfterGetRecord never;
+//!   OnAfterGetRecord not at the open;
 //! - a CardPart that shows no row reads `Editable()` No for every field bound to its record (KPlain_OpenEdit `PlainCCstN
 //!   NYNYNY...`, Ctl_OpenEdit `CCstN`), and so does an unlinked one with `Editable = true` on a Card without a source table
 //!   (Ctl_Empty_OpenEdit `CardTrue`). Field-linked and plain unlinked ones are `part_host_says_no`'s.
