@@ -73,7 +73,10 @@ pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
         return None;
     }
     let owner = parent_of(h).filter(|e| parent_of(e).is_none())?;
-    if !with(&owner, |d| matches!(d, XData::Element { prefix, ns, .. } if prefix.is_empty() && ns.is_empty())) {
+    if !with(
+        &owner,
+        |d| matches!(d, XData::Element { prefix, ns, .. } if prefix.is_empty() && ns.is_empty()),
+    ) {
         return None;
     }
     let uri = with(h, |d| match d {

@@ -43,7 +43,11 @@ fn measured(h: &Handle) -> bool {
     let as_written = |value: &str, escape: fn(&str, &mut String)| {
         let mut out = String::new();
         escape(value, &mut out);
-        out == value && !value.trim().is_empty() && !value.chars().any(|c| c.is_control() || matches!(c, '\u{FFFE}' | '\u{FFFF}'))
+        out == value
+            && !value.trim().is_empty()
+            && !value
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '\u{FFFE}' | '\u{FFFF}'))
     };
     match kind(h) {
         "XmlDocument" => lone_root(h).is_some(),
@@ -51,7 +55,10 @@ fn measured(h: &Handle) -> bool {
         "XmlAttribute" => {
             never_attached(h)
                 && attribute_without_namespace(h)
-                && with(h, |d| matches!(d, XData::Attribute { value, .. } if as_written(value, escape_attr)))
+                && with(
+                    h,
+                    |d| matches!(d, XData::Attribute { value, .. } if as_written(value, escape_attr)),
+                )
         }
         "XmlText" => never_attached(h) && with(h, |d| matches!(d, XData::Text(t) if as_written(t, escape_dom_text))),
         _ => false,
