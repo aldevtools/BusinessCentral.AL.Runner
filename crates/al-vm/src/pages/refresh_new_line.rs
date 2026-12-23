@@ -307,7 +307,12 @@ impl Session {
         without_parts: bool,
     ) -> Result<(), Signal> {
         let read_row_again = self.declares(st, "onaftergetcurrrecord");
-        self.reread_view_from_row(st, without_curr, without_parts, read_row_again)
+        let reads_again_next = self.get_record_only_next_refresh_reads(st)?;
+        self.reread_view_from_row(st, without_curr, without_parts, read_row_again)?;
+        if reads_again_next {
+            st.borrow_mut().refresh.spend_reads_done();
+        }
+        Ok(())
     }
 
     /// `CurrPage.Update(true)` in a control's OnValidate, on the untouched new-row line, after page code moved Rec onto a stored

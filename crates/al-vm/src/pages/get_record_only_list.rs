@@ -146,6 +146,14 @@ impl Session {
         Ok(blank && self.get_record_only_rereads(st)?)
     }
 
+    /// Whether the refresh after the header OnValidate leaves the next refresh its reads: on the page of
+    /// `get_record_only_cell` the second header OnValidate in a row reads the view again (WrTests.al, variant W:
+    /// WR_W_Lookup_OrdP2Blank `ord:P2=ok:B1:[A1 ]A1 B1 B2 B3 B4 B5 B1`, then `ord:=ok:B1:[B1 ]B1 B1 B2 B3 B4 B5 B1 A5 A4 A3 A2 A1`;
+    /// the same in variant X). On every other list the note of `read_list_again_from_row_in_view` stays.
+    pub(super) fn get_record_only_next_refresh_reads(&mut self, st: &St) -> Result<bool, Signal> {
+        self.get_record_only_rereads(st)
+    }
+
     /// Whether SetValue of control `idx` ends with TestRowNotFound after the control's OnValidate ran with the entry: a control
     /// in the repeater bound to a page variable, on the page of `get_record_only_cell` while it shows the blank row of a view
     /// without rows (corpus pull request 2571, the TrySelect step after two Next calls that answered No:
@@ -164,6 +172,6 @@ impl Session {
         if !var_in_repeater || !blank || !self.has_source(st) || self.view_row_count(st)? != 0 {
             return Ok(false);
         }
-        Ok(self.get_record_only_rereads(st)?)
+        self.get_record_only_rereads(st)
     }
 }
