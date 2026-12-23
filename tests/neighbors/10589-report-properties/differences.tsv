@@ -32,3 +32,4 @@ NB RP Tests::MultiSheetsVariableExcelFromLayout	ASSUMED ran-after-refused-step,r
 # No row, because main refuses them too (only the text may differ): InherentStaticSaveAsRuntimeId,
 # InherentVariableRun, InherentRestrictiveMethod and "NB RP No Property Tests"::InherentRunWithoutTestPermissions. The four
 # inherent ones state BC's value and are refused until InherentPermissions on reports is served (runner issue 10589).
+NB RP Tests::LimitRequestPageOtherErrorRefused	REFUSED an error in a request page save run
