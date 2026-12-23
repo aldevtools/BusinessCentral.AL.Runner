@@ -1706,6 +1706,8 @@ impl Rec<'_> {
     fn builtin(&mut self, o: usize, r: usize, id: al_ir::BuiltinId, receiver: Option<&Place>, args: &[Arg]) {
         use builtin_class::Class;
         use state::*;
+        // An id lowering picks by how a value is written has the class and the triggers of the method it stands for.
+        let id = id.written_base();
         let name = id.name();
         let method = id.method();
         let kind = name.split('.').next().unwrap_or("");
