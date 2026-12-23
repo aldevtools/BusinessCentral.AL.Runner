@@ -39,7 +39,7 @@ pub(super) struct LeftRow {
     ends_pinned: bool,
     /// A fact of the cell is outside what the corpus pins and inside what assumption `list-left-row-settle-widened` measured.
     assumed: bool,
-    /// A fact of the cell is outside both and inside what assumption `list-left-row-settle-any-view` measured (`any_view_cell`).
+    /// A fact of the cell is outside both and inside what assumption `list-left-row-settle-any-view` measured (`left_row_filters`).
     any_view: bool,
     /// The test wrote controls bound to page variables, or called Last or Next, before the running SetValue
     /// (`EarlierCalls::LeftRowAfterVarWrites`); always an `any_view` cell.
@@ -85,7 +85,8 @@ impl Session {
     /// - the filters: none before, after it one single-value filter on a field outside the primary key, set before the Update
     ///   or after it, in group 0 or 2. The corpus pins under OpenEdit all four of them (RZG_Edit_{G0,G2}{Before,After}_*), under
     ///   OpenView group 0 before it and group 2 after it (RZG_View_G0Before_*, RZG_View_G2After_*); the other two are the
-    ///   probe's (`assumed`).
+    ///   probe's (`assumed`). Other filters and earlier calls are served under `list-left-row-settle-any-view`
+    ///   (`left_row_filters`, `EarlierCalls::LeftRowAfterVarWrites`).
     ///
     /// Not here: the row settled on being the first of the view and the empty view, which only `ends_pinned` cells pin
     /// (`settles_left_row`, `refresh_left_row_empty`; the others are `assumed`).
@@ -138,8 +139,9 @@ impl Session {
         // The test's calls before the running SetValue: value reads and GoToKey, or also SetValue calls of controls bound to page
         // variables (the Sales Type and Item No. steps of every SQ cell but `Nofilt`: `any_view`).
         let reads_before = self.var_control_written_after(st, false, EarlierCalls::LeftRow);
-        let calls_measured =
-            reads_before || self.var_control_written_after(st, false, EarlierCalls::LeftRowAfterVarWrites);
+        let after_var_writes = self.wrote_var_or_moved_before(st)
+            && self.var_control_written_after(st, false, EarlierCalls::LeftRowAfterVarWrites);
+        let calls_measured = reads_before || after_var_writes;
         if !([curr, get, new, find, next] == [true, false, false, false, false]
             && matches!(
                 onvalidate.saves.as_slice(),
@@ -183,8 +185,8 @@ impl Session {
         };
         Ok(Some(LeftRow {
             assumed: cell.assumed || page_assumed,
-            any_view: cell.any_view || other_control_props || !reads_before,
-            after_var_writes: !reads_before,
+            any_view: cell.any_view || other_control_props || after_var_writes,
+            after_var_writes,
             ..cell
         }))
     }

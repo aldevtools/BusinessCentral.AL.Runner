@@ -490,6 +490,21 @@ impl Session {
         self.var_control_written_after(st, after_one_failed, EarlierCalls::Reads)
     }
 
+    /// Whether the test, before the running call, wrote a control bound to a page variable or called `Last` or `Next`: the
+    /// calls that only `EarlierCalls::LeftRowAfterVarWrites` admits. Says nothing about the log gaps between the calls.
+    pub(super) fn wrote_var_or_moved_before(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let s = st.borrow();
+        let Some((_, earlier)) = s.tree_calls.split_last() else {
+            return false;
+        };
+        earlier.iter().any(|c| match c.call {
+            TestCall::Write(i) => matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)),
+            TestCall::Page(m) => matches!(m, al_builtins::page_op::PageMethod::Last | al_builtins::page_op::PageMethod::Next),
+            _ => false,
+        })
+    }
+
     /// `only_var_control_written`, with the calls of the left-row cells (`validate_left_row.rs`) for the other values of
     /// `earlier`: `GoToKey` calls among the earlier calls and one gap of a DeleteAll of another table between two calls
     /// (`TreeGap::DeletedOtherTable`), and for `EarlierCalls::LeftRowAfterVarWrites` earlier SetValue calls of controls bound to

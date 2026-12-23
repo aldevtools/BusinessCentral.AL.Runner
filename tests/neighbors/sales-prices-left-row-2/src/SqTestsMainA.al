@@ -39,7 +39,30 @@ codeunit 50120 "SQ Prices MainA"
         P.StartingDateFilter.SetValue('..' + Format(WorkDate()));
         Result := 'cur=' + P.Tag.Value() + ':' + Log.Take();
         Result += '|first=' + Format(P.First()) + ':' + P.Tag.Value() + ':' + Log.Take();
-        Error('OBS %1', Result);
+        Check(Result, 'cur=R2:C:R2|first=Yes:W0:C:W0');
+    end;
+
+    // The same with two log clears between the calls: still reads only, so still main's behavior.
+    [Test]
+    procedure ReadsOnly_GoToKey_TwoGaps_LaterRowStays_A()
+    var
+        Price: Record "SQ Price";
+        P: TestPage "SQ Prices A";
+        Result: Text;
+    begin
+        Log.Seed();
+        ResetA();
+        Log.Clear();
+        P.OpenEdit();
+        Log.Clear();
+        Price.SetRange(Tag, 'R2');
+        Price.FindFirst();
+        P.GoToKey(Price."Item No.", Price."Sales Type", Price."Sales Code", Price."Starting Date", Price."Minimum Quantity");
+        Log.Clear();
+        P.StartingDateFilter.SetValue('..' + Format(WorkDate()));
+        Result := 'cur=' + P.Tag.Value() + ':' + Log.Take();
+        Result += '|first=' + Format(P.First()) + ':' + P.Tag.Value() + ':' + Log.Take();
+        Check(Result, 'cur=R2:C:R2|first=Yes:W0:C:W0');
     end;
 
     // Last() before, and an OnValidate that leaves every filter as it was: the rows are not read again for it.
