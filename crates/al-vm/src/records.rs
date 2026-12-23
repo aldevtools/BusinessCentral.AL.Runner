@@ -1379,7 +1379,7 @@ impl Session {
             rec.borrow().temporary,
             self.engine.program.objects[t.object as usize].table.as_ref(),
         ) {
-            crate::decimal_column::cut_keys(t, schema, &mut held);
+            crate::decimal_column::store(t, schema, &mut held);
         }
         let row = held.as_slice();
         if own.is_none() {
@@ -1805,7 +1805,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if marked_only && !Self::is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if marked_only && !self.is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1829,7 +1829,7 @@ impl Session {
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if rec.borrow().marked_only && !Self::is_marked(rec, t, row)? {
+        if rec.borrow().marked_only && !self.is_marked(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {
@@ -1844,17 +1844,6 @@ impl Session {
             Some(p) => ops::compare_keys(p, pk),
             None => Ok(false),
         }
-    }
-
-    /// Whether `row` is marked. A mark whose key does not compare with the row's refuses (al-runner issue 7644).
-    fn is_marked(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let pk = t.primary_key(row);
-        for m in &rec.borrow().marks {
-            if ops::compare_keys(m, &pk)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     /// Reads a row into the record, then calculates its `SetAutoCalcFields` fields. A database
@@ -1949,7 +1938,6 @@ impl Session {
         rec: &Rec,
         t: &TableDef,
         row: &mut [Value],
-        write: crate::decimal_column::Write,
     ) -> Result<Option<crate::sqltime::BadValue>, Signal> {
         if rec.borrow().temporary {
             return Ok(None);
@@ -1959,12 +1947,7 @@ impl Session {
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         match crate::sqltime::store(t, schema, &|i| self.field_caption(t, i), &caption, row)? {
             crate::sqltime::Stored::Fits => {
-                let op = match write {
-                    crate::decimal_column::Write::Insert { .. } => RecordOp::Insert,
-                    crate::decimal_column::Write::Modify { .. } => RecordOp::Modify,
-                    crate::decimal_column::Write::Rename => RecordOp::Rename,
-                };
-                crate::decimal_column::store(t, schema, row, write, self.is_al_record_call(op, rec))?;
+                crate::decimal_column::store(t, schema, row);
                 Ok(None)
             }
             crate::sqltime::Stored::Bad(bad) => Ok(Some(*bad)),

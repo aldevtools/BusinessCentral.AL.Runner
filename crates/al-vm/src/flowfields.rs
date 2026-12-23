@@ -1040,8 +1040,26 @@ impl Session {
         }
     }
 
-    /// The source-table filters of a formula's where-conditions for `rec`.
+    /// The source-table filters of a formula's where-conditions for `rec`, as the source table's columns compare them: a Sum or Count over a
+    /// Decimal key field sees the row stored cut (`decimal_column::read_filters`; cells `Flow` `sum_k28` 10, `cnt_k28` 1, `flowfilter_*`).
     fn calc_filters(
+        &mut self,
+        rec: &Rec,
+        calc: &ir::CalcFormula,
+        stack: &mut CalcStack,
+    ) -> Result<Vec<FieldFilter>, Signal> {
+        let mut filters = self.calc_filters_as_set(rec, calc, stack)?;
+        if let (Some(t), Some(schema)) = (
+            self.engine.tables[calc.table].as_ref(),
+            self.engine.program.objects[calc.table].table.as_ref(),
+        ) {
+            crate::decimal_column::read_filters(t, schema, &mut filters, true);
+        }
+        Ok(filters)
+    }
+
+    /// The source-table filters of a formula's where-conditions for `rec`, with the values as the formula gives them.
+    fn calc_filters_as_set(
         &mut self,
         rec: &Rec,
         calc: &ir::CalcFormula,
@@ -1399,7 +1417,7 @@ impl Session {
     /// dropped: they hold no data and never constrain their own table (corpus
     /// corpus:"CFF Tests"/Record_FindFirst_FlowFilterSet_DoesNotConstrainTheRecordItself).
     pub(crate) fn split_filters(&self, rec: &Rec) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
-        let read = self.decimal_read(rec);
+        let statement = self.decimal_statement(rec);
         let r = rec.borrow();
         let fields = &self.engine.program.objects[r.table as usize]
             .table
@@ -1423,7 +1441,9 @@ impl Session {
                 self.engine.program.objects[r.table as usize].table.as_ref(),
             ) {
                 crate::sqltime::round_filters(t, schema, &mut stored);
-                crate::decimal_column::read_filters(t, schema, &mut stored, &r.decimal_cut_filters, read)?;
+                if let Some(set) = statement {
+                    crate::decimal_column::read_filters(t, schema, &mut stored, set);
+                }
             }
         }
         Ok((stored, flow_fields))

@@ -657,7 +657,7 @@ impl Session {
                 let mut stored = Self::to_store(rec, view);
                 self.webhook_application_id(&t, rec, &mut stored)?;
                 if let Some(bad) =
-                    self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Insert { run })?
+                    self.sql_columns(rec, &t, &mut stored)?
                 {
                     let shape = InsertShape {
                         auto: auto.is_some(),
@@ -935,7 +935,7 @@ impl Session {
                     crate::sqltime::keep_rolled(old, &mut stored, read_rolled)?;
                 }
                 if let Some(bad) =
-                    self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Modify { run })?
+                    self.sql_columns(rec, &t, &mut stored)?
                 {
                     let shape = (caller, stored_row.is_some(), run);
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
@@ -1124,7 +1124,7 @@ impl Session {
                             .store_for(rec)?
                             .get(&cx, &t, &pk)
                             .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                        match row.filter(|r| !self.unique_lookup_misses(rec, &t, r)) {
+                        match row.filter(|r| !self.secondary_lookup_misses(rec, &t, r)) {
                             Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => Some(row),
                             _ => None,
                         }
@@ -1351,7 +1351,7 @@ impl Session {
                 let forward = (steps >= 0) == asc;
                 let mut moved = 0;
                 for _ in 0..steps.unsigned_abs().max(if steps == 0 { 0 } else { 1 }) {
-                    let pos = position(&t, key, &rec.borrow().fields);
+                    let pos = self.stored_position(rec, &t, key, position(&t, key, &rec.borrow().fields));
                     match self.scan(rec, &t, forward, Some(pos))? {
                         Some(row) => {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
@@ -1413,7 +1413,6 @@ impl Session {
                 }
                 if let Some(range) = super::setrange_filter::setrange_filter(&ty, &args[1..])? {
                     let filter = FieldFilter::new(pos, range, group);
-                    self.mark_decimal_cut_filter(rec, &mut r, &t, (RecordOp::SetRange, &filter), None, args);
                     r.filters.push(filter);
                 }
                 Ok(Value::Null)
@@ -1601,7 +1600,6 @@ impl Session {
                 }
                 let mut filter = FieldFilter::new(pos, expr, group);
                 filter.typed_equal_ends = equal_range_ends(args.len(), &filter.expr);
-                self.mark_decimal_cut_filter(rec, &mut r, &t, (RecordOp::SetFilter, &filter), Some(text.trim()), args);
                 r.filters.push(filter);
                 Ok(Value::Null)
             }
@@ -2030,7 +2028,7 @@ impl Session {
                     }
                 }
                 let mut stored = Self::to_store(rec, self.stored_view(&t, &row));
-                if let Some(bad) = self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Rename)? {
+                if let Some(bad) = self.sql_columns(rec, &t, &mut stored)? {
                     return self.fail_rename_sql_range(rec, &t, bad, (from_al, refs.is_empty()), &old);
                 }
                 Self::refuse_rename_writing_rolled(&stored)?;
