@@ -47,7 +47,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Get#1", |_, r, a| {
         let i = match &a[0] {
             // A Variant that holds a BigInteger within Int32 is the index it names (assumption `decimal-in-integer-parameter`,
-            // corpus pull request 2110, ArgVariantOther.al `ListGet_VBig3`); a static BigInteger is converted at lowering.
+            // corpus pull request 2557, ArgVariantOther.al `ListGet_VBig3`); a static BigInteger is converted at lowering.
             Value::BigInteger(n) if i32::try_from(*n).is_ok() => {
                 crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
                 index(&Value::Integer(*n as i32))?

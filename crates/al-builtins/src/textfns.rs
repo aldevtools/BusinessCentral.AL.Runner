@@ -110,7 +110,7 @@ pub(crate) fn int_or_decimal(a: &[Value], i: usize) -> Result<i64, Signal> {
 /// A Decimal where one of these text functions takes an Integer: a whole value is that Integer, a fraction raises
 /// ConversionCast with the value as written (text/text-methods/
 /// PadStr.Codeunit.al:122-235, CopyStr, DelStr, InsStr and SelectStr `*Decimal*` tests). A whole value beyond the Integer
-/// range raises the same error (assumption `decimal-in-integer-parameter`, corpus pull request 2110 ArgDecCopyStr.al:117 `CopyPos_D3e9` and ArgDecOther.al:250 for PadStr; DelStr, InsStr and SelectStr convert a Decimal with the same cast: DelStr.Codeunit.al:128, InsStr.Codeunit.al:110, SelectStr.Codeunit.al:196).
+/// range raises the same error (assumption `decimal-in-integer-parameter`, corpus pull request 2557 ArgDecCopyStr.al:117 `CopyPos_D3e9` and ArgDecOther.al:250 for PadStr; DelStr, InsStr and SelectStr convert a Decimal with the same cast: DelStr.Codeunit.al:128, InsStr.Codeunit.al:110, SelectStr.Codeunit.al:196).
 pub(crate) fn decimal_as_int(d: &rust_decimal::Decimal) -> Result<i64, Signal> {
     let whole = d
         .fract()

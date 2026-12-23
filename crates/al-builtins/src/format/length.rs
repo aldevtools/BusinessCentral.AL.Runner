@@ -23,7 +23,7 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<S
         return Ok(align_cut(s, length));
     }
     // An Integer in format 0 or 9 in a positive length: the text right-aligned, a longer one cut (assumption
-    // `decimal-in-integer-parameter`, corpus branch p1218-format-cells-10661 FormatIntegerLengths.al: values 5, 1234, -5, 0 and -1234,
+    // `decimal-in-integer-parameter`, corpus pull request 2557 FormatIntegerLengths.al: values 5, 1234, -5, 0 and -1234,
     // lengths 1 to 100, format 0, 9 and none, the same for every length source). `format_value` cuts a longer text before this point.
     if matches!((v, standard), (Value::Integer(_), 0 | 9)) && length > 0 {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
@@ -593,7 +593,7 @@ pub(crate) fn lone_standard_format(
 }
 
 /// `text` of a Decimal field with places in standard format 0 (the default) or 9 in a positive length: right-aligned, a longer
-/// text cut (assumption `decimal-in-integer-parameter`, corpus branch p1218-format-cells-10661 FormatDecimalFieldLengths.al:
+/// text cut (assumption `decimal-in-integer-parameter`, corpus pull request 2557 FormatDecimalFieldLengths.al:
 /// DecimalPlaces 2:5, texts `12.30`, `12.34568`, `-12.30`, `-12.34568` and `0.00`, lengths 4 to 100, formats 0, 9 and none, the same
 /// for every length source; `Fld_N12p3456789_Int_F0`: `-12.3456` in 8). The cells' texts hold digits, `.` and `-` only: a text with
 /// a thousands separator, a negative length and other formats keep `none_measured`.

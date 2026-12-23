@@ -287,7 +287,7 @@ impl Lowerer<'_> {
             }
             // A Decimal in the Integer parameter of any other builtin converts by its value, whatever the expression: a checked
             // cast, a fraction or a value past Int32 raises ConversionCast (assumption `decimal-in-integer-parameter`, corpus pull
-            // request 2110 ArgDecFormat.al, ArgDecOther.al, ArgFormsFormat.al).
+            // request 2557 ArgDecFormat.al, ArgDecOther.al, ArgFormsFormat.al).
             ("Integer", _) if *self.ty_ref(a) == Ty::Decimal && !builtin_reads_decimal_itself(id) => {
                 self.assume(al_builtins::assumptions::Assumption::DecimalInIntegerParameter);
                 Some(Ty::Integer)

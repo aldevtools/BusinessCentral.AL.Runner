@@ -19,7 +19,7 @@ pub(super) fn int_arg(args: &[Value], i: usize) -> Option<i64> {
 /// `System.HeldDecimalAsInteger#1`: the argument of an Integer parameter of a builtin that is a Variant (al-sema
 /// `lower::call`). A Variant that holds a Decimal converts as a checked cast to Integer: a whole value converts, a fraction
 /// or a value past Int32 raises ConversionCast with the value as written, no rounding (assumption `decimal-in-integer-parameter`,
-/// corpus pull request 2110, ArgVariantFormat.al, ArgVariantCopyStr.al, ArgVariantOther.al). A Variant that holds anything else (a BigInteger
+/// corpus pull request 2557, ArgVariantFormat.al, ArgVariantCopyStr.al, ArgVariantOther.al). A Variant that holds anything else (a BigInteger
 /// included: main's own read of it is clean) reaches the builtin as it is.
 pub(super) fn held_decimal_as_integer(
     _: &mut dyn Ctx,

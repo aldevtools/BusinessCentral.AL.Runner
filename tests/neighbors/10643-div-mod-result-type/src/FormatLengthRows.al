@@ -1,5 +1,5 @@
-// The Format length rows (cells of the corpus branch p1218-format-cells-10661, for corpus pull request 2110) and the conversion at other
-// builtin parameters (cells of corpus pull request 2110): the length is a plain Integer or a Variant, whatever the carrier.
+// The Format length rows (cells of corpus pull request 2557) and the conversion at other
+// builtin parameters (cells of corpus pull request 2557): the length is a plain Integer or a Variant, whatever the carrier.
 table 73002 "NB10643 Places"
 {
     fields
@@ -20,7 +20,7 @@ codeunit 73003 "NB10643 Format Length Rows"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
-    // Integer cells (corpus branch p1218-format-cells-10661, FormatIntegerLengths.al; the same on every measured major): the text is
+    // Integer cells (corpus pull request 2557, FormatIntegerLengths.al; the same on every measured major): the text is
     // right-aligned in the length and cut to its first characters when longer, in format 9, 0 and none.
     [Test]
     procedure Format_Integer_Std9_LongerLength()
