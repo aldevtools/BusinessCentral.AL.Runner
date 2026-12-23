@@ -4,6 +4,10 @@
 # has a field with an InitValue. Head serves both: corpus PR 2569 measured them, and they change nothing. An InitValue on the Date field
 # itself is refused as on main. BC 27: main's conversion error on both. Every other test of the app: no change.
 FND Ref Record States::Steps_DateWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Get)	28
+FND Ref Record States::Steps_DateWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Get)	29
 FND Ref Record States::Steps_DateChangedAfterFindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Date)	28
+FND Ref Record States::Steps_DateChangedAfterFindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Date)	29
 FND Ref Record States::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	28
+FND Ref Record States::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	29
 FND Ref Record States::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	28
+FND Ref Record States::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	29
