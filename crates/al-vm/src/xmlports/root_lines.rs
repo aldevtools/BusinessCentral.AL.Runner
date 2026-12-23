@@ -9,18 +9,34 @@
 //!   Unbounded on the line, and of MinOccurs = Once and MaxOccurs = Once on each line text element gives the text of the port with
 //!   none (ROZM_RootDecLineBare .. ROZM_LineTextMinMax). MinOccurs = Zero is not measured.
 //! - Triggers: the root and the line each have an OnAfterGetRecord or none (ROZM_Dec*NoLineTrigger, *NoRootTrigger, *NoTriggers).
-//!   A trigger is a list of assignments to the text elements of the root or of the line: the root's values are constants and
-//!   fields of the root record, the line's constants and `Format` of its own fields (ROZM_RootSetsLineText, _LineSetsRootText,
-//!   _BothSetRootText, _BothSetLineText). The root's may be one call of a procedure of the port with such a body (ROZM_RootProcedure).
+//!   What a trigger does to the port is measured as two steps: it assigns text elements of the root or of the line
+//!   (ROZM_RootSetsLineText, _LineSetsRootText, _BothSetRootText, _BothSetLineText: which value is written where), and it reads
+//!   fields of the record of its own table element. The rest of the body is AL code that does not reach the port ([`Body`]: local
+//!   variables, branches, loops, builtins on them, a lookup of another record, calls of a codeunit or of a procedure of a local
+//!   variable), so it is no shape of the port. Corpus PR 2361 (XpRt*.al, equal on BC 27.5, 28.5, 29.0 and in UTF-16 and UTF-8)
+//!   measures what such a body does to the export: an assignment skipped on a row keeps the variable's value (the text repeats),
+//!   `Codeunit.Run`, a procedure call, `Validate` of a local record and `NumberSequence` run for real in the caller's transaction,
+//!   `Commit` makes the caller's pending insert durable, an error ends the export with false, or raises it when the result is not
+//!   used, and the rows written before it stay; `currXMLport.Skip`, `Break` and `Quit` in the body shape the document (corpus PR
+//!   2541, XpRtSteps.al; `xp_run_lines_trigger`).
+//!   The root's may be one call of a procedure of the port with such a body (ROZM_RootProcedure).
 //! - Port members: OnInitXmlPort and OnPreXmlPort, each one assignment of a constant to a root text element, or in OnPreXmlPort
 //!   one `SetRange` of a key field of the root record with a constant (ROZM_InitSetsSender, _PreSetsSender, _PreFiltersHead); a request
 //!   page with UseRequestPage = false (ROZM_RequestPageDefined). Nothing else: no OnPostXmlPort. The `SetRange` of OnPreXmlPort has no
 //!   effect on a passed filter of the form `pre_filter_measured` names (ROZM_PreFiltersHead, ROZM_PreFiltersHead_*).
-//! - The line: UseTemporary = true, or a SourceTableView with a filter and no sorting (ROZM_RozTempLine, ROZM_RozViewLine).
-//! - The run: the static and the instance form, with and without a record, any number of heads (ROZM_Existing_*, ROZL_*).
+//! - The line: UseTemporary = true, or a SourceTableView (`measured_view`; ROZM_RozTempLine, ROZM_RozViewLine, corpus PR
+//!   2541, XpRtForms.al).
+//! - The run: the static and the instance form, with and without a record, any number of heads (ROZM_Existing_*, ROZL_*); in
+//!   UTF-16 only the first head is written for every head count 0 .. 5, 12 and 40 (XpRtShapes.al:35-:131). The record passed
+//!   is of the head or of the line table: a filter of the line record does not select a head and is ANDed with the link
+//!   (XpRtFilters.al:33), two LinkFields pairs both count (:75, :109), the key and direction of the passed record order the heads
+//!   or the lines (:143, :173), the line's view filters or sorts (:203, :225). Zero to three filters on the passed record give
+//!   what AL's filters select (XpRtForms.al, corpus PR 2541).
 //!
-//! Only the shapes of ROZL_* run with no Encoding = UTF8: the ports with all declarations or none, the one assignment of each trigger as they
-//! have it (`rozl_assignment`), and no other member. Every other shape was measured with Encoding = UTF8 only.
+//! Only the shapes of ROZL_* and corpus PR 2361 run with no Encoding = UTF8: the ports with all declarations or none, a trigger in
+//! the root and one in the line that each assign text elements of their own table element only, whatever they assign on a row
+//! (`pinned_for_utf16`), and no other member. Every other shape was measured with Encoding = UTF8 only. The number of text elements
+//! and which of them a trigger assigns are no shapes.
 
 use super::*;
 use al_builtins::builtin_id::ids;
@@ -58,33 +74,57 @@ pub(super) fn measured(schema: &Schema, top: usize) -> bool {
     if !line_element(schema, top, line) || !line_texts {
         return false;
     }
-    let extras = members.extras
-        || schema.xp().request_page
-        || schema.node(line).use_temporary
-        || schema.node(line).source_view.is_some();
+    let extras = members.extras || schema.xp().request_page || schema.node(line).use_temporary;
     let declared = declaration(schema, &texts, line, &kids);
     request_page_measured(schema)
         && (schema.xp().xml_utf8 || (!extras && declared.is_some() && members.pinned_for_utf16()))
 }
 
-/// Refuses an export of a UTF-16 port with the measured root that runs in a form no ROZL_* cell measures: they are the static
-/// `Xmlport.Export(Id, OutStream, Head)` with a record that carries a filter (SetRecFilter, SetRange, SetFilter); the instance form,
-/// a static call without a record and an unfiltered record are measured with Encoding = UTF8 only (ROZM_Existing_*). `record` is the
-/// static call's record argument, `None` for the instance form.
-pub(super) fn refuse_unmeasured_run_form(schema: &Schema, record: Option<&Value>) -> Result<(), Signal> {
-    let filtered = matches!(record, Some(Value::Record(r)) if !r.borrow().filters.is_empty());
-    let root_with_lines = schema
-        .xp()
-        .nodes
-        .iter()
-        .position(|n| n.parent.is_none())
-        .is_some_and(|top| shape::zero_once_root_with_lines(schema, top));
-    if root_with_lines && !schema.xp().xml_utf8 && !filtered {
-        return unsupported(
-            "XmlPort export of a UTF-16 root with MaxOccurs = Once and a linked line element other than the static Export with a filtered record (not pinned)",
-        );
+/// How an export of a measured root-with-lines port is started.
+pub(super) enum RunForm<'a> {
+    /// The static `Xmlport.Export(Id, OutStream, Record)`.
+    StaticRecord(&'a Value),
+    /// The static `Xmlport.Export(Id, OutStream)`.
+    StaticNoRecord,
+    /// `Port.Export()` after `SetDestination` and an optional `SetTableView`.
+    Instance,
+}
+
+/// Refuses an export of a UTF-16 port with the measured root that runs in a form no cell measures. Measured in UTF-16 (corpus PR
+/// 2361, XpRtShapes.al:35-:131 head sets, XpRtFilters.al:33-:247): the static call with a record of the head table or of the line
+/// table, unfiltered or filtered in filter group 0 (one to three filters, XpRtForms.al, corpus PR 2541) and in any key and
+/// direction, and the instance form with and without
+/// SetTableView. The static call without a record is measured with Encoding = UTF8 only (ROZM_Existing_NoRecordArgument).
+pub(super) fn refuse_unmeasured_run_form(schema: &Schema, form: RunForm) -> Result<(), Signal> {
+    let top = schema.xp().nodes.iter().position(|n| n.parent.is_none());
+    if schema.xp().xml_utf8 || !top.is_some_and(|t| shape::zero_once_root_with_lines(schema, t)) {
+        return Ok(());
     }
-    Ok(())
+    let measured = match form {
+        RunForm::Instance => true,
+        RunForm::StaticNoRecord => false,
+        RunForm::StaticRecord(Value::Record(r)) => {
+            let r = r.borrow();
+            let tables = schema
+                .xp()
+                .nodes
+                .iter()
+                .filter(|n| n.kind == ir::XmlNodeKind::Table)
+                .map(|n| n.table);
+            !r.temporary
+                && !r.marked_only
+                && r.filter_group == 0
+                && r.filters.iter().all(|f| f.group == 0)
+                && tables.into_iter().any(|t| t == Some(r.table as usize))
+        }
+        RunForm::StaticRecord(_) => false,
+    };
+    if measured {
+        return Ok(());
+    }
+    unsupported(
+        "XmlPort export of a UTF-16 root with MaxOccurs = Once and a linked line element other than the instance form or the static Export with a plain record of the head or the line table (not pinned)",
+    )
 }
 
 /// Whether the declarations are the all of the cells (`Some(true)`) or none (`Some(false)`); `None` for a mix.
@@ -124,19 +164,27 @@ fn line_element(schema: &Schema, top: usize, line: usize) -> bool {
         && n.link_node == Some(top)
         && !n.link_fields.is_empty()
         && !(n.use_temporary && view.is_some())
-        && view.is_none_or(|c| c.filters && !c.sorting && !c.order)
+        && view.is_none_or(measured_view)
         && n.calc_fields.is_empty()
         && n.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
 }
 
+/// The line's SourceTableView: a filter alone, or a sorting with its order, with or without a filter (XpRtFilters.al:203-:225,
+/// XpRtForms.al `Source_*` cells of corpus PR 2541: filters on one and two fields, the primary key and `Qty`, both orders). An
+/// order without a sorting and a sorting without an order are not measured.
+fn measured_view(c: crate::views::ViewClauses) -> bool {
+    matches!((c.filters, c.sorting, c.order), (true, false, false) | (_, true, true))
+}
+
 /// The routines of the port and what they do.
 struct Members {
+    /// The root and the line have an OnAfterGetRecord, and the owners of the text elements each assigns.
+    root_trigger: bool,
+    line_trigger: bool,
     root: Vec<Owner>,
     line: Vec<Owner>,
-    /// Any routine beyond the one OnAfterGetRecord of each table element that assigns one text element of its own.
+    /// Any routine beyond the OnAfterGetRecord of each table element.
     extras: bool,
-    /// Each OnAfterGetRecord is the one assignment of ROZL_* (see [`rozl_assignment`]).
-    rozl: bool,
 }
 
 impl Members {
@@ -156,14 +204,9 @@ impl Members {
         }
         used.extend(proc);
         let mut lines = Vec::new();
-        let mut rozl = false;
         if let Some(r) = schema.node(line).trigger("onaftergetrecord") {
             used.push(r);
             lines = Self::assignments(schema, top, line, r, Owner::Line)?;
-            let root_r = schema.node(top).trigger("onaftergetrecord");
-            rozl = [(root_r, Owner::Root), (Some(r), Owner::Line)]
-                .into_iter()
-                .all(|(t, o)| t.is_some_and(|t| rozl_assignment(schema, top, line, t, o)));
         }
         let mut extras = proc.is_some();
         for (name, filter_ok) in [("OnInitXmlPort", false), ("OnPreXmlPort", true)] {
@@ -176,17 +219,21 @@ impl Members {
         used.sort_unstable();
         used.dedup();
         (used.len() == routines.len()).then_some(Members {
+            root_trigger: schema.node(top).trigger("onaftergetrecord").is_some(),
+            line_trigger: schema.node(line).trigger("onaftergetrecord").is_some(),
             root,
             line: lines,
             extras,
-            rozl,
         })
     }
 
-    /// The UTF-16 ports of ROZL_*: a trigger of one assignment to a text element of its own table element in each table element,
-    /// of the value and at the position the cells have.
+    /// The UTF-16 ports of ROZL_* and of XpRtShapes.al (corpus PR 2361, `XP RT U16 L*`, `Root*`; every cell is equal in UTF-8):
+    /// the root and the line each have a trigger, and each assigns text elements of its own table element only, whether it
+    /// assigns on every run, on some or on none (XpRtShapes.al:278 .. :938). A trigger that sets a text element of the other
+    /// table element is measured with Encoding = UTF8 only.
     fn pinned_for_utf16(&self) -> bool {
-        self.root == [Owner::Root] && self.line == [Owner::Line] && self.rozl
+        let own = |owners: &[Owner], o: Owner| owners.iter().all(|&x| x == o);
+        self.root_trigger && self.line_trigger && own(&self.root, Owner::Root) && own(&self.line, Owner::Line)
     }
 
     /// The root's OnAfterGetRecord `r`: assignments, or one call of a procedure of the port that holds them.
@@ -222,22 +269,20 @@ impl Members {
             .collect()
     }
 
-    /// Routine `r` of `from`'s table element is made of assignments to text elements of the root or the line: the owner of each.
+    /// The owner of each text element that routine `r` of `from`'s table element assigns, when its body reaches the port only by
+    /// the measured steps ([`Body`]).
     fn assignments(schema: &Schema, top: usize, line: usize, r: usize, from: Owner) -> Option<Vec<Owner>> {
         let routine = &schema.engine.program.objects[schema.object].routines[r];
-        let slot = schema.node(if from == Owner::Root { top } else { line }).slot?;
-        Self::stmts(routine)
-            .into_iter()
-            .map(|s| {
-                let Stmt::Assign(Place::Global(g), e) = s else {
-                    return None;
-                };
-                let owner = [(top, Owner::Root), (line, Owner::Line)]
-                    .into_iter()
-                    .find_map(|(node, o)| has_text_slot(schema, node, *g).then_some(o))?;
-                (value(e, slot, from == Owner::Line) && reads_field(e)).then_some(owner)
-            })
-            .collect()
+        let own = schema.node(if from == Owner::Root { top } else { line }).slot?;
+        let mut body = Body {
+            schema,
+            top,
+            line,
+            own,
+            from,
+            owners: Vec::new(),
+        };
+        body.stmts(routine.body.stmts()).then_some(body.owners)
     }
 
     /// OnInitXmlPort or OnPreXmlPort `r` (`filter_ok`): one assignment of a constant text to a text element of the root, or one
@@ -271,6 +316,130 @@ impl Members {
                 }
             }
             _ => None,
+        }
+    }
+}
+
+/// A trigger body that reaches the port only by the two measured steps: an assignment to a text element of the root or of the line
+/// (`owners`, in the order of the body), and a read of a field of the record of the trigger's own table element (global `own`).
+/// Everything else it holds works on local variables and constants: assignments, `if`, `case`, loops, `exit`, calls of a procedure
+/// of a local variable of another object, and builtins whose receiver and arguments are such values (ROZL_*: `Format` of a field; the report of al-runner issue 6924: `CurrentDateTime`,
+/// `Format` with a picture, `Clear` and `GetBySystemId` of a local record). Not measured, the body keeps main's refusal: any other
+/// use of a global of the port (a text element read, a record of the port passed, filtered or written, a field of the other table
+/// element's record, `Validate` of the port's own record), any other use of the port itself (`currXMLport`) than `Skip`, `Break`
+/// and `Quit` (corpus PR 2541, XpRtSteps.al `*_Skip`, `*_Break`, `*_Quit`), a call of a routine of the port or of an interface,
+/// `asserterror`.
+struct Body<'a> {
+    schema: &'a Schema,
+    top: usize,
+    line: usize,
+    own: usize,
+    /// Whose trigger the body is.
+    from: Owner,
+    owners: Vec<Owner>,
+}
+
+impl Body<'_> {
+    fn stmts(&mut self, body: &[Stmt]) -> bool {
+        body.iter().all(|s| self.stmt(s))
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> bool {
+        match s {
+            Stmt::Pos(_) | Stmt::Exit(None) | Stmt::Break | Stmt::Continue => true,
+            Stmt::Assign(Place::Global(g), e) => {
+                let owner = [(self.top, Owner::Root), (self.line, Owner::Line)]
+                    .into_iter()
+                    .find_map(|(node, o)| has_text_slot(self.schema, node, *g).then_some(o));
+                self.owners.extend(owner);
+                owner.is_some() && self.expr(e)
+            }
+            // The line trigger assigns a constant to a field of the line record (XpRtShapes.al:2344 `Line.Qty := 99`, UTF-16 and UTF-8
+            // twin: no text element is set, the elements stay empty); a field of the root record is not measured.
+            Stmt::Assign(Place::Field(base, _), e) if matches!(**base, Place::Global(g) if g == self.own) => {
+                self.from == Owner::Line && matches!(unconverted(e), Expr::Const(_))
+            }
+            Stmt::Assign(p, e) => self.local(p) && self.expr(e),
+            Stmt::Expr(e) => self.expr(e),
+            Stmt::If(c, a, b) => self.expr(c) && self.stmts(a) && self.stmts(b),
+            Stmt::While(c, b) | Stmt::Repeat(b, c) => self.expr(c) && self.stmts(b),
+            Stmt::For {
+                var,
+                from,
+                to,
+                down: _,
+                body,
+            } => self.local(var) && self.expr(from) && self.expr(to) && self.stmts(body),
+            Stmt::Foreach { var, collection, body } => self.local(var) && self.expr(collection) && self.stmts(body),
+            Stmt::Case {
+                scrutinee,
+                branches,
+                otherwise,
+            } => {
+                self.expr(scrutinee)
+                    && branches
+                        .iter()
+                        .all(|(set, body)| set.iter().all(|m| self.set_elem(m)) && self.stmts(body))
+                    && self.stmts(otherwise)
+            }
+            Stmt::Exit(Some(_)) | Stmt::AssertError(_) | Stmt::Assume(_) | Stmt::TddMark(_) => false,
+        }
+    }
+
+    fn set_elem(&mut self, m: &ir::SetElem) -> bool {
+        match m {
+            ir::SetElem::One(e) => self.expr(e),
+            ir::SetElem::Range(a, b) => [a, b].into_iter().flatten().all(|e| self.expr(e)),
+        }
+    }
+
+    /// A local variable, an element of one or a field of one.
+    fn local(&mut self, p: &Place) -> bool {
+        match p {
+            Place::Local(_) => true,
+            Place::Index(base, at) => self.local(base) && at.iter().all(|e| self.expr(e)),
+            Place::Field(base, _) => self.local(base),
+            Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => false,
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) -> bool {
+        match e {
+            Expr::Const(_) => true,
+            Expr::Load(Place::Field(base, _)) if matches!(**base, Place::Global(g) if g == self.own) => true,
+            Expr::Load(p) => self.local(p),
+            Expr::Unary(_, a) | Expr::Convert(_, a) => self.expr(a),
+            Expr::Binary(_, a, b) => self.expr(a) && self.expr(b),
+            Expr::Ternary(a, b, c) => self.expr(a) && self.expr(b) && self.expr(c),
+            Expr::In(a, set) => self.expr(a) && set.iter().all(|m| self.set_elem(m)),
+            Expr::Builtin {
+                id,
+                receiver: Some(recv),
+                args,
+                ..
+            } if matches!(**recv, Arg::Value(Expr::ThisInstance)) => {
+                matches!(*id, ids::XMLPORT_SKIP_1 | ids::XMLPORT_BREAK_1 | ids::XMLPORT_QUIT_1) && args.is_empty()
+            }
+            Expr::Builtin { receiver, args, .. } => {
+                receiver.as_deref().is_none_or(|a| self.arg(a)) && args.iter().all(|a| self.arg(a))
+            }
+            // A procedure of a codeunit or record held in a local variable (XpRtCalls.al:496 `Helper.Touch()`, ProcRoot and ProcLine in
+            // both encodings); it runs for real in the caller's transaction. A call of the port's own routines is not measured.
+            Expr::Call {
+                object,
+                instance: Some(instance),
+                args,
+                try_call: false,
+                ..
+            } => *object != self.schema.object && self.expr(instance) && args.iter().all(|a| self.arg(a)),
+            _ => false,
+        }
+    }
+
+    fn arg(&mut self, a: &Arg) -> bool {
+        match a {
+            Arg::Value(e) => self.expr(e),
+            Arg::Ref(p) => self.local(p),
         }
     }
 }
@@ -327,37 +496,6 @@ fn value(e: &Expr, slot: usize, formatted: bool) -> bool {
     }
 }
 
-/// Whether routine `r` of the table element of `from` is the one assignment of the UTF-16 cells (ROZL_*, XpRootTableOnceZeroExport.al
-/// xmlports 75207-75209): the root's sets its second text element (`DocumentNumber`) to a field of the root record, the line's sets
-/// its first (`Reference`) to `Format(Line."Line No.") + '/' + Format(Line.Qty)`; each port has two text elements in the root and two
-/// in the line.
-fn rozl_assignment(schema: &Schema, top: usize, line: usize, r: usize, from: Owner) -> bool {
-    let (node, expected) = if from == Owner::Root { (top, 1) } else { (line, 0) };
-    let texts: Vec<usize> = schema
-        .children(node)
-        .iter()
-        .copied()
-        .filter(|&k| schema.node(k).kind == ir::XmlNodeKind::Text)
-        .collect();
-    let routine = &schema.engine.program.objects[schema.object].routines[r];
-    let [Stmt::Assign(Place::Global(g), e)] = Members::stmts(routine)[..] else {
-        return false;
-    };
-    let own_field = |e: &Expr| matches!(unconverted(e), Expr::Load(Place::Field(b, _)) if matches!(**b, Place::Global(s) if Some(s) == schema.node(node).slot));
-    let formatted = |e: &Expr| {
-        matches!(unconverted(e), Expr::Builtin { id, receiver: None, args, .. }
-            if *id == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [Arg::Value(v)] if own_field(v)))
-    };
-    let shape = if from == Owner::Root {
-        own_field(e)
-    } else {
-        matches!(unconverted(e), Expr::Binary(BinOp::Add, ab, b)
-            if formatted(b) && matches!(unconverted(ab), Expr::Binary(BinOp::Add, a, sep)
-                if formatted(a) && matches!(unconverted(sep), Expr::Const(ir::Const::Text(t)) if &**t == "/")))
-    };
-    texts.len() == 2 && texts.get(expected).is_some_and(|&k| schema.node(k).slot == Some(*g)) && shape
-}
-
 /// The measured request page needs UseRequestPage = false (ROZM_RequestPageDefined); a port with none declares nothing about it.
 fn request_page_measured(schema: &Schema) -> bool {
     !schema.xp().request_page
@@ -385,7 +523,138 @@ fn pre_filter_measured(passed: &[al_builtins::filter::FieldFilter]) -> bool {
         }
 }
 
+/// The errors of a measured root-with-lines trigger whose answer is measured, by the builtin call that raised them.
+#[derive(Clone, Copy, PartialEq)]
+enum TriggerError {
+    /// `Error(Text, ..)`: "Could not process node <element>. The following error occurred: <text>" (XpRtCalls.al:240,
+    /// corpus PR 2541, XpRtSteps.al `*_Error`).
+    Raised,
+    /// A failed `Record.Get`: the platform's own text and `DB:RecordNotFound`, neither wrapped (corpus PR 2541, XpRtSteps.al
+    /// `*_GetFail`; the code: corpus PR 2564, XpRtEmpty.al `*_Get`).
+    NotFound,
+    /// `Page.Run` of a page, or `Report.Run` of a report with a request page, that no handler takes: the platform's "Unhandled UI"
+    /// text, wrapped as that of `Error` is (corpus PR 2541, XpRtSteps.al `*_PageRun`, `*_ReportRequest`).
+    Unhandled,
+}
+
+impl TriggerError {
+    fn of(e: &al_builtins::native::AlError) -> Option<TriggerError> {
+        let call = e.raised_by.call?;
+        match e.code.as_str() {
+            "Dialog"
+                if matches!(
+                    call,
+                    ids::DIALOG_ERROR_2
+                        | ids::DIALOG_ERRORCOMPUTED_1
+                        | ids::DIALOG_ERRORCONSTANT_1
+                        | ids::DIALOG_ERRORGLOBALTEXT_1
+                        | ids::DIALOG_ERRORGLOBALTEXTPINNED_1
+                        | ids::DIALOG_ERRORNOTLITERAL_1
+                ) =>
+            {
+                Some(TriggerError::Raised)
+            }
+            "DB:RecordNotFound" if call == ids::RECORD_GET_1 => Some(TriggerError::NotFound),
+            "MissingUIHandler" if matches!(call, ids::PAGE_RUN_4 | ids::REPORT_RUN_3) => Some(TriggerError::Unhandled),
+            _ => None,
+        }
+    }
+}
+
 impl Session {
+    /// Runs OnAfterGetRecord `run` of table element `node`. In a measured root-with-lines port the trigger runs as AL code in the
+    /// caller's transaction (corpus PR 2361, assumption `xmlport-root-once-zero-lines`): a call of a codeunit, a procedure, a
+    /// Validate, a NumberSequence and a Commit run for real (XpRtCalls.al:144-:368, XpRtSeq.al:44-:128, XpRtCommit.al:35-:79). An
+    /// error that leaves the trigger ends the export; which text it has depends on the statement that raised it
+    /// ([`TriggerError`]). The rows written before it stay (corpus PR 2541, XpRtSteps.al `*_InsertError`, `*_CommitError`).
+    /// Not measured and refused: an error of another statement, and an element whose XmlName is not its name.
+    pub(super) fn xp_run_lines_trigger(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+        run: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        let top = schema.node(node).parent.unwrap_or(node);
+        let once_zero = |t: usize| schema.node(t).min_zero && schema.node(t).max_unbounded == Some(false);
+        if !(once_zero(top) && shape::zero_once_root_with_lines(schema, top)) {
+            return run(self);
+        }
+        match run(self) {
+            Err(Signal::Error(mut e)) => {
+                let n = schema.node(node);
+                let Some(kind) = TriggerError::of(&e).filter(|_| n.name == n.xml_name) else {
+                    return unsupported(
+                        "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with an error other than of Error(Text), Record.Get, Page.Run or Report.Run, or of an element with an XmlName (not pinned)",
+                    );
+                };
+                if matches!(kind, TriggerError::Raised | TriggerError::Unhandled) {
+                    // An empty text (`Error('')`, also from a variable or a format) is named by the platform's exception text
+                    // (XpRtEmpty.al), in both triggers, whether the result is used or not.
+                    if kind == TriggerError::Raised && e.message.is_empty() {
+                        e.message = "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.".into();
+                    }
+                    e.message = format!(
+                        "Could not process node {}. The following error occurred: {}",
+                        n.xml_name, e.message
+                    );
+                    // GetLastErrorCode names the export as the raiser (corpus XpRtEmpty.al): `XmlPortNodeProcess:Dialog` and
+                    // `XmlPortNodeProcess:MissingUIHandler`, the result of the call used or not.
+                    e.code = format!("XmlPortNodeProcess:{}", e.code);
+                }
+                inst.borrow_mut().xp_text.push((XP_NODE_FAILED, String::new()));
+                Err(Signal::Error(e))
+            }
+            other => other,
+        }
+    }
+
+    /// What the stream holds after a trigger ended the export: the elements written before it, each one complete and closed
+    /// (the failing line is left out); the declaration alone, without a line end, when the root's own trigger failed
+    /// (corpus XpRtEmpty.al, both encodings).
+    pub(super) fn xp_write_partial(blob: &al_builtins::stream::BlobRef, rows: &[Elem], utf8: bool) {
+        let encoding = if utf8 { "UTF-8" } else { "UTF-16" };
+        let mut text = al_builtins::xmlport::serialize_roots(rows, encoding);
+        if rows.is_empty() {
+            text.truncate(text.len() - "\r\n".len());
+        }
+        let bytes = if utf8 {
+            text.into_bytes()
+        } else {
+            al_builtins::xmlport::utf16_bom_bytes(&text)
+        };
+        al_builtins::stream::write_bytes(blob, &bytes);
+    }
+
+    /// Whether a trigger of the export on `inst` ended in an error that `xp_export_node_failed` answers.
+    pub(super) fn xp_node_failed(inst: &Inst) -> bool {
+        inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_NODE_FAILED)
+    }
+
+    /// The end of an export of a measured root-with-lines port that a trigger ended with an error (`xp_run_lines_trigger`): the
+    /// result of a used call is false and the error is the last error (XpRtCalls.al:240 _Mode3: `Ok := Xmlport.Export(..)`
+    /// false, `GetLastErrorText`). A call whose result is not used raises the trigger's error (corpus PR 2541, XpRtSteps.al
+    /// `*_Unused`, the "Unhandled UI" ones too; a failed `Get`: corpus PR 2564, XpRtEmpty.al `*_Get_Unused`).
+    pub(super) fn xp_export_node_failed(
+        &mut self,
+        inst: &Inst,
+        guarded: bool,
+        result: Result<Value, Signal>,
+    ) -> Result<Value, Signal> {
+        let failed = Self::xp_node_failed(inst);
+        inst.borrow_mut().xp_text.retain(|(k, _)| *k != XP_NODE_FAILED);
+        if failed {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroLines);
+        }
+        match result {
+            Err(Signal::Error(e)) if failed && guarded => {
+                self.hold_error(*e)?;
+                Ok(Value::Boolean(false))
+            }
+            other => other,
+        }
+    }
+
     /// Runs OnPreXmlPort `r`. In a measured root-with-lines port the filter of the record the export was given wins over a
     /// `SetRange` the trigger sets on the root record: the passed filter is the view, whatever field it is on and whether the
     /// trigger's `SetRange` is on that field (ROZM_PreFiltersHead: `Document.SetRange("No.", 'H3')` with the head H1 passed exports
