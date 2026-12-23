@@ -1266,6 +1266,20 @@ pub fn by_value_validate_statement_served(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// Whether a report run that `MaximumDatasetSize` canceled (a `SaveAs` with its result used, or a `Run`) leaves the cancel
+/// pending for the next report run of the session on `bc_major`: BC 27 does, BC 28 and 29 do not. Corpus pull request 2582
+/// (assumption `report-maximum-dataset-size`), tests/al-language/reports/maximum-dataset-size/MdsTests.al, on BC 27.5,
+/// 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus. Consumed by `al-vm`
+/// reports/dataset_limit.rs.
+pub fn report_dataset_cancel_stays_pending(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), false),
+        (Span::major(29), false),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
 /// Whether the platform tables of System.app that are `Scope = OnPrem`, internal or removed are known for
 /// this BC major: corpus must-not-compile 0020 to 0024 hold the lists for the symbols of BC 27, and 1240
 /// (`@from 28`, no `@until`) the same 123 tables with the same AL0296 / AL0161 / AL0433 verdicts for BC 28 and

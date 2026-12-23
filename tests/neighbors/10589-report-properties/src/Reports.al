@@ -252,3 +252,28 @@ report 77223 "NB RP Inherent Save"
     }
 }
 
+report 77224 "NB RP Laid Out"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    MaximumDatasetSize = 2;
+    DefaultRenderingLayout = Sheet;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(Sheet)
+        {
+            Type = Excel;
+            LayoutFile = 'Multi.xlsx';
+        }
+    }
+}
+

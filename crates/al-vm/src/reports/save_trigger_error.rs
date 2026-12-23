@@ -660,6 +660,16 @@ impl Session {
         schema: &Schema,
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
+        // The cancel of `MaximumDatasetSize` is answered as the cells measured it (`dataset_limit.rs`).
+        if super::dataset_limit::is_cancel(&e.code) {
+            if !call.result_used {
+                self.report.limit_canceled = false;
+                return Err(Signal::Error(e));
+            }
+            self.keep_dataset_cancel(schema.report());
+            self.hold_error(*e)?;
+            return Ok(Value::Boolean(false));
+        }
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
         // unwinds through; the Boolean form clears it right after the cover is computed (below).
         let site = self.report.failed_trigger;

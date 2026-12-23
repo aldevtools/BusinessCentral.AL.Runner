@@ -176,7 +176,7 @@ codeunit 77204 "NB RP Tests"
     begin
         Seed(1, 0, 0);
         Side.Data.CreateOutStream(OutS);
-        Report.SaveAs(Report::"NB RP Flat", '', ReportFormat::Pdf, OutS);
+        Report.SaveAs(Report::"NB RP Laid Out", '', ReportFormat::Pdf, OutS);
     end;
 
     [Test]

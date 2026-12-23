@@ -665,6 +665,7 @@ impl Session {
         inst: &Inst,
         schema: &crate::reports::Schema,
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
+        self.dataset_limit_refuses_output(schema)?;
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();
             schema

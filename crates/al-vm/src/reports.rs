@@ -1360,6 +1360,7 @@ impl Session {
         self.report.region_property = outer_property;
         self.report.curr_report_language = outer_language;
         self.report.report_preview_pinned.pop();
+        self.keep_dataset_cancel(schema.report());
         ran.map(|_| ())
     }
 
@@ -1413,6 +1414,7 @@ impl Session {
             base: base.clone(),
             exts,
             dataset,
+            rows: Default::default(),
         }
     }
 
@@ -1462,6 +1464,7 @@ impl Session {
             base: inst.clone(),
             exts,
             dataset: false,
+            rows: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1680,6 +1683,7 @@ impl Session {
             let filters = rec.borrow().filters.clone();
             kept.push((rec, filters));
         }
+        self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
             if self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::Pre)? == Some(Flow::Quit) {
                 return Ok(false);
@@ -1699,7 +1703,7 @@ impl Session {
             rec.borrow_mut().filters = filters;
         }
         for (i, item) in report.items.iter().enumerate() {
-            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[])? {
+            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
                 return Ok(false);
             }
         }
@@ -1756,6 +1760,8 @@ impl Session {
         r: ItemRef,
         parent_rec: Option<Rec>,
         enclosing: &[(ItemRef, Rec)],
+        // The last child of a record with columns: the row count before that record's children.
+        parent_uncarried: Option<u64>,
     ) -> Result<bool, Signal> {
         let item = run.item(r);
         let (owner, object) = run.owner(r);
@@ -1895,10 +1901,20 @@ impl Session {
                 }
                 let mut inside = enclosing.to_vec();
                 inside.push((r, rec.clone()));
-                for child in run.children(r) {
-                    if self.report_item(run, child, Some(rec.clone()), &inside)? {
+                // A record with columns that no child row carries counts as one row (`dataset_limit.rs`): before the
+                // OnPostDataItem of its last child when that has columns, else after its children.
+                let carries = !item.columns.is_empty() && !item.print_only_if_detail;
+                let before = run.rows.get();
+                let children = run.children(r);
+                let in_last = carries && children.last().is_some_and(|&c| !run.item(c).columns.is_empty());
+                for (n, &child) in children.iter().enumerate() {
+                    let owed = (in_last && n + 1 == children.len()).then_some(before);
+                    if self.report_item(run, child, Some(rec.clone()), &inside, owed)? {
                         return Ok(true);
                     }
+                }
+                if carries && !in_last {
+                    self.count_uncarried_row(run, before)?;
                 }
                 if run.dataset {
                     self.report
@@ -1928,6 +1944,9 @@ impl Session {
         }
         // `OnPostDataItem` of the base, with the extensions' OnBefore/OnAfterPostDataItem around it
         // (corpus:"W3 ExtProc Probe"/SaveAs_AddedItem_RunsAfterTheParentsNestedItems_Order, BC 27.5 and 29.0).
+        if let Some(before) = parent_uncarried {
+            self.count_uncarried_row(run, before)?;
+        }
         for &(k, m) in &modifies {
             if let Some(t) = m.before_post {
                 let (ext_inst, e) = &run.exts[k];
@@ -1967,6 +1986,8 @@ pub(crate) struct Run {
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
     pub(crate) dataset: bool,
+    /// The dataset rows counted against `MaximumDatasetSize` (`dataset_limit.rs`).
+    rows: std::cell::Cell<u64>,
 }
 
 impl Run {
@@ -2375,6 +2396,10 @@ impl Session {
                 }
                 return Err(Signal::Error(Box::new(e)));
             }
+        }
+        // A limit is measured for SaveAs to an Xml stream only (`dataset_limit.rs`).
+        if format != "Xml" || matches!(target, SaveTarget::File(_)) {
+            self.dataset_limit_refuses_output(&schema)?;
         }
         // ADR-040 and its amendments: the save table (`report_save`).
         if format != "Xml" {
@@ -3653,6 +3678,7 @@ mod request_flag;
 pub(crate) mod request_handler;
 mod run_request_page;
 use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
+mod dataset_limit;
 mod request_unshown;
 mod running;
 mod save_processing_only;
