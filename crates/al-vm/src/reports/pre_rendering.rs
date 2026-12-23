@@ -3,7 +3,7 @@
 //!
 //! The report's trigger runs first, then the extensions' in their run order, once the data items are done and before
 //! `OnPostReport`; all share one payload, empty at the start (corpus:"LT RptPreRender Xml"/P195_SaveAsXml_PreRenderingOrder,
-//! corpus:"LT CH Report Lead Tests"/Order_SaveAsXml_BaseAndExtension, corpus:"LT AB Tests"/RenderPlainExtensionSaveAsPdf).
+//! corpus:"LT CH Report Leads"/Order_SaveAsXml_BaseAndExtension, corpus:"LT AB Tests"/RenderPlainExtensionSaveAsPdf).
 //! The payload is read once, after the last of them; one it cannot read raises before `OnPostReport`, with every output format
 //! and `Run` (corpus:"LT AB Tests"/RenderSaveAsXml, RenderSaveAsPdf, RenderRunWithoutOutput).
 
