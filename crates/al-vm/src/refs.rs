@@ -11,7 +11,6 @@
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::key_enabled::KeyUse;
-use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
@@ -1391,10 +1390,7 @@ impl Session {
             // exist" naming the Guid (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef).
             "GetBySystemId" => {
                 // The same read as Record.GetBySystemId (corpus:"LT AE Dependency Reads" `Customer_getbysystemid_*`).
-                if self.permission_checks() {
-                    self.permission_gate_record(RecordOp::GetBySystemId, &rec, args, RecordCaller::RecordRef)?;
-                }
-                self.get_by_system_id(&rec, &t, args, RecordCaller::RecordRef)
+                self.recordref_get_by_system_id(&rec, &t, args)
             }
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)
@@ -1544,12 +1540,7 @@ impl Session {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = key_count(&bt) as i64;
                     if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: format!("The {} table does not have an active key at index {i}.", t.name),
-                            code: "DB:KeyNotFound".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
+                        return Err(self.current_key_index_error(&bt, &t.name, i, count));
                     }
                     let mut r = rec.borrow_mut();
                     if (i as usize) <= base {
@@ -1565,7 +1556,9 @@ impl Session {
                 let r = rec.borrow();
                 Ok(Value::Integer(match &r.adhoc {
                     _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
+                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
+                        self.current_system_key_number(&bt)
+                    }
                     _ => -1,
                 }))
             }

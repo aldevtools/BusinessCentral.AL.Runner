@@ -67,38 +67,41 @@ codeunit 71113 "Chk Current Key Index"
             Error('not selected');
     end;
 
-    // Neighbor: a temporary RecordRef is not measured: main's answer.
+    // Served: a temporary record.
     [Test]
-    procedure CurrentKeyIndex_DisabledKey_Temporary_MainsAnswer()
+    procedure CurrentKeyIndex_DisabledKey_Temporary_Raises()
     var
         Row: Record "Chk Current Row" temporary;
         RR: RecordRef;
     begin
         RR.GetTable(Row);
-        if RR.CurrentKeyIndex(2) <> 2 then
-            Error('temporary: not selected (main selects)');
+        asserterror RR.CurrentKeyIndex(2);
+        if GetLastErrorCode() <> 'DB:KeyNotFound' then
+            Error('code %1', GetLastErrorCode());
     end;
 
-    // Neighbor: a disabled key with SumIndexFields is not measured here: main's answer.
+    // Served: a disabled key with SumIndexFields.
     [Test]
-    procedure CurrentKeyIndex_DisabledSumKey_MainsAnswer()
+    procedure CurrentKeyIndex_DisabledSumKey_Raises()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"Chk Current Row");
-        if RR.CurrentKeyIndex(3) <> 3 then
-            Error('sum key: not selected (main selects)');
+        asserterror RR.CurrentKeyIndex(3);
+        if GetLastErrorCode() <> 'DB:KeyNotFound' then
+            Error('code %1', GetLastErrorCode());
     end;
 
-    // Neighbor: a disabled key with Unique.
+    // Served: a disabled key with Unique.
     [Test]
-    procedure CurrentKeyIndex_DisabledUniqueKey_MainsAnswer()
+    procedure CurrentKeyIndex_DisabledUniqueKey_Raises()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"Chk Current Row");
-        if RR.CurrentKeyIndex(4) <> 4 then
-            Error('unique key: not selected (main selects)');
+        asserterror RR.CurrentKeyIndex(4);
+        if GetLastErrorCode() <> 'DB:KeyNotFound' then
+            Error('code %1', GetLastErrorCode());
     end;
 
     // Neighbor: KeyRef.Active of the disabled Unique key is served by Active (PropertyKeys_Open key 3).
@@ -123,14 +126,26 @@ codeunit 71113 "Chk Current Key Index"
             Error('disabled pending key active');
     end;
 
-    // Neighbor: Pending without reason and tag is not the measured property set: main's answer.
+    // Served: SetView on the disabled key's field reads -1.
     [Test]
-    procedure DisabledPendingKeyBare_MainsAnswer()
+    procedure SetView_DisabledKey_IndexIsMinusOne()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"Chk Current Row");
-        if not RR.KeyIndex(7).Active() then
-            Error('bare pending key not active (main)');
+        RR.SetView('SORTING(Off)');
+        if RR.CurrentKeyIndex() <> -1 then
+            Error('index %1', RR.CurrentKeyIndex());
+    end;
+
+    // Served: Pending without reason and tag.
+    [Test]
+    procedure DisabledPendingKeyBare_IsNotActive()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"Chk Current Row");
+        if RR.KeyIndex(7).Active() then
+            Error('bare pending key active');
     end;
 }

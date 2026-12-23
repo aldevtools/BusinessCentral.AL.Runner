@@ -126,35 +126,35 @@ impl Session {
         slot: usize,
         root: &Rc<RefCell<Instance>>,
         iface: bool,
-    ) -> bool {
+    ) -> Result<bool, Signal> {
         // The owners of corpus PR 1824 (ClearSharedCodeunitWalkFacts.al C12_Owner_Plain :814, _Normal :837, _TableNo
         // :860, _Report :883, _SingleInstanceNotSession :906) and of corpus PR 1810 (a test codeunit,
         // ClearSharedCodeunitSaleTreeIfaceView.al Tree_ClearAllAtEnd :655, and the SingleInstance session,
         // Tree_SessionClearAll_OverDirtyTree :685) reset the same instances.
         let Some(kind) = self.owner_kind(site.object) else {
-            return false;
+            return Ok(false);
         };
         let Some(at) = self.walk_site(kind, site) else {
-            return false;
+            return Ok(false);
         };
         let mut walk = Walk::default();
         walk.link(root, 2);
         self.walk_reach(root, &mut walk);
         if walk.unmeasured || walk.reached.is_empty() {
-            return false;
+            return Ok(false);
         }
         let Some(held) = self.walk_held(kind, at, slot, site, &walk) else {
-            return false;
+            return Ok(false);
         };
         // A temporary table that holds rows or that a record outside shares, in an instance the walk reaches: no probe of
         // the walk measures one (main's cells measure it at the root).
         if !(iface || held) || self.temp_hold(&Value::Codeunit(root.clone())) != TempHold::Empty {
-            return false;
+            return Ok(false);
         }
         drop(walk);
         assume(Assumption::ClearAllWalk);
-        self.reset_keeping_rows(root);
-        true
+        self.reset_keeping_rows(root)?;
+        Ok(true)
     }
 
     /// The call shape of the `ClearAll()` at `site` in an owner of kind `kind`, when a probe measures it; `None` for any

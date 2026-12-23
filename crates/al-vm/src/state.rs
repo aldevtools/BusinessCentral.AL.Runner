@@ -809,12 +809,12 @@ pub(crate) struct EventState {
     /// Set just before a subscriber is called, taken by its frame: the call is an event subscriber dispatch.
     pub(crate) next_is_subscriber: bool,
     /// Set by `publish` just before the raise: the publisher routine (object, routine) and the answer of
-    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`, and whether a by-value Record argument is the
+    /// `Session::raise_args` it took from `raise_args`, and whether a by-value Record argument is the
     /// record of a data item handed from its `OnAfterGetRecord` (`Session::own_item_view_handed`); taken by
     /// `raise_to_subscribers` for `Session::event_publisher`.
-    pub(crate) by_value_publisher: Option<(usize, usize, bool, bool)>,
-    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_arg_var_param`.
-    pub(crate) raise_arg_var_param: bool,
+    pub(crate) by_value_publisher: Option<(usize, usize, crate::records::RaiseArgs, bool)>,
+    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_args`.
+    pub(crate) raise_args: crate::records::RaiseArgs,
     /// Set just before a subscriber is called, taken by its frame (`records::ByValueCall`), cleared after the call: per
     /// subscriber parameter, what `Session::event_args` says of it.
     pub(crate) next_event_args: Vec<crate::records::EventArg>,
@@ -940,6 +940,11 @@ pub(crate) struct ReportState {
     /// The call depth of the `OnInitReport` trigger being run, and whether it called
     /// `CurrReport.Quit` (al-vm reports.rs).
     pub(crate) report_init_depth: Option<usize>,
+    /// The declaring report (object index) a static start admitted before its OnInitReport (`report_init_admitted`).
+    pub(crate) admitted_twin: Option<usize>,
+    /// The variables of a declaring report a served `UseRequestPage(false)` made ready for their `Run()`, or that a served `Run()`
+    /// started (`reports/permission_gates.rs`).
+    pub(crate) variable_phases: Vec<(std::rc::Weak<RefCell<Instance>>, VariablePhase)>,
     pub(crate) report_quit: bool,
     /// The call depth of the report trigger being run and what it may ask of the report
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
@@ -1146,6 +1151,15 @@ pub(crate) enum ColumnError {
     Wrapped,
     /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
     Unwrapped,
+}
+
+/// How far a variable of a declaring report went in the one start sequence served for it (`ReportState::variable_phases`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VariablePhase {
+    /// `UseRequestPage(false)` followed a procedure of the report, and nothing since.
+    Ready,
+    /// A served `Run()` started the variable: a second start is not measured.
+    Started,
 }
 
 /// How a running report body was started (`report_preview_pinned`).

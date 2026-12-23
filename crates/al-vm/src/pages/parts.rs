@@ -58,6 +58,7 @@ impl Session {
         st.borrow_mut().left_view_test_filter = Default::default();
         st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
+        st.borrow_mut().part_first_fill = None;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
@@ -159,7 +160,9 @@ impl Session {
             if child.borrow().instance.is_some() && self.has_source(&child) {
                 self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
             }
+            let writes = self.tx.write_counts.all;
             self.open_page_as(&child, mode, None, None, true)?;
+            child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
         }
         Ok(())
@@ -797,9 +800,9 @@ impl Session {
         self.set_xrec_fields(child, current);
         {
             let mut c = child.borrow_mut();
-            c.window = window.into();
-            c.window_from_start = true;
-            c.window_eof = true;
+            c.window.set_rows(window);
+            c.window.from_start = true;
+            c.window.eof = true;
             c.dirty = false;
         }
         self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
@@ -1247,6 +1250,8 @@ impl Session {
     /// Points part `child` (control `control` of `host`) at the host's current row and loads its
     /// first row.
     pub(in crate::pages) fn sync_part(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.
+        let first_fill = std::mem::take(&mut child.borrow_mut().part_first_fill);
         if !child.borrow().open {
             return Ok(());
         }
@@ -1321,7 +1326,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Default::default();
+            s.window.clear();
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
@@ -1336,10 +1341,12 @@ impl Session {
             let mut c = child.borrow_mut();
             c.field_captions_settled = false;
             c.field_captions_fill_first = true;
+            c.part_first_fill = first_fill;
         }
         let loaded = self.load_first_row(child, mode, from_row);
         {
             let mut c = child.borrow_mut();
+            c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
         }
@@ -1905,7 +1912,7 @@ impl Session {
     /// host, then calls `read_part_rows_around`), `None` on the first row.
     fn both_later_row(&mut self, st: &St) -> Result<Option<PartView>, Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -1925,7 +1932,7 @@ impl Session {
                 "a part with UpdatePropagation Both that runs CurrPage.Update after the part's view left its row (which row it shows then is not pinned)",
             );
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "a part with UpdatePropagation Both that runs CurrPage.Update on a row other than its first of a view longer than a window (not pinned)",
             );
@@ -1984,7 +1991,7 @@ impl Session {
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -2005,7 +2012,7 @@ impl Session {
                 "a part's CurrPage.Update in a control's OnValidate after the part's view left its row (which row it shows then is not pinned)",
             );
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "a part's CurrPage.Update in a control's OnValidate on a row other than its first of a view longer than a window (not pinned)",
             );
@@ -2276,8 +2283,13 @@ impl Session {
     /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused. Every test call on a part passes here (`test_page_op` with no control target, `test_control_op`
-    /// with its target and `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
+    /// reached before are refused.
+    ///
+    /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
+    /// Document hosts of its cells (`save_host_edit_at_unlinked_part_call`).
+    ///
+    /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
+    /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
     /// (`note_test_write_on_part`).
     pub(super) fn first_part_access(
         &mut self,
@@ -2319,9 +2331,9 @@ impl Session {
             .iter()
             .chain(host.borrow().hidden_parts.iter())
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
-        // A new host whose typed SetValue inserted it: the first Visible() of a part without a link saves the edit
-        // (`typed_new_host_part_visible.rs`, corpus PR 2053).
-        if !other_reached && self.save_typed_new_host_at_part_visible(&host, child, m, target.is_none())? {
+        // The first call on a part without a link saves the host's edit (`unlinked_part_saves_host_edit.rs`, corpus PRs 2053,
+        // 2142 and 2213).
+        if !other_reached && self.save_host_edit_at_unlinked_part_call(&host, child, m, target)? {
             return Ok(());
         }
         if !field_read {
@@ -2350,8 +2362,8 @@ impl Session {
         s.host.is_some()
             && s.open
             && s.new_line
-            && s.window_from_start
-            && (s.window.len() < Self::WINDOW || s.window_whole)
+            && s.window.from_start
+            && s.window.short_or_whole()
             && self.is_list(st)
             && self.has_source(st)
             && !self.declares(st, "onfindrecord")
@@ -2368,8 +2380,7 @@ impl Session {
             s.host.is_some()
                 && s.open
                 && !s.new_line
-                && s.window_from_start
-                && s.window.len() < Self::WINDOW
+                && s.window.short_from_start()
                 && s.cursor == Cursor::Row
                 && !s.draft
                 && !s.dirty
@@ -2391,11 +2402,7 @@ impl Session {
     fn find_part_view_held(&self, st: &St) -> bool {
         let shape = {
             let s = st.borrow();
-            s.host.is_some()
-                && s.open
-                && s.new_line
-                && s.window_from_start
-                && (s.window.len() < Self::WINDOW || s.window_whole)
+            s.host.is_some() && s.open && s.new_line && s.window.from_start && s.window.short_or_whole()
         } && self.is_list(st)
             && self.has_source(st)
             && self.declares(st, "onfindrecord")

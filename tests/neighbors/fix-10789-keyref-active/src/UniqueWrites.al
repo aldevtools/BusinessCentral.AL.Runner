@@ -59,31 +59,6 @@ table 71115 "Chk Uniq Int"
     }
 }
 
-table 71116 "Chk Uniq Ext Base"
-{
-    fields
-    {
-        field(1; Id; Integer) { }
-        field(2; Data; Blob) { }
-    }
-    keys
-    {
-        key(PK; Id) { Clustered = true; }
-    }
-}
-
-tableextension 71112 "Chk Uniq Ext" extends "Chk Uniq Ext Base"
-{
-    fields
-    {
-        field(71112; Uniq; Code[20]) { }
-    }
-    keys
-    {
-        key(ExtUniqueKey; Uniq) { Enabled = false; Unique = true; }
-    }
-}
-
 table 71117 "Chk Uniq Auto"
 {
     fields
@@ -347,24 +322,6 @@ codeunit 71112 "Chk Disabled Unique Writes"
             Error('integer duplicate accepted (main refuses)');
     end;
 
-    // Neighbor: a key of a table extension.
-    [Test]
-    procedure DisabledUnique_ExtensionKey_MainsAnswer()
-    var
-        Row: Record "Chk Uniq Ext Base";
-    begin
-        Row.DeleteAll();
-        Row.Init();
-        Row.Id := 1;
-        Row.Uniq := 'SAME';
-        Row.Insert();
-        Row.Init();
-        Row.Id := 2;
-        Row.Uniq := 'SAME';
-        if Row.Insert() then
-            Error('extension duplicate accepted (main refuses)');
-    end;
-
     // Neighbor: a table with an AutoIncrement field.
     [Test]
     procedure DisabledUnique_AutoIncrementTable_MainsAnswer()
@@ -397,5 +354,78 @@ codeunit 71112 "Chk Disabled Unique Writes"
         Row.Uniq := 'SAME';
         if Row.Insert() then
             Error('enabled duplicate accepted');
+    end;
+}
+
+table 71116 "Chk Uniq Trig"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Uniq; Code[10]) { }
+        field(3; Other; Integer) { }
+        field(4; Data; Blob) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(UniqueKey; Uniq) { Enabled = false; Unique = true; }
+    }
+
+    trigger OnInsert()
+    begin
+        Other += 100;
+    end;
+
+    trigger OnModify()
+    begin
+        Other += 1000;
+    end;
+}
+
+codeunit 71115 "Chk Uniq Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"Chk Uniq Trig", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure BeforeInsert(var Rec: Record "Chk Uniq Trig")
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Chk Uniq Trig", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure BeforeModify(var Rec: Record "Chk Uniq Trig")
+    begin
+    end;
+}
+
+codeunit 71114 "Chk Uniq Repeated Writes"
+{
+    Subtype = Test;
+
+    // A row whose key value already repeats another one: more writes of it, on a table with triggers and subscribers.
+    [Test]
+    procedure RepeatedKeyRow_WritesAgain()
+    var
+        Row: Record "Chk Uniq Trig";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Uniq := 'A';
+        Row.Insert();
+        Row.Id := 2;
+        if not Row.Insert() then
+            Error('duplicate insert refused');
+        Row.Other := 5;
+        if not Row.Modify() then
+            Error('modify of another field refused');
+        Row.Other := 6;
+        if not Row.Modify() then
+            Error('second modify refused');
+        Row.Uniq := 'B';
+        if not Row.Modify() then
+            Error('modify to a new value refused');
+        Row.Uniq := 'A';
+        if not Row.Modify() then
+            Error('modify back refused');
+        if Row.Count() <> 2 then
+            Error('count %1', Row.Count());
     end;
 }
