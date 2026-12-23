@@ -1,7 +1,119 @@
-// Neighbors of the XmlNameTable, Format and NamespacePrefix cells of issue 9507. The first codeunit holds the pinned shapes and
-// the ones that keep main's answer; every test of the second one is refused by main and by the head: no test measures its shape.
+// Neighbors of the XmlNameTable, Format and NamespacePrefix cells of issue 9507. XNT Kept: shapes no test measures
+// that keep main's answer. XNT Served: the pinned shapes. XNT Refused: shapes no test measures that main and the head refuse.
 
-codeunit 50100 "XNT Served"
+codeunit 50100 "XNT Kept"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure VariableTable_IntoManagerWithNamespace_Lookup()
+    // keeps main's answer
+    var
+        NT: XmlNameTable;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(NT);
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManagerWithScope_Lookup()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.PushScope();
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManagerWithTable_Lookup()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagersTable_IntoManagerWithNamespace_Lookup()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        NT := Doc.NameTable();
+        Mgr.NameTable(NT);
+        MgrB.AddNamespace('p', 'urn:p');
+        MgrB.NameTable(NT);
+        Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentType_KeepsMain()
+    // keeps main's answer
+    var
+        Dt: XmlDocumentType;
+        Got: Text;
+    begin
+        Dt := XmlDocumentType.Create('a', '', '', '');
+        Got := Format(Dt);
+        if Got <> '<!DOCTYPE a PUBLIC "" ""[]>' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Name_AttachedUndeclaredInTree_KeepsMain()
+    // keeps main's answer
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        P: XmlElement;
+        N: XmlNode;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        P := XmlElement.Create('p');
+        P.Add(E);
+        P.GetChildElements().Get(1, N);
+        N.AsXmlElement().Add(A);
+        Got := A.Name();
+        if Got <> ':k' then
+            Error('got [%1]', Got);
+    end;
+}
+
+codeunit 50101 "XNT Served"
 {
     Subtype = Test;
 
@@ -96,79 +208,6 @@ codeunit 50100 "XNT Served"
     end;
 
     [Test]
-    procedure VariableTable_IntoManagerWithNamespace_Lookup()
-    // keeps main's answer
-    var
-        NT: XmlNameTable;
-        Mgr: XmlNamespaceManager;
-        Txt: Text;
-        Got: Text;
-    begin
-        Mgr.AddNamespace('p', 'urn:p');
-        Mgr.NameTable(NT);
-        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
-        if Got <> 'Yes|urn:p' then
-            Error('got [%1]', Got);
-    end;
-
-    [Test]
-    procedure DocumentTable_IntoManagerWithScope_Lookup()
-    // keeps main's answer
-    var
-        Doc: XmlDocument;
-        Mgr: XmlNamespaceManager;
-        Txt: Text;
-        Got: Text;
-    begin
-        XmlDocument.ReadFrom('<a/>', Doc);
-        Mgr.AddNamespace('p', 'urn:p');
-        Mgr.PushScope();
-        Mgr.NameTable(Doc.NameTable());
-        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
-        if Got <> 'Yes|urn:p' then
-            Error('got [%1]', Got);
-    end;
-
-    [Test]
-    procedure DocumentTable_IntoManagerWithTable_Lookup()
-    // keeps main's answer
-    var
-        Doc: XmlDocument;
-        Mgr: XmlNamespaceManager;
-        Txt: Text;
-        Got: Text;
-    begin
-        XmlDocument.ReadFrom('<a/>', Doc);
-        Mgr.NameTable(Doc.NameTable());
-        Mgr.AddNamespace('p', 'urn:p');
-        Mgr.NameTable(Doc.NameTable());
-        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
-        if Got <> 'Yes|urn:p' then
-            Error('got [%1]', Got);
-    end;
-
-    [Test]
-    procedure ManagersTable_IntoManagerWithNamespace_Lookup()
-    // keeps main's answer
-    var
-        Doc: XmlDocument;
-        Mgr: XmlNamespaceManager;
-        MgrB: XmlNamespaceManager;
-        NT: XmlNameTable;
-        Txt: Text;
-        Got: Text;
-    begin
-        XmlDocument.ReadFrom('<a/>', Doc);
-        NT := Doc.NameTable();
-        Mgr.NameTable(NT);
-        MgrB.AddNamespace('p', 'urn:p');
-        MgrB.NameTable(NT);
-        Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
-        if Got <> 'Yes|urn:p' then
-            Error('got [%1]', Got);
-    end;
-
-    [Test]
     procedure Format_ReadDocument()
     var
         Doc: XmlDocument;
@@ -254,19 +293,6 @@ codeunit 50100 "XNT Served"
     end;
 
     [Test]
-    procedure Format_DocumentType_KeepsMain()
-    // keeps main's answer
-    var
-        Dt: XmlDocumentType;
-        Got: Text;
-    begin
-        Dt := XmlDocumentType.Create('a', '', '', '');
-        Got := Format(Dt);
-        if Got <> '<!DOCTYPE a PUBLIC "" ""[]>' then
-            Error('got [%1]', Got);
-    end;
-
-    [Test]
     procedure Prefix_AttachedUndeclared()
     var
         E: XmlElement;
@@ -296,30 +322,9 @@ codeunit 50100 "XNT Served"
         if Got <> 'n:k|n' then
             Error('got [%1]', Got);
     end;
-
-    [Test]
-    procedure Name_AttachedUndeclaredInTree_KeepsMain()
-    // keeps main's answer
-    var
-        E: XmlElement;
-        A: XmlAttribute;
-        P: XmlElement;
-        N: XmlNode;
-        Got: Text;
-    begin
-        A := XmlAttribute.Create('k', 'urn:x', 'v');
-        E := XmlElement.Create('e');
-        P := XmlElement.Create('p');
-        P.Add(E);
-        P.GetChildElements().Get(1, N);
-        N.AsXmlElement().Add(A);
-        Got := A.Name();
-        if Got <> ':k' then
-            Error('got [%1]', Got);
-    end;
 }
 
-codeunit 50101 "XNT Refused"
+codeunit 50102 "XNT Refused"
 {
     Subtype = Test;
 
