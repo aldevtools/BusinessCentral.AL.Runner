@@ -1008,7 +1008,7 @@ impl Session {
                 // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
                 // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
                 if read_after_goto {
-                    self.populate_current(st)?;
+                    self.read_unread_row(st)?;
                 }
                 self.populate_current(st)?;
             }

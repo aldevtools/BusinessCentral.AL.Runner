@@ -573,10 +573,7 @@ impl Session {
                 PageMethod::Close
                     if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
                 {
-                    let rec = self.page_rec(st);
-                    if self.stored_row(&rec)?.is_some() {
-                        self.populate_current(st)?;
-                    }
+                    self.read_unread_row(st)?;
                 }
                 PageMethod::Next | PageMethod::GoToKey | PageMethod::Last | PageMethod::First | PageMethod::Close => {}
                 // A read of the page itself is a field call as in `controls.rs` (kept for baseline case 68164

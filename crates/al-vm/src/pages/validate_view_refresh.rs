@@ -104,8 +104,6 @@ pub(crate) struct ValidateView {
     walked: bool,
     nexted: bool,
     pending: Option<Pending>,
-    /// The primary key of the row the page's OnAfterGetRecord last ran for.
-    last_read: Option<Vec<Value>>,
     /// The rule changed what a call did: every later call must be one the cells make.
     ran: bool,
 }
@@ -120,17 +118,9 @@ impl ValidateView {
             walked,
             nexted,
             pending,
-            last_read,
             ran,
         } = self;
-        !*off
-            && page.is_none()
-            && steps.is_empty()
-            && !*walked
-            && !*nexted
-            && pending.is_none()
-            && last_read.is_none()
-            && !*ran
+        !*off && page.is_none() && steps.is_empty() && !*walked && !*nexted && pending.is_none() && !*ran
     }
 }
 
@@ -207,12 +197,7 @@ impl Session {
         let page = match v.page {
             Some(page) => page,
             None => match self.validate_view_page(st) {
-                Some(page) => {
-                    // The open read the view from its first row, ending on it (ListValidateFilterRefresh.al:815 and every
-                    // cell, `open` `P.AGR(A);P.AGR(B);P.AGR(C);P.AGR(A);`).
-                    v.last_read = self.validate_view_first_key(st)?;
-                    *v.page.insert(page)
-                }
+                Some(page) => *v.page.insert(page),
                 None => return Ok(false),
             },
         };
@@ -305,7 +290,7 @@ impl Session {
         Ok(true)
     }
 
-    /// The page reads its row (OnAfterGetRecord) when it holds no edit and its last read was of another row: before a SetValue
+    /// The page reads its row (`read_unread_row`, the owner of the rule) on the pages of `CellPage::reads_first`: before a SetValue
     /// or the action, and at Close (ListValidateFilterRefresh.al:832 `setname` and `setvalue` begin `P.AGR(C);`, after the open
     /// and after a refresh that read back to the first row; :1003 `P.AGR(B);` on the middle row after the open, and nothing
     /// before its second SetValue, whose refresh ended on B; :1037 nothing on the first row; :1413 nothing before the SetValue
@@ -313,27 +298,13 @@ impl Session {
     /// After the walk Close reads nothing: Next until it answers No ends on the new line, which holds no stored row (:832 `walk`
     /// `B,C,,`, `close` empty).
     fn validate_view_read_row(&mut self, st: &St, v: &mut ValidateView) -> Result<(), Signal> {
-        if !v.page.is_some_and(CellPage::reads_first) {
+        let Some(page) = v.page.filter(|p| p.reads_first()) else {
             return Ok(());
-        }
-        let rec = self.page_rec(st);
-        let shape = {
-            let s = st.borrow();
-            !s.dirty && !s.draft && s.cursor == Cursor::Row && s.open
         };
-        if !shape || self.stored_row(&rec)?.is_none() {
-            return Ok(());
-        }
-        let key = self.table(&rec)?.primary_key(&rec.borrow().fields);
-        if v.last_read.as_ref().is_some_and(|k| Self::same_key(k, &key)) {
-            return Ok(());
-        }
-        if let Some(page) = v.page {
+        if self.read_unread_row(st)? {
             assume(page.assumption());
+            v.ran = true;
         }
-        v.ran = true;
-        self.populate_current(st)?;
-        v.last_read = Some(key);
         Ok(())
     }
 
@@ -374,16 +345,6 @@ impl Session {
             }
             _ => false,
         }
-    }
-
-    /// The primary key of the first row of the page's view.
-    fn validate_view_first_key(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        Ok(self
-            .view_rows(&Self::full_view(&rec), 1)?
-            .first()
-            .map(|r| table.primary_key(r)))
     }
 
     /// Every call the test made on `st`, a page of kind `page`, since it opened ended as the cells' calls do: an error only
@@ -450,14 +411,6 @@ impl Session {
             Some(false) => Upd::False,
             Some(true) => Upd::True,
         };
-        if p.ctl.is_none() {
-            let rec = self.page_rec(st);
-            let key = self.table(&rec)?.primary_key(&rec.borrow().fields);
-            v.last_read = match self.view_index(&rec, &key)? {
-                Some(0) => Some(key),
-                _ => self.validate_view_first_key(st)?,
-            };
-        }
         Ok(match p.ctl {
             Some(c) if update == Upd::None => Set(c, Upd::None, change, None),
             Some(_) => Step::Other,
@@ -639,12 +592,6 @@ impl Session {
                 // The note `read_list_again_from_row_as` leaves for a refresh without OnAfterGetCurrRecord would end the next
                 // one.
                 st.borrow_mut().refresh.spend_reads_done();
-                // The reads went back to the first row of the view when rows stood before the row, else they ended on the row.
-                let last_read = match at {
-                    Some(0) => Some(at_key),
-                    _ => self.validate_view_first_key(st)?,
-                };
-                st.borrow_mut().validate_view.last_read = last_read;
                 true
             }
             // With OnAfterGetCurrRecord the row is read twice more after the way back, then OnAfterGetCurrRecord
@@ -713,11 +660,6 @@ impl Session {
         }
         if !with_curr {
             st.borrow_mut().refresh.spend_reads_done();
-            let last_read = match at {
-                Some(0) => Some(at_key),
-                _ => self.validate_view_first_key(st)?,
-            };
-            st.borrow_mut().validate_view.last_read = last_read;
         }
         Ok(true)
     }
