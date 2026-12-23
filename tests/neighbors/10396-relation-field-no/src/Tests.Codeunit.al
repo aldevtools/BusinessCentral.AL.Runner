@@ -151,42 +151,6 @@ codeunit 50150 "NB RFF Tests"
     end;
 
     [Test]
-    procedure Next_Flow_TwoConsts()
-    begin
-        Check(Database::"NBF Source", 121, Database::"NBF Bin");
-    end;
-
-    [Test]
-    procedure Next_Flow_TwoKeys()
-    begin
-        Check(Database::"NBF Source", 122, Database::"NBF Two");
-    end;
-
-    [Test]
-    procedure Next_Flow_Code7()
-    begin
-        Check(Database::"NBF Source", 123, Database::"NBF Bin");
-    end;
-
-    [Test]
-    procedure Next_Flow_NotBlank()
-    begin
-        Check(Database::"NBF Source", 124, Database::"NBF Bin");
-    end;
-
-    [Test]
-    procedure Next_Flow_Temporary()
-    begin
-        Check(Database::"NBF Source", 125, Database::"NBO Buffer");
-    end;
-
-    [Test]
-    procedure Next_Flow_Int_Code10Key()
-    begin
-        Check(Database::"NBF Source", 126, Database::"NBF Bin10");
-    end;
-
-    [Test]
     procedure Modify_Gives_Code10_Own()
     begin
         Check(Database::"NBO Shelf", 2, Database::"NBF Bin");
@@ -229,14 +193,65 @@ codeunit 50150 "NB RFF Tests"
     end;
 
     [Test]
-    procedure Next_Flow_Ext()
-    begin
-        Check(Database::"NBO Shelf", 50101, Database::"NBF Bin");
-    end;
-
-    [Test]
     procedure Key_FirstNotBlank_OtherTwo()
     begin
         Check(Database::"NBF Keyed", 1, Database::"NBO Two");
+    end;
+}
+
+// The shapes that stay refused. A codeunit of their own, so that no served test runs after a refused one.
+codeunit 50151 "NB RFF Next Tests"
+{
+    Subtype = Test;
+
+    local procedure Check(TableNo: Integer; FieldNo: Integer; RelTable: Integer)
+    var
+        F: Record Field;
+    begin
+        F.Get(TableNo, FieldNo);
+        if (F.RelationTableNo <> RelTable) or (F.RelationFieldNo <> 0) then
+            Error('got %1/%2, expected %3/0', F.RelationTableNo, F.RelationFieldNo, RelTable);
+    end;
+
+    [Test]
+    procedure Next_Flow_TwoConsts()
+    begin
+        Check(Database::"NBF Source", 121, Database::"NBF Bin");
+    end;
+
+    [Test]
+    procedure Next_Flow_TwoKeys()
+    begin
+        Check(Database::"NBF Source", 122, Database::"NBF Two");
+    end;
+
+    [Test]
+    procedure Next_Flow_Code7()
+    begin
+        Check(Database::"NBF Source", 123, Database::"NBF Bin");
+    end;
+
+    [Test]
+    procedure Next_Flow_NotBlank()
+    begin
+        Check(Database::"NBF Source", 124, Database::"NBF Bin");
+    end;
+
+    [Test]
+    procedure Next_Flow_Temporary()
+    begin
+        Check(Database::"NBF Source", 125, Database::"NBO Buffer");
+    end;
+
+    [Test]
+    procedure Next_Flow_Int_Code10Key()
+    begin
+        Check(Database::"NBF Source", 126, Database::"NBF Bin10");
+    end;
+
+    [Test]
+    procedure Next_Flow_Ext()
+    begin
+        Check(Database::"NBO Shelf", 50101, Database::"NBF Bin");
     end;
 }
