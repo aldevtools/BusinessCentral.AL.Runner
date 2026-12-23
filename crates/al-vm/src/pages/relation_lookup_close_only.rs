@@ -26,6 +26,7 @@ impl Session {
     ///   HVF_NewTypedKey_VisibleVariableFalse), a key field looked up (:4811 HK_NewUntouched_KeyField, :6263
     ///   K2_LookupK1_OtherBlank_HostEmpty, :6417 K2_LookupK2_OtherBlank_HostEmpty), FlowFields on the page (:6571
     ///   HF_FlowFields_NewUntouched), a trigger on another field that calls a procedure (:6695 HV_NoteValidate_NewUntouched);
+    /// - the relation: `plain_field_relation`;
     /// - the lookup page: `close_only_page_is`;
     /// - the handler: `handler_only_closes`.
     ///
@@ -34,9 +35,20 @@ impl Session {
         let page = related.borrow().object;
         self.relation_host(st) == Some(RelationOrigin::List)
             && field.on_lookup.is_none()
+            && Self::plain_field_relation(field)
             && self.relation_control_plain(st, idx)
             && self.close_only_page_is(related)
             && self.handler_only_closes(page)
+    }
+
+    /// The relation is the one the field's declaration writes, with one arm, no condition and no where(): the only kind the
+    /// cells have (corpus PR 2349, LookupCloseOnlyObjects.al at b46cb9f5bf, `LKC Host` field "Ref", :4318 HL_NewUntouched_Ref).
+    /// A control's own TableRelation (its field has none), an `if`/`else` relation and one a `modify(..)` set are not measured.
+    fn plain_field_relation(field: &ir::Field) -> bool {
+        field.relation
+            && field.relation_set_by == ir::RelationSetBy::Declaration
+            && matches!(field.relation_arms.as_slice(), [arm]
+                if arm.conditions.is_empty() && arm.wheres.as_ref().is_some_and(Vec::is_empty))
     }
 
     /// The lookup page `related` is a shape the cells measured to run no code of its own between the open and the close of the
