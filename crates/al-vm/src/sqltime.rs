@@ -69,11 +69,7 @@ pub(crate) fn keeps_past_midnight(t: &TableDef, schema: &al_ir::Table, i: usize)
         && f.id < 2_000_000_000
         && schema.fields.get(i).is_some_and(|s| s.declared_in == Some(t.object))
         && !t.keys[0].contains(&i)
-        && schema.keys.iter().enumerate().skip(1).any(|(k, key)| {
-            key.as_slice() == [i]
-                && schema.key_declared_in.get(k) == Some(&Some(t.object))
-                && schema.key_props.get(k).is_some_and(Vec::is_empty)
-        })
+        && (1..schema.keys.len()).any(|k| crate::decimal_column::plain_secondary_key_on(t, schema, k, i))
 }
 
 /// Whether `t` (a Time, not 0) rounds to a whole day in the column.
