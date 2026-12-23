@@ -1,7 +1,7 @@
 //! A Provider chain whose Provider is declared in the FactBoxes area of the host page itself (crates/al-vm/src/pages/
 //! provider_hidden.rs `chain_outside_pinned_areas`, al-runner issue 7748). On a stored host whose Provider shows a row it runs;
-//! a new host and a Provider that shows no row stay refused (corpus pull request 1324 measured them; the runner does not model
-//! them).
+//! a new host stays refused, and so does a linked part other than a ListPart over a Provider that shows no row (every measured
+//! linked part is a ListPart).
 
 use al_testrun::Outcome;
 
@@ -64,7 +64,7 @@ codeunit 69976 C
         P.Close();
     end;
 
-    // A stored host whose Provider shows no row, while a row holds the blank link value: refused.
+    // A stored host whose Provider shows no row and whose linked part is a CardPart: refused.
     [Test]
     procedure StoredHost_ProviderNoRow()
     var P: TestPage "PC Host";

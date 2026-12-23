@@ -349,24 +349,32 @@ impl Session {
         Ok(true)
     }
 
-    /// The one empty Provider still refused: a CardPart in `area(FactBoxes)` with no row at all. BC runs that CardPart's
-    /// OnNewRecord and OnAfterGetCurrRecord as the host moves onto a row without lines, which is not modelled (al-runner issue
-    /// 11177).
-    pub(super) fn refuse_empty_card_part_factbox_provider(
+    /// The empty Providers still refused, both over no row at all. A CardPart in `area(FactBoxes)` as the Provider: BC runs
+    /// its OnNewRecord and OnAfterGetCurrRecord as the host moves onto a row without lines, which is not modelled (al-runner
+    /// issue 11177). A linked part other than a ListPart on a chain `chain_outside_pinned_areas` names: every measured linked
+    /// part is a ListPart (corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `detail-row()`).
+    pub(super) fn refuse_unmeasured_empty_provider(
         &self,
         host: &St,
         provider: usize,
-        st: &St,
+        provider_page: &St,
+        linked_page: &St,
     ) -> Result<(), Signal> {
+        if provider_page.borrow().cursor != Cursor::None {
+            return Ok(());
+        }
         let engine = self.engine();
-        let object = st.borrow().object as usize;
-        if st.borrow().cursor == Cursor::None
-            && page_of(&engine, host).controls[provider].factbox
-            && engine.object_facts[object].page_type_lower() == "cardpart"
-        {
+        let page_type = |st: &St| engine.object_facts[st.borrow().object as usize].page_type_lower();
+        if page_of(&engine, host).controls[provider].factbox && page_type(provider_page) == "cardpart" {
             return unsupported(
                 "a part linked through a CardPart Provider part in area(FactBoxes) that shows no row (the CardPart's blank \
                  record triggers there are not modelled)",
+            );
+        }
+        if self.chain_outside_pinned_areas(host) && page_type(linked_page) != "listpart" {
+            return unsupported(
+                "a part other than a ListPart linked through a Provider part that shows no row, on a Provider chain declared \
+                 in the base page's FactBoxes or added by a page extension outside FactBoxes (not measured)",
             );
         }
         Ok(())

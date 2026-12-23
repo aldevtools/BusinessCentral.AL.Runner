@@ -1335,7 +1335,7 @@ impl Session {
                         .provider
                         .is_some_and(|provider| self.provider_passes(host, provider, src_page) == ProviderPass::NoRow);
                     if let (true, Some(provider)) = (no_provider_row, link.provider) {
-                        self.refuse_empty_card_part_factbox_provider(host, provider, src_page)?;
+                        self.refuse_unmeasured_empty_provider(host, provider, src_page, child)?;
                         empty.push(fresh.len());
                     }
                     let value = if src_page.borrow().cursor == Cursor::None || unsaved_host || no_provider_row {
