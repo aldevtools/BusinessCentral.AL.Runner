@@ -20,7 +20,8 @@ use crate::native::{Ctx, HttpOutgoing, NativeFn, Signal, raise, unsupported};
 use crate::signature::Signature;
 use crate::value::{
     CookieState, Header, HeaderBag, HeaderKind, HttpClientState, HttpContentState, HttpHeaderList, HttpRequestState,
-    HttpResponseState, LibraryValue, TestHttpRequestState, TestHttpResponseState, Value, new_header_list,
+    HttpResponseState, LibraryValue, TestHttpRequestState, TestHttpResponseState, UnpinnedReads, Value,
+    new_header_list,
 };
 use std::cell::RefCell;
 use std::rc::Rc;

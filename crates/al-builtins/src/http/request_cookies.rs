@@ -21,29 +21,50 @@ pub(super) fn cookie_header_guard(b: &HeaderBag, name: Option<&str>) -> Result<(
     Ok(())
 }
 
+/// A header value that is a single `name=value` pair.
+fn pair(v: &str) -> Option<(&str, &str)> {
+    let (n, value) = v.split_once('=')?;
+    (!v.contains(';') && !n.trim().is_empty()).then(|| (n.trim(), value))
+}
+
 /// The request's cookies in order: (index of the header value, name, value). A value that is no single `name=value`
 /// pair (several pairs, or one without `=`) is not pinned.
+///
+/// In a Cookie header that holds a SecretText every pair is a cookie, whether SetCookie wrote it or not; a name is listed
+/// once, where it first stands, with its last value (http-secret-header-names). Another value of it is no cookie.
 fn cookies(b: &HeaderBag) -> Result<Vec<(usize, String, String)>, Signal> {
-    let Some(Header { values, .. }) = find_plain(&b.items, COOKIE) else {
+    let Some(Header { values, secret, .. }) = find(&b.items, COOKIE) else {
         return Ok(Vec::new());
     };
-    if !b.set_cookies {
+    if *secret {
+        assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+    } else if !b.set_cookies {
         return unsupported("the cookies of a request whose Cookie header was added without SetCookie (not pinned)");
     }
-    let mut out = Vec::new();
+    let mut out: Vec<(usize, String, String)> = Vec::new();
     for (i, v) in values.iter().enumerate() {
-        match v.split_once('=') {
-            Some((n, val)) if !v.contains(';') && !n.trim().is_empty() => {
-                out.push((i, n.trim().to_string(), val.to_string()))
+        let Some((n, val)) = pair(v) else {
+            if *secret {
+                continue;
             }
-            _ => {
-                return unsupported(format!(
-                    "a Cookie header value `{v}` that is no single name=value pair (not pinned)"
-                ));
-            }
+            return unsupported(format!(
+                "a Cookie header value `{v}` that is no single name=value pair (not pinned)"
+            ));
+        };
+        match out.iter_mut().find(|(_, seen, _)| *secret && seen == n) {
+            Some(cookie) => cookie.2 = val.to_string(),
+            None => out.push((i, n.to_string(), val.to_string())),
         }
     }
     Ok(out)
+}
+
+/// The index of the `Cookie` header, of a request that has one.
+fn cookie_entry(b: &HeaderBag) -> usize {
+    b.items
+        .iter()
+        .position(|h| h.name.eq_ignore_ascii_case(COOKIE))
+        .expect("the header holds it")
 }
 
 fn request_headers(r: Option<&mut Value>) -> Result<HttpHeaderList, Signal> {
@@ -81,17 +102,22 @@ fn value_ok(v: &str) -> Result<bool, Signal> {
 /// Sets cookie `name`: a cookie of that name in another case is replaced where it stands, name and value
 /// (corpus:"LT P97 Req Cookie"/SetCookie_NoUri `names_after_case` = `A;b`); a new one goes last.
 fn set(b: &mut HeaderBag, name: &str, value: &str) -> Result<(), Signal> {
-    let pair = format!("{name}={value}");
+    let value_pair = format!("{name}={value}");
     match cookies(b)?.into_iter().find(|(_, n, _)| n.eq_ignore_ascii_case(name)) {
         Some((i, _, _)) => {
-            let at = b
-                .items
-                .iter()
-                .position(|h| h.name.eq_ignore_ascii_case(COOKIE))
-                .expect("the header holds it");
-            b.items[at].values[i] = pair;
+            let at = cookie_entry(b);
+            let h = &mut b.items[at];
+            h.values[i] = value_pair;
+            // Of a SecretText header every other value of the name goes (http-secret-header-names).
+            if h.secret {
+                let mut at = 0;
+                h.values.retain(|v| {
+                    at += 1;
+                    at <= i + 1 || !pair(v).is_some_and(|(n, _)| n.eq_ignore_ascii_case(name))
+                });
+            }
         }
-        None => push_value(&mut b.items, COOKIE, pair, false),
+        None => push_value(&mut b.items, COOKIE, value_pair, false),
     }
     b.set_cookies = true;
     Ok(())
@@ -191,16 +217,19 @@ pub(super) fn request_remove_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
         .find(|(_, n, _)| *n == name && !name.is_empty());
     let removed = match found {
         Some((i, _, _)) => {
-            let at = b
-                .items
-                .iter()
-                .position(|h| h.name.eq_ignore_ascii_case(COOKIE))
-                .expect("the header holds it");
-            b.items[at].values.remove(i);
-            if b.items[at].values.is_empty() {
-                return unsupported(
-                    "RemoveCookie of the last cookie of a request (what its Cookie header is then is not pinned)",
-                );
+            let at = cookie_entry(&b);
+            if b.items[at].secret {
+                // Every value of the name goes, also the last cookie: the header is then listed no longer and still holds a
+                // SecretText, and what its values read as is refused like after SetCookie (http-secret-header-names).
+                b.items[at].values.retain(|v| !pair(v).is_some_and(|(n, _)| n == name));
+                b.set_cookies = true;
+            } else {
+                b.items[at].values.remove(i);
+                if b.items[at].values.is_empty() {
+                    return unsupported(
+                        "RemoveCookie of the last cookie of a request (what its Cookie header is then is not pinned)",
+                    );
+                }
             }
             true
         }

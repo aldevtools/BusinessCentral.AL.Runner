@@ -1823,6 +1823,19 @@ pub struct Header {
     pub secret: bool,
     /// Some value was added as text.
     pub plain: bool,
+    /// The reads of this entry that rest on http-secret-header-names because of the content write that made it.
+    pub unpinned: UnpinnedReads,
+}
+
+/// See [`Header::unpinned`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum UnpinnedReads {
+    #[default]
+    None,
+    /// `WriteFrom(SecretText)` set it: every read but `Contains`, which corpus:"LT P97 Content Secret" pins.
+    Values,
+    /// `WriteFrom(InStream)` left a secret entry standing: every read.
+    All,
 }
 
 /// The headers of a request, response, content or client: names with the casing they were first added with,
@@ -1831,10 +1844,6 @@ pub struct Header {
 pub struct HeaderBag {
     pub kind: HeaderKind,
     pub items: Vec<Header>,
-    /// The headers of a content written from a SecretText: they list one header that is not the Content-Type, which no test
-    /// names (corpus:"LT P97 Content Secret"/Secret_Content_Headers `keys` 1, `has_type` No). Reading
-    /// the list, or a header other than the Content-Type, is refused.
-    pub unnamed_secret_header: bool,
     /// `HttpRequestMessage.SetCookie` wrote the `Cookie` header of these request headers (http::request_cookies).
     pub set_cookies: bool,
     /// Something other than the measured calls changed this collection: Add of a text value, TryAddWithoutValidation,
@@ -1846,14 +1855,20 @@ pub struct HeaderBag {
 }
 
 impl Header {
+    /// An entry whose values were all added as text, or all as SecretText.
+    pub fn new(name: String, values: Vec<String>, secret: bool) -> Header {
+        Header {
+            name,
+            values,
+            secret,
+            plain: !secret,
+            unpinned: UnpinnedReads::None,
+        }
+    }
+
     /// The `Content-Type` a fresh or cleared content holds.
     pub fn default_content_type() -> Header {
-        Header {
-            name: "Content-Type".into(),
-            values: vec!["text/plain; charset=utf-8".into()],
-            secret: false,
-            plain: true,
-        }
+        Header::new("Content-Type".into(), vec!["text/plain; charset=utf-8".into()], false)
     }
 }
 
