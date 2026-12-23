@@ -453,7 +453,7 @@ codeunit 91300 "NB Enum Tests"
         Host.Close();
     end;
 
-    // Main's refusal stays (HIGH 4): OpenEdit with no line, with two lines.
+    // Served under the assumption: OpenEdit with no line, with two lines (main refused both).
     [Test]
     procedure ThreeMembers_OpenEdit_NoLines_NewRow()
     var
