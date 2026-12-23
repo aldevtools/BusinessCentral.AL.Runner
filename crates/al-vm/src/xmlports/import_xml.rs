@@ -733,7 +733,15 @@ impl Session {
         self.xp_import_attrs(inst, schema, node, elem, None)?;
         let mut seq = Sequence::new(schema, node);
         let mut linked: Vec<usize> = Vec::new();
-        for ce in elem.elements() {
+        let mut rest = elem.elements();
+        while let Some(ce) = rest.next() {
+            // A row after a duplicate key failure of an earlier row of a UseLax import: BC leaves out the OnAfterInsert subscriber
+            // call of the row, which the row step here calls (XpDefaultNsMatrix.al `B_L3_dup_pre1_tp_gap2`, `B_L3_dup_pre1_f2_gap2`;
+            // al-runner issue 10858). Not measured for the namespace shape: the rest of the document goes main's way (elements
+            // by their written name), as for a document `xp_import_prefixed` declined.
+            if schema.resolves() && schema.xp().use_lax && self.deferred_insert_is_duplicate_key() {
+                schema.walked.set(false);
+            }
             let Some(child) = seq.accept(schema, ce)? else {
                 continue;
             };
@@ -741,8 +749,22 @@ impl Session {
                 ir::XmlNodeKind::Table => {
                     let first = !linked.contains(&child);
                     linked.push(child);
-                    self.xp_import_record(inst, schema, child, ce, RowAt::new(first))?;
+                    let row = self.xp_import_record(inst, schema, child, ce, RowAt::new(first))?;
                     if Self::xp_import_stopped(inst) {
+                        // BC keeps reading the document and checks every later sibling against the schema: the element by its
+                        // namespace and written name, the elements below it by their namespace alone (corpus PR 2281,
+                        // XpDefaultNsMatrix.al `H_brk1_*`, `D_T3_tp_r2_brk1`, `D_T3_f2_r2_brk1`; no trigger runs, no
+                        // end-of-content check).
+                        if row == Row::InitBroke && prefixed_import::break_measured(schema) {
+                            for ce in rest {
+                                if let Some(row) = seq.accept(schema, ce)? {
+                                    let mut fields = Sequence::new(schema, row).without_spelling();
+                                    for field in ce.elements() {
+                                        fields.accept(schema, field)?;
+                                    }
+                                }
+                            }
+                        }
                         return Ok(());
                     }
                 }
@@ -1286,7 +1308,7 @@ impl Session {
                 other => other?,
             }
         };
-        rec.borrow_mut().fields[pos] = value.clone();
+        crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
         // One blank names member 0 of an Enum or Option as the empty text does (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `one blank attributes`).
         let blank = text.is_empty() || (matches!(ty, RtType::Enum(_) | RtType::Option(_)) && text.trim().is_empty());
         if let Some(shape) = self.xp_after_assign_shape(schema, node, &rec, pos)? {

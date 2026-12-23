@@ -19,7 +19,12 @@ fn app(id: &str, deps: &[&str], implied: &[&str]) -> al_ir::AppInfo {
 fn differing(apps: &[al_ir::AppInfo], partner: &[bool]) -> BTreeSet<u32> {
     let names: Vec<&str> = apps.iter().map(|a| a.name.as_str()).collect();
     let graph = AppGraph::new(apps);
-    differing_apps(graph.both(|v| install_answers(&InstallView::declared(v, &names), partner)))
+    differing_apps(graph.both(|v| {
+        install_answers(
+            &InstallView::declared(v, &names, &(0..names.len()).collect::<Vec<_>>()),
+            partner,
+        )
+    }))
 }
 
 /// With `Application` in the program, its dependencies install first: an implied edge from a partner app to one of them

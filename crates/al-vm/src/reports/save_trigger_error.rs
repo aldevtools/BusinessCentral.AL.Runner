@@ -5,6 +5,7 @@
 //! `saveas-onprereport-error-writes` (the cells of corpus pull request 2083: a run that wrote nothing or one Insert, the
 //! caller's transaction state at the call, a Commit in the trigger, more layout sets, one extension that adds layouts); [`Session::trigger_error_cover`] is the one place that names them. Every other shape keeps main's answer or main's refusal.
 
+use super::column_source_error::ColumnSave;
 use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
@@ -170,6 +171,7 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> (SaveRunEnd, Result<T, Signal>) {
         self.clear_trigger_origin();
+        self.report.column_error = crate::state::ColumnError::None;
         // The report body the SaveAs is about to start counts one.
         let expected = self.report.reports_started + 1;
         // A SaveAs by number always runs a new instance; one on a report variable, a fresh one only when the variable was not
@@ -224,6 +226,9 @@ impl Session {
         save_as: bool,
     ) -> Result<bool, Signal> {
         self.report.reports_started += 1;
+        if shows_page {
+            self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
+        }
         self.report_handler_takes_run(inst, schema, shows_page, save_as)
     }
 
@@ -658,6 +663,11 @@ impl Session {
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
         // unwinds through; the Boolean form clears it right after the cover is computed (below).
         let site = self.report.failed_trigger;
+        // An error a report column's source left is decided once, whatever the layout: served or refused (`column_source_error.rs`).
+        let e = match self.save_column_error(e, schema, &call) {
+            ColumnSave::Answer(answer) => return answer,
+            ColumnSave::Other(e) => e,
+        };
         let cover = self.trigger_error_cover(&e, site, schema, &call);
         // A false answer catches the error: it unwinds no further.
         if call.result_used {
@@ -818,21 +828,31 @@ impl Session {
     }
 
     /// The session facts of the assumed cells, both entries: for Pdf and Word the fact vector the save table computed
-    /// (`variable`: the call may be a fresh report variable's `Rep.SaveAs`), for Xml the company build and the allow-list.
+    /// (`variable`: the call may be a fresh report variable's `Rep.SaveAs`), for Xml the company build and the allow-list
+    /// ([`Session::plain_session`]).
     fn measured_session(&self, schema: &Schema, call: &FailedSave, variable: bool) -> bool {
-        match call.output {
+        let shape = match call.output {
             SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {
                 let f = plan.facts();
                 (f.call == save::Call::StaticPlain || (variable && f.call == save::Call::Other))
                     && f.target == save::Target::Stream
-                    && !f.custom
-                    && !f.company_build
-                    && !f.listed
-                    && f.selection == Selection::None
-                    && f.stored == Stored::None
             }
-            SaveOutput::Dataset if call.format == "Xml" => !self.company_build && !self.output_is_ignored(schema),
+            SaveOutput::Dataset => call.format == "Xml",
             _ => false,
+        };
+        shape && self.plain_session(schema, call)
+    }
+
+    /// The session facts every cell shares, whatever the call: no custom layout, layout selection row or stored layout row,
+    /// not the company build, not an allow-listed report. `false` for a save whose output is discarded.
+    pub(super) fn plain_session(&self, schema: &Schema, call: &FailedSave) -> bool {
+        match call.output {
+            SaveOutput::Rendered(plan) => {
+                let f = plan.facts();
+                !f.custom && !f.company_build && !f.listed && f.selection == Selection::None && f.stored == Stored::None
+            }
+            SaveOutput::Dataset => !self.company_build && !self.output_is_ignored(schema),
+            SaveOutput::Discard => false,
         }
     }
 

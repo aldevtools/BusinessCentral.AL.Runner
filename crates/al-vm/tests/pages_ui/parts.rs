@@ -1184,8 +1184,9 @@ fn a_part_expression_that_is_true_leaves_its_fields_answering_by_themselves() {
 
 // OpenView (corpus PR 2161, assumption part-field-under-part-control-property): an Editable expression that is false reads No
 // on a Card without a source table (PartEditableMatrix.al `CardNoSrcLP_View` `EdVar` `N...`) and with one
-// (`CardLnkLP_View` `EdVar` `N...`). True on the Card without one is refused: BC answers the field's own Editable() Yes there
-// (`CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`), which a field of a part of a page opened for view answers No here.
+// (`CardLnkLP_View` `EdVar` `N...`). True on the Card without one reads the field's own Editable() as with the part opened for
+// edit, Yes (`CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`; PartFieldOpenViewNeighbours.al Card_OpenView, corpus PR 2205; assumption
+// part-field-under-host-state).
 #[test]
 fn editable_of_a_field_behind_a_part_expression_on_open_view() {
     let row = "R.\"Header No.\" := 'H1'; R.\"Line No.\" := 1; R.Insert();";
@@ -1221,10 +1222,8 @@ fn editable_of_a_field_behind_a_part_expression_on_open_view() {
         ),
         "F",
     );
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("without a source table opened for view")),
-        "{r:?}"
-    );
+    assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
+    assert!(take_hits().contains(&Assumption::PartFieldUnderHostState));
 }
 
 // A host no probe measures (a ListPlus) keeps the earlier answer: an expression that comes out true counts as no property

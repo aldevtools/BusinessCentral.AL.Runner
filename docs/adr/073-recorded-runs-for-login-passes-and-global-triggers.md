@@ -533,3 +533,97 @@ run. In a one-shot run it only makes a hard stop less likely: the reserve is par
 hard stop. No start is dropped for memory, so the hit rate never depends on timing.
 Measured on a real suite (al-runner issue 8211): 61% of entries replayed at 8 starts, 87% at 32 and 99% at 128, with 0
 differences in the check and identical answers.
+
+### Amendment (Accepted, 2026-12-19): a login start serves other test codeunits; a set clock start no longer gates
+
+Status of this section: accepted by supervisor, 2026-12-19, on [al-runner issue 8211](https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/8211).
+It changes two earlier texts: the 2026-11-25 sentence "The test codeunit stays in the key" and, with it, the maintainer's
+public condition on issue 8211 ("until a repeat across test codeunits is measured on a real app"); and the gate list of
+2026-11-24 ("a stability perturbation or a set clock start").
+
+What is built:
+
+- **The key holds the test codeunit only when the login read it.** `Session::test_object` is private to al-vm
+  (`test_object.rs`, `TestObject`). Every read by runtime code goes through `Session::test_object()`, which notes the read; the
+  open resets the note when the session enters its codeunit (`Session::enter_test_object`). `StartKey::codeunit` holds the
+  recording session's codeunit when the note is set, else `None`: `StartKey::fits` serves a start with `None` to a session
+  of any test codeunit and a start with `Some(c)` to codeunit `c` only. `Key` has no `test_codeunit` field any more
+  (`Key::test_codeunit` is a `NotCompared` detail the lookup reads).
+- **The read sources, each through the noting accessor:** the AutoFormat writer check (`auto_format_writer.rs`), the check
+  for a subscriber to an event the runtime does not raise (`dispatch.rs` `unraised_subscriber_where`, asked by the page
+  caption class, the UI caption translation and the report placeholder and report save checks), the permission probe
+  (`permissions/permission_probed/runner_sets_insert.rs`) and the partner login's "what a test can see" check (al-testrun
+  `partner_login.rs` `seen_by_test`). AL code has no built-in that names the test codeunit; code that asks for "the current
+  test codeunit", the sessions' test context or the codeunit id through an event reaches one of these sources or none. A
+  read nobody classified cannot exist: the field is private, so a new reader has no way to the value except the noting
+  accessor, and a read that is a read-without-list is a read.
+- **The reads that are not noted, each because its caller holds the answer by content:** the login key (`login::decide`'s
+  answer is the key field `login_raise`, read before the login runs; the codeunit itself for the start's lookup), the
+  state check of a session at rest (`install_left/reads.rs`), the park and restore of a background session
+  (`bgsession.rs`) and the note of a method's TestPermissions (al-testrun `runner_reset.rs` and `al_runner.rs` keep the
+  codeunit itself next to the value; the reader `test_method_state` compares it through the noted accessor). The al-vm test `unnoted_reads_are_listed` and the al-testrun test
+  `unnoted_reads_of_the_test_codeunit_are_listed` fail on a new file that calls them.
+- **`login::decide`'s answer is a key field** (`Key::login_raise`: `Some(fallback)` when the login is raised): two codeunits
+  with another answer never share a key. (Proposal 1 of issue 8211 used only this answer and missed the readers above;
+  the noted reads cover them.)
+- **The gate no longer refuses a set clock start.** `Key::clock` holds the session's clock by content, and a set clock start
+  is a `FixedClock` like the run clock. A stability perturbation is still refused. The corpus starts each codeunit's clock at
+  the oracle's JUnit timestamp, so a start serves the sessions with the same start second; the others run their login.
+- **The check** drops its tally "across test codeunits": a key holds no codeunit, so "replay vs run" covers the
+  cross-codeunit replays. It counts each later session of a key that should have a start and has none ("no kept start":
+  the caps dropped it, or the key's first session was kept from recording one). Passes run in parallel, so the check
+  holds a lock from noting a new key until its start is kept. A key whose session is not imaged is never replayed, so
+  its sessions are not counted there. A first state is kept once per key and its rows, cells and state lines are shared with the other
+  keys' (`login_replay/difference.rs` `Interned`): the check's memory stays at that of a run without it (see Evidence).
+  The check's twin starts with `Baseline::codeunit_left` too (`PortableBase`): without it, the check named
+  `field.codeunit_left` as a difference of a testlibraries-pass session that starts from what a codeunit left; the replay
+  was never wrong there (the thaw keeps its target's own flag, and the key holds it), the check's twin was.
+- **The replay stays opt-in** (`ALRUNNER_LOGIN_REPLAY=1`). The corpus CI sets it for the normal run with
+  `ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000` and `ALRUNNER_LOGIN_REPLAY_MAX_MB=4096`; its eager, fresh and cached comparison
+  runs leave it off, so those comparisons are also an on/off check of every outcome. The nightly set runs
+  `ALRUNNER_LOGIN_REPLAY_CHECK=1` per version with the same two caps (`tools/login_replay_check.sh`) and fails on any
+  difference and on any session with no kept start.
+- A session whose state holds a value with no comparable form ("not comparable": a codeunit global such as an open stream)
+  has a real login in the check; its state is never imaged (`login_image/freeze.rs`: the image refuses what `state_lines`
+  names opaque), so a start of it does not exist and is never replayed.
+
+Evidence:
+
+Measured on the release binaries of the code commits `9fde0e8ac7` (CPU, outcomes) and `f13f81784d` (check); later commits
+change tests and documents only. Every run: cores 0-3, 24 GB memory limit, the corpus of this branch, `--require-dotnet`.
+
+- **Condition 1, the check (0 differences).** `tools/login_replay_check.sh` on one `ALRUNNER_LOGIN_REPLAY_CHECK=1` run per
+  version: BC 27: replay vs run 900 checked, 0 differ, round trips 0 differ, real logins differing in content 0; BC 28:
+  967 checked, 0 differ, round trips 0, real logins 0, 93 not comparable (never imaged); BC 29: 935 checked, 0 differ,
+  round trips 0, real logins 0, 92 not comparable. Two defects were found and fixed on the way, both in the check's twin and
+  not in the replay: a twin that did not start with `Baseline::codeunit_left`, and a twin that took it from `data_now`,
+  which also holds "runs inside its test codeunit" (it differed in every round trip of the main passes).
+- **Condition 2, outcomes switch off against on.** Every junit file of the run (main pass, testlibraries, onprem,
+  onprem-dotnet, install-session, login-session, implied-app, trywrite-allowed; isolation passes on BC 28), per test, all
+  attributes but the time: BC 27 0 of 50,034 main-pass tests differ, BC 28 0 of 50,314, BC 29 0 of 50,489, and 0 in every
+  smaller pass. Two earlier pairs per version (code before the two commits above) also differ in none (BC 29 50,489,
+  BC 28 50,314 and the BC 27 pair).
+- **Rerun on the merged head** (`d6dc7741df` merged, 2026-12-20, code of `09cd624db3`): check mode BC 27 804 checked, 0 differ, round trips 0, real logins 0; BC 28 890, 0, 0, 0 (93 not comparable); BC 29 920, 0, 0, 0 (92 not comparable). Switch off against on, all junit files: 0 differ of 50,034 (BC 27), 50,314 (BC 28), 50,489 (BC 29) main-pass tests and in every smaller pass. Check peaks 9,608 / 8,825 / 9,822 MB.
+- **Condition 3, indirect reads.** The sources are named above (the noted readers; four unnoted callers, each with its reason). An unclassified read counts as a read: the object index is a private field of `TestObject` (`test_object.rs`), its only noting reader is `TestObject::get`, which sets the note before it returns the value, and the one way around it, `by_content`, is listed by the tests `unnoted_reads_are_listed` (al-vm) and `unnoted_reads_of_the_test_codeunit_are_listed` (al-testrun), which fail on any new file that calls it.
+- **Condition 4, the nightly check and its memory.** The check run's peak is 9,456 MB (BC 27), 8,719 MB (BC 28) and
+  9,823 MB (BC 29). The CI form of the normal run (`--all-versions`, one process, 16 GB limit, 4000 starts, 4096 MB): peak
+  10,022 MB with the switch off and 12,060 MB on. The peaks of the check runs above are with the default 8 starts and
+  64 MB, which left later sessions uncompared without counting them.
+- **The check as CI runs it now** (4000 starts, 4096 MiB; BC 29, 2026-12-22): 3920 checked, 0 differ, 0 with no kept
+  start, 92 not comparable, round trips 0 differ, peak 12,168 MiB (CI runner: 16 GB). Before the lock, the same caps
+  left 741 sessions with no kept start. BC 27 and BC 28 were not measured in this form.
+- **CPU.** The load of the machine made user seconds a poor measure (two runs of one binary differ by 40 %), so the count
+  is user instructions (`perf stat -e instructions:u`), which no load changes; the two runs of a pair ran at the same time.
+  Off against on: BC 27 5.013e12 -> 4.134e12 (-17.5 %), BC 28 6.154e12 -> 4.500e12 (-26.9 %), BC 29 5.451e12 -> 3.381e12
+  (-38.0 %); CPU seconds of the pair (task clock) 1135 -> 954, 1009 -> 771, 979 -> 691. Starts: BC 27 1798 replayed against
+  3547 kept, BC 28 2855 against 2108, BC 29 3458 against 1680.
+  Before `9fde0e8ac7` the switch cost user time on BC 27 (807 and 765 s off, 950 and 916 s on, the code of the earlier
+  measurement). A profile of that run (instructions) put 6.1 % of the whole run into `size::frozen_bytes`, `node_bytes` and
+  `RecordNode::heap_bytes`: `State::bytes` summed `LoginImage::kept_bytes` of every kept start, each a walk over all its
+  nodes, on every session and in every pass of `evict_for`, so the cost grew with the square of the starts kept (3547 on
+  BC 27). The image's own build was 0.1 % of the run. `kept_bytes` is now measured once per image.
+- **Why the key keeps its clock parts.** The start of most keys differs from the nearest earlier one only in the clock
+  (`last_stamp`, the clock offset: 3205 of 3546 new keys on BC 27). Dropping those from the key needs a proof that the login
+  does not read the clock. A probe that noted every read of the session clock (`now_millis`, so every stamp) between the
+  codeunit's entry and the end of the login found a read in every one of 3719 first logins of a BC 27 run. The parts stay in
+  the key.

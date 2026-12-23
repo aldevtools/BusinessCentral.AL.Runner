@@ -87,9 +87,100 @@ also carries that field (`al_vm::AssignedField`), on the wire `field` `{id, name
 - **Cost.** Nothing with capture off: the field is worked out only for the captured form. On, one more value is rendered
   per statement that assigns a field.
 
+## Amendment 2026-12-13: an Enum is its member name
+
+Tooling only (ADR-009). Decision 4 says an Enum is the member name; the code gave the caption, as `Format` does. It now gives the
+name, in `value`, in `fieldValue` and in the debugger, which shows the same values (ADR-048 decision 8).
+
+- **How the name is written.** As declared, without the quotes AL code needs, as for an Option. The blank name is one space.
+- **No name.** An ordinal no member has, and a member named `""`, give the ordinal as text (`"99"`), as `Format` does
+  (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`, EnumBlank_MQ_Format). A Caption on such a member is not shown, though `Format` gives it.
+- **Unchanged.** An Enum in a record's key stays the ordinal. What AL code sees (`Format`, `Message`, an error) stays the caption.
+
+## Amendment 2026-12-16: record events
+
+Additive, tooling only (ADR-009), al-runner issue 10894. `recordEvents` gives the writes of records in the order the rows reached
+the store, each with its key, its changed fields and its statement. The wire format is in
+`docs/manual/tool-protocol.md`, section 4c.
+
+- **A recorder of its own** (`al-vm` `capture/events.rs`), beside the value records and not on the log of ADR-087 (owner,
+  2026-12-16). Its hooks are few: the start and end of `Session::record_op`, and the one place a record method writes
+  its row (`records/store_write.rs`), so they can move to the log later.
+- **The values are the stored ones**, taken where the row is written, not from the variable: a trigger may have changed them.
+- **The order** is one count over values, messages and writes. A write has the number of the moment its row is written; a write of
+  many rows that of its start; a write without a row that of its end.
+- **Nothing is passed over in silence.** A successful call that showed no row is an event marked `incomplete`. What does not
+  go through a record method is listed in the manual.
+- **No effect.** The read of the row before a write is not counted as an operation of the store, so the SQL counters AL
+  can read are the same. Records taken without the flag do not change, in content or in cost.
+
+## Amendment 2026-12-19: transaction ends
+
+Additive, tooling only (ADR-009), al-runner issue 10894 part 3; the maintainer's answers on the issue, 2026-12-19. With
+`recordEvents`, each commit and each rollback that AL code reached in the test is an event of kind `transactionEnd` in the
+same list and the same count (`seq`) as the writes. Capability `recordTransactionEnds`. The wire format is in
+`docs/manual/tool-protocol.md`, section 4c.
+
+- **One hook in the owner that exists.** Every commit and rollback passes `Session::note_tx_end`
+  (`al-vm` `sequence_start.rs`), which already knows who ended the transaction (`access_notes.commit_by`,
+  `access_notes.rollback_by`). The recorder hook reads those notes there, before they are taken; it classifies nothing of its
+  own. An end whose note is empty is the runner's or the platform's (the test-end commit or rollback, the restore of
+  `TestIsolation = Function`, seeding commits) and is not reported. When ADR-087 step 2 replaces `note_tx_end` and
+  `CommitBy`, the log's transaction-end entry calls the same hook; the recorder and the wire stay.
+- **The isolated subscriber.** The rollback of an isolated subscriber that raised puts back a copy of the store
+  (`dispatch.rs`) and does not pass `note_tx_end`. A named function (`Session::undo_isolated_subscriber`, `transactions.rs`)
+  restores the copy and calls only the recorder hook,
+  so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside the owner: ADR-087
+  risk 2 ("an effect that does not reach the log") names this gap, and moving it to the owner belongs to ADR-087.
+- **`RollbackBy::FailedCommit`** (additive): a guarded run that fails at its own commit (a deferred duplicate Insert) is told
+  apart from a report's rollback. Every other reader treats it as `OtherInRun`, so no answer changes.
+- **What a rollback undid.** A rollback lists the `seq` of the writes it undid, in `seq` order: the writes a row of which
+  reached the session's store since the end before (not a temporary record's, not a CRM connection's), whatever their `ok`: an `Insert` whose
+  `OnAfterInsertEvent` subscriber raised and a `ModifyAll` that wrote rows and then raised are listed, a write that never
+  reached the store is not. The recorder notes it where the row reaches the store (`Recorder::reached`); every end clears
+  the mark of the writes still running (`Session::cap_end`), so a `ModifyAll` whose trigger commits is listed again by
+  the next rollback once another of its rows reaches the store. The client does
+  not compute it, because a guarded run and an isolated subscriber have transactions of their own. When the bound of events dropped
+  some of those writes, the event says its list is incomplete (`undoneIncomplete`). A rollback that undoes nothing new (an
+  asserterror around a report that already rolled back) is an event with an empty list.
+- **The place.** The statement that ended the transaction; of an asserterror, the `asserterror` statement and no loop of
+  its body: `op_assert` closes the statements and the loops the error left open (the loops as `Unfinished`) before it
+  rolls back (`Session::cap_close_to`).
+- **Not covered.** An isolated subscriber that commits and then raises: the restore puts back the store as it was before
+  the subscriber, as on main, so the committed row is gone while its write is not in `undone`. No pinned corpus test measures
+  what Business Central keeps there yet; corpus PR 2400 measures that it keeps the committed row, and issue 10987 tracks
+  the fix.
+- **The bound.** The ends have a bound of their own, equal to that of the writes (`MAX_RECORD_EVENTS`), so an end after
+  the writes' bound is still kept (proposal (a), accepted by the maintainer on al-runner issue 10894). One rule serves both
+  lists (`room` in `capture/events.rs`): past its bound an event is dropped, its list's flag is set
+  (`recordEventsTruncated` for the writes, `transactionEndsTruncated` for the ends), and the dropped event still uses up
+  its `seq`. So a kept end's `seq` comes after that of every kept write, and a client never reads "no more ends" as
+  "nothing was rolled back".
+- **Not reported:** a TryFunction, which never ends a transaction; a background session's ends
+  (`Session::background_session`), which no corpus test pins yet (a probe is welcome; the event follows its pin).
+- **No effect.** The hook reads no store and changes no count; without the flag it is the same `capture.is_some()` check as
+  the write hooks.
+
 ## Conformance
 
-`crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
-`closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` beside it (the assigned field); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
+`crates/al-testrun/tests/suite/capture_transaction_ends.rs` (the transaction ends); `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
+`closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` and `capture_enum.rs` beside it (the assigned field, the Enum values); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
 `crates/alrunner-cli/tests/serve.rs` (`execute` with both flags against the example of v2's documentation, and `runTests`
 lines).
+
+## Amendment 2026-12-22: loads
+
+Additive, tooling only (ADR-009), al-runner issue 10894 part 2. With `recordEvents`, each `Get`, `Find`, `FindFirst`,
+`FindLast`, `FindSet`, `Next` and `GetBySystemId` of AL code is an event of kind `load` in the same list and the same count
+(`seq`). Capability `recordLoads`. The wire format is in `docs/manual/tool-protocol.md`, section 4c.
+
+- **The hooks are at the end of the call of AL code** (`al-vm` `capture/events/loads.rs`): `Session::record_op_of_al`, which
+  a Record and a RecordRef both pass, and the two reads a RecordRef makes without it (`Session::recordref_get`,
+  `Session::recordref_get_by_system_id`). The runtime's own reads pass none of them, so no list of exceptions is needed.
+- **No new check on a read without the flag.** The call end in `record_op_of_al` tested `capture` before; it still tests it
+  once.
+- **The key** is read from the record variable after the call. Only a `Get` that found nothing builds it again, with the
+  functions the Get builds it with (`get_record_id_key`, `get_key`); nothing reads the store.
+- **A bound and a flag of their own** (`MAX_RECORD_EVENTS`, `recordLoadsTruncated`), as the transaction ends have: a loop
+  that reads many rows never pushes a write out of the list.
+

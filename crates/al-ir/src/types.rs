@@ -74,6 +74,56 @@ fn post(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     f(e);
 }
 
+/// Calls `note` on every place `body` assigns, with the value a `:=` assigns (`None` for a loop variable), in nested
+/// statements too.
+pub fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) {
+    for s in body {
+        match s {
+            Stmt::Assign(p, e) => note(p, Some(e)),
+            Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
+                note(var, None);
+                stmt_assigns(body, note);
+            }
+            Stmt::If(_, a, b) => {
+                stmt_assigns(a, note);
+                stmt_assigns(b, note);
+            }
+            Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => stmt_assigns(b, note),
+            Stmt::Case {
+                branches, otherwise, ..
+            } => {
+                for (_, b) in branches {
+                    stmt_assigns(b, note);
+                }
+                stmt_assigns(otherwise, note);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Calls `note` on each place expression `e` itself passes by reference: a `var` argument, the receiver a builtin
+/// takes by reference (`R.Insert()`).
+pub fn expr_refs(e: &Expr, note: &mut dyn FnMut(&Place)) {
+    fn refs(args: &[Arg], note: &mut dyn FnMut(&Place)) {
+        for a in args {
+            if let Arg::Ref(p) = a {
+                note(p);
+            }
+        }
+    }
+    match e {
+        Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => refs(args, note),
+        Expr::Builtin { receiver, args, .. } => {
+            refs(args, note);
+            if let Some(Arg::Ref(p)) = receiver.as_deref() {
+                note(p);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The number of expression nodes in `body`.
 pub fn count_exprs(body: &[Stmt]) -> usize {
     let mut n = 0;
@@ -423,6 +473,7 @@ mod tests {
             body: body.into(),
             expr_tys,
             reads_var_max_len: false,
+            has_with: false,
             local: false,
             internal: false,
         }

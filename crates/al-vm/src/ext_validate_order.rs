@@ -15,14 +15,14 @@
 //!   apps that depend on it, and two apps that do not depend on each other in ascending app id
 //!   (corpus:"LT Y20 Cross App Validate"/Y20_CrossApp_ValidateOrder, `xa;xb;xd;xc;main`: B and D depend on A only, C on A, B
 //!   and D, the test app on A, B and C; B (app id c87ced6d) runs before D (e92be076)). This is the visit order of the event
-//!   subscribers across apps (`dispatch::visit_orders`); where its readings that no probe tells apart give different orders
-//!   for the apps involved, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
+//!   subscribers across apps (`dispatch::visit_orders`, [`agreed_visit_order`]); where it rests on an implied dependency that
+//!   changes the order, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
 //! - The table-level insert and delete triggers of extensions of two or more apps, one extension per app, run in that visit
 //!   order too, and so do OnBeforeInsert, OnAfterInsert and OnAfterDelete with any number of extensions per app in two to
 //!   four apps where every extension of the table declares the trigger, in object id order within an app (assumption
 //!   `cross-app-table-ext-trigger-order`, `Session::ext_triggers_in_order`), and so do the insert,
 //!   modify, delete and rename triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
-//!   `table-ext-same-dependency-app`); where its readings differ, where the order moves only extensions whose trigger body
+//!   `table-ext-same-dependency-app`); where an implied dependency changes the order, where the order moves only extensions whose trigger body
 //!   is empty, and for every other table-level shape across apps, main's id order runs, unflagged.
 
 use crate::Session;
@@ -346,19 +346,19 @@ const MANY_PER_APP_TRIGGERS: [&str; 3] = ["OnBeforeInsert", "OnAfterInsert", "On
 /// Multi4": XApp B, C, D and the test app). One extension per app is measured up to six apps.
 const MOST_CROSS_APPS: usize = 4;
 
-/// `apps` (indexes into `apps_of_program`) in the order BC visits them (`dispatch::visit_orders`), when every reading of that
-/// order no probe tells apart gives the same order for them; else `None`.
-/// The dependencies are `graph`'s (`app_graph.rs`): the answer rests on an implied dependency where it differs without them.
+/// `apps` (indexes into `apps_of_program`) in the order BC visits them (`dispatch::visit_orders`: every app in ascending app id,
+/// each app's dependencies before it). Pinned against the other two readings (only the apps no other app depends on, and
+/// those sorted by publisher) by corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps
+/// and by corpus:"LT XRM Apps Tests"/Insert_True_XAOrder_SixApps: `M;B;D;C;L;F` (the publisher reading gives `B;D;C;L;M;F`).
+/// The dependencies are `graph`'s (`app_graph.rs`): `None` where the answer rests on an implied dependency that changes it.
 fn agreed_visit_order(
     apps_of_program: &[al_ir::AppInfo],
     graph: &crate::app_graph::AppGraph,
     apps: &[usize],
 ) -> Option<Vec<usize>> {
     graph.answer(|graph| {
-        let mut orders = visit_orders(apps_of_program, graph)
-            .into_iter()
-            .map(|(_, full)| full.into_iter().filter(|a| apps.contains(a)).collect::<Vec<usize>>());
-        let first = orders.next()?;
-        (first.len() == apps.len() && orders.all(|o| o == first)).then_some(first)
+        let (_, by_id) = visit_orders(apps_of_program, graph).into_iter().next()?;
+        let order: Vec<usize> = by_id.into_iter().filter(|a| apps.contains(a)).collect();
+        (order.len() == apps.len()).then_some(order)
     })
 }

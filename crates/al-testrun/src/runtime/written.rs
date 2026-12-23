@@ -685,34 +685,7 @@ pub(crate) fn root(p: &Place) -> Option<(bool, usize)> {
 /// Calls `note` on every place `body` assigns, its loop variables included (statements only; the places of expressions
 /// are found by walking them).
 pub(crate) fn stmt_places(body: &[Stmt], note: &mut dyn FnMut(&Place)) {
-    stmt_assigns(body, &mut |p, _| note(p));
-}
-
-/// As [`stmt_places`], with the value a `:=` assigns (`None` for a loop variable).
-fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) {
-    for s in body {
-        match s {
-            Stmt::Assign(p, e) => note(p, Some(e)),
-            Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
-                note(var, None);
-                stmt_assigns(body, note);
-            }
-            Stmt::If(_, a, b) => {
-                stmt_assigns(a, note);
-                stmt_assigns(b, note);
-            }
-            Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => stmt_assigns(b, note),
-            Stmt::Case {
-                branches, otherwise, ..
-            } => {
-                for (_, b) in branches {
-                    stmt_assigns(b, note);
-                }
-                stmt_assigns(otherwise, note);
-            }
-            _ => {}
-        }
-    }
+    al_ir::types::stmt_assigns(body, &mut |p, _| note(p));
 }
 
 /// Calls `note` on each place expression `e` itself names: a load, a `var` argument, the receiver a builtin takes by
@@ -720,29 +693,7 @@ fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) {
 fn expr_places(e: &Expr, note: &mut dyn FnMut(&Place)) {
     match e {
         Expr::Load(p) => note(p),
-        _ => expr_refs(e, note),
-    }
-}
-
-/// Calls `note` on each place expression `e` itself passes by reference: a `var` argument, the receiver a builtin
-/// takes by reference (`R.Insert()`).
-fn expr_refs(e: &Expr, note: &mut dyn FnMut(&Place)) {
-    fn refs(args: &[Arg], note: &mut dyn FnMut(&Place)) {
-        for a in args {
-            if let Arg::Ref(p) = a {
-                note(p);
-            }
-        }
-    }
-    match e {
-        Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => refs(args, note),
-        Expr::Builtin { receiver, args, .. } => {
-            refs(args, note);
-            if let Some(Arg::Ref(p)) = receiver.as_deref() {
-                note(p);
-            }
-        }
-        _ => {}
+        _ => al_ir::types::expr_refs(e, note),
     }
 }
 
@@ -1468,7 +1419,7 @@ impl Rec<'_> {
         let mut assigned = false;
         stmt_places(body, &mut |p| assigned |= p == var);
         al_ir::types::for_each_expr_post(body, &mut |e| {
-            expr_refs(e, &mut |p| assigned |= p == var);
+            al_ir::types::expr_refs(e, &mut |p| assigned |= p == var);
         });
         if assigned {
             return;
@@ -1505,10 +1456,10 @@ impl Rec<'_> {
         }
         routine.body.read(|body| {
             let mut by_ref = false;
-            al_ir::types::for_each_expr_post(body, &mut |e| expr_refs(e, &mut |p| by_ref |= p == u));
+            al_ir::types::for_each_expr_post(body, &mut |e| al_ir::types::expr_refs(e, &mut |p| by_ref |= p == u));
             let mut sources = Vec::new();
             let mut ok = !by_ref;
-            stmt_assigns(body, &mut |p, e| match (p == u, e.map(Expr::unconverted)) {
+            al_ir::types::stmt_assigns(body, &mut |p, e| match (p == u, e.map(Expr::unconverted)) {
                 (false, _) => {}
                 (
                     true,
@@ -1526,9 +1477,9 @@ impl Rec<'_> {
             });
             sources.iter().all(|(g, t)| {
                 let mut by_ref = false;
-                al_ir::types::for_each_expr_post(body, &mut |e| expr_refs(e, &mut |p| by_ref |= p == g));
+                al_ir::types::for_each_expr_post(body, &mut |e| al_ir::types::expr_refs(e, &mut |p| by_ref |= p == g));
                 let mut built = !by_ref;
-                stmt_assigns(body, &mut |p, e| match (p == g, e.map(Expr::unconverted)) {
+                al_ir::types::stmt_assigns(body, &mut |p, e| match (p == g, e.map(Expr::unconverted)) {
                     (false, _) => {}
                     (
                         true,
@@ -1630,7 +1581,11 @@ impl Rec<'_> {
             // object (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor, corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall, corpus:"LT BG RunOnClient"/TY_RunOnClient_GuiAllowedGuard_CameraCreate, corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter, corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, corpus:"LT BG RunOnClient"/Y16TryClearAndVariant, corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant). Only the arguments
             // can be written (Office Host Provider.OnGetHostType, al-runner issue 6924).
             Expr::DotNet {
-                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign | al_ir::DotNetOp::ClientCall(_),
+                op:
+                    al_ir::DotNetOp::ClientNull
+                    | al_ir::DotNetOp::ClientAssign
+                    | al_ir::DotNetOp::MockParamAssign
+                    | al_ir::DotNetOp::ClientCall(_),
                 args,
                 ..
             } => self.arg_writes(o, args),

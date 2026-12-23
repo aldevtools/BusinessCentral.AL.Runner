@@ -125,14 +125,7 @@ pub(super) fn has_elements(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
 pub(super) fn is_empty(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::IsEmpty, a, c.ret_used())?;
     let h = recv(r)?;
-    // corpus:"LT XmT Element"/IsEmpty_States IsEmpty_States: `<a/>` and `<a x="1"/>` are empty, a parsed root `<a></a>` is not. Only
-    // the pin's element answers No: parsed open, no child added later (`filled`), no attribute, no namespace, the root of
-    // its document. Every other one is not measured and answers from its children, as every other node.
-    let parsed_open = with(&h, |d| {
-        matches!(d, XData::Element { open: true, filled: false, attrs, prefix, ns, .. }
-            if attrs.is_empty() && prefix.is_empty() && ns.is_empty())
-    }) && parent_of(&h).is_some_and(|p| with(&p, |d| matches!(d, XData::Document { .. })));
-    Ok(Value::Boolean(!parsed_open && children_of(&h).is_empty()))
+    Ok(Value::Boolean(element_is_empty(&h)))
 }
 
 pub(super) fn inner_text_fn(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
@@ -185,11 +178,11 @@ pub(super) fn get_child_elements(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
 pub(super) fn get_child_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::GetChildNodes, a, c.ret_used())?;
     let h = recv(r)?;
-    Ok(list_from(children_of(&h), ListCall::ChildNodes, &h))
+    Ok(list_from(observed_children(&h), ListCall::ChildNodes, &h))
 }
 
 pub(super) fn all_descendants(h: &Handle, out: &mut Vec<Handle>) {
-    for c in children_of(h) {
+    for c in observed_children(h) {
         out.push(c.clone());
         all_descendants(&c, out);
     }
