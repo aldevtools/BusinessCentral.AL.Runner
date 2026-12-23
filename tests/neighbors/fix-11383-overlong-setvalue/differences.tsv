@@ -1,0 +1,11 @@
+# key	entry
+NB OVL Tests::Served_Plain_Close	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_Plain_ValueRead	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_Plain_Next_Stays	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_Plain_New_Stays	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_Plain_Action_NotRun	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_Modal_OK_NoError	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_PageVarCode_UpperCased	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_NumericTableField_Letters	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_Part_HostSetValue_Fails	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_NoSource_GlobalRecCode_Lower	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
