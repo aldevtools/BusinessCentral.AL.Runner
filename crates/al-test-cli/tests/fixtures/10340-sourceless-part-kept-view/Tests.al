@@ -22,12 +22,12 @@ codeunit 79910 "NSP Action Update"
     end;
 }
 
-codeunit 79911 "NSP OpenEdit Refused"
+codeunit 79911 "NSP OpenEdit Action"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The reporter's pages opened with OpenEdit: the reporter measured OpenView only. Refused.
+    // The reporter's pages opened with OpenEdit (al-runner issue 10372). Served.
     [Test]
     procedure ListHostOpenEdit_Action_UpdateFalse()
     var
@@ -43,12 +43,12 @@ codeunit 79911 "NSP OpenEdit Refused"
     end;
 }
 
-codeunit 79912 "NSP Trapped Run Refused"
+codeunit 79912 "NSP Trapped Run Action"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The reporter's host run by Page.Run and trapped by the test: not measured on the reporter's pages. Refused.
+    // The reporter's host run by Page.Run and trapped by the test (al-runner issue 10372). Served.
     [Test]
     procedure TrappedListHost_Action_UpdateFalse()
     var
@@ -65,13 +65,13 @@ codeunit 79912 "NSP Trapped Run Refused"
     end;
 }
 
-codeunit 79913 "NSP Card Host Refused"
+codeunit 79913 "NSP Card Host Action"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // The reporter's part on a Card host with OnAfterGetCurrRecord and a part with a source table: pages no cell
-    // measures. Refused.
+    // The reporter's part on a Card host with OnAfterGetCurrRecord and a part with a source table (al-runner issue
+    // 10372). Served.
     [Test]
     procedure CardHostWithCurrRec_Action_UpdateFalse()
     var
