@@ -127,6 +127,7 @@ impl Session {
     /// `Visible = false` does not count.
     fn caption_open_runs(&self, st: &St) -> Option<CaptionOpenRuns> {
         let cell = self.caption_open_cell(st).filter(|cell| cell.counted)?;
+        let new_record = self.caption_new_record_runs(st)?;
         let engine = self.engine();
         let controls = page_of(&engine, st).controls.iter();
         Some(CaptionOpenRuns {
@@ -134,9 +135,56 @@ impl Session {
                 + controls
                     .filter(|c| c.kind == ir::ControlKind::Field && !hidden(c))
                     .count(),
-            shown: cell.shown,
+            shown: cell.shown + new_record,
             row: cell.row,
         })
+    }
+
+    /// The runs of the shown expressions that the open of page `st` adds to its cell when it shows no row: one where the open
+    /// starts a new record, as an editable page of one record does, else none. `None`: that number is not built and the page keeps
+    /// the count of a page without a cell (an editable List or ListPart, a Worksheet, a part other than a CardPart in the
+    /// FactBoxes area, Page.Run with a record; al-runner issue 11406).
+    fn caption_new_record_runs(&self, st: &St) -> Option<usize> {
+        use al_ir::PageType::{
+            Card, ConfirmationDialog, Document, List, ListPlus, NavigatePage, Other, StandardDialog,
+        };
+        let no_row = |st: &St| st.borrow().cursor != Cursor::Row;
+        if !no_row(st) {
+            return Some(0);
+        }
+        let page_type = |st: &St| self.engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let own = page_type(st)?;
+        let is = |kind: &str| matches!(&own, Other(o) if o == kind);
+        let host = st.borrow().host.clone();
+        let Some((host, idx)) = host else {
+            let way = OpenWay::of(&st.borrow())?;
+            let starts_none = way == OpenWay::New || st.borrow().test_open_view();
+            return match own {
+                _ if way == OpenWay::RunWithRecord => None,
+                ConfirmationDialog => Some(0),
+                // OpenView leaves them editable.
+                StandardDialog | NavigatePage => self.editable_as_a_whole(st).then_some(1),
+                List => starts_none.then_some(0),
+                _ if is("listpart") => starts_none.then_some(0),
+                Card | Document | ListPlus if starts_none => Some(0),
+                Card | Document | ListPlus if self.page_editable(st) => Some(1),
+                // A Card with `Editable = false`, opened with OpenEdit.
+                Card if st.borrow().test_open_edit() && self.says_editable_false(st) => Some(0),
+                _ if is("cardpart") && starts_none => Some(0),
+                _ if is("cardpart") && self.page_editable(st) => Some(1),
+                _ => None,
+            };
+        };
+        let host = host.upgrade()?;
+        let in_factbox = page_of(&self.engine(), &host).controls[idx].factbox;
+        let measured = is("cardpart") && in_factbox && matches!(page_type(&host)?, Card | Document | List);
+        if !measured || !no_row(&host) || !self.editable_as_a_whole(st) {
+            return None;
+        }
+        if host.borrow().test_open_view() {
+            return Some(0);
+        }
+        self.page_editable(&host).then_some(1)
     }
 
     /// The empty-record runs of the open of page `st`; how many times the open's row run is still to do (0 when it ran too,

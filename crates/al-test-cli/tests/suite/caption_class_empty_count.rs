@@ -755,8 +755,8 @@ fn state_free_calls_in_a_caption_expression_run_and_any_raised_dialog_or_error_r
 
 /// The six-field table of corpus:table:"CCF Count Row" (four expression fields of different texts).
 /// The Card the probe opened with OpenEdit (page 62415 at corpus:page:"CCF Count Card") runs each expression 11 times with the empty record, the
-/// CardPart opened alone with OpenView (page 62416 at corpus:page:"CCF Count Cues") 6 times (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_CountCuePart_ThreeCycles_RunsPerField). A neighbor of either takes the path of
-/// every unpinned count: 20 runs each, flagged. A dialog in a run of the pinned Card other than the Message and the Error of the open's row
+/// CardPart opened alone with OpenView (page 62416 at corpus:page:"CCF Count Cues") 6 times (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_CountCuePart_ThreeCycles_RunsPerField). A neighbor of either runs the
+/// count its probe cell gave, flagged. A dialog in a run of the pinned Card other than the Message and the Error of the open's row
 /// run (corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch) refuses.
 const SIX: &str = r#"
 table 50300 "Six Row"
@@ -948,24 +948,69 @@ fn observed(outs: &[(String, Outcome)], name: &str) -> String {
     }
 }
 
+/// The cells of the pinned Card and CardPart and of their neighbors on one row (local probe of runner PR 11326 on BC 28.5, r4
+/// cells Six_*).
 #[test]
-fn the_six_field_cells_run_their_pinned_counts_and_their_neighbors_keep_main() {
+fn the_six_field_cells_and_their_neighbors_run_the_counts_bc_gave() {
     let outs = run(SIX, "Six Tests");
-    assert_eq!(observed(&outs, "PinnedCard"), "44/4");
-    assert_eq!(observed(&outs, "PinnedCues"), "24/1");
-    // Neighbors of the pinned Card and CardPart take the path of every unpinned count: 20 runs each, flagged (the empty table's
-    // row run runs with an empty record too).
-    assert_eq!(observed(&outs, "EmptyTable"), "84/0");
-    for name in [
-        "TrappedPageRun",
-        "OpenView",
-        "GroupCard",
-        "TriggerCard",
-        "ReadOnlyCard",
-        "PlainPart",
+    for (name, count) in [
+        ("PinnedCard", "44/4"),
+        ("PinnedCues", "24/1"),
+        ("TrappedPageRun", "48/4"),
+        ("OpenView", "44/4"),
+        ("GroupCard", "44/4"),
+        ("TriggerCard", "44/4"),
+        ("ReadOnlyCard", "44/4"),
+        ("PlainPart", "24/1"),
+        ("EmptyTable", "52/0"),
     ] {
-        let got = observed(&outs, name);
-        assert!(got.starts_with("80/"), "{name}: {got}");
+        assert_eq!(observed(&outs, name), count, "{name}");
+    }
+}
+
+/// The same opens over a page that shows no row: an editable Card runs each shown expression once more, for the record it
+/// starts (the same probe, r5 cells SixE_*). The row run is one with an empty record there, unless a filter fills the key.
+#[test]
+fn the_six_field_cells_without_a_row_run_the_counts_bc_gave() {
+    let page = "page 50302 \"Six Card\" { PageType = Card; SourceTable = \"Six Row\"; UsageCategory = None;";
+    assert_eq!(SIX.matches(page).count(), 1);
+    let empty = SIX.replace("Seed(1)", "Seed(0)");
+    let card = |source: &str, property: &str| source.replace(page, &format!("{page} {property}"));
+    for (shape, source, counts) in [
+        (
+            "no property",
+            empty.clone(),
+            &[
+                ("PinnedCard", "52/0"),
+                ("TrappedPageRun", "56/0"),
+                ("OpenView", "48/0"),
+                ("GroupCard", "52/0"),
+                ("TriggerCard", "52/0"),
+                ("ReadOnlyCard", "48/0"),
+                ("PinnedCues", "25/0"),
+                ("PlainPart", "25/0"),
+            ][..],
+        ),
+        (
+            "InsertAllowed",
+            card(&empty, "InsertAllowed = false;"),
+            &[("PinnedCard", "52/0"), ("OpenView", "48/0")],
+        ),
+        (
+            "DelayedInsert",
+            card(&empty, "DelayedInsert = true;"),
+            &[("PinnedCard", "52/0"), ("OpenView", "48/0")],
+        ),
+        (
+            "a view that shows no row",
+            card(SIX, "SourceTableView = where(Id = const(5));"),
+            &[("PinnedCard", "48/4"), ("OpenView", "48/0")],
+        ),
+    ] {
+        let outs = run(&source, "Six Tests");
+        for (name, count) in counts {
+            assert_eq!(observed(&outs, name), *count, "{shape}, {name}");
+        }
     }
 }
 

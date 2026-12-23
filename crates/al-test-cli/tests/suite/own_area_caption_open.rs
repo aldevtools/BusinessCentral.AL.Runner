@@ -219,10 +219,11 @@ fn own_area_literal_classes_resolve_at_a_first_open_view_of_the_pinned_card() {
     assert_eq!(outcome(&source, "LiteralReads"), Outcome::Fail(PINNED_LITERAL.into()));
 }
 
-/// An open whose translation would refuse keeps main's open, which translates nothing: a text the session translated under
-/// another language, and a subscriber of UI Helper Triggers' CaptionClassTranslate. The test reads no caption.
+/// The open translates a text the session holds under another language again (local probe of runner PR 11326 on BC 28.5, r5 cell
+/// Open_OtherLanguageHeld). A subscriber of UI Helper Triggers' CaptionClassTranslate keeps main's open, which translates nothing;
+/// BC translates both texts there (r4 cell Open_UiHelperSub). The test reads no caption.
 #[test]
-fn own_area_literal_open_that_would_refuse_keeps_main_open() {
+fn own_area_literal_open_with_a_held_text_or_a_ui_helper_subscriber() {
     let id_only = changed(
         FIXTURE,
         LITERAL_READS,
@@ -234,9 +235,12 @@ fn own_area_literal_open_that_would_refuse_keeps_main_open() {
         "        GlobalLanguage(1031);\n        Got := 'fc=[' + Row.FieldCaption(\"Dimension 1\") + '] ev=' + Log.Take();\n        GlobalLanguage(1033);\n",
     )
     .replacen("        Got := 'open=' + Log.Take();\n", "        Got += ' open=' + Log.Take();\n", 1);
-    assert_eq!(
-        outcome(&other_language, "LiteralReads"),
-        Outcome::Fail("fc=[R[2,1]] ev=(TSTL|2,1) open=none id=1".into())
+    assert_measured(
+        &other_language,
+        "LiteralReads",
+        Outcome::Fail("fc=[R[2,1]] ev=(TSTL|2,1) open=(TSTL|2,1)(TSTM|2,1) id=1".into()),
+        true,
+        "a text held under another language",
     );
     let ui_helper = format!(
         "codeunit 50418 \"Own Area UI Sub\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"UI Helper Triggers\", 'CaptionClassTranslate', '', false, false)] local procedure OnTranslate(Language: Integer; CaptionExpr: Text[1024]; var Caption: Text[1024]) begin end; }}\n{}",
@@ -324,13 +328,11 @@ fn own_area_literal_read_after_other_calls_shows_the_text_of_the_open() {
     }
 }
 
-/// An own-area expression shows the text its open gave on pages and after calls outside the pins too: a List with two rows or
-/// opened with OpenEdit (local probe of runner PR 11326 on BC 28.5, cells Expr_ListTwoRows and Expr_ListOpenEdit).
-/// NOT MEASURED YET: the Card shapes. Their expectation is the runner's own answer until the cells Expr_* of the second probe
-/// app are read; do not merge before that.
+/// An own-area expression shows the text its open gave on pages and after calls outside the pins too (local probe of runner PR
+/// 11326 on BC 28.5, r5 cells Expr_*, for the List r4 cells Expr_ListTwoRows and Expr_ListOpenEdit).
 #[test]
 fn own_area_expression_caption_on_other_pages_shows_the_text_of_the_open() {
-    let list_second_row = "        Row.Id := 2;\n        Row.Insert();\n";
+    let second_row = "        Row.Id := 2;\n        Row.Insert();\n";
     for (shape, test, source) in [
         (
             "Card OpenView",
@@ -374,9 +376,28 @@ fn own_area_expression_caption_on_other_pages_shows_the_text_of_the_open() {
             before(FIXTURE, EXPR_CARD_READ, "        Card.Next();\n"),
         ),
         (
+            "Next to a second row before the read",
+            "ExpressionRead",
+            before(
+                &before(FIXTURE, EXPR_CARD_READ, "        Card.Next();\n"),
+                EXPR_CARD_OPEN,
+                second_row,
+            ),
+        ),
+        (
+            "SetValue before the read",
+            "ExpressionRead",
+            before(FIXTURE, EXPR_CARD_READ, "        Card.Dyn.SetValue(5);\n"),
+        ),
+        (
+            "another language before the read",
+            "ExpressionRead",
+            before(FIXTURE, EXPR_CARD_READ, "        GlobalLanguage(1031);\n"),
+        ),
+        (
             "List with two rows",
             "ListExpressionRead",
-            before(FIXTURE, EXPR_LIST_SEED, list_second_row),
+            before(FIXTURE, EXPR_LIST_SEED, second_row),
         ),
         (
             "List OpenEdit",
