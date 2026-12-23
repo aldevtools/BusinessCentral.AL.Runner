@@ -1,0 +1,18 @@
+# key	entry
+Neighbors Date Width Tests::LiteralDateInNine	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::LiteralDateInNineFormat0	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::VariantDateInNine	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::DateMinusTwentyKeeps	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::ClosingDateInTwenty	PINNED corpus:"FLN Date Lengths"/ClosingDate_Length
+Neighbors Date Width Tests::ClosingDateMinusTwentyFormat9	PINNED corpus:"FLN Date Lengths"/ClosingDate_Length_Number
+Neighbors Date Width Tests::DateInTwentyFormat9	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length_Number
+Neighbors Date Width Tests::DateInTwentyFormat3	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
+Neighbors Date Width Tests::DateTimeMinusNineCuts	PINNED corpus:"FLN Date Lengths"/DefinedDateTime_Length
+Neighbors Date Width Tests::DateTimeInTwenty	PINNED corpus:"FLN Date Lengths"/DefinedDateTime_Length
+Neighbors Date Width Tests::DateTimeMinusTwentyKeeps	PINNED corpus:"FLN Date Lengths"/DefinedDateTime_Length
+Neighbors Date Width Tests::DateTimeInTwentyFiveFormat1	PINNED corpus:"FLN Length Neighbors"/DateTime_Length_OtherFormats
+Neighbors Date Width Tests::DateTimeMinusNineFormat1	PINNED corpus:"FLN Length Neighbors"/DateTime_Length_OtherFormats
+Neighbors Date Width Tests::UndefinedDateInTwenty	PINNED corpus:"FLN Date Lengths"/UndefinedDate_Length
+Neighbors Date Width Tests::UndefinedDateMinusTwenty	PINNED corpus:"FLN Date Lengths"/UndefinedDate_Length
+Neighbors Date Width Tests::UndefinedDateTimeInTwentyFormat9	PINNED corpus:"FLN Date Lengths"/UndefinedDateTime_Length
+Neighbors Date Width Tests::RecordFieldDateInNine	PINNED corpus:"FLN Date Lengths"/Field_Forms
