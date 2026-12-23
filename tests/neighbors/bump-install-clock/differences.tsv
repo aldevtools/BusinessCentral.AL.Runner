@@ -2,3 +2,4 @@
 IC Clock Tests::Checked_FollowsRunOrder	ASSUMED install-row-created-at (corpus PR 2395)
 IC Clock Tests::Checked_ThroughRecordRef	ASSUMED install-row-created-at (corpus PR 2395)
 IC Clock Tests::Checked_OlderThanLogin	ASSUMED install-row-created-at (corpus PR 2395)
+IC Clock Tests::Checked_FilterOnCreatedAt	ASSUMED install-row-created-at (corpus PR 2395)

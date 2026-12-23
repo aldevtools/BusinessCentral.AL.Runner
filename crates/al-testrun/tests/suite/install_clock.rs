@@ -52,6 +52,10 @@ codeunit 50310 "Clock Tests"
     [Test] procedure ThroughRef() var A: RecordRef; D: DateTime; begin
         A.Open(50300); A.FindFirst(); D := A.Field(A.SystemCreatedAtNo).Value; if D >= CurrentDateTime then Error('later');
     end;
+    [Test] procedure Filtered() var A: Record "Row"; begin
+        A.SetFilter(SystemCreatedAt, '<%1', CurrentDateTime); if A.Count <> 2 then Error('%1 rows', A.Count);
+    end;
+    [Test] procedure Sorted() var A: Record "Row"; begin A.SetCurrentKey(SystemCreatedAt); A.FindFirst(); end;
     [Test] procedure Modified() var A: Record "Row"; begin A.Get(1); if A.SystemModifiedAt > CurrentDateTime then Error('later'); end;
     [Test] procedure Version() var A: Record "Row"; begin A.Get(1); if A.SystemRowVersion = 0 then Error('none'); end;
 }}
@@ -92,6 +96,13 @@ fn created_at_is_served_when_a_routine_adds_rows_to_other_tables_in_other_ways()
 #[test]
 fn install_code_runs_twelve_hours_before_the_tests_on_the_same_day() {
     passes_marked(&with(CHECKED, CHECKED, "", "SameDay"));
+}
+
+/// A find or count filtered or sorted on the stamp reads it too.
+#[test]
+fn a_record_filtered_or_sorted_on_the_stamp_is_marked() {
+    passes_marked(&with(CHECKED, CHECKED, "", "Filtered"));
+    passes_marked(&with(CHECKED, CHECKED, "", "Sorted"));
 }
 
 #[test]

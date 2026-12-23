@@ -1,3 +1,48 @@
+// The neighbors whose answer main already gives, apart so that no refused test of main runs before them.
+codeunit 50329 "IC Clean Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure DayWrittenByInstallCode_IsToday()
+    var
+        Row: Record "IC Checked";
+    begin
+        Row.Get(1);
+        if (Row.Day <> Today()) or (Row.Work <> Today()) then
+            Error('day %1, work date %2, today %3', Row.Day, Row.Work, Today());
+    end;
+
+    [Test]
+    procedure LoginOfTheTest_IsNotAfterItsClock()
+    begin
+        if LoggedIn() > CurrentDateTime() then
+            Error('login %1, now %2', LoggedIn(), CurrentDateTime());
+        if DT2Date(LoggedIn()) <> Today() then
+            Error('login %1, today %2', LoggedIn(), Today());
+    end;
+
+    [Test]
+    procedure RowOfTheTest_NotOlderThanLogin()
+    var
+        Row: Record "IC Checked";
+    begin
+        Row.FindFirst();
+        Row.Id := 9;
+        Row.Insert();
+        if Row.SystemCreatedAt < LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    local procedure LoggedIn(): DateTime
+    var
+        ActiveSession: Record "Active Session";
+    begin
+        ActiveSession.Get(ServiceInstanceId(), SessionId());
+        exit(ActiveSession."Login Datetime");
+    end;
+}
+
 codeunit 50330 "IC Clock Tests"
 {
     Subtype = Test;
@@ -42,43 +87,12 @@ codeunit 50330 "IC Clock Tests"
     end;
 
     [Test]
-    procedure DayWrittenByInstallCode_IsToday()
-    var
-        Row: Record "IC Checked";
-    begin
-        Row.Get(1);
-        if (Row.Day <> Today()) or (Row.Work <> Today()) then
-            Error('day %1, work date %2, today %3', Row.Day, Row.Work, Today());
-    end;
-
-    [Test]
-    procedure LoginOfTheTest_IsNotAfterItsClock()
-    begin
-        if LoggedIn() > CurrentDateTime() then
-            Error('login %1, now %2', LoggedIn(), CurrentDateTime());
-        if DT2Date(LoggedIn()) <> Today() then
-            Error('login %1, today %2', LoggedIn(), Today());
-    end;
-
-    [Test]
     procedure Checked_OlderThanLogin()
     var
         Row: Record "IC Checked";
     begin
         Row.FindFirst();
         if Row.SystemCreatedAt >= LoggedIn() then
-            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
-    end;
-
-    [Test]
-    procedure RowOfTheTest_NotOlderThanLogin()
-    var
-        Row: Record "IC Checked";
-    begin
-        Row.FindFirst();
-        Row.Id := 9;
-        Row.Insert();
-        if Row.SystemCreatedAt < LoggedIn() then
             Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
     end;
 

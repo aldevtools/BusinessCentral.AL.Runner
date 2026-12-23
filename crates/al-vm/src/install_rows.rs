@@ -4,7 +4,9 @@
 
 use crate::Session;
 use al_builtins::assumptions::Assumption;
-use al_builtins::value::Value;
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{RecordState, Value};
+use al_data::TableDef;
 
 impl Session {
     /// Marks assumption `a` of an install row that is read. In the code the test session runs when it opens the company the
@@ -13,6 +15,39 @@ impl Session {
         match self.opening_company {
             true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
             false => al_builtins::assumptions::assume(a),
+        }
+    }
+
+    /// A find, count, sum or bulk write of records filtered or sorted on SystemCreatedAt reads the stamp too: it carries
+    /// the marks of a served table (assumption `install-row-created-at`). A query and a FlowField are not covered.
+    pub(crate) fn mark_install_view(&self, t: &TableDef, method: RecordOp, r: &RecordState) {
+        use RecordOp::*;
+        let reads_view = matches!(
+            method,
+            Find | FindFirst
+                | FindLast
+                | FindSet
+                | Next
+                | Count
+                | CountApprox
+                | IsEmpty
+                | CalcSums
+                | DeleteAll
+                | ModifyAll
+        );
+        if !reads_view || r.temporary || self.install_scope {
+            return;
+        }
+        let Some(facts) = self.engine.install_facts.get() else {
+            return;
+        };
+        let Some(Ok(assumed)) = facts.created_at.get(&(t.object as usize)) else {
+            return;
+        };
+        let stamp = |p: usize| t.fields.get(p).is_some_and(|f| f.id == 2_000_000_001);
+        if r.filters.iter().any(|f| stamp(f.field)) || t.keys.get(r.key).is_some_and(|k| k.iter().any(|&p| stamp(p))) {
+            self.carry_install_mark(Assumption::InstallRowCreatedAt);
+            assumed.iter().for_each(|&a| self.carry_install_mark(a));
         }
     }
 
