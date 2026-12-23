@@ -1,8 +1,4 @@
 # key	entry
-# Every Loaded_* and IsoLoaded_* cell stays red for one reason, which is not part of this change: after a FindSet loop that
-# ran to its end, AreFieldsLoaded answers Yes for a field Business Central reports as not loaded, on the caller's record
-# already (its own issue). The rest of each reading equals Business Central's. The Loaded_Codeunit_* cells are red on main
-# for the same reason and do not differ, so they have no row.
 BVP Tests::IsoLoaded_Codeunit_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
 BVP Tests::IsoLoaded_Page_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
 BVP Tests::IsoLoaded_Report_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
