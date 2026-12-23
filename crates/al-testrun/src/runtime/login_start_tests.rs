@@ -192,6 +192,48 @@ fn a_set_clock_start_replays_into_a_session_of_the_same_clock_only() {
     assert_eq!(starts(&engine).kept(), 2);
 }
 
+// Al-runner issue 11268: real BC ran the corpus codeunits one after another, so each has a time of its own in the oracle.
+// Codeunits of one day start at one instant, so the second takes the start of the first, and it holds after the open what
+// its own login leaves, every stamp included. A codeunit of another day runs its own login.
+#[test]
+fn test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start() {
+    const DAY: i64 = 86_400_000;
+    let (engine, l) = compiled();
+    // 2026-12-10T12:47:12Z.
+    let ran_at = 1_796_906_832_000;
+    let session = |engine: &Arc<Engine>, l: &Lowered, name: &str, at: i64, replay: bool| {
+        let id = l
+            .program
+            .objects
+            .iter()
+            .find(|o| o.name == name)
+            .and_then(|o| o.id)
+            .unwrap();
+        let opts = RunOptions {
+            login_replay: replay,
+            clock_starts: Some(Arc::new([(id, at)].into())),
+            ..Default::default()
+        };
+        let clock = opts.codeunit_clock(id, crate::host::RunClock::begin());
+        let tweak = move |s: &mut Scratch| s.clock = clock;
+        let setup = Setup {
+            tweak: Some(&tweak),
+            ..Default::default()
+        };
+        sessions_with(engine, l, name, 1, &opts, &setup)
+    };
+    session(&engine, &l, "RPL Tests A", ran_at, true);
+    let replayed = session(&engine, &l, "RPL Tests B", ran_at + 61_000, true);
+    assert_eq!(starts(&engine).replayed(), 1, "B takes the start of A");
+    let (off_engine, off_l) = compiled();
+    let own = session(&off_engine, &off_l, "RPL Tests B", ran_at + 61_000, false);
+    assert_eq!(starts(&off_engine).replayed(), 0);
+    assert_eq!(first_difference(&own.states[0], &replayed.states[0]), None);
+    assert_eq!(own.outcomes, replayed.outcomes);
+    session(&engine, &l, "RPL Tests B", ran_at + DAY, true);
+    assert_eq!(starts(&engine).replayed(), 1, "another day is another key");
+}
+
 // The note of a read of the test codeunit decides which codeunits find a start: entering clears it, a read sets it, and the
 // start keeps the codeunit only when it was set.
 #[test]
