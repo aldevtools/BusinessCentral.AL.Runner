@@ -1051,14 +1051,12 @@ impl Session {
 
     /// The control's caption: its own `CaptionClass` or `Caption`, else the source field's `CaptionClass` or `Caption`,
     /// else its name.
-    pub(super) fn control_caption(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
+    pub(super) fn control_caption_in_force(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         match self.control_caption_translation(st, idx)? {
             super::caption_translation::ControlCaption::Text(t) => return Ok(t),
-            super::caption_translation::ControlCaption::RefusedOnMain { text: Some(t), .. } => return Ok(t),
-            super::caption_translation::ControlCaption::RefusedOnMain { text: None, .. }
-            | super::caption_translation::ControlCaption::Source => {}
+            super::caption_translation::ControlCaption::Source => {}
             super::caption_translation::ControlCaption::Legacy => {
                 if let Some(why) = self.control_caption_refusal(st, idx) {
                     return unsupported(why);
@@ -1109,7 +1107,7 @@ impl Session {
 
     /// A caption a translation file of the page's app, or of the source field's, could change in the language in force
     /// (ADR-053 step 1).
-    fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
+    pub(super) fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let page = st.borrow().object as usize;
@@ -1126,97 +1124,6 @@ impl Session {
             let table = self.control_field(st, idx)?.declared_in?;
             self.translated_read_refusal(table as usize, what)
         })
-    }
-
-    /// The control's caption with no CaptionClass of its own: its `Caption`, else the source field's `CaptionClass` or
-    /// `Caption`, else its name.
-    pub(super) fn control_caption_plain(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        let own_caption = match ctl.prop("caption") {
-            Some(ir::PropVal::Lit(c)) => Some(unquote(c)),
-            _ => None,
-        };
-        let field = self.control_field(st, idx);
-        let field_prop = |n: &str| {
-            field.as_ref().and_then(|f| {
-                f.properties
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                    .map(|(_, v)| unquote(v))
-            })
-        };
-        // The source field's CaptionClass beats its Caption (pages/extensions/TableExtCaptionClass.al:69). A literal one the open
-        // resolved is read from the session's translations (`own_area_caption.rs`); on other pages it is resolved at the first
-        // read. Whether a Caption on the control beats it is not pinned.
-        if let Some(why) = field.as_ref().and_then(|f| f.caption_class_refusal.clone()) {
-            return unsupported(why);
-        }
-        // A CaptionClass of the source field that is an expression ran when the page filled (`fill_field_caption_expressions`);
-        // the read takes that caption and runs nothing (record/captions/QdCaptionClassAreas.al:422-481
-        // Page_ControlCaptions, `exprId_again`; pages/extensions/TableExtCaptionClass.al:124-149).
-        if let Some(raw) = field.as_ref().and_then(|f| {
-            f.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("captionclass"))
-                .map(|(_, v)| v.trim().to_string())
-        }) {
-            if crate::recmeta::string_literal(&raw).is_none() {
-                if own_caption.is_some() {
-                    return unsupported(
-                        "a control Caption over its source field's CaptionClass (which one BC shows is not pinned)",
-                    );
-                }
-                let filled = st.borrow().field_captions.iter().find(|(i, ..)| *i == idx).cloned();
-                return match filled {
-                    Some((_, caption, own_area)) => {
-                        if own_area {
-                            let name = field.as_ref().map_or(ctl.name.as_str(), |f| f.name.as_str());
-                            self.refuse_own_area_expression_read(st, name)?;
-                        }
-                        Ok(caption)
-                    }
-                    None => unsupported(
-                        "Caption() of a control over a field whose CaptionClass is an expression, before the page filled a row",
-                    ),
-                };
-            }
-        }
-        // An empty property is no CaptionClass, and '3,' on the SOURCE FIELD shows the empty text on a control
-        // (assumption `caption-class-field-language`).
-        let declared_class = field_prop("captionclass");
-        if own_caption.is_none() && declared_class.as_deref() == Some("") {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-        }
-        let source_class = declared_class.filter(|c| !c.is_empty());
-        if source_class.as_deref() == Some("3,") && own_caption.is_none() && field_prop("captionml").is_none() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-            return Ok(String::new());
-        }
-        if let Some(c) = source_class {
-            if own_caption.is_some() {
-                return unsupported(
-                    "a control Caption over its source field's CaptionClass (which one BC shows is not pinned)",
-                );
-            }
-            if raises_resolve(&c) {
-                if let Some(caption) = self.literal_field_caption_after_open(st, &c) {
-                    return caption;
-                }
-                return self.read_literal_field_caption(st, idx, c);
-            }
-            return self.caption_class_text(st, &c);
-        }
-        if let Some(c) = own_caption {
-            return Ok(c);
-        }
-        if let Some(c) = field_prop("caption") {
-            return Ok(c);
-        }
-        if let Some(f) = field {
-            return Ok(f.name);
-        }
-        Ok(ctl.name.clone())
     }
 
     /// Resolve a control's CaptionClass as the page fills and keep the caption for `Caption()`. A class text the control

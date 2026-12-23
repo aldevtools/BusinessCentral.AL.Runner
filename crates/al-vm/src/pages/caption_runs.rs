@@ -465,10 +465,11 @@ impl Session {
                 } else {
                     self.field_caption_class_value(t, *pos, Some(&rec), expr)?
                 };
-                let (caption, own_area) = self.control_expression_caption(st, &t.fields[*pos].name, &class)?;
+                let name = &t.fields[*pos].name;
+                let caption = self.in_open_language(st, |s| s.control_expression_caption(st, name, &class))?;
                 let mut s = st.borrow_mut();
                 s.field_captions.retain(|(i, ..)| *i != idx);
-                s.field_captions.push((idx, caption, own_area));
+                s.field_captions.push((idx, caption));
             }
         }
         st.borrow_mut().field_captions_row = Some(rec.borrow().fields.to_vec());

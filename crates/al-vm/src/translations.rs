@@ -13,7 +13,6 @@
 //! apps, which ship none (corpus:"LT EFCap Filter", corpus:"LT AA Field Tests").
 
 use super::*;
-use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
 
 mod class_field;
 

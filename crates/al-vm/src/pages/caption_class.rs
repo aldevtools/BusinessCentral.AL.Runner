@@ -1,8 +1,6 @@
 //! The caption a CaptionClass text stands for (moved out of rows.rs).
 
-use super::pinned_shape::TestCall;
 use super::*;
-use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The value a CaptionClass expression gave (a page control's, `populate_expressions`, `control_caption`,
@@ -19,92 +17,6 @@ impl Session {
             }
             _ => Ok(()),
         }
-    }
-
-    /// `Caption()` of control `index` whose field CaptionClass `class` raises OnResolveCaptionClass. The first read resolves it
-    /// (corpus:"LT X Table Props Tests"/TableExt_ModifyCaptionClass_ResolvedCaption). A second read gives the same caption without raising the event again only in the
-    /// measured sequences (corpus:"REC LiteralFieldCapti Tests"/LiteralFieldCaptionReadsUseOneResolution): two reads in a row, or a read after
-    /// a SetValue on another control of the page bound to a page variable with no OnValidate (`field(EditValue; EditValue)`
-    /// of TestLiteralFieldCaptionResolution1Fixture*.al; no page extension or subscriber), with the same class text, the same language and the same bound
-    /// subscriptions. Every other call between the reads keeps the refusal.
-    pub(super) fn read_literal_field_caption(
-        &mut self,
-        st: &St,
-        index: usize,
-        class: String,
-    ) -> Result<String, Signal> {
-        let revision = self.events.caption_context_revision;
-        let subscriptions = self.bound_subscriptions();
-        let calls = Self::tree_root(st).0.borrow().tree_calls.len();
-        let prior = st
-            .borrow()
-            .control_captions
-            .iter()
-            .find(|(i, _, _)| *i == index)
-            .cloned();
-        if let Some((_, prior_class, caption)) = prior {
-            let context = st
-                .borrow()
-                .literal_field_caption_contexts
-                .iter()
-                .find(|(i, _, _, _)| *i == index)
-                .cloned();
-            let reused = prior_class == class
-                && self.unextended_unsubscribed(st)
-                && context.is_some_and(|(_, saved_revision, saved_subscriptions, saved_calls)| {
-                    saved_revision == revision
-                        && saved_subscriptions == subscriptions
-                        && self.only_caption_reads_or_other_writes(st, index, saved_calls)
-                });
-            if !reused {
-                return unsupported(
-                    "a second Caption() of a field CaptionClass that raises OnResolveCaptionClass (whether BC raises it again is not pinned)",
-                );
-            }
-            if let Some(c) = st
-                .borrow_mut()
-                .literal_field_caption_contexts
-                .iter_mut()
-                .find(|c| c.0 == index)
-            {
-                c.3 = calls;
-            }
-            return Ok(caption);
-        }
-        let caption = self.caption_class_text(st, &class)?;
-        let mut state = st.borrow_mut();
-        state.control_captions.push((index, class, caption.clone()));
-        state
-            .literal_field_caption_contexts
-            .push((index, revision, subscriptions, calls));
-        Ok(caption)
-    }
-
-    /// Whether every test call on the page tree of `st` from position `from` of its call log is a `Caption()` or a value
-    /// typed into a control of `st` other than `index`, and none of them failed. False when the log does not tell
-    /// (`PageState::tree_calls_unknown`).
-    fn only_caption_reads_or_other_writes(&self, st: &St, index: usize, from: usize) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let plain_var_control = |j: usize| {
-            page.controls.get(j).is_some_and(|c| {
-                matches!(c.binding, ir::Binding::Var(_)) && c.triggers.is_empty() && c.ext_triggers.is_empty()
-            })
-        };
-        let (root, part) = Self::tree_root(st);
-        let r = root.borrow();
-        !r.tree_calls_unknown
-            && r.tree_calls.get(from..).is_some_and(|calls| {
-                calls.iter().all(|c| {
-                    c.part == part
-                        && !c.failed
-                        && match c.call {
-                            TestCall::Other(PageMethod::Caption) => true,
-                            TestCall::Write(j) => j != index && plain_var_control(j),
-                            _ => false,
-                        }
-                })
-            })
     }
 
     /// The caption a CaptionClass text stands for. Area 3 is the literal text. Other numeric areas
@@ -136,6 +48,13 @@ impl Session {
                 i != idx && page.controls[i].binding == me.binding && page.controls[i].var_field == me.var_field
             })
             .collect();
+        // `3,` over a control whose source field has a class of its own beside a Caption: which one BC reads is not measured.
+        let both = |i: usize| page.controls[i].prop("caption").is_some() && self.source_class(st, i).is_some();
+        if both(idx) || others.last().is_some_and(|&i| both(i)) {
+            return unsupported(
+                "a control Caption over its source field's CaptionClass (which one BC shows is not pinned)",
+            );
+        }
         let me_bound = matches!(me.binding, al_ir::Binding::Field(_)) || me.var_field.is_some();
         let Some(&last) = others.last().filter(|_| me_bound) else {
             return self.control_caption_plain(st, idx);
@@ -407,57 +326,30 @@ impl Session {
     }
 
     /// The caption a page control over field `field` shows for the text `class` its CaptionClass expression gave: an empty
-    /// text and `3,` read as the empty text (corpus:"LT QD CaptionClass Areas" Page_ControlCaptions `exprEmpty`, `expr3`), the rest as on a
-    /// table read (`recmeta::ExprCaption`). The flag: the caption is a subscriber's for an own area, shown only on the pages
-    /// `own_area_control_caption_pinned` names, and `Caption()` reads it only while that still holds.
-    pub(super) fn control_expression_caption(
-        &mut self,
-        st: &St,
-        field: &str,
-        class: &str,
-    ) -> Result<(String, bool), Signal> {
+    /// text and `3,` read as the empty text (corpus:"LT QD CaptionClass Areas" Page_ControlCaptions `exprEmpty`, `expr3`), the rest as a
+    /// literal of the same text. A text with no comma, or with an area that is not a number, is the text as it is
+    /// (record/captions/CaptionExpressionPlainText.al:296-344, al-runner issue 7382) or a subscriber's answer: on the pages
+    /// `own_area_control_caption_pinned` names (corpus:"CCA Own Area Tests"), on any other one with the assumption. A text with no
+    /// comma that a subscriber changed is refused.
+    pub(super) fn control_expression_caption(&mut self, st: &St, field: &str, class: &str) -> Result<String, Signal> {
         use crate::recmeta::ExprCaption;
         match crate::recmeta::expression_class(class) {
-            ExprCaption::FieldCaption => Ok((String::new(), false)),
-            ExprCaption::Text(c) => Ok((self.expression_text_caption(class, c)?, false)),
-            ExprCaption::Translate => Ok((self.caption_class_translate(class)?, false)),
+            ExprCaption::FieldCaption => Ok(String::new()),
+            ExprCaption::Text(c) => self.expression_text_caption(class, c),
+            ExprCaption::Translate => self.caption_class_translate(class),
             ExprCaption::Plain => {
-                let caption =
-                    self.expression_plain_caption(field, class, |this| this.own_area_control_caption_pinned(st))?;
-                let own_area = caption != class;
-                Ok((caption, own_area))
+                let caption = self.caption_class_translate(class)?;
+                if caption != class && !class.contains(',') {
+                    return unsupported(format!(
+                        "the caption of field {field} whose CaptionClass expression gives `{class}`, a text with no comma, which a subscriber changes (not pinned for a page control, al-runner issue 7431)"
+                    ));
+                }
+                if caption != class && !self.own_area_control_caption_pinned(st)? {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+                }
+                Ok(caption)
             }
         }
-    }
-
-    /// The caption of field `field` whose CaptionClass expression gave `class`, a text with no comma or with an area that is
-    /// not a number: the text as it is, on a table read and on a Card or List control, also over a Caption property (corpus
-    /// record/captions/CaptionExpressionPlainText.al:238-262 FieldCaption and FieldRef.Caption `asint=All|plainformat=Item|
-    /// plainlabel=Plain label text|...|nonnumeric=Zed,some text|withcaption=Item`, :280 inside the Error of OnInsert `Already
-    /// there. Resource = .`, :296-344 the Card and List controls; BC 27.5, 28.5 and 29.0; al-runner issue 7382).
-    /// The text goes to the translation as a literal of the same shape does: a text with no comma raises no event
-    /// (the file header of corpus:"PS Caption Probe"), or OnAfterCaptionClassResolve once per session while a subscriber listens
-    /// (corpus:"LT WC Ext Caption Resolve" WcExtField_NoComma_FieldCaption; the corpus run that pins the captions above
-    /// has that static subscriber, corpus:"LT WC Cap Subs"/OnCaptionClassTranslate); an area that is not a number raises OnResolveCaptionClass
-    /// once per session and text (corpus:"R6985 FieldCaption Area", with the static subscriber at corpus:"R6985 CC Log"/OnResolve).
-    /// For a text with an area before a comma, the caption the translation gives (a subscriber's) is the caption when
-    /// `pinned_reader` holds: a table read (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms, corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_SecondReadOfTheSameText, corpus:"CCA Own Area Tests"/OwnArea_FieldRefCaption_TextForms FieldCaption and FieldRef.Caption of 14
-    /// text forms, corpus:"CCA Own Area Tests"/OwnArea_Issue7431_FieldCaption_StrSubstNoOverLabel, corpus:"CCA Own Area Tests"/OwnArea_Issue7431_Card_StrSubstNoOverLabel al-runner issue 7431's StrSubstNo over a label) or a control of the pages
-    /// `own_area_control_caption_pinned` names: the expression's text is translated as the literal (the same events, corpus:"CCA Own Area Tests").
-    /// Elsewhere, and for a text with no comma that a subscriber changed, it is refused.
-    pub(crate) fn expression_plain_caption(
-        &mut self,
-        field: &str,
-        class: &str,
-        pinned_reader: impl FnOnce(&mut Self) -> Result<bool, Signal>,
-    ) -> Result<String, Signal> {
-        let caption = self.caption_class_translate(class)?;
-        if caption != class && !(class.contains(',') && pinned_reader(self)?) {
-            return unsupported(format!(
-                "the caption of field {field} whose CaptionClass expression gives `{class}`, a text with no comma or with an area that is not a number, which a subscriber resolves (not pinned for an expression on this page, al-runner issue 7431)"
-            ));
-        }
-        Ok(caption)
     }
 
     /// A text other than the one the control resolved before, at a fill other than the one after SetValue

@@ -453,19 +453,16 @@ pub struct PageState {
     /// The caption each control's CaptionClass resolved to when the page filled: (control index, class text, caption).
     /// `Caption()` reads it without raising OnResolveCaptionClass again (corpus:"W2 Caption Tests"/ClaimedArea_CaptionReadTwice).
     pub control_captions: Vec<(usize, String, String)>,
-    /// The context of each field caption `read_literal_field_caption` resolved or reused: (control index, the session's caption
-    /// context revision, the bound subscriptions, the length of the page tree's call log at that read).
-    pub literal_field_caption_contexts: Vec<(usize, u64, Vec<usize>, usize)>,
     /// Whether the open resolved the literal CaptionClass texts of the source table's fields (`own_area_caption.rs`):
     /// set by the first row fill since the open, cleared by the next open.
-    pub literal_classes_at_open: LiteralClassesAtOpen,
+    pub literal_classes_checked: bool,
     /// Why the caption in `control_captions` of a control is not known: (control index, refusal). `Caption()` refuses with it.
     /// Only read together with a `control_captions` entry of the same control, which an open clears.
     pub caption_refusals: Vec<(usize, String)>,
     /// The caption of each control over a table field whose CaptionClass is an expression, as the page filled it: (control
     /// index, caption, whether it is a subscriber's for an own area). `Caption()` reads it and runs nothing
     /// (corpus:"LT QD CaptionClass Areas"/Expression_PerRead_CallCount, corpus:"LT QD CaptionClass Areas"/Expression_ChangesRec, corpus:"LT QD CaptionClass Areas"/Expressions_FieldRefCaption); a subscriber's only while `own_area_control_caption_pinned` holds.
-    pub field_captions: Vec<(usize, String, bool)>,
+    pub field_captions: Vec<(usize, String)>,
     /// What the AutoFormatExpression procedure of the table field under the page's format-procedure control gave at the last
     /// fetch that ran it: (control index, value); a read of the control takes it (`format_procedure.rs`).
     pub field_format_texts: Vec<(usize, Value)>,
@@ -986,8 +983,6 @@ pub struct PageState {
     pub row_before_write: Option<Vec<Value>>,
     /// Why a translation file refuses the caption the SetValue in progress read (`Session::write_caption`).
     pub write_caption_refusal: Option<String>,
-    /// The session language the page opened in: the language of its captions until it closes (`Session::control_caption`).
-    pub open_language: Option<i32>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
     /// issue 7820; `host_moved_part_rec.rs`, issue 10668); taken by `page_first_row`.
     pub part_refind_forward: bool,
@@ -1703,11 +1698,9 @@ impl PageState {
     }
 
     /// The page opens: the captions its controls and fields resolved on the last run are gone.
-    pub(crate) fn forget_captions_at_open(&mut self, language: i32) {
-        self.open_language = Some(language);
+    pub(crate) fn forget_captions_at_open(&mut self) {
         self.control_captions = Vec::new();
-        self.literal_field_caption_contexts.clear();
-        self.literal_classes_at_open = LiteralClassesAtOpen::Unchecked;
+        self.literal_classes_checked = false;
         self.forget_field_captions();
     }
 
@@ -1930,20 +1923,6 @@ mod tests {
         assert_eq!(s.triggers_run, 0);
         assert_eq!(s.areas, "");
     }
-}
-
-/// What the first row fill since the open did with the literal CaptionClass texts of the source table's fields
-/// (`Session::resolve_literal_field_classes_at_open`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum LiteralClassesAtOpen {
-    /// No row fill since the open yet.
-    #[default]
-    Unchecked,
-    /// The page is not the pinned shape: `Caption()` takes main's path (`read_literal_field_caption`).
-    Main,
-    /// The open resolved them in field order through the session's translations; `Caption()` reads those while the session's
-    /// caption context (`caption_context_revision`: language, bindings) is still this one.
-    Resolved { revision: u64 },
 }
 
 /// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`),
