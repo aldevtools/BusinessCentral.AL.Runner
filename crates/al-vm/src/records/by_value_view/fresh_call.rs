@@ -6,11 +6,25 @@
 use super::{ByValueCall, Dispatch, Rec, fetched_row, group0_declared_view, normal_field};
 use crate::Session;
 use al_builtins::value::RecordState;
-use al_ir::ObjKind;
+use al_ir::{ObjKind, TableType};
 
 impl Session {
+    /// Whether table object `object` is an application table: an id below 2000000000 (the platform's system and virtual
+    /// tables start there) with no TableType or `TableType = Normal`.
+    pub(crate) fn application_table(&self, object: usize) -> bool {
+        self.engine.program.objects[object]
+            .id
+            .is_some_and(|id| id < 2_000_000_000)
+            && matches!(
+                self.engine.object_facts[object].table_type,
+                None | Some(TableType::Normal)
+            )
+    }
+
     /// Whether `call` hands `source` (its state: `s`) in a shape the cells of assumptions `by-value-callee-view` and, with a
     /// SetLoadFields and a read, `by-value-load-fields-after-read` measure, each fact by equality:
+    /// - The record is of an application table ([`Session::application_table`]): no cell hands a system, virtual or
+    ///   external table, so those keep main's answer.
     /// - The callee is a procedure of a codeunit, called by name or through an interface (`Interface_*`).
     /// - Or it is a procedure of a page, a report, a table or a table extension (`PageCallee_*`, `ReportCallee_*`,
     ///   `TableCallee_*`, `TableExtCallee_*`, `OwnTableLocal_ToOwn_*`, `OwnTableRec_ToOwn_UpdLock`), called from a procedure
@@ -36,6 +50,7 @@ impl Session {
         let loads = s.load.list.request().is_some();
         matches!(call.dispatch, Dispatch::Direct | Dispatch::Interface)
             && callee_measured
+            && self.application_table(s.table as usize)
             && (s.key == 0 || loads)
             && s.unpinned_buffer.is_none()
             && !s.filters.is_empty()
