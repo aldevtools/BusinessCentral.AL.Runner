@@ -342,6 +342,8 @@ pub(crate) struct RowCopy {
     /// The table is outside Microsoft's apps. A Microsoft table's row keeps `xrec-copy-at-call`: its cells do not measure
     /// what an extension of another app writes into a base field before the table's trigger.
     pub(crate) cells_table: bool,
+    /// A table of the app under test with no extension of another app.
+    pub(crate) under_test: bool,
     pub(crate) filters: Vec<FieldFilter>,
     /// The caller's record handle: a write of its view in the row is another write ([`RowView::Other`]).
     pub(crate) caller: usize,
@@ -418,6 +420,24 @@ impl RowCopy {
             }
             _ => false,
         }
+    }
+
+    /// Whether the caller's one filter is a `SetRange` of two different ends.
+    fn two_ended_caller(&self) -> bool {
+        matches!(self.filters.as_slice(), [f] if !one_value(&f.expr) && matches!(f.expr, FilterExpr::Range(Some(_), Some(_))))
+    }
+
+    /// Whether a cell runs the caller's filters, of a form of [`Self::filters_in_cells`], for a reader at `place` on a
+    /// record that is `temporary` or not. A temporary record, and a table that is not the app under test's own, only
+    /// under a two-ended `SetRange`, before any act (`T0_DeleteAll_Range_Temporary` :1012,
+    /// `T1D_DeleteAll_Range_Temporary` :1040; `D0_DeleteAll_Range` :1884, `DX_*` :1914, `DS_*` :1944, `DR_*` :1974); an
+    /// extension's trigger under that or `1|2` (`ER_DeleteAll_Range` :1116, `ER_DeleteAll_FilterAlternatives` :1404).
+    fn place_in_cells(&self, place: CopyPlace, temporary: bool, served: Served) -> bool {
+        let ranged = self.two_ended_caller();
+        let alternatives = matches!(self.filters.as_slice(), [f] if matches!(f.expr, FilterExpr::Or(_)));
+        (!temporary || (ranged && served == Served::Unwritten && place == CopyPlace::OwnTrigger))
+            && (self.under_test || ranged)
+            && (place == CopyPlace::OwnTrigger || ranged || alternatives)
     }
 
     /// Whether the fields `written` in the row are ones the cells' code writes: `Note`, `Aux` and the like, never a field
@@ -1033,8 +1053,8 @@ impl WriteCall {
 
     /// Whether the row's record `r` is in a state the cells run, for a reader at `place`: a table of theirs
     /// ([`RowCopy::cells_table`]), the view and settings a declared variable starts with beside its filters
-    /// ([`declared_view`]), temporary only for the table's own trigger (`T0_DeleteAll_Range_Temporary` :1012,
-    /// `T1D_DeleteAll_Range_Temporary` :1040), the caller's filters in a form of theirs ([`RowCopy::filters_in_cells`])
+    /// ([`declared_view`]), the caller's filters in a form of theirs ([`RowCopy::filters_in_cells`]) at a place and on a
+    /// record they run it on ([`RowCopy::place_in_cells`])
     /// and, `served` as [`Served::TvCells`], the trigger's own in one ([`RowCopy::own_view_in_cells`]). A single
     /// statement never is.
     fn record_in_cells(&self, r: &RecordState, place: CopyPlace, served: Served) -> bool {
@@ -1042,8 +1062,8 @@ impl WriteCall {
                 && row.filters_in_cells(served)
                 && self.written_fields(r).is_some_and(|w| row.writes_in_cells(&w))
                 && (served != Served::TvCells || row.own_view_in_cells(&r.filters, self.row_view.get())))
+            && matches!(&self.scope, CallScope::Row(row) if row.place_in_cells(place, r.temporary, served))
             && declared_view(r)
-            && (!r.temporary || place == CopyPlace::OwnTrigger)
     }
 
     /// Whether `x` is an xRec the call handed out.

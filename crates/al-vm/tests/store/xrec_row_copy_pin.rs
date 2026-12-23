@@ -187,6 +187,26 @@ codeunit 69982 C
     [Test] procedure ActWithNoCallerFilterOnALongerKey() begin TwoAct(3); end;
     [Test] procedure NoActOnALongerKey() begin TwoAct(0); end;
     [Test] procedure KeyFieldWrittenBeforeTheValidate() begin Rows(17); end;
+    procedure Temp(Ranged: Boolean)
+    var R: Record "PIN Row" temporary; Log: Codeunit "PIN Log"; i: Integer;
+    begin
+        for i := 1 to 2 do begin R.Id := i; R.Insert(false); end;
+        if Ranged then R.SetRange(Id, 1, 2);
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    procedure Unfiltered()
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log";
+    begin
+        R.Id := 1; R.Insert(false);
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    [Test] procedure TemporaryUnfiltered() begin Temp(false); end;
+    [Test] procedure TemporaryRanged() begin Temp(true); end;
+    [Test] procedure UnfilteredRows() begin Unfiltered(); end;
     procedure Isolated()
     var R: Record "PIN Row"; Log: Codeunit "PIN Log";
     begin
@@ -340,4 +360,17 @@ fn on_a_longer_key_only_an_act_on_the_other_field_marks_nothing() {
 fn a_longer_key_without_an_act_or_a_written_key_field_marks_the_copy() {
     assert!(run("NoActOnALongerKey").1);
     assert!(run("KeyFieldWrittenBeforeTheValidate").1);
+}
+
+#[test]
+fn a_temporary_record_or_an_extensions_validate_is_unmarked_only_under_a_two_ended_range() {
+    assert!(run_without_subscriber("TemporaryUnfiltered"));
+    assert!(!run_without_subscriber("TemporaryRanged"));
+    assert!(!run_without_subscriber("UnfilteredRows"));
+    let src = SRC.replace(
+        "fields { field(69984; Extra; Integer) { } }",
+        "fields { field(69984; Extra; Integer) { } } trigger OnBeforeDelete() begin Rec.Validate(Aux, 9); end;",
+    );
+    assert_ne!(src, SRC);
+    assert!(run_src(&src, "UnfilteredRows").1);
 }

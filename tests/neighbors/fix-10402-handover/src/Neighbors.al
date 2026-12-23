@@ -119,6 +119,7 @@ codeunit 50942 C
     var R: Record "PIN Row" temporary; Log: Codeunit "PIN Log";
     begin
         R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
+        R.SetRange(Id, 1, 2);
         Log.Take();
         R.DeleteAll(true);
         if Log.Take() = '' then Error('no log');
