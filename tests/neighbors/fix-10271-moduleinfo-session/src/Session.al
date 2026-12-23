@@ -49,6 +49,15 @@ codeunit 78633 "MI Session"
     end;
 }
 
+// Review round 2: an AL Error with the read's text is not the read's error, so this session stays refused.
+codeunit 78635 "MI Session Same Text"
+{
+    trigger OnRun()
+    begin
+        Error('Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance of an object.');
+    end;
+}
+
 codeunit 78634 "MI Session Tests"
 {
     Subtype = Test;
@@ -69,5 +78,13 @@ codeunit 78634 "MI Session Tests"
             Error('the committed row is gone');
         if W.Has('SES-GONE') or W.Has('SES-AFTER') then
             Error('an uncommitted row stayed');
+    end;
+
+    [Test]
+    procedure Session_ErrorWithTheReadsText_StaysRefused()
+    var
+        Id: Integer;
+    begin
+        StartSession(Id, Codeunit::"MI Session Same Text");
     end;
 }
