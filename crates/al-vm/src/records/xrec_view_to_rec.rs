@@ -292,6 +292,8 @@ pub(crate) struct ViewTouch {
     /// The view was read or written through Rec, or written through the xRec a trigger got.
     touched: Cell<bool>,
     writers: Cell<ViewWriters>,
+    /// The trigger running now cleared the xRec it got ([`ViewTouch::xrec_cleared`]).
+    cleared: Cell<bool>,
 }
 
 /// The writers of the view that ran since the call.
@@ -343,6 +345,18 @@ impl ViewTouch {
     /// Rec's view differs from the one at the call.
     pub(crate) fn view_changed(&self) {
         self.touched.set(true);
+    }
+
+    /// A trigger ran `Clear` on the xRec it got ([`Session::clear_of_call_xrec`]): a write of the one view through xRec.
+    fn xrec_cleared(&self) {
+        self.writers.set(ViewWriters::Other);
+        self.touched.set(true);
+        self.cleared.set(true);
+    }
+
+    /// Whether the trigger that just returned cleared its xRec; asked once per trigger.
+    pub(crate) fn cleared_in_trigger(&self) -> bool {
+        self.cleared.take()
     }
 
     /// The view of `x`, an xRec about to be handed to a trigger, for [`ViewTouch::xrec_view_after`]: taken only while
@@ -422,7 +436,7 @@ impl Session {
 
     /// Before `method` runs on `rec`, when it writes the view: who takes that write ([`Session::shared_view_after`]).
     pub(crate) fn shared_view_before(&self, method: RecordOp, rec: &Rec) -> ViewTakers {
-        if !view_writer(method) {
+        if !(view_writer(method) || self.clear_of_call_xrec(method, rec).is_some()) {
             return ViewTakers::default();
         }
         let one_view = self.one_view_partners(rec);
@@ -430,6 +444,20 @@ impl Session {
             .measured_nest_record(rec)
             .filter(|p| !Rc::ptr_eq(p, rec) && !one_view.iter().any(|f| Rc::ptr_eq(f, p)));
         ViewTakers { one_view, alone }
+    }
+
+    /// `Clear` of the xRec `x` of a single `Insert(true)` or `Delete(true)` statement, in a trigger of the table or of
+    /// its extension or in a procedure of the table called on it: one more writer of the one view. It resets the
+    /// filters of every group and the key of xRec, of Rec and of the caller's record; only xRec's fields are blanked
+    /// (al-runner PR 11106 review round 6, cells `V_*_CLR`, `V_*_PROC`, `V_*_TWICE` of "LT XEL View Tests", corpus PR
+    /// 2545, in the four trigger positions of each statement). Answers the call's [`ViewTouch`]. A row of a `DeleteAll`
+    /// keeps its own row (`insert_delete_xrec.rs` `LiveCall::row_view_cleared`), and a `Clear` of every other xRec keeps
+    /// main's answer: no cell.
+    fn clear_of_call_xrec(&self, method: RecordOp, x: &Rec) -> Option<Rc<ViewTouch>> {
+        if method != RecordOp::Clear || !self.shared_views.at_rest() {
+            return None;
+        }
+        self.call_of_buffer_xrec(x)?.statement_view_touch()
     }
 
     /// The partners of `rec` that have its view now. None inside a `DeleteAll` or a `ModifyAll` (a pair made before it
@@ -466,6 +494,9 @@ impl Session {
     /// (`Session::pull_xrec_view`, with its own flag); a view that still differs is copied and flagged at its read,
     /// except in the pinned shape of the module header. The nest's record that is no partner takes the pinned write alone.
     pub(crate) fn shared_view_after(&self, method: RecordOp, rec: &Rec, args: &[Value], takers: ViewTakers) {
+        if let Some(call) = self.clear_of_call_xrec(method, rec) {
+            call.xrec_cleared();
+        }
         if let Some(p) = takers.alone {
             self.pinned_write_alone(method, rec, args, &p);
         }

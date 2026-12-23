@@ -29,10 +29,10 @@ Y Tests::L_AI_CLEARED_x_A_F	ASSUMED xrec-insert-delete-call
 Y Tests::L_AI_CLEARED_x_A_T	ASSUMED xrec-insert-delete-call
 Y Tests::L_AI_CLEARED_x_C_F	ASSUMED xrec-insert-delete-call
 Y Tests::L_AI_CLEARED_x_C_T	ASSUMED xrec-insert-delete-call
-Y Tests::L_AI_GETNO_x_A_F	SKIPPED ASSUMED xrec-insert-delete-call Record.Modify(): xRec
-Y Tests::L_AI_GETNO_x_A_T	SKIPPED ASSUMED xrec-insert-delete-call Record.Modify(): xRec
-Y Tests::L_AI_GETONE_x_A_F	SKIPPED ASSUMED xrec-insert-delete-call Record.Modify(): xRec
-Y Tests::L_AI_GETONE_x_A_T	SKIPPED ASSUMED xrec-insert-delete-call Record.Modify(): xRec
+Y Tests::L_AI_GETNO_x_A_F	REFUSED Record.Modify(): xRec
+Y Tests::L_AI_GETNO_x_A_T	REFUSED Record.Modify(): xRec
+Y Tests::L_AI_GETONE_x_A_F	REFUSED Record.Modify(): xRec
+Y Tests::L_AI_GETONE_x_A_T	REFUSED Record.Modify(): xRec
 Y Tests::L_AI_NO_CLB_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 Y Tests::L_AI_NO_CLB_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 Y Tests::L_AI_NO_CLR_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -161,3 +161,38 @@ Y Tests::L_I_TWO_x_C_F	ASSUMED xrec-insert-delete-call
 Y Tests::L_I_TWO_x_C_T	ASSUMED xrec-insert-delete-call
 Y Tests::L_I_TWO_x_N_F	ASSUMED xrec-insert-delete-call
 Y Tests::L_I_TWO_x_N_T	ASSUMED xrec-insert-delete-call
+# al-runner PR 11106 review round 6: Clear(xRec) in the triggers of a single Insert(true) and Delete(true) (corpus PR 2545, "LT XEL View Tests")
+Z Tests::V_AD_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_AD_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_NO_CLR	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_AI_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_AI_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_NO_CLR	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_BD_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_BD_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_F_TWICE	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_NO_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_BI_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_F_TWICE	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_NO_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_D_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_D_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_I_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_I_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TD_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TD_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TI_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TI_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)

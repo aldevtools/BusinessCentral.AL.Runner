@@ -966,6 +966,16 @@ impl Session {
             .is_some_and(|c| c.is_xrec(x))
     }
 
+    /// The measured insert or delete call that handed `x` out with its buffer (no copy of it), when that call is the
+    /// innermost running call on a record of its table.
+    pub(crate) fn call_of_buffer_xrec(&self, x: &Rec) -> Option<Rc<LiveCall>> {
+        let table = table_of(x);
+        let calls = self.write_calls.borrow();
+        let call = (calls.iter().rev()).find(|c| c.rec.upgrade().is_some_and(|r| table_of(&r) == table))?;
+        let handed = (call.xrecs.borrow().iter()).any(|h| h.buffer && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
+        call.insert_delete.clone().filter(|_| handed)
+    }
+
     /// The call shape corpus PR 1912 measures, or the first fact of it that does not hold: a statement of AL code on a Record
     /// variable (`of_al`), outside a TryFunction, standing where `insert_delete_cells.rs` `Session::call_site_miss` admits, on a
     /// record (`caller`: for a row of a `DeleteAll`, the caller's) with the facts of `insert_delete_xrec.rs` `record_miss`.

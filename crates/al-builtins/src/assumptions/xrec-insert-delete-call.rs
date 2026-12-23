@@ -29,6 +29,7 @@ XRecInsertDeleteCall => {
             r#"corpus-pr2358:"LT XRV Var Tests""#,
             r#"corpus-pr2545:"LT XEL Tests""#,
             r#"corpus-pr2545:"LT XEL Load Tests""#,
+            r#"corpus-pr2545:"LT XEL View Tests""#,
         ],
         since: "2026-12-01",
     },

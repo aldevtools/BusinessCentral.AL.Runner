@@ -51,7 +51,7 @@ use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
     XrecReaders,
 };
-use super::xrec_view_to_rec::View;
+use super::xrec_view_to_rec::{View, ViewTouch};
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -389,11 +389,14 @@ pub(crate) struct LiveCall {
     /// A method that reads or writes only the view ran on Rec since the call, or a trigger wrote the view of the xRec it
     /// got (`xrec_view_to_rec.rs` `one_view_method`): the xRec of a later extension trigger of a single statement has the
     /// fields at the call and Rec's view, read under `xrec-rec-one-view`.
-    view_touched: Rc<super::xrec_view_to_rec::ViewTouch>,
+    view_touched: Rc<ViewTouch>,
     /// A trigger changed the view of the xRec it got, or the fields of an xRec that is not the call's (main's xRec of the
     /// table's own trigger): which xRec a later trigger sees is not measured. The fields and the load state of the call's
     /// xRec are handed on (`write_call_xrec.rs` `XrecBuffer`).
     changed: Cell<bool>,
+    /// The view a trigger of this single statement left the xRec with after a `Clear` of it
+    /// ([`LiveCall::xrec_view_as_bc`]): the xRec of every later trigger has it (cells `V_*_FK_CLR`, `V_*_K_CLR`).
+    view_after_clear: RefCell<Option<XrecView>>,
     /// A row of a `DeleteAll` that runs through the live cursor (`RowOf::Cursor`).
     cursor_row: bool,
     /// On this version a `Clear(xRec)` in a trigger of such a row lets the statement go on (`al_version::
@@ -409,6 +412,35 @@ pub(crate) struct LiveCall {
 }
 
 impl LiveCall {
+    /// The call's [`ViewTouch`], for a single statement (no row of a `DeleteAll`).
+    pub(super) fn statement_view_touch(&self) -> Option<Rc<ViewTouch>> {
+        self.statement.then(|| self.view_touched.clone())
+    }
+
+    /// Whether the trigger that just returned left its xRec `x` with the view BC gives it: a single statement's trigger
+    /// that cleared it (`xrec_view_to_rec.rs` `Session::clear_of_call_xrec`: the view it has now is the call's from
+    /// here on, [`LiveCall::view_after_clear`]), the cleared cursor row ([`LiveCall::row_view_cleared`]), or the view
+    /// `before` ([`view_held`]).
+    fn xrec_view_as_bc(&self, rec: &Rec, x: &RecordState, before: &XrecView) -> bool {
+        if self.view_touched.cleared_in_trigger() {
+            self.view_after_clear.replace(Some(XrecView::of(x)));
+            return true;
+        }
+        let after_clear = self.view_after_clear.borrow();
+        after_clear.as_ref().is_some_and(|v| view_held(self, x, v))
+            || self.row_view_cleared(rec, x, before)
+            || view_held(self, x, before)
+    }
+
+    /// Whether Rec `r` has the view of the call, its filters aside: the view at the call, or the one view a `Clear` of
+    /// the xRec left ([`LiveCall::view_after_clear`]; cells `V_BI_FK_CLR`, `V_BD_K_CLR`: the table's own trigger after
+    /// it gets the call's xRec).
+    fn rec_has_call_view(&self, r: &RecordState) -> bool {
+        let view = XrecView::of(r);
+        let after_clear = self.view_after_clear.borrow();
+        view.same_beside_filters(&self.view) || after_clear.as_ref().is_some_and(|v| view.same_beside_filters(v))
+    }
+
     /// A trigger changed the xRec `x` it got with `fields`: in a single statement a change of its view only leaves the
     /// call measured ([`LiveCall::view_touched`]); a change of its fields, and any change in a row of a `DeleteAll`,
     /// ends the measured shape.
@@ -819,7 +851,7 @@ impl Session {
         let xrec_named = self.table_code_names_xrec(table);
         let placement_pinned = xrec_named && self.placement_pinned(t);
         let touched = Rc::new(Cell::new(false));
-        let view_touched = Rc::new(super::xrec_view_to_rec::ViewTouch::of_call(delete_all.is_some()));
+        let view_touched = Rc::new(ViewTouch::of_call(delete_all.is_some()));
         let handle = Rc::as_ptr(rec) as usize;
         let cell = CellReads {
             kind,
@@ -849,6 +881,7 @@ impl Session {
             touched,
             view_touched,
             changed: Cell::new(false),
+            view_after_clear: RefCell::new(None),
             cursor_row: matches!(delete_all, Some(RowOf::Cursor(_))),
             clear_goes_on: al_version::xrec_clear_in_cursor_row_goes_on(self.engine.target.as_ref()),
             view_cleared: Cell::new(false),
@@ -1000,10 +1033,7 @@ impl Session {
         first_miss([
             (!live.touched.get(), ExtXrecMiss::RecTouched),
             (!live.changed.get(), ExtXrecMiss::XrecChanged),
-            (
-                XrecView::of(&rec.borrow()).same_beside_filters(&live.view),
-                ExtXrecMiss::ViewChanged,
-            ),
+            (live.rec_has_call_view(&rec.borrow()), ExtXrecMiss::ViewChanged),
         ])
     }
 
@@ -1343,7 +1373,7 @@ impl Session {
             if measured {
                 call.write.call().trigger_returned(&x);
                 let x = x.borrow();
-                if !(live.row_view_cleared(rec, &x, &live.xview) || view_held(live, &x, &live.xview)) {
+                if !live.xrec_view_as_bc(rec, &x, &live.xview) {
                     live.note_xrec_change(&x, &live.fields, handed.as_ref());
                 }
             }
@@ -1573,7 +1603,7 @@ impl Session {
             let taken = call.is_some() && by.write().is_some_and(|w| w.trigger_returned(x));
             if let (Some(c), Some((fields, view))) = (call, before) {
                 let xs = x.borrow();
-                let view_as_bc = c.live.row_view_cleared(rec, &xs, &view) || view_held(&c.live, &xs, &view);
+                let view_as_bc = c.live.xrec_view_as_bc(rec, &xs, &view);
                 if !((taken || fields_identical(&xs.fields, &fields)) && view_as_bc) {
                     // The trigger's own xRec takes an act on Rec and a write through xRec alike: not told apart here.
                     c.live.note_xrec_change(&xs, &fields, None);
