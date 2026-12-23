@@ -30,7 +30,8 @@
 //! above. A save that leaves a duplicate
 //! Insert's error waiting is refused. Entry point: `save_host_edit_at_unlinked_part_call`, called by `first_part_access`
 //! (`parts.rs`). The insert of a host nothing was typed into, at a part's first call, is another rule
-//! (`new_host_on_part_access`).
+//! (`new_host_on_part_access`). A part without a source table has its own rule, `sourceless_part_first_call`: its
+//! measured cells save nothing at the call, under assumption `sourceless-part-first-call-no-save` (corpus PR 2519).
 
 use super::part_call_save_pins::CallSave;
 use super::pinned_shape::{PartStep, TestCall};
@@ -98,8 +99,9 @@ impl Session {
     /// `Ok(true)` (nothing saved, nothing else to do) on the cells of corpus PR 2519,
     /// pages/parts/NoSourcePartTypedCall.al (codeunit 62580 "LT NSC Tests"), under assumption
     /// `sourceless-part-first-call-no-save`: Value() of a part field or Visible() of the part, on a Card, ListPlus or
-    /// Document host opened with OpenEdit; the part in the content area or the FactBoxes gives the same. Any other call that
-    /// [`Session::unlinked_part_call_saves`] would read is refused; the rest goes on as for a host that saves nothing here.
+    /// Document host with that one part, opened with OpenEdit, as the next call after one SetValue; the part in the content
+    /// area or the FactBoxes gives the same. Any other call that [`Session::unlinked_part_call_saves`] would read is refused;
+    /// the rest goes on as for a host that saves nothing here.
     fn sourceless_part_first_call(
         &mut self,
         host: &St,
@@ -123,10 +125,35 @@ impl Session {
             Self::part_host_opened(child),
             Some((true, PageMode::Edit, false, false))
         );
-        if !(measured_host && measured_call && edit) {
+        // PR 2519 makes one SetValue after the open and then the call (a read of the part's control is no step).
+        let steps = Self::part_steps(child);
+        let measured_steps = matches!(
+            (target, steps.as_deref()),
+            (Some(_), Some([PartStep::Host(TestCall::Write(_))]))
+                | (
+                    None,
+                    Some([
+                        PartStep::Host(TestCall::Write(_)),
+                        PartStep::Own(TestCall::Page(PageMethod::Visible))
+                    ])
+                )
+        );
+        let as_opened = {
+            let h = host.borrow();
+            h.still_as_opened() && h.tree_calls.iter().all(|c| !c.failed)
+        };
+        // With a sibling part, its later first call would see this one and skip the save rule: unmeasured.
+        let one_part = page_of(&self.engine(), host)
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Part)
+            .count()
+            == 1;
+        if !(measured_host && measured_call && edit && measured_steps && as_opened && one_part) {
             return unsupported(
                 "this first call on a part without a source table while its host holds a typed, unsaved edit (whether the \
-                 host saves is measured only for Value() and Visible() on a Card, ListPlus or Document opened with OpenEdit)",
+                 host saves is measured only for Value() or Visible() as the next call after one SetValue on a Card, \
+                 ListPlus or Document with that one part, opened with OpenEdit)",
             );
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartFirstCallNoSave);

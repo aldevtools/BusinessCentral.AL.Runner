@@ -112,3 +112,20 @@ page 79907 "NSF Worksheet"
         Log.Insert();
     end;
 }
+
+page 79908 "NSF Two Parts"
+{
+    PageType = Card;
+    SourceTable = "NSF Row";
+
+    layout { area(Content) { group(General) { field(Note; Rec.Note) { ApplicationArea = All; } } part(Sub; "NSF Part") { ApplicationArea = All; }
+            part(Other; "NSF Part") { ApplicationArea = All; } } }
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Record "NSF Log";
+    begin
+        Log.Entry := CopyStr('OnModify:' + Rec.Note, 1, 30);
+        Log.Insert();
+    end;
+}

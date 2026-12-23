@@ -149,4 +149,42 @@ codeunit 79910 "NSF Tests"
         Check('call', Host.Sub.PartNote.Value(), 'note');
         Check('log call', Logged(), '');
     end;
+
+    [Test]
+    procedure CardContent_AfterEditAction()
+    var
+        Host: TestPage "NSF Card";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Edit().Invoke();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Logged(), '');
+    end;
+
+    [Test]
+    procedure CardContent_AfterHostRead()
+    var
+        Host: TestPage "NSF Card";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('read', Host.Note.Value(), 'typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Logged(), '');
+    end;
+
+    [Test]
+    procedure CardContent_TwoParts()
+    var
+        Host: TestPage "NSF Two Parts";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Logged(), '');
+    end;
 }
