@@ -1,7 +1,8 @@
-//! ProviderPartOutsideFactBoxes.al:419-421, :482-506: an empty Provider does not select a blank-key detail;
-//! a new host with a base FactBox chain reads blank parts and stores the host after its key is typed.
+//! An `Editable = false` part linked through a Provider that shows no row does not select a blank-key detail (corpus:"LT PX
+//! Provider Outside FB"/ExtContent_OpenEditGoToKey, BaseFactBoxes_OpenEditGoToKey). The editable part of such a chain and a
+//! new host with it are refused: refusal plumbing, corpus pull request 2515 measures them.
 
-use al_testkit::{run, text};
+use al_testkit::{refusal, run, text};
 
 const SOURCE: &str = r#"
 table 69970 "PF Head" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
@@ -80,14 +81,26 @@ codeunit 69977 C
 }
 "#;
 
+/// `src` with the page of the Provider-linked part `Editable = false`.
+fn read_only_details(src: &str) -> String {
+    let at = "SourceTable = \"PF Detail\";";
+    assert!(src.contains(at));
+    src.replace(at, &format!("{at} Editable = false;"))
+}
+
+const NO_PROVIDER_ROW: &str = "a part linked through a Provider part that shows no row";
+
 #[test]
-fn an_empty_provider_excludes_the_blank_key_detail_and_recovers_on_a_real_row() {
-    assert_eq!(text(run(SOURCE, "EmptyProvider")), "/ten");
+fn an_empty_provider_excludes_the_blank_key_detail_of_a_read_only_part() {
+    assert_eq!(text(run(&read_only_details(SOURCE), "EmptyProvider")), "/ten");
+    let why = refusal(run(SOURCE, "EmptyProvider"));
+    assert!(why.contains(NO_PROVIDER_ROW), "{why}");
 }
 
 #[test]
-fn a_new_factbox_chain_reads_blank_once_and_stores_the_typed_host() {
-    assert_eq!(text(run(SOURCE, "NewHost")), ":line=0|detail=|:line=0|");
+fn a_new_host_with_a_factbox_provider_chain_is_refused() {
+    let why = refusal(run(SOURCE, "NewHost"));
+    assert!(why.contains("a new host with a Provider-chain part"), "{why}");
 }
 
 #[test]
@@ -120,7 +133,9 @@ fn an_extension_linked_listpart_does_not_match_a_blank_key_detail() {
         "{src}\npageextension 69978 \"PF Host Ext\" extends \"PF Host\" {{ layout {{ addafter(Lines) {{ \
          part(Detail; \"PF Details\") {{ Provider = Lines; SubPageLink = \"Line Ref\" = field(\"Line No.\"); }} }} }} }}"
     );
-    assert_eq!(text(run(&src, "EmptyProvider")), "/ten");
+    assert_eq!(text(run(&read_only_details(&src), "EmptyProvider")), "/ten");
+    let why = refusal(run(&src, "EmptyProvider"));
+    assert!(why.contains(NO_PROVIDER_ROW), "{why}");
 }
 
 #[test]
