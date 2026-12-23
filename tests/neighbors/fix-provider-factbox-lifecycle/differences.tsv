@@ -1,8 +1,8 @@
 # Head passes and fails here are flagged: corpus draft pull request 2515 is the probe for every cell.
-# `ran-after-refused-step` is the runner's own mark, not a registry entry: it names the tests refused before this one.
+# `ran-after-refused-step` names tests refused earlier in the run. It is listed because the check wants every id the head result carries.
 # Failing cells: runner issue 11177. The two StoredBlankLine cells fail the same way; only that mark's text differs.
 OBJ PLP Provider Tests::Provider_Empty_Base_OpenEdit_ShowsNoRow	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515)
-OBJ PLP Provider Tests::Provider_Empty_Base_OpenView_ShowsNoRow	ASSUMED ran-after-refused-step (corpus PR 2515)
+OBJ PLP Provider Tests::Provider_Empty_Base_OpenView_ShowsNoRow	ASSUMED ran-after-refused-step (failing cell, runner issue 11177)
 OBJ PLP Provider Tests::Provider_Empty_BothExtFB_OpenEdit_ShowsNoRow	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_Empty_BothExt_OpenEdit_ShowsNoRow	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_Empty_Code_OpenEdit_ShowsNoRow	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515)
@@ -24,10 +24,10 @@ OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_DetailRead_StoredBlankLine	RE
 OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_LinesRead_InsertsByArea	ASSUMED factbox-part-call-no-insert,provider-empty-shows-no-row (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailFirst_InsertsByArea	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailRead_InsertsByArea	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
-OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailRead_StoredBlankLine	ASSUMED ran-after-refused-step (corpus PR 2515)
+OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailRead_StoredBlankLine	ASSUMED ran-after-refused-step (failing cell, runner issue 11177)
 OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailVisible_InsertsByArea	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_NewHost_ContentBase_LinesRead_InsertsByArea	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
-OBJ PLP Provider Tests::Provider_NewHost_ContentBase_LinesRead_StoredBlankLine	ASSUMED ran-after-refused-step (corpus PR 2515)
+OBJ PLP Provider Tests::Provider_NewHost_ContentBase_LinesRead_StoredBlankLine	ASSUMED ran-after-refused-step (failing cell, runner issue 11177)
 OBJ PLP Provider Tests::SinglePart_NewCard_ExtensionFactBoxRead_InsertsNoHost	ASSUMED factbox-part-call-no-insert (corpus PR 2515)
 OBJ PLP Provider Tests::SinglePart_NewCard_FactBoxFirst_InsertsNoHost	ASSUMED factbox-part-call-no-insert (corpus PR 2515)
 OBJ PLP Provider Tests::SinglePart_NewCard_FactBoxRead_InsertsNoHost	ASSUMED factbox-part-call-no-insert (corpus PR 2515)

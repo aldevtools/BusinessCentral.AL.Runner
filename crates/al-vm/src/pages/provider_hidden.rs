@@ -303,6 +303,24 @@ impl Session {
         Ok(())
     }
 
+    /// Whether Provider part `st` (control `control` of `host`) passes no row to the parts linked to it. A Provider in FactBoxes
+    /// has no new line of its own on BC, so also its blank line is no row (assumption provider-empty-shows-no-row). A Provider in
+    /// the Content area counts only where it takes no new line, in view mode or with `Editable = false`: an editable one in edit
+    /// mode stands on its new line and passes that line's blank value, so a stored row under it shows
+    /// (corpus:"LT PV Provider Blank Link"/Card_OpenEdit_GoToKeyEmptyProvider#'h2' `h2`).
+    pub(super) fn provider_takes_no_row(&self, host: &St, control: usize, st: &St) -> bool {
+        let factbox = page_of(&self.engine(), host).controls[control].factbox;
+        let (cursor, mode, placeholder) = {
+            let s = st.borrow();
+            (s.cursor, s.mode, s.placeholder_line)
+        };
+        if factbox {
+            cursor == Cursor::None || placeholder
+        } else {
+            cursor == Cursor::None && (mode == PageMode::View || self.says_editable_false(st))
+        }
+    }
+
     /// Whether part `st` takes its link from a Provider part that stands on no row.
     pub(super) fn provider_shows_no_row(&self, st: &St) -> bool {
         let Some((host, idx)) = st
