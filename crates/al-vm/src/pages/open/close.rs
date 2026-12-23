@@ -37,6 +37,9 @@ impl Session {
         if let Some(r) = self.close_after_failed_save(st) {
             return r;
         }
+        // After a part call's save was swallowed (`part_save_swallowed.rs`), Close saves nothing, or is refused after a TestField
+        // error.
+        self.close_after_swallowed_part_save(st)?;
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
         let deferred = st.borrow_mut().deferred_overlong.take();
@@ -212,6 +215,7 @@ impl Session {
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;
+        self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();

@@ -42,10 +42,9 @@ impl Session {
             && !s.stale
             && !s.action_ran
             && s.open
-            && s.window_from_start
+            && s.window.short_from_start()
             && !s.modal
             && s.window.len() >= 2
-            && s.window.len() < Self::WINDOW
             && s.moved_rec_open_partial.is_none()
             && r.key == 0
             && !r.temporary
@@ -167,7 +166,7 @@ impl Session {
         window.extend(after);
         {
             let mut s = st.borrow_mut();
-            s.window = window.into();
+            s.window.set_rows(window);
             s.refreshed_after_gone_move = true;
         }
         Ok(Some(true))

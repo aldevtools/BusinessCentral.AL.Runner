@@ -1,7 +1,7 @@
 // The cell's part opened on the host with no row in a mode other than FirstRow: not served, main's no row, where BC reads
 // the part (corpus PR 2187, NoRowHostPartLogs.al:1522: `F:=>=Yes;R:R1;N:1=0;N:-1=0;` in OneRow). Such an open marks the log
 // for the rest of its life: a later served open of it, in this test method or a later one, the log cleared between or not,
-// is refused, as the log lacks what BC logged there (self_filled_part.rs `UNSERVED_BEFORE`). So these tests live in a
+// is refused, as the log lacks what BC logged there (unlinked_part.rs `UNSERVED_BEFORE`). So these tests live in a
 // codeunit of their own, the refused ones last (a refusal flags the tests after it).
 codeunit 79683 "NB OFR Unserved Tests"
 {

@@ -45,6 +45,21 @@ impl Session {
         let (Some(&object), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {
             return false;
         };
+        self.is_subscriber_routine(object, frame)
+    }
+
+    /// Whether an event subscriber is on the call stack (a boundary the probe did not cross): the subscriber's own body, or code it
+    /// called. The start gate of a report that declares InherentPermissions or InherentEntitlements refuses such a start: the
+    /// probe (corpus PR 2075) starts from test code, and what BC checks below a subscriber is measured for its immediate callee only.
+    pub(crate) fn permission_stack_has_subscriber(&self) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .zip(self.call_stack.iter().rev())
+            .any(|(&object, frame)| !frame.event && self.is_subscriber_routine(object, frame))
+    }
+
+    fn is_subscriber_routine(&self, object: usize, frame: &crate::CallFrame) -> bool {
         self.engine.program.objects[object].routines[frame.routine]
             .attributes
             .iter()

@@ -277,6 +277,8 @@ impl Session {
     /// on the blank record (:162 `open=F.AGCR();`, `part=`).
     pub(super) fn sync_parts_at_list_open(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_code_inserted_parts_host(st)?;
+        // Which parts had an `Update(false)` asked before they read (`part_find_again_at_open.rs`).
+        self.note_host_row_read_before_parts(st);
         let empty =
             Self::on_untouched_line(st) && self.factbox_line_pages(st)?.is_some() && self.view_row_count(st)? == 0;
         if !empty {
@@ -403,30 +405,12 @@ impl Session {
         }
     }
 
-    /// Whether `method` with `args` on a host or one of its controls only reads: a value (`Value()` without an argument, the
-    /// `As*` methods, `GetField`, `AssertEquals`) or a property (Caption, Editable, Enabled, Visible, HideValue, ShowMandatory,
-    /// the options of a control, the validation errors, IsExpanded). Such a call reads nothing of a part.
+    /// Whether `method` with `args` on a host or one of its controls only reads (`method_only_reads`; `Value()` without an
+    /// argument). Such a call reads nothing of a part.
     fn host_read_call(method: PageOp, args: &[Value]) -> bool {
         match method.method() {
             PageMethod::Value => args.is_empty(),
-            m => {
-                Self::field_read(m)
-                    || matches!(
-                        m,
-                        PageMethod::AssertEquals
-                            | PageMethod::Caption
-                            | PageMethod::Editable
-                            | PageMethod::Enabled
-                            | PageMethod::Visible
-                            | PageMethod::HideValue
-                            | PageMethod::ShowMandatory
-                            | PageMethod::OptionCount
-                            | PageMethod::GetOption
-                            | PageMethod::ValidationErrorCount
-                            | PageMethod::GetValidationError
-                            | PageMethod::IsExpanded
-                    )
-            }
+            m => Self::method_only_reads(m),
         }
     }
 
@@ -531,7 +515,7 @@ impl Session {
         };
         let on_first = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start && s.window.len() == 1
+            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window.from_start && s.window.len() == 1
         };
         if !(on_first
             && self.factbox_line_pages(st)?.is_some()

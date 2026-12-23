@@ -6,27 +6,24 @@
 //! (ADR-050 decision 6), so a test whose result could change is never skipped.
 //!
 //! What a selection keys on:
-//! - per workspace object, a hash of its symbolic IR with its source positions (decision 3): an object whose hash
-//!   differs is changed;
+//! - per workspace object, a hash of its symbolic IR with its source positions (decision 3, `Lowered::object_hashes`):
+//!   an object whose hash differs is changed;
 //! - per test codeunit of the stored run, the trace keys its tests recorded (`impact_trace::keys`: events raised,
-//!   tables, pages, reports and enums used) and the workspace objects whose code they entered (decision 4).
+//!   tables, pages, reports and enums used) and the workspace objects whose code they entered (decision 4,
+//!   `entered_keys` from `Touches::entered`).
 //!
-//! `--affected` (ADR-050): the stored result of the last run (`Stored`, `Header`, per workspace
-//! object its `ObjectFacts` with the symbolic IR hash, per test codeunit its trace keys, entered
-//! objects and outcomes; JSON, `FORMAT`), the rule that picks the test codeunits a change can affect
-//! or forces a full run with a reason (`Stored::select`), and the update after a run
-//! (`Stored::merge`); the facts of a compile made with `Roots::object_hashes` (`facts`: hash from
-//! `Lowered::object_hashes`, trace keys, subscribed events, install code, references) and the objects
-//! a test entered (`entered_keys`, from `Touches::entered`). Pure; the file is the command line's.
-//! Entry points: `Stored`, `select`, `merge`, `facts`, `entered_keys`.
+//! Entry points: `Stored` (with `Header`, `ObjectFacts`; JSON, `FORMAT`), `Stored::select` (the codeunits to run, or a
+//! full run with a reason), `Stored::merge` (the update after a run), `facts` (of a compile made with
+//! `Roots::object_hashes`), `entered_keys`.
 
 use crate::Outcome;
+use al_builtins::platform::{Rows, Shown};
 use al_ir::ObjKind;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The format of the stored result. A file of another format is not read: the run is full.
-pub const FORMAT: u64 = 1;
+pub const FORMAT: u64 = 2;
 
 /// What the stored result must agree with before any of it is used (ADR-050 decision 10): a difference in any part is
 /// a full run with the part's reason.
@@ -52,6 +49,13 @@ pub struct ObjectFacts {
     pub kind: ObjKind,
     pub id: Option<u32>,
     pub name: String,
+    /// What its rows of AllObj and of AllObjWithCaption hold (`al_vm::listed_facts`), and for an extension also what the
+    /// extended object's AllObjWithCaption row holds; both empty for an object without rows.
+    pub all_obj: String,
+    pub all_obj_caption: String,
+    /// What its row of CodeUnit Metadata (a codeunit) or of Table Metadata (a table) holds (`al_vm::metadata_fact`);
+    /// empty for another object.
+    pub metadata: String,
     /// The hash of its symbolic IR with its source positions (positions relative to the app root).
     pub hash: String,
     /// The trace keys whose use a change of this object can change besides entering its code: `table <id>` for a
@@ -154,6 +158,7 @@ pub struct Current<'a> {
     pub include_failing: bool,
     /// `--tdd`: the codeunits with a test that calls a stub; they run every time (decision 8).
     pub stubbed: &'a [(String, u32)],
+    pub baseline: Baseline<'a>,
 }
 
 /// The answer of the rule.
@@ -167,9 +172,15 @@ pub struct Selection {
     pub changed: Vec<String>,
 }
 
-/// Table ids from this one up are the platform's: the metadata virtual tables (AllObj, Field, Key, ...) among them.
-/// A test that read one reads rows about the objects, so any change of an object can change what it reads.
-const PLATFORM_TABLES: u32 = 2_000_000_000;
+/// What the install baseline of the current compile raised, touched and entered: it ran before every test, so a change
+/// that would select a codeunit with this record is a full run.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Baseline<'a> {
+    /// `impact_trace::keys`.
+    pub keys: &'a [String],
+    /// `entered_keys`.
+    pub entered: &'a [String],
+}
 
 /// The object kinds a change of which the trace can follow (decision 4). A change of any other kind is a full run.
 fn covered(kind: ObjKind) -> bool {
@@ -282,12 +293,6 @@ impl Stored {
                 return full(format!("install code changed: {}", o.display()), names);
             }
         }
-        if !changed.is_empty() && self.codeunits.iter().any(|c| c.dotnet) {
-            return full(
-                "a test reached a DotNet value, whose state the trace does not follow".into(),
-                names,
-            );
-        }
         // What a change reaches: the changed objects, and the objects that refer to one (their lowering reads the
         // declarations of what they refer to).
         let changed_keys: BTreeSet<String> = changed.iter().map(|(b, n)| n.or(*b).expect("one side").key()).collect();
@@ -312,6 +317,46 @@ impl Stored {
             }
         }
         let stored: BTreeMap<(String, u32), &StoredCodeunit> = self.codeunits.iter().map(|c| (c.id_key(), c)).collect();
+        // A platform table was read and a changed object differs in what that table shows.
+        let read_changed = |key: &str| {
+            let Some(table) = key.strip_prefix("table ").and_then(|id| id.parse().ok()) else {
+                return false;
+            };
+            // The one owner of what a platform table shows of the objects: `al_builtins::platform::ROW_KINDS`.
+            let Some(rows) = al_builtins::platform::row_kinds(table) else {
+                return !changed.is_empty();
+            };
+            changed.iter().any(|(b, n)| {
+                let shown = match rows {
+                    Rows::Every(shown) => shown,
+                    Rows::Kinds(kinds) => {
+                        let kind = n.or(*b).expect("one side").kind.label();
+                        match kinds.iter().find(|(k, _)| *k == kind) {
+                            Some((_, shown)) => *shown,
+                            None => return false,
+                        }
+                    }
+                };
+                let differs = |fact: fn(&ObjectFacts) -> &String| b.map(fact) != n.map(fact);
+                match shown {
+                    Shown::Object => true,
+                    Shown::Listed => differs(|f| &f.all_obj),
+                    Shown::Captioned => differs(|f| &f.all_obj_caption),
+                    Shown::Metadata => differs(|f| &f.metadata),
+                }
+            })
+        };
+        // Code that raised and touched `keys` and entered `entered` can act differently after the change.
+        let reaches = |keys: &[String], entered: &[String]| {
+            entered.iter().any(|e| reached.contains(e))
+                || keys
+                    .iter()
+                    .any(|k| uses.contains(k.as_str()) || events.contains(k.as_str()) || read_changed(k))
+                || (global_triggers && keys.iter().any(|k| k.starts_with("write ")))
+        };
+        if reaches(current.baseline.keys, current.baseline.entered) {
+            return full("the install baseline reaches a change".into(), names);
+        }
         let stubbed: BTreeSet<&(String, u32)> = current.stubbed.iter().collect();
         let mut run = BTreeSet::new();
         for cu in &all {
@@ -321,6 +366,8 @@ impl Stored {
             };
             let refused = s.tests.iter().any(|(_, o)| matches!(o, Outcome::NotRun(_)));
             let selected = s.ended == Ended::Cut
+                // The trace does not follow .NET state, so nothing shows that a change leaves such a codeunit alone.
+                || s.dotnet
                 || refused
                 || (current.include_failing && s.failing())
                 || stubbed.contains(cu)
@@ -329,12 +376,7 @@ impl Stored {
                         n.test && n.kind == ObjKind::Codeunit && (n.app.clone(), n.id.unwrap_or(0)) == *cu
                     })
                 })
-                || s.entered.iter().any(|e| reached.contains(e))
-                || s.keys
-                    .iter()
-                    .any(|k| uses.contains(k.as_str()) || events.contains(k.as_str()))
-                || (global_triggers && s.keys.iter().any(|k| k.starts_with("write ")))
-                || (!changed.is_empty() && s.keys.iter().any(|k| platform_table(k)));
+                || reaches(&s.keys, &s.entered);
             if selected {
                 run.insert(cu.clone());
             }
@@ -390,6 +432,9 @@ impl Stored {
                 "id": o.id,
                 "name": o.name,
                 "hash": o.hash,
+                "allObj": o.all_obj,
+                "allObjCaption": o.all_obj_caption,
+                "metadata": o.metadata,
                 "uses": o.uses,
                 "subscribes": o.subscribes,
                 "globalTriggers": o.global_triggers,
@@ -457,6 +502,9 @@ impl Stored {
                 id: o["id"].as_u64().map(|i| i as u32),
                 name: text(&o["name"]),
                 hash: text(&o["hash"]),
+                all_obj: text(&o["allObj"]),
+                all_obj_caption: text(&o["allObjCaption"]),
+                metadata: text(&o["metadata"]),
                 uses: texts(&o["uses"]),
                 subscribes: texts(&o["subscribes"]),
                 global_triggers: o["globalTriggers"].as_bool().unwrap_or(true),
@@ -630,8 +678,8 @@ pub fn entered_keys(program: &al_ir::Program, t: &al_vm::impact::Touches, depend
 }
 
 /// The facts of the workspace objects of a compile made with `Roots::object_hashes`: what [`Stored::select`] reads
-/// of the current compile and keeps for the next one.
-pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
+/// of the current compile and keeps for the next one. `engine` is the engine of that compile (`lowered.program`).
+pub fn facts(lowered: &al_sema::lower::Lowered, engine: &al_vm::Engine) -> Vec<ObjectFacts> {
     use crate::impact_static::GLOBAL_WRITE_EVENTS;
     use crate::impact_trace::{PAGE_EVENTS, TABLE_EVENTS, publisher};
     let program = &lowered.program;
@@ -717,6 +765,12 @@ pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
             .filter_map(|r| object_key(program, r))
             .collect();
         let key = object_key(program, oi).unwrap_or_default();
+        let listed = |oi: usize| al_vm::listed_facts(&program.apps, &program.objects.heads()[oi]).unwrap_or_default();
+        let (all_obj, mut all_obj_caption) = listed(oi);
+        // An extension can change what the row of the object it extends holds (a tableextension's Caption).
+        if let Some(&b) = base.get(&oi) {
+            all_obj_caption.push_str(&listed(b).1);
+        }
         out.insert(
             oi,
             ObjectFacts {
@@ -725,6 +779,9 @@ pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
                 id: o.id,
                 name: o.name.clone(),
                 hash: h.hash.clone(),
+                all_obj,
+                all_obj_caption,
+                metadata: al_vm::metadata_fact(engine, oi).unwrap_or_default(),
                 uses,
                 subscribes: Vec::new(),
                 global_triggers: false,
@@ -807,13 +864,6 @@ pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
             f
         })
         .collect()
-}
-
-/// `table <id>` of a platform table (see [`PLATFORM_TABLES`]).
-fn platform_table(key: &str) -> bool {
-    key.strip_prefix("table ")
-        .and_then(|id| id.parse::<u32>().ok())
-        .is_some_and(|id| id >= PLATFORM_TABLES)
 }
 
 #[cfg(test)]
