@@ -42,6 +42,31 @@ codeunit 77244 "NB RI Tests"
     end;
 
     [Test]
+    procedure InherentVariableSaveAs()
+    var
+        Rep: Report "NB RI Save";
+        Side: Record "NB RI Side" temporary;
+        OutS: OutStream;
+    begin
+        Seed();
+        Side.Data.CreateOutStream(OutS);
+        if not Rep.SaveAs('', ReportFormat::Xml, OutS) then
+            Error('not saved: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure InherentStartedBySubscriber()
+    var
+        Side: Record "NB RI Side";
+        Pub: Codeunit "NB RI Publisher";
+    begin
+        Seed();
+        Pub.OnStart();
+        if not Side.Get(1) then
+            Error('the report did not run');
+    end;
+
+    [Test]
     [TestPermissions(TestPermissions::Restrictive)]
     procedure InherentRestrictiveMethod()
     var
@@ -49,6 +74,44 @@ codeunit 77244 "NB RI Tests"
     begin
         Rep.UseRequestPage(false);
         Rep.Run();
+    end;
+
+    [Test]
+    [TestPermissions(TestPermissions::NonRestrictive)]
+    procedure InherentNonRestrictiveMethod()
+    var
+        Rep: Report "NB RI Both";
+    begin
+        Rep.UseRequestPage(false);
+        Rep.Run();
+    end;
+
+    [Test]
+    procedure InherentStaticPrint()
+    var
+        Side: Record "NB RI Side";
+    begin
+        Seed();
+        Report.Print(Report::"NB RI Both", '');
+        if not Side.Get(1) then
+            Error('the report did not run');
+    end;
+}
+
+codeunit 77246 "NB RI Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnStart()
+    begin
+    end;
+}
+
+codeunit 77247 "NB RI Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB RI Publisher", 'OnStart', '', false, false)]
+    local procedure Start()
+    begin
+        Report.Run(Report::"NB RI Both", false);
     end;
 }
 
