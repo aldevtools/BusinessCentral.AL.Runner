@@ -213,7 +213,7 @@ impl Session {
             .filters
             .iter()
             .map(|f| {
-                let text = filter_values.then(|| table.and_then(|t| self.filter_get_text(t, f).ok()));
+                let text = filter_values.then(|| table.and_then(|t| self.filter_get_text(t, f, false).ok()));
                 (f.field, f.group, text)
             })
             .collect();

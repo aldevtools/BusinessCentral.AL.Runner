@@ -423,6 +423,9 @@ impl Session {
             }
             "FieldRef" => {
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
+                if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
+                    self.held_options_into_field(rec, *pos, args)?;
+                }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
                 }
@@ -1414,7 +1417,9 @@ impl Session {
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_RecordRef).
                 Self::filter_group(&rec, args)
             }
-            "GetFilters" => self.get_filters(&rec, &t, false).map(|s| Value::Text(s.into())),
+            "GetFilters" => self
+                .get_filters(&rec, &t, crate::views::FiltersReader::RecordRef)
+                .map(|s| Value::Text(s.into())),
             "GetView" => {
                 let use_names = match args.first() {
                     Some(v) => ops::truthy(v)?,
@@ -2195,6 +2200,11 @@ impl Session {
             other => unsupported(format!("FieldRef.{other}")),
         }
     }
+}
+
+/// Whether `FieldRef.<method>` turns its value into one of the field's type.
+fn reads_for_field(method: &str) -> bool {
+    matches!(method, "SetRange" | "SetFilter" | "Validate")
 }
 
 fn index_out_of_bounds() -> Signal {

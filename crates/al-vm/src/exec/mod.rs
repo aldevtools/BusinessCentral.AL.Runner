@@ -507,8 +507,6 @@ pub(crate) enum FieldValueSite {
     /// A place FvcTemporalIntoNumberPlaces.al measured: an assignment, `exit`, a by-value argument of a local procedure
     /// of the same object without attributes on the current instance, and `List.Add` (`Compiler::mark_measured`).
     Measured,
-    /// A by-value argument of [`FieldValueSite::Measured`].
-    Argument,
     /// `exit(FR.Value())` into a Text or Code return (`fieldref_value_text::fieldref_value_at_exit`).
     TextExit,
 }

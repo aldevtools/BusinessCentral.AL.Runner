@@ -4,10 +4,22 @@
 
 use super::Lib;
 use crate::Session;
+use crate::records::Rec;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RtType, Value};
 
 impl Session {
+    /// The `FieldRef.Value` of an Option held by an argument of a `SetRange`, `SetFilter` or `Validate` of field `pos`, as a
+    /// field of that type takes it (`option_field_variant::into_field`).
+    #[cold]
+    pub(crate) fn held_options_into_field(&self, rec: &Rec, pos: usize, args: &mut [Value]) -> Result<(), Signal> {
+        let ty = &self.table(rec)?.fields[pos].ty;
+        for a in args.iter_mut().filter(|a| matches!(a, Value::CaptionedOption(_))) {
+            *a = al_builtins::conv::option_field_variant::into_field(self, ty, std::mem::replace(a, Value::Null));
+        }
+        Ok(())
+    }
+
     /// Replaces each FieldRef argument of `method` on the FieldRef `target` by the value of the field it points to.
     pub(super) fn fieldref_arg_values(&mut self, method: &str, target: &Lib, args: &mut [Value]) -> Result<(), Signal> {
         if !matches!(method, "Validate" | "Value" | "SetRange" | "SetFilter") {

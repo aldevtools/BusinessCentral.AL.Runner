@@ -2354,6 +2354,11 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        if matches!(method, RecordOp::SetRange | RecordOp::SetFilter | RecordOp::Validate)
+            && args.iter().any(|a| matches!(a, Value::CaptionedOption(_)))
+        {
+            self.held_options_into_field(rec, arg_pos(args, 0)?, args)?;
+        }
         // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
         self.pull_xrec_view(rec);
         for a in args.iter() {

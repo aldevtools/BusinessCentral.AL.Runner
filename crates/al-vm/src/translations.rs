@@ -1042,12 +1042,11 @@ impl Session {
         al_builtins::format::FormatCtx::language(self) == 1033 && !self.app_translates_into(t.object as usize, 1033)
     }
 
-    /// `Ctx::option_captions_in_force`: the captions of a unit of the language in force, or the source captions where
-    /// [`Self::source_option_captions_in_force`] says so. Not known, so `None`: a caption without a unit, a language without
-    /// a file, and every read `members_of_field_in` refuses.
+    /// `Ctx::option_captions_in_force`: the captions of a unit of the language in force, or the source captions where no unit
+    /// gives others (1033, a field without a unit, a language without a file: corpus PR 2594). Not known, so `None`: every
+    /// read [`Self::translated_option_caption`] or `members_of_field_in` refuses.
     pub(crate) fn option_captions_in_force(&self, table: i32, field: i32) -> Option<std::sync::Arc<[String]>> {
-        let known = matches!(self.translated_option_caption(table, field), Ok(Some(_)))
-            || self.source_option_captions_in_force(table);
+        let known = self.translated_option_caption(table, field).is_ok();
         let t = self.table_def(u32::try_from(table).ok().filter(|_| known)?)?;
         let pos = t.fields.iter().position(|f| i64::from(f.id) == i64::from(field))?;
         match self.members_of_field_in(&t, pos, true) {

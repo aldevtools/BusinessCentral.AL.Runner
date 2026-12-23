@@ -20,7 +20,7 @@
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
-use crate::value::{CaptionedOption, OptionSource, Value};
+use crate::value::{CaptionedOption, OptionSource, RtType, Value};
 
 /// `Variant.FromOptionField#1`: the Option with the source captions (the field's value converted by the lowering), the
 /// field's value with the member names, the numbers of the field's table and of the field, and whether an assignment put it
@@ -112,7 +112,30 @@ pub(super) fn reads_itself(name: &str, i: usize) -> bool {
             "Variant.Into#1" | "FieldRef.Value#1" | "FieldRef.ValueVariant#1" | "FieldRef.ValueFieldRefValue#1",
             _
         )
-    )
+    ) || ["FieldRef.SetRange", "FieldRef.SetFilter", "FieldRef.Validate"]
+        .iter()
+        .any(|m| name.starts_with(m))
+}
+
+/// `v`, the value of a `SetRange`, `SetFilter` or `Validate` of a field of type `ty`: a `FieldRef.Value` goes into a Text or
+/// Code field as the text of its caption in force and stays that text (corpus PR 2594,
+/// localization/app-xliff/TranslatedOptionFiltersDa.al, TranslatedOptionConversionsDa.al). Every other value and field:
+/// [`read`].
+pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
+    let from_fieldref = matches!(&v, Value::CaptionedOption(c) if matches!(c.source, OptionSource::FieldRef { .. }));
+    if !(from_fieldref && matches!(ty, RtType::Text(_) | RtType::Code(_))) {
+        return read(v, false);
+    }
+    match read_text(ctx, v) {
+        Value::Option(o, names) => match usize::try_from(o).ok().and_then(|i| names.get(i)) {
+            Some(caption) => {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+                Value::Text(caption.as_str().into())
+            }
+            None => Value::Option(o, names),
+        },
+        v => v,
+    }
 }
 
 /// Whether builtin `name` reads its arguments as [`read_text`] gives them: `StrSubstNo`, `Error` and `Message`, which put
@@ -170,7 +193,7 @@ enum Translated {
     /// No length, with no format or format number 0, 2 or 9, of a `FieldRef.Value` or an assigned field (corpus:"LT DK Tests"/OptionFieldFormats
     /// `variant_of_fieldref`, `variant_of_field`), and format number 1 of a `FieldRef.Value` (`fieldref_f1`).
     Pinned,
-    /// A length with no format, `<Text>`, `<Number>` or `<Standard Format,0>` of a `FieldRef.Value`
+    /// A length (negative: only cut) with no format, `<Text>`, `<Number>` or `<Standard Format,0>` of a `FieldRef.Value`
     /// (localization/app-xliff/TranslatedOptionValueReadersDa.al:88-91).
     Assumed,
 }
@@ -194,7 +217,7 @@ impl Translated {
         match (length, int(2)?) {
             (0, 0 | 2 | 9) => Some(Self::Pinned),
             (0, 1) if fieldref => Some(Self::Pinned),
-            (1.., 0) if fieldref => Some(Self::Assumed),
+            (_, 0) if fieldref => Some(Self::Assumed),
             _ => None,
         }
     }
@@ -348,7 +371,7 @@ mod tests {
         assert!(of(&[v.clone(), i(0), i(1)], false, false).is_none());
         assert!(of(&[v.clone(), i(10)], false, true) == Some(Translated::Assumed));
         assert!(of(&[v.clone(), i(10)], false, false).is_none());
-        assert!(of(&[v.clone(), i(-10)], false, true).is_none());
+        assert!(of(&[v.clone(), i(-20)], false, true) == Some(Translated::Assumed));
         assert!(of(&[v.clone(), i(0), text("<Text>")], true, true) == Some(Translated::Assumed));
         assert!(of(&[v.clone(), i(0), text("<Text>")], true, false).is_none());
         assert!(of(&[v, i(0), text("<Text,3>")], true, true).is_none());

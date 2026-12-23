@@ -14,6 +14,7 @@
 //! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
@@ -38,6 +39,17 @@ fn equal_sign(v: &Value) -> &'static str {
         }
         _ => "",
     }
+}
+
+/// Who reads the list of filters (`Session::get_filters`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FiltersReader {
+    /// `Record.GetFilters`.
+    Record,
+    /// `RecordRef.GetFilters`.
+    RecordRef,
+    /// The text of a Find error.
+    FindError,
 }
 
 impl Session {
@@ -344,6 +356,44 @@ impl Session {
             return e.clone();
         };
         let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
+        Self::with_captions(&captions, e)
+    }
+
+    /// `e` as `GetFilter` and `GetFilters` write a filter on field `pos`: the Option values show the captions in force at the
+    /// call, however the filter was set (corpus PR 2594, localization/app-xliff/TranslatedOptionFiltersDa.al; assumption
+    /// `translated-option-fieldref-value-text`).
+    fn filter_text_in_force(&self, t: &TableDef, pos: usize, e: &FilterExpr) -> Result<String, Signal> {
+        let source = self.filter_text(&self.with_option_captions(t, pos, e))?;
+        let id = self.engine.program.objects[t.object as usize].id;
+        let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
+        let Some(captions) = numbers
+            .filter(|_| matches!(t.fields[pos].ty, RtType::Option(_)) && self.option_caption_may_change(t, pos))
+            .and_then(|(table, field)| self.option_captions_in_force(table, field))
+        else {
+            return Ok(source);
+        };
+        let shown = self.filter_text(&Self::with_captions(&captions, e))?;
+        if shown != source {
+            assume(Assumption::TranslatedOptionFieldrefValueText);
+        }
+        Ok(shown)
+    }
+
+    /// The caption of field `pos` in `GetFilters` of a Record or RecordRef: in the language in force where a translation
+    /// gives it (corpus PR 2594), else [`Self::field_caption`].
+    fn filter_field_caption(&self, t: &TableDef, pos: usize) -> String {
+        let source = self.field_caption(t, pos);
+        match self.field_caption_translation(t, pos, true) {
+            Ok(Some(caption)) if caption != source => {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+                caption
+            }
+            _ => source,
+        }
+    }
+
+    /// `e` with its Option values carrying `captions`.
+    fn with_captions(captions: &std::sync::Arc<[String]>, e: &FilterExpr) -> FilterExpr {
         let map = |v: &Value| match v {
             Value::Option(o, _) => Value::Option(*o, captions.clone()),
             other => other.clone(),
@@ -357,8 +407,8 @@ impl Session {
             FilterExpr::Le(v) => FilterExpr::Le(map(v)),
             FilterExpr::Gt(v) => FilterExpr::Gt(map(v)),
             FilterExpr::Ge(v) => FilterExpr::Ge(map(v)),
-            FilterExpr::Or(xs) => FilterExpr::Or(xs.iter().map(|x| self.with_option_captions(t, pos, x)).collect()),
-            FilterExpr::And(xs) => FilterExpr::And(xs.iter().map(|x| self.with_option_captions(t, pos, x)).collect()),
+            FilterExpr::Or(xs) => FilterExpr::Or(xs.iter().map(|x| Self::with_captions(captions, x)).collect()),
+            FilterExpr::And(xs) => FilterExpr::And(xs.iter().map(|x| Self::with_captions(captions, x)).collect()),
             other => other.clone(),
         }
     }
@@ -371,20 +421,29 @@ impl Session {
             .filters
             .iter()
             .filter(|f| f.field == pos && f.group == r.filter_group)
-            .map(|f| self.filter_get_text(&table, f))
+            .map(|f| self.filter_get_text(&table, f, true))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(parts.join(""))
     }
 
-    /// One filter of `table` as `GetFilter` writes it (also the filter texts of a profile, `profile_ops.rs`).
-    pub(crate) fn filter_get_text(&self, table: &al_data::TableDef, f: &FieldFilter) -> Result<String, Signal> {
+    /// One filter of `table` as `GetFilter` writes it (`in_force`); the filter texts of a profile (`profile_ops.rs`) keep the
+    /// source captions, no probe measured them.
+    pub(crate) fn filter_get_text(
+        &self,
+        table: &al_data::TableDef,
+        f: &FieldFilter,
+        in_force: bool,
+    ) -> Result<String, Signal> {
         self.enum_ml_filter_check(table, f)?;
         // `<>'XYZ-* '`: corpus PR 1503 (open) record/filters/PlaceholderWildcardSuffix.al Text_NotEqualPlaceholder_StarSuffixValues;
         // assumption `filter-placeholder-wildcard-edges`.
         if let Some(p) = f.expr.edge_blank_not_like() {
             return Ok(format!("<>'{p}'"));
         }
-        self.filter_text(&self.with_option_captions(table, f.field, &f.expr))
+        match in_force {
+            true => self.filter_text_in_force(table, f.field, &f.expr),
+            false => self.filter_text(&self.with_option_captions(table, f.field, &f.expr)),
+        }
     }
 
     /// The filters of the current filter group, in declaration order (field position).
@@ -451,21 +510,28 @@ impl Session {
     }
 
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
-    /// (`record`: the record method GetFilters, not RecordRef.GetFilters or the text of a Find error).
-    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<String, Signal> {
+    /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
+    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersReader) -> Result<String, Signal> {
+        let in_force = reader != FiltersReader::FindError;
         let mut parts = Vec::new();
         // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
         // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
         if rec.borrow().marked_only {
             parts.push("Marked: Yes".to_string());
         }
-        for f in self.get_filters_order(rec, t, record)? {
+        for f in self.get_filters_order(rec, t, reader == FiltersReader::Record)? {
             self.enum_ml_filter_check(t, &f)?;
-            parts.push(format!(
-                "{}: {}",
-                self.field_caption(t, f.field),
-                self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?
-            ));
+            let (caption, text) = match in_force {
+                true => (
+                    self.filter_field_caption(t, f.field),
+                    self.filter_text_in_force(t, f.field, &f.expr)?,
+                ),
+                false => (
+                    self.field_caption(t, f.field),
+                    self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
+                ),
+            };
+            parts.push(format!("{caption}: {text}"));
         }
         Ok(parts.join(", "))
     }

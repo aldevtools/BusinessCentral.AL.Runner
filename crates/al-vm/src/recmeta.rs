@@ -992,7 +992,9 @@ impl Session {
                 ))
             }
             RecordOp::HasFilter => Ok(Value::Boolean(Self::has_filter(rec))),
-            RecordOp::GetFilters => self.get_filters(rec, t, true).map(|s| Value::Text(s.into())),
+            RecordOp::GetFilters => self
+                .get_filters(rec, t, crate::views::FiltersReader::Record)
+                .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
                 .field_filter_text(rec, arg_pos(args, 0)?)
                 .map(|s| Value::Text(s.into())),
