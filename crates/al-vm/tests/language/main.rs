@@ -169,6 +169,7 @@ mod isolated_subscriber_cells;
 mod isolated_subscriber_commit;
 mod isolated_subscriber_run_commits;
 mod isolated_subscriber_write_kinds;
+mod json_array_copy;
 mod json_bool_integer;
 mod json_digit_text_getters;
 mod json_marked_call_stack;

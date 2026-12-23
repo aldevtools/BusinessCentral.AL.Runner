@@ -1516,7 +1516,7 @@ impl Session {
                 f,
             );
         }
-        let Some(native) = site.native else {
+        let Some(mut native) = site.native else {
             return Err(Signal::unsupported(format!("builtin {}", site.id)));
         };
         let dotnet_stream = self.dotnet_stream_into_instream(site.id, &mut values)?;
@@ -1613,15 +1613,10 @@ impl Session {
                 Some(ir::Arg::Ref(p)) => multi(self, p, f),
                 _ => false,
             };
-            // The elements of an array of a Json type are copied as new objects on the same nodes (`json_array.rs`): the
-            // native copies from an array of those.
-            let src_json = match site.args.get(1) {
-                Some(ir::Arg::Ref(p)) => crate::json_array::is_json_array(&self.place_type(p, f)),
-                _ => false,
-            };
-            if let (true, Some(Value::Array(src))) = (src_json, values.get(1)) {
-                let copies: Vec<Value> = src.borrow().iter().map(al_builtins::json::array_element_copy).collect();
-                values[1] = Value::Array(std::rc::Rc::new(std::cell::RefCell::new(copies)));
+            // The source decides; a source that is the array a procedure returns has no place, there the destination does.
+            let json = |s: &Self, i: usize| matches!(site.args.get(i), Some(ir::Arg::Ref(p)) if crate::json_array::is_json_array(&s.place_type(p, f)));
+            if json(self, 1) || json(self, 0) {
+                native = al_builtins::array_builtins::copy_json_array;
             }
             if src_multi {
                 return al_builtins::native::raise(
