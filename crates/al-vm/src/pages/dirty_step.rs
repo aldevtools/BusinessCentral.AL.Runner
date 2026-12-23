@@ -275,10 +275,16 @@ impl Session {
     /// A save the client made before a step, at call depth `depth`, that failed with an AL error of the table's OnModify: no
     /// error reaches the test, GetLastErrorText holds it and the page counts one validation error on no control
     /// (Y45SaveBeforeAction.al:1808 Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,
-    /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). Another error passes through.
-    fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
+    /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). The length error of a typed
+    /// entry the save stores is held the same way (`overlong-entry-held-for-save`, corpus PR 2633). Another error passes
+    /// through.
+    pub(super) fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
-            Err(Signal::Error(e)) if e.code == "Dialog" && st.borrow().save_failure_depth == Some(depth) => {
+            Err(Signal::Error(e))
+                if (e.code == "Dialog"
+                    || (e.code == "StringLengthExceeded" && Self::typed_pending_message(st).is_some()))
+                    && st.borrow().save_failure_depth == Some(depth) =>
+            {
                 let mut s = st.borrow_mut();
                 s.save_failed = true;
                 s.errors.push((usize::MAX, e.message.clone()));
@@ -343,6 +349,11 @@ impl Session {
                     "TestPage.{name} on a page whose save before a step failed (not pinned)"
                 )),
             };
+        }
+        if call.is_some()
+            && let Some(answer) = self.pending_entry_step(st, name)
+        {
+            return answer;
         }
         if let Some(answer) = self.failed_step_page_method(st, call.is_some(), name) {
             return answer;

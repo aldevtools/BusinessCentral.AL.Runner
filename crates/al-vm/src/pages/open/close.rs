@@ -46,8 +46,11 @@ impl Session {
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
         let deferred = st.borrow_mut().deferred_overlong.take();
-        if let Some((_, _, message)) = deferred {
-            return Err(error_code(message, "TestWrapped"));
+        if let Some(pending) = deferred {
+            if pending.typed {
+                self.before_pending_entry_close(st)?;
+            }
+            return Err(error_code(pending.message, "TestWrapped"));
         }
         st.borrow_mut().close.test_close_started();
         self.pages.close_save_error = None;

@@ -32,7 +32,12 @@ impl Session {
         let message = format!(
             "The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {full}"
         );
-        st.borrow_mut().deferred_overlong = Some((idx, full.to_string(), message));
+        st.borrow_mut().deferred_overlong = Some(PendingEntry {
+            idx,
+            text: full.to_string(),
+            message,
+            typed: false,
+        });
         TextConv::Deferred
     }
 
@@ -101,6 +106,6 @@ impl Session {
     /// The text a control shows after a SetValue whose text is longer than the field (`PageState::deferred_overlong`).
     pub(super) fn deferred_value_read(st: &St, idx: usize) -> Option<Value> {
         let held = st.borrow().deferred_overlong.clone()?;
-        (held.0 == idx).then(|| Value::Text(held.1.into()))
+        (held.idx == idx).then(|| Value::Text(held.text.into()))
     }
 }

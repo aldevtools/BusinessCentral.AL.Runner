@@ -677,7 +677,7 @@ pub struct PageState {
     /// A SetValue of a value that is not a Text, whose text is longer than the control's field: (control index, the text, the error
     /// the save raises). The control shows the text; the next SetValue of the control drops it; the Close raises the error
     /// (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_*).
-    pub deferred_overlong: Option<(usize, String, String)>,
+    pub deferred_overlong: Option<crate::pages::PendingEntry>,
     /// The control and the list row (its key) where a control's ValuesAllowed refused an entry: a Value read of that control on
     /// another row is not pinned (corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField).
     pub values_allowed_refused_row: Option<(usize, Vec<Value>)>,

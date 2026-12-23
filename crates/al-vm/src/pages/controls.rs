@@ -144,35 +144,6 @@ impl Session {
         Ok(ty)
     }
 
-    /// The validation message of an entry longer than the control's Text or Code field allows, if it is one: a Text variable
-    /// given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError), a table field's overlong text
-    /// (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code field of a global record on a page with no source table
-    /// says the same (testpage/no-source-controls/NoSourceGlobalRecordSetValue.al SetValue_TextThatDoesNotFit_Errors :258 `railcar 21
-    /// chars`, an upper-case entry). Whether it shows a lower-case entry upper-cased
-    /// is not pinned.
-    fn overlong_entry(&self, st: &St, idx: usize, ty: &RtType, parsed: &Value) -> Result<Option<String>, Signal> {
-        let (max, t) = match (ty, parsed) {
-            (RtType::Text(Some(max)), Value::Text(t)) => (*max as usize, t),
-            (RtType::Code(Some(max)), Value::Text(t) | Value::Code(t))
-                if page_of(&self.engine(), st).controls[idx].var_field.is_some() && !self.has_source(st) =>
-            {
-                if Value::text_len(t) > *max as usize && t.chars().any(char::is_lowercase) {
-                    return unsupported(
-                        "SetValue of an overlong lower-case text on a Code control (the message is not pinned)",
-                    );
-                }
-                (*max as usize, t)
-            }
-            _ => return Ok(None),
-        };
-        let len = Value::text_len(t);
-        Ok((len > max).then(|| {
-            format!(
-                "The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {t}"
-            )
-        }))
-    }
-
     /// A Time control bound to a field of a global record, on a page with no source table, takes `10:30:00` without AM or PM and
     /// shows `10:30:00 AM` (corpus:"TP NoSource GlobalRec SetValue" SetValue_EveryKind_TextArgs_ValueReadBack
     /// corpus:"TP NoSource GlobalRec SetValue"/SetValue_EveryKind_TextArgs_ValueReadBack `tm`). Measured for an hour below 12 only; other entries read as before.
@@ -284,7 +255,7 @@ impl Session {
             .borrow()
             .deferred_overlong
             .as_ref()
-            .is_some_and(|(i, _, _)| *i == idx)
+            .is_some_and(|p| p.idx == idx)
         {
             st.borrow_mut().deferred_overlong = None;
         }
@@ -654,6 +625,11 @@ impl Session {
         // The bounds and the length of a Text variable raise a TestValidation error
         // (the file header of corpus:"Probe Page Variable MinMax", corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError).
         let refuse_bound = |msg: String| -> Signal { refuse_code(msg, "TestValidation") };
+        // The entry another control holds unvalidated fails here when something validates this one, and is dropped
+        // (corpus:"LT OVL Tests"; `overlong_entry.rs`).
+        if let Some(msg) = self.drop_pending_entry_at_validation(st, idx) {
+            return Err(refuse_bound(msg));
+        }
         // A blank value in a control bound to a NotBlank field is refused with a TestValidation error naming the caption
         // (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField; Tests-SCM-Planning
         // ManufacturerCodeCannotBeBlank asserts the code). The text is pinned on a card with a row; on a list or a page
@@ -883,8 +859,15 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(row_not_found());
         }
-        if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {
-            return Err(refuse_bound(msg));
+        if let Some((msg, held)) = self.overlong_entry(st, idx, &ty, &parsed) {
+            // Nothing validates it: the error is one of the page's save (`overlong_entry.rs`).
+            if self.entry_is_validated(st, idx)
+                || self.overlong_unmeasured(st, idx)
+                || !self.keep_pending_entry(st, idx, held, msg.clone())
+            {
+                return Err(refuse_bound(msg));
+            }
+            return Ok(Value::Null);
         }
         let parsed = ops::convert(parsed, &ty)?;
         // A value outside the control's ValuesAllowed is a TestValidation error; the entry it names is the text typed, and for an
