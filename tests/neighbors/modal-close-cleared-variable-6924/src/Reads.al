@@ -402,6 +402,12 @@ page 70505 "CR Reader"
 
     procedure RecNo(): Integer begin exit(Rec."No."); end;
     procedure RecAndG(): Integer begin exit(Rec."No." + G); end;
+    procedure RecCount(): Integer begin exit(Rec.Count()); end;
+    procedure RecKey(): Text begin exit(Rec.CurrentKey()); end;
+    procedure RecAsc(): Boolean begin exit(Rec.Ascending()); end;
+    procedure RecMark(): Boolean begin exit(Rec.Mark()); end;
+    procedure RecWritten(): Integer begin Rec."No." := 3; exit(Rec."No."); end;
+    procedure RecPassed(): Integer var R: Record "CR Row"; begin R := Rec; exit(R."No."); end;
 }
 
 page 70506 "CR Init"
@@ -411,6 +417,37 @@ page 70506 "CR Init"
     layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
 
     trigger OnInit() begin CurrPage.LookupMode(true); end;
+}
+
+table 70501 "CR Temp Row"
+{
+    fields { field(1; "No."; Integer) { } field(2; V; Integer) { } }
+    keys { key(PK; "No.") { Clustered = true; } key(K2; V) { } }
+}
+
+page 70507 "CR Temp"
+{
+    PageType = Card;
+    SourceTable = "CR Temp Row";
+    SourceTableTemporary = true;
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    procedure Load()
+    begin
+        Rec."No." := 1; Rec.V := 20; Rec.Insert();
+        Rec."No." := 2; Rec.V := 10; Rec.Insert();
+        Rec.SetCurrentKey(V);
+        Rec.Ascending(false);
+        Rec.Get(1);
+        Rec.Mark(true);
+    end;
+
+    procedure Cnt(): Integer begin exit(Rec.Count()); end;
+    procedure First(): Integer begin if Rec.FindFirst() then exit(Rec."No."); exit(-1); end;
+    procedure CurKey(): Text begin exit(Rec.CurrentKey()); end;
+    procedure Asc(): Boolean begin exit(Rec.Ascending()); end;
+    procedure Marked(): Integer begin Rec.MarkedOnly(true); exit(Rec.Count()); end;
+    procedure No(): Integer begin exit(Rec."No."); end;
 }
 
 codeunit 70503 "CR Close Tests"
@@ -488,6 +525,138 @@ codeunit 70503 "CR Close Tests"
         Fails := true;
         asserterror P.RunModal();
         P.SetSelectionFilter(R);
+    end;
+
+    [Test]
+    [HandlerFunctions('TempH')]
+    procedure Temp_Count()
+    var
+        P: Page "CR Temp";
+    begin
+        P.Load();
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.Cnt(), 'Temp_Count');
+    end;
+
+    [Test]
+    [HandlerFunctions('TempH')]
+    procedure Temp_FindFirst()
+    var
+        P: Page "CR Temp";
+    begin
+        P.Load();
+        asserterror P.RunModal();
+        Assert.AreEqual(-1, P.First(), 'Temp_FindFirst');
+    end;
+
+    [Test]
+    [HandlerFunctions('TempH')]
+    procedure Temp_CurrentKey()
+    var
+        P: Page "CR Temp";
+    begin
+        P.Load();
+        asserterror P.RunModal();
+        Assert.AreEqual('No.', P.CurKey(), 'Temp_CurrentKey');
+    end;
+
+    [Test]
+    [HandlerFunctions('TempH')]
+    procedure Temp_Ascending()
+    var
+        P: Page "CR Temp";
+    begin
+        P.Load();
+        asserterror P.RunModal();
+        Assert.AreEqual(true, P.Asc(), 'Temp_Ascending');
+    end;
+
+    [Test]
+    [HandlerFunctions('TempH')]
+    procedure Temp_Mark()
+    var
+        P: Page "CR Temp";
+    begin
+        P.Load();
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.Marked(), 'Temp_Mark');
+    end;
+
+    [Test]
+    [HandlerFunctions('TempH')]
+    procedure Temp_Field_Only()
+    var
+        P: Page "CR Temp";
+    begin
+        P.Load();
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.No(), 'Temp_Field_Only');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_Count()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.RecCount(), 'Closed_Rec_Count');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_CurrentKey()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual('No.', P.RecKey(), 'Closed_Rec_CurrentKey');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_Ascending()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(true, P.RecAsc(), 'Closed_Rec_Ascending');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_Mark()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(false, P.RecMark(), 'Closed_Rec_Mark');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_Written()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(3, P.RecWritten(), 'Closed_Rec_Written');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_Passed()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.RecPassed(), 'Closed_Rec_Passed');
+    end;
+
+    [ModalPageHandler]
+    procedure TempH(var TP: TestPage "CR Temp")
+    begin
+        TP.Close();
     end;
 
     [ModalPageHandler]

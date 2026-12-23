@@ -72,7 +72,8 @@ impl Session {
     }
 
     /// The `RunModal` whose handler closed the page with `TestPage.Close()` leaves `Rec` blank and without filters. For a
-    /// Page variable's Card without OnInit that is also what its procedures read after the error cleared the variable
+    /// Page variable's Card without OnInit and with a `Rec` that is not temporary, a procedure reads those blank field
+    /// values after the error cleared the variable too
     /// (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), so such a read passes no
     /// assumption ([`Self::note_cleared_call`]).
     pub(super) fn blank_rec_after_close_in_handler(&mut self, st: &St) {
@@ -80,7 +81,7 @@ impl Session {
         let pinned = self.engine.object_facts[object].page_type_lower() == "card"
             && st.borrow().modal_run == ModalRun::Variable
             && !self.declares_or_ext_declares(st, "oninit");
-        st.borrow_mut().cleared_rec_pinned = pinned;
+        st.borrow_mut().cleared_rec_pinned = false;
         let Some(inst) = st.borrow().instance.clone() else {
             return;
         };
@@ -89,6 +90,7 @@ impl Session {
         {
             let initial = self.initial_fields(r.borrow().table as usize);
             let mut r = r.borrow_mut();
+            st.borrow_mut().cleared_rec_pinned = pinned && !r.temporary;
             r.fields = initial;
             r.filters.clear();
         }
@@ -126,7 +128,8 @@ impl Session {
     }
 
     /// `P.Proc()` of routine `routine` of `object`: a routine that names no global but `CurrPage` and calls on nothing reads
-    /// nothing the clear changed; the settings it reads through `CurrPage` pass [`Self::note_cleared_read`] themselves.
+    /// nothing the clear changed; the settings it reads through `CurrPage` pass [`Self::note_cleared_read`] themselves. Where
+    /// the blank `Rec` is pinned ([`Self::blank_rec_after_close_in_handler`]), reading its field values is that too.
     pub(crate) fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
         if !st.borrow().cleared_by_error {
             return;
@@ -141,8 +144,8 @@ impl Session {
         };
         let own = object == st.borrow().object as usize;
         let body = self.engine.program.objects[object].routines[routine].body.stmts();
-        let read = own.then(|| globals_mentioned(body)).flatten();
-        if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page && Some(slot) != pinned_rec)) {
+        let read = own.then(|| globals_mentioned(body, pinned_rec)).flatten();
+        if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page)) {
             self.note_cleared_read(st);
         }
     }
@@ -459,8 +462,9 @@ impl Session {
     }
 }
 
-/// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on.
-fn globals_mentioned(body: &[al_ir::Stmt]) -> Option<std::collections::BTreeSet<usize>> {
+/// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on. For the record global
+/// `fields_of` a read of a field's value is no mention, and an assignment into it is one.
+fn globals_mentioned(body: &[al_ir::Stmt], fields_of: Option<usize>) -> Option<std::collections::BTreeSet<usize>> {
     use al_ir::{Expr, Place};
     fn root(p: &Place) -> Option<Option<usize>> {
         match p {
@@ -472,16 +476,24 @@ fn globals_mentioned(body: &[al_ir::Stmt]) -> Option<std::collections::BTreeSet<
     }
     let mut read = std::collections::BTreeSet::new();
     let mut calls = false;
+    let mut assigned_record = false;
+    al_ir::types::stmt_assigns(body, &mut |p, _| {
+        assigned_record |= fields_of.is_some() && root(p) == Some(fields_of);
+    });
     al_ir::types::for_each_expr_post(body, &mut |e| {
         let mut note = |p: &Place| match root(p) {
             Some(slot) => read.extend(slot),
             None => calls = true,
         };
         match e {
+            Expr::Load(Place::Field(inner, _)) if matches!(**inner, Place::Global(n) if Some(n) == fields_of) => {}
             Expr::Load(p) => note(p),
             Expr::Call { .. } | Expr::InterfaceCall { .. } | Expr::ThisInstance | Expr::BaseInstance => calls = true,
             _ => al_ir::types::expr_refs(e, &mut note),
         }
     });
+    if assigned_record {
+        read.extend(fields_of);
+    }
     (!calls).then_some(read)
 }

@@ -20,3 +20,15 @@ CR Close Tests::Setting_Wins_Over_OnInit	ASSUMED modal-handler-error-close-outsi
 CR Tests::Caption_Same	ASSUMED modal-handler-error-close-outside-lookup
 CR Tests::Editable_Same	ASSUMED modal-handler-error-close-outside-lookup
 CR Tests::Run_Then_GetRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Ascending	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Count	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_CurrentKey	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Mark	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Passed	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Written	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Ascending	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Count	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_CurrentKey	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Field_Only	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_FindFirst	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Mark	ASSUMED modal-handler-error-close-outside-lookup
