@@ -72,7 +72,7 @@ closed_check! {
     journal_stayed: !*journal_stayed,
     set_table_view_called: !*set_table_view_called,
     open_page_filters: open_page_filters.is_none(),
-    init_filter_group_0: !init_filter_group_0,
+    init_group_0_filters: init_group_0_filters.is_empty(),
     field_captions_action_save: untouched(field_captions_action_save),
     window: window.is_untouched(),
     temp_ws_preloaded: !*temp_ws_preloaded,

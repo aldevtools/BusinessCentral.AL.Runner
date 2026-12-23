@@ -729,7 +729,7 @@ pub struct PageState {
     pub open_page_filters: Option<Vec<al_builtins::filter::FieldFilter>>,
     /// A filter in filter group 0 stood on the page's record before OnOpenPage, on a page that declares OnInit
     /// (`Session::no_filters_before_open`).
-    pub init_filter_group_0: bool,
+    pub init_group_0_filters: Vec<al_builtins::filter::FieldFilter>,
     /// AL code called a method but `Caption` on the page, for any number of calls (`code_calls` keeps only the first).
     pub code_called_but_caption: bool,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.

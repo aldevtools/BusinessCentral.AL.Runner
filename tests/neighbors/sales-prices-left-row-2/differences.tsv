@@ -81,3 +81,17 @@ NP C35 Tests::C35_Numbers_View_Last	ASSUMED list-left-row-settle-any-view,list-l
 SQ Prices MainA::SQ_A_KStart_View_Nofilt	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
 SQ Prices MainO::SQ_O_KStart_View_Nofilt	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
 # No entry, main and head refuse alike: C43 (MultiLine), FailedCallBefore_A, FilterGroup4_A, FlowFieldFilter_A.
+# Filter sources (SqoSources.al, copies of corpus PR 2568 SqoTests.al cells): main refuses, head serves the BC value.
+NB SQO Source Tests::SQ_B_OnOpen0_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Source Tests::SQ_B_OnOpen2_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Source Tests::SQ_B_OnInit2_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Source Tests::SQ_B_Sub0_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Source Tests::SQ_B_Sub2_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Source Tests::SQ_B_RowTrig0_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Source Tests::SQ_B_RowTrig2_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Source Tests::SQ_B_TestFilter0_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NB SQO Table View Tests::SQ_B_TableView0_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+# OnInit filter that OnOpenPage removed: no filter stands, served like no filter.
+NB SQO Source Tests::OnInit0_OnOpenRemoves_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+# Main serves it too; only the run-order flag of an earlier refused test on main differs.
+NB SQO Source Tests::OnInit0_OnOpenRemoves_none_empty_Edit	ASSUMED list-left-row-settle-widened, served on main and head

@@ -229,6 +229,16 @@ impl Session {
         {
             return Ok(None);
         }
+        // BC drops the group 0 filter OnInit set before the page shows its rows, the runner keeps it (corpus pull request 2568,
+        // SqoTests.al:1889 SQ_B_OnInit0_none_first_Edit): while that filter still stands, the page keeps main's answer.
+        let init_filter_stands = st.borrow().init_group_0_filters.iter().any(|i| {
+            start.filters.iter().any(|f| {
+                crate::records::same_filters(std::slice::from_ref(i), std::slice::from_ref(f))
+            })
+        });
+        if init_filter_stands {
+            return Ok(None);
+        }
         // The view the cells read: primary key ascending, no marks, filter group 0 (SetGroupFilter puts it back).
         {
             let r = rec.borrow();
@@ -263,7 +273,9 @@ impl Session {
     /// The part of `left_row_cell` that reads the test's calls: the running one is the SetValue of a control bound to a page
     /// variable. The calls before it are no fact of the cell, whatever they were and answered: BC reads the rows again from the
     /// row the page stands on after none, Last, Next, Previous, First, GoToKey, header writes and a filter of the test, with and
-    /// without a log clearing between them (corpus pull request 2568, the SQO cells). Only a failed call and another write to the
+    /// without one or two log clearings between them (corpus pull request 2568, SqoTests.al:544 "LT SQO Order Tests": L, N, P, F,
+    /// G and X for a log clearing; SqoTests.al:1738 and :2512 the test filter; SqoTests.al:2726 the header writes; SQ_A_GX_*, SQ_A_XGX_* and
+    /// SQ_A_XGWX_* vary the clearings). Only a failed call and another write to the
     /// store between two calls (`TreeGap`) are not measured: `None`. Else whether the calls are those of the pinned RZG cells,
     /// value reads and GoToKey.
     fn calls_before_var_write(&self, st: &St) -> Option<bool> {
@@ -408,15 +420,20 @@ impl Session {
             })
     }
 
-    /// Whether the page's record has no filter before OnOpenPage runs (a page with a source table). Notes a filter in filter
-    /// group 0 of a page that declares OnInit (`init_filter_group_0`).
+    /// Whether the page's record has no filter before OnOpenPage runs (a page with a source table). Notes the filters in filter
+    /// group 0 of a page that declares OnInit (`init_group_0_filters`).
     pub(super) fn no_filters_before_open(&self, st: &St) -> bool {
         if !self.has_source(st) {
             return false;
         }
         let rec = self.page_rec(st);
-        let group_0 = rec.borrow().filters.iter().any(|f| f.group == 0);
-        st.borrow_mut().init_filter_group_0 = group_0 && self.declares_or_ext_declares(st, "oninit");
+        let group_0 = if self.declares_or_ext_declares(st, "oninit") {
+            let r = rec.borrow();
+            r.filters.iter().filter(|f| f.group == 0).cloned().collect()
+        } else {
+            Vec::new()
+        };
+        st.borrow_mut().init_group_0_filters = group_0;
         rec.borrow().filters.is_empty()
     }
 
@@ -523,10 +540,7 @@ impl Session {
     /// control's Visible, Enabled or Editable (only through a declared expression, `left_row_page_props`).
     fn left_row_page_run_time_state(&self, st: &St, open_edit: bool) -> Option<bool> {
         let s = st.borrow();
-        // BC drops the group 0 filter OnInit set before the page shows its rows, the runner keeps it (corpus pull request 2568,
-        // SQ_B_OnInit0): such a page keeps main's answer.
         if s.set_table_view_called
-            || s.init_filter_group_0
             || (open_edit && (s.editable_off_in_open || s.lookup || s.lookup_kind != LookupKind::None))
         {
             return None;
@@ -586,7 +600,8 @@ impl Session {
     /// that row and it is not the first of the view, or it is and they start before it: the client reads its rows again from that
     /// row, as when the list settles on a neighbor row (`Some(first)`, `window_at_settled_row`; corpus pull request 2568, the SQ
     /// cells of scenarios `Kept` and `Off`, SqTestsA.al: `first=Yes:R2:` on the first row, else `first=Yes:R1:C:R1`). `None`
-    /// for every other page, whose client keeps its rows: they give the same reads.
+    /// for every other page, whose client keeps its rows: they give the same reads. Every cell runs it through
+    /// `list-left-row-settle-any-view`.
     pub(super) fn kept_row_window(
         &mut self,
         st: &St,
@@ -612,6 +627,10 @@ impl Session {
         if first == held_from_row {
             return Ok(None);
         }
+        // No merged corpus test reads the rows of a row that stays, for the pinned cells either.
+        al_builtins::assumptions::assume(
+            al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView,
+        );
         cell.assume(false);
         Ok(Some(first))
     }
@@ -678,7 +697,16 @@ impl Session {
                 .is_some_and(|f| matches!(f.ty, RtType::Decimal))
         };
         match list {
-            EmptiedList::BlankLine => Ok(decimal()),
+            EmptiedList::BlankLine => {
+                let shows = decimal();
+                if shows {
+                    // No merged corpus test reads this value, for the pinned cells either (RP_DateEmpty, RD_DateEmpty).
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView,
+                    );
+                }
+                Ok(shows)
+            }
             EmptiedList::NoBlankLine if decimal() => unsupported(
                 "the value of a Decimal control on a list without a new line that a header field's filter left without rows (not pinned)",
             ),

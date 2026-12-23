@@ -40,7 +40,7 @@ pub enum TreeGap {
     OneInsert { after: usize },
     /// One or more gaps, each a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
     /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`; no, one and two of them give the same
-    /// result (corpus pull request 2568, the SQO cells).
+    /// result (corpus pull request 2568, SqoTests.al:544 "LT SQO Order Tests": SQ_A_GX_*, SQ_A_XGX_*, SQ_A_XGWX_*).
     DeletedOtherTable,
     /// Any other write, or a second gap of another kind.
     Other,
