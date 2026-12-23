@@ -1,0 +1,16 @@
+{
+  "id": "5d1c9a70-3b44-4f0e-9a51-10688fe5e001",
+  "name": "Neighbors: part OnNewRecord error",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 79870,
+      "to": 79889
+    }
+  ],
+  "dependencies": []
+}

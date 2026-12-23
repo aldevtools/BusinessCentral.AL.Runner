@@ -107,6 +107,10 @@ impl Session {
                 let writes = self.write_mark();
                 let (r, origin) = self.traced(st, |s| s.start_draft(st, true));
                 match (r, origin.as_deref()) {
+                    (Err(Signal::Error(e)), Some("onnewrecord")) if self.part_new_swallows(st, &e) => {
+                        self.after_part_new_error(st, &e)?;
+                        Ok(Value::Null)
+                    }
                     (Err(Signal::Error(e)), Some("onnewrecord")) => {
                         self.swallowed_trigger_error(st, "OnNewRecord", "New()", &e, writes)?;
                         // What GetLastErrorText reads after the swallowed error is not pinned.

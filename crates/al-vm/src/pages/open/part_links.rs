@@ -149,7 +149,17 @@ impl Session {
                 h.borrow().no_row() != crate::pages::blank_record::NoRow::Off && h.borrow().host.is_none()
             })
             && !rec.borrow().temporary;
+        // corpus PR 2595: measured for the three runs of a part whose host is not running New().
+        let measured = runs == 3 && self.host_new_running.is_none();
+        let mut swallowed: Option<Box<al_builtins::native::AlError>> = None;
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        if let Some(host) = host {
+            Self::drop_part_new_record_errors(&host, st);
+        }
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
+            if swallowed.as_ref().is_some_and(|e| n >= Self::part_new_record_runs(e)) {
+                break;
+            }
             let first = n == 0;
             if validate {
                 self.set_xrec_fields(st, held.clone());
@@ -176,11 +186,22 @@ impl Session {
                 }
                 stamped?;
             }
-            self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
+            if let Some(e) = self.part_new_record(st, measured)? {
+                self.swallow_part_new_record(st, &e);
+                swallowed = Some(e);
+                continue;
+            }
+            // A run that succeeds after one that raised is not measured: the raised error stands.
+            if let Some(e) = swallowed {
+                return Err(Signal::Error(e));
+            }
             self.page_event(st, "onnewrecordevent", None, Some(true))?;
             self.set_xrec(st);
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
             self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        }
+        if swallowed.is_some() {
+            self.blank_part_line(st);
         }
         Ok(())
     }

@@ -1201,29 +1201,34 @@ impl Session {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    _ => false,
+            let same = {
+                let r = rec.borrow();
+                let old: Vec<&FieldFilter> = r
+                    .filters
+                    .iter()
+                    .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+                    .collect();
+                old.len() == fresh.len()
+                    && old.iter().zip(&fresh).all(|(a, b)| {
+                        a.field == b.field
+                            && match (&a.expr, &b.expr) {
+                                (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                                    Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                        && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                                 }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
-                }
+                                _ => false,
+                            }
+                    })
+            };
+            if !same {
+                Self::drop_part_new_record_errors(host, child);
+            }
+            if same
+                && keeps_link.is_some()
+                && !child.borrow().dirty
+                && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true))
+            {
+                return Ok(());
             }
             let mut r = rec.borrow_mut();
             r.filters

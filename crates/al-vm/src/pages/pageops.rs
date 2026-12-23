@@ -1313,6 +1313,9 @@ impl Session {
             }
             PageMethod::GetValidationError => {
                 self.require_open(st)?;
+                if st.borrow().errors.iter().any(|(c, _)| *c == part_new_record_error::UNREAD_TEXT) {
+                    return unsupported("GetValidationError after an error of a part's OnNewRecord (the text is not pinned)");
+                }
                 let i = match args.first() {
                     Some(Value::Integer(i)) => *i,
                     // No index: the page's errors joined by CR LF (testpage/F3ValidationAddinFilter.al:GetValidationError_TwoErrors
