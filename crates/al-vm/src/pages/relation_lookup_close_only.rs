@@ -96,8 +96,8 @@ impl Session {
     /// cells have (corpus PR 2349, LookupCloseOnlyObjects.al at b46cb9f5bf, `LKC Host` field "R_b0", :4106
     /// S_B0_Rows1_Blank_Existing).
     /// A control's own TableRelation (its field has none), an `if`/`else` relation and one a `modify(..)` set are not measured.
-    /// `TableRelation = Table;` is the same arm with the related table's primary key field (corpus:"PGA LC Lookup Handler
-    /// Close"/CardField_Lookup_HandlerOkOnOtherRow: a lookup over that form writes the picked row's key).
+    /// `TableRelation = Table;` is the same arm with the related table's primary key field: a lookup over that form writes
+    /// the picked row's key (corpus:"PGA LC Lookup Handler Close"/CardField_Lookup_HandlerOkOnOtherRow).
     fn plain_field_relation(field: &ir::Field) -> bool {
         field.relation
             && field.relation_set_by == ir::RelationSetBy::Declaration
