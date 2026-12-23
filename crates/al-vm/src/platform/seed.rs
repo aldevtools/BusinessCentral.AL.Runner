@@ -329,7 +329,7 @@ impl Session {
             }));
         };
         let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: pos(&t, id),
             expr: al_builtins::filter::FilterExpr::Eq(v),

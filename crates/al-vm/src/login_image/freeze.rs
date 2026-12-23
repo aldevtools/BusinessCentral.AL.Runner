@@ -332,7 +332,7 @@ impl<'a> Walker<'a> {
         let mut plain = Vec::with_capacity(filters.len());
         for (field, expr) in filters {
             let f = al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: 0,
                 field: *field,
                 expr: expr.clone(),

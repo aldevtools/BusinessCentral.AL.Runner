@@ -14,6 +14,7 @@ use crate::key_enabled::KeyUse;
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
+use crate::views::FiltersOf;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::catalog::Catalog;
 use al_builtins::conv::option_field_variant;
@@ -1417,9 +1418,7 @@ impl Session {
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_RecordRef).
                 Self::filter_group(&rec, args)
             }
-            "GetFilters" => self
-                .get_filters(&rec, &t, crate::views::FiltersReader::RecordRef)
-                .map(|s| Value::Text(s.into())),
+            "GetFilters" => Ok(Value::Text(self.get_filters(&rec, &t, FiltersOf::RecordRef)?.into())),
             "GetView" => {
                 let use_names = match args.first() {
                     Some(v) => ops::truthy(v)?,

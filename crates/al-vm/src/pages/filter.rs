@@ -234,7 +234,7 @@ impl Session {
                     match at {
                         Some(i) => r.filters[i].expr = expr,
                         None => r.filters.push(FieldFilter {
-                            typed_equal_ends: false,
+                            equal_ends: None,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,

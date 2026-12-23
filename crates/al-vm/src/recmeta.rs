@@ -993,7 +993,7 @@ impl Session {
             }
             RecordOp::HasFilter => Ok(Value::Boolean(Self::has_filter(rec))),
             RecordOp::GetFilters => self
-                .get_filters(rec, t, crate::views::FiltersReader::Record)
+                .get_filters(rec, t, crate::views::FiltersOf::Record)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
                 .field_filter_text(rec, arg_pos(args, 0)?)
@@ -1023,7 +1023,7 @@ impl Session {
                 for &p in pk {
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: p,
                         expr: al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v)),
@@ -2271,7 +2271,7 @@ impl Session {
         expr: al_builtins::filter::FilterExpr,
     ) -> Result<Option<al_data::Row>, Signal> {
         let filters = [al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,

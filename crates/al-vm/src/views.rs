@@ -16,7 +16,7 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
+use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -43,7 +43,7 @@ fn equal_sign(v: &Value) -> &'static str {
 
 /// Who reads the list of filters (`Session::get_filters`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FiltersReader {
+pub(crate) enum FiltersOf {
     /// `Record.GetFilters`.
     Record,
     /// `RecordRef.GetFilters`.
@@ -361,8 +361,17 @@ impl Session {
 
     /// `e` as `GetFilter` and `GetFilters` write a filter on field `pos`: the Option values show the captions in force at the
     /// call, however the filter was set (corpus PR 2594, localization/app-xliff/TranslatedOptionFiltersDa.al; assumption
-    /// `translated-option-fieldref-value-text`).
-    fn filter_text_in_force(&self, t: &TableDef, pos: usize, e: &FilterExpr) -> Result<String, Signal> {
+    /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` shows both ends, `SetRange(F, X, X)` one value.
+    fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
+        let pos = f.field;
+        let both_ends = match (&t.fields[pos].ty, f.equal_ends, &f.expr) {
+            (RtType::Option(_), Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_))) => {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+                Some(FilterExpr::RangeSame(end.clone()))
+            }
+            _ => None,
+        };
+        let e = both_ends.as_ref().unwrap_or(&f.expr);
         let source = self.filter_text(&self.with_option_captions(t, pos, e))?;
         let id = self.engine.program.objects[t.object as usize].id;
         let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
@@ -441,7 +450,7 @@ impl Session {
             return Ok(format!("<>'{p}'"));
         }
         match in_force {
-            true => self.filter_text_in_force(table, f.field, &f.expr),
+            true => self.filter_text_in_force(table, f),
             false => self.filter_text(&self.with_option_captions(table, f.field, &f.expr)),
         }
     }
@@ -511,21 +520,18 @@ impl Session {
 
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
     /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
-    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersReader) -> Result<String, Signal> {
-        let in_force = reader != FiltersReader::FindError;
+    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
+        let in_force = reader != FiltersOf::FindError;
         let mut parts = Vec::new();
         // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
         // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
         if rec.borrow().marked_only {
             parts.push("Marked: Yes".to_string());
         }
-        for f in self.get_filters_order(rec, t, reader == FiltersReader::Record)? {
+        for f in self.get_filters_order(rec, t, reader == FiltersOf::Record)? {
             self.enum_ml_filter_check(t, &f)?;
             let (caption, text) = match in_force {
-                true => (
-                    self.filter_field_caption(t, f.field),
-                    self.filter_text_in_force(t, f.field, &f.expr)?,
-                ),
+                true => (self.filter_field_caption(t, f.field), self.filter_text_in_force(t, &f)?),
                 false => (
                     self.field_caption(t, f.field),
                     self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
@@ -887,7 +893,7 @@ impl Session {
                         };
                         filters.retain(|f| f.field != pos);
                         filters.push(FieldFilter {
-                            typed_equal_ends: false,
+                            equal_ends: None,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,

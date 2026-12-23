@@ -1853,9 +1853,19 @@ pub struct FieldFilter {
     pub expr: FilterExpr,
     /// The filter group it was set in (`FilterGroup(n)`); every group applies at once.
     pub group: i32,
-    /// `SetFilter` set it from a text without placeholders that is a range with two equal ends (`'X..X'`), which `expr` holds as
-    /// `SetRange(F, X, X)` holds it. Only the stamp of a page over an empty view reads it (al-vm `pages/open/or_group.rs`).
-    pub typed_equal_ends: bool,
+    /// `SetFilter` set it as a range with two equal ends, which `expr` holds as `SetRange(F, X, X)` holds it. The stamp of a
+    /// page over an empty view reads it (al-vm `pages/open/or_group.rs`), and the filter text of an Option field (al-vm
+    /// `views.rs`).
+    pub equal_ends: Option<EqualEnds>,
+}
+
+/// How the text of a `SetFilter` wrote a range with two equal ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqualEnds {
+    /// In the text itself, without placeholders (`'X..X'`).
+    Text,
+    /// With placeholders (`'%1..%2'`).
+    Placeholders,
 }
 
 impl FilterExpr {
@@ -1914,7 +1924,7 @@ impl FieldFilter {
             field,
             expr,
             group,
-            typed_equal_ends: false,
+            equal_ends: None,
         }
     }
 }
@@ -2556,7 +2566,7 @@ mod tests {
     #[test]
     fn the_or_group_is_alternatives_and_the_other_groups_all_apply() {
         let ff = |field, v: i32, group| FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: crate::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),
