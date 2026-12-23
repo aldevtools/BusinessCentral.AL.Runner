@@ -339,6 +339,26 @@ page 50803 "NHL Flt Card"
     }
 }
 
+page 50804 "NHL Route Doc"
+{
+    PageType = Document;
+    SourceTable = "NHL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            group(Off)
+            {
+                Editable = false;
+                part(FltLines; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+            }
+            part(CEd; "NHL Line Card") { SubPageLink = Head = const('ZZ'); Editable = true; }
+        }
+    }
+}
+
 codeunit 50790 "NHL Tests"
 {
     Subtype = Test;
@@ -1001,14 +1021,14 @@ codeunit 50790 "NHL Tests"
     end;
 
     [Test]
-    procedure Keep_View_Plus_CardTrue()
+    procedure Served_View_Plus_CardTrue()
     var
         TP: TestPage "NHL Ctl Plus";
     begin
         Init();
         TP.OpenView();
         if Format(TP.CardTrue.Note.Editable()) <> 'No' then
-            Error('Keep_View_Plus_CardTrue: got %1, want No', Format(TP.CardTrue.Note.Editable()));
+            Error('Served_View_Plus_CardTrue: got %1, want No', Format(TP.CardTrue.Note.Editable()));
     end;
 
     [Test]
@@ -1318,6 +1338,42 @@ codeunit 50790 "NHL Tests"
         TP.OpenView();
         if Format(TP.FltLines.Quantity.Editable()) <> 'No' then
             Error('Served_Flt_Lines_View: got %1, want No', Format(TP.FltLines.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Doc_New_ConstEdTrue()
+    var
+        TP: TestPage "NHL Route Doc";
+    begin
+        Init();
+        TP.OpenNew();
+        if Format(TP.CEd.Quantity.Editable()) <> 'Yes' then
+            Error('Keep_Doc_New_ConstEdTrue: got %1, want Yes', Format(TP.CEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Doc_New_FilterGroup()
+    var
+        TP: TestPage "NHL Route Doc";
+    begin
+        Init();
+        TP.OpenNew();
+        if Format(TP.FltLines.Quantity.Editable()) <> 'Yes' then
+            Error('Keep_Doc_New_FilterGroup: got %1, want Yes', Format(TP.FltLines.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Ro_ViewManyReads()
+    var
+        TP: TestPage "NHL Ro Card";
+        I: Integer;
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.View().Invoke();
+        for I := 1 to 40 do
+            if TP.Lines.Note.Editable() then
+                Error('Served_Ro_ViewManyReads: Yes on read %1', I);
     end;
 
     [PageHandler]

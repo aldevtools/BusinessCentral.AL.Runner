@@ -31,12 +31,14 @@
 //!   (PartUnderGroupNeighbours.al `EnOffCtlTrue`); any part control on the pinned layout opened with OpenEdit (a Card with a
 //!   source table and a ListPart linked by `field(..)` entries: PartEditableMatrix.al, the groups with Editable = false and
 //!   Enabled = false around each of its part controls); the other links and hosts `group_over_other_link_measured` names,
-//!   whatever rows they show (PartUnderGroupRowState.al, corpus PR 2588);
+//!   whatever rows they show (PartUnderGroupRowState.al, corpus PR 2588), a `filter(..)` view only as `filter_view_cell`
+//!   names it (PartFilterViewNoRow.al, corpus PR 2619);
 //! - the CardPart on no row: unlinked, linked by `field(..)` entries, also with a `SubPageView`
 //!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; unlinked or linked
 //!   by `const(..)` also behind the literal true, on a Card, Document and ListPlus with and without a source table
 //!   (PartUnderGroupRowState.al `PlainCCstN`, `CardTrue`, corpus PR 2588; PartFilterViewNoRow.al `UEd`, `CEn`, corpus PR
-//!   2619), and field-linked with a `filter(..)` view (its `PlainCW0`, `EnCW0`); any part control
+//!   2619; the const link and the literal true under OpenNew and `SetRecord` then `Run` only on a Card with a source
+//!   table), and field-linked with a `filter(..)` view (its `PlainCW0`, `EnCW0`); any part control
 //!   on a Card with a source table and a CardPart linked by `field(..)` entries opened with OpenEdit (PartEditableFlips.al
 //!   `CardLnkCP_Base_EmptyPart`, each of its part controls); on a new host row
 //!   PartUnderGroupNeighbours.al Card_OpenNew `EnOffCardPart N...` measures it (a part page with OnNewRecord is refused as it
@@ -86,6 +88,8 @@ struct PartControl {
     idx: usize,
     link: Link,
     props: Props,
+    /// The `SubPageView` has a `filter(..)`.
+    filter_view: bool,
     /// The part control's only property is an Editable expression.
     editable_expression: bool,
     extension: bool,
@@ -104,6 +108,18 @@ impl PartControl {
     /// A part control with neither Editable nor Enabled, not added by a page extension.
     fn plain(&self) -> bool {
         self.props == Props::None && !self.extension
+    }
+
+    /// The routes measured for a CardPart on no row linked by `const(..)` or behind a literal true: OpenEdit and OpenView
+    /// on every host (PartFilterViewNoRow.al `LT PGF Row Tests`, corpus PR 2619), OpenNew and `SetRecord` then `Run` only
+    /// on a Card with a source table (there, and PartUnderGroupRowState.al, corpus PR 2588).
+    fn literal_true_route_measured(&self) -> bool {
+        let h = self.host.borrow();
+        h.test_open_edit()
+            || h.test_open_view()
+            || (self.card_host
+                && self.host_has_source
+                && (h.test_open_new() || h.trapped_run == Some(PageRunCall::VariableAfterSetRecord)))
     }
 
     /// A part of a Card with a source table, linked by `field(..)` entries, not added by a page extension, opened with
@@ -156,7 +172,8 @@ impl Session {
             || pc.on_matrix_host()
             || (matches!(pc.link, Link::None | Link::Const)
                 && !pc.extension
-                && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue));
+                && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue)
+                && pc.literal_true_route_measured());
         if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);
@@ -181,7 +198,14 @@ impl Session {
             (_, true, true) => opened,
             _ => false,
         };
-        if !shape || locked || pc.extension || pc.link == Link::Other {
+        // A `filter(..)` view (PartFilterViewNoRow.al `LT PGF View Tests`, corpus PR 2619): a Card or Document with a
+        // source table, OpenEdit or OpenView, the host on a record, no property on the part control, no `sorting(..)`.
+        let filter_view_cell = (pc.card_host || pc.document_host)
+            && pc.host_has_source
+            && opened
+            && pc.props == Props::None
+            && pc.host.borrow().cursor != Cursor::None;
+        if !shape || locked || pc.extension || pc.link == Link::Other || (pc.filter_view && !filter_view_cell) {
             return Ok(false);
         }
         Ok(match pc.props {
@@ -305,6 +329,9 @@ impl Session {
         let (link, props, extension) = (link_of(control), props_of(control), control.owner.is_some());
         let editable_expression =
             matches!(control.prop("editable"), Some(ir::PropVal::Routine(_))) && control.prop("enabled").is_none();
+        let view = control.part_link.as_ref().and_then(|l| l.view.as_ref());
+        let view = view.map(|v| v.to_ascii_lowercase().split_whitespace().collect::<String>());
+        let filter_view = view.is_some_and(|v| v.contains("filter("));
         let (card_host, document_host, list_part) =
             (host_type == "card", host_type == "document", part_type == "listpart");
         drop(engine);
@@ -334,6 +361,7 @@ impl Session {
             props,
             editable_expression,
             extension,
+            filter_view,
             card_host,
             document_host,
             list_part,

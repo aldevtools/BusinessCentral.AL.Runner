@@ -53,7 +53,7 @@ NHL Tests::Served_NoSrc_ExprLinked	ASSUMED part-field-under-host-state (corpus P
 NHL Tests::Served_Ro_ViewAction	ASSUMED read-only-host-controls (corpus PR 2513)
 NHL Tests::Served_Ro_PageHandler	ASSUMED read-only-host-controls (corpus PR 2513)
 NHL Tests::Served_Ro_GoToKey	ASSUMED read-only-host-controls (corpus PR 2513)
-NHL Tests::Keep_View_Plus_CardTrue	ASSUMED part-field-under-host-state (corpus PR 2619)
+NHL Tests::Served_View_Plus_CardTrue	ASSUMED part-field-under-host-state (corpus PR 2619)
 NHL Tests::Served_NsCard_CEd_View	ASSUMED part-field-under-host-state (corpus PR 2619)
 NHL Tests::Served_NsCard_CNo_Edit	ASSUMED part-field-under-host-state (corpus PR 2619)
 NHL Tests::Served_NsCard_CNo_View	ASSUMED part-field-under-host-state (corpus PR 2619)
@@ -67,3 +67,4 @@ NHL Tests::Served_NsPlus_CNo_Edit	ASSUMED part-field-under-host-state (corpus PR
 NHL Tests::Served_NsPlus_CNo_View	ASSUMED part-field-under-host-state (corpus PR 2619)
 NHL Tests::Served_NsPlus_UEd_View	ASSUMED part-field-under-host-state (corpus PR 2619)
 NHL Tests::Served_NsPlus_UEn_View	ASSUMED part-field-under-host-state (corpus PR 2619)
+NHL Tests::Served_Ro_ViewManyReads	ASSUMED read-only-host-controls (corpus PR 2513)

@@ -162,7 +162,7 @@ pub enum NextEnd {
 }
 
 /// More calls on a page and its parts than this are not kept; no pinned scenario of a part has that many.
-pub(super) const KEPT_TREE_CALLS: usize = 32;
+const KEPT_TREE_CALLS: usize = 32;
 
 /// Whether `PageState::tree_calls` of `s` holds every call the test client made on the page and its parts since it opened,
 /// the running one included (fewer calls than it keeps). Unlike `tree_calls_unknown` it does not read writes to the store
@@ -503,7 +503,7 @@ impl Session {
             r.tree_calls_eventful = true;
         }
         let written = r.tree_calls_mark.is_some_and(|m| m != mark);
-        r.tree_call_set.started(part, call, written);
+        r.tree_call_set.started(part, call, control.is_some(), written);
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.calls_after_open.mark_unmeasured();
             let inserts_only = r
