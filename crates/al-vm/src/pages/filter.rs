@@ -297,7 +297,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Default::default();
+            s.window.clear();
             s.focus = None;
             s.focus_in_row = false;
         }

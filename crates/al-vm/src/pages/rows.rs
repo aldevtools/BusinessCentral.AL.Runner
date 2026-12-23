@@ -377,12 +377,6 @@ impl Session {
         Ok(table.primary_key(&rec.borrow().fields))
     }
 
-    /// A repeater populates a window of rows at a time; a row inside the window it already
-    /// holds is not populated again (corpus the file header of corpus:"AFT Expression Timing Tests":
-    /// a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120
-    /// populates a new window). The window is 20 rows: the corpus pins it only between 20 and 24.
-    pub(super) const WINDOW: usize = 20;
-
     pub(super) fn populate_window(&mut self, st: &St) -> Result<(), Signal> {
         // A tree with TreeInitialState = ExpandAll and row triggers reads the rows it does not show too when it opens
         // (`tree_expand_all_with_row_triggers`): the tree's cut is left out while the window is read.
@@ -443,17 +437,17 @@ impl Session {
             }
         });
         s.tree_shown = tree_shown;
-        s.window = shown.into();
+        s.window.set_rows(shown);
         s.tree_hidden = hidden;
     }
 
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
-        st.borrow_mut().window_from_start = false;
-        st.borrow_mut().window_eof = false;
-        st.borrow_mut().window_whole = false;
-        st.borrow_mut().view_read_to_end = false;
+        st.borrow_mut().window.from_start = false;
+        st.borrow_mut().window.eof = false;
+        st.borrow_mut().window.whole = false;
+        st.borrow_mut().window.read_to_end = false;
         st.borrow_mut().window_top_unread = false;
         st.borrow_mut().moved_rec_open_partial = None;
         st.borrow_mut().read_up_from_last = ReadUpFromLast::Off;
@@ -486,7 +480,7 @@ impl Session {
             s.row_exprs.clear();
             s.row_exprs_live = row_exprs.is_some();
         }
-        for i in 0..Self::WINDOW {
+        for i in 0..load_size() {
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_window_row(st)?;
@@ -498,7 +492,7 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-            if i + 1 == Self::WINDOW {
+            if i + 1 == load_size() {
                 break;
             }
             if !self.nav_next(st, 1)? {
@@ -516,7 +510,7 @@ impl Session {
         let view_ended_at_open = end_reached && opening;
         // The same tail for a full window (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows
         // `...;R20;R1;N(-1);F(=);R1;C`), for an ascending view.
-        let end_reached = (end_reached || (find_page && keys.len() == Self::WINDOW)) && opening;
+        let end_reached = (end_reached || (find_page && is_a_load(keys.len()))) && opening;
         if end_reached && find_page && self.declares(st, "onaftergetrecord") {
             let one_row = keys.len() < 2 && !self.temp_worksheet_last_row_open(st, keys.len());
             if moved_open && (one_row || !rec.borrow().ascending || !self.declares(st, "onaftergetcurrrecord")) {
@@ -547,7 +541,7 @@ impl Session {
             // After an open read that ran to the end of the view inside the window, Next on the last row asks the page
             // nothing (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav#'next2_log', corpus:"LT AI List Navigation Order"/Next_TwoRows_NavCurr#'next2_log' Next_TwoRows_Nav/_NavCurr `next2_log` empty; corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage_LastRow
             // OpenOnRow_SetPositionInOnOpenPage_LastRow).
-            st.borrow_mut().view_read_to_end = view_ended_at_open && keys.len() < Self::WINDOW;
+            st.borrow_mut().window.read_to_end = view_ended_at_open && !fills_a_load(keys.len());
             let stepped_back = self.open_read_steps_back(st, moved_open)?;
             // On a row set before the open (a temporary Worksheet, `open_on_rec_moved_by_onopenpage`) the client reads each row
             // above it, stepping back with OnNextRecord(-1) until that answers 0, then reads the row again; the rows it holds then
@@ -562,7 +556,7 @@ impl Session {
                     );
                 }
                 loop {
-                    if above.len() + keys.len() >= Self::WINDOW {
+                    if fills_a_load(above.len() + keys.len()) {
                         return unsupported(
                             "the open read of a list on a row set before the open, with more rows than a window holds (not pinned)",
                         );
@@ -595,7 +589,7 @@ impl Session {
                 // A full window and rows before its first one ends the same way, no OnFindRecord('=') and no read of the first
                 // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
-                let full = keys.len() >= Self::WINDOW;
+                let full = fills_a_load(keys.len());
                 return self.read_rows_before_the_first(st, keys, full);
             }
             if reread && self.declares(st, "onfindrecord") {
@@ -606,7 +600,7 @@ impl Session {
                 self.set_xrec_fields(st, row.stored.clone());
             }
             above.extend(keys);
-            st.borrow_mut().window = above.into();
+            st.borrow_mut().window.set_rows(above);
             if reread {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
@@ -651,7 +645,7 @@ impl Session {
                         stored,
                         shown: rec.borrow().fields.to_vec(),
                     });
-                    if above.len() == Self::WINDOW {
+                    if is_a_load(above.len()) {
                         top_unread = true;
                         break;
                     }
@@ -662,11 +656,11 @@ impl Session {
                     self.set_xrec_fields(st, row.stored.clone());
                 }
                 above.extend(keys);
-                st.borrow_mut().window = above.into();
+                st.borrow_mut().window.set_rows(above);
                 // The open read ran to the end of the view: Next on the last row asks the page nothing (corpus:"LT PnF Find List Moves":
                 // QV_DescKind_FindNext_Moves `04_next_end = No|1|`).
-                st.borrow_mut().view_read_to_end = true;
-                st.borrow_mut().window_whole = !top_unread;
+                st.borrow_mut().window.read_to_end = true;
+                st.borrow_mut().window.whole = !top_unread;
                 st.borrow_mut().window_top_unread = top_unread;
                 return Ok(());
             }
@@ -676,7 +670,7 @@ impl Session {
             // `walk = 2,3,4,5,end:5`; :1409, :1425 RK_AscKind_FindNext_1Rows, _5Rows; :1745 RK_Asc_Find_1Rows).
             let ascending_find_list_ended = no_row_triggers
                 && view_ended_at_open
-                && keys.len() < Self::WINDOW
+                && !fills_a_load(keys.len())
                 && rec.borrow().ascending
                 && self.filtered_find_list_without_row_triggers(st);
             if no_row_triggers && (walked > 0 || ascending_find_list_ended) {
@@ -688,7 +682,7 @@ impl Session {
                 }
                 self.nav_next(st, -1)?;
                 if ascending_find_list_ended {
-                    st.borrow_mut().view_read_to_end = true;
+                    st.borrow_mut().window.read_to_end = true;
                 }
             } else {
                 for _ in 0..walked {
@@ -706,7 +700,7 @@ impl Session {
             rec.borrow_mut().fields = row.shown.clone().into();
             self.set_xrec_fields(st, row.stored.clone());
         }
-        st.borrow_mut().window = keys.into();
+        st.borrow_mut().window.set_rows(keys);
         // The row the cursor stands on is read once more after the window: a list of 60 rows
         // raises OnAfterGetRecord 21 times when it opens, rows 1 to 20 and then row 1 again
         // (corpus:"Probe TestPage Contracts"/Initialize, corpus:"Probe TestPage Contracts"/CountOf, corpus:"Probe TestPage Contracts"/TestPage_List_OpenReads21Rows).
@@ -814,7 +808,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let mut above = Vec::new();
-        while above.len() < Self::WINDOW && self.nav_next(st, -1)? {
+        while !fills_a_load(above.len()) && self.nav_next(st, -1)? {
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_current(st)?;
@@ -837,7 +831,7 @@ impl Session {
         above.extend(keys);
         let at = (rec.borrow().key, rec.borrow().ascending);
         let mut s = st.borrow_mut();
-        s.window = above.into();
+        s.window.set_rows(above);
         s.reads_once_more_in = Some(at);
         s.read_up_from_last = ReadUpFromLast::Opened;
         Ok(())
@@ -862,7 +856,7 @@ impl Session {
                     stored,
                     shown: rec.borrow().fields.to_vec(),
                 });
-                if above.len() == Self::WINDOW {
+                if is_a_load(above.len()) {
                     whole = false;
                     break;
                 }
@@ -883,10 +877,10 @@ impl Session {
         above.extend(forward);
         {
             let mut s = st.borrow_mut();
-            s.window = above.into();
+            s.window.set_rows(above);
             s.window_read_up = true;
-            s.window_whole = whole;
-            s.view_read_to_end = true;
+            s.window.whole = whole;
+            s.window.read_to_end = true;
         }
         self.page_trigger(st, "onaftergetrecord", vec![])?;
         let shown = rec.borrow().fields.clone();
@@ -921,7 +915,7 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-            if new_rows.len() == Self::WINDOW {
+            if is_a_load(new_rows.len()) {
                 return unsupported(
                     "First on a descending list with a second full block of rows above the window (not pinned)",
                 );
@@ -934,8 +928,8 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             new_rows.append(&mut s.window.take());
-            s.window = new_rows.into();
-            s.window_whole = true;
+            s.window.set_rows(new_rows);
+            s.window.whole = true;
         }
         self.nav_find(st, "=")?;
         self.populate_current(st)?;
@@ -959,7 +953,7 @@ impl Session {
         rec.borrow_mut().fields = top.into();
         let mut new_rows = Vec::new();
         while self.nav_next(st, -1)? {
-            if new_rows.len() == Self::WINDOW {
+            if is_a_load(new_rows.len()) {
                 return unsupported(
                     "First on a descending find list with a second full window of rows above the open read (not pinned)",
                 );
@@ -976,8 +970,8 @@ impl Session {
         new_rows.reverse();
         let mut s = st.borrow_mut();
         new_rows.append(&mut s.window.take());
-        s.window = new_rows.into();
-        s.window_whole = true;
+        s.window.set_rows(new_rows);
+        s.window.whole = true;
         s.window_top_unread = false;
         let shown = s.window[0].shown.clone();
         let stored = s.window[0].stored.clone();
@@ -1036,7 +1030,7 @@ impl Session {
         let mut before = Vec::new();
         let mut stopped = false;
         loop {
-            if !full && !refill && before.len() + forward.len() >= Self::WINDOW {
+            if !full && !refill && fills_a_load(before.len() + forward.len()) {
                 return unsupported(
                     "the open read of a list that steps back over more rows than a window holds (not pinned)",
                 );
@@ -1051,7 +1045,7 @@ impl Session {
             });
             // The refill's step back stops there after a short first window too (PartRefillFromHostVariable.al
             // RunModal_LengthTwoOnDayHundredOf120_FewRowsAfterFullWindowBefore: 10 rows, then 20 back, `...;R61;`).
-            if (full || refill) && before.len() == Self::WINDOW {
+            if (full || refill) && is_a_load(before.len()) {
                 if st.borrow().host.is_some() && !refill {
                     al_builtins::assumptions::assume(
                         al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore,
@@ -1081,7 +1075,7 @@ impl Session {
             previous_on_top_row: None,
             update_asked: false,
         });
-        s.window = before.into();
+        s.window.set_rows(before);
         Ok(())
     }
 
@@ -1103,7 +1097,7 @@ impl Session {
         let mut walked = 0usize;
         let mut new_rows = 0usize;
         let mut last_key = start.clone();
-        for i in 0..prefix + Self::WINDOW {
+        for i in 0..prefix + load_size() {
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_current(st)?;
@@ -1123,7 +1117,7 @@ impl Session {
                 new_rows += 1;
                 last_key = key;
             }
-            if i + 1 == prefix + Self::WINDOW {
+            if i + 1 == prefix + load_size() {
                 break;
             }
             if !self.nav_next(st, 1)? {
@@ -1142,7 +1136,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }
-        Ok((new_rows == Self::WINDOW, last_key))
+        Ok((is_a_load(new_rows), last_key))
     }
 
     /// The last two rows of the window are read once more: what a read that reached the end of the view
@@ -1160,7 +1154,7 @@ impl Session {
         }
         self.populate_current(st)?;
         let _ = rec;
-        st.borrow_mut().window_eof = true;
+        st.borrow_mut().window.eof = true;
         Ok(())
     }
 
@@ -1520,7 +1514,7 @@ impl Session {
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
             || st.borrow().stale
-            || !st.borrow().window_from_start
+            || !st.borrow().window.from_start
             || st.borrow().window.is_empty()
         {
             return Ok(None);
@@ -1542,7 +1536,7 @@ impl Session {
             if how == PageMethod::Last && at_last {
                 return Ok(Some(true));
             }
-            if how == PageMethod::First && !st.borrow().window_whole {
+            if how == PageMethod::First && !st.borrow().window.whole {
                 return self.first_above_the_window(st);
             }
             // First on the top row of a view the client holds whole reads nothing either (corpus:"LT PnF Find List Moves"/PW_FindList_Descending_2Rows
@@ -1566,10 +1560,10 @@ impl Session {
         // its last row in the client's rows, also with a full window (corpus:"LT PnF Find List Moves"
         // RK_DescKind_Find_20Rows, RK_DescKind_FindNext_20Rows `last = Yes|1|`).
         // The same on an ascending one after Next read on from the last row of the window (RK_Asc_FindNext_20Rows `last = Yes|20|`).
-        let whole_find_view = st.borrow().view_read_to_end
-            && st.borrow().window_whole
+        let whole_find_view = st.borrow().window.read_to_end
+            && st.borrow().window.whole
             && self.filtered_find_list_without_row_triggers(st);
-        if how == PageMethod::Last && st.borrow().window.len() == Self::WINDOW && !whole_find_view {
+        if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
             return self.last_past_the_window(st, find_page);
         }
         let rec = self.page_rec(st);
@@ -1580,10 +1574,10 @@ impl Session {
         };
         // After a refresh that read the view to its end, Next on the last row answers false without asking the page (pages/lt-f3-pages/
         // corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate `after_walk` is empty); after an open or a GoToKey that read to the end,
-        // see `PageState::view_read_to_end`.
+        // see `RowBlock::read_to_end`.
         let read_to_end =
-            (st.borrow().window_eof && !self.declares(st, "onaftergetcurrrecord") && window.len() < Self::WINDOW)
-                || st.borrow().view_read_to_end;
+            (st.borrow().window.eof && !self.declares(st, "onaftergetcurrrecord") && !fills_a_load(window.len()))
+                || st.borrow().window.read_to_end;
         if how == PageMethod::Next && at + 1 == window.len() && read_to_end {
             // An editable, insert-allowed page walks on from its last row onto the blank new-row line (handlers/
             // corpus:"Test Page New Row Line Tests"/EditableInsertable_NextPastLastDataRow_LandsOnTheNewRowLine), a part with OnFindRecord too (corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1
@@ -1619,7 +1613,7 @@ impl Session {
         // with `end:1`, nothing asked).
         if how == PageMethod::Previous
             && at == 0
-            && (window.len() < Self::WINDOW || st.borrow().window_whole)
+            && (!fills_a_load(window.len()) || st.borrow().window.whole)
             && self.filtered_find_list_without_row_triggers(st)
         {
             return Ok(Some(false));
@@ -1644,7 +1638,7 @@ impl Session {
         // rows it is not pinned and reads the row as before.
         if how == PageMethod::Last
             && at + 1 == window.len()
-            && window.len() < Self::WINDOW
+            && !fills_a_load(window.len())
             && st.borrow().host.is_none()
             && !st.borrow().new_line
             && !find_page
@@ -1678,10 +1672,10 @@ impl Session {
         // _21Rows `...,20[N(1)=1:21;N(1)=0:21;],21,end:21`, corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_25Rows _25Rows; corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_20Rows, corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_21Rows, corpus:"LT PnF Find List Moves"/RK_AscKind_FindNext_25Rows RK_AscKind_FindNext_20Rows to _25Rows). A
         // second full window is not pinned.
         if how == PageMethod::Next
-            && target == Self::WINDOW - 1
-            && window.len() == Self::WINDOW
-            && !st.borrow().view_read_to_end
-            && !st.borrow().window_whole
+            && target == load_size() - 1
+            && is_a_load(window.len())
+            && !st.borrow().window.read_to_end
+            && !st.borrow().window.whole
             && rec.borrow().ascending
             && self.declares(st, "onnextrecord")
             && self.filtered_find_list_without_row_triggers(st)
@@ -1690,7 +1684,7 @@ impl Session {
             rec.borrow_mut().fields = last.into();
             let mut new_rows = 0;
             while self.nav_next(st, 1)? {
-                if new_rows == Self::WINDOW {
+                if is_a_load(new_rows) {
                     return unsupported(
                         "Next onto the last row of a find list's window with a second full window after it (not pinned)",
                     );
@@ -1705,8 +1699,8 @@ impl Session {
                 new_rows += 1;
             }
             let mut s = st.borrow_mut();
-            s.window_whole = true;
-            s.view_read_to_end = true;
+            s.window.whole = true;
+            s.window.read_to_end = true;
         }
         if let Some(done) = self.moved_onto_deleted(st, how, at, target, line_ran)? {
             return Ok(Some(done));
@@ -1747,7 +1741,7 @@ impl Session {
             s.populate_current(st)?;
             let mut new_rows = Vec::new();
             while s.nav_next(st, if up { -1 } else { 1 })? {
-                if new_rows.len() == Self::WINDOW {
+                if is_a_load(new_rows.len()) {
                     return unsupported(
                         "First or Last on a list that opened on a moved Rec, past a second block of 20 rows (not pinned)",
                     );
@@ -1771,7 +1765,7 @@ impl Session {
                 if up {
                     new_rows.reverse();
                     new_rows.append(&mut b.window.take());
-                    b.window = new_rows.into();
+                    b.window.set_rows(new_rows);
                 } else {
                     b.window.append(&mut new_rows);
                 }
@@ -1869,9 +1863,9 @@ impl Session {
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
             || st.borrow().stale
-            || !st.borrow().window_from_start
+            || !st.borrow().window.from_start
             || st.borrow().window.is_empty()
-            || st.borrow().window.len() > Self::WINDOW
+            || st.borrow().window.holds_over_a_load()
         {
             return Ok(None);
         }
@@ -1883,7 +1877,7 @@ impl Session {
             self.set_xrec(st);
             return Ok(Some(true));
         }
-        if st.borrow().window.len() < Self::WINDOW || st.borrow().window_eof {
+        if !st.borrow().window.holds_a_load() || st.borrow().window.eof {
             // With OnNextRecord too, on a descending filtered view of a List page, a key it does not hold answers false and asks
             // the page nothing (corpus:"LT PnF Find List Moves"/QV_DescKind_FindNext_Moves
             // `10_gotorecord2_out = No|1|`). An ascending one is not pinned.
@@ -1898,7 +1892,7 @@ impl Session {
                 "GoToKey past the rows held by a list with OnFindRecord and a filtered SourceTableView (not pinned)",
             );
         }
-        let last = st.borrow().window[Self::WINDOW - 1].stored.clone();
+        let last = st.borrow().window.last_of_first_load().stored.clone();
         rec.borrow_mut().fields = last.into();
         let mut new_rows = 0;
         while self.nav_next(st, 1)? {
@@ -1910,12 +1904,12 @@ impl Session {
                 shown: stored.into_vec(),
             });
             new_rows += 1;
-            if new_rows == Self::WINDOW {
+            if is_a_load(new_rows) {
                 return unsupported("GoToKey past a second block of 20 rows (the reads are not pinned)");
             }
         }
-        st.borrow_mut().window_eof = true;
-        st.borrow_mut().window_whole = true;
+        st.borrow_mut().window.eof = true;
+        st.borrow_mut().window.whole = true;
         match st.borrow().window.iter().position(|w| Self::same_key(&w.key, want)) {
             Some(i) => {
                 let shown = st.borrow().window[i].shown.clone();
@@ -1935,7 +1929,7 @@ impl Session {
     /// GoToKeyOverTheWindowBoundary counts other reads for 60 rows, so that shape is refused.
     pub(super) fn arrive_held(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let held = st.borrow().window.len();
-        if idx + 1 == held && held >= Self::WINDOW && !st.borrow().window_eof {
+        if st.borrow().window.loads_on_at(idx) {
             // The row the move lands on is the last the client holds and the view may go on: the client reads it, then up to 20 rows
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
             // Pinned by testpage/ListRowsWindow.al:GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read
@@ -1945,7 +1939,7 @@ impl Session {
             rec.borrow_mut().fields = last.into();
             self.populate_current(st)?;
             let mut new_rows = 0;
-            while new_rows < Self::WINDOW && self.nav_next(st, 1)? {
+            while !fills_a_load(new_rows) && self.nav_next(st, 1)? {
                 let key = self.row_key(&rec)?;
                 let stored = rec.borrow().fields.to_vec();
                 self.populate_current(st)?;
@@ -1955,16 +1949,16 @@ impl Session {
                     .push(crate::pages::WindowRow { key, stored, shown });
                 new_rows += 1;
             }
-            if new_rows < Self::WINDOW {
+            if !fills_a_load(new_rows) {
                 let mut s = st.borrow_mut();
-                s.window_eof = true;
-                s.window_whole = true;
+                s.window.eof = true;
+                s.window.whole = true;
             }
         }
         // In a key other than the primary key each step of the scan reads its row once more, as Next does: pinned for a view the
         // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit `goto log` =
         // `R:4;R:4;R:4;C:4;R:2;R:2;R:2;C:2;...`, corpus:"LT RM Init Key Tests"/RM_List_OpenView, corpus:"LT RM Init Key Tests"/RM_List_PageRun, corpus:"LT RM Init Key Tests"/RM_List_RunModal, corpus:"LT RM Init Key Tests"/RM_List_OpenEdit_InitKeyRowExists). A longer view keeps the assumption.
-        if held < Self::WINDOW && self.still_reads_once_more(st) {
+        if !fills_a_load(held) && self.still_reads_once_more(st) {
             return self.read_client_row_in(st, idx, true);
         }
         self.read_client_row(st, idx)
@@ -1986,7 +1980,7 @@ impl Session {
         let find_only_list = !self.declares(st, "onnextrecord") && self.filtered_find_list_without_row_triggers(st);
         if how == PageMethod::Last
             && st.borrow().cursor == Cursor::Row
-            && st.borrow().view_read_to_end
+            && st.borrow().window.read_to_end
             && self.page_rec(st).borrow().ascending
             && find_only_list
         {
@@ -2036,7 +2030,7 @@ impl Session {
                         true
                     } else if find_only_list && !st.borrow().new_line {
                         // The read ran to the end of the view (see the Last above).
-                        st.borrow_mut().view_read_to_end = true;
+                        st.borrow_mut().window.read_to_end = true;
                         false
                     } else if st.borrow().new_line {
                         // corpus:"Test Page New Row Line Tests": Next() past the last data
@@ -2164,7 +2158,7 @@ impl Session {
             && st.borrow().cursor == Cursor::Row
             && !st.borrow().draft
             && !st.borrow().stale
-            && st.borrow().window_from_start
+            && st.borrow().window.from_start
         {
             let cur = self.row_key(&rec)?;
             let first_is_cur = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
@@ -2217,7 +2211,8 @@ impl Session {
         {
             let held = {
                 let s = st.borrow();
-                (s.window_from_start && s.window.len() < Self::WINDOW)
+                s.window
+                    .short_from_start()
                     .then(|| s.window.iter().position(|w| Self::same_key(&w.key, &want)))
                     .flatten()
             };
@@ -2250,7 +2245,7 @@ impl Session {
                 return Ok(Value::Boolean(found));
             }
             // Other shapes with a full window of rows: what the client asks the page for is not pinned.
-            if st.borrow().window.len() >= Self::WINDOW {
+            if st.borrow().window.holds_a_load() {
                 return unsupported(
                     "GoToKey on a list that serves its rows from OnFindRecord, with a full window of rows (the rows the client asks for are not implemented)",
                 );
@@ -2268,7 +2263,7 @@ impl Session {
         st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
-            if self.is_list(st) && st.borrow().window_from_start && !st.borrow().window.is_empty() {
+            if self.is_list(st) && st.borrow().window.from_start && !st.borrow().window.is_empty() {
                 let key = self.row_key(&rec)?;
                 if !self.in_window(st, &key) {
                     let r = self.read_window_block(st);
@@ -2343,7 +2338,7 @@ impl Session {
             self.refuse_statement_miss_off_list(st, result_used)?;
             // A miss reads on to the end of the view and then the last two rows once more
             // (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, key 100).
-            if block.is_some() && !st.borrow().window_eof {
+            if block.is_some() && !st.borrow().window.eof {
                 let r = self.reread_last_rows(st);
                 self.torn_down_on_error(st, r)?;
             }
