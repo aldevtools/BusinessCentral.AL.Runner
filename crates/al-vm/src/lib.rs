@@ -136,6 +136,7 @@ mod http_prompt;
 pub mod impact;
 mod install_left;
 mod install_rows;
+pub use install_rows::InstallRowOrder;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
@@ -374,16 +375,6 @@ pub struct Engine {
     /// What the install code of the program leaves that this runtime cannot know (ADR-046), worked out from the program
     /// once by the runner (`al-testrun` `install.rs`) before the first install routine runs.
     pub install_facts: std::sync::OnceLock<InstallFacts>,
-}
-
-/// What is known of the order of the install rows of one table (`InstallFacts::row_order`).
-#[derive(Debug, Clone)]
-pub struct InstallRowOrder {
-    /// Why SystemRowVersion and SystemModifiedAt are refused.
-    pub why: String,
-    /// The assumptions the order of the SystemCreatedAt values rests on besides `install-row-created-at`, or why the run
-    /// order of the routines that write the table is not known.
-    pub created_at: Result<std::collections::BTreeSet<al_builtins::assumptions::Assumption>, String>,
 }
 
 /// The tables whose install rows a test may not read (ADR-046), found from the static closures of the install routines.
