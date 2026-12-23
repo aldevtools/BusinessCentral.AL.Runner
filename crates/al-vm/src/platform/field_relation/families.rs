@@ -1031,12 +1031,11 @@ mod tests {
             measured_family(&read).is_some()
         };
         for (w, apps) in [
-            ("many:filter", None),
-            ("many:field", None),
             ("many:const,field", None),
             ("many:const,filter", None),
-            ("2:field", Some("aaa-")),
-            ("many:filter", Some("aaa-")),
+            ("many:field,filter", None),
+            ("2:const,filter", Some("aaa-")),
+            ("2:field,filter", Some("aaa-")),
         ] {
             assert!(!with(w, apps), "{w} {apps:?}: no cell has it");
         }
@@ -1055,7 +1054,7 @@ mod tests {
         let read: [String; FACTS] = BASE.map(|v| v[0].to_string());
         assert!(measured_family(&read).is_some());
         let mut moved = read.clone();
-        moved[Where as usize] = "1:const".to_string();
+        moved[Where as usize] = "1:field".to_string();
         moved[RType as usize] = "temporary".to_string();
         assert!(
             measured_family(&moved).is_none(),
