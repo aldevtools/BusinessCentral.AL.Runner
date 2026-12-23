@@ -48,6 +48,52 @@ impl Session {
         self.engine.program.objects[object].rec_slot.is_some()
     }
 
+    /// Whether `Page.Run` / `Page.RunModal` hands a record to the page `st` that has no SourceTable and the corpus probe
+    /// measured it: BC fails before anything opens with `The table IDs do not match.`, whatever carries the record (a
+    /// `Record`, a temporary one, a Variant that holds a Record or a RecordRef, with or without a field argument) and in
+    /// every call form (corpus tests/al-language/events/page-events/NoSourceListLookupRecord.al, the `*_TableIdMismatch`
+    /// cases from :300; corpus PR 2457, PageRunRecordFalse.al,
+    /// PageRunRecordUnset.al, PageRunRecordOther.al, PageRunRecordId0Lookup.al). Measured pages: a List, Card or Worksheet
+    /// named by its id, and a List with `Editable` unset or `false` (`no_source_list`) taken from the table's LookupPageId
+    /// (`id_zero`). Marks the assumption `NoSourceListLookupRecord` when it answers true.
+    pub(in crate::pages) fn no_source_refuses_rec(&self, st: &St, argc: usize, id_zero: bool) -> bool {
+        let object = st.borrow().object as usize;
+        let measured_page = if id_zero {
+            self.no_source_list(st).is_some()
+        } else {
+            use al_ir::PageType::{Card, List, Worksheet};
+            matches!(
+                self.engine.object_facts[object].page_type,
+                Some(List | Card | Worksheet)
+            )
+        };
+        let refused = !self.has_source(st) && matches!(argc, 2 | 3) && measured_page;
+        if refused {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
+        }
+        refused
+    }
+
+    /// Whether main panicked handing back a static `Page.RunModal(0, Rec)` with its result used, once a TestPage handler had
+    /// answered: the page from the table's LookupPageId has no SourceTable and so no `Rec` to read. The measured pages are
+    /// refused before they open (`no_source_refuses_rec`); the rest reach here and stop as unmeasured. A run that ends
+    /// without the hand-back (a Page-typed handler, no handler, a handler error) keeps main's answer.
+    pub(in crate::pages) fn no_source_hand_back_unmeasured(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let used = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
+        used && s.lookup_page_from_table && !self.has_source(st)
+    }
+
+    /// `Some(editable_is_false)` when `st` is a List without a SourceTable whose `Editable` is unset (`false` answered) or
+    /// `false` (`true` answered): the two pages the corpus probe measured. `None` for every other page.
+    pub(in crate::pages) fn no_source_list(&self, st: &St) -> Option<bool> {
+        let object = st.borrow().object as usize;
+        let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
+        let editable = self.object_property(object, "Editable");
+        let editable_false = editable.as_ref().is_some_and(|v| v.eq_ignore_ascii_case("false"));
+        (!self.has_source(st) && list && (editable.is_none() || editable_false)).then_some(editable_false)
+    }
+
     /// The page instance of `st`, created on first use (a `Page` variable has one before it runs).
     pub(crate) fn page_instance(&mut self, st: &St) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
         self.note_page(st.borrow().object as usize);
@@ -125,6 +171,24 @@ impl Session {
         }
     }
 
+    /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
+    /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`).
+    fn run_oninit(&mut self, st: &St) -> Result<(), Signal> {
+        let inst = self.page_instance(st)?;
+        let object = st.borrow().object as usize;
+        let rec_slot = self.engine.program.objects[object].rec_slot;
+        let generation = || {
+            rec_slot.and_then(|slot| match &inst.borrow().globals[slot] {
+                Value::Record(r) => Some(r.borrow().filter_generation.get()),
+                _ => None,
+            })
+        };
+        let before = generation();
+        let r = self.page_trigger(st, "oninit", vec![]);
+        st.borrow_mut().init_wrote_filters = generation() != before;
+        r.map(drop)
+    }
+
     /// A call on a `Page` variable constructs the page on first use: its instance, and OnInit once
     /// (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives,
     /// handlers/TestPageEnumGlobal*: a getter on a variable that never ran reads the declared default).
@@ -136,7 +200,7 @@ impl Session {
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
             let preset = st.borrow_mut().editable_preset.take();
-            let r = self.page_trigger(st, "oninit", vec![]);
+            let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
@@ -266,6 +330,12 @@ impl Session {
         Ok(())
     }
 
+    /// The open of `st` ran OnOpenPage and its event: the page view mark and the filter reading take note.
+    fn note_opened(&mut self, st: &St, has_source: bool, record: Option<&Rec>) {
+        crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+        self.filter_reading_opened(st, record);
+    }
+
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
     /// `PagesState::run_page_link_opening` while the trigger runs.
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
@@ -301,8 +371,13 @@ impl Session {
 
     /// The object index of the source table of the page `st` runs; `None` for a page without one.
     pub(in crate::pages) fn page_source_table(&self, st: &St) -> Option<usize> {
+        self.object_source_table(st.borrow().object as usize)
+    }
+
+    /// The object index of the source table of page object `object`; `None` for a page without one.
+    pub(in crate::pages) fn object_source_table(&self, object: usize) -> Option<usize> {
         let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
+        let o = &engine.program.objects[object];
         o.rec_slot.and_then(|s| match o.globals.get(s).map(|g| &g.ty) {
             Some(al_builtins::value::RtType::Record(t, _)) => Some(*t as usize),
             _ => None,
@@ -351,10 +426,10 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Default::default();
-            s.window_from_start = false;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.window.clear();
+            s.window.from_start = false;
+            s.window.eof = false;
+            s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
             s.temp_reads_once_more = false;
@@ -363,7 +438,7 @@ impl Session {
             s.focus_in_row = false;
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
-            s.blank_on_open = false;
+            s.set_no_row(crate::pages::blank_record::NoRow::Off);
             s.reset_empty_open();
             s.refused = false;
             s.pending = None;
@@ -536,7 +611,7 @@ impl Session {
             // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
             // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
             if !std::mem::replace(&mut st.borrow_mut().inited, true) {
-                self.page_trigger(st, "oninit", vec![])?;
+                self.run_oninit(st)?;
             }
             // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
             // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
@@ -619,7 +694,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
-            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+            self.note_opened(st, has_source, record.as_ref());
             if unattended {
                 return Ok(());
             }
@@ -763,10 +838,14 @@ impl Session {
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let Some(t) = self.engine.program.objects[table].table.as_ref() else {
+        let engine = self.engine.clone();
+        let Some(t) = engine.program.objects[table].table.as_ref() else {
             return Ok(false);
         };
         let mut hidden = false;
+        // The page's own record decides what it shows: a SourceTableTemporary, a SourceTableView where() or a filter OnOpenPage
+        // added keeps main's rule (no cell has one), and so does a record whose filters are not the handed ones.
+        let page_rec = self.page_rec(st);
         for f in rec.borrow().filters.iter() {
             let single = match &f.expr {
                 al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => ops::compare(a, b).is_ok_and(|o| o.is_eq()),
@@ -780,6 +859,20 @@ impl Session {
                 continue;
             }
             let typed_single = matches!(&f.expr, al_builtins::filter::FilterExpr::Range(Some(_), Some(_))) && single;
+            // A List caught by Trap from Page.Run(Id, Rec) keeps it last for an Option value, alone or next to one Boolean,
+            // Integer or Code filter, all in filter group 0 (corpus PR 2058 at c322d074, HandedFilterCardLanding.al:1179
+            // `b1a`-`b2b`, :1197 `b3`; HandedFilterPageFacts.al:2309 P15_Reads `opt` `rows=2,3,0,`); the pinned cells run
+            // RunModal in lookup mode.
+            if typed_single
+                && matches!(t.fields[f.field].ty, RtType::Option(_))
+                && self.trapped_list_run(st)
+                && crate::records::same_filters(&page_rec.borrow().filters, &rec.borrow().filters)
+                && Self::option_new_line_filter_set(t, &page_rec.borrow().filters)
+                && self.one_or_two_stored_matches(&page_rec)?
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
+                continue;
+            }
             if typed_single && matches!(t.fields[f.field].ty, RtType::Enum(_) | RtType::Option(_)) {
                 hidden = true;
                 continue;
@@ -790,6 +883,54 @@ impl Session {
             // lane-page-views PR lists them).
         }
         Ok(hidden)
+    }
+
+    /// Whether one or two stored rows pass `rec`'s filters, the counts of the cells that keep the blank line (HandedFilterCardLanding.al
+    /// :1179 b1a two rows, b1b, b1c, b2a, b2b, b3 one row; HandedFilterPageFacts.al:2309 P15_Reads `opt` two rows). A temporary
+    /// source and every other count (none, three, twenty) keep main's rule.
+    fn one_or_two_stored_matches(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        if rec.borrow().temporary {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        Ok(matches!(
+            self.record_op(RecordOp::Count, &probe, &mut [])?,
+            Value::Integer(1 | 2)
+        ))
+    }
+
+    /// The filter sets of the cells that keep the blank line for an Option value (`enum_filter_excludes_blank`), by equality:
+    /// in filter group 0 one Option filter of a single value alone (HandedFilterCardLanding.al:1179 `b1a`-`b1c`), or with
+    /// `Flag = true` or `Flag = false` as a single value (`b2a`, `b2b`), or with an Integer range of two different ends
+    /// (`b3`, Num 25..45), or with a Code range of two different ends (HandedFilterPageFacts.al:2309 P15_Reads `opt`, Tag B2..D4).
+    /// Two Option filters, another group, a two-value Boolean range, an Integer or Code single value and every other filter
+    /// keep main's rule.
+    fn option_new_line_filter_set(t: &al_ir::Table, filters: &[al_builtins::filter::FieldFilter]) -> bool {
+        use al_builtins::filter::FilterExpr;
+        let option_single = |f: &al_builtins::filter::FieldFilter| {
+            matches!(t.fields[f.field].ty, RtType::Option(_))
+                && matches!(&f.expr, FilterExpr::Range(Some(Value::Option(a, _)), Some(Value::Option(b, _))) if a == b)
+        };
+        let companion = |f: &al_builtins::filter::FieldFilter| match (&t.fields[f.field].ty, &f.expr) {
+            (RtType::Boolean, FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b)))) => a == b,
+            (RtType::Integer, FilterExpr::Range(Some(Value::Integer(a)), Some(Value::Integer(b)))) => a < b,
+            (RtType::Code(_), FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b)))) => a < b,
+            _ => false,
+        };
+        filters.iter().all(|f| f.group == 0)
+            && match filters {
+                [o] => option_single(o),
+                [a, b] => (option_single(a) && companion(b)) || (option_single(b) && companion(a)),
+                _ => false,
+            }
+    }
+
+    /// A List the static `Page.Run(Id, Rec)` ran, caught by `TestPage.Trap`, not modal.
+    fn trapped_list_run(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && st.borrow().trapped_static_run_with_record()
     }
 
     /// Whether the page has code that runs after OnOpenPage and could read its `Rec`: another trigger, a control or action
@@ -956,8 +1097,8 @@ impl Session {
             // (corpus:"LT OpenNew FindRecord", a card and a list, empty and with rows).
             self.ret_used = true;
             let rec = self.page_rec(st);
-            self.record_op(RecordOp::FindLast, &rec, &mut [])?;
-            self.start_draft(st, false)?;
+            let last = self.record_op(RecordOp::FindLast, &rec, &mut [])?;
+            self.open_new_draft(st, !matches!(last, Value::Boolean(true)))?;
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }
@@ -1014,7 +1155,7 @@ impl Session {
                 st.borrow_mut().landing_first = false;
                 r?;
                 let from_start = self.is_list(st);
-                st.borrow_mut().window_from_start = from_start;
+                st.borrow_mut().window.from_start = from_start;
                 return Ok(());
             }
             if self.handed_or_group_list_on_row(st)? {
@@ -1047,7 +1188,7 @@ impl Session {
                                 let r = self.arrive(st);
                                 st.borrow_mut().landing_first = false;
                                 r?;
-                                st.borrow_mut().window_from_start = true;
+                                st.borrow_mut().window.from_start = true;
                                 return Ok(());
                             }
                             return self.arrive(st);
@@ -1064,7 +1205,7 @@ impl Session {
                             let r = self.arrive(st);
                             st.borrow_mut().landing_first = false;
                             r?;
-                            st.borrow_mut().window_from_start = true;
+                            st.borrow_mut().window.from_start = true;
                             return Ok(());
                         }
                         return self.arrive(st);
@@ -1576,7 +1717,7 @@ impl Session {
             s.open_reads_above = false;
         }
         r?;
-        st.borrow_mut().window_from_start = list;
+        st.borrow_mut().window.from_start = list;
         st.borrow_mut().opened_on_moved_rec = list;
         Ok(())
     }
@@ -1628,6 +1769,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.trapped_empty_part_skipped = false;
     s.host_stored_by_part_access = false;
     s.part_insert_swallowed = false;
+    s.part_save_swallowed = None;
     s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;
@@ -1641,6 +1783,9 @@ impl Session {
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
         s.open_writes = Some(self.write_mark());
+        s.card_landed = false;
+        s.card_landed_flag_field = None;
+        s.card_set_filter_fields.clear();
         if first_run {
             return;
         }

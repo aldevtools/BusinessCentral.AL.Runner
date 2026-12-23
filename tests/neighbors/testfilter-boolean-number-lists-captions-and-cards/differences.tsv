@@ -1,0 +1,14 @@
+# key	entry
+TF2 Tests::EditableList_Handed	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TF2 Tests::EditableList_HandedOption_BlankLine	ASSUMED testfilter-view-filter-number,trapped-list-option-filter-new-line (corpus PR 2058)
+TF2 Tests::EditableList_HandedOptionOnly_BlankLine	ASSUMED trapped-list-option-filter-new-line (corpus PR 2058)
+TF2 Tests::Subscriber_SameField_OverHanded	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TF2 Tests::Subscriber_OtherField_TestPageSetFilterReplaces	ASSUMED testfilter-test-set-filter-reread,testfilter-view-filter-number (corpus PR 2058)
+TF2 Tests::RunModal_PageVariable	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TF2 Tests::OpenNewCard_SetFilterTwice	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
+TF2 Tests::OptionCaption_Handed	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TF2 Tests::OptionCaption_TestPageSetFilter_Caption	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
+TF2 Tests::OptionCaption_TestPageSetFilter_MemberName	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
+TF2 Tests::CardAction_NoRowLeft_Closes	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+TF2 Tests::CardAction_LandsOnNextRow	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+# (corpus PR 2058 at c322d074, HandedFilterCardLanding.al:989 OpenEdit, :1053 row triggers): these Cards land too.

@@ -235,8 +235,8 @@ impl Session {
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
         self.events.blob_publisher = blob_publisher;
-        let var_param_arg = std::mem::take(&mut self.events.raise_arg_var_param);
-        self.events.by_value_publisher = Some((object, routine, var_param_arg, item_row));
+        let raise_args = std::mem::take(&mut self.events.raise_args);
+        self.events.by_value_publisher = Some((object, routine, raise_args, item_row));
         self.events.sender_refused = sender_refused;
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
@@ -448,7 +448,9 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
+            self.isolated_subscriber_enter(before);
             let called = self.call(s.object, s.routine, inst, call_args);
+            let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
             self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
@@ -465,7 +467,11 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    self.undo_isolated_subscriber(before.expect("snapshot taken when isolating"), phase);
+                    // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
+                    // is put back, a nested one's too).
+                    let restored =
+                        self.isolated_subscriber_restore(isolated_frame.expect("frame pushed when isolating"));
+                    self.undo_isolated_subscriber(restored, phase);
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
@@ -799,8 +805,9 @@ impl Session {
         but: Option<usize>,
         active: &dyn Fn(&crate::events::Unraised) -> bool,
     ) -> Option<(&str, &str)> {
-        let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
-        (self.engine.events).unraised_subscriber(publisher, event, test, self.test_object, but, active)
+        let object = self.test_object();
+        let test = object.and_then(|t| self.engine.program.objects.get(t));
+        (self.engine.events).unraised_subscriber(publisher, event, test, object, but, active)
     }
 
     /// Live bound instances of codeunit `object`, oldest binding first.
