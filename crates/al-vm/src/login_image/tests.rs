@@ -470,10 +470,9 @@ fn a_record_keeps_the_note_on_its_filters_writer() {
 fn a_record_keeps_the_system_id_of_the_row_it_holds() {
     let mut f = fx();
     f.run("FillTemps");
-    let ours = record_of(f.get("T1"));
-    ours.borrow_mut().row_id = None;
+    record_of(f.get("T1")).borrow_mut().row_id = None;
     let none = f.session.state_lines();
-    ours.borrow_mut().row_id = Some([7; 16]);
+    record_of(f.get("T1")).borrow_mut().row_id = Some([7; 16]);
     assert_ne!(none, f.session.state_lines());
     let mut twin = round_trip(&mut f.session);
     let theirs = record_of(get(&mut twin, f.keeper, "T1"));
