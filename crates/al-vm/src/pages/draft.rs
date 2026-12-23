@@ -686,6 +686,14 @@ impl Session {
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
             return Ok(None);
         }
+        // BC stores nothing typed on a line of a FactBoxes part whose Provider passes no row (`part_takes_no_line`).
+        if self.part_takes_no_line(st) {
+            let mut s = st.borrow_mut();
+            s.cursor = Cursor::None;
+            s.draft = false;
+            s.dirty = false;
+            return Ok(None);
+        }
         if draft {
             self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);

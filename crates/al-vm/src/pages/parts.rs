@@ -3,6 +3,7 @@
 //! host's OnOpenPage, and its rows follow the host's current row through `SubPageLink`.
 
 use super::part_filter_find::FindPartAt;
+use super::provider_hidden::ProviderPass;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -1296,6 +1297,8 @@ impl Session {
                                         Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
                                             && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                                     }
+                                    // Both name no row: the Provider still passes none.
+                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
                                     _ => false,
                                 }
                         })
@@ -1410,7 +1413,7 @@ impl Session {
                     // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
                     let no_provider_row = link
                         .provider
-                        .is_some_and(|provider| self.provider_takes_no_row(host, provider, src_page));
+                        .is_some_and(|provider| self.provider_passes(host, provider, src_page) == ProviderPass::NoRow);
                     if no_provider_row {
                         empty.push(fresh.len());
                     }
@@ -1484,10 +1487,9 @@ impl Session {
                 }
             }
         }
-        // The blank value and "no row" differ only while a row is stored under the blank value: the filter changes only then.
-        if !empty.is_empty() && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
-            self.refuse_editable_part_without_provider_row(host, child)?;
-            if !self.chain_outside_pinned_areas(host) {
+        if !empty.is_empty() {
+            // The blank value and "no row" differ only while a row is stored under the blank value.
+            if !self.pinned_empty_provider(host, link) && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
             }
             for at in empty {
@@ -2304,7 +2306,7 @@ impl Session {
         args: &[Value],
     ) -> Result<(), Signal> {
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
-        self.refuse_write_without_provider_row(child, m)?;
+        self.note_call_on_part_without_provider_row(child)?;
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }

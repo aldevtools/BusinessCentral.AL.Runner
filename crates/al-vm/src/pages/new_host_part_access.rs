@@ -105,6 +105,8 @@ impl Session {
             idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox && !self.extension_chain_part(host, i));
         if factbox && pinned_call && !reached_before && !host.borrow().dirty {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
+            // The host stays unsaved and takes its key next, also while the part shows rows of the blank key.
+            host.borrow_mut().new_host_part_rows = false;
             return Ok(false);
         }
         if !pinned_call || reached_before || host.borrow().dirty {

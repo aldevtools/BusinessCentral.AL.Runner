@@ -13,7 +13,6 @@
 //! `read_hidden_parts_the_action_showed`, `note_hidden_part_found_visible`.
 
 use super::*;
-use al_builtins::page_op::PageMethod;
 
 /// The page before an action's body ran, for the turn of a hidden part to visible (`Session::before_action_body`).
 #[derive(Default)]
@@ -28,6 +27,14 @@ pub(super) struct BeforeActionBody {
     /// Document: the session's commits and the store before the action's body (`journal_turn` compares the rows the body
     /// changed with it).
     journal: Option<(u64, al_data::memory::MemStore)>,
+}
+
+/// What a Provider part passes to the parts linked to it (`Session::provider_passes`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ProviderPass {
+    Row,
+    OwnNewLine,
+    NoRow,
 }
 
 impl Session {
@@ -109,19 +116,6 @@ impl Session {
         if st.borrow().draft && self.chain_outside_pinned_areas(st) {
             return unsupported(
                 "a new host with a Provider-chain part that is a Provider declared in the base page's FactBoxes, or added by a page extension outside FactBoxes (its blank line reads on OpenNew are not modelled)",
-            );
-        }
-        Ok(())
-    }
-
-    /// A linked part whose page does not say `Editable = false`, over a Provider that shows no row while a row is stored under the
-    /// blank link value, on a chain `chain_outside_pinned_areas` names: BC shows an empty text in its Integer field where the runner
-    /// shows the 0 of its blank line (corpus pull request 2515, `Provider_Empty_DetRW_OpenEdit_ShowsNoRow` `ref=`), so the
-    /// shape stays refused as before.
-    pub(super) fn refuse_editable_part_without_provider_row(&self, host: &St, child: &St) -> Result<(), Signal> {
-        if !self.says_editable_false(child) && self.chain_outside_pinned_areas(host) {
-            return unsupported(
-                "a part linked through a Provider part that shows no row, on a Provider chain declared in the base page's FactBoxes or added by a page extension outside FactBoxes (BC shows no row; not modelled)",
             );
         }
         Ok(())
@@ -256,7 +250,7 @@ impl Session {
     }
 
     /// Runs the blank line of `child` `runs` times and leaves it unloaded, as the refill of the part finds it.
-    fn blank_runs_of_part(&mut self, child: &St, runs: usize) -> Result<(), Signal> {
+    pub(super) fn blank_runs_of_part(&mut self, child: &St, runs: usize) -> Result<(), Signal> {
         let saved = {
             let s = child.borrow();
             (
@@ -267,7 +261,8 @@ impl Session {
                 s.empty_part_xrec.clone(),
             )
         };
-        let r = self.land_on_part_open_line_runs(child, runs);
+        let runs = self.blank_line_runs(child, runs);
+        let r = self.part_blank_line(child, runs);
         let mut s = child.borrow_mut();
         s.cursor = Cursor::None;
         s.draft = false;
@@ -295,60 +290,97 @@ impl Session {
             && !(self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord"))
     }
 
-    /// `New` and `SetValue` on a part of a chain `chain_outside_pinned_areas` names whose Provider shows no row are refused:
-    /// BC raises or stores nothing there for a part in `area(FactBoxes)`, which is not modelled.
-    pub(super) fn refuse_write_without_provider_row(&self, child: &St, m: PageMethod) -> Result<(), Signal> {
-        let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
-            return Ok(());
-        };
-        if matches!(m, PageMethod::New | PageMethod::SetValue)
-            && self.provider_shows_no_row(child)
-            && self.chain_outside_pinned_areas(&host)
-        {
-            return unsupported(
-                "New or SetValue on a part whose Provider part shows no row, on a Provider chain declared in the base page's FactBoxes or added by a page extension outside FactBoxes (not modelled)",
-            );
-        }
-        Ok(())
-    }
-
-    /// Whether Provider part `st` (control `control` of `host`) passes no row to the parts linked to it. A Provider in FactBoxes
-    /// has no new line of its own on BC, so also its blank line is no row (assumption provider-empty-shows-no-row). A Provider in
-    /// the Content area counts only where it takes no new line, in view mode or with `Editable = false`: an editable one in edit
-    /// mode stands on its new line and passes that line's blank value, so a stored row under it shows
-    /// (corpus:"LT PV Provider Blank Link"/Card_OpenEdit_GoToKeyEmptyProvider#'h2' `h2`).
-    pub(super) fn provider_takes_no_row(&self, host: &St, control: usize, st: &St) -> bool {
-        let factbox = page_of(&self.engine(), host).controls[control].factbox;
-        let (cursor, mode, placeholder) = {
+    /// What Provider part `st` (control `control` of `host`) passes to the parts linked to it. This is the one owner of the
+    /// rule; the link filters, the blank line runs and the write path ask it. On a row (a new line with something typed on it
+    /// counts) it passes that row. Without one it passes its own new line's blank values when it is a repeater of the Content
+    /// area, its page does not say `Editable = false` and it was not opened for view, so a row stored under them shows
+    /// (corpus:"LT PV Provider Blank Link"/Card_OpenEdit_GoToKeyEmptyProvider#'h2' `h2`). Every other Provider passes no row:
+    /// one in FactBoxes has no new line on BC (corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `detail-row()`;
+    /// the other shapes: assumption provider-empty-shows-no-row).
+    pub(super) fn provider_passes(&self, host: &St, control: usize, st: &St) -> ProviderPass {
+        let (cursor, mode, dirty) = {
             let s = st.borrow();
-            (s.cursor, s.mode, s.placeholder_line)
+            (s.cursor, s.mode, s.dirty)
         };
-        if factbox {
-            cursor == Cursor::None || placeholder
+        if cursor == Cursor::Row || (cursor == Cursor::NewLine && dirty) {
+            ProviderPass::Row
+        } else if !page_of(&self.engine(), host).controls[control].factbox
+            && mode != PageMode::View
+            && !self.says_editable_false(st)
+            && self.has_repeater(st)
+        {
+            ProviderPass::OwnNewLine
         } else {
-            cursor == Cursor::None && (mode == PageMode::View || self.says_editable_false(st))
+            ProviderPass::NoRow
         }
     }
 
-    /// Whether part `st` takes its link from a Provider part that stands on no row.
-    pub(super) fn provider_shows_no_row(&self, st: &St) -> bool {
-        let Some((host, idx)) = st
+    /// Whether an empty Provider of `link` is the shape corpus:"LT PX Provider Outside FB" pins: a read-only repeater part
+    /// of a chain `chain_outside_pinned_areas` names, on a Card the test opened itself. Every other shape of "no row" rests
+    /// on assumption provider-empty-shows-no-row.
+    pub(super) fn pinned_empty_provider(&self, host: &St, link: &ir::PartLink) -> bool {
+        let object = host.borrow().object as usize;
+        self.chain_outside_pinned_areas(host)
+            && host.borrow().opened_by_test
+            && self.engine.object_facts[object].page_type == Some(ir::PageType::Card)
+            && link
+                .provider
+                .and_then(|provider| self.link_page(host, provider))
+                .is_some_and(|p| self.says_editable_false(&p) && self.has_repeater(&p))
+    }
+
+    /// The host, the control and `provider_passes` of the Provider that part `st` is linked through; `None` for a part
+    /// without a Provider.
+    fn linked_provider_passes(&self, st: &St) -> Option<(St, usize, ProviderPass)> {
+        let (host, idx) = st
             .borrow()
             .host
             .as_ref()
-            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
-        else {
-            return false;
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))?;
+        let provider = page_of(&self.engine(), &host).controls[idx]
+            .part_link
+            .as_ref()?
+            .provider?;
+        let pass = self.provider_passes(&host, provider, &self.link_page(&host, provider)?);
+        Some((host, idx, pass))
+    }
+
+    /// A part in `area(FactBoxes)` whose Provider passes no row has no line of its own: its blank line reads once and it stays
+    /// without a row, so `SetValue` raises that the row does not exist and a line `New()` starts is never stored (assumption
+    /// provider-empty-shows-no-row).
+    pub(super) fn part_takes_no_line(&self, st: &St) -> bool {
+        self.chain_part_in_factbox(st)
+            && self
+                .linked_provider_passes(st)
+                .is_some_and(|(_, _, pass)| pass == ProviderPass::NoRow)
+    }
+
+    /// How often the blank line of part `st` reads, of the `runs` a part without a Provider reads: once in `area(FactBoxes)`,
+    /// once for a part linked through a Provider without a row (corpus:"LT PV Provider Matrix" Provider_PageRun_OnRowWithoutLines,
+    /// one `detail-row()`), but all `runs` for an editable part of the Content area whose Provider passes no row (assumption
+    /// provider-empty-shows-no-row).
+    pub(super) fn blank_line_runs(&self, st: &St, runs: usize) -> usize {
+        if self.chain_part_in_factbox(st) {
+            return runs.min(1);
+        }
+        match self.linked_provider_passes(st) {
+            Some((_, _, ProviderPass::NoRow)) if !self.says_editable_false(st) => runs,
+            Some((_, _, ProviderPass::NoRow | ProviderPass::OwnNewLine)) => runs.min(1),
+            _ => runs,
+        }
+    }
+
+    /// A call on a part linked through a Provider without a row: a row stored under the blank value after the link was built
+    /// stays hidden, which rests on the assumption (`link_filters` marks it).
+    pub(super) fn note_call_on_part_without_provider_row(&mut self, st: &St) -> Result<(), Signal> {
+        let Some((host, idx, ProviderPass::NoRow)) = self.linked_provider_passes(st) else {
+            return Ok(());
         };
         let engine = self.engine();
-        let has_provider = page_of(&engine, &host).controls[idx]
-            .part_link
-            .as_ref()
-            .is_some_and(|l| l.provider.is_some());
-        has_provider
-            && self
-                .link_page(&host, idx)
-                .is_some_and(|p| !matches!(p.borrow().cursor, Cursor::Row))
+        if let Some(link) = page_of(&engine, &host).controls[idx].part_link.as_ref() {
+            self.link_filters(&host, idx, st, link)?;
+        }
+        Ok(())
     }
 
     /// What `read_hidden_parts_the_action_showed` compares with after the body of an action of page `st`. `no_edit`: the page
