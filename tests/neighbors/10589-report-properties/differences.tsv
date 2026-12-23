@@ -29,10 +29,9 @@ NB RP Tests::LimitWithExtensionColumnRefused	REFUSED Report "NB RP Extended" (li
 NB RP Tests::MultiSheetsVariableXml	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets (corpus PR 2582; the refused tests before it)
 NB RP Tests::MultiSheetsRecordRefXml	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets (corpus PR 2582; the refused tests before it)
 NB RP Tests::MultiSheetsVariableExcelFromLayout	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets,report-excel-placeholder (corpus PR 2582)
-# No row, because main refuses them too (only the text may differ): InherentStaticSaveAsRuntimeId,
-# InherentVariableRun, InherentRestrictiveMethod and "NB RP No Property Tests"::InherentRunWithoutTestPermissions. The four
-# inherent ones state BC's value and are refused until InherentPermissions on reports is served (runner issue 10589).
+# No row, because main refuses it too (only the text may differ): InherentRestrictiveMethod. It states BC's value and
+# stays refused (runner issue 10589).
 NB RP Tests::LimitRequestPageOtherErrorRefused	REFUSED an error in a request page save run
 NB RP No Property Tests::InherentRunWithoutTestPermissions	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
-NB RP Tests::InherentStaticSaveAsRuntimeId	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
-NB RP Tests::InherentVariableRun	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RP Tests::InherentStaticSaveAsRuntimeId	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (corpus PR 2582)
+NB RP Tests::InherentVariableRun	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (corpus PR 2582)
