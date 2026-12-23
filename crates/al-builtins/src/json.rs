@@ -157,12 +157,15 @@ pub fn node_handle(h: &Handle) -> Handle {
     }
 }
 
-/// Gives the variable cell `var` the new node `node`: `var` is a variable of its own over a node that a copy shares
-/// ([`wrapper_copy`]): the other variables keep the old node.
-fn rewrap(var: &Handle, node: &Handle) {
-    if let LibraryValue::JsonWrapper(old) = &mut *var.borrow_mut() {
-        *old = node.clone();
+/// Gives the variable cell `var`, a variable of its own over a node that a copy shares ([`wrapper_copy`]), a new node with
+/// `content`: the other variables keep `old`. The mark goes with the variable, as in a write in place. Answers the new node.
+fn rewrap(var: &Handle, old: &Handle, content: JsonNode) -> Handle {
+    let own = new_handle(content);
+    unassigned_null::copied(old, &own);
+    if let LibraryValue::JsonWrapper(node) = &mut *var.borrow_mut() {
+        *node = own.clone();
     }
+    own
 }
 
 /// The copy `CopyArray` and an array passed by value make of the Json element `v`: a variable of its own over the same
@@ -1377,12 +1380,8 @@ fn read_text_into(
     let LibraryValue::Json(JsonCell { node, .. }) = std::mem::take(&mut *parsed.borrow_mut()) else {
         unreachable!("parse builds JSON nodes")
     };
-    // The mark goes with the variable, as in a write in place.
     if let Some(var) = &wrapper {
-        let own = new_handle(JsonNode::Scalar(Scalar::Null));
-        unassigned_null::copied(&h, &own);
-        rewrap(var, &own);
-        h = own;
+        h = rewrap(var, &h, JsonNode::Scalar(Scalar::Null));
     }
     if let LibraryValue::Json(cell) = &mut *h.borrow_mut() {
         // The mark stays as it is: `unassigned_null` decides (`read_into_own_cell`).
@@ -1534,14 +1533,10 @@ fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
         return unsupported("JSON method without a receiver");
     };
     let h = handle_of(v)?;
-    // A variable of its own over a shared node ([`wrapper_copy`]) takes a new node; the mark goes with the variable, as
-    // in a write in place.
+    // A variable of its own over a shared node ([`wrapper_copy`]) takes a new node.
     if let Value::Library(_, var) = &*v {
         if !Rc::ptr_eq(var, &h) && with_node(&h, |n| matches!(n, JsonNode::Scalar(_))) {
-            let own = new_handle(JsonNode::Scalar(s));
-            unassigned_null::copied(&h, &own);
-            rewrap(var, &own);
-            return Ok(own);
+            return Ok(rewrap(var, &h, JsonNode::Scalar(s)));
         }
     }
     let attached = matches!(&*h.borrow(), LibraryValue::Json(c) if c.parent.is_some());
