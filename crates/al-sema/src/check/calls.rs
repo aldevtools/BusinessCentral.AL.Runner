@@ -31,9 +31,16 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether `c` is an overload the code of `file` does not have, because only a runtime newer than the target's has
-    /// it. A dependency app has them all: alc compiled it at its own runtime (al-runner issue 10437).
+    /// it. A dependency app has those of them up to its own runtime (`Catalog::dependency_runtime`): alc compiled it
+    /// there (al-runner issue 10437).
     pub(crate) fn hidden_in(&self, file: usize, c: &Cand) -> bool {
-        c.hidden.is_some() && !self.in_dependency(file)
+        let Some(since) = c.hidden else {
+            return false;
+        };
+        let dependency = self.in_dependency(file).then(|| &self.ws.apps[self.ws.files[file].app]);
+        dependency
+            .and_then(|a| self.catalog.dependency_runtime(&a.id))
+            .is_none_or(|own| since > own)
     }
 
     /// Whether alc compiles the builtin call `id` with `argc` arguments at some runtime before `at` but not at `at`:

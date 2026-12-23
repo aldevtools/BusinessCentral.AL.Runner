@@ -1367,7 +1367,9 @@ fn a_dependency_app_sees_every_overload_whatever_the_target_runtime() {
         &Default::default(),
     );
     let m = crate::members::build(&w);
-    let target = al_version::Target::for_bc(al_version::BcVersion::parse("27").unwrap());
+    // A BC 30 build whose tested apps declare 16.0: the dependency, which declares none, has the overloads up to 30.0.
+    let mut target = al_version::Target::for_bc(al_version::BcVersion::parse("30").unwrap());
+    target.runtime = al_version::Runtime::parse("16.0").unwrap();
     let r = check(&w, &m, &Catalog::for_target(&target));
     let got: Vec<String> = r
         .diagnostics

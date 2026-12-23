@@ -582,23 +582,29 @@ impl Lowerer<'_> {
 
     /// The static facts of the assumption `modifyall-several-pairs` about a written field, all of them measured
     /// (al-runner issue 10437: its shapes S1 to S8 and its repro): a normal field of type Text, Integer, Decimal or
-    /// Option, of a table of TableType Normal that no table extension extends. The facts known only at run time are in
-    /// al-vm `records/modify_all.rs`.
+    /// Option that the table itself declares, of a table of TableType Normal whose table extensions declare no trigger
+    /// (the repro's table has such an extension). The facts known only at run time are in al-vm
+    /// `records/modify_all.rs`.
     fn several_pairs_field(&self, table: usize, id: u32) -> L<()> {
         let field = self.members[table].fields.iter().find(|f| f.id == id);
         let measured_field = field.is_some_and(|f| {
             f.class == crate::members::FieldClass::Normal
+                && f.declared_in.is_none_or(|o| o == table)
                 && matches!(f.ty, Ty::Text(_) | Ty::Integer | Ty::Decimal | Ty::Option(_))
         });
         let normal_table = self.ws.object_ast(table).properties().all(|p| {
             !p.name().eq_ignore_ascii_case("TableType") || p.value_text().trim().eq_ignore_ascii_case("Normal")
         });
-        if measured_field && normal_table && self.ws.extensions_of(table).is_empty() {
+        let plain_extensions = self.ws.extensions_of(table).iter().all(|&e| {
+            let mut nodes = self.ws.object_ast(e).syntax().descendants();
+            !nodes.any(|n| n.kind() == SyntaxKind::Trigger)
+        });
+        if measured_field && normal_table && plain_extensions {
             return Ok(());
         }
         Err(
             "ModifyAll of several fields is measured only for normal Text, Integer, Decimal and Option fields of a \
-             normal table without table extensions"
+             normal table whose table extensions declare no trigger"
                 .into(),
         )
     }

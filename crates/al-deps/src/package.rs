@@ -18,6 +18,9 @@ pub struct Manifest {
     pub platform: Option<Version>,
     pub application: Option<Version>,
     pub target: String,
+    /// `Runtime` of `NavxManifest.xml`, `runtime` of an `app.json`, as written; a source archive of Microsoft's
+    /// artifacts declares none.
+    pub runtime: Option<String>,
     pub dependencies: Vec<DepDecl>,
     /// The preprocessor symbols the app's code is compiled with: the `preprocessorSymbols` of its
     /// `app.json` (a source archive or folder), or those alc recorded in `NavxManifest.xml` when it
@@ -133,6 +136,7 @@ pub fn parse_manifest(xml: &str) -> Result<Manifest, PackageError> {
                         platform: version(&a, "Platform")?,
                         application: version(&a, "Application")?,
                         target: get(&a, "Target").unwrap_or_default(),
+                        runtime: get(&a, "Runtime"),
                         dependencies: Vec::new(),
                         preprocessor_symbols: Vec::new(),
                         description: get(&a, "Description").unwrap_or_default(),
@@ -248,10 +252,9 @@ pub(crate) fn manifest_of_source_zip(app_json: &str, vars: &Vars) -> Result<Mani
         )));
     }
     let j = crate::load::parse_app_json(text).map_err(PackageError::Manifest)?;
-    let target = serde_json::from_str::<serde_json::Value>(text)
-        .ok()
-        .and_then(|v| v["target"].as_str().map(str::to_string))
-        .unwrap_or_default();
+    let json = serde_json::from_str::<serde_json::Value>(text).ok();
+    let field = |k: &str| json.as_ref().and_then(|v| v[k].as_str().map(str::to_string));
+    let target = field("target").unwrap_or_default();
     Ok(Manifest {
         id: j.id,
         name: j.name,
@@ -260,6 +263,7 @@ pub(crate) fn manifest_of_source_zip(app_json: &str, vars: &Vars) -> Result<Mani
         platform: j.platform,
         application: j.application,
         target,
+        runtime: field("runtime"),
         dependencies: j.dependencies,
         preprocessor_symbols: serde_json::from_str::<serde_json::Value>(text)
             .ok()
@@ -868,6 +872,15 @@ mod tests {
         let e = read_info(&z).unwrap_err().to_string();
         assert!(e.contains("$(app_currentVersion)"), "{e}");
         assert!(Vars::for_build("27.5").is_none(), "a build has four parts");
+    }
+
+    #[test]
+    fn the_manifest_and_the_app_json_give_the_runtime_as_written() {
+        let package = r#"<Package><App Id="a" Name="A" Publisher="P" Version="1.0.0.0" Runtime="18.0" /></Package>"#;
+        assert_eq!(parse_manifest(package).unwrap().runtime.as_deref(), Some("18.0"));
+        let json = r#"{"id":"a","name":"A","publisher":"P","version":"1.0.0.0","runtime":"15.1"}"#;
+        let source = manifest_of_source_zip(json, &Vars::default()).unwrap();
+        assert_eq!(source.runtime.as_deref(), Some("15.1"));
     }
 
     /// al-runner issue 6048: alc records the app.json `preprocessorSymbols` in the manifest, in order.

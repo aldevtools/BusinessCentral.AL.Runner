@@ -85,6 +85,10 @@ pub struct Target {
     /// `runtime`: the builtins such an app may call are those of its own runtime (the AL compiler gives AL0666 for
     /// the others; al-runner issue 5573). Empty: every app sees `runtime`. Dependency apps are never listed.
     pub app_runtimes: Vec<(String, Runtime)>,
+    /// The `runtime` of each dependency app whose manifest declares one below the newest of `bc`
+    /// ([`Runtime::max_for_bc`]), by app id: alc compiled it without the overloads newer than that. A dependency not
+    /// listed has that newest runtime (al-runner issue 10437).
+    pub dependency_runtimes: Vec<(String, Runtime)>,
 }
 
 impl BcVersion {
@@ -220,6 +224,7 @@ impl Target {
             bc,
             runtime,
             app_runtimes: Vec::new(),
+            dependency_runtimes: Vec::new(),
         }
     }
 
