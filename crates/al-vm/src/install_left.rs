@@ -128,6 +128,8 @@ impl Session {
             held_logins: _,
             // Carried: `Baseline::codeunit_left`.
             codeunit_left: _,
+            // Carried: `Baseline::later_codeunit_sequences`.
+            later_codeunit_sequences: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
