@@ -419,3 +419,85 @@ page 50100 "BVC List"
         }
     }
 }
+
+// What a copy with no filter holds. The rows are read after the loaded fields.
+codeunit 50104 "BVC NF Probe"
+{
+    procedure Show(var Row: Record "BVC Row"): Text
+    var
+        Tools: Codeunit "BVC Tools";
+        Text: Text;
+        Order: Text;
+        i: Integer;
+    begin
+        Text := 'co=' + Tools.Co(Row.CurrentCompany()) + ' iso=' + Format(Row.ReadIsolation()) + ' grp=' + Format(Row.FilterGroup())
+            + ' f={' + Row.GetFilters() + '} key=' + Row.CurrentKey() + ' asc=' + Format(Row.Ascending())
+            + ' doc loaded=' + Format(Row.AreFieldsLoaded(Row.Doc)) + ' amount loaded=' + Format(Row.AreFieldsLoaded(Row.Amount));
+        if not TryOrder(Row, Order) then
+            Order := ' getasc=error';
+        Text += Order + ' rows=';
+        if Row.FindSet() then
+            repeat
+                i += 1;
+                Text += Row.Name + '(' + Format(Row.Total) + ');';
+            until (i = 3) or (Row.Next() = 0);
+        exit(Text + ' n=' + Format(Row.Count()));
+    end;
+
+    [TryFunction]
+    local procedure TryOrder(var Row: Record "BVC Row"; var Order: Text)
+    begin
+        if StrPos(Row.CurrentKey(), 'Status') > 0 then
+            Order := ' getasc Status=' + Format(Row.GetAscending(Status)) + ' Name=' + Format(Row.GetAscending(Name))
+        else
+            Order := ' getasc Id=' + Format(Row.GetAscending(Id));
+    end;
+}
+
+codeunit 50105 "BVC NF Callee"
+{
+    procedure Read(Row: Record "BVC Row"): Text
+    var
+        Probe: Codeunit "BVC NF Probe";
+    begin
+        exit(Probe.Show(Row));
+    end;
+}
+
+page 50101 "BVC NF List"
+{
+    PageType = List;
+    SourceTable = "BVC Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Read(Row: Record "BVC Row"): Text
+    var
+        Probe: Codeunit "BVC NF Probe";
+    begin
+        exit(Probe.Show(Row));
+    end;
+}
+
+report 50101 "BVC NF Rep"
+{
+    ProcessingOnly = true;
+    dataset
+    {
+    }
+
+    procedure Read(Row: Record "BVC Row"): Text
+    var
+        Probe: Codeunit "BVC NF Probe";
+    begin
+        exit(Probe.Show(Row));
+    end;
+}

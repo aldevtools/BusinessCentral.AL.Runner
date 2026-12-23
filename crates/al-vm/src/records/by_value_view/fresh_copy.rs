@@ -125,10 +125,10 @@ impl Session {
 
     /// Whether `call` hands a record of the session company (`s`) from a codeunit to a codeunit's procedure called by name,
     /// with a view the S cells of corpus PR 2591 measure, each fact by equality: every filter on a Normal field in filter
-    /// group 0, 1, 2 or 10, the caller standing in group 0, 2 or 10, ascending, no ad hoc key, no SetLoadFields, and no
-    /// SetAutoCalcFields outside the measured shape (`measured_auto_calc`). Any declared key, field sorted descending by
-    /// SetAscending, mark, MarkedOnly or ReadIsolation. BC gives the parameter [`fresh_copy`] (assumption
-    /// `by-value-session-company`).
+    /// group 0, 1, 2 or 10, the caller standing in group 0, 2 or 10, no ad hoc key, no SetLoadFields, no SetAutoCalcFields
+    /// outside the measured shape (`measured_auto_calc`), and ascending, or with no filter Ascending(false) as well
+    /// (`S_NF_AscLevel`). Any declared key, field sorted descending by SetAscending, mark, MarkedOnly or ReadIsolation. BC
+    /// gives the parameter [`fresh_copy`] (assumption `by-value-session-company`).
     pub(super) fn session_caller_fresh(&self, callee: usize, direct: bool, s: &RecordState) -> bool {
         let objects = &self.engine.program.objects;
         let table = objects[s.table as usize].table.as_ref();
@@ -143,7 +143,7 @@ impl Session {
                 .all(|f| matches!(f.group, 0 | 1 | 2 | 10) && normal_field(table, f.field))
             && matches!(s.filter_group, 0 | 2 | 10)
             && s.adhoc.is_none()
-            && s.ascending
+            && (s.ascending || s.filters.is_empty())
             && s.load.list.request().is_none()
             && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
     }

@@ -51,7 +51,10 @@
 //! `dispatch.rs` `raise_to_subscribers` hands the answers to the subscriber's frame
 //! (`EventState::next_event_args`). An interface call, or a procedure of a page, report, table or table extension, in a
 //! shape none of the rules above names gives the view of a fresh record where `by_value_view/fresh_call.rs`
-//! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). Any other call with filters, or a subscriber
+//! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). A record of the session
+//! company that a codeunit hands to a codeunit's procedure called by name gets the view of `fresh_copy` where
+//! `session_caller_fresh` says so (assumption `by-value-session-company`, al-runner issue 11257, corpus PR 2591). Any other
+//! call with filters, or a subscriber
 //! copy of a page's or report's event whose publisher parameter is a by-value Record
 //! (`EventArg::PublisherByValueOther`) without the view of a fresh record (`fresh_view`),
 //! gives a copy marked `BY_VALUE_VIEW` whose view reads refuse. Two lists of the methods that read no view: `reads_no_view` for a
@@ -370,8 +373,9 @@ fn measured_view(s: &RecordState, state_dropped: bool, item_view: bool) -> bool 
 
 /// Whether the probe measured what else `s` holds that a copy could keep: no SetLoadFields, or one before any read
 /// (`ByValue_SetLoadFields`; [`load_after_read`]), and no SetAutoCalcFields. ReadIsolation is no such state
-/// ([`default_read_isolation`]) where the record has a filter; one with a level and no filter keeps main's answer, a declared
-/// key included (the cells with a level and no filter, `Iso_*_NoFilter`, stand on the primary key). Every cell of
+/// ([`default_read_isolation`]) where the record has a filter; one with a level and no filter is not this function's (the
+/// cells with a level and no filter, `Iso_*_NoFilter`, stand on the primary key), so the later arms of
+/// [`Session::by_value_view`] decide it, [`Session::session_caller_fresh`] among them. Every cell of
 /// corpus:"BVV By Value View Tests" has these. SecurityFiltering of a by-value parameter is pinned on its own
 /// (corpus:"LT SF Flow", `RecordState::security_filtering_unpinned`).
 fn measured_state(s: &RecordState) -> bool {
@@ -1490,6 +1494,8 @@ impl Session {
     ///   [`measured_view`] does not name, no filter and no mark on `source`, the caller in filter group 0, ascending, with no
     ///   marks: main's view (a declared secondary key stays). A report procedure's copy is marked [`BY_VALUE_VIEW`] there,
     ///   from a measured caller or not.
+    /// - Else a codeunit's call by name of a codeunit's procedure with a view [`Session::session_caller_fresh`] names: the
+    ///   view of [`fresh_copy`] (assumption `by-value-session-company`).
     /// - Else, with no mark on `source`, the copy keeps main's view and is marked [`BY_VALUE_VIEW`]: a read of its view
     ///   refuses (`by_value_view_runs`, `by_value_view_handed`). A copy of a marked `source` keeps main's view and the mark.
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
