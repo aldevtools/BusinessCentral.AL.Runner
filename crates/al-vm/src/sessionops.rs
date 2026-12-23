@@ -361,7 +361,7 @@ impl Session {
             return unsupported(format!("builtin {id}"));
         };
         self.note_storage_call(StorageKind::Sequences);
-        let unmeasured_before = self.background_unmeasured;
+        let unmeasured_before = self.background_notes.unmeasured;
         self.note_background_unmeasured();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {

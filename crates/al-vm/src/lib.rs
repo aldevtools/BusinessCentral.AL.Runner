@@ -991,12 +991,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
-    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
-    pub(crate) background_unmeasured: bool,
     /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
     pub(crate) background_measured_at: u64,
-    /// The numbers that session took with NumberSequence.Next (`bgsession.rs`).
-    pub(crate) background_numbers: bgsession::BgNumbers,
+    /// What decides the end of that session when it fails (`bgsession.rs`).
+    pub(crate) background_notes: bgsession::BgNotes,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1686,9 +1684,8 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
-            background_unmeasured: false,
             background_measured_at: 0,
-            background_numbers: Default::default(),
+            background_notes: Default::default(),
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
