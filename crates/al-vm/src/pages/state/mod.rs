@@ -453,9 +453,13 @@ pub struct PageState {
     /// The caption each control's CaptionClass resolved to when the page filled: (control index, class text, caption).
     /// `Caption()` reads it without raising OnResolveCaptionClass again (corpus:"W2 Caption Tests"/ClaimedArea_CaptionReadTwice).
     pub control_captions: Vec<(usize, String, String)>,
+    /// What each control over a literal CaptionClass that raises OnResolveCaptionClass had at its first `Caption()` since the
+    /// open: (control index, the session's caption context revision, the bound subscriptions, the length of the page tree's
+    /// call log), for `Session::note_literal_read`.
+    pub literal_field_caption_contexts: Vec<(usize, u64, Vec<usize>, usize)>,
     /// Whether this open looked for literal CaptionClass texts of the source table's fields to translate
     /// (`own_area_caption.rs`); they may still wait in `open_pass_literals`. Cleared by the next open.
-    pub literal_classes_checked: bool,
+    pub literal_classes_at_open: LiteralClassesAtOpen,
     /// The literal CaptionClass texts, with their field positions, that wait for the open's passes over the CaptionClass
     /// expressions (`Session::caption_open_pass`). `None`: the open translated them, or translates none.
     pub open_pass_literals: Option<Rc<[(usize, String)]>>,
@@ -465,7 +469,7 @@ pub struct PageState {
     /// The caption of each control over a table field whose CaptionClass is an expression, as the page filled it: (control
     /// index, caption, whether it is a subscriber's for an own area). `Caption()` reads it and runs nothing
     /// (corpus:"LT QD CaptionClass Areas"/Expression_PerRead_CallCount, corpus:"LT QD CaptionClass Areas"/Expression_ChangesRec, corpus:"LT QD CaptionClass Areas"/Expressions_FieldRefCaption); a subscriber's only while `own_area_control_caption_pinned` holds.
-    pub field_captions: Vec<(usize, String)>,
+    pub field_captions: Vec<(usize, String, bool)>,
     /// What the AutoFormatExpression procedure of the table field under the page's format-procedure control gave at the last
     /// fetch that ran it: (control index, value); a read of the control takes it (`format_procedure.rs`).
     pub field_format_texts: Vec<(usize, Value)>,
@@ -1703,7 +1707,8 @@ impl PageState {
     /// The page opens: the captions its controls and fields resolved on the last run are gone.
     pub(crate) fn forget_captions_at_open(&mut self) {
         self.control_captions = Vec::new();
-        self.literal_classes_checked = false;
+        self.literal_field_caption_contexts.clear();
+        self.literal_classes_at_open = LiteralClassesAtOpen::Unchecked;
         self.open_pass_literals = None;
         self.forget_field_captions();
     }
@@ -1927,6 +1932,20 @@ mod tests {
         assert_eq!(s.triggers_run, 0);
         assert_eq!(s.areas, "");
     }
+}
+
+/// What the first row fill since the open found for the literal CaptionClass texts of the source table's fields
+/// (`Session::resolve_literal_field_classes_at_open`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LiteralClassesAtOpen {
+    /// No row fill since the open yet.
+    #[default]
+    Unchecked,
+    /// The page is not the pinned Card (`Session::literal_card_pinned`), whether the open translated the texts or not.
+    Elsewhere,
+    /// The open of the pinned Card translated them; `revision` is the session's caption context then
+    /// (`caption_context_revision`: language, bindings).
+    PinnedCard { revision: u64 },
 }
 
 /// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`),

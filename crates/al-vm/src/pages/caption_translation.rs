@@ -182,9 +182,14 @@ impl Session {
         // An expression ran when the page filled (`fill_field_caption_expressions`); the read takes that caption and runs nothing
         // (corpus:"LT QD CaptionClass Areas" Page_ControlCaptions `exprId_again`).
         let Some(class) = crate::recmeta::string_literal(raw) else {
-            let filled = st.borrow().field_captions.iter().find(|(i, _)| *i == idx).cloned();
+            let filled = st.borrow().field_captions.iter().find(|(i, ..)| *i == idx).cloned();
             return match filled {
-                Some((_, caption)) => Ok(caption),
+                Some((_, caption, own_area)) => {
+                    if own_area {
+                        self.note_own_area_expression(st)?;
+                    }
+                    Ok(caption)
+                }
                 None => unsupported(
                     "Caption() of a control over a field whose CaptionClass is an expression, before the page filled a row",
                 ),
@@ -203,6 +208,7 @@ impl Session {
         }
         // The first read resolves it when the open did not (`resolve_literal_field_classes_at_open`); later reads take that caption
         // and raise nothing (corpus:"REC LiteralFieldCapti Tests"/LiteralFieldCaptionReadsUseOneResolution).
+        self.note_literal_read(st, idx, &class);
         let prior = st.borrow().control_captions.iter().find(|(i, ..)| *i == idx).cloned();
         if let Some((_, _, caption)) = prior {
             self.note_translation_read(&class);

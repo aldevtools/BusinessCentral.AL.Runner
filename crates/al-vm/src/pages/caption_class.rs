@@ -387,12 +387,18 @@ impl Session {
     /// (record/captions/CaptionExpressionPlainText.al:296-344, al-runner issue 7382) or a subscriber's answer: on the pages
     /// `own_area_control_caption_pinned` names (corpus:"CCA Own Area Tests"), on any other one with the assumption. A text with no
     /// comma that a subscriber changed is refused.
-    pub(super) fn control_expression_caption(&mut self, st: &St, field: &str, class: &str) -> Result<String, Signal> {
+    /// Beside the caption: whether it is a subscriber's for an own area (`PageState::field_captions`).
+    pub(super) fn control_expression_caption(
+        &mut self,
+        st: &St,
+        field: &str,
+        class: &str,
+    ) -> Result<(String, bool), Signal> {
         use crate::recmeta::ExprCaption;
         match crate::recmeta::expression_class(class) {
-            ExprCaption::FieldCaption => Ok(String::new()),
-            ExprCaption::Text(c) => self.expression_text_caption(class, c),
-            ExprCaption::Translate => self.caption_class_translate(class),
+            ExprCaption::FieldCaption => Ok((String::new(), false)),
+            ExprCaption::Text(c) => Ok((self.expression_text_caption(class, c)?, false)),
+            ExprCaption::Translate => Ok((self.caption_class_translate(class)?, false)),
             ExprCaption::Plain => {
                 let caption = self.caption_class_translate(class)?;
                 if caption != class && !class.contains(',') {
@@ -400,10 +406,11 @@ impl Session {
                         "the caption of field {field} whose CaptionClass expression gives `{class}`, a text with no comma, which a subscriber changes (not pinned for a page control, al-runner issue 7431)"
                     ));
                 }
-                if caption != class && !self.own_area_control_caption_pinned(st)? {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+                let own_area = caption != class;
+                if own_area {
+                    self.note_own_area_expression(st)?;
                 }
-                Ok(caption)
+                Ok((caption, own_area))
             }
         }
     }

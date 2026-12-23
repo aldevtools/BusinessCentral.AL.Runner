@@ -508,13 +508,14 @@ impl Session {
         let Some(table) = self.engine.program.objects[t.object as usize].table.as_ref() else {
             return true;
         };
-        exprs.iter().any(|(pos, _)| {
-            table
-                .fields
-                .get(*pos)
-                .and_then(|f| f.caption_class)
-                .is_none_or(|(object, routine)| self.engine.lasting_effect(object, routine).is_some())
-        })
+        self.leaves_effect(exprs.iter().map(|(pos, _)| table.fields.get(*pos).and_then(|f| f.caption_class)))
+    }
+
+    /// Whether one of `routines` can leave something behind that AL code reads later (`Engine::lasting_effect`): only then can
+    /// a test tell how often, or whether, a page open ran it. An unknown routine (`None`) counts as one that does.
+    pub(super) fn leaves_effect(&self, routines: impl IntoIterator<Item = Option<(usize, usize)>>) -> bool {
+        (routines.into_iter())
+            .any(|r| r.is_none_or(|(object, routine)| self.engine.lasting_effect(object, routine).is_some()))
     }
 
     /// Why the empty-record runs of a page open are refused: the CaptionClass expression of a field of `t` can leave
@@ -584,10 +585,11 @@ impl Session {
                     self.field_caption_class_value(t, *pos, Some(&rec), expr)?
                 };
                 let name = &t.fields[*pos].name;
-                let caption = self.in_open_language(st, |s| s.control_expression_caption(st, name, &class))?;
+                let (caption, own_area) =
+                    self.in_open_language(st, |s| s.control_expression_caption(st, name, &class))?;
                 let mut s = st.borrow_mut();
                 s.field_captions.retain(|(i, ..)| *i != idx);
-                s.field_captions.push((idx, caption));
+                s.field_captions.push((idx, caption, own_area));
             }
         }
         st.borrow_mut().field_captions_row = Some(rec.borrow().fields.to_vec());

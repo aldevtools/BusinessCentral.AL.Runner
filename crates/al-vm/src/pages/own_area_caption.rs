@@ -14,7 +14,9 @@
 //! `control_expression_caption`).
 
 use super::pinned_shape::TestCall;
+use super::state::LiteralClassesAtOpen;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_ir::{ControlKind, PageType};
 
@@ -25,6 +27,14 @@ enum PinnedCall {
     Write,
 }
 
+/// The test calls on the literal Card after its first open (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice: Caption, Caption, SetValue, Caption;
+/// then Close). The second open reads once (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice).
+const LITERAL_CARD_CALLS: [PinnedCall; 4] = [
+    PinnedCall::Caption,
+    PinnedCall::Caption,
+    PinnedCall::Write,
+    PinnedCall::Caption,
+];
 /// The test calls on the Card of an expression after its open: four reads, a SetValue, a read (:557-569, issue 7431); `ReadCard`
 /// makes the first two (:327-331).
 const EXPRESSION_CARD_CALLS: [PinnedCall; 6] = [
@@ -43,17 +53,19 @@ impl Session {
     /// through the session's translations (which raise OnResolveCaptionClass for a text the session has not translated yet), with
     /// every dialog and error with a text refused, and keep the caption for the controls over those fields. Later fills do nothing.
     pub(super) fn resolve_literal_field_classes_at_open(&mut self, st: &St) -> Result<(), Signal> {
-        if std::mem::replace(&mut st.borrow_mut().literal_classes_checked, true) {
+        if st.borrow().literal_classes_at_open != LiteralClassesAtOpen::Unchecked {
             return Ok(());
         }
+        st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::Elsewhere;
         let Some(classes) = self.literal_field_classes_at_open(st) else {
             return Ok(());
         };
-        // The literal Card of corpus PR 1942 (`note_own_area_bindings`); an open carries no other mark (`note_translation_read`).
-        let table = self.page_rec(st).borrow().table as usize;
-        if self.table_code_is(table, &[]) && self.own_area_pinned_page(st)? == Some(PageType::Card) {
+        if self.literal_card_pinned(st, &classes)? {
+            let revision = self.events.caption_context_revision;
+            st.borrow_mut().literal_classes_at_open = LiteralClassesAtOpen::PinnedCard { revision };
             self.note_own_area_bindings();
         }
+        let table = self.page_rec(st).borrow().table as usize;
         // With an expression beside them the literals wait for the passes that run it (`caption_open_pass`). A control with a
         // CaptionClass of its own keeps the literals first: its place in that order is not measured.
         let engine = self.engine();
@@ -82,9 +94,15 @@ impl Session {
             this.refuse_caption_class_translate(class)?;
             this.translated_class(class)
         })?;
-        if !kept {
+        // The open of the pinned Card translates like any other reader. Elsewhere the event of the open is the assumption's: a
+        // test can tell it only through what a subscriber leaves behind.
+        let on_pinned_card = matches!(st.borrow().literal_classes_at_open, LiteralClassesAtOpen::PinnedCard { .. });
+        if !kept && !on_pinned_card {
             let language = self.global_language();
             self.pages.open_translations.push((class.to_string(), language));
+            if self.caption_subscriber_leaves_effect() {
+                assume(Assumption::CaptionClassFieldLanguage);
+            }
         }
         // A caption the runtime cannot know is refused where it is read.
         if unknown.is_some() || pos.is_none() {
@@ -134,6 +152,129 @@ impl Session {
         (classes.iter())
             .any(|(_, class)| super::format::raises_resolve(class))
             .then_some(classes)
+    }
+
+    /// Whether page `st` is the pinned literal Card (corpus:table:"CCA Own Literal Row", corpus:page:"CCA Own Literal Card") at
+    /// the open's own fill, every fact required: a pinned Card (`own_area_pinned_page`) opened with OpenEdit
+    /// (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice) or OpenView (WcExtFieldAfterResolve.al:403);
+    /// the source table has no code; each of its fields declares nothing or a literal CaptionClass that raises
+    /// OnResolveCaptionClass alone (:150-152); the session of the pin (`literal_card_session_pinned`), which holds none of the
+    /// texts `classes` under another language.
+    fn literal_card_pinned(&mut self, st: &St, classes: &[(usize, String)]) -> Result<bool, Signal> {
+        let opened = {
+            let s = st.borrow();
+            s.test_open_edit() || s.test_open_view()
+        };
+        let table = self.page_rec(st).borrow().table as usize;
+        let held = |s: &Self| (s.caption_translations.iter()).any(|(t, l, _)| *l != 1033 && classes.iter().any(|(_, c)| c == t));
+        if !opened || !self.literal_card_session_pinned() || held(self) || !self.table_code_is(table, &[]) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let fields = (engine.program.objects[table].table.iter()).flat_map(|t| &t.fields);
+        // The platform's system fields (ids from 2000000000) are on every table of the pin too.
+        let declared = fields.filter(|f| f.id < 2_000_000_000).all(|f| match f.properties.as_slice() {
+            [] => true,
+            [(k, raw)] => {
+                k.eq_ignore_ascii_case("CaptionClass")
+                    && crate::recmeta::string_literal(raw).is_some_and(|c| super::format::raises_resolve(&c))
+            }
+            _ => false,
+        });
+        // The page shape last: it counts the table's rows.
+        Ok(declared && self.own_area_pinned_page(st)? == Some(PageType::Card))
+    }
+
+    /// The session facts of the literal Card (CaptionClassOwnArea.al:587-633): language 1033 (`s` at :622), and bindings the pin
+    /// has or corpus PR 1942 measures (`note_own_area_bindings`). A bound OnAfterCaptionClassResolve subscriber is in neither.
+    fn literal_card_session_pinned(&self) -> bool {
+        self.global_language() == 1033 && !self.caption_event_bound("onaftercaptionclassresolve")
+    }
+
+    /// Whether a subscriber that a translation raises now (a manual one only while bound) can leave something behind.
+    fn caption_subscriber_leaves_effect(&self) -> bool {
+        let engine = self.engine();
+        let raised = (al_ir::RAISED_CAPTION_CLASS_EVENTS.iter())
+            .filter_map(|e| engine.events.subscribers_at(crate::events::CAPTION_CLASS, &e.to_ascii_lowercase()))
+            .flatten()
+            .filter(|s| !s.manual || self.is_bound_object(s.object));
+        self.leaves_effect(raised.map(|s| Some((s.object, s.routine))))
+    }
+
+    /// `Caption()` of control `idx` over the literal CaptionClass `class` shows the text its open or its first read gave, and
+    /// raises nothing. The assumption `caption-class-field-language` carries every read no pin has:
+    /// - on the pinned Card a read after another call than `LITERAL_CARD_CALLS`, a language or binding change, or a
+    ///   SelectLatestVersion that dropped the translation;
+    /// - elsewhere a second read, unless the page has no extension and no subscriber, the language and the bindings are those of
+    ///   the first one, and only the calls of `only_caption_reads_or_other_writes` lie between them.
+    pub(super) fn note_literal_read(&mut self, st: &St, idx: usize, class: &str) {
+        let revision = self.events.caption_context_revision;
+        let opened = st.borrow().literal_classes_at_open;
+        let pinned = if let LiteralClassesAtOpen::PinnedCard { revision: at_open } = opened {
+            self.note_own_area_bindings();
+            at_open == revision
+                && self.literal_card_session_pinned()
+                && self.kept_caption(class).is_some()
+                && Self::own_area_calls_pinned(st, &LITERAL_CARD_CALLS)
+        } else {
+            let subscriptions = self.bound_subscriptions();
+            let first = (st.borrow().literal_field_caption_contexts.iter())
+                .find(|(i, ..)| *i == idx)
+                .cloned();
+            match first {
+                Some((_, first_revision, bound, from)) => {
+                    first_revision == revision
+                        && bound == subscriptions
+                        && self.unextended_unsubscribed(st)
+                        && self.only_caption_reads_or_other_writes(st, idx, from)
+                }
+                None => {
+                    let calls = Self::tree_root(st).0.borrow().tree_calls.len();
+                    let context = (idx, revision, subscriptions, calls);
+                    st.borrow_mut().literal_field_caption_contexts.push(context);
+                    true
+                }
+            }
+        };
+        if !pinned {
+            assume(Assumption::CaptionClassFieldLanguage);
+        }
+    }
+
+    /// Whether every test call on the page tree of `st` from position `from` of its call log is a `Caption()` or a value
+    /// typed into a control of `st` other than `index`, and none of them failed. False when the log does not tell
+    /// (`PageState::tree_calls_unknown`).
+    fn only_caption_reads_or_other_writes(&self, st: &St, index: usize, from: usize) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let plain_var_control = |j: usize| {
+            page.controls.get(j).is_some_and(|c| {
+                matches!(c.binding, ir::Binding::Var(_)) && c.triggers.is_empty() && c.ext_triggers.is_empty()
+            })
+        };
+        let (root, part) = Self::tree_root(st);
+        let r = root.borrow();
+        !r.tree_calls_unknown
+            && r.tree_calls.get(from..).is_some_and(|calls| {
+                calls.iter().all(|c| {
+                    c.part == part
+                        && !c.failed
+                        && match c.call {
+                            TestCall::Other(PageMethod::Caption) => true,
+                            TestCall::Write(j) => j != index && plain_var_control(j),
+                            _ => false,
+                        }
+                })
+            })
+    }
+
+    /// A subscriber's caption of an own-area expression, given at a fill of page `st` or read from it: the assumption
+    /// `caption-class-field-language` anywhere but where `own_area_control_caption_pinned` holds.
+    pub(super) fn note_own_area_expression(&mut self, st: &St) -> Result<(), Signal> {
+        if !self.own_area_control_caption_pinned(st)? {
+            assume(Assumption::CaptionClassFieldLanguage);
+        }
+        Ok(())
     }
 
     /// Whether a control of page `st` shows the caption a subscriber gave its field's own-area CaptionClass expression: a pinned
@@ -261,7 +402,7 @@ impl Session {
     /// subscriber, static subscriber first, and Caption(), Close and FieldCaption raise nothing.
     fn note_own_area_bindings(&self) {
         if !self.own_area_bindings_pinned() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OwnAreaCaptionBoundSubscriber);
+            assume(Assumption::OwnAreaCaptionBoundSubscriber);
         }
     }
 
