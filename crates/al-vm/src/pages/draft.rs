@@ -61,9 +61,17 @@ impl Session {
         Ok(true)
     }
 
+    /// `New()` on an open page: what is unsaved above the page is stored first, then the page starts the new record.
+    pub(super) fn new_action(&mut self, st: &St) -> Result<Value, Signal> {
+        self.note_typed_card_under_provider_new(st);
+        self.save_unsaved_host_first(st)?;
+        self.insert_untouched_new_host(st)?;
+        self.new_record(st)
+    }
+
     /// `TestPage.New()` (corpus:"Test Page Insert Allowed Tests"/New_OnInsertAllowedFalsePage_IsDenied,
     /// corpus:"ONG Tests" New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
-    pub(super) fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
+    fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
         self.refuse_read_only_part(st, "New()")?;
         let engine = self.engine();
         let object = st.borrow().object as usize;
