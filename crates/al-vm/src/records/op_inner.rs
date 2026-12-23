@@ -824,7 +824,11 @@ impl Session {
                         None => unsupported(format!("a Modify of a {} row that does not exist (not pinned)", t.name)),
                     };
                 }
-                if let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored.as_deref())? {
+                // The SystemId error comes after the triggers and before the stale-row one (`changed_system_id.rs`).
+                let other_id = Self::holds_other_system_id(&t, rec);
+                if !other_id
+                    && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored.as_deref())?
+                {
                     return Ok(answer);
                 }
                 // Modify never changes the stored SystemId, whatever the buffer carries
@@ -877,6 +881,13 @@ impl Session {
                         self.run_trigger(t.object as usize, tr, rec, xrec.as_ref())?;
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
+                }
+                self.changed_system_id(&t, rec)?;
+                // A trigger put the id back: the check left out above.
+                if other_id
+                    && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored_row.as_deref())?
+                {
+                    return Ok(answer);
                 }
                 let failed_insert_source_version = self.finish_modify_database_checks(
                     &t,
@@ -936,7 +947,6 @@ impl Session {
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
-                self.changed_system_id(&t, rec)?;
                 let before = self.store.change_counter();
                 match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {
@@ -1960,7 +1970,11 @@ impl Session {
                 // After the All Profile key check: a tenant profile renamed from the empty App ID gets that error
                 // (corpus:"Test All Profile Table"/AllProfile_RenameTenantProfileOntoAnInstalledAppId_IsRefused).
                 // A stale record gets DB:RecordChanged before the blank-key error (stale_rename.rs).
-                self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0)?;
+                // Rec with another SystemId than its row's: after the triggers, behind that error (`changed_system_id.rs`).
+                let mut stale = self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0);
+                if !Self::holds_other_system_id(&t, rec) {
+                    std::mem::replace(&mut stale, Ok(()))?;
+                }
                 let blank_key = self.blank_key_rename(&cx, rec, &t, &refs, &old, &new, from_al)?;
                 // The row is found under the key the column holds (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete: the record holds 10:00:00 after
                 // Get('A', 10:00:00.001) and its Rename to 12:00:00.001 is found under 12:00:00).
@@ -1997,7 +2011,12 @@ impl Session {
                 }
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 // Names the new key (`changed_system_id.rs`).
-                self.changed_system_id(&t, rec)?;
+                // Either error leaves Rec as it was before the Rename, a trigger's writes undone too (corpus PR 2555 `SidMatrix_*`,
+                // the variable after the error).
+                if let Err(e) = self.changed_system_id(&t, rec).and(stale) {
+                    rec.borrow_mut().fields = old.clone().into();
+                    return Err(e);
+                }
                 self.before_row_write(&t, rec, None)?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;

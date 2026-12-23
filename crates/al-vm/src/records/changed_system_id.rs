@@ -10,6 +10,15 @@ use al_builtins::native::{AlError, Signal};
 use al_data::TableDef;
 
 impl Session {
+    /// Whether `rec` (table `t`) is in the state [`Session::changed_system_id`] raises for. Read before the triggers too: the
+    /// stale-row check, which runs before them, then waits until after them (corpus PR 2555 `SidMatrix_GetMoveSid_*`,
+    /// `SidMatrix_GetMoveHis_*`: the triggers run, then the SystemId error comes and not the stale-row one).
+    pub(super) fn holds_other_system_id(t: &TableDef, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        let id = system_id_of(t, &r.fields).filter(|_| !r.temporary);
+        id.is_some_and(|id| r.row_id.is_some_and(|held| held != id))
+    }
+
     /// Before the write of a `Modify`, `Modify(true)` or `Rename` of `rec` (table `t`), after its events and triggers, also
     /// with the result used: raises the SystemId error, code `19@1438`, while `rec`
     /// - is not temporary (XRecRecMethodsSTests.al:768-793, the header there),
@@ -26,14 +35,10 @@ impl Session {
     ///
     /// [`RecordState::row_id`]: al_builtins::value::RecordState::row_id
     pub(super) fn changed_system_id(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        let fields = {
-            let r = rec.borrow();
-            let id = system_id_of(t, &r.fields).filter(|_| !r.temporary);
-            if !id.is_some_and(|id| r.row_id.is_some_and(|held| held != id)) {
-                return Ok(());
-            }
-            r.fields.clone()
-        };
+        if !Self::holds_other_system_id(t, rec) {
+            return Ok(());
+        }
+        let fields = rec.borrow().fields.clone();
         assume(Assumption::XrecCopyAtCall);
         let br = super::BR;
         Err(Signal::Error(Box::new(AlError {
