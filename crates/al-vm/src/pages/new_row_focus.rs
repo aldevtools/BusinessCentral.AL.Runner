@@ -61,16 +61,16 @@ pub(crate) enum BeforeNew {
 }
 
 /// The row the SetValue after `New()` inserted, which main has not stored: what a first field read on a part may do with
-/// its edit (`parts.rs` `first_part_access`).
+/// its edit (`parts.rs` `first_part_access`). The number is the control that SetValue typed into.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(crate) enum TypedRow {
     /// No such row, or a later call inserts it on main too.
     #[default]
     None,
     /// Only host field reads since that SetValue, as in the cells.
-    Measured,
+    Measured(usize),
     /// Another call that inserts nothing on main followed: in no cell, so the read saves and refuses nothing.
-    Unmeasured,
+    Unmeasured(usize),
 }
 
 /// The page properties every page of the cells declares, and nothing else.
@@ -103,10 +103,17 @@ impl Session {
         // Any call on a control of the host but a field read, its built-in actions among them, is in no cell.
         if target.is_some() && Rc::ptr_eq(&host, st) && !read && after != TypedRow::None {
             // Another control outside the key takes the focus: main inserts the row there too.
-            let inserts = control.is_some_and(|(i, _)| {
-                m == PageMethod::SetValue && host.borrow().focus != Some(i) && self.control_outside_key(&host, i)
-            });
-            host.borrow_mut().typed_new_row = if inserts { TypedRow::None } else { TypedRow::Unmeasured };
+            let typed = match after {
+                TypedRow::Measured(c) | TypedRow::Unmeasured(c) => c,
+                TypedRow::None => return,
+            };
+            let inserts = control
+                .is_some_and(|(i, _)| m == PageMethod::SetValue && i != typed && self.control_outside_key(&host, i));
+            host.borrow_mut().typed_new_row = if inserts {
+                TypedRow::None
+            } else {
+                TypedRow::Unmeasured(typed)
+            };
         }
         let Some(was) = host.borrow().new_row_focus_was else {
             return;
@@ -127,10 +134,9 @@ impl Session {
         });
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
-        s.typed_new_row = if typed.is_some_and(|(i, _)| s.focus != Some(i)) {
-            TypedRow::Measured
-        } else {
-            TypedRow::None
+        s.typed_new_row = match typed {
+            Some((i, _)) if s.focus != Some(i) => TypedRow::Measured(i),
+            _ => TypedRow::None,
         };
         match typed {
             Some((i, _)) if s.focus != Some(i) => {
@@ -160,9 +166,12 @@ impl Session {
             | PageMethod::IsExpanded
             | PageMethod::ValidationErrorCount
             | PageMethod::GetValidationError
-                if after != TypedRow::None =>
+                =>
             {
-                TypedRow::Unmeasured
+                match after {
+                    TypedRow::Measured(c) | TypedRow::Unmeasured(c) => TypedRow::Unmeasured(c),
+                    TypedRow::None => TypedRow::None,
+                }
             }
             // Another page call leaves the row the SetValue after New() inserted.
             _ => TypedRow::None,

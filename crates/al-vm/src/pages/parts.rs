@@ -2320,7 +2320,7 @@ impl Session {
         }
         // A call after the typed insert that no cell takes (`new_row_focus.rs`): main saves and refuses nothing.
         let typed = host.borrow().typed_new_row;
-        if typed == TypedRow::Unmeasured {
+        if matches!(typed, TypedRow::Unmeasured(_)) {
             return Ok(());
         }
         let o = host.borrow().object as usize;
@@ -2347,8 +2347,9 @@ impl Session {
         // a link saves nothing (a content part without a link is taken above, corpus PR 2213). No other read is in a
         // cell, and main saves and refuses nothing there.
         if typed != TypedRow::None {
-            let measured = typed == TypedRow::Measured && m == PageMethod::Value && target.is_some() && !other_reached;
-            if !measured || !self.part_is_linked(&host, child) || self.part_in_factbox(&host, child) {
+            let measured =
+                matches!(typed, TypedRow::Measured(_)) && m == PageMethod::Value && target.is_some() && !other_reached;
+            if !measured || !self.part_is_linked(&host, child) {
                 return Ok(());
             }
         } else if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
@@ -2370,14 +2371,6 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
         })
-    }
-
-    fn part_in_factbox(&self, host: &St, child: &St) -> bool {
-        child
-            .borrow()
-            .host
-            .as_ref()
-            .is_some_and(|&(_, i)| page_of(&self.engine(), host).controls[i].factbox)
     }
 
     /// The client's whole view of a part that offers the blank line, held from its first row and asked of no page trigger: the
