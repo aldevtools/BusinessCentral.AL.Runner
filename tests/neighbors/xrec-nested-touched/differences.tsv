@@ -150,3 +150,4 @@ XNK Tests::Keep_TableProc_Modify	ASSUMED xrec-copy-at-call corpus PR 2555 SidMat
 XWP Tests::Keep_RecordRef_ModifyTrue	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_RefPlain, SidMatrix_*: GetTable keeps the held row, the place is no fact
 XWP Tests::Keep_VariantCopy_ModifyTrue	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_Variant, SidMatrix_*: a Variant copy keeps the held row, the place is no fact
 XSP Tests::RecordRefModify_RaisesSystemId	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_RefPlain: a Modify statement on a RecordRef raises it too
+R13 Tests::Modify_Cur_Trigger_assign	ASSUMED xrec-copy-at-call corpus PR 2555 SidRestored_*: a Modify() runs no OnModify, so nothing puts the id back and the SystemId error comes

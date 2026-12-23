@@ -886,7 +886,8 @@ impl Session {
                 if caller.is_al_statement() {
                     self.changed_system_id(&t, rec)?;
                 }
-                // A trigger put the id back: the check left out above.
+                // A trigger put the id back: the check left out above (corpus PR 2555 `SidRestored_*`; with the id assigned
+                // BC raises DB:RecordChanged on a stale buffer, main's stale rule answers without an error).
                 if other_id
                     && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored_row.as_deref())?
                 {
