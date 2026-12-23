@@ -194,7 +194,7 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
 
 ## Amendment: a corpus codeunit starts at the run clock's time of day of its oracle day (2026-12-23, issue 11268)
 
-### Status: Proposed (2026-12-23)
+### Status: Accepted (2026-12-23)
 
 1. **The clock of a corpus codeunit starts at 12:34:56.789 UTC of the UTC day real BC ran its suite**
    (`RunOptions::codeunit_clock`, by `run_clock_start`, the one owner of the time of day). Before, it started at the second
@@ -205,7 +205,11 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
    with it the login key of ADR-073, another one: 590 sessions of the record area had 368 clock starts and 368 keys, while
    every session counter (row version, Guid draws, clock draws) was the same in all of them.
 4. **What does not change.** A run without an oracle (`al-runner`), the day, stepping, and the catch-up rules.
-5. **Evidence:** `--area record` on BC 29 (590 sessions), one binary, user instructions: replay off 750.5 G, on 398.4 G (-47 %), 558
+5. **Install code and tests stay on one day.** The install clock rule of 2026-12-21 (issue 11009: install code runs on the
+   run clock minus 12 hours) is not built yet. It holds with this start: 12 hours before 12:34:56.789 is 00:34:56.789 of the
+   same day. Keep it so when the rule is built. With the oracle's second, a suite BC ran before noon would have had its
+   install time on the previous day. Test: `twelve_hours_before_a_codeunit_clock_is_the_same_day`.
+6. **Evidence:** `--area record` on BC 29 (590 sessions), one binary, user instructions: replay off 750.5 G, on 398.4 G (-47 %), 558
    logins replayed from one kept start (0.3 MB, default caps). The other 32 sessions opened before that start was kept.
    Check mode (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 589 compared, 0 differ. Outcomes and failure texts of the 6,483 main-app
    tests: 0 differ between the old and the new clock start, and 0 between replay off and on. Not measured yet: the whole
