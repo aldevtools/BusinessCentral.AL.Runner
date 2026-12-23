@@ -1334,9 +1334,9 @@ a document is not run, though nothing in that path looks at the content.
 
 `InStream.Length` of a stream on the content a report save itself wrote into a Blob is the same `Value::PlaceholderSize` as
 `Blob.Length`, with the type BigInteger. It answers where `Blob.Length`'s size does and nowhere else (the uses of the
-amendments of 2026-11-12b and issue 10446). It rests on two pins: BC's output is not empty (corpus:"LT AM Report Output
-Tests"/Probe), and the length of a stream is that of its whole content, wherever the stream stands (corpus:"YFN Yaml
-Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end).
+amendments of 2026-11-12b and issue 10446). It rests on two pins: BC's output is not empty
+(corpus:"LT AM Report Output Tests"/Probe), and the length of a stream is that of its whole content, wherever the stream
+stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end).
 
 The buffer carries that fact as `BlobBuf::saved_output`, set by the save and dropped by every `CopyStream` into the buffer;
 copies of the whole buffer (a record assignment, `Insert` and `CalcFields`) keep it.
