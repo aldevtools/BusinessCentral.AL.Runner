@@ -130,3 +130,56 @@ NB Matrix Cells::N2_2_E	ASSUMED ran-after-refused-step (main fails the same way:
 NB Matrix Cells::N3_10_E	ASSUMED ran-after-refused-step (main fails the same way: Next does not reach the new-row line; only the flag differs)
 NB Matrix Cells::N3_1_E	ASSUMED ran-after-refused-step (main fails the same way: Next does not reach the new-row line; only the flag differs)
 NB Matrix Cells::N3_2_E	ASSUMED ran-after-refused-step (main fails the same way: Next does not reach the new-row line; only the flag differs)
+NB Enum Tests::ThreeMembers_OpenEdit_PartNew	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EBXL_2_1_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EBXL_3_1_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EBX_2_0_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EBX_2_1_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EBX_2_2_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EBX_3_0_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EBX_3_1_F	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EBX_3_1_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EBX_3_2_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EB_2_0_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EB_2_1_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EB_2_2_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EB_3_0_C	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_0_L	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_0_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EB_3_0_W	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_0_X	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_1_C	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_1_F	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EB_3_1_L	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_1_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EB_3_1_W	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_1_X	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_2_F	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EB_3_2_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EB_3_2_W	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EHXL_2_1_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EHXL_3_1_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EHX_2_0_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EHX_2_1_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EHX_2_2_LN	PINNED corpus:"ENB Enum Blank List Tests"/EnumBlank_Part_NewRowLine_Value
+NB Header Cells::EHX_3_0_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EHX_3_1_F	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EHX_3_1_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EHX_3_2_LN	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572)
+NB Header Cells::EH_3_0_C	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_0_L	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_0_W	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_0_X	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_1_C	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_1_F	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_OpenEdit_ExistingRow
+NB Header Cells::EH_3_1_L	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_1_W	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_1_X	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_2_F	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::EH_3_2_W	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::NX_2_0_LN	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::NX_3_0_LN	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::VB_2_1_LN	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::VB_3_1_LN	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::VH_2_1_LN	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
+NB Header Cells::VH_3_1_LN	ASSUMED blank-enum-new-line-empty-values,ran-after-refused-step (corpus PR 2572)
