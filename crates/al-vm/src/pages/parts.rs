@@ -2249,7 +2249,7 @@ impl Session {
         }
         // A call after the typed insert that no cell takes (`new_row_focus.rs`): main saves and refuses nothing.
         let typed = host.borrow().typed_new_row;
-        if matches!(typed, TypedRow::Unmeasured(_)) {
+        if typed == TypedRow::Unmeasured {
             return Ok(());
         }
         let o = host.borrow().object as usize;
@@ -2271,13 +2271,12 @@ impl Session {
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
             return Ok(());
         }
-        // After the typed insert after New() (`new_row_focus.rs`), corpus PR 2241 "NSI Tests"/*_PartValue: Value() of a
+        // After the typed insert after New() (`new_row_focus.rs`), corpus PRs 2241 and 2584 "NSI Tests"/*_PartValue: Value() of a
         // field of a part in the content linked to the host key saves the inserted row's edit, of a FactBox part without
         // a link saves nothing (a content part without a link is taken above, corpus PR 2213). No other read is in a
         // cell, and main saves and refuses nothing there.
         if typed != TypedRow::None {
-            let measured =
-                matches!(typed, TypedRow::Measured(_)) && m == PageMethod::Value && target.is_some() && !other_reached;
+            let measured = typed == TypedRow::Measured && m == PageMethod::Value && target.is_some() && !other_reached;
             if !measured || !self.part_is_linked(&host, child) {
                 return Ok(());
             }

@@ -94,7 +94,7 @@ codeunit 52825 C
         exit(H.Name);
     end;
     procedure PartReadAfterActivateAndType(): Text
-    var P: TestPage "NRF Card Lines"; s: Text;
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
         P.OpenNew();
         P.New();
@@ -102,10 +102,11 @@ codeunit 52825 C
         P.Code2.Activate();
         P.Code2.SetValue('C1');
         s := P.Lines.Note.Value();
-        exit(s);
+        H.FindFirst();
+        exit(H.Name);
     end;
     procedure PartReadAfterActivateAndRetype(): Text
-    var P: TestPage "NRF Card Lines"; s: Text;
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
         P.OpenNew();
         P.New();
@@ -113,7 +114,19 @@ codeunit 52825 C
         P.Code2.Activate();
         P.Name.SetValue('N2');
         s := P.Lines.Note.Value();
-        exit(s);
+        H.FindFirst();
+        exit(H.Name);
+    end;
+    procedure PartReadAfterEditable(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text; b: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        b := P.Editable();
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit(H.Name);
     end;
     procedure UnlinkedPartReadAfterCaption(): Text
     var P: TestPage "NRF Card Unlinked"; H: Record "NRF Host"; s: Text;
@@ -169,14 +182,15 @@ codeunit 52825 C
         exit(H.Name);
     end;
     procedure PartReadAfterSecondTyped(): Text
-    var P: TestPage "NRF Card Lines"; s: Text;
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
         P.OpenNew();
         P.New();
         P.Name.SetValue('N1');
         P.Code2.SetValue('C1');
         s := P.Lines.Note.Value();
-        exit(s);
+        H.FindFirst();
+        exit(H.Name);
     end;
     procedure Rows(): Text
     var H: Record "NRF Host"; R: Text;
@@ -631,34 +645,32 @@ fn a_linked_part_field_read_saves_the_typed_new_row() {
     );
 }
 
-/// A call that moves nothing, or a SetValue that inserts nothing on main, is in no cell: the read then saves and
-/// refuses nothing, as on main.
+/// Corpus PR 2584, "NSI Tests"/Card_Linked_OpenNew_New_{AssertEquals,Caption,GetFilter,Activate,NameAgain,Code2Typed,
+/// Code2Value}_PartValue: none of these calls stores anything, and the part read then saves the edit.
 #[test]
-fn another_host_call_before_the_part_read_saves_nothing() {
-    for routine in [
-        "PartReadAfterHostAssert",
-        "PartReadAfterSameControlTypedAgain",
-        "PartReadAfterFilterRead",
-        "PartReadAfterActivate",
-        "UnlinkedPartReadAfterCaption",
+fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
+    for (routine, name) in [
+        ("PartReadAfterHostAssert", "N1"),
+        ("PartReadAfterSameControlTypedAgain", "N2"),
+        ("PartReadAfterFilterRead", "N1"),
+        ("PartReadAfterActivate", "N1"),
+        ("PartReadAfterSecondTyped", "N1"),
+        ("PartReadAfterActivateAndType", "N1"),
+        ("PartReadAfterActivateAndRetype", "N2"),
     ] {
-        assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", routine)), "", "{routine}");
+        assert_eq!(
+            al_testkit::text(al_testkit::run_in(SRC, "C", routine)),
+            name,
+            "{routine}"
+        );
     }
 }
 
-/// On main a second control has inserted the row, so the read on a Card is refused there.
+/// No cell reads Editable(), or a part without a link after a call: the read saves and refuses nothing.
 #[test]
-fn a_part_field_read_after_a_second_typed_field_is_refused() {
-    for routine in [
-        "PartReadAfterSecondTyped",
-        "PartReadAfterActivateAndType",
-        "PartReadAfterActivateAndRetype",
-    ] {
-        let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
-        assert!(
-            format!("{e:?}").contains("first field read on a part"),
-            "{routine}: {e:?}"
-        );
+fn an_unmeasured_call_before_the_part_read_saves_nothing() {
+    for routine in ["PartReadAfterEditable", "UnlinkedPartReadAfterCaption"] {
+        assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", routine)), "", "{routine}");
     }
 }
 

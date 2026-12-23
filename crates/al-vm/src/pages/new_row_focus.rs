@@ -40,7 +40,7 @@
 //! After New() only host field reads and a SetValue outside the key that the field takes keep the focus in the new row
 //! (`before_call_after_new`); any other call brings main's state back before it runs.
 //!
-//! The row that SetValue inserts is `TypedRow`, which `parts.rs` `first_part_access` reads: corpus PR 2241 `*_PartValue`.
+//! The row that SetValue inserts is `TypedRow`, which `parts.rs` `first_part_access` reads: corpus PRs 2241 and 2584 `*_PartValue`.
 //!
 //! Entry points: `new_row_takes_focus`, called by `start_draft`; `before_call_after_new`, by the held test calls.
 
@@ -61,16 +61,16 @@ pub(crate) enum BeforeNew {
 }
 
 /// The row the SetValue after `New()` inserted, which main has not stored: what a first field read on a part may do with
-/// its edit (`parts.rs` `first_part_access`). The number is the control that SetValue typed into.
+/// its edit (`parts.rs` `first_part_access`).
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(crate) enum TypedRow {
     /// No such row, or a later call inserts it on main too.
     #[default]
     None,
     /// Only host field reads since that SetValue, as in the cells.
-    Measured(usize),
+    Measured,
     /// Another call that inserts nothing on main followed: in no cell, so the read saves and refuses nothing.
-    Unmeasured(usize),
+    Unmeasured,
 }
 
 /// The page properties every page of the cells declares, and nothing else.
@@ -100,23 +100,18 @@ impl Session {
         };
         let read = control.is_some_and(|(_, args)| args.is_empty()) && Self::field_read(m);
         let after = host.borrow().typed_new_row;
-        // Any call on a control of the host but a field read, its built-in actions among them, is in no cell.
-        if target.is_some() && Rc::ptr_eq(&host, st) && !read && after != TypedRow::None {
-            // A control outside the key takes the focus from another one: main has inserted the row too.
-            let typed = match after {
-                TypedRow::Measured(c) | TypedRow::Unmeasured(c) => c,
-                TypedRow::None => return,
-            };
-            let inserts = control.is_some_and(|(i, _)| {
-                m == PageMethod::SetValue
-                    && (i != typed || host.borrow().focus != Some(i))
-                    && self.control_outside_key(&host, i)
-            });
-            host.borrow_mut().typed_new_row = if inserts {
-                TypedRow::None
-            } else {
-                TypedRow::Unmeasured(typed)
-            };
+        // After the insert only the cells' calls keep the part read's save (corpus PR 2584): an AssertEquals, an Activate,
+        // a SetValue or a Value write of a field outside the key stores nothing. The `TestFilter` calls are judged by
+        // their page method (`note_page_call_before_new`).
+        let filter = matches!(target, Some((ControlTarget::Filter, _)));
+        if target.is_some() && !filter && Rc::ptr_eq(&host, st) && !read && after == TypedRow::Measured {
+            let measured = matches!(
+                m,
+                PageMethod::AssertEquals | PageMethod::Activate | PageMethod::SetValue | PageMethod::Value
+            ) && control.is_some_and(|(i, _)| self.control_outside_key(&host, i));
+            if !measured {
+                host.borrow_mut().typed_new_row = TypedRow::Unmeasured;
+            }
         }
         let Some(was) = host.borrow().new_row_focus_was else {
             return;
@@ -138,7 +133,7 @@ impl Session {
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
         s.typed_new_row = match typed {
-            Some((i, _)) if s.focus != Some(i) => TypedRow::Measured(i),
+            Some((i, _)) if s.focus != Some(i) => TypedRow::Measured,
             _ => TypedRow::None,
         };
         match typed {
@@ -157,24 +152,21 @@ impl Session {
     pub(super) fn note_page_call_before_new(st: &St, m: PageMethod) {
         let after = st.borrow().typed_new_row;
         st.borrow_mut().typed_new_row = match m {
-            PageMethod::Close => after,
-            PageMethod::Ascending
+            // Close, and the reads the cells put before the part read (corpus PR 2584; `Filter` is the handle alone).
+            PageMethod::Close
             | PageMethod::Caption
+            | PageMethod::Filter
+            | PageMethod::GetFilter
+            | PageMethod::ValidationErrorCount => after,
+            PageMethod::Ascending
             | PageMethod::CurrentKey
             | PageMethod::Editable
-            // `TestPage.Filter`, the handle alone.
-            | PageMethod::Filter
             | PageMethod::GetField
-            | PageMethod::GetFilter
             | PageMethod::IsExpanded
-            | PageMethod::ValidationErrorCount
             | PageMethod::GetValidationError
-                =>
+                if after != TypedRow::None =>
             {
-                match after {
-                    TypedRow::Measured(c) | TypedRow::Unmeasured(c) => TypedRow::Unmeasured(c),
-                    TypedRow::None => TypedRow::None,
-                }
+                TypedRow::Unmeasured
             }
             // Another page call leaves the row the SetValue after New() inserted.
             _ => TypedRow::None,
