@@ -65,9 +65,9 @@ impl Checker<'_> {
                     self.diag(sc, node, "AL0937", text);
                 }
                 Some(&Res::Field { table, id }) => seen.push((table, id)),
-                Some(Res::Local(_) | Res::Global(_)) => self.diag_not_a_member(sc, node, i),
-                _ if node.kind() == SyntaxKind::Literal => self.diag_not_a_member(sc, node, i),
-                _ => {}
+                // A name that resolves to nothing is reported by the name's own check.
+                None if matches!(node.kind(), SyntaxKind::NameRef | SyntaxKind::MemberExpr) => {}
+                _ => self.diag_not_a_member(sc, node, i),
             }
         }
     }

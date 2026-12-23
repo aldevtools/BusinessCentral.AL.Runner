@@ -574,7 +574,33 @@ impl Lowerer<'_> {
         if builtin == "Record.FieldNo#1" {
             return self.field_pos(table, id).ok_or_else(|| "field position".to_string());
         }
+        if builtin.starts_with("Record.ModifyAll#") && builtin != "Record.ModifyAll#1" {
+            self.several_pairs_field(table, id)?;
+        }
         self.readable_field_pos(table, id)
+    }
+
+    /// The static facts of the assumption `modifyall-several-pairs` about a written field, all of them measured
+    /// (al-runner issue 10437: its shapes S1 to S8 and its repro): a normal field of type Text, Integer, Decimal or
+    /// Option, of a table of TableType Normal that no table extension extends. The facts known only at run time are in
+    /// al-vm `records/modify_all.rs`.
+    fn several_pairs_field(&self, table: usize, id: u32) -> L<()> {
+        let field = self.members[table].fields.iter().find(|f| f.id == id);
+        let measured_field = field.is_some_and(|f| {
+            f.class == crate::members::FieldClass::Normal
+                && matches!(f.ty, Ty::Text(_) | Ty::Integer | Ty::Decimal | Ty::Option(_))
+        });
+        let normal_table = self.ws.object_ast(table).properties().all(|p| {
+            !p.name().eq_ignore_ascii_case("TableType") || p.value_text().trim().eq_ignore_ascii_case("Normal")
+        });
+        if measured_field && normal_table && self.ws.extensions_of(table).is_empty() {
+            return Ok(());
+        }
+        Err(
+            "ModifyAll of several fields is measured only for normal Text, Integer, Decimal and Option fields of a \
+             normal table without table extensions"
+                .into(),
+        )
     }
 
     /// The triggers named `trigger` that `modify(field)` blocks of the table's `extensions` declare.

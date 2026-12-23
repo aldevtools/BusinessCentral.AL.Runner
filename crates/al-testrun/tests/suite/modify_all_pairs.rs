@@ -46,7 +46,6 @@ fn issue_10437_several_pairs_run_through_the_assumption() {
     for test in [
         "TwoPairsTrigger",
         "TwoPairsFalseAndNone",
-        "LastValueTrueIsNoRunTrigger",
         "ThreePairsFiltered",
         "FivePairs",
         "Subscribers",
@@ -60,8 +59,14 @@ fn issue_10437_several_pairs_run_through_the_assumption() {
     for (test, reason) in [
         ("RefuseValueTooLong", "a value its field cannot take"),
         ("RefusePrimaryKey", "a primary key field"),
-        ("RefuseSystemId", "a primary key field, SystemId"),
-        ("RefuseAudit", "an audit field"),
+        ("RefuseSystemId", "normal Text, Integer, Decimal and Option fields"),
+        ("RefuseAudit", "normal Text, Integer, Decimal and Option fields"),
+        ("RefuseBoolean", "normal Text, Integer, Decimal and Option fields"),
+        ("RefuseFlowField", "normal Text, Integer, Decimal and Option fields"),
+        ("RefuseNoRow", "over no row"),
+        ("RefuseMarkedOnly", "MarkedOnly"),
+        ("RefuseHeldWithTrigger", "over a row that holds the values"),
+        ("RefuseHeldWithSubscriber", "over a row that holds the values"),
         ("RefuseTemporary", "a temporary record or a platform table"),
         ("RefuseRecordRef", "builtin RecordRef.ModifyAll#1 is not implemented"),
     ] {
@@ -106,4 +111,15 @@ codeunit 50491 "MAP Sema Tests"
 fn issue_10437_before_bc_30_several_pairs_do_not_run() {
     let results = run(&calling("A, 1, B, 2"), "29.0");
     assert!(results.iter().all(|r| r.1 != Outcome::Pass), "{results:?}");
+}
+
+/// The repro's shape (al-runner issue 10437): without triggers or events the rows that hold the values are written.
+#[test]
+fn issue_10437_rows_that_hold_the_values_are_written_without_triggers() {
+    let call = calling("A, 0, B, 0").replace(
+        "begin\n        Row.ModifyAll",
+        "begin\n        Row.Insert();\n        Row.ModifyAll",
+    );
+    let results = run(&call, "30.0");
+    assert_eq!(results[0].1, Outcome::Pass, "{results:?}");
 }

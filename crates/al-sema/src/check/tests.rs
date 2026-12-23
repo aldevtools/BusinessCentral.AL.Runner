@@ -1772,6 +1772,8 @@ fn modify_all_with_several_pairs_takes_a_field_once_in_each_field_position() {
         ("A, 1, A, 2", "AL0937"),
         ("A, 1, V, 2", "AL0166"),
         ("A, 1, 3, 2", "AL0166"),
+        ("A, 1, 1 + 1, 2", "AL0166"),
+        ("A, 1, Abs(1), 2", "AL0166"),
     ] {
         let found = call(args);
         assert!(found.iter().any(|d| d.contains(code)), "{args}: {found:?}");

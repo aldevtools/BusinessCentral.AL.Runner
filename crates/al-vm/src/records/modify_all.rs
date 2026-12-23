@@ -12,23 +12,11 @@ use crate::records::same_dep_cell::{BulkRow, BulkServe};
 const FIRST_SYSTEM_TABLE: u32 = 2_000_000_000;
 
 /// The RunTrigger argument of a `ModifyAll`: the odd last argument after the pairs.
-pub(crate) fn run_trigger_arg(args: &[Value]) -> Option<&Value> {
+pub fn run_trigger_arg<T>(args: &[T]) -> Option<&T> {
     args.last().filter(|_| args.len() % 2 == 1)
 }
 
 impl Session {
-    /// A field a `ModifyAll` of several pairs does not write: its own error or rule is measured for one pair only.
-    fn is_audit_or_auto_increment(&self, t: &TableDef, pos: usize) -> Result<bool, Signal> {
-        use crate::hostvalues::{SYSTEM_CREATED_AT, SYSTEM_CREATED_BY, SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY};
-        let audit = [
-            SYSTEM_CREATED_AT,
-            SYSTEM_CREATED_BY,
-            SYSTEM_MODIFIED_AT,
-            SYSTEM_MODIFIED_BY,
-        ];
-        Ok(audit.contains(&t.fields[pos].id) || self.auto_increment_field(t)? == Some(pos))
-    }
-
     /// `ModifyAll(Field, Value [, Field, Value ...] [, RunTrigger])`: every row passing the filters, as they stand when
     /// the call starts, gets the value through `Modify(RunTrigger)`; the buffer is left alone
     /// (corpus record/TestRecordModify.al:87-170, TestTriggerContracts.al:123-146).
@@ -57,10 +45,11 @@ impl Session {
         for pair in args.chunks_exact(2) {
             let pos = arg_pos(pair, 0)?;
             let system_id = t.fields[pos].id == 2_000_000_000;
-            if several && (system_id || t.keys[0].contains(&pos) || self.is_audit_or_auto_increment(t, pos)?) {
-                return unsupported(
-                    "ModifyAll of several fields with a primary key field, SystemId, an AutoIncrement or an audit field (not measured)",
-                );
+            if several && t.keys[0].contains(&pos) {
+                return unsupported("ModifyAll of several fields with a primary key field (not measured)");
+            }
+            if several && self.auto_increment_field(t)? == Some(pos) {
+                return unsupported("ModifyAll of several fields with an AutoIncrement field (not measured)");
             }
             if system_id {
                 // Wording after the pinned fragment: corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnSystemId_Fails, docs/probes-needed.md.
@@ -134,9 +123,12 @@ impl Session {
             && !declared("onbeforemodifyevent")
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
-        for (pos, value) in &writes {
-            self.modify_all_sql_range(rec, t, *pos, value, (of_al, bulk, rows.is_empty()))?;
+        if several {
+            self.several_pairs_state(rec, t, &rows, &writes, bulk)?;
         }
+        // Several pairs write no Date or DateTime field (al-sema `several_pairs_field`), so no value of theirs is one its
+        // SQL column cannot hold.
+        self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
         }
@@ -144,6 +136,35 @@ impl Session {
         let r = self.modify_all_rows(rec, rows, &writes, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
         r
+    }
+
+    /// The run-time facts of the assumption `modifyall-several-pairs`, all of them measured (al-runner issue 10437: its
+    /// shapes S1 to S8 and its repro): at least one row, no MarkedOnly, no global Modify trigger, and, when the rows are
+    /// written by one `Modify` each with events or triggers (`!bulk`), no row that holds every value already. The bulk
+    /// form over such rows is the repro's. The facts known before the run are in al-sema `several_pairs_field`.
+    fn several_pairs_state(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        rows: &[Vec<Value>],
+        writes: &[(usize, Value)],
+        bulk: bool,
+    ) -> Result<(), Signal> {
+        let holds = |row: &Vec<Value>| {
+            writes
+                .iter()
+                .all(|(pos, value)| ops::compare(&row[*pos], value).is_ok_and(|o| o.is_eq()))
+        };
+        let measured = !rows.is_empty()
+            && !rec.borrow().marked_only
+            && (bulk || !rows.iter().any(holds))
+            && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
+        if !measured {
+            return unsupported(
+                "ModifyAll of several fields over no row, under MarkedOnly, with global triggers, or with triggers or events over a row that holds the values (not measured)",
+            );
+        }
+        Ok(())
     }
 
     fn modify_all_rows(
@@ -163,6 +184,10 @@ impl Session {
         } else {
             BulkServe::Main
         };
+        // That placement is measured for one pair.
+        if writes.len() > 1 && serve != BulkServe::Main {
+            return unsupported("ModifyAll of several fields on a table of the calling dependency app (not measured)");
+        }
         for mut row in rows {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
             if writes

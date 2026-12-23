@@ -8,6 +8,8 @@ table 50480 "MAP Row"
         field(4; "Field Three"; Decimal) { }
         field(5; Flag; Boolean) { }
         field(6; Extra; Integer) { }
+        field(7; Extra2; Integer) { }
+        field(8; Total; Integer) { FieldClass = FlowField; CalcFormula = count("MAP Row"); }
     }
     keys { key(PK; "No.") { } }
 
@@ -110,16 +112,6 @@ codeunit 50480 "MAP Tests"
     end;
 
     [Test]
-    procedure LastValueTrueIsNoRunTrigger()
-    var
-        R: Record "MAP Row";
-    begin
-        Setup();
-        R.ModifyAll("Field One", 'A', Flag, true);
-        Expect('|1=A/1/1.1/Yes;2=A/2/2.2/Yes;');
-    end;
-
-    [Test]
     procedure ThreePairsFiltered()
     var
         R: Record "MAP Row";
@@ -137,8 +129,8 @@ codeunit 50480 "MAP Tests"
     begin
         Setup();
         R.SetRange("No.", 2);
-        R.ModifyAll("Field One", 'F', "Field Two", 5, "Field Three", 5.5, Flag, true, Extra, 2);
-        Expect('|1=R1/1/1.1/No;2=F/5/5.5/Yes;');
+        R.ModifyAll("Field One", 'F', "Field Two", 5, "Field Three", 5.5, Extra, 4, Extra2, 2);
+        Expect('|1=R1/1/1.1/No;2=F/5/5.5/No;');
     end;
 
     [Test]
@@ -223,5 +215,64 @@ codeunit 50480 "MAP Tests"
         Setup();
         Ref.Open(Database::"MAP Row");
         Ref.ModifyAll(2, 'A');
+    end;
+
+    [Test]
+    procedure RefuseFlowField()
+    var
+        R: Record "MAP Row";
+    begin
+        R.ModifyAll("Field One", 'A', Total, 1);
+    end;
+
+    [Test]
+    procedure RefuseNoRow()
+    var
+        R: Record "MAP Row";
+    begin
+        Setup();
+        R.SetRange("No.", 9);
+        R.ModifyAll("Field One", 'A', "Field Two", 1);
+    end;
+
+    [Test]
+    procedure RefuseMarkedOnly()
+    var
+        R: Record "MAP Row";
+    begin
+        Setup();
+        R.Get(1);
+        R.Mark(true);
+        R.MarkedOnly(true);
+        R.ModifyAll("Field One", 'A', "Field Two", 1);
+    end;
+
+    [Test]
+    procedure RefuseHeldWithTrigger()
+    var
+        R: Record "MAP Row";
+    begin
+        Setup();
+        R.SetRange("No.", 1);
+        R.ModifyAll("Field One", 'R1', "Field Two", 1, true);
+    end;
+
+    [Test]
+    procedure RefuseHeldWithSubscriber()
+    var
+        R: Record "MAP Row";
+    begin
+        Setup();
+        R.SetRange("No.", 1);
+        R.ModifyAll("Field One", 'R1', "Field Two", 1);
+    end;
+
+    [Test]
+    procedure RefuseBoolean()
+    var
+        R: Record "MAP Row";
+    begin
+        Setup();
+        R.ModifyAll("Field One", 'A', Flag, true);
     end;
 }
