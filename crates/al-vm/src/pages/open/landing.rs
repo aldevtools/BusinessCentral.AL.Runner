@@ -159,42 +159,21 @@ impl Session {
     /// an empty view too (corpus the file header of corpus:"AFT Expression Timing Tests").
     /// Whether `rec` stands on the first row of its view (found on a copy, so `rec` does not move).
     pub(in crate::pages) fn on_first_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindFirst)
+    }
+
+    /// Whether `rec` stands on the last row of its view (found on a copy, so `rec` does not move).
+    pub(in crate::pages) fn on_last_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindLast)
+    }
+
+    fn on_end_row_of_view(&mut self, rec: &Rec, end: RecordOp) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-            Value::Boolean(true)
-        ) {
+        if !matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true)) {
             return Ok(false);
         }
         Ok(Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
-    }
-
-    /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
-    /// the first row of the view (the shape of AiListOrderTests.al:851, :871).
-    pub(super) fn onopenpage_left_rec_past_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().host.is_some() || !self.declares(st, "onopenpage") {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        let table = self.table(&rec)?;
-        let blank: Vec<Value> = table.keys[0]
-            .iter()
-            .map(|&f| self.default_value(&table.fields[f].ty))
-            .collect();
-        if Self::same_key(&key, &blank) {
-            return Ok(false);
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-            Value::Boolean(true)
-        ) {
-            return Ok(false);
-        }
-        Ok(!self.on_first_row_of_view(&rec)?)
     }
 
     pub(in crate::pages) fn page_first_row(&mut self, st: &St) -> Result<(), Signal> {
@@ -225,11 +204,9 @@ impl Session {
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if !lookup && self.is_list(st) && self.onopenpage_left_rec_past_the_first_row(st)? {
-                // A list whose OnOpenPage left Rec on a row that is not the first of its view is asked `=>`
-                // (pages/list-order/AiListOrderTests.al:851 OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog
-                // `F:=>=Yes;R:R1006;...`, :871 _SecondLastRow_OpenLog `F:=>=Yes;R:R1005;...`). On the first row it is not pinned
-                // and keeps `=><`.
+            } else if self.onopenpage_row_asks_forward(st)? {
+                // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
+                // (`first_row_which.rs`).
                 "=>"
             } else {
                 "=><"
@@ -317,6 +294,8 @@ impl Session {
         // (`self_filled_part.rs`, corpus PR 2072 OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow). It is asked at every
         // landing, as an open it does not serve (OpenEdit, OpenNew) marks the part's log there.
         let cell_reads = self.self_filled_part_reads(st)?;
+        // That read starts from `=>`, as the cells measure (:989 `F:=>=Yes;R:R1;...`), not from the `=><` chosen for a part.
+        let which = if cell_reads { "=>" } else { which };
         let host_shows_no_row = (view_host_no_row && !cell_reads) || edit_host_no_row;
         if !host_shows_no_row && self.nav_find(st, which)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
@@ -372,7 +351,7 @@ impl Session {
             let landed = self.row_key(&rec)?;
             let from_start =
                 self.is_list(st) && (!handed || first_key.as_ref().is_some_and(|k| Self::same_key(k, &landed)));
-            st.borrow_mut().window_from_start = from_start;
+            st.borrow_mut().window.from_start = from_start;
             Ok(())
         } else if let Some(cell) = self.empty_view_open_cell(st)? {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).

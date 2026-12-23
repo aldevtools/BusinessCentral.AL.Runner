@@ -253,7 +253,7 @@ impl Session {
         s.cursor = Cursor::None;
         s.draft = false;
         s.dirty = false;
-        s.window = Default::default();
+        s.window.clear();
         (
             s.placeholder_line,
             s.split_burned,
