@@ -751,7 +751,7 @@ impl Session {
     }
 
     /// The object and the routine frame `d` runs.
-    pub(super) fn routine_at(&self, d: usize) -> (&al_ir::Object, &Routine) {
+    pub(crate) fn routine_at(&self, d: usize) -> (&al_ir::Object, &Routine) {
         let ob = &self.engine.program.objects[self.frames[d]];
         (ob, &ob.routines[self.call_stack[d].routine])
     }
