@@ -1838,6 +1838,9 @@ impl Control {
     }
 }
 
+/// The message and code of an index outside an array, as BC words them.
+pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of the array.", "AL:IndexOutOfRange");
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Table {
     pub fields: Vec<Field>,
@@ -1852,6 +1855,10 @@ pub struct Table {
     /// key the compiler adds to a table without a keys section. Empty in an IR written before it.
     #[serde(default)]
     pub key_declared_in: Vec<Option<u32>>,
+    /// The object index of the table or table extension that declares each `ObsoleteState = Removed` key. Such a key
+    /// is not in `keys` (no index position: `KeyCount`, `KeyIndex`).
+    #[serde(default)]
+    pub removed_key_declared_in: Vec<u32>,
     pub per_company: bool,
     /// Object index of each table extension (their triggers are not run yet).
     pub extensions: Vec<usize>,
