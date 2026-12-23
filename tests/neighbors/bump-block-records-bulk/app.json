@@ -1,0 +1,34 @@
+{
+ "id": "e9000000-0000-4000-8000-000000000100",
+ "name": "NB BLK Main",
+ "publisher": "Mid Neighbor",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 52800,
+   "to": 52899
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "e9000000-0000-4000-8000-000000000110",
+   "name": "NB BLK T",
+   "publisher": "Mid Neighbor",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "e9000000-0000-4000-8000-000000000120",
+   "name": "NB BLK E",
+   "publisher": "Mid Neighbor",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "e9000000-0000-4000-8000-000000000130",
+   "name": "NB BLK Sub",
+   "publisher": "Mid Neighbor",
+   "version": "1.0.0.0"
+  }
+ ]
+}
