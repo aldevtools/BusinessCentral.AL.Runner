@@ -12,6 +12,9 @@
 //! replaced in each. The other form of each pair (the answer used with a RecordRef, the statement without one; BC replaces the body
 //! too), a temporary tenant layout selection, a stored Word row of the company and a Tenant Report Layout Selection row stay refused
 //! on a tree: they have no `Evidence` here yet.
+//! Review round 5 (corpus pull request 2616, BC 28.5 standalone app): item triggers of all three kinds, on one or more items, that
+//! write, delete, commit, skip or break render the same body and keep their writes. A trigger that raises or calls `Quit`, and a
+//! run that leaves no row, keep the refusals of their own.
 
 use super::Format;
 use super::cell::K::Is;

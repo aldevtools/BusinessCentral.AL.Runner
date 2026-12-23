@@ -139,8 +139,9 @@ const TREE_VIEW_ONE: &str = "sorting(Number) where(Number = const(1))";
 ///   exactly `TREE_VIEW_ONE`, or an item on a table of the app that states `DataItemLink` (and `DataItemLinkReference`) and no other
 ///   property, whatever the link's fields (the observation: the key of the item's table, another field, a link that matches no row, a
 ///   link to the top-level item through `DataItemLinkReference`) and the mix of both kinds;
-/// - an item may declare a trigger (`OnAfterGetRecord`) and a column on a variable: the run executes them, and the dataset it
-///   writes is read after the run (`Rows`, `dataset_rgba`);
+/// - any item may declare item triggers (`OnPreDataItem`, `OnAfterGetRecord`, `OnPostDataItem`) and a column on a variable,
+///   whatever the bodies: the run executes them and keeps what they write (corpus pull request 2616: RX Rvw Trigger Tests,
+///   RX Rvw Trigger Action Tests), and the dataset is read after the run (`Rows`, `dataset_rgba`);
 /// - no column has IncludeCaption or a property.
 fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
     let plain_column = |i: &al_ir::ReportItem| {
