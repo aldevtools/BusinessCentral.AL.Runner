@@ -1890,9 +1890,7 @@ impl Session {
             rec.borrow_mut().load.touch(pos);
         }
         let v = match (v, self.members_of_field(t, pos)) {
-            (Value::Option(o, _), Ok(Some((false, members)))) => {
-                Value::Option(o, members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into())
-            }
+            (Value::Option(o, _), Ok(Some((false, members)))) => Value::Option(o, member_captions(&members)),
             (v, _) => v,
         };
         Ok(self.fieldref_option_value(v, t, pos))
@@ -2199,6 +2197,11 @@ impl Session {
             other => unsupported(format!("FieldRef.{other}")),
         }
     }
+}
+
+/// The captions of `members`, in their order, as an Option value holds them.
+pub(crate) fn member_captions(members: &[(i32, String, String)]) -> std::sync::Arc<[String]> {
+    members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into()
 }
 
 /// Whether `FieldRef.<method>` turns its value into one of the field's type.

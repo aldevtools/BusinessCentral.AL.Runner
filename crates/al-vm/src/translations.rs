@@ -1050,7 +1050,7 @@ impl Session {
         let t = self.table_def(u32::try_from(table).ok().filter(|_| known)?)?;
         let pos = t.fields.iter().position(|f| i64::from(f.id) == i64::from(field))?;
         match self.members_of_field_in(&t, pos, true) {
-            Ok(Some((false, members))) => Some(members.into_iter().map(|m| m.2).collect::<Vec<_>>().into()),
+            Ok(Some((false, members))) => Some(crate::refs::member_captions(&members)),
             _ => None,
         }
     }

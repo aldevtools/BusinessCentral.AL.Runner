@@ -355,8 +355,7 @@ impl Session {
         let Ok(Some((false, members))) = self.members_of_field(t, pos) else {
             return e.clone();
         };
-        let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
-        Self::with_captions(&captions, e)
+        Self::with_captions(&crate::refs::member_captions(&members), e)
     }
 
     /// `e` as `GetFilter` and `GetFilters` write a filter on field `pos`: the Option values show the captions in force at the
@@ -365,10 +364,9 @@ impl Session {
     /// an Option field whose caption no translation can change keeps the one value for both, which nothing measures.
     fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
         let pos = f.field;
-        let both_ends = match (&t.fields[pos].ty, f.equal_ends, &f.expr) {
-            (RtType::Option(_), Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_)))
-                if self.option_caption_may_change(t, pos) =>
-            {
+        let may_change = matches!(t.fields[pos].ty, RtType::Option(_)) && self.option_caption_may_change(t, pos);
+        let both_ends = match (f.equal_ends, &f.expr) {
+            (Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_))) if may_change => {
                 assume(Assumption::TranslatedOptionFieldrefValueText);
                 Some(FilterExpr::RangeSame(end.clone()))
             }
@@ -379,7 +377,7 @@ impl Session {
         let id = self.engine.program.objects[t.object as usize].id;
         let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
         let Some(captions) = numbers
-            .filter(|_| matches!(t.fields[pos].ty, RtType::Option(_)) && self.option_caption_may_change(t, pos))
+            .filter(|_| may_change)
             .and_then(|(table, field)| self.option_captions_in_force(table, field))
         else {
             return Ok(source);
