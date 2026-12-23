@@ -9,7 +9,6 @@ TK G2::Z_FB_RO_RW_none	ASSUMED provider-chain-read-only-part-new-record (corpus 
 TK G2::Z_XC_RO_RO_later	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515 and its follow-up)
 TK G2::Z_XC_RO_RW_none	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515 and its follow-up)
 TK G2::Z_XC_RW_RO_none	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515 and its follow-up)
-TK G2::Z_FB_CP_RO_none	REFUSED a part linked through a CardPart Provider part in area(FactBoxes) that shows no row
 TK G4::W_FB_RW_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2515 and its follow-up)
 TK G4::W_CT_RO_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2515 and its follow-up)
 TK G4::W_BF_RW_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2515 and its follow-up)

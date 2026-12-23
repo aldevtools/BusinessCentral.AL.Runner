@@ -1,6 +1,6 @@
 FactboxPartCallNoInsert => {
     id: "factbox-part-call-no-insert",
-    assumed: "The first field read, First, Visible or Editable on a field-linked part in the FactBoxes area of a new, unchanged Card row inserts nothing; the Card inserts the row at Close. A part of a Provider chain that a page extension added is not in this entry: it inserts at the call.",
+    assumed: "The first field read, First, Visible or Editable of a field-linked part in the FactBoxes area, or Visible or Editable of one of its fields, on a new, unchanged Card or Document row inserts nothing; the row is inserted at Close. This holds for a ListPart or CardPart and while the part shows a stored row of the blank key. A part of a Provider chain that a page extension added is not in this entry: it inserts at the call.",
     tests: "No Microsoft test.",
     probe: "Open corpus pull request 2515, objects/page/properties/provider/ObjPlpProviderTests.Codeunit.al: OpenNew, then one call on a FactBoxes part, the host's insert traced at the call, after the key is typed and at Close.",
     awaiting: Awaiting {
