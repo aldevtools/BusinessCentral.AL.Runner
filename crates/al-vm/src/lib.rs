@@ -228,6 +228,7 @@ mod transactions;
 mod translations;
 mod ui;
 mod unopened_refs;
+mod used_try_name;
 mod user_account_keys;
 mod user_email;
 mod user_password;
@@ -2705,6 +2706,7 @@ impl Session {
         engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
+            subscriber,
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
@@ -2913,6 +2915,8 @@ pub(crate) struct CallFrame {
     /// An event publisher's frame (`dispatch::publish`): shown as `(Event)` at the line of the
     /// routine's `end`, whatever `pos` says.
     pub(crate) event: bool,
+    /// An event runs the routine as its subscriber (not a plain call of the procedure).
+    pub(crate) subscriber: bool,
     pub(crate) routine: usize,
     /// `Program::positions` id of the current statement; `NO_POS` before the first one.
     pub(crate) pos: u32,

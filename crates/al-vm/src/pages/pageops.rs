@@ -71,7 +71,8 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-        self.outside_request_handler(|s| s.page_op_in_world(method, recv, args))
+        let static_run = matches!(method, PageOp::PageRunStatic | PageOp::PageRunModalStatic);
+        self.outside_request_handler(static_run, |s| s.page_op_in_world(method, recv, args))
     }
 
     fn page_op_in_world(

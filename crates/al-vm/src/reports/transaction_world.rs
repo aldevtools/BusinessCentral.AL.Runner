@@ -33,6 +33,13 @@ pub(super) fn typed_world(schema: &Schema, enters: bool, world: usize) -> Option
     }
 }
 
+impl crate::state::RunningReport {
+    /// The run entered the world of its `TransactionType = Snapshot`.
+    pub(super) fn is_snapshot(&self) -> bool {
+        matches!(self.typed_world, Some((SNAPSHOT, _)))
+    }
+}
+
 impl Session {
     /// Sets who has control in the request page of the innermost report run and returns who had it.
     pub(crate) fn request_page_phase(&mut self, phase: RequestPagePhase) -> RequestPagePhase {
@@ -59,42 +66,6 @@ impl Session {
         assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
         self.commit_world();
         Ok(())
-    }
-
-    /// Whether the `[RequestPageHandler]`'s own code runs for a report of TransactionType = Snapshot: it finds no transaction, as the
-    /// handler of a RunRequestPage does (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_RequestPageHandler_*). What it sets
-    /// off has one and writes: a Codeunit.Run is a world of its own, and a page's triggers run [`Self::outside_request_handler`]
-    /// (Snapshot_Handler_* there).
-    pub(crate) fn in_snapshot_handler(&self) -> bool {
-        self.report.report_running.last().is_some_and(|r| {
-            matches!(r.request_page, RequestPagePhase::Handler(_))
-                && r.typed_world == Some((SNAPSHOT, self.tx.tx_world))
-        })
-    }
-
-    /// Runs a page operation: while it runs, the page's triggers have control, not the `[RequestPageHandler]` that called it.
-    pub(crate) fn outside_request_handler<T>(&mut self, body: impl FnOnce(&mut Session) -> T) -> T {
-        let runs = self.report.report_running.last();
-        if !runs.is_some_and(|r| matches!(r.request_page, RequestPagePhase::Handler(_))) {
-            return body(self);
-        }
-        let handler = self.request_page_phase(RequestPagePhase::Page);
-        let r = body(self);
-        self.request_page_phase(handler);
-        r
-    }
-
-    /// What a TryFunctionWrite error names when a Snapshot report's `[RequestPageHandler]` uses the result of the TryFunction
-    /// itself: its caller, the report (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_TryFunction_*).
-    pub(crate) fn snapshot_handler_scope(&self) -> Option<String> {
-        let run = self
-            .report
-            .report_running
-            .last()
-            .filter(|_| self.in_snapshot_handler())?;
-        let own = RequestPagePhase::Handler(self.call_stack.len().checked_sub(1)?);
-        let report = &self.engine.program.objects[run.inst.upgrade()?.borrow().object as usize];
-        (run.request_page == own).then(|| format!("Report {} - {}", report.id.unwrap_or_default(), report.name))
     }
 }
 
