@@ -1,6 +1,7 @@
 // The number of a key on a table with Removed keys, as measured on a local BC of the 28 series (runner PR 10803): a key is
-// selected and read by its KeyIndex position; the SystemId key reads its Key table No.; a disabled key's error names its No.;
-// an index outside the keys raises the array bounds error.
+// selected by its KeyIndex position; the SystemId key reads its Key table No.; a disabled key's error names its No.;
+// an index outside the keys raises the array bounds error. A declared key reads its KeyIndex position in the runner; BC reads
+// the Key table No. for some declared keys of other layouts.
 table 71111 "Chk Removed Row"
 {
     fields
@@ -20,6 +21,25 @@ table 71111 "Chk Removed Row"
         key(OffCluKey; OffClu) { Enabled = false; Clustered = true; }
         key(Gone2Key; Gone2) { ObsoleteState = Removed; ObsoleteReason = 'r'; ObsoleteTag = '1.0'; }
         key(LastKey; Last) { }
+    }
+}
+
+// BC has no SystemId key on a table of this type, the runner counts one (runner issue 11191): the number it reads stays the
+// KeyIndex position.
+table 71122 "Chk Temp Type Removed"
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Gone; Integer) { }
+        field(3; Live; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(GoneKey; Gone) { ObsoleteState = Removed; ObsoleteReason = 'r'; ObsoleteTag = '1.0'; }
+        key(LiveKey; Live) { }
     }
 }
 
@@ -101,6 +121,16 @@ codeunit 71116 "Chk Key Numbers"
     end;
 
     [Test]
+    procedure RemovedKey_TemporaryTableType_SystemIdKeyReadsItsPosition()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"Chk Temp Type Removed");
+        RR.CurrentKeyIndex(RR.KeyCount());
+        Check(Format(RR.CurrentKeyIndex()), Format(RR.KeyCount()));
+    end;
+
+    [Test]
     procedure RemovedKey_DisabledKeyErrorNamesItsNumber()
     var
         RR: RecordRef;
@@ -120,6 +150,22 @@ codeunit 71116 "Chk Key Numbers"
         ExpectError('AL:IndexOutOfRange', 'Index was outside the bounds of the array.');
         asserterror RR.CurrentKeyIndex(6);
         ExpectError('AL:IndexOutOfRange', 'Index was outside the bounds of the array.');
+    end;
+
+    // The smallest Integer overflows on a table with a Removed key, on the same local BC.
+    [Test]
+    procedure RemovedKey_SmallestInteger()
+    var
+        RR: RecordRef;
+        Smallest: Integer;
+    begin
+        RR.Open(Database::"Chk Removed Row");
+        RR.CurrentKeyIndex(2);
+        Smallest := -2147483647;
+        Smallest -= 1;
+        asserterror RR.CurrentKeyIndex(Smallest);
+        ExpectError('AL:Overflow', 'Arithmetic operation resulted in an overflow.');
+        Check(Format(RR.CurrentKeyIndex()), '2');
     end;
 
     [Test]
