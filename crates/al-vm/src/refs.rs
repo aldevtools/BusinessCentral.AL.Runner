@@ -1913,6 +1913,9 @@ impl Session {
     }
 
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        // How this call's value was written. Taken here, before any trigger runs, so that a write a trigger makes does not
+        // read it.
+        let written = self.written_arg.take();
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
@@ -1993,7 +1996,7 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v, written)?;
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }
@@ -2141,7 +2144,7 @@ impl Session {
                 self.calc_sums(&rec, &[pos])?;
                 Ok(Value::Boolean(true))
             }
-            "Validate" => self.fieldref_validate(&rec, &t, pos, args),
+            "Validate" => self.fieldref_validate(&rec, &t, pos, args, written),
             "TestField" | "FieldError" => {
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());

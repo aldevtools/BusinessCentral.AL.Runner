@@ -474,6 +474,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `key_enabled.rs`: is a key with Enabled = false disabled (Active, CurrentKeyIndex, unique). Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
+- `fieldref_media_text.rs`: GUID text into Media by FieldRef. Entry: `fieldref_media_text`.
 - `fieldref_option_text.rs`: FieldRef.Validate member text of an Option/Enum field. Entry: `fieldref_option_text`.
 - `recordid_key_values.rs`: The key text of `Evaluate(RecordId, ...)`. Entry: `split_key_text`.
 - `recordid_table_name.rs`: Table a RecordId text names. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
