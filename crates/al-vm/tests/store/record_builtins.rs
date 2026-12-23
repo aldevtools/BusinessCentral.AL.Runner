@@ -190,7 +190,8 @@ fn truncate_inside_a_try_function_is_refused_even_nested() {
 #[test]
 fn rename_is_refused_when_a_referencing_relation_has_a_shape_that_is_not_understood() {
     // The conditional-relation shapes themselves propagate (rename.rs); a where() form the parser does
-    // not read (`upperlimit`) cannot be applied faithfully, so the rename of the table it names refuses.
+    // not read (`upperlimit`) cannot be applied faithfully, so the rename of the table it names refuses while the
+    // child table holds a row (F). Without a row there is nothing to rewrite, and the rename runs (G).
     let src = r#"
 table 50910 "Parent B" { fields { field(1; Code; Code[20]) { } field(2; Lim; Code[20]) { } } keys { key(PK; Code) { } } }
 table 50912 "Child" {
@@ -200,7 +201,10 @@ table 50912 "Child" {
     }
     keys { key(PK; Id) { } }
 }
-codeunit 50100 C { procedure F() var P: Record "Parent B"; begin P.Code := 'OLD'; P.Insert(); P.Rename('NEW'); end; }
+codeunit 50100 C {
+    procedure F() var P: Record "Parent B"; Ch: Record "Child"; begin Ch.Id := 1; Ch.Insert(); P.Code := 'OLD2'; P.Insert(); P.Rename('NEW2'); end;
+    procedure G() var P: Record "Parent B"; begin P.Code := 'OLD'; P.Insert(); P.Rename('NEW'); end;
+}
 "#;
     let (ws, l) = al_sema::lower::compile(
         vec![AppSource {
@@ -221,6 +225,8 @@ codeunit 50100 C { procedure F() var P: Record "Parent B"; begin P.Code := 'OLD'
     let engine = Engine::new(l.program, blocked);
     let mut s = Session::new(engine);
     let inst = s.instance(oi);
+    let empty = s.call(oi, 1, inst.clone(), vec![]);
+    assert!(empty.is_ok(), "{empty:?}");
     let r = s.call(oi, 0, inst, vec![]);
     assert!(
         matches!(r, Err(Signal::Unsupported(ref m)) if m.contains("where()") && m.contains("not understood")),

@@ -132,6 +132,7 @@ mod globaltriggers;
 pub mod group1_sessions;
 mod hostvalues;
 mod http;
+mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
@@ -1515,6 +1516,13 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
+/// The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
+fn too_many_registers(routine: &str) -> Signal {
+    Signal::unsupported(format!(
+        "routine `{routine}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them"
+    ))
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -2541,6 +2549,7 @@ impl Session {
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
             blob_transfer::Argument::measured_call(engine.program.objects[object].kind, r, measured_event);
+        let mut entry = Ok(());
         for (i, a) in args.drain(..).enumerate().take(r.params) {
             // No arm below is for these pairs, and the last one hands them back unchanged.
             if passed_unchanged(&a, &r.locals[i].ty) {
@@ -2548,6 +2557,7 @@ impl Session {
                 continue;
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
+            entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
             let argument =
                 blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
@@ -2730,7 +2740,9 @@ impl Session {
             Form::Captured => engine.exec.captured_chunk(&engine.program, object, routine),
             Form::Debug => engine.exec.debug_chunk(&engine.program, object, routine),
         };
-        let mut outcome = if let Some(chunk) = chunk {
+        let mut outcome = if entry.is_err() {
+            entry
+        } else if let Some(chunk) = chunk {
             if exec::counting() {
                 exec::STATS
                     .bytecode_calls
@@ -2741,12 +2753,9 @@ impl Session {
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
             self.run_chunk(chunk, &mut frame)
         } else {
-            // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
-            Err(Signal::unsupported(format!(
-                "routine `{}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them",
-                r.name
-            )))
+            Err(too_many_registers(&r.name))
         };
+        outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {
             self.cap_leave_frame(&outcome);
         }

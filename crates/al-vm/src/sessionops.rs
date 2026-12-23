@@ -553,7 +553,7 @@ impl Session {
     /// 100-120). The user scopes need a user identity, which the runtime does not have.
     /// The app that owns the code calling IsolatedStorage, not the app that raised the event it handles
     /// (session-system/TestIsolatedStoragePerApp.al:140-160).
-    fn calling_app(&self) -> u32 {
+    pub(crate) fn calling_app(&self) -> u32 {
         self.frames.last().map_or(0, |o| self.engine.program.objects[*o].app)
     }
 
