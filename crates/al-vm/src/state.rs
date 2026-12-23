@@ -770,7 +770,6 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
-    pub(crate) early_oninit: Option<crate::pages::early_oninit::EarlyOnInit>,
     /// The page objects with parts whose open reached the parts' read in this session, with whether every such open was the
     /// test's OpenView (`pages/part_find_again_at_open.rs`).
     pub(crate) host_objects_opened: std::collections::HashMap<u32, bool>,

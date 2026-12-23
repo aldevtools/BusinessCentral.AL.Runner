@@ -12,7 +12,6 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
-        self.page_var_setting(st, false)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
@@ -67,12 +66,10 @@ impl Session {
         result
     }
 
-    /// The page behind the variable is gone: the variable starts again as a declared one, with no instance, no setting, no
-    /// view and no row, and keeps its handle. Two steps do it, both assumption `modal-handler-error-close-outside-lookup`: a
-    /// `RunModal` that ended in an error, and an OnInit that raised while a use built the page (`construct_page`). The state
-    /// notes it (`cleared_by_error`), and a later statement that reads the variable passes the assumption
-    /// ([`Self::note_cleared_read`]).
-    pub(super) fn clear_failed_page_var(&mut self, st: &St) {
+    /// A `RunModal` of the Page variable ended in an error: the variable starts again as a declared one, with no instance, no
+    /// setting, no view and no row, and keeps its handle (assumption `modal-handler-error-close-outside-lookup`). The state notes
+    /// it (`cleared_by_error`), and a later statement that reads the variable passes the assumption ([`Self::note_cleared_read`]).
+    fn clear_failed_page_var(&mut self, st: &St) {
         if st.borrow().open {
             self.mark_closed(st);
         }
@@ -416,24 +413,21 @@ impl Session {
     }
 }
 
-/// The global a place stands in, `Some(None)` for a local; `None` for a global of another object.
-pub(super) fn global_root(p: &al_ir::Place) -> Option<Option<usize>> {
-    use al_ir::Place;
-    match p {
-        Place::Local(_) => Some(None),
-        Place::Global(n) => Some(Some(*n)),
-        Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
-        Place::Index(inner, _) | Place::Field(inner, _) | Place::RecGlobal(inner, ..) => global_root(inner),
-    }
-}
-
 /// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on.
 fn globals_mentioned(body: &[al_ir::Stmt]) -> Option<std::collections::BTreeSet<usize>> {
     use al_ir::{Expr, Place};
+    fn root(p: &Place) -> Option<Option<usize>> {
+        match p {
+            Place::Local(_) => Some(None),
+            Place::Global(n) => Some(Some(*n)),
+            Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
+            Place::Index(inner, _) | Place::Field(inner, _) | Place::RecGlobal(inner, ..) => root(inner),
+        }
+    }
     let mut read = std::collections::BTreeSet::new();
     let mut calls = false;
     al_ir::types::for_each_expr_post(body, &mut |e| {
-        let mut note = |p: &Place| match global_root(p) {
+        let mut note = |p: &Place| match root(p) {
             Some(slot) => read.extend(slot),
             None => calls = true,
         };

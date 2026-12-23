@@ -90,8 +90,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
-        // A Page variable of the install code, gone with its instance.
-        early_oninit: _,
         // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
         host_objects_opened: _,
         watched_calls,

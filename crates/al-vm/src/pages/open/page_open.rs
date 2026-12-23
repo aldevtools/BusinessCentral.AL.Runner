@@ -193,7 +193,6 @@ impl Session {
     /// (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives,
     /// handlers/TestPageEnumGlobal*: a getter on a variable that never ran reads the declared default).
     pub(crate) fn construct_page(&mut self, st: &St) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
-        self.settle_early_oninit(st);
         let inst = self.page_instance(st)?;
         if st.borrow().host.is_none() && !st.borrow().inited {
             st.borrow_mut().inited = true;
@@ -204,17 +203,13 @@ impl Session {
             if self.declares_or_ext_declares(st, "oninit") {
                 self.note_cleared_read(st);
             }
-            if let Err(e) = self.run_oninit(st) {
-                // No page was built: the next use builds it, and runs OnInit, again.
-                if matches!(e, Signal::Error(_)) {
-                    self.clear_failed_page_var(st);
-                }
-                return Err(e);
-            }
+            let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
             }
+            drop(s);
+            r?;
         }
         Ok(inst)
     }

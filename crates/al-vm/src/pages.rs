@@ -370,7 +370,6 @@ pub use open::{FunctionRunner, PageValuesCheckpoint};
 pub(crate) use open::{SavedRow, TestEndValues, written_by_routine};
 mod action_body;
 mod card_part_new_host;
-pub(crate) mod early_oninit;
 mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;

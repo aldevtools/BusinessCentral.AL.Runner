@@ -923,7 +923,6 @@ impl Session {
                 // reads `CurrPage.Caption` before Dimension Management runs the page); an assignment still needs an open page
                 //.
                 // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
-                self.page_var_setting(st, false)?;
                 if !args.is_empty() && !st.borrow().open {
                     if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
                         st.borrow_mut().assign_caption(t.to_string(), true);
@@ -992,7 +991,6 @@ impl Session {
                 // what the page opens with, for Run and RunModal alike
                 // (corpus:"Probe Page Variable Editable").
                 if !st.borrow().open {
-                    self.page_var_setting(st, true)?;
                     return match args.first() {
                         Some(v) => {
                             let on = ops::truthy(v)?;
@@ -1064,24 +1062,23 @@ impl Session {
                 self.pages.traps.push(st.clone());
                 Ok(Value::Null)
             }
-            PageMethod::LookupMode => {
-                self.page_var_setting(st, args.is_empty())?;
-                match args.first() {
-                    Some(v) => {
-                        let on = ops::truthy(v)?;
-                        st.borrow_mut().set_lookup_mode(on);
-                        Ok(Value::Null)
-                    }
-                    None => Ok(self.page_var_lookup_mode(st)),
+            PageMethod::LookupMode => match args.first() {
+                Some(v) => {
+                    let on = ops::truthy(v)?;
+                    st.borrow_mut().set_lookup_mode(on);
+                    Ok(Value::Null)
                 }
-            }
+                None => Ok(self.page_var_lookup_mode(st)),
+            },
             // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
             PageMethod::SetRecord => match args.first() {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
                     // A call on a Page variable that never ran constructs the page, and its OnInit runs then
                     // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
-                    self.page_var_setting(st, true)?;
+                    if !st.borrow().typed_handler && !st.borrow().open {
+                        self.construct_page(st)?;
+                    }
                     // Inside a Page-typed modal handler the page holds the record already
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
@@ -1120,11 +1117,12 @@ impl Session {
                     }
                 }
                 // A Page variable that never ran and has no OnInit is built here for its blank record (the blank-row path below;
-                // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned.
+                // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned, except on a
+                // variable a failed RunModal cleared, whose OnInit runs again (`page_var_view.rs`).
                 if st.borrow().instance.is_none()
                     && self.never_ran_page_var(st)
                     && matches!(args.first(), Some(Value::Record(_)))
-                    && !self.declares(st, "oninit")
+                    && (st.borrow().cleared_by_error || !self.declares(st, "oninit"))
                 {
                     self.construct_page(st)?;
                 }
@@ -1491,12 +1489,8 @@ impl Session {
 
     /// Whether the open page `st` hands its selection to a record `dst` without filters whose table holds no row.
     fn selection_into_empty_table(&mut self, st: &St, dst: &Rec) -> bool {
-        st.borrow().open && self.unfiltered_over_empty_table(dst)
-    }
-
-    /// Whether the record `dst` has no filters and its table holds no row.
-    pub(super) fn unfiltered_over_empty_table(&mut self, dst: &Rec) -> bool {
-        dst.borrow().filters.is_empty()
+        st.borrow().open
+            && dst.borrow().filters.is_empty()
             && matches!(
                 self.record_op(RecordOp::IsEmpty, dst, &mut []),
                 Ok(Value::Boolean(true))
