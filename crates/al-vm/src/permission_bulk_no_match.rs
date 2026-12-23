@@ -296,15 +296,29 @@ impl Session {
         self.test_method_state() == Some(MethodState::Disabled)
     }
 
+    /// The running test method has the TestPermissions of its codeunit or `Disabled`: its own attribute brings no other value (a value
+    /// that only repeats the codeunit's reaches the platform as the codeunit's does, `effective_test_permissions`). True outside a test
+    /// method (an install, an OnRun). `[TestPermissions(Restrictive)]` and `(NonRestrictive)` in a codeunit of another value are cell 28
+    /// of corpus PR 2136 (`test_method_state`): what a read-permission call answers there differs by host.
+    pub(crate) fn test_method_adds_no_permissions(&self) -> bool {
+        match &self.test_method_permissions {
+            Some((object, v)) if *object == self.test_object() => {
+                v.eq_ignore_ascii_case("Disabled") || v.eq_ignore_ascii_case(self.codeunit_test_permissions())
+            }
+            _ => true,
+        }
+    }
+
     /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.
     pub(crate) fn test_permissions_disabled(&self) -> bool {
+        self.codeunit_test_permissions().eq_ignore_ascii_case("Disabled")
+    }
+
+    /// The TestPermissions of the test codeunit of the running test (its first frame).
+    fn codeunit_test_permissions(&self) -> &str {
         let heads = self.engine.program.objects.heads();
-        self.frames.get(self.test_frame_base()).is_some_and(|&t| {
-            heads[t]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
-        })
+        let codeunit = self.frames.get(self.test_frame_base()).map(|&t| &heads[t]);
+        crate::test_runner_host::codeunit_test_permissions(codeunit.map_or(&[], |c| c.properties.as_slice()))
     }
 
     /// The code that makes the access in a shape the no-match probes measured:

@@ -146,7 +146,7 @@ impl Session {
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
+                let schema = self.report_schema(&inst)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
             }
@@ -419,7 +419,7 @@ impl Session {
                 // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
+                let schema = self.report_schema(&inst)?;
                 let o = &schema.engine.program.objects[schema.object];
                 let names = match args.first() {
                     None => true,
@@ -472,7 +472,7 @@ impl Session {
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, how)?.0;
-                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
+                let schema = self.report_schema(&inst)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
                 // property in both directions (reports/TestReportRuntimeContracts.al:416-440).
@@ -486,7 +486,7 @@ impl Session {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
                 self.variable_run_again(id, &inst, &running)?;
-                let schema = self.report_variable_run_schema(&inst, id == ids::REPORT_RUNMODAL_1)?;
+                let schema = self.report_variable_run_schema(&inst)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
@@ -569,8 +569,8 @@ impl Session {
                         schema.name()
                     ));
                 }
-                let how = permission_gates::Call::of_run(id == ids::REPORT_RUNMODAL_3, args, number.is_some());
-                let quit = self.report_init_admitted(&inst, &schema, how)?;
+                let id_alone = args.len() == 1 && number.is_none();
+                let quit = self.report_init(&inst)?;
                 // Without a client a request page that would open raises here (a page background task worker) or is skipped
                 // (the test session under `--no-client`); the report has no OnInitReport (`clientless.rs`).
                 let modal = id == ids::REPORT_RUNMODAL_3;
@@ -585,8 +585,8 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, how);
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), how.is_id_alone(), run)
+                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, id_alone);
+                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), id_alone, run)
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
@@ -631,7 +631,7 @@ impl Session {
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
                 let (inst, schema) = self.report_start_by_number(id, number.as_ref().or(args.first()))?;
-                if self.report_init_admitted(&inst, &schema, permission_gates::Call::Other)? {
+                if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
                 let ran = self.report_execute_run(&inst, &schema, parameters, args.get(2), RefCall::StaticExecute);
@@ -649,7 +649,7 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None, permission_gates::Call::Other)
+                self.report_run(&inst, &schema, Entry::Print, false, None, false)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
@@ -799,8 +799,8 @@ impl Session {
         Ok(self.report_extension_state(&base, ext))
     }
 
-    /// The schema of `inst`'s object for a use that is no start; refuses a report the runtime cannot run, and a report that declares
-    /// InherentPermissions or InherentEntitlements (main's text). The starts a gate serves read it with `report_schema_started`.
+    /// The schema of `inst`'s object for a use that is no start; refuses a report the runtime cannot run, and a report whose
+    /// InherentPermissions or InherentEntitlements are in force. The starts a gate serves read it with `report_schema_started`.
     fn report_schema(&self, inst: &Inst) -> Result<Schema, Signal> {
         self.declaring_refused(inst.borrow().object as usize)?;
         self.report_schema_started(inst)
@@ -874,8 +874,7 @@ impl Session {
     // ------------------------------------------------------------------ OnInitReport
 
     /// First use of an instance: its globals are made and, for a report, `OnInitReport` runs once.
-    pub(crate) fn first_use(&mut self, inst: &Inst, routine: usize) -> Result<(), Signal> {
-        self.variable_procedure_ran(inst);
+    pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         self.excel_sheets_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
@@ -888,7 +887,7 @@ impl Session {
         if inst.borrow().initialized {
             return Ok(());
         }
-        if self.report_init_by(inst, crate::state::ReportStart::FirstUse, Some(routine))? {
+        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {
             return unsupported("CurrReport.Quit in OnInitReport while a procedure first uses the report (not pinned)");
         }
         // The request page's OnInit runs here, after OnInitReport and before the procedure's body, so what the procedure sets
@@ -912,11 +911,11 @@ impl Session {
     /// Makes the globals of `inst` and, for a report that had none, runs `OnInitReport`. Returns
     /// whether the trigger quit the report.
     fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
-        self.report_init_by(inst, crate::state::ReportStart::Init, None)
+        self.report_init_by(inst, crate::state::ReportStart::Init)
     }
 
-    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport, `routine` the procedure a first use calls.
-    fn report_init_by(&mut self, inst: &Inst, start: ReportStart, routine: Option<usize>) -> Result<bool, Signal> {
+    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
+    fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         if first {
             self.report
@@ -937,7 +936,7 @@ impl Session {
             return Ok(false);
         }
         let on_init = o.report.as_ref().and_then(|r| r.on_init);
-        self.report_admission_at(object, start, on_init.is_some(), routine)?;
+        self.report_admission_at(object, start, on_init.is_some())?;
         let Some(on_init) = on_init else { return Ok(false) };
         // CurrReport.Quit in OnInitReport stops OnPreReport and the body
         // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).
@@ -1126,7 +1125,6 @@ impl Session {
             f.initialized = true;
             f.rerun = true;
         }
-        self.variable_continues(old, &fresh);
         fresh
     }
 
@@ -1283,7 +1281,8 @@ impl Session {
 
     // ------------------------------------------------------------------ the run
 
-    /// `record_ref`: the RecordRef of an Execute with parameters, whose view the run applies after them (`report_body`).
+    /// `record_ref`: the RecordRef of an Execute with parameters, whose view the run applies after them (`report_body`). `id_alone`: the
+    /// start is `Report.Run(Id)` or `Report.RunModal(Id)` with nothing else (`report_start_gate`).
     fn report_run(
         &mut self,
         inst: &Inst,
@@ -1291,9 +1290,9 @@ impl Session {
         entry: Entry,
         window: bool,
         record_ref: Option<Value>,
-        how: permission_gates::Call,
+        id_alone: bool,
     ) -> Result<(), Signal> {
-        self.report_run_gate(inst, schema, how)?;
+        self.report_start_gate(inst, schema, permission_gates::StartKind::Run, id_alone)?;
         self.report.print_only_if_detail = false;
         // `window` says whether the request page opens: the instance's UseRequestPage, which falls
         // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
@@ -2370,9 +2369,13 @@ impl Session {
             }
             (inst, schema, false)
         };
-        let ref_of_item = Self::ref_of_item(&schema, record_ref);
-        let start = self.report_save_start(at != 0, result_used, &format, &parameters, ref_of_item, &target);
-        self.report_start_gate(&inst, &schema, start)?;
+        let served = at != 0
+            && result_used
+            && format == "Xml"
+            && parameters.is_empty()
+            && record_ref.is_none()
+            && matches!(target, SaveTarget::Stream(_));
+        self.report_start_gate(&inst, &schema, permission_gates::StartKind::Save, served)?;
         let custom = (format != "Xml")
             .then(|| self.custom_layout(&schema))
             .transpose()?
@@ -2461,7 +2464,7 @@ impl Session {
                 )
             })
         });
-        let quit = if at == 0 { quit } else { self.report_init_gated(&inst)? };
+        let quit = if at == 0 { quit } else { self.report_init(&inst)? };
         if quit {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }
