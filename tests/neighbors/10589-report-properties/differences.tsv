@@ -33,3 +33,6 @@ NB RP Tests::MultiSheetsVariableExcelFromLayout	ASSUMED ran-after-refused-step,r
 # InherentVariableRun, InherentRestrictiveMethod and "NB RP No Property Tests"::InherentRunWithoutTestPermissions. The four
 # inherent ones state BC's value and are refused until InherentPermissions on reports is served (runner issue 10589).
 NB RP Tests::LimitRequestPageOtherErrorRefused	REFUSED an error in a request page save run
+NB RP No Property Tests::InherentRunWithoutTestPermissions	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RP Tests::InherentStaticSaveAsRuntimeId	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RP Tests::InherentVariableRun	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
