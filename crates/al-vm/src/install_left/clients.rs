@@ -223,6 +223,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         active: _,
         // 0 again when the install code has ended (`Session::move_install_clock`).
         install_lead_ms: _,
+        // Carried: `Baseline::install_end`.
+        install_end: _,
         language: _,
         install_view,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it

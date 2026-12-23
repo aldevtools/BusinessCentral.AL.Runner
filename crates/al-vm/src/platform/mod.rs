@@ -103,12 +103,25 @@ pub(crate) struct EventStats {
     /// How far before the run clock the session logged in, while it runs install code, else 0
     /// (`Session::move_install_clock`, its one writer).
     pub install_lead_ms: std::cell::Cell<i64>,
+    /// The end of the install code the session's data comes from (`Session::move_install_clock`, `Baseline::install_end`).
+    pub install_end: std::cell::Cell<Option<i64>>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
     /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+}
+
+impl EventStats {
+    /// The login of a session that started when the clock read `start`: before `start` while the session runs install code,
+    /// else after the install code its data comes from (ADR-045 amendment 2026-12-23).
+    pub fn login_millis(&self, start: i64) -> i64 {
+        match self.install_lead_ms.get() {
+            0 => self.install_end.get().map_or(start, |end| start.max(end + 1)),
+            lead => start - lead,
+        }
+    }
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -747,11 +760,13 @@ impl Providers {
         Ok(self.of_installed_apps(t, kind, all))
     }
 
-    /// The session's identity with the login of the code that runs now (`EventStats::install_lead_ms`).
+    /// The session's identity with the login the code that runs now sees.
     fn login_ident(&self) -> Ident {
-        let mut i = self.ident.clone();
-        i.login_millis -= self.events.install_lead_ms.get();
-        i
+        let login_millis = self.events.login_millis(self.ident.login_millis);
+        Ident {
+            login_millis,
+            ..self.ident.clone()
+        }
     }
 
     /// The rows of a table that is listed in full, as the test session sees them.
@@ -777,12 +792,12 @@ impl Providers {
         // Published Application follows that setting too, but the setting does not change while a session lives (it is
         // set on the engine before its sessions start, `Engine::dependencies_published_global`), so the session keeps its
         // listing as for every other table.
-        // So are the tables that show the login, while install code runs.
+        // So are the tables that show the login, where it is not the host's clock at the session's start.
         let login = matches!(
             kind,
             Virtual::Session | Virtual::ActiveSession | Virtual::ServerInstance
         );
-        if (login && self.events.install_lead_ms.get() != 0)
+        if (login && self.events.login_millis(self.ident.login_millis) != self.ident.login_millis)
             || kind == Virtual::NavAppInstalledApp
                 && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
         {

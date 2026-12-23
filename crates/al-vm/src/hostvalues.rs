@@ -50,31 +50,33 @@ impl Session {
         self.host.clock.now_utc_millis() + self.waited_ms
     }
 
-    /// Install code begins (`on`) or ends (`Session::set_install_scope`, its one caller): its clock, its stamps and its
-    /// session's login lie [`INSTALL_LEAD_MS`] before the run clock, so the rows it writes are older than the login of the
-    /// test session (ADR-045 amendment 2026-12-23, assumption `install-row-created-at`). At the end every value is what
-    /// it is without the lead.
+    /// Install code begins (`on`) or ends (`Session::set_install_scope`, its one caller): its clock and its session's login
+    /// lie [`INSTALL_LEAD_MS`] before the run clock, so the rows it writes are older than the login of the test session
+    /// (ADR-045 amendment 2026-12-23, assumption `install-row-created-at`). They lie not before midnight, so install code sees
+    /// the day of the tests, also on the real clock, and not before a stamp the data holds. At the end the clock is what it is
+    /// without the lead, or just after the install code if that ran longer than the lead (`EventStats::login_millis`).
     pub(crate) fn move_install_clock(&mut self, on: bool) {
         if on == self.install_scope {
             return;
         }
-        let kept = &self.events.event_stats.install_lead_ms;
         let now = self.now_millis();
-        let value = |ms: i64| (unix_epoch_day() - 1) * MS_PER_DAY + ms + 1;
-        // Not before midnight: install code sees the day of the tests, also on the real clock.
-        let lead = if on {
-            INSTALL_LEAD_MS.min(now.rem_euclid(MS_PER_DAY))
+        let stats = &self.events.event_stats;
+        if on {
+            let since_stamp = (now - self.last_stamp - 1).max(0);
+            let lead = INSTALL_LEAD_MS.min(now.rem_euclid(MS_PER_DAY)).min(since_stamp);
+            stats.install_lead_ms.set(lead);
+            self.waited_ms -= lead;
         } else {
-            kept.get()
-        };
-        kept.set(if on { lead } else { 0 });
-        let by = if on { -lead } else { lead };
-        match on {
-            true => al_builtins::install_clock::begin(value(now + by), lead),
-            false => al_builtins::install_clock::end(value(now.max(self.last_stamp))),
+            self.last_stamp = self.last_stamp.max(now);
+            stats.install_end.set(Some(self.last_stamp));
+            self.waited_ms += stats.install_lead_ms.take();
+            self.start_after_last_stamp();
         }
-        self.waited_ms += by;
-        self.last_stamp += by;
+    }
+
+    /// The clock moves on to just after the last stamp, if it is not later.
+    pub(crate) fn start_after_last_stamp(&mut self) {
+        self.waited_ms += (self.last_stamp + 1 - self.now_millis()).max(0);
     }
 
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.

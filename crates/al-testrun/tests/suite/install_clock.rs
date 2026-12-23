@@ -256,8 +256,15 @@ codeunit 50310 "Clock Tests"
         if A.SystemCreatedAt > CurrentDateTime then Error('later');
     end;
     [Test] procedure BeforeLogin() var A: Record "Row"; S: Record "Active Session"; begin
-        A.Get(1); S.Get(ServiceInstanceId(), SessionId());
-        if A.SystemCreatedAt > S."Login Datetime" then Error('row %1, login %2', A.SystemCreatedAt, S."Login Datetime");
+        A.FindLast(); S.Get(ServiceInstanceId(), SessionId());
+        if A.SystemCreatedAt >= S."Login Datetime" then Error('row %1, login %2', A.SystemCreatedAt, S."Login Datetime");
+    end;
+    [Test] procedure AfterLogin() var A: Record "Row"; S: Record "Active Session"; begin
+        S.Get(ServiceInstanceId(), SessionId());
+        if S."Login Datetime" > CurrentDateTime then Error('login %1, now %2', S."Login Datetime", CurrentDateTime);
+        A.Id := 9; A.Insert();
+        if A.SystemCreatedAt <= S."Login Datetime" then Error('row %1, login %2', A.SystemCreatedAt, S."Login Datetime");
+        if A.SystemCreatedAt > CurrentDateTime then Error('row %1, now %2', A.SystemCreatedAt, CurrentDateTime);
     end;
     [Test] procedure InstallDay() var A: Record "Row"; begin
         A.Get(1); if A.Day <> Today then Error('install %1, today %2', A.Day, Today);
@@ -265,14 +272,19 @@ codeunit 50310 "Clock Tests"
 }
 "#;
 
-/// The result of `test` of the app of [`ONE_ROUTINE`], with the platform `System` app, which declares `Active Session`.
+/// The result of `test` of the app of [`ONE_ROUTINE`].
 fn one_routine(test: &str) -> TestResult {
+    result_with_platform(ONE_ROUTINE, test)
+}
+
+/// The result of `test` of the app `src`, with the platform `System` app, which declares `Active Session`.
+fn result_with_platform(src: &str, test: &str) -> TestResult {
     let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).expect("System.app"))
         .expect("System.app reads")
         .1;
     let platform = al_sema::workspace::PLATFORM_APP_ID;
     let apps = vec![
-        app("test", &[platform], ONE_ROUTINE.into()),
+        app("test", &[platform], src.into()),
         al_sema::workspace::AppSource {
             id: platform.into(),
             name: "System".into(),
@@ -298,6 +310,20 @@ fn a_sort_on_the_stamp_of_a_one_routine_table_is_a_clean_pass() {
 #[test]
 fn a_stamp_compared_with_the_login_is_marked_also_with_one_routine() {
     passes_marked(&one_routine("BeforeLogin"));
+}
+
+/// Install code that takes longer than its lead (here 13 hours) ends before the login all the same: the login and the clock
+/// of the tests move on (ADR-045 amendment 2026-12-23, condition 1).
+#[test]
+fn install_code_longer_than_the_lead_is_older_than_the_login() {
+    let long = ONE_ROUTINE.replace(
+        "if R.Insert() then; end;",
+        "if R.Insert() then; Sleep(46800000); R.Id := 2; if R.Insert() then; end;",
+    );
+    assert_ne!(long, ONE_ROUTINE);
+    for test in ["BeforeLogin", "AfterLogin"] {
+        assert_eq!(result_with_platform(&long, test).outcome, Outcome::Pass, "{test}");
+    }
 }
 
 /// The real clock at 01:34:56: the lead stops at midnight, so install code and the test read the same Today.
