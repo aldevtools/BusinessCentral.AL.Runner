@@ -143,8 +143,13 @@ impl Session {
         let record_field = matches!(page_of(&engine, st).controls[read].binding, ir::Binding::Field(_));
         let card_part = !pc.list_part;
         drop(engine);
-        let measured =
-            (matches!(pc.link, Link::None | Link::Field | Link::FieldWithView) && pc.plain()) || pc.on_matrix_host();
+        // A `const(..)` link too, behind no property or the literal true (PartUnderGroupRowState.al `KPlain_*` `PlainCCstN`,
+        // `DPlain_NoHost_*` `PlainCCst`, `Ctl_Empty_*`, corpus PR 2588).
+        let measured = (matches!(pc.link, Link::None | Link::Field | Link::FieldWithView) && pc.plain())
+            || pc.on_matrix_host()
+            || (pc.link == Link::Const
+                && !pc.extension
+                && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue));
         if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);
@@ -157,7 +162,7 @@ impl Session {
     /// (PartUnderGroupNeighbours.al `Lnk_*`, `LnkNS_*`, corpus PR 2513; PartUnderGroupRowState.al, corpus PR 2588). Card
     /// with a source table: every route `measured_host_part` takes. Card without one (`const(..)` and unlinked parts) and
     /// Document with one (linked parts): OpenEdit and OpenView. Never a host `CurrPage.Editable(false)` locked, a part an
-    /// extension adds, or another link. The part control: no property, the literal true, or an expression that is true.
+    /// extension adds, or another link. The part control: no property, the literal true, an Enabled expression, or an Editable expression that is true.
     fn group_over_other_link_measured(&mut self, pc: &PartControl) -> Result<bool, Signal> {
         let h = pc.host.borrow();
         let locked = h.editable_off;
@@ -248,7 +253,8 @@ impl Session {
                 && pc.list_part
                 && pc.link == Link::None
                 && !pc.extension
-                && pc.props == Props::EditableTrue);
+                && pc.props == Props::EditableTrue
+                && !pc.host.borrow().editable_off);
         let applies = part_control
             && !pc.host_has_source
             && pc.host.borrow().test_open_view()

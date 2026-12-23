@@ -5,7 +5,8 @@
 //! Probe corpus PR 2204 (merged on corpus master as c2be727, not in the pin yet),
 //! tests/al-language/pages/parts/ReadOnlyHostPartCells.al, codeunit 80792 "LT RHP Tests" (assumption
 //! `read-only-host-controls`), and corpus PR 2144 `OpenEdit_ReadOnlyCardHost_PartCells`,
-//! `OpenView_ReadOnlyCardHost_PartCells`. Every major of the corpus CI agrees in every cell. The deciding fact is the host
+//! `OpenView_ReadOnlyCardHost_PartCells`, and corpus PR 2513 round 3 (merged, the same file: `*Ro`, `*RoSrc`, al-runner
+//! issue 11094) for the further routes and host states. Every major of the corpus CI agrees in every cell. The deciding fact is the host
 //! Card's own `Editable = false`: every field of each part reads No under it. Served are only the facts the cells measured,
 //! each by equality; every other shape takes main's path (`part_field_gate`, `control_editable`):
 //! - the binding: a field of Rec, a page variable, an element of a page array of a type PR 2144 measured (`Qty`, `Plain`,
@@ -14,9 +15,15 @@
 //!   (`*_RoSrcHost`), with no page property but PageType, SourceTable, Editable, ApplicationArea and UsageCategory;
 //! - the route (`host_route_measured`): the test's OpenEdit or OpenView (`OpenEdit_RoHost`, `OpenView_RoHost`), its
 //!   OpenNew over a table (`OpenNew_RoSrcHost`), TestPage.Trap with the static `Page.Run(Id)` (`PageRun_RoHost`), the
-//!   static `Page.RunModal(Id)` with a handler (`RunModal_RoHost`), still as opened;
-//! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), and the
-//!   only calls of the test on the host are value and `Editable()` reads of its controls;
+//!   static `Page.RunModal(Id)` with a handler (`RunModal_RoHost`), still as opened; `Page.Run` or a Page variable's
+//!   `Run` answered by a PageHandler (`PageHandlerRo*`, `VarRunHandlerRo*`), a Page variable's `Run` caught by a Trap,
+//!   also after SetRecord, and `Page.Run` with a record (`VarRunTrapRo*`, `SetRecordRunTrapRoSrc`,
+//!   `RunRecordTrapRoSrc`), its `RunModal` with a handler (`VarRunModalRo*`), and OpenEdit then the View action
+//!   (`ViewActionRo*`);
+//! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), or was
+//!   opened with OpenEdit and shows none (`NoRowRoSrc`); the test's calls on it are reads of the page and its controls,
+//!   the View action, and after OpenEdit `Next`, `GoToKey` and a filter (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`,
+//!   `FilteredRoSrc`);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
 //!   `InsertAllowed = false`, `DeleteAllowed = false`, Editable, ApplicationArea and UsageCategory;
@@ -39,8 +46,8 @@
 //! A part control that says the literal `Editable = false` is `part_field_gate`'s, which answers it on its pin
 //! (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), so the pass stays clean.
 //!
-//! Not served (main's path), as no cell measures them under a read-only host: a PageHandler, a Page variable's Run, the
-//! Edit or View action, a host on no row or moved by the test, a Document or ListPlus host (measured only
+//! Not served (main's path), as no cell measures them under a read-only host: the Edit action, the View action after
+//! another open, a host on no row or moved by another route, a Document or ListPlus host (measured only
 //! over a table, by OpenEdit and OpenView, with a linked part: `*_RoDocHost`, `*_RoPlusHost`), a part of a part, a page
 //! extension of host or part, a control bound to another expression, any other property or value of the pages, the part
 //! control, the field control or a group around them (a literal Visible, a property expression that is false, a

@@ -255,6 +255,25 @@ page 50797 "NHL Ctl Plus"
     }
 }
 
+// A read-only host Card over the routes and host calls of issue 11094, and next to them ones no cell has.
+page 50798 "NHL Ro Part"
+{
+    PageType = ListPart;
+    SourceTable = "NHL Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    layout { area(Content) { repeater(Rows) { field(Note; NoteText) { } } } }
+    var NoteText: Text[30];
+}
+
+page 50799 "NHL Ro Card"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+    Editable = false;
+    layout { area(Content) { part(Lines; "NHL Ro Part") { SubPageLink = Head = field("No."); } } }
+}
+
 codeunit 50790 "NHL Tests"
 {
     Subtype = Test;
@@ -926,4 +945,109 @@ codeunit 50790 "NHL Tests"
         if Format(TP.CardTrue.Note.Editable()) <> 'No' then
             Error('Keep_View_Plus_CardTrue: got %1, want No', Format(TP.CardTrue.Note.Editable()));
     end;
+
+    [Test]
+    procedure Served_Ro_ViewAction()
+    var
+        TP: TestPage "NHL Ro Card";
+        Card: Page "NHL Ro Card";
+        Head: Record "NHL Head";
+    begin
+        Init();
+        HandlerRead := '';
+        TP.OpenEdit();
+        TP.View().Invoke();
+        HandlerRead := Format(TP.Lines.Note.Editable());
+        if HandlerRead <> 'No' then
+            Error('Served_Ro_ViewAction: got %1, want No', HandlerRead);
+    end;
+
+    [Test]
+    [HandlerFunctions('RoHandler')]
+    procedure Served_Ro_PageHandler()
+    var
+        TP: TestPage "NHL Ro Card";
+        Card: Page "NHL Ro Card";
+        Head: Record "NHL Head";
+    begin
+        Init();
+        HandlerRead := '';
+        Page.Run(Page::"NHL Ro Card");
+        if HandlerRead <> 'No' then
+            Error('Served_Ro_PageHandler: got %1, want No', HandlerRead);
+    end;
+
+    [Test]
+    procedure Served_Ro_GoToKey()
+    var
+        TP: TestPage "NHL Ro Card";
+        Card: Page "NHL Ro Card";
+        Head: Record "NHL Head";
+    begin
+        Init();
+        HandlerRead := '';
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        HandlerRead := Format(TP.Lines.Note.Editable());
+        if HandlerRead <> 'No' then
+            Error('Served_Ro_GoToKey: got %1, want No', HandlerRead);
+    end;
+
+    [Test]
+    procedure Keep_Ro_Previous()
+    var
+        TP: TestPage "NHL Ro Card";
+        Card: Page "NHL Ro Card";
+        Head: Record "NHL Head";
+    begin
+        Init();
+        HandlerRead := '';
+        TP.OpenEdit();
+        TP.Previous();
+        HandlerRead := Format(TP.Lines.Note.Editable());
+        if HandlerRead <> 'Yes' then
+            Error('Keep_Ro_Previous: got %1, want Yes', HandlerRead);
+    end;
+
+    [Test]
+    procedure Keep_Ro_Last()
+    var
+        TP: TestPage "NHL Ro Card";
+        Card: Page "NHL Ro Card";
+        Head: Record "NHL Head";
+    begin
+        Init();
+        HandlerRead := '';
+        TP.OpenEdit();
+        TP.Last();
+        HandlerRead := Format(TP.Lines.Note.Editable());
+        if HandlerRead <> 'Yes' then
+            Error('Keep_Ro_Last: got %1, want Yes', HandlerRead);
+    end;
+
+    [Test]
+    [HandlerFunctions('RoHandler')]
+    procedure Keep_Ro_SetRecordHandler()
+    var
+        TP: TestPage "NHL Ro Card";
+        Card: Page "NHL Ro Card";
+        Head: Record "NHL Head";
+    begin
+        Init();
+        HandlerRead := '';
+        Head.Get('H1');
+        Card.SetRecord(Head);
+        Card.Run();
+        if HandlerRead <> 'Yes' then
+            Error('Keep_Ro_SetRecordHandler: got %1, want Yes', HandlerRead);
+    end;
+
+    [PageHandler]
+    procedure RoHandler(var TP: TestPage "NHL Ro Card")
+    begin
+        HandlerRead := Format(TP.Lines.Note.Editable());
+    end;
+
+    var
+        HandlerRead: Text;
 }
