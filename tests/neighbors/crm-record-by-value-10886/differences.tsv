@@ -106,3 +106,7 @@ NBO Tests::E4_VarRecordsPublisher_ValueSubscriber	ASSUMED recordref-gettable-crm
 NBO Tests::E5_VarVariantsPublisher_ValueSubscriber	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 E5)
 NBO Tests::E9_TemporaryToPublisherAndSubscriber	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 E9)
 NBO Tests::T5_FilledToFresh	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 T5)
+NBO Tests::R2_OpenRef_Reset	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 R2)
+NBO Tests::R3_OpenRef_SetTableIntoFresh	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 R3)
+NBO Tests::R4_OpenRef_SetTableIntoOpen	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 R4)
+NBO Tests::R8_OpenRef_Duplicate	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 R8)

@@ -111,6 +111,11 @@ codeunit 50908 "NBO Tests"
     [Test] procedure Copy_FreshIntoOpen() begin CopyIs('Open', 'Fresh', 'Connection', 'Connection'); end;
     [Test] procedure Copy_OpenIntoOpen() begin CopyIs('Open', 'Open', '', 'Share'); end;
 
+    [Test] procedure R1_OpenRef_FieldRead() begin Is('R1', ''); end;
+    [Test] procedure R2_OpenRef_Reset() begin Is('R2', ''); end;
+    [Test] procedure R3_OpenRef_SetTableIntoFresh() begin Is('R3', 'Argument'); end;
+    [Test] procedure R4_OpenRef_SetTableIntoOpen() begin Is('R4', ''); end;
+    [Test] procedure R8_OpenRef_Duplicate() begin Is('R8', 'Argument'); end;
     // With the connection every copy runs, and only ShareTable raises. main refuses these: they stay last, so that no other test runs after
     // a refused one.
     [Test] procedure D5_CopyIntoItOpens() begin Is('D5', ''); end;
@@ -150,6 +155,7 @@ codeunit 50908 "NBO Tests"
         Ordinary: Record "NBC Ordinary";
         Publisher: Codeunit "NBO Publisher";
         Ref: RecordRef;
+        Ref2: RecordRef;
         Values: array[2] of Variant;
         Filled: Variant;
         Held: Variant;
@@ -163,6 +169,8 @@ codeunit 50908 "NBO Tests"
         Rows[2].A := 1;
         Filled := Bound;
         Values[1] := Bound;
+        if CopyStr(Cell, 1, 1) = 'R' then
+            Ref.GetTable(Bound);
         if CopyStr(Cell, 1, 1) in ['B', 'D'] then
             OpenBy(Cell, Fresh, Bound);
         Disconnect();
@@ -223,6 +231,11 @@ codeunit 50908 "NBO Tests"
             'C20': Txt := Format(Bound.RecordId());
             'C22': Bound2.CopyFilters(Bound);
             'C24': Txt := Bound.FieldCaption(A);
+            'R1': if Format(Ref.Field(2).Value) <> '1' then Error('A: %1', Ref.Field(2).Value);
+            'R2': Ref.Reset();
+            'R3': Ref.SetTable(Fresh);
+            'R4': begin Ref.SetTable(Bound2); if Bound2.A <> 1 then Error('A: %1', Bound2.A); end;
+            'R8': Ref2 := Ref.Duplicate();
             'C25': if Bound.HasFilter() then Error('a filter');
             else TemporaryRow.Copy(Fresh);
         end;

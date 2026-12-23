@@ -1510,6 +1510,13 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
+/// The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
+fn too_many_registers(routine: &str) -> Signal {
+    Signal::unsupported(format!(
+        "routine `{routine}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them"
+    ))
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -2739,11 +2746,7 @@ impl Session {
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
             self.run_chunk(chunk, &mut frame)
         } else {
-            // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
-            Err(Signal::unsupported(format!(
-                "routine `{}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them",
-                r.name
-            )))
+            Err(too_many_registers(&r.name))
         };
         outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {

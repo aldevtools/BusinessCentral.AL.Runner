@@ -1455,15 +1455,7 @@ impl Session {
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)
             }
-            "Duplicate" => {
-                // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
-                // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
-                let copy = rec.borrow().clone();
-                Ok(handle(
-                    "RecordRef",
-                    LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
-                ))
-            }
+            "Duplicate" => self.rr_duplicate(&rec),
             "SystemIdNo" | "SystemCreatedAtNo" | "SystemCreatedByNo" | "SystemModifiedAtNo" | "SystemModifiedByNo" => {
                 let field = method.trim_end_matches("No").replace("SystemIdNo", "SystemId");
                 match t.fields.iter().find(|f| f.name == field) {
@@ -1663,6 +1655,17 @@ impl Session {
         }
     }
 
+    /// `RecordRef.Duplicate`. A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
+    /// corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
+    fn rr_duplicate(&self, rec: &Rec) -> Result<Value, Signal> {
+        self.copied_crm_record_check(rec)?;
+        let copy = rec.borrow().clone();
+        Ok(handle(
+            "RecordRef",
+            LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
+        ))
+    }
+
     /// `RecordRef.SetTable`: the record variable took the ref's filters, a write of its filters (the page's filter reading counts
     /// writes, `filter_generation`).
     fn rr_set_table_counted(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
@@ -1761,6 +1764,7 @@ impl Session {
         // SetTable_TempIntoPermanent_State, _Insert, _ModifyDelete, _FilteredSource, SetTable_PermanentIntoTemporary_State).
         // The record keeps its own SecurityFiltering, also one a SecurityFiltering(x) call set (al-language/reports/runtime/
         // SFSecurityFilteringFlow.al:236-250, :261-265); ReadIsolation passes, below.
+        self.open_crm_record(dst)?;
         if !Rc::ptr_eq(rec, dst) {
             let s = rec.borrow();
             // SetTable does not move the target either (:123-127); GetTable takes the company.

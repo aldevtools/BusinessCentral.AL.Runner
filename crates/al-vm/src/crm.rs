@@ -178,8 +178,8 @@ impl Session {
 
     /// The connection check of a record method. An open record runs the ones that only use its buffer, its filters or the table's
     /// definition without a connection (C2 to C6, C8 to C10, C19 to C22, C24 and C25, and B12, of corpus PR 2581). `Validate` and `Modify` need it (C7
-    /// and C17). The methods that read or write rows run on Business Central too (C11 to C16 and C18), on rows that are not measured: they
-    /// keep raising.
+    /// and C17). The methods that read or write rows run on Business Central too, on the rows of the connection the record was opened
+    /// under (C11 to C16, C18 and G1 to G12): not served, they need the default connection as on main.
     pub(crate) fn method_connection_check(&self, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
         match method {
             RecordOp::Clear => self.clear_connection_check(rec),

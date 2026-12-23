@@ -66,13 +66,14 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         "B28_FilterFresh",
         "C7_ValidateOpen",
         "C17_ModifyOpen",
+        "R1_OpenRef_FieldRead",
         "Copy_TemporaryIntoTemporary",
         "Copy_TemporaryIntoFresh",
         "Copy_FreshIntoFresh",
         "Copy_OpenIntoFresh",
     ];
     let results = rt.results();
-    assert_eq!(results.len(), 147);
+    assert_eq!(results.len(), 152);
     let mut wrong = Vec::new();
     for r in results {
         let flagged = r.assumptions.iter().any(|a| a.info().id == id);
