@@ -120,7 +120,7 @@ impl Session {
         };
         let main = main_runs(&f, cause);
         let measured = match f.kind {
-            Kind::Dialog => self.dialog_landing_measured(st),
+            Kind::Dialog => true,
             _ => self.blank_row_measured(st),
         };
         let served = bc_runs(&f).filter(|bc| *bc == main || measured);

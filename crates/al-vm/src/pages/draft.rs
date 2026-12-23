@@ -576,8 +576,7 @@ impl Session {
             self.set_xrec_fields(st, last);
         }
         st.borrow_mut().new_row_inserted_by_trigger = false;
-        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-        self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        self.new_record_of_draft(st)?;
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());

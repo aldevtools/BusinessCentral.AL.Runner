@@ -137,10 +137,40 @@ impl Session {
         mode_lands && !unmeasured && Self::dialog_route(st).is_some() && self.is_source_dialog(st)
     }
 
-    /// The landing of a dialog is measured unless the page declares OnFindRecord and runs modally (BC asks OnFindRecord twice
-    /// there on the other page types, `blank_row_measured`; no dialog cell declares it).
-    pub(super) fn dialog_landing_measured(&self, st: &St) -> bool {
-        !(st.borrow().modal && self.declares_or_ext_declares(st, "onfindrecord"))
+    /// Whether a dialog's open asks OnFindRecord `=` before its `=><`: `RunModal` does, an action does not (cells Find_*, `find=2`
+    /// and `find=1`); `None`: not a dialog.
+    pub(super) fn dialog_asks_find_equals(&self, st: &St) -> Option<bool> {
+        self.is_source_dialog(st)
+            .then(|| Self::dialog_route(st) == Some(DialogRoute::RunModal))
+    }
+
+    /// OnNewRecord of a line `start_draft` starts. When an action with RunPageMode = Create opens a dialog, the table decides what
+    /// an error does: a held one leaves the draft on the page (cells Try_AC_*: `nameE=Yes;set=ok;rows=1`). A failed Get runs
+    /// OnNewRecord once more first (`n0=2`), and the second run decides.
+    pub(super) fn new_record_of_draft(&mut self, st: &St) -> Result<(), Signal> {
+        let create_open = st.borrow().before_first_open_row
+            && Self::dialog_route(st) == Some(DialogRoute::CreateAction)
+            && self.is_source_dialog(st);
+        if !create_open {
+            return match self.new_record_staged(st)? {
+                Landing::Done => Ok(()),
+                Landing::StampFailed(e) | Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => {
+                    Err(Signal::Error(e))
+                }
+            };
+        }
+        let shown = self.dialog_controls_when_held(st)?;
+        let mut landing = self.new_record_staged(st)?;
+        if let Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) = &landing
+            && ErrorClass::of(e) == Some(ErrorClass::RecordNotFound)
+        {
+            assume(Assumption::OpenNewDialogFirstRow);
+            landing = self.new_record_staged(st)?;
+        }
+        if self.dialog_landing_error(st, Cause::Open, landing)? {
+            st.borrow_mut().held_controls = shown;
+        }
+        Ok(())
     }
 
     /// What the blank landing of a dialog does with what it met; `true`: an error is held. `landing_verdict` decides by the class
@@ -162,7 +192,9 @@ impl Session {
                 assume(Assumption::OpenNewDialogFirstRow);
                 self.hold_landing_error(*e).map(|()| true)
             }
-            Verdict::Raise if class == ErrorClass::TestField && self.own_new_record_failed(st) => {
+            Verdict::Raise
+                if (class, route) == (ErrorClass::TestField, DialogRoute::RunModal) && self.own_new_record_failed(st) =>
+            {
                 self.hold_or_abort(st, cause, true, e)
             }
             Verdict::Raise => Err(Signal::Error(e)),

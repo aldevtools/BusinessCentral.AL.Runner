@@ -504,6 +504,19 @@ impl Session {
         }
     }
 
+    /// OnNewRecord with BelowxRec true, then its event; tells which of the two raised.
+    pub(in crate::pages) fn new_record_staged(&mut self, st: &St) -> Result<Landing, Signal> {
+        match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
+            other => other?,
+        };
+        match self.page_event(st, "onnewrecordevent", None, Some(true)) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordEventFailed(e)),
+            other => other?,
+        };
+        Ok(Landing::Done)
+    }
+
     /// `land_on_new_line`; `empty_view_cell`: a top-level page validates its stamped key values with a blank xRec, in primary
     /// key order (only the cells of `empty_view_open.rs` ask it). An error of that validation comes back as `Some`, before
     /// OnNewRecord runs.
@@ -580,17 +593,9 @@ impl Session {
             Err(Signal::Error(e)) => return Ok(Landing::StampFailed(e)),
             other => other?,
         }
-        match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
-            Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
-            other => {
-                other?;
-            }
-        }
-        match self.page_event(st, "onnewrecordevent", None, Some(true)) {
-            Err(Signal::Error(e)) => return Ok(Landing::NewRecordEventFailed(e)),
-            other => {
-                other?;
-            }
+        match self.new_record_staged(st)? {
+            Landing::Done => {}
+            failed => return Ok(failed),
         }
         // xRec is the new record itself there (corpus:"LT PnG New Record"/HandedRecordNoFilters `AGCR(,)`,
         // PnGHandedRecord `AGCR(FILTERED,FILTERED)`).
