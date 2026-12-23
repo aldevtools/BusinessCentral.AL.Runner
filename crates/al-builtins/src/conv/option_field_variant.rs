@@ -106,10 +106,7 @@ pub(super) fn reads_itself(name: &str, i: usize) -> bool {
             "System.Format#1" | "System.Format#2" | "System.FormatVariant#1" | "System.Clear#1",
             0
         ) | (
-            "Variant.Into#1"
-                | "FieldRef.Value#1"
-                | "FieldRef.ValueVariant#1"
-                | "FieldRef.ValueFieldRefValue#1",
+            "Variant.Into#1" | "FieldRef.Value#1" | "FieldRef.ValueVariant#1" | "FieldRef.ValueFieldRefValue#1",
             _
         )
     )
@@ -122,7 +119,8 @@ pub(super) fn reads_text(name: &str) -> bool {
         name,
         "Text.StrSubstNo#1"
             | "Dialog.Message#1"
-            | "Dialog.Error#1"
+            | "Dialog.Error#2"
+            | "Dialog.ErrorConstant#1"
             | "Dialog.ErrorNotLiteral#1"
             | "Dialog.ErrorComputed#1"
             | "Dialog.ErrorGlobalText#1"

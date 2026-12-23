@@ -89,7 +89,7 @@ impl Session {
         (from_fieldref, own): (bool, Option<ir::BinOp>),
     ) -> Result<(), Signal> {
         let place = &chunk.places[p as usize];
-        let v = if from_fieldref && matches!(v, Value::Option(..)) {
+        let v = if from_fieldref && matches!(v, Value::Option(..) | Value::CaptionedOption(_)) {
             self.option_fieldref_assignment(place, v, f)?
         } else {
             v
@@ -106,6 +106,7 @@ impl Session {
     #[cold]
     fn option_fieldref_assignment(&self, place: &ir::Place, v: Value, f: &Frame) -> Result<Value, Signal> {
         let ty = self.place_type(place, f);
+        let v = al_builtins::conv::option_field_variant::read(v, matches!(ty, RtType::Variant));
         if !matches!(ty, RtType::Text(_) | RtType::Code(_)) || !self.supported_major() {
             return Ok(v);
         }

@@ -22,7 +22,8 @@ impl Session {
                 continue;
             }
             let source: Lib = source.clone();
-            *arg = self.fieldref_op("Value", &source, &mut [])?;
+            // An Option goes in with the names it was read with: the caption of a FieldRef handed as a value is not measured.
+            *arg = al_builtins::conv::option_field_variant::read(self.fieldref_op("Value", &source, &mut [])?, false);
             if !matches!(method, "Validate" | "Value") {
                 continue;
             }

@@ -1912,18 +1912,18 @@ impl Session {
             }
             (v, _) => v,
         };
-        self.fieldref_option_value(v, t, pos)
+        Ok(self.fieldref_option_value(v, t, pos))
     }
 
     /// `v`, what `FieldRef.Value` reads from the field at `pos` of `t`: an Option whose caption a translation file may change
     /// carries its field, so that a reader shows the caption in the language in force at the read
     /// (`al_builtins::conv::option_field_variant`).
-    fn fieldref_option_value(&self, v: Value, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
+    fn fieldref_option_value(&self, v: Value, t: &al_data::TableDef, pos: usize) -> Value {
         let table = self.engine.program.objects[t.object as usize].id;
         let numbers = table.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
         match (v, numbers) {
             (Value::Option(ordinal, members), Some((table, field))) if self.option_caption_may_change(t, pos) => {
-                Ok(Value::CaptionedOption(Box::new(CaptionedOption {
+                Value::CaptionedOption(Box::new(CaptionedOption {
                     ordinal,
                     members,
                     table,
@@ -1931,9 +1931,9 @@ impl Session {
                     source: OptionSource::FieldRef {
                         language: al_builtins::format::FormatCtx::language(self),
                     },
-                })))
+                }))
             }
-            (v, _) => Ok(v),
+            (v, _) => v,
         }
     }
 
@@ -1941,7 +1941,10 @@ impl Session {
         // How this call's value was written. Taken here, before any trigger runs, so that a write a trigger makes does not
         // read it.
         let written = self.written_arg.take();
-        if !matches!(&*lib.borrow(), LibraryValue::FieldRef(..) | LibraryValue::KeyFieldRef(..)) {
+        if !matches!(
+            &*lib.borrow(),
+            LibraryValue::FieldRef(..) | LibraryValue::KeyFieldRef(..)
+        ) {
             for a in args.iter_mut() {
                 *a = option_field_variant::read(std::mem::replace(a, Value::Null), false);
             }

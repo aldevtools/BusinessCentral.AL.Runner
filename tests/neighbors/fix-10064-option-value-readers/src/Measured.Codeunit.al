@@ -800,6 +800,7 @@ codeunit 91601 "OVR Measured"
         R: Text;
     begin
         Take(Row, RR, FR, V);
+        Row.DeleteAll();
         Row.K := 1;
         Row.Insert();
         RR2.Open(Database::"LT DK Row");
@@ -829,6 +830,7 @@ codeunit 91601 "OVR Measured"
         R: Text;
     begin
         Take(Row, RR, FR, V);
+        Row.DeleteAll();
         Row.K := 1;
         Row.Insert();
         RR2.Open(Database::"LT DK Row");

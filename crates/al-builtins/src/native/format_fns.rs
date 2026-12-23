@@ -283,6 +283,13 @@ fn format_record_id_no_table(args: &[Value]) -> Option<Value> {
     Some(Value::Text(format!("Table {table_no}").into()))
 }
 
+/// The value of the field `fr` points to, for `Format(FR, ...)`: an Option with the names it was read with, not the caption
+/// a held `FR.Value` shows (`conv::option_field_variant`), which is measured for `FR.Value` only.
+fn plain_fieldref_value(ctx: &mut dyn Ctx, fr: &mut Value) -> Result<Value, Signal> {
+    let value = ctx.ref_op("FieldRef.Value#1", Some(fr), &mut [])?;
+    Ok(crate::conv::option_field_variant::read(value, false))
+}
+
 pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let std = int_arg(args, 2).unwrap_or(0) as i32;
@@ -370,7 +377,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
                 }
                 ctx.format_fieldref_read(&args[0])?;
                 let mut fr = args[0].clone();
-                let value = ctx.ref_op("FieldRef.Value#1", Some(&mut fr), &mut [])?;
+                let value = plain_fieldref_value(ctx, &mut fr)?;
                 let mut inner = [value, Value::Integer(len), Value::Integer(std)];
                 return format_1(ctx, None, &mut inner);
             }
@@ -387,7 +394,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
                 crate::value::LibraryValue::FieldRef(..) | crate::value::LibraryValue::KeyFieldRef(..)
             ) {
                 let mut fr = args[0].clone();
-                let value = ctx.ref_op("FieldRef.Value#1", Some(&mut fr), &mut [])?;
+                let value = plain_fieldref_value(ctx, &mut fr)?;
                 let Some(Ok(t)) = ctx.format_composite(&args[0]) else {
                     return Err(Signal::Unsupported(
                         "Format of a FieldRef with a length (not pinned)".into(),
