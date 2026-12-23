@@ -67,7 +67,7 @@ pub(crate) enum TypedRow {
     /// No such row, or a later call inserts it on main too.
     #[default]
     None,
-    /// Only host field reads since that SetValue, as in the cells.
+    /// Only host field reads and the calls the cells put before the part read since that SetValue (corpus PR 2584).
     Measured,
     /// Another call that inserts nothing on main followed: in no cell, so the read saves and refuses nothing.
     Unmeasured,
