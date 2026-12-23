@@ -445,7 +445,7 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
             }
             // A time with milliseconds adds them without trailing zeros, as `Format(T, 0, 9)`; a date-time adds seven digits
             // (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime: `10:00:00.123`, `2024-01-15T10:20:30.0450000Z`;
-            // corpus:"LT RW Json Time Ms"/RW_JsonTime_InMemory_Milliseconds RW_JsonTime_InMemory_Milliseconds: `.001`, `.01`, `.12`, `.5`).
+            // corpus:"LT RW Json Time Ms"/RW_JsonTime_InMemory_Milliseconds: `.001`, `.01`, `.12`, `.5`).
             Value::Time(t) if t > 0 => {
                 let ms = (t - 1) % 1000;
                 let s = (t - 1) / 1000;
@@ -654,7 +654,7 @@ fn object_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Res
             Ok(Value::Boolean(true))
         }
         // A missing key answers false and raises nothing, also in statement form, in a TryFunction and on an empty object
-        // (corpus:"LT JsT Object Basics"/QV_RemoveMissingKey_StatementForm QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
+        // (corpus:"LT JsT Object Basics"/QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
         None => Ok(Value::Boolean(false)),
     }
 }
@@ -723,6 +723,13 @@ fn token_type_name(h: &Handle) -> Result<&'static str, Signal> {
     })
 }
 
+/// The error of `Get`, `RemoveAt`, `Set` or `Insert` with an index outside the array, where the flag leaves the text
+/// (corpus PR 2462, LTExRaiseSitesExcludeFlag.al `JsonArrayIndex_AssertError`: `Get` of any such index, the other three
+/// with an index that is not negative).
+fn index_out_of_bounds_measured() -> Signal {
+    crate::native::flag_same_text(index_out_of_bounds())
+}
+
 /// corpus:"PA Json Contracts"/TypedGetters_OutOfRangeAndMissing (index 5 and -1 of a one element array).
 fn index_out_of_bounds() -> Signal {
     error("Index out of bounds.", "IndexOutOfBounds")
@@ -760,6 +767,28 @@ fn in_language(language: i32, result: Result<Value, Signal>) -> Result<Value, Si
     }
 }
 
+/// `GetLastErrorText(true)` after a failed `JsonValue.AsX` leaves the text, measured in 1033 for AsInteger of a text and
+/// of a null and for AsBoolean, AsDate and AsDecimal of a text (corpus PR 2462, LTExRaiseSitesExcludeFlag.al
+/// `JsonValueAs_AssertError`). `net` is the getter's .NET type.
+fn value_conversion_flag(language: i32, s: &Scalar, net: &str, r: Result<Value, Signal>) -> Result<Value, Signal> {
+    let measured = language == 1033
+        && match s {
+            Scalar::Null => net == "System.Int32",
+            Scalar::Val(Value::Text(_)) => matches!(
+                net,
+                "System.Int32"
+                    | "System.Boolean"
+                    | "Microsoft.Dynamics.Nav.Runtime.NavDate"
+                    | "Microsoft.Dynamics.Nav.Runtime.Decimal18"
+            ),
+            _ => false,
+        };
+    r.map_err(|e| match e {
+        Signal::Error(x) if measured && x.code == "Conversion" => crate::native::flag_same_text(Signal::Error(x)),
+        other => other,
+    })
+}
+
 /// `JsonValue.AsX` of a JSON null (read from text, never assigned, or after `SetValueToNull`) raises the conversion error
 /// into the getter's .NET type, `$null` below, on BC 27.5, 28.5 and 29.0 (corpus:"JSN Null Getters Test"/NullFromText_EveryGetter,
 /// NeverAssigned_EveryGetter, SetValueToNull_EveryGetter). Only the JsonValue getters are measured: `GetX` of a null
@@ -776,10 +805,12 @@ macro_rules! typed_getters {
         fn $val(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
             let h = recv(r)?;
             let s = scalar_of(&h)?;
-            if matches!(s, Scalar::Null) {
-                return in_language(c.language(), Err(conversion(NAV_JSON_VALUE, $null)));
-            }
-            in_language(c.language(), $coerce(&s))
+            let answer = if matches!(s, Scalar::Null) {
+                Err(conversion(NAV_JSON_VALUE, $null))
+            } else {
+                $coerce(&s)
+            };
+            value_conversion_flag(c.language(), &s, $null, in_language(c.language(), answer))
         }
     )*};
 }
@@ -909,8 +940,11 @@ fn array_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Resu
         JsonNode::Array(kids) => Ok(kids.len() as i64),
         _ => unsupported("JsonArray.Insert on a JSON value that is not an array"),
     })?;
-    if i < 0 || i > count {
+    if i < 0 {
         return used_return::failed(c, index_out_of_bounds());
+    }
+    if i > count {
+        return used_return::failed(c, index_out_of_bounds_measured());
     }
     let child = attach(&h, node_for(&a[1])?);
     with_node(&h, |n| {
@@ -930,8 +964,11 @@ fn array_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
         JsonNode::Array(kids) => Ok(kids.len() as i64),
         _ => unsupported("JsonArray.Set on a JSON value that is not an array"),
     })?;
-    if i < 0 || i >= count {
+    if i < 0 {
         return used_return::failed(c, index_out_of_bounds());
+    }
+    if i >= count {
+        return used_return::failed(c, index_out_of_bounds_measured());
     }
     let child = attach(&h, node_for(&a[1])?);
     let old = with_node(&h, |n| match n {
@@ -955,7 +992,7 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
         _ => unsupported("JsonArray.IndexOf on a JSON value that is not an array"),
     })?;
     let needle = &a[0];
-    // A JsonToken never assigned is in no array that holds no null (json/JsonArrayBasics.al:229/:245 `indexof_foreign` -1).
+    // A JsonToken never assigned is in no array that holds no null (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_foreign' `indexof_foreign` -1).
     let unassigned_token = matches!(needle, Value::Library(name, h)
         if name.eq_ignore_ascii_case("jsontoken") && matches!(&*h.borrow(), LibraryValue::Empty));
     if unassigned_token
@@ -1103,7 +1140,7 @@ fn array_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
         // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode
-        None => Err(error("Index out of bounds.", "IndexOutOfBounds")),
+        None => Err(index_out_of_bounds_measured()),
     }
 }
 
@@ -1341,20 +1378,22 @@ fn token_as_object(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> R
     let h = recv(r)?;
     // A value (a number, a null) is no object (corpus:"PA Json Contracts"/TypedGetters_WrongKinds, `value_asobject`).
     if with_node(&h, |n| matches!(n, JsonNode::Scalar(_) | JsonNode::Array(_))) {
-        return Err(conversion(
+        // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `JsonTokenAs_AssertError`.
+        return Err(crate::native::flag_same_text(conversion(
             "Microsoft.Dynamics.Nav.Runtime.NavJsonToken",
             "Microsoft.Dynamics.Nav.Runtime.NavJsonObject",
-        ));
+        )));
     }
     child_as(h, "object", "JsonObject")
 }
 fn token_as_array(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     if with_node(&h, |n| matches!(n, JsonNode::Scalar(_) | JsonNode::Object(_))) {
-        return Err(conversion(
+        // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `JsonTokenAs_AssertError`.
+        return Err(crate::native::flag_same_text(conversion(
             "Microsoft.Dynamics.Nav.Runtime.NavJsonToken",
             "Microsoft.Dynamics.Nav.Runtime.NavJsonArray",
-        ));
+        )));
     }
     child_as(h, "array", "JsonArray")
 }
@@ -1365,7 +1404,7 @@ fn token_as_value(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Re
     } else {
         // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode. GetLastErrorText(true) leaves the text for an object
         // (corpus:"ERR LastErr Codes Test" InvalidOperationSites_ExcludeFlag `asvalue_true`; corpus pull request
-        // 1327); an array is not measured.
+        // 1327); an array: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `JsonTokenAs_AssertError` `array_asvalue`.
         let e = Err(conversion(
             "Microsoft.Dynamics.Nav.Runtime.NavJsonToken",
             NAV_JSON_VALUE,
@@ -1373,7 +1412,7 @@ fn token_as_value(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Re
         if with_node(&h, |n| matches!(n, JsonNode::Object(_))) {
             return crate::native::with_origin(e, crate::native::ErrorOrigin::SameText);
         }
-        e
+        e.map_err(crate::native::flag_same_text)
     }
 }
 

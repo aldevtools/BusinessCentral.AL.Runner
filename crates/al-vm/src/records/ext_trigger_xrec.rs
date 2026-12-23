@@ -47,14 +47,20 @@ use std::rc::Rc;
 pub(crate) type ExtBeforeWatch = Rc<RefCell<Vec<(usize, Rc<Cell<bool>>, WatchedBy)>>>;
 
 /// Which measured call a watch entry belongs to: the reads each probe runs on Rec before its xRec read differ.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum WatchedBy {
     /// An [`AtCall`] (part (2), corpus PR 1611): `SetRange` and `SetCurrentKey` only (XebXRecAfterExtBeforeTrigger.al:590, :627).
     ExtBeforeCall,
     /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
     /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec), and the methods of
     /// `insert_delete_cells.rs` `CellReads::measured` (corpus PR 1829).
-    InsertDeleteCall(super::insert_delete_cells::CellReads),
+    ///
+    /// The second fact is set by a method that reads or writes only Rec's view (`xrec_view_to_rec.rs` `one_view_method`):
+    /// the call stays measured and the xRec of a later extension trigger takes Rec's view (`LiveCall::view_touched`).
+    InsertDeleteCall(
+        super::insert_delete_cells::CellReads,
+        Rc<super::xrec_view_to_rec::ViewTouch>,
+    ),
 }
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger, naming fact `$fact`.
@@ -77,6 +83,11 @@ pub(crate) enum ExtXrecMiss {
     NotAlStatement,
     InTryFunction,
     NoTestMethod,
+    /// A statement runs inside a call of its table that is not a single `Insert` or `Delete` statement in its measured shape
+    /// (`write_call_xrec.rs` `Session::nested_statement_miss`).
+    NestedCall,
+    /// A statement runs inside a call of its table from a place the nested cells do not measure (same).
+    NestedFrame,
     TriggerFrame,
     EventFrame,
     AttributeFrame,
@@ -99,10 +110,12 @@ pub(crate) enum ExtXrecMiss {
 }
 
 impl ExtXrecMiss {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 21] = [
         Self::NotAlStatement,
         Self::InTryFunction,
         Self::NoTestMethod,
+        Self::NestedCall,
+        Self::NestedFrame,
         Self::TriggerFrame,
         Self::EventFrame,
         Self::AttributeFrame,
@@ -131,6 +144,12 @@ impl ExtXrecMiss {
             }
             Self::InTryFunction => ext_trigger_mark!("the call runs in a TryFunction"),
             Self::NoTestMethod => ext_trigger_mark!("no [Test] method runs below the call"),
+            Self::NestedCall => ext_trigger_mark!(
+                "the call that runs on a record of the table is not a single insert or delete statement in its measured shape"
+            ),
+            Self::NestedFrame => ext_trigger_mark!(
+                "the statement does not stand in a procedure that the trigger of the call running on a record of the table called"
+            ),
             Self::TriggerFrame => ext_trigger_mark!("a trigger runs between the [Test] method and the call"),
             Self::EventFrame => {
                 ext_trigger_mark!("an event subscriber or publisher runs between the [Test] method and the call")
@@ -176,7 +195,9 @@ pub(crate) const XREC_AFTER_EXT_BEFORE_UNMEASURED: &str = "xRec in a table's OnI
 
 /// Whether `why` is a mark of this module.
 pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
-    ExtXrecMiss::is_mark(why) || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+    ExtXrecMiss::is_mark(why)
+        || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+        || why == super::page_insert_xrec::XREC_OF_PAGE_INSERT
 }
 
 /// Rec at an `Insert(true)` or `Delete(true)` call of the shape XebXRecAfterExtBeforeTrigger.al measures (`Start`,
@@ -306,21 +327,27 @@ impl Session {
     /// extension's trigger, every method but the ones its probe runs ([`WatchedBy`]) sets the call's `touched` flag.
     pub(crate) fn note_ext_before_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
         use al_builtins::record_op::RecordOp;
-        if matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey)) {
-            return;
-        }
+        let view_only = matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey));
         let read = matches!(
             method,
             Some(RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count)
         );
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
-            let measured_read = match by {
-                WatchedBy::ExtBeforeCall => false,
-                WatchedBy::InsertDeleteCall(cell) => read || cell.measured(method),
-            };
-            if *h == handle && !measured_read {
-                touched.set(true);
+            if *h != handle {
+                continue;
+            }
+            match by {
+                WatchedBy::InsertDeleteCall(cell, view) => {
+                    let kept = view_only || read || cell.measured(method);
+                    let at_rest = self.shared_views.at_rest();
+                    let one_view = method.is_some_and(|m| view.method_on_rec(m, kept, at_rest));
+                    if !kept && !one_view {
+                        touched.set(true);
+                    }
+                }
+                WatchedBy::ExtBeforeCall if view_only => {}
+                WatchedBy::ExtBeforeCall => touched.set(true),
             }
         }
     }
@@ -371,8 +398,11 @@ impl Session {
         if !self.table_extended(t) {
             return Ok(());
         }
-        let x = Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec());
-        x.borrow_mut().unpinned_buffer = Some(miss.mark());
+        let x = self.page_insert_ext_xrec(name, rec, miss).unwrap_or_else(|| {
+            let x = Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec());
+            x.borrow_mut().unpinned_buffer = Some(miss.mark());
+            x
+        });
         self.ext_xrec_triggers += 1;
         let r = self.run_ext_trigger(t, name, rec, Some(&x));
         self.ext_xrec_triggers -= 1;
@@ -392,7 +422,12 @@ impl Session {
             .iter()
             .find_map(|(_, x)| match x.borrow().unpinned_buffer {
                 Some(w) if ExtXrecMiss::is_mark(w) => Some(w),
-                Some(w) if w == served => Some(ExtXrecMiss::ProcOfTrigger.mark()),
+                Some(w) if w == served || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT => {
+                    Some(ExtXrecMiss::ProcOfTrigger.mark())
+                }
+                // A Validate holds the xRec of a card's insert trigger (`lend_card_xrec` took its mark off): the trigger
+                // still runs, so a procedure called on Rec outside the measured chain keeps main's answer.
+                None if self.card_xrec_lent(x) => Some(ExtXrecMiss::ProcOfTrigger.mark()),
                 _ => None,
             })
     }

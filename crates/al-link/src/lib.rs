@@ -1120,6 +1120,7 @@ impl Merges {
             for (e, p) in &contribs {
                 for m in &p.mods {
                     let c = &mut controls[at(&m.target)?];
+                    c.ext_modifies.push(*e);
                     for (name, val) in &m.props {
                         al_ir::apply_modify_prop(&mut c.props, &mut c.ext_replaced, name, val.clone());
                     }
@@ -1209,6 +1210,9 @@ impl Merges {
                     table.unique_keys.push(k.unique);
                     table.key_props.push(k.props.clone());
                     table.key_declared_in.push(Some(*e as u32));
+                }
+                if c.declares_removed_key {
+                    table.removed_key_declared_in.push(*e as u32);
                 }
             }
         }
@@ -1497,6 +1501,12 @@ pub fn first_difference(a: &Program, b: &Program) -> Option<String> {
     if a.uncompiled_subscribers != b.uncompiled_subscribers {
         return Some("uncompiled_subscribers".into());
     }
+    if a.table_extension_order != b.table_extension_order {
+        return Some("table_extension_order".into());
+    }
+    if a.enum_value_order != b.enum_value_order {
+        return Some("enum_value_order".into());
+    }
     Some("programs differ in a part this report does not know".into())
 }
 
@@ -1586,6 +1596,7 @@ mod tests {
             begin_pos: al_ir::NO_POS,
             expr_tys: Vec::new(),
             reads_var_max_len: false,
+            has_with: false,
             local: false,
             internal: false,
         }
@@ -1813,6 +1824,8 @@ mod tests {
                     unique_keys: vec![true],
                     key_props: vec![vec![]],
                     key_declared_in: vec![None],
+                    removed_key_declared_in: vec![],
+                    removed_keys: vec![],
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],
@@ -1847,6 +1860,7 @@ mod tests {
             };
             s.contribution.table = Some(TableContribution {
                 fields: vec![field(field_id, name)],
+                declares_removed_key: field_id == 30,
                 keys: key_of
                     .map(|_| KeyDecl {
                         fields: vec![0, 1],
@@ -1873,6 +1887,8 @@ mod tests {
         assert_eq!(t.fields[0].properties, [("Caption".to_string(), "'New'".to_string())]);
         assert_eq!(t.keys, [vec![0], vec![2, 0]]);
         assert_eq!(t.unique_keys, [true, false]);
+        // Only the second extension declares a `Removed` key.
+        assert_eq!(t.removed_key_declared_in, [2]);
     }
 
     fn control(name: &str) -> al_ir::Control {
@@ -1889,6 +1905,7 @@ mod tests {
             ext_triggers: vec![],
             caption_modifies: vec![],
             ext_replaced: vec![],
+            ext_modifies: vec![],
             run_object: None,
             action_ref: None,
             prop_texts: vec![],
@@ -1911,6 +1928,8 @@ mod tests {
 
     /// A `modify` block that sets `Caption` or `CaptionML` of a symbolic base page's control adds (extension, the name as
     /// the block writes it) to `caption_modifies`, the extensions in program order; one that sets other properties does not.
+    /// Every `modify` block lists its extension in `ext_modifies`, also one that only adds a property the control does not
+    /// state (`visible` of Code), which leaves `ext_replaced` empty.
     #[test]
     fn a_modify_that_sets_a_caption_is_listed_on_the_control_of_a_symbolic_page() {
         use al_ir::sym::{ControlId, ControlMod, Join, ListKind, PageContribution};
@@ -1935,6 +1954,7 @@ mod tests {
                     action_areas: vec![],
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
+                    dropped_parts: 0,
                 }),
                 ..Default::default()
             },
@@ -1982,6 +2002,9 @@ mod tests {
             [(2, "amount".to_string()), (0, "Amount".to_string())]
         );
         assert!(controls[1].caption_modifies.is_empty());
+        assert_eq!(controls[0].ext_modifies, [2, 0]);
+        assert_eq!(controls[1].ext_modifies, [2]);
+        assert!(controls[1].ext_replaced.is_empty());
     }
 
     #[test]

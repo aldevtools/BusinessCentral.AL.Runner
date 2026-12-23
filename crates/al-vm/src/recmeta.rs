@@ -451,6 +451,19 @@ impl Session {
             .unwrap_or_else(|| t.fields[pos].name.clone())
     }
 
+    /// The name a TestField or FieldError text gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
+    /// every other. Pinned for a temporary and for a database record: corpus:"TRV Reader Tests"/TestField_Fresh (`timestamp must
+    /// have a value in TRV Row: Id=A. It cannot be zero or empty.`), corpus:"TRV Shown Tests"/TestField_WithValue (`timestamp
+    /// must be equal to '<db>'  in TRV Row: ...`), corpus:"TRV Shown Tests"/FieldError_DbCopy (`timestamp must not be <db> in
+    /// TRV Row Id='D1'.`, `timestamp is wrong in ...`), corpus:"TRV Shown Tests"/DbRecord_TestField_FromTemp.
+    fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
+        if t.fields[pos].id == crate::hostvalues::SYSTEM_ROW_VERSION {
+            "timestamp".into()
+        } else {
+            self.field_caption(t, pos)
+        }
+    }
+
     /// Formats a value for an error message; kinds `Format` cannot render yet are refused.
     pub(crate) fn message_value(&self, v: &Value) -> Result<String, Signal> {
         match v {
@@ -572,9 +585,10 @@ impl Session {
                         (ISOLATION_UPDLOCK | ISOLATION_REPEATABLE_READ, false) if before == *i => {
                             if *i == ISOLATION_REPEATABLE_READ
                                 && !self.tx.open.locks.lock_tx
-                                && self.tx.open.locks.lock_unpinned.is_none()
+                                && (self.tx.open.locks.lock_unpinned)
+                                    .is_none_or(|w| w == crate::state::UnpinnedLock::RecordRefLockTable)
                             {
-                                self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
+                                self.tx.open.locks.note_unpinned(crate::state::UnpinnedLock::Other(
                                     crate::records::REPEATABLE_READ_ASSIGNED_AGAIN,
                                 ));
                             }
@@ -584,6 +598,13 @@ impl Session {
                             self.tx.open.locks.isolation_lock = true;
                             let key = (r.table, r.company.clone());
                             self.tx.open.locks.note_isolation_lock(key.0, key.1);
+                        }
+                        // In the company open it starts nothing: no write transaction, and a set of the transaction
+                        // type takes effect (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+                        (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) if self.opening_company => {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction,
+                            );
                         }
                         (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) => {
                             self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
@@ -617,7 +638,7 @@ impl Session {
             | RecordOp::HasLinks
             | RecordOp::CopyLinks => self.record_links(method, rec, t, args),
             RecordOp::TableName => Ok(Value::Text(t.name.clone().into())),
-            RecordOp::TableCaption => self.caption_checked(t).map(|c| Value::Text(c.into())),
+            RecordOp::TableCaption => self.table_caption_value(t),
             RecordOp::FieldName => Ok(Value::Text(t.fields[arg_pos(args, 0)?].name.clone().into())),
             RecordOp::FieldCaption => self
                 .field_caption_checked(t, arg_pos(args, 0)?, Some(rec))
@@ -795,7 +816,7 @@ impl Session {
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
                     let table = rec.borrow().table;
-                    self.tx.open.locked_tables.push(table);
+                    self.tx.open.note_locked_table(&rec.borrow());
                     self.note_table_locked(rec, table);
                     self.note_row_lock_table(table);
                 }
@@ -992,21 +1013,9 @@ impl Session {
             // Doc (Record.SetRecFilter): filters the primary key fields to the current values; the
             // filters on other fields stay (corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey,
             // SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey).
-            // With another current key it also filters that key's fields, after the primary key's
-            // (corpus:"W4 RecRef Sort Tests"/RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives
-            // `Id: 3, Txt: b`, on a Record and on a RecordRef, BC 27.5 and 29.0).
             RecordOp::SetRecFilter => {
                 let group = rec.borrow().filter_group;
-                let mut pk: Vec<usize> = t.keys[0].clone();
-                let current = rec.borrow().key;
-                if let Some(k) = t.keys.get(current) {
-                    for &p in k {
-                        if !pk.contains(&p) {
-                            pk.push(p);
-                        }
-                    }
-                }
-                let pk = &pk;
+                let pk = &rec_filter_fields(t, rec.borrow().key);
                 let mut r = rec.borrow_mut();
                 r.filters.retain(|f| !(pk.contains(&f.field) && f.group == group));
                 for &p in pk {
@@ -1127,6 +1136,7 @@ impl Session {
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
+        d.take_buffer_marks(&s);
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
@@ -1154,6 +1164,8 @@ impl Session {
         d.ascending = s.ascending;
         d.field_descending = s.field_descending;
         d.position = s.position;
+        // The row's source comes over with the row (`records/row_source.rs`).
+        d.row_source = self.row_source_carried(src);
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
@@ -1291,7 +1303,7 @@ impl Session {
                     }
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
-                    return Err(empty_field_error(&caption, &table, &key));
+                    return Err(empty_field_error(&self.error_field_name(t, pos), &table, &key));
                 }
             }
             Some(want) => {
@@ -1438,6 +1450,7 @@ impl Session {
                     // corpus:"Probe Record Texts"/Record_TestField_MismatchTexts: the
                     // wanted and the current value are quoted, and two spaces precede "in".
                     // The flag hides the key and both values: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
+                    let caption = self.error_field_name(t, pos);
                     return Err(error_redacted(
                         format!(
                             "{caption} must be equal to '{}'  in {table}: {key}. Current value is '{}'.",
@@ -1574,7 +1587,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            r.fields[pos] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1644,6 +1657,11 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
+                // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
+                // (`relation_field_no_readers::transferred`, below).
+                if src_table != t.object as usize {
+                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                }
                 updates.push((dp, v));
             }
         }
@@ -1675,17 +1693,25 @@ impl Session {
                 updates.push((i, v));
             }
         }
+        // With the key, the source's row version comes over (above), and what a find from the buffer starts at with it.
         let mut r = rec.borrow_mut();
+        let same_table = src_table == t.object as usize;
+        if init_pk && same_table {
+            r.take_buffer_marks(&src.borrow());
+        }
+        crate::platform::relation_field_no_readers::transferred(
+            &engine,
+            t.object as usize,
+            &mut r.fields,
+            &updates,
+            &src_fields,
+            same_table,
+        );
         for (dp, v) in updates {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        let write = crate::records::whole_write_cells::WholeWrite::TransferFields {
-            same_table: src_table == t.object as usize,
-            args: args.len(),
-            source_temporary: src.borrow().temporary,
-        };
-        self.note_fields_from_other_record(rec, &mut r, write);
+        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -2048,7 +2074,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[*p] = v.clone();
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         Some(crate::transactions::al_error_code(
@@ -2091,7 +2117,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[p] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
@@ -2126,6 +2152,7 @@ impl Session {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return unsupported("GetBySystemId on a table without SystemId");
         };
+        self.note_system_id_read(rec, caller);
         if !rec.borrow().temporary {
             let company = rec.borrow().company.clone();
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
@@ -2338,6 +2365,9 @@ impl Session {
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
+        if !bulk && !rec.borrow().temporary && !self.through_recordref {
+            crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
+        }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
@@ -2776,66 +2806,52 @@ impl Session {
                 row[pos],
                 Value::Text(_) | Value::Code(_) | Value::Date(..) | Value::DateTime(_)
             );
+        let name = self.error_field_name(t, pos);
         let full = match what.take() {
-            Some(w) => format!("{} {w} in {} {key}.", self.field_caption(t, pos), self.caption(t)),
-            None if blank_value => format!(
-                "You must specify {} in {} {key}.",
-                self.field_caption(t, pos),
-                self.caption(t)
-            ),
+            Some(w) => format!("{name} {w} in {} {key}.", self.caption(t)),
+            None if blank_value => format!("You must specify {name} in {} {key}.", self.caption(t)),
             None => format!(
-                "{} must not be {} in {} {key}.",
-                self.field_caption(t, pos),
+                "{name} must not be {} in {} {key}.",
                 self.message_value(&row[pos])?,
                 self.caption(t)
             ),
         };
-        let mut info_shape = None;
+        let shape = crate::field_error_flag::Shape {
+            value: &row[pos],
+            filled: !is_blank(&row[pos])?,
+            given_text,
+        };
+        // Before the copy gets the full text as its Message.
+        let built = info.as_ref().and_then(al_builtins::errorinfo::built_of);
+        let mut collectible = false;
         if let Some(info) = info {
             if let Some(copy) = al_builtins::errorinfo::copy_of(&info) {
-                let collectible = al_builtins::errorinfo::set_message_of(&copy, &full);
+                collectible = al_builtins::errorinfo::set_message_of(&copy, &full);
+                if shape.collected_measured(built) {
+                    al_builtins::errorinfo::mark_collected_field_error(&copy);
+                }
                 if collectible && self.collect_error(&copy) {
                     return Ok(Value::Null);
                 }
-                info_shape = al_builtins::errorinfo::built_of(&info).map(|built| (collectible, built));
             }
         }
-        // The flag: corpus:"LT P86 Last Error"/FieldError_Exclude (no text); "You must specify" of a blank Text, Code or Date field
-        // (corpus:"LT FET FieldError Text"/FieldErrorBlank_NoMessage_ExcludeFlag); a text written as a literal,
-        // a local Text or Code variable or a concatenation (P86LastError.al:273, :279, FieldErrorTextVariable.al:65-82,
-        // corpus:"LT FET FieldError Text"/FieldErrorBlank_TextVariable_ExcludeFlag); a global Label or TextConst (corpus:"LT Err Text Exclude Label"/ExcludeFlag_FieldErrorWithLabelAndValue,
-        // corpus:"LT FETC FieldError Const"/FieldErrorTextConst_FilledAndBlank_ExcludeFlag); a blank DateTime with no text (corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
-        // An ErrorInfo is pinned only on a Text field that holds a value (corpus:"LT SN LET More Forms"/TryFieldErrorInfo): with a
-        // message and not collectible (`ErrorInfo.Create('ErrorInfo message')`, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag), and with no message, collectible and
-        // raised outside a collecting scope (`ErrorInfo.Create()`, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag). The message there is one string literal given to
-        // `Create` (corpus:"LT SN LET More Forms"/TryFieldErrorInfo), and nothing is set after `Create` (corpus:"LT SN LET More Forms"/TryFieldErrorInfo). A text of another form and any other ErrorInfo are
-        // not pinned.
-        use al_builtins::native::ErrorTextForm;
-        use al_builtins::value::ErrorInfoBuilt;
         let field = format!("{}.{}", self.caption(t), self.field_caption(t, pos));
-        let filled_text = matches!(row[pos], Value::Text(_)) && !is_blank(&row[pos])?;
-        let redacted = match (given_text, blank_value, info_given) {
-            (false, false, false) => Some(format!("FieldError for incorrect value of {field}")),
-            (false, true, false) => Some(format!("FieldError for unspecified value of {field}")),
-            (true, false, true) if filled_text && info_shape == Some((false, ErrorInfoBuilt::CreateLiteral)) => {
-                Some(format!("FieldError on field {field}"))
-            }
-            (false, false, true) if filled_text && info_shape == Some((true, ErrorInfoBuilt::CreateNoMessage)) => {
-                Some(format!("FieldError for incorrect value of {field}"))
-            }
-            (true, _, false) => match (form, args.get(1).and_then(al_builtins::native::text_of)) {
-                (ErrorTextForm::Literal | ErrorTextForm::Computed, _) => Some(format!(
-                    "FieldError on field {field}, message: Use FIELDERROR with a text constant to improve Telemetry details."
-                )),
-                (ErrorTextForm::Constant, Some(text)) if !text.contains("\r\n") => {
-                    Some(format!("FieldError on field {field}, message: {text}"))
-                }
-                _ => None,
-            },
-            _ => None,
+        let redacted = if info_given {
+            shape.redacted_with_info(&field, collectible, built)
+        } else {
+            // A literal text arrives only from a FieldRef (`FieldRef.FieldErrorLiteral#1`), which no test pins. An empty one
+            // answers as no text at all.
+            let pinned = !shape.given_text || form != al_builtins::native::ErrorTextForm::Literal;
+            shape
+                .redacted(&field, blank_value, form, args.get(1))
+                .map(|r| (r, pinned))
         };
         match redacted {
-            Some(r) => Err(error_redacted(full, "NCLCSRTS:TableErrorStr", r)),
+            Some((r, true)) => Err(error_redacted(full, "NCLCSRTS:TableErrorStr", r)),
+            Some((r, false)) => Err(al_builtins::native::flag_measured(
+                error(full, "NCLCSRTS:TableErrorStr"),
+                al_builtins::native::ErrorOrigin::Redacted(r),
+            )),
             None => Err(error(full, "NCLCSRTS:TableErrorStr")),
         }
     }
@@ -2869,6 +2885,14 @@ pub(crate) enum ExprCaption {
     /// A text with no comma, or with an area that is not a number: the caption is the text as it is
     /// (`Session::expression_plain_caption`).
     Plain,
+}
+
+impl Session {
+    /// The `TableCaption` value: the caption the measured own-app extension reader gives.
+    fn table_caption_value(&self, t: &TableDef) -> Result<Value, Signal> {
+        self.caption_checked(t, crate::translations::CaptionReader::TableCaption)
+            .map(|c| Value::Text(c.into()))
+    }
 }
 
 /// The reading of a CaptionClass expression's result `class`.
@@ -2925,4 +2949,17 @@ fn not_an_option(v: &str, captions: &[String]) -> Result<Value, Signal> {
         ),
         "InvalidOptionString",
     )
+}
+
+/// The fields `SetRecFilter` filters on a record whose current key is `key`: the primary key's, then those of another current
+/// key (corpus:"W4 RecRef Sort Tests"/RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives `Id: 3, Txt: b`, on a
+/// Record and on a RecordRef, BC 27.5 and 29.0).
+pub(crate) fn rec_filter_fields(t: &TableDef, key: usize) -> Vec<usize> {
+    let mut fields = t.keys[0].clone();
+    for &p in t.keys.get(key).into_iter().flatten() {
+        if !fields.contains(&p) {
+            fields.push(p);
+        }
+    }
+    fields
 }

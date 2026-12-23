@@ -87,6 +87,29 @@ pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
 }
 
+/// Whether a partial fetch's buffer keeps its value `now` of field `p` when the missing fields are loaded: the field is
+/// loaded, assigned, or changed by AL code since the fetch (Validate, TransferFields, Init, ...), as an assignment is.
+/// `fetched` is the row as it was fetched, `None` when it is not known.
+fn in_hand(have: &FieldSet, assigned: &[usize], fetched: Option<&Vec<Value>>, p: usize, now: &Value) -> bool {
+    have.contains(p)
+        || assigned.contains(&p)
+        || fetched.is_some_and(|row| match (now, row.get(p)) {
+            (Value::Blob(_), _) => false,
+            (v, Some(f)) => !v.identical(f),
+            (_, None) => true,
+        })
+}
+
+/// Whether the record holds field `p`, so that a read of it loads nothing from the row (`load_missing_fields_of`).
+pub(crate) fn holds_field(r: &al_builtins::value::RecordState, p: usize) -> bool {
+    match &r.load.buffer {
+        Some(b) if r.load.partial && !b.cleared && !b.init => {
+            in_hand(&b.have, &b.assigned, b.fetched.0.as_deref(), p, &r.fields[p])
+        }
+        _ => true,
+    }
+}
+
 /// A Blob, Media or MediaSet field.
 pub(crate) fn blob_or_media(t: &TableDef, p: usize) -> bool {
     matches!(&t.fields[p].ty, al_builtins::value::RtType::Library(n)
@@ -359,6 +382,7 @@ impl Session {
         };
         let cx = self.cx.clone();
         self.note_row_code_read();
+        self.note_field_load(rec);
         let stored = self
             .store_for(rec)?
             .get(&cx, &t, &pk)
@@ -389,17 +413,10 @@ impl Session {
         }
         let mut merged = fields;
         for p in 0..t.fields.len() {
-            if !t.fields[p].stored || have.contains(p) || assigned.contains(&p) || only.is_some_and(|o| !o.contains(&p))
+            if !t.fields[p].stored
+                || only.is_some_and(|o| !o.contains(&p))
+                || in_hand(&have, &assigned, Some(&fetched), p, &merged[p])
             {
-                continue;
-            }
-            // Changed by AL code since the fetch (Validate, TransferFields, Init, ...): kept, as an assignment is.
-            let changed = match (&merged[p], fetched.get(p)) {
-                (Value::Blob(_), _) => false,
-                (v, Some(f)) => !v.identical(f),
-                (_, None) => true,
-            };
-            if changed {
                 continue;
             }
             // A Blob is the same when the buffer's unwritten copy holds the row's bytes.

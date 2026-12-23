@@ -40,7 +40,11 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         crate::stream_cleared::never_created(Some(&a[0])),
         crate::stream_cleared::never_created(Some(&a[1])),
     ) {
-        (true, true) => return crate::stream_cleared::copy_both_uncreated(ctx.ret_used()),
+        (true, true) => {
+            return crate::stream_cleared::measured_uncreated(crate::stream_cleared::copy_both_uncreated(
+                ctx.ret_used(),
+            ));
+        }
         (true, false) => {
             return crate::stream_cleared::uncreated_result(ctx.ret_used(), "OutStream", Value::Boolean(false));
         }

@@ -2,22 +2,24 @@
 
 use super::*;
 
-/// A parsed element written `<x />`: no children, and not `<x></x>` (`open`).
+/// A parsed element written `<x />`: no children, and not `<x></x>` (`end_tag`).
 pub(super) fn closed_in_start_tag(h: &Handle) -> bool {
     with(
         h,
-        |d| matches!(d, XData::Element { open: false, children, .. } if children.is_empty()),
+        |d| matches!(d, XData::Element { end_tag: EndTag::No, children, .. } if children.is_empty()),
     )
 }
 
 /// The element tree of a document, for XmlPort import (`xmlport.rs`). A root in a namespace is
-/// `RootInNamespace`, unless `prefixed_root` names its prefix and namespace.
+/// `RootInNamespace`, unless `prefixed_root` names its prefix and namespace. Every element carries the namespace it is in
+/// (`Elem::ns`). For a read of a `Prefixed` port (`prefixed_root`) an unprefixed element may inherit a default namespace;
+/// otherwise none may (main's answer).
 pub(crate) fn read_tree(
     text: &str,
     prefixed_root: Option<(&str, &str)>,
 ) -> Result<crate::xmlport::Elem, crate::xmlport::ReadFailure> {
     use crate::xmlport::{Elem, Node, ReadFailure};
-    fn convert(h: &Handle) -> Result<Elem, String> {
+    fn convert(h: &Handle, inherit: bool) -> Result<Elem, String> {
         let (prefix, local, ns, attrs) = with(h, |d| match d {
             XData::Element {
                 prefix,
@@ -29,16 +31,17 @@ pub(crate) fn read_tree(
             _ => unreachable!("callers pass elements"),
         });
         // A prefixed element keeps its prefix in its name (`p:Name`); the port checks the prefix against its own
-        // `Namespaces`. A default namespace is carried over only on the element that declares it, as its `xmlns` attribute
+        // `Namespaces`. A default namespace is carried over on the element that declares it, as its `xmlns` attribute
         // (the port names or skips that element: corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); an element that
-        // inherits one is not.
+        // inherits one is refused, except for a read of a `Prefixed` port (`prefixed_root`): there the element's namespace is
+        // `Elem::ns` and where a declaration stands is no input (al-vm xmlports/sequence.rs `accept_resolved`).
         let declares_default = attrs.iter().any(|a| {
             with(
                 a,
                 |d| matches!(d, XData::Attribute { prefix, local, .. } if prefix.is_empty() && local == "xmlns"),
             )
         });
-        if prefix.is_empty() != ns.is_empty() && !(prefix.is_empty() && declares_default) {
+        if prefix.is_empty() != ns.is_empty() && !(prefix.is_empty() && (declares_default || inherit)) {
             return Err("namespaces in an XmlPort document".into());
         }
         let mut out = Elem::new(&if prefix.is_empty() {
@@ -46,6 +49,7 @@ pub(crate) fn read_tree(
         } else {
             format!("{prefix}:{local}")
         });
+        out.ns = ns.clone();
         for a in attrs {
             let (p, l, n, v) = with(&a, |d| match d {
                 XData::Attribute {
@@ -87,7 +91,7 @@ pub(crate) fn read_tree(
                 XData::CData(t) => K::Text(t.clone(), true),
                 _ => K::Skip,
             }) {
-                K::Element => out.children.push(Node::Elem(convert(&c)?)),
+                K::Element => out.children.push(Node::Elem(convert(&c, inherit)?)),
                 K::Text(t, cdata) => {
                     out.text_source = out.text_source.with(cdata);
                     out.children.push(Node::Text(t));
@@ -116,7 +120,72 @@ pub(crate) fn read_tree(
     if !ns.is_empty() && prefixed_root != Some((prefix.as_str(), ns.as_str())) {
         return Err(ReadFailure::RootInNamespace { prefix, local, ns });
     }
-    convert(&root).map_err(ReadFailure::Unsupported)
+    convert(&root, prefixed_root.is_some()).map_err(ReadFailure::Unsupported)
+}
+
+/// The document forms an import into a port whose `Namespaces` no element uses is measured for (corpus PR 2280
+/// XpNestedNsImportTests.al XNS_B1_Import, XNS_B6_Import `declarations and default ns`, `default ns only`, `declarations only`,
+/// `other default ns`, `no namespace`): an unprefixed root whose attributes are namespace declarations only, the port's prefixes
+/// in the port's order (`decls`) or none of them plus a default namespace or none, and no element below it that is prefixed or
+/// declares a namespace. A document that differs (reordered, partial, foreign or child declarations, a plain attribute on the
+/// root, a prefixed element) is not measured.
+fn measured_document(root: &Handle, decls: &[(String, String)]) -> bool {
+    fn names(h: &Handle) -> (String, Vec<(String, String, String)>) {
+        with(h, |d| match d {
+            XData::Element { prefix, attrs, .. } => (
+                prefix.clone(),
+                attrs
+                    .iter()
+                    .filter_map(|a| {
+                        with(a, |d| match d {
+                            XData::Attribute {
+                                prefix, local, value, ..
+                            } => Some((prefix.clone(), local.clone(), value.clone())),
+                            _ => None,
+                        })
+                    })
+                    .collect(),
+            ),
+            _ => unreachable!("callers pass elements"),
+        })
+    }
+    fn plain_below(h: &Handle) -> bool {
+        children_of(h)
+            .into_iter()
+            .filter(|c| with(c, |d| matches!(d, XData::Element { .. })))
+            .all(|c| {
+                let (prefix, attrs) = names(&c);
+                prefix.is_empty()
+                    && attrs
+                        .iter()
+                        .all(|(p, l, _)| p != "xmlns" && !(p.is_empty() && l == "xmlns"))
+                    && plain_below(&c)
+            })
+    }
+    let (prefix, attrs) = names(root);
+    let declared: Vec<(String, String)> = attrs
+        .iter()
+        .filter(|(p, _, _)| p == "xmlns")
+        .map(|(_, l, v)| (l.clone(), v.clone()))
+        .collect();
+    prefix.is_empty()
+        && attrs
+            .iter()
+            .all(|(p, l, _)| p == "xmlns" || (p.is_empty() && l == "xmlns"))
+        && (declared.is_empty() || declared == decls)
+        && plain_below(root)
+}
+
+/// Whether the document `text` is one an import into a port whose `Namespaces` are `decls` and no element uses is measured for
+/// (`measured_document`). A document that does not parse is left to the reader.
+pub(crate) fn unused_prefix_document_measured(text: &str, decls: &[(String, String)]) -> bool {
+    let Ok(Ok(doc)) = parse_document_detail(text, false, false) else {
+        return true;
+    };
+    children_of(&doc)
+        .into_iter()
+        .find(|c| with(c, |d| matches!(d, XData::Element { .. })))
+        .is_none_or(|root| measured_document(&root, decls))
 }
 
 /// The element tree of a document for an import into a port whose elements are all in namespace `want`
@@ -147,8 +216,7 @@ pub(crate) fn read_tree_in(
             .filter(|c| with(c, |d| matches!(d, XData::Element { .. })))
             .collect()
     }
-    const UNUSED_PREFIXES_OTHER: &str =
-        "an XmlPort document other than the measured ones, for a port whose Namespaces no element uses (not pinned)";
+    use crate::xmlport::UNUSED_PREFIX_DOCUMENT_OTHER as UNUSED_PREFIXES_OTHER;
     fn convert(h: &Handle, want: &str, root_decls: &[(String, String)]) -> Result<Elem, String> {
         let (local, ns) = element(h);
         if ns != want {
@@ -213,30 +281,8 @@ pub(crate) fn read_tree_in(
         .next()
         .ok_or("a document without a root element")?;
     let (local, ns) = element(&root);
-    let root_attrs = with(&root, |d| match d {
-        XData::Element { attrs, .. } => attrs.clone(),
-        _ => unreachable!("the root is an element"),
-    });
-    if !root_decls.is_empty() {
-        let declared: Vec<(String, String)> = root_attrs
-            .iter()
-            .filter_map(|a| {
-                with(a, |d| match d {
-                    XData::Attribute {
-                        prefix, local, value, ..
-                    } if prefix == "xmlns" => Some((local.clone(), value.clone())),
-                    _ => None,
-                })
-            })
-            .collect();
-        let measured = if ns == want {
-            declared == root_decls
-        } else {
-            ns.is_empty() && root_attrs.is_empty()
-        };
-        if !measured {
-            return Err(UNUSED_PREFIXES_OTHER.into());
-        }
+    if !root_decls.is_empty() && !measured_document(&root, root_decls) {
+        return Err(UNUSED_PREFIXES_OTHER.into());
     }
     if ns != want {
         return Ok(Ok(InNamespace::RootElsewhere(local)));

@@ -33,6 +33,8 @@ mod scan;
 mod shape;
 pub use row_writes::{RowMark, WriteClock};
 pub use shape::{CommittedMarks, CommittedRows};
+#[cfg(test)]
+mod row_changes_tests;
 mod source_stamps;
 #[cfg(test)]
 mod source_stamps_tests;
@@ -163,6 +165,7 @@ fn next_stamp() -> u64 {
 struct AccessCounts {
     accesses: std::cell::Cell<u64>,
     writes: std::cell::Cell<u64>,
+    mutations: std::cell::Cell<u64>,
 }
 
 #[derive(Clone, Default)]
@@ -190,7 +193,7 @@ pub struct MemStore {
     committed_emptied: crate::pmap::PMap<Slot, ()>,
     /// The tables (object index, in any company) the runtime marked as written ([`MemStore::note_written`]). It follows
     /// `tables` through commit and rollback, so a rolled-back write leaves no mark (al-runner issue 9277; asserterror undoes
-    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body
+    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit, body
     /// corpus:"LT QU Probe"/ObserveAssertErrorCommit), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
     /// committed mark with the committed rows.
     written: std::collections::BTreeSet<u32>,
@@ -251,7 +254,7 @@ pub struct MemStore {
     /// Per table with noted columns, the Modifies since its last other write (`held_cols::ModifyRun`).
     modify_runs: std::collections::HashMap<Slot, held_cols::ModifyRun>,
     /// A virtual table took a change (a Feature Key's Enabled) since the last commit: whether a rollback undoes it is
-    /// not settled (metadata/platform-tables/AwTests.al:557-576, a Linux suspect), so the session refuses that rollback.
+    /// not settled (corpus:"LT AW Feature Key Tests"/FeatureKey_D_ModifyThenRollback, a Linux suspect), so the session refuses that rollback.
     virtual_write_pending: bool,
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
@@ -1053,25 +1056,57 @@ impl MemStore {
         self.counts.writes.get()
     }
 
+    /// How many times a table or company was changed: every write, rename, company copy, move or drop counts once or more. Not
+    /// reset by a rollback or by an uncounted read, so the difference of two readings says whether anything wrote between them.
+    pub fn mutations(&self) -> u64 {
+        self.counts.mutations.get()
+    }
+
+    fn count_mutation(&self) {
+        self.counts.mutations.set(self.counts.mutations.get() + 1);
+    }
+
+    /// The next change stamp: a new change counter, and one more of [`MemStore::mutations`].
+    fn stamp(&mut self) {
+        self.count_mutation();
+        self.counter = next_stamp();
+    }
+
     /// A copy of the store without the rows of table `t` under `keys`, for a reader that must not see them (al-vm
     /// `records/insert_buffer.rs`). Taking it is no read or write: no access, write or store operation is counted, the watch
     /// sees nothing, no restored change is written down, and the change counter stays where it was, so a reader that chains the
     /// session's noted writes to it (al-vm `writes_all_noted`) finds them all. The deleted rows' table gets a new version, so a
     /// result cached by its stamp is not taken for the full table's.
     pub fn without_rows(&self, cx: &AccessContext, t: &TableDef, keys: &[Vec<Value>]) -> Result<MemStore, StoreError> {
-        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
         let mut view = self.clone();
         let (watch, log) = (view.watch.take(), view.restored_log.take());
         // The copy's deletes are no write of the session; what a reader of the copy reads is the table without them.
-        let r = keys
-            .iter()
-            .try_for_each(|k| Store::delete(&mut view, cx, t, k).map(|_| ()));
+        let r = self.uncounted(|| {
+            keys.iter()
+                .try_for_each(|k| Store::delete(&mut view, cx, t, k).map(|_| ()))
+        });
         (view.watch, view.restored_log) = (watch, log);
         view.counter = self.counter;
+        r.map(|()| view)
+    }
+
+    /// Runs the read `f` of this store as no read: no access, write or store operation is counted and the watch sees nothing.
+    /// For a reader that only looks (al-vm `capture/events.rs`, the rows the recorder of record events keeps).
+    pub fn read_silently<R>(&mut self, f: impl FnOnce(&MemStore) -> R) -> R {
+        let watch = self.watch.take();
+        let r = self.uncounted(|| f(self));
+        self.watch = watch;
+        r
+    }
+
+    /// Runs `f` and puts the counts of store operations, accesses and writes back to what they were before it.
+    fn uncounted<R>(&self, f: impl FnOnce() -> R) -> R {
+        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
+        let r = f();
         STORE_OPS.with(|c| c.set(ops));
         self.counts.accesses.set(accesses);
         self.counts.writes.set(writes);
-        r.map(|()| view)
+        r
     }
 
     /// Notes an access to table `object` for the watch and the count of [`MemStore::accesses`].
@@ -1240,17 +1275,18 @@ impl MemStore {
             .collect();
         for slot in doomed {
             self.tables.remove(&slot);
-            self.counter = next_stamp();
+            self.stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot, self.counter);
         }
         self.dropped_backed_companies.insert(company.into(), ());
         self.copies.remove(&std::sync::Arc::from(company));
+        self.count_mutation();
         self.source_changed(company);
     }
 
     /// Moves every row of company `old` to company `new`, as renaming the company does
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212). Part of the open transaction.
+    /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt). Part of the open transaction.
     pub fn rename_company(&mut self, old: &str, new: &str) {
         let moved: Vec<Slot> = self
             .tables
@@ -1262,10 +1298,10 @@ impl MemStore {
             if let Some(table) = self.tables.remove(&slot) {
                 let target: Slot = (std::sync::Arc::from(new), slot.1);
                 self.tables.insert(target.clone(), table);
-                self.counter = next_stamp();
+                self.stamp();
                 self.versions.insert(slot.clone(), self.counter);
                 self.shapes.insert(slot, self.counter);
-                self.counter = next_stamp();
+                self.stamp();
                 self.versions.insert(target.clone(), self.counter);
                 self.shapes.insert(target, self.counter);
             }
@@ -1277,6 +1313,7 @@ impl MemStore {
         }
         self.dropped_backed_companies.insert(old.into(), ());
         self.dropped_backed_companies.remove(&std::sync::Arc::from(new));
+        self.count_mutation();
         self.source_changed(old);
         self.source_changed(new);
     }
@@ -1290,6 +1327,7 @@ impl MemStore {
             self.copies.insert(to.into(), source);
         }
         self.dropped_backed_companies.remove(&std::sync::Arc::from(to));
+        self.count_mutation();
         self.source_changed(to);
         let copied: Vec<(Slot, Table)> = self
             .tables
@@ -1299,7 +1337,7 @@ impl MemStore {
             .collect();
         for (target, table) in copied {
             self.tables.insert(target.clone(), table);
-            self.counter = next_stamp();
+            self.stamp();
             self.versions.insert(target.clone(), self.counter);
             self.shapes.insert(target, self.counter);
         }
@@ -1332,7 +1370,7 @@ impl MemStore {
     /// A write of the table: a new version, and one more of [`MemStore::writes`].
     fn touch(&mut self, cx: &AccessContext, t: &TableDef) {
         self.counts.writes.set(self.counts.writes.get() + 1);
-        self.counter = next_stamp();
+        self.stamp();
         self.versions.insert(slot(cx, t), self.counter);
     }
 

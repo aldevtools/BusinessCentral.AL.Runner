@@ -46,8 +46,19 @@ impl al_builtins::format::FormatCtx for Session {
     }
     fn record_id_namespace(&self, table: u32) -> Option<Option<String>> {
         let t = self.engine.tables.get(table as usize)?.clone()?;
-        if self.caption_checked(&t).is_err() && !self.record_id_name_measured(table as usize) {
-            return None;
+        // Format 9 runs for a table whose caption read step 1 never refused, and for the one measured extended shape; a
+        // table an extension extends whose caption step 1 refuses stays refused (an own-app extension too: format 9 is not
+        // served for it). The measured shape decides before the caption read, which would otherwise mark an assumption
+        // format 9 does not use.
+        if !self.record_id_name_measured(table as usize) {
+            let extended_refused = self.extended(table as usize) && self.caption_refused(table as usize).is_some();
+            if self
+                .caption_checked(&t, crate::translations::CaptionReader::Other)
+                .is_err()
+                || extended_refused
+            {
+                return None;
+            }
         }
         Some(self.engine.program.objects[table as usize].namespace.clone())
     }
@@ -121,7 +132,7 @@ impl al_builtins::format::FormatCtx for Session {
     /// The caption a value declares, else its name (corpus:"Test Enum Caption"); in another language the caption the app's
     /// translation file gives (ADR-053 step 2).
     fn enum_name(&self, id: u32, value: i32) -> String {
-        self.note_enum(id);
+        let o = self.read_enum(id);
         if let Ok(Some(t)) = self.enum_caption_translated(id, value) {
             return t;
         }
@@ -130,16 +141,33 @@ impl al_builtins::format::FormatCtx for Session {
                 return c;
             }
         }
-        let o = &self.engine.program.objects[id as usize];
         if let Some((_, c)) = o.enum_captions.iter().find(|(v, _)| *v == value) {
             return c.clone();
         }
-        o.enum_values
-            .iter()
-            .find(|(v, _)| *v == value)
-            .map(|(_, n)| n.clone())
-            .unwrap_or_else(|| value.to_string())
+        declared_name(o, value)
     }
+}
+
+impl Session {
+    /// The name the member of enum `id` with ordinal `value` is declared with, not its caption; the ordinal when no member
+    /// has it (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`).
+    pub(crate) fn enum_member_name(&self, id: u32, value: i32) -> String {
+        declared_name(self.read_enum(id), value)
+    }
+
+    /// Enum `id`, for a read of its values: the one place this file notes such a read for the impact index.
+    fn read_enum(&self, id: u32) -> &al_ir::Object {
+        self.note_enum(id);
+        &self.engine.program.objects[id as usize]
+    }
+}
+
+/// The declared name of the value of enum `o` with ordinal `value`, else the ordinal.
+fn declared_name(o: &al_ir::Object, value: i32) -> String {
+    o.enum_values
+        .iter()
+        .find(|(v, _)| *v == value)
+        .map_or_else(|| value.to_string(), |(_, n)| n.clone())
 }
 
 impl al_builtins::native::Ctx for Session {
@@ -156,6 +184,9 @@ impl al_builtins::native::Ctx for Session {
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
         al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
+    }
+    fn raised_in_own_used_try(&self) -> bool {
+        self.in_own_used_try()
     }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
@@ -240,7 +271,11 @@ impl al_builtins::native::Ctx for Session {
         form: al_builtins::native::ErrorTextForm,
     ) -> Result<Value, Signal> {
         self.field_error_form = Some(form);
-        let r = self.record(al_builtins::record_op::RecordOp::FieldError, rec, args);
+        let r = if matches!(rec, Some(Value::Record(_))) {
+            self.record(al_builtins::record_op::RecordOp::FieldError, rec, args)
+        } else {
+            self.ref_op("FieldRef.FieldError#1", rec, args)
+        };
         self.field_error_form = None;
         r
     }
@@ -695,8 +730,12 @@ impl al_builtins::native::Ctx for Session {
         Session::start_background_session(self, codeunit, company, record, Some(timeout_ms))
     }
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
-        self.note_enum(id);
-        Some(self.engine.program.objects[id as usize].enum_values.clone())
+        Some(self.read_enum(id).enum_values.clone())
+    }
+    fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
+        let mut members = self.enum_members(id)?;
+        self.enum_list_order(id, &mut members, |(v, _)| *v, None);
+        Some(members)
     }
     fn evaluate_record_id(
         &mut self,
@@ -835,11 +874,11 @@ impl al_builtins::native::Ctx for Session {
         }))
     }
     fn enum_captions(&self, id: u32) -> Vec<(i32, String)> {
-        self.note_enum(id);
+        let o = self.read_enum(id);
         if let Ok(Some(t)) = self.enum_captions_translated(id) {
             return t;
         }
-        let mut captions = self.engine.program.objects[id as usize].enum_captions.clone();
+        let mut captions = o.enum_captions.clone();
         for (v, c) in self.enum_ml_captions(id, None).unwrap_or_default() {
             captions.retain(|(w, _)| *w != v);
             captions.push((v, c));
@@ -1085,7 +1124,14 @@ impl Session {
                         s.runner_sets_insert(&rc)?;
                     }
                     let before = s.begin_al_record_call(method, &rc);
+                    // Only a call on an AL Record can account for accesses during a duplicate-copy hook.
+                    let watch = s.tx.open.locks.failed_insert_hook_get.is_some()
+                        && method == al_builtins::record_op::RecordOp::Get;
+                    let start = watch.then(|| s.store.accesses());
                     let r = s.record_op_from_al(method, &rc, args);
+                    if let Some(start) = start {
+                        s.note_failed_insert_hook_get(&rc, args, start);
+                    }
                     s.end_al_record_call(before);
                     s.setfilter_from_al = false;
                     r
