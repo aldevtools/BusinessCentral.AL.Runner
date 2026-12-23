@@ -314,6 +314,19 @@ impl RunOptions {
             .and_then(|m| m.get(&id).copied())
             .map_or(run, crate::host::RunClock::At)
     }
+
+    /// The clock of the install baseline in a run whose clock is `run`: 12:34:56.789 of the earliest day any codeunit of
+    /// `clock_starts` or the run starts on, so the install rows are older than every codeunit's login (ADR-045 amendment
+    /// 2026-12-23). A selection of codeunits does not change it: `clock_starts` names every codeunit.
+    pub(crate) fn install_clock(&self, run: crate::host::RunClock) -> crate::host::RunClock {
+        match (run, &self.clock_starts) {
+            (crate::host::RunClock::At(ms), Some(starts)) => {
+                let first = starts.values().copied().fold(ms, i64::min);
+                crate::host::RunClock::At(crate::host::run_clock_start(first))
+            }
+            _ => run,
+        }
+    }
 }
 
 /// One entry of a run (`RunOptions::entries`).

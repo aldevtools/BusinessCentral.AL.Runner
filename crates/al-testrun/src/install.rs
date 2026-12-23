@@ -241,7 +241,7 @@ const HIGHEST_PROBED_ID: u32 = 99_999;
 /// pinned (every pin has one routine per codeunit and event). The earlier contradiction,
 /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, is SystemRowVersion of buffered plain Inserts (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts),
 /// not the run order.
-fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
+pub(crate) fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
     if a.0 == b.0 {
         return Order::Unknown;
     }
@@ -254,7 +254,7 @@ fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
 
 /// What is known of the order of two install routines.
 #[derive(Clone, Copy)]
-enum Order {
+pub(crate) enum Order {
     /// The corpus pins it.
     Pinned,
     /// It rests on an unprobed assumption.
@@ -337,6 +337,7 @@ pub fn facts_of(
                         add(&mut out.row_order, t, rows.clone());
                     }
                 }
+                crate::install_created::add(lowered, routines, &closures, &order, &mut out);
                 for (i, c) in closures.iter().enumerate() {
                     for (j, d) in closures.iter().enumerate() {
                         if i == j {

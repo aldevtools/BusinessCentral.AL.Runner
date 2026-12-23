@@ -593,6 +593,10 @@ fn unseeded_tables(
 /// What a reach does through a `RecordRef` ([`tables_written_or_loaded`]).
 #[derive(Default)]
 struct RecRefWrites {
+    /// The tables an insert other than `if Record.Insert() then` can add a row to ([`other_inserts`]).
+    other_inserts: BTreeSet<u32>,
+    /// `DataTransfer.CopyRows` runs: it can add rows to any table.
+    copies_rows: bool,
     /// The tables a `RecordRef.Open` with a constant id or a `RecordRef.GetTable` of a stored record opens.
     opens: BTreeSet<u32>,
     /// A RecordRef whose table `opens` may not hold: every source other than those two (an `Open` with a table id known
@@ -719,6 +723,7 @@ impl WriteWalk<'_> {
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id.is_some_and(|id| i64::from(id) == i64::from(*n)));
         if let Some(t) = found {
             self.out.insert(t as u32);
+            self.recref.other_inserts.insert(t as u32);
         }
     }
     /// `RecordRef.Open`, `RecordRef.GetTable`, `RecordRef.Get` and the RecordRef writes on `receiver`, for
@@ -844,7 +849,13 @@ impl WriteWalk<'_> {
                 receiver.iter().for_each(|e| self.expr(e));
                 args.iter().for_each(|a| self.arg(a));
             }
-            Expr::Builtin { id, receiver, args, .. } => {
+            Expr::Builtin {
+                id,
+                receiver,
+                args,
+                ret_used,
+            } => {
+                self.recref.copies_rows |= id.name().starts_with("DataTransfer.CopyRows");
                 if self.loads && id.name() == "NavApp.LoadPackageData#1" {
                     self.package_data_table(args);
                 }
@@ -862,6 +873,9 @@ impl WriteWalk<'_> {
                         if let Some(t) = place.and_then(|p| self.record_of(p)) {
                             if is_record_write(method, self.deletes) {
                                 self.out.insert(t);
+                            }
+                            if method == "Insert" && !(*ret_used && id.name() == "Record.Insert#1") {
+                                self.recref.other_inserts.insert(t);
                             }
                         }
                         // A temporary record's Validate runs the triggers too, and they write real tables.
@@ -942,13 +956,13 @@ impl WriteWalk<'_> {
 
 /// The tables the reach writes ([`tables_written`], [`tables_written_or_loaded`], [`tables_changed_or_loaded`] by
 /// `(loads, deletes)`) and the tables of a record variable's `Validate` in it (run their OnValidate triggers; no row
-/// changes).
+/// changes), and [`other_inserts`].
 fn write_reach(
     lowered: &Lowered,
     object: usize,
     routine: usize,
     (loads, deletes): (bool, bool),
-) -> (BTreeSet<u32>, BTreeSet<u32>) {
+) -> (BTreeSet<u32>, BTreeSet<u32>, BTreeSet<u32>) {
     let mut out = BTreeSet::new();
     let mut validated = BTreeSet::new();
     let mut recref = RecRefWrites::default();
@@ -974,26 +988,35 @@ fn write_reach(
         .stmts(&rt.body);
         lowered.calls_into(o, r, &mut stack);
     }
+    let heads = lowered.program.objects.heads();
+    let tables = || (0..heads.len()).filter(|&t| heads[t].kind == al_ir::ObjKind::Table).map(|t| t as u32);
+    let mut other_inserts = std::mem::take(&mut recref.other_inserts);
+    if recref.copies_rows {
+        other_inserts.extend(tables());
+    }
     if recref.writes {
-        out.extend(recref.opens);
+        let mut opened = std::mem::take(&mut recref.opens);
         if recref.any_table {
-            let heads = lowered.program.objects.heads();
-            out.extend(
-                (0..heads.len())
-                    .filter(|&t| heads[t].kind == al_ir::ObjKind::Table)
-                    .map(|t| t as u32),
-            );
+            opened.extend(tables());
         }
+        out.extend(&opened);
+        other_inserts.extend(opened);
     }
     // Rows that event subscribers of those writes add are not counted: which of them run depends on
     // data (a subscriber that writes a table when something else is configured), and counting every
     // subscriber the tables could reach marks tables BC does not fill (measured: Dimension
     // Correction). A table only a subscriber fills stays unmarked (docs/probes-needed.md).
-    (out, validated)
+    (out, validated, other_inserts)
 }
 
 fn tables_written_in(lowered: &Lowered, object: usize, routine: usize, mode: (bool, bool)) -> BTreeSet<u32> {
     write_reach(lowered, object, routine, mode).0
+}
+
+/// The tables the reach can add a row to in another way than `if Record.Insert() then`: a plain `Insert()`, an Insert with
+/// arguments, a write through a `RecordRef`, `NavApp.LoadPackageData`, `DataTransfer.CopyRows` (`install_created.rs`).
+pub(crate) fn other_inserts(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
+    write_reach(lowered, object, routine, (true, false)).2
 }
 
 /// The tables whose fields the reach `Validate`s through a record variable (not declared temporary): the OnValidate

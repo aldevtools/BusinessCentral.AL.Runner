@@ -1,0 +1,14 @@
+InstallRowCreatedAt => {
+    id: "install-row-created-at",
+    assumed: "SystemCreatedAt of a row that install code wrote follows the run order of the install routines and is earlier than the Login Datetime of the test session. Covered: a table that an app with two or more install routines in one part (per company, or per database) writes, where every install routine that writes it adds its rows with `if Record.Insert() then` and is not in one codeunit with another install subscriber of the part. Install code runs 12 hours before the run clock (ADR-045 amendment 2026-12-23), so its rows are older than the login; BC's own gap is the time between publish and login. Every read of that SystemCreatedAt in a test is flagged. Not covered, refused: a table a routine adds rows to with a plain Insert(), an Insert with arguments, a RecordRef, NavApp.LoadPackageData or DataTransfer.CopyRows; two install subscribers of one codeunit; SystemModifiedAt and SystemRowVersion of the same rows (ADR-046 amendment 3).",
+    tests: "No Microsoft test: the install tests of the corpus read it.",
+    probe: "Corpus PR 2395 (merged on corpus master, not yet in the pin): tests/al-language/events/general/LTBWSubscriberOrderTests.Codeunit.al:74 InstallOrder_ThisApp_FiveSubscribersPerCompanyAndPerDatabase and :116 InstallOrder_DependencyAppA_TwoSubscribersAndCompanyOpenCalls, tests/al-language/install-upgrade/IcInstallCanCreateTaskTests.al:105 XAppAInstall_CanCreateTask_InInstallTriggers. Still to measure: SystemCreatedAt of a plain Insert() of one install codeunit against an `if Insert() then` of a later one.",
+    awaiting: Awaiting {
+        issues: &[11009],
+        cases: &[
+            r#"corpus-pr2395:"LT BW Subscriber Order Tests""#,
+            r#"corpus-pr2395:"LT IC Install CCT Tests""#,
+        ],
+        since: "2026-12-20",
+    },
+}

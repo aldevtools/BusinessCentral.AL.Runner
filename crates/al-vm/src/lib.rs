@@ -133,6 +133,7 @@ mod hostvalues;
 mod http;
 pub mod impact;
 mod install_left;
+mod install_rows;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
@@ -387,6 +388,12 @@ pub struct InstallFacts {
     /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
     /// install code wrote is refused.
     pub row_order: std::collections::HashMap<usize, String>,
+    /// For the tables of `row_order`: the assumptions a read of `SystemCreatedAt` of such a row relies on, or why it is
+    /// refused (al-testrun `install_created.rs`).
+    pub created_at: std::collections::HashMap<
+        usize,
+        Result<std::collections::BTreeSet<al_builtins::assumptions::Assumption>, String>,
+    >,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
     /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
     /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
@@ -1974,7 +1981,9 @@ impl Session {
     /// The runner marks the time install codeunits run: `DataTransfer` is usable in it. Changes
     /// install code makes to rows the restored company holds are allowed and written down
     /// (ADR-020 amendment).
+    /// The session's clock runs 12 hours early in that time (ADR-045 amendment 2026-12-23).
     pub fn set_install_scope(&mut self, on: bool) {
+        self.move_install_clock(on);
         self.install_scope = on;
         self.store.record_restored_changes(on);
     }

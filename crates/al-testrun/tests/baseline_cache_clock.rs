@@ -5,7 +5,8 @@
 //!
 //! The stamp is kept as text (`Format(.., 0, 9)`, to the millisecond): a DateTime column rounds to 1/300 s
 //! (corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite), so a DateTime column holds the clock's instant only when it lies on that grid,
-//! which the run clock's start (12:34:56.789, ADR-045 amendment 2026-11-15) does not.
+//! which the run clock's start (12:34:56.789, ADR-045 amendment 2026-11-15) does not. Install code runs 12 hours before
+//! that instant (ADR-045 amendment 2026-12-23), so the stamp is the test's clock minus 12 hours.
 //!
 //! The run that writes the file is another process (this test starts itself with `BASELINE_CLOCK_CHILD` set): the reader
 //! shares nothing with it but the file.
@@ -29,7 +30,7 @@ const SOURCE_MAIN: &str = r#"
 codeunit 60101 ClockTests
 {
     Subtype = Test;
-    [Test] procedure RowStampEqualsTheRunClock() var S: Record Setting; begin S.Get('SEEDED'); if S.Stamp <> Format(CurrentDateTime, 0, 9) then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
+    [Test] procedure RowStampEqualsTheRunClock() var S: Record Setting; begin S.Get('SEEDED'); if S.Stamp <> Format(CurrentDateTime - 43200000, 0, 9) then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
 }
 "#;
 

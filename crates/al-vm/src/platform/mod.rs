@@ -100,6 +100,9 @@ pub(crate) struct EventStats {
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).
     pub no_client_test_session: std::cell::Cell<bool>,
+    /// How far before the run clock the session logged in, while it runs install code, else 0
+    /// (`Session::move_install_clock`, its one writer).
+    pub install_lead_ms: std::cell::Cell<i64>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
     /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
@@ -744,6 +747,13 @@ impl Providers {
         Ok(self.of_installed_apps(t, kind, all))
     }
 
+    /// The session's identity with the login of the code that runs now (`EventStats::install_lead_ms`).
+    fn login_ident(&self) -> Ident {
+        let mut i = self.ident.clone();
+        i.login_millis -= self.events.install_lead_ms.get();
+        i
+    }
+
     /// The rows of a table that is listed in full, as the test session sees them.
     fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
         self.session_table_read(kind)?;
@@ -767,8 +777,11 @@ impl Providers {
         // Published Application follows that setting too, but the setting does not change while a session lives (it is
         // set on the engine before its sessions start, `Engine::dependencies_published_global`), so the session keeps its
         // listing as for every other table.
-        if kind == Virtual::NavAppInstalledApp
-            && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
+        // So are the tables that show the login, while install code runs.
+        let login = matches!(kind, Virtual::Session | Virtual::ActiveSession | Virtual::ServerInstance);
+        if (login && self.events.install_lead_ms.get() != 0)
+            || kind == Virtual::NavAppInstalledApp
+                && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
         {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
@@ -892,9 +905,9 @@ impl Providers {
             Virtual::InstalledApplication => apps::installed_application_rows(self, t),
             Virtual::PublishedApplication => apps::published_application_rows(self, t),
             Virtual::TimeZone => host_tables::time_zone_rows(t, &self.ident),
-            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.ident))],
-            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.ident))],
-            Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.ident))],
+            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.login_ident()))],
+            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.login_ident()))],
+            Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.login_ident()))],
             Virtual::AllObj => objects::all_obj_rows(self, t),
             Virtual::AllObjWithCaption => objects::all_obj_with_caption_rows(self, t),
             Virtual::CodeunitMetadata => objects::codeunit_metadata_rows(self, t),

@@ -18,6 +18,10 @@ use al_builtins::value::Value;
 
 const MS_PER_DAY: i64 = 86_400_000;
 
+/// How far before the run clock install code runs: 12 hours (ADR-045 amendment 2026-12-23). The run clock starts at
+/// 12:34:56.789, so install code starts at 00:34:56.789 of the same day.
+const INSTALL_LEAD_MS: i64 = 43_200_000;
+
 /// Day number (1 = 0001-01-01) of 1970-01-01.
 fn unix_epoch_day() -> i64 {
     i64::from(day_from_civil(1970, 1, 1))
@@ -44,6 +48,23 @@ impl Session {
     /// waited.
     pub(crate) fn now_millis(&self) -> i64 {
         self.host.clock.now_utc_millis() + self.waited_ms
+    }
+
+    /// Install code begins (`on`) or ends (`Session::set_install_scope`, its one caller): its clock, its stamps and its
+    /// session's login lie [`INSTALL_LEAD_MS`] before the run clock, so the rows it writes are older than the login of the
+    /// test session (ADR-045 amendment 2026-12-23, assumption `install-row-created-at`). At the end every value is what
+    /// it is without the lead.
+    pub(crate) fn move_install_clock(&mut self, on: bool) {
+        if on == self.install_scope {
+            return;
+        }
+        let by = if on { -INSTALL_LEAD_MS } else { INSTALL_LEAD_MS };
+        self.waited_ms += by;
+        self.last_stamp += by;
+        self.events
+            .event_stats
+            .install_lead_ms
+            .set(if on { INSTALL_LEAD_MS } else { 0 });
     }
 
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.
