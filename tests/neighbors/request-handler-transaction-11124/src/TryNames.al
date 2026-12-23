@@ -110,6 +110,11 @@ table 50828 "RN Source"
     }
     keys { key(PK; Id) { } }
 }
+page 50829 "RN Card"
+{
+    SourceTable = "RN Source";
+    layout { area(Content) { field(Tag; Rec.Tag) { } } }
+}
 codeunit 50829 "RN Table Subscriber"
 {
     [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterInsertEvent', '', false, false)]
@@ -118,7 +123,67 @@ codeunit 50829 "RN Table Subscriber"
         Place: Codeunit "RN Place";
         Writer: Codeunit "RN Writer";
     begin
-        if not (Place.Get() in ['AfterModify', 'AfterDelete', 'AfterRename']) then
+        if not (Place.Get() in ['AfterModify', 'AfterDelete', 'AfterRename', 'BeforeModify', 'BeforeDelete', 'BeforeRename', 'BeforeValidate', 'PageBefore', 'PageAfter']) then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure BeforeModify(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'BeforeModify' then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure BeforeDelete(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'BeforeDelete' then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnBeforeRenameEvent', '', false, false)]
+    local procedure BeforeRename(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'BeforeRename' then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnBeforeValidateEvent', 'Tag', false, false)]
+    local procedure BeforeValidate(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'BeforeValidate' then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"RN Card", 'OnBeforeValidateEvent', 'Tag', false, false)]
+    local procedure PageBefore(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'PageBefore' then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"RN Card", 'OnAfterValidateEvent', 'Tag', false, false)]
+    local procedure PageAfter(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'PageAfter' then
             if Writer.TryWrite() then;
     end;
 
@@ -155,9 +220,11 @@ codeunit 50829 "RN Table Subscriber"
     [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterValidateEvent', 'Tag', false, false)]
     local procedure AfterValidate(var Rec: Record "RN Source")
     var
+        Place: Codeunit "RN Place";
         Writer: Codeunit "RN Writer";
     begin
-        if Writer.TryWrite() then;
+        if not (Place.Get() in ['BeforeValidate', 'PageBefore', 'PageAfter']) then
+            if Writer.TryWrite() then;
     end;
 }
 codeunit 50823 "RN Place"
@@ -328,6 +395,80 @@ codeunit 50826 "RN Tests"
         Source.Insert();
         asserterror Source.Rename(2);
         CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_BeforeModify()
+    var
+        Source: Record "RN Source" temporary;
+    begin
+        Start('BeforeModify');
+        Source.Id := 1;
+        Source.Insert();
+        asserterror Source.Modify();
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_BeforeDelete()
+    var
+        Source: Record "RN Source" temporary;
+    begin
+        Start('BeforeDelete');
+        Source.Id := 1;
+        Source.Insert();
+        asserterror Source.Delete();
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_BeforeRename()
+    var
+        Source: Record "RN Source" temporary;
+    begin
+        Start('BeforeRename');
+        Source.Id := 1;
+        Source.Insert();
+        asserterror Source.Rename(2);
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_BeforeValidate()
+    var
+        Source: Record "RN Source" temporary;
+    begin
+        Start('BeforeValidate');
+        Source.Id := 1;
+        Source.Insert();
+        asserterror Source.Validate(Tag, 'x');
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    // The error of a page validation holds the text.
+    [Test]
+    procedure Page_BeforeValidate()
+    var
+        Card: TestPage "RN Card";
+    begin
+        Start('PageBefore');
+        Card.OpenNew();
+        asserterror Card.Tag.SetValue('x');
+        if StrPos(GetLastErrorText(), 'inside the call to ''InjectedEventMethodScope'' when') = 0 then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    // The error of a page validation holds the text.
+    [Test]
+    procedure Page_AfterValidate()
+    var
+        Card: TestPage "RN Card";
+    begin
+        Start('PageAfter');
+        Card.OpenNew();
+        asserterror Card.Tag.SetValue('x');
+        if StrPos(GetLastErrorText(), 'inside the call to ''InjectedEventMethodScope'' when') = 0 then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
     end;
 
     [Test]
