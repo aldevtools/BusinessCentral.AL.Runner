@@ -443,40 +443,6 @@ codeunit 50104 "NB Review Cell Tests"
     end;
 
     [Test]
-    procedure CompanyFindSetTrue()
-    var
-        Comp: Record Company;
-        Obs: Text;
-    begin
-        if Comp.FindSet(true) then Obs := 'found ' else Obs := 'none ';
-        Obs += Format(Comp.ReadIsolation());
-        Check(Obs, 'found UpdLock');
-    end;
-
-    [Test]
-    procedure CompanyFindSet()
-    var
-        Comp: Record Company;
-        Obs: Text;
-    begin
-        if Comp.FindSet() then Obs := 'found ' else Obs := 'none ';
-        Obs += Format(Comp.ReadIsolation());
-        Check(Obs, 'found Default');
-    end;
-
-    [Test]
-    procedure CompanySetReadCommittedFindSetTrue()
-    var
-        Comp: Record Company;
-        Obs: Text;
-    begin
-        Comp.ReadIsolation := IsolationLevel::ReadCommitted;
-        if Comp.FindSet(true) then;
-        Obs := Format(Comp.ReadIsolation());
-        Check(Obs, 'UpdLock');
-    end;
-
-    [Test]
     procedure AllObjFindSetTrue()
     var
         AllObjRec: Record AllObj;
@@ -998,6 +964,60 @@ codeunit 50104 "NB Review Cell Tests"
     end;
 
     [Test]
+    procedure NamedReturnedRecordGetTable()
+    var
+        R: Record "NB Row";
+        RecRef: RecordRef;
+        Obs: Text;
+    begin
+        Seed();
+        R.FindSet(true);
+        RecRef.GetTable(AsNamed(R));
+        Obs := Format(RecRef.ReadIsolation());
+        Check(Obs, 'Default');
+    end;
+
+    [Test]
+    procedure LocalFindSetReturnedGetTable()
+    var
+        RecRef: RecordRef;
+        Obs: Text;
+    begin
+        Seed();
+        RecRef.GetTable(FoundRecord());
+        Obs := Format(RecRef.ReadIsolation());
+        Check(Obs, 'Default');
+    end;
+
+    [Test]
+    procedure ReturnedRecordGetterDirect()
+    var
+        R: Record "NB Row";
+        Obs: Text;
+    begin
+        Seed();
+        R.FindSet(true);
+        Obs := Format(AsRecord(R).ReadIsolation()) + ' caller=' + Format(R.ReadIsolation());
+        Check(Obs, 'Default caller=UpdLock');
+    end;
+
+    [Test]
+    procedure NamedReturnedVariantGetTable()
+    var
+        R: Record "NB Row";
+        RecRef: RecordRef;
+        V: Variant;
+        Obs: Text;
+    begin
+        Seed();
+        R.FindSet(true);
+        V := AsNamedVariant(R);
+        RecRef.GetTable(V);
+        Obs := Format(RecRef.ReadIsolation());
+        Check(Obs, 'UpdLock');
+    end;
+
+    [Test]
     procedure RecordRefSetReadCommittedFindSetTrueLockTable()
     var
         RecRef: RecordRef;
@@ -1024,6 +1044,40 @@ codeunit 50104 "NB Review Cell Tests"
         RecRef.LockTable();
         Obs := Format(RecRef.ReadIsolation());
         Check(Obs, 'Default');
+    end;
+
+    [Test]
+    procedure CompanyFindSetTrue()
+    var
+        Comp: Record Company;
+        Obs: Text;
+    begin
+        if Comp.FindSet(true) then Obs := 'found ' else Obs := 'none ';
+        Obs += Format(Comp.ReadIsolation());
+        Check(Obs, 'found UpdLock');
+    end;
+
+    [Test]
+    procedure CompanyFindSet()
+    var
+        Comp: Record Company;
+        Obs: Text;
+    begin
+        if Comp.FindSet() then Obs := 'found ' else Obs := 'none ';
+        Obs += Format(Comp.ReadIsolation());
+        Check(Obs, 'found Default');
+    end;
+
+    [Test]
+    procedure CompanySetReadCommittedFindSetTrue()
+    var
+        Comp: Record Company;
+        Obs: Text;
+    begin
+        Comp.ReadIsolation := IsolationLevel::ReadCommitted;
+        if Comp.FindSet(true) then;
+        Obs := Format(Comp.ReadIsolation());
+        Check(Obs, 'UpdLock');
     end;
 
     local procedure Seed()
@@ -1106,6 +1160,24 @@ codeunit 50104 "NB Review Cell Tests"
     begin
         RecRef.GetTable(A[1]);
         exit(Format(RecRef.ReadIsolation()));
+    end;
+
+    local procedure AsNamed(var X: Record "NB Row") Result: Record "NB Row"
+    begin
+        Result := X;
+    end;
+
+    local procedure AsNamedVariant(var X: Record "NB Row") Result: Variant
+    begin
+        Result := X;
+    end;
+
+    local procedure FoundRecord(): Record "NB Row"
+    var
+        X: Record "NB Row";
+    begin
+        X.FindSet(true);
+        exit(X);
     end;
 
     local procedure IntByValue(X: Record Integer): Text
