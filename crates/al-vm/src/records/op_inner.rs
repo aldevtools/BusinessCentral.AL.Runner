@@ -3,7 +3,6 @@
 //! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
 //! `clear_record` (`Clear` of a record).
 
-use super::insert_delete_xrec::write_call_of;
 use super::sql_range::ModifyCaller;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};

@@ -1841,7 +1841,7 @@ impl Session {
 
     /// A `Modify` or `Modify(true)` of `rec` (table `t`) in a running `Insert` of it, before the insert's write, on a
     /// normal table, while Rec's SystemId is not the null Guid and not the SystemId of the row whose version Rec holds
-    /// (`VersionSource::system_id`): "You cannot change the value of the
+    /// (`VersionSource::system_id`; `TransferFields` with the key drops the version, and BC raises there): "You cannot change the value of the
     /// SystemId field." with code `19@1438`, also under `if ... then`
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
     /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
@@ -1867,7 +1867,7 @@ impl Session {
         let another_id = {
             let r = rec.borrow();
             let held = r.version_entry.0.as_ref().and_then(|e| e.source.system_id);
-            matches!((system_id_of(t, &r.fields), held), (Some(id), Some(held)) if id != held)
+            system_id_of(t, &r.fields).is_some_and(|id| held != Some(id))
         };
         let raises = (self.write_calls.borrow().iter()).any(|c| {
             let open = c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get();

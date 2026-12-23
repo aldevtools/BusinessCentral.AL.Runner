@@ -280,7 +280,12 @@ codeunit 50112 "XMA Tests"
                 end;
         end;
         State.Arm(Act);
-        asserterror Row.Insert(true, true);
+        // The count reads the table, so a deferred duplicate-key error is raised inside the asserterror.
+        asserterror
+        begin
+            Row.Insert(true, true);
+            if Other.Count() = 0 then;
+        end;
         if StrPos(GetLastErrorText(), Expected) = 0 then
             Error('OBS error %1', GetLastErrorText());
     end;
