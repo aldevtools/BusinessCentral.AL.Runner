@@ -1132,6 +1132,7 @@ impl Session {
             let empty_tree_part = self.empty_tree_part_in_key(st);
             let empty_view = self.empty_list_view(st)?;
             let empty = self.empty_page_shape(st)?;
+            let blank = self.blank_before_page_code(st)?;
             let held_before = (empty.is_none()
                 && self.is_list(st)
                 && self.has_source(st)
@@ -1169,10 +1170,8 @@ impl Session {
                 }
                 other => other,
             };
-            if r.is_err() {
-                st.borrow_mut().refresh.cancel();
-            }
-            r?;
+            r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
+            self.leave_blank_after_page_code(st, super::blank_record::PageCode::Action, blank)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
                 self.land_empty_tree_part_after_action(st)?;
                 return Ok(Value::Null);

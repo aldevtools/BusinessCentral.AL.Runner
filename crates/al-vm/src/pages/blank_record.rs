@@ -23,6 +23,18 @@ pub enum NoRow {
     Held,
 }
 
+/// The page code the test ran on a page showing its blank record (`leave_blank_after_page_code`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) enum PageCode {
+    /// The OnValidate of a page variable field the test set.
+    Validate,
+    /// The OnAction of an action the test invoked.
+    Action,
+}
+
+/// The most rows page code gave the view in the measured cells (`leave_blank_after_page_code`: one, three and four rows).
+const WALKED_ROWS: usize = 4;
+
 /// Why the landing runs: the open, a read after a test filter, or First on a blank record.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::pages) enum Cause {
@@ -265,7 +277,8 @@ impl Session {
     }
 
     /// First on a page showing no row. Before the find (`found` None): a list-like page answers No and reads nothing, and a row
-    /// the test inserted since is not found (`Some(false)`). After a find that found no row (`found` Some(false)): a card-like page
+    /// the test inserted since is not found (`Some(false)`); rows an action gave the view since are found (`None`,
+    /// `leave_blank_after_page_code`). After a find that found no row (`found` Some(false)): a card-like page
     /// lands again, as at the open, and answers No. A row found is first on any page (`None` here, state `Off`).
     pub(in crate::pages) fn first_on_no_row(&mut self, st: &St, found: Option<bool>) -> Result<Option<bool>, Signal> {
         if st.borrow().no_row() == NoRow::Off {
@@ -275,6 +288,10 @@ impl Session {
             return Ok(None);
         };
         match (f.kind == Kind::Card, found) {
+            (false, None) if st.borrow().blank_view_filled() => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLeftAfterPageCode);
+                Ok(None)
+            }
             (false, None) => Ok(Some(false)),
             (true, Some(false)) => {
                 self.land_over_empty_view(st, Cause::First)?;
@@ -282,6 +299,71 @@ impl Session {
             }
             _ => Ok(None),
         }
+    }
+
+    /// The page shows its blank record over a view that holds no row. Asked before page code runs;
+    /// `leave_blank_after_page_code` takes the answer.
+    pub(in crate::pages) fn blank_before_page_code(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(Self::shows_blank(st) && self.view_row_count(st)? == 0)
+    }
+
+    /// A top-level page opened for edit shows its blank record.
+    fn shows_blank(st: &St) -> bool {
+        let s = st.borrow();
+        s.open && s.no_row() == NoRow::Blank && s.host.is_none() && s.mode == PageMode::Edit
+    }
+
+    /// Page code gave one to four rows to the view of a Worksheet showing its blank record and left Rec on the first of them: the
+    /// OnValidate of a page variable field the test set, or an action the test invoked. BC shows the rows, so a First that
+    /// follows finds them (issue 11168, assumption `blank-record-left-after-page-code`). A row the test itself inserted is not
+    /// found (`first_on_no_row`'s pin).
+    ///
+    /// After the validated field the client reads Rec's row and runs OnAfterGetCurrRecord, then reads every row of the view
+    /// (the first once, a later one twice), each with OnAfterGetCurrRecord, and stands on the first row with the rows held.
+    /// After the action the rows are read at the First (`first_on_no_row`), as a page showing no row did before it kept the
+    /// blank state. Not measured, so main's answer stays: five rows or more, Rec on a later row or on no row, another page
+    /// type, a part, a page opened for view, and a validated field on a page outside `blank_row_measured`.
+    pub(in crate::pages) fn leave_blank_after_page_code(&mut self, st: &St, code: PageCode, blank: bool) -> Result<(), Signal> {
+        if !blank || !Self::shows_blank(st) || !self.facts(st)?.is_some_and(|f| f.kind == Kind::Worksheet) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let rows = self.view_rows(&rec, WALKED_ROWS + 1)?;
+        let on_first = match rows.first() {
+            Some(row) => Self::same_key(&self.table(&rec)?.primary_key(row), &self.row_key(&rec)?),
+            None => false,
+        };
+        if !on_first || rows.len() > WALKED_ROWS {
+            return Ok(());
+        }
+        match code {
+            PageCode::Action => {
+                st.borrow_mut().mark_blank_view_filled();
+                return Ok(());
+            }
+            PageCode::Validate if self.blank_row_measured(st) => {}
+            PageCode::Validate => return Ok(()),
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLeftAfterPageCode);
+        let before = self.xrec_before_move(st);
+        {
+            let mut s = st.borrow_mut();
+            s.set_no_row(NoRow::Off);
+            s.cursor = Cursor::Row;
+        }
+        let first = self.read_refilled_row(st, &rec, &rows[0])?;
+        self.current_record_trigger(st, before.clone())?;
+        let mut held = Vec::with_capacity(rows.len());
+        for (i, row) in rows.iter().enumerate() {
+            if i > 0 {
+                self.read_refilled_row(st, &rec, row)?;
+            }
+            held.push(self.read_refilled_row(st, &rec, row)?);
+            self.current_record_trigger(st, before.clone())?;
+        }
+        rec.borrow_mut().fields = first.shown.into();
+        st.borrow_mut().hold_reread_rows(held, true);
+        Ok(())
     }
 
     /// The landing runs code a test can see: a trigger of the page or of an extension, or a subscriber of its events.

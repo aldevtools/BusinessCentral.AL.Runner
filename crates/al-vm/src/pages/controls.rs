@@ -25,11 +25,11 @@ impl Session {
         // A filter field (a page variable) whose OnValidate refills a temporary Worksheet: the client reads the new rows
         // (`reread_after_refill_by_validate`, RmTempRefill.al:215-:320), on a collapsed tree too (al-runner issue 6550).
         let engine = self.engine();
-        let refill_held = (matches!(
+        let page_var_validated = matches!(
             page_of(&engine, st).controls[idx].binding,
             ir::Binding::Var(_) | ir::Binding::BaseVar(_)
-        ) && page_of(&engine, st).controls[idx].trigger("onvalidate").is_some()
-            && self.temp_refill_shape_or_tree(st))
+        ) && page_of(&engine, st).controls[idx].trigger("onvalidate").is_some();
+        let refill_held = (page_var_validated && self.temp_refill_shape_or_tree(st))
         .then(|| self.row_key(&self.page_rec(st)))
         .transpose()?;
         // The rows of a tree the client had expanded: putting the cut back after OnValidate may expand the parent of Rec's row.
@@ -41,6 +41,7 @@ impl Session {
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
+        let blank = page_var_validated && self.blank_before_page_code(st)?;
         let r = match (
             self.control_set_value_now(st, idx, args),
             self.pages.set_value_insert_error.take(),
@@ -55,6 +56,9 @@ impl Session {
             {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
+        }
+        if r.is_ok() {
+            self.leave_blank_after_page_code(st, super::blank_record::PageCode::Validate, blank)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;

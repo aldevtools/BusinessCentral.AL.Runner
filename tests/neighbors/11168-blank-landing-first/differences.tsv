@@ -1,0 +1,6 @@
+# key	entry
+# Every other test gives main's result. Validate_5Rows, _RecLast, _FilterSetAtOpen and _OpenView state BC's answer (First Yes) and
+# fail on main and head alike: those shapes are not measured by the probe and keep main's answer (follow-up issue).
+NBL Tests::Validate_1Row_RecFirst	ASSUMED blank-record-left-after-page-code (the walk of one to four rows; corpus PR 2526)
+NBL Tests::Validate_3Rows_RecFirst	ASSUMED blank-record-left-after-page-code (the walk of one to four rows; corpus PR 2526)
+NBL Tests::Validate_4Rows_RecFirst	ASSUMED blank-record-left-after-page-code (the walk of one to four rows; corpus PR 2526)

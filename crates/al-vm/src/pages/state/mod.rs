@@ -647,6 +647,9 @@ pub struct PageState {
     /// What the page shows when its view holds no row (`blank_record.rs`, the only writer of the landing states). Set anew by
     /// every open. Private: read it with `no_row()`, write it with `set_no_row` and `drop_held`.
     no_row: NoRow,
+    /// An action gave the view rows while the page showed its blank record (`blank_record.rs`
+    /// `leave_blank_after_page_code`). Private: read it with `blank_view_filled()`; every `set_no_row` clears it.
+    blank_view_filled: bool,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,
@@ -1337,8 +1340,35 @@ impl PageState {
         }
     }
 
+    /// The client holds `rows`, read again from the start of the view (`whole`: they are the whole view), and stands on a row.
+    pub(in crate::pages) fn hold_reread_rows(&mut self, rows: Vec<WindowRow>, whole: bool) {
+        self.window.set_rows(rows);
+        self.window.from_start = true;
+        self.window.eof = whole;
+        self.window.whole = whole;
+        self.window.read_to_end = false;
+        self.window_read_up = false;
+        self.window_top_unread = false;
+        self.read_up_from_last = ReadUpFromLast::Off;
+        self.opened_on_moved_rec = false;
+        self.settled_first_row = false;
+        self.refresh.cancel();
+        self.cursor = Cursor::Row;
+    }
+
+    /// The page shows its blank record over a view that an action filled since the landing.
+    pub(in crate::pages) fn blank_view_filled(&self) -> bool {
+        self.blank_view_filled && self.no_row() == NoRow::Blank
+    }
+
+    /// An action filled the view of a page showing its blank record.
+    pub(in crate::pages) fn mark_blank_view_filled(&mut self) {
+        self.blank_view_filled = self.no_row() == NoRow::Blank;
+    }
+
     /// Sets the state; a blank or held record is the page showing no row, with no draft.
     pub(in crate::pages) fn set_no_row(&mut self, v: NoRow) {
+        self.blank_view_filled = false;
         if v != NoRow::Off {
             self.cursor = Cursor::None;
             self.draft = false;

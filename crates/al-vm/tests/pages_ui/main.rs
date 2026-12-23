@@ -17,6 +17,7 @@ mod bg_task_child_session;
 mod bg_task_error_level;
 mod bg_task_id;
 mod bg_task_test_page_calls;
+mod blank_record_left_after_page_code;
 mod caption_class_counts;
 mod caption_class_empty;
 mod caption_class_runtime_writes;
