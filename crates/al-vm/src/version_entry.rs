@@ -223,7 +223,13 @@ impl Session {
             _ => VersionHow::OtherRead,
         };
         let written = self.tx.open.table_writes.of(t.object, &r.company);
-        VersionEntry::own(self.stamp(t.object, &r.company, (*v, Rc::clone(pk), system_id_of(t, row)), how, written))
+        VersionEntry::own(self.stamp(
+            t.object,
+            &r.company,
+            (*v, Rc::clone(pk), system_id_of(t, row)),
+            how,
+            written,
+        ))
     }
 
     /// Stamps the version the variable's own write `how` just gave `rec`. `before`: the table's verdict before the

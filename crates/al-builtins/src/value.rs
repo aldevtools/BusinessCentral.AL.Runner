@@ -2841,6 +2841,7 @@ mod version_entry_tests {
         let mut e = VersionEntry::own(VersionSource {
             version: 7,
             key: key.into(),
+            system_id: None,
             how: VersionHow::Get,
             table_written: TableWritten::Written,
             company: Some("CRONUS".into()),
