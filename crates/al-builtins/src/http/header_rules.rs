@@ -74,8 +74,16 @@ pub(super) fn stored_name(items: &[Header], name: &str, kind: HeaderKind) -> Res
     if let Some(h) = find(items, name) {
         return Ok(h.name.clone());
     }
-    let response: &[&str] = if matches!(kind, HeaderKind::Response) { RESPONSE_NAMES } else { &[] };
-    if let Some(known) = COOKIE_NAMES.iter().chain(response).find(|k| k.eq_ignore_ascii_case(name)) {
+    let response: &[&str] = if matches!(kind, HeaderKind::Response) {
+        RESPONSE_NAMES
+    } else {
+        &[]
+    };
+    if let Some(known) = COOKIE_NAMES
+        .iter()
+        .chain(response)
+        .find(|k| k.eq_ignore_ascii_case(name))
+    {
         if *known != name {
             assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
         }

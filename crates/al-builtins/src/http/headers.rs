@@ -536,7 +536,9 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
             ));
         }
         assume_read(&b.items, &name, Read::Values);
-        Ok(find(&b.items, &name).filter(|h| h.secret && !h.values.is_empty()).map(|h| h.values.clone()))
+        Ok(find(&b.items, &name)
+            .filter(|h| h.secret && !h.values.is_empty())
+            .map(|h| h.values.clone()))
     })??;
     let Some(values) = values.filter(|_| !name.is_empty()) else {
         if statement {
