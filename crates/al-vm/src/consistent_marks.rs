@@ -24,7 +24,7 @@
 //! A caller mark held as a guarded run by id starts raises before OnRun runs (`run_start.rs`).
 //!
 //! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start`,
-//! `caller_mark_raises_at_run_start` and `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
+//! `raise_caller_mark_at_run_start` and `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
 //! TestPage operation); `inconsistent_table` (the test runner's commit at the end of a test).
 
 use crate::Session;

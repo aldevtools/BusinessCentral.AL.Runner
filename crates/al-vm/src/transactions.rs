@@ -789,12 +789,7 @@ impl Session {
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
         // A caller mark held as a guarded run by id starts: the error before OnRun runs (consistent_marks/run_start.rs).
-        if guarded && id == ids::CODEUNIT_RUN_3 && self.pages.bg_worker.is_none() {
-            if let Some(e) = self.caller_mark_raises_at_run_start(record_arg) {
-                self.note_sequence_tx_run(false, true);
-                return Err(e);
-            }
-        }
+        self.raise_caller_mark_at_run_start(id, guarded, record_arg)?;
 
         // Codeunit.Run begins a transaction of its own, so a write is allowed inside it even
         // under TransactionModel::None, and the transaction ends with the run

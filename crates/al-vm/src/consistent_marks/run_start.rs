@@ -7,14 +7,16 @@
 //! RecZ_CallerMarksTemp_Ends :2097, RecZ_CallerMarksReleasedByB_StartX_Ends :3513, RecZ_CallerMarksTemp_StartX_Fails :3528).
 //! Every other start keeps main's answer: the end check of `guarded_run_end_marks`.
 //!
-//! Entry point: `Session::caller_mark_raises_at_run_start` (by `codeunit_run`).
+//! Entry point: `Session::raise_caller_mark_at_run_start` (by `codeunit_run`).
 
 use super::page_args::ArgFields;
 use super::{ConsistentMark, MarkState};
 use crate::Session;
+use al_builtins::builtin_id::ids;
 use al_builtins::filter::FieldFilter;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value};
+use al_ir::BuiltinId;
 
 /// The one caller mark of the measured starts: set by a database variable (`CallerX.Consistent(false)`, mode `mark`) or a
 /// temporary one (`TempCallerX.Consistent(false)`, mode `tmpmark`) and held, or set by a database variable and released by
@@ -45,10 +47,26 @@ fn measured_arg(r: &RecordState, marked: u32, fields: &ArgFields) -> bool {
 }
 
 impl Session {
-    /// The inconsistency error a guarded `Codeunit.Run(Id[, Rec])` raises as it starts, before OnRun runs; `None` when the
-    /// start is not one of the measured ones (see the module header) and the run goes on. `record_arg` is the value the caller
-    /// passes. The caller checks the form (`Codeunit.Run` by id, guarded), and that no page background worker runs it.
-    pub(crate) fn caller_mark_raises_at_run_start(&self, record_arg: Option<&Value>) -> Option<Signal> {
+    /// Raises the inconsistency error of a guarded `Codeunit.Run(Id[, Rec])` as it starts, before OnRun runs, when the start is
+    /// one of the measured ones (see the module header); else the run goes on. `record_arg` is the value the caller passes.
+    pub(crate) fn raise_caller_mark_at_run_start(
+        &mut self,
+        id: BuiltinId,
+        guarded: bool,
+        record_arg: Option<&Value>,
+    ) -> Result<(), Signal> {
+        // Every measured run is by id, not in a page background worker.
+        if !(guarded && id == ids::CODEUNIT_RUN_3 && self.pages.bg_worker.is_none()) {
+            return Ok(());
+        }
+        let Some(error) = self.caller_mark_error_at_run_start(record_arg) else {
+            return Ok(());
+        };
+        self.note_sequence_tx_run(false, true);
+        Err(error)
+    }
+
+    fn caller_mark_error_at_run_start(&self, record_arg: Option<&Value>) -> Option<Signal> {
         // Every measured run is top level: nested runs are not measured (:86).
         let top_level = self.tx.guarded_runs.is_empty();
         let [mark] = self.tx.open.inconsistent.as_slice() else {
