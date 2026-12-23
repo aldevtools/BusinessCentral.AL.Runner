@@ -2,26 +2,25 @@ codeunit 79910 "NSF Tests"
 {
     Subtype = Test;
 
+    var
+        Log: Codeunit "NSF Trace";
+
     local procedure Initialize()
     var
         Row: Record "NSF Row";
-        Log: Record "NSF Log";
     begin
         Row.DeleteAll();
-        Log.DeleteAll();
-        Row."No." := 1;
-        Row.Note := 'stored';
-        Row.Insert();
+        Log.Take();
+        AddRow(1);
     end;
 
-    local procedure Logged() Result: Text
+    local procedure AddRow(No: Integer)
     var
-        Log: Record "NSF Log";
+        Row: Record "NSF Row";
     begin
-        if Log.FindSet() then
-            repeat
-                Result += Log.Entry + ';';
-            until Log.Next() = 0;
+        Row."No." := No;
+        Row.Note := 'stored';
+        Row.Insert();
     end;
 
     local procedure Check(What: Text; Got: Text; Want: Text)
@@ -31,43 +30,43 @@ codeunit 79910 "NSF Tests"
     end;
 
     [Test]
-    procedure CardContent_OpenNew_Value()
+    procedure Main_OpenNew_Value()
     var
-        Host: TestPage "NSF Card";
+        Host: TestPage "NSF Card Content";
     begin
         Initialize();
         Host.OpenNew();
         Host.Note.SetValue('typed');
         Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardContent_Value()
+    procedure Served_CardContent_Value()
     var
-        Host: TestPage "NSF Card";
+        Host: TestPage "NSF Card Content";
     begin
         Initialize();
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardContent_Visible()
+    procedure Served_CardContent_Visible()
     var
-        Host: TestPage "NSF Card";
+        Host: TestPage "NSF Card Content";
     begin
         Initialize();
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Format(Host.Sub.Visible()), 'Yes');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardFactBox_Value()
+    procedure Served_CardFactBox_Value()
     var
         Host: TestPage "NSF Card FactBox";
     begin
@@ -75,11 +74,11 @@ codeunit 79910 "NSF Tests"
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardFactBox_Visible()
+    procedure Served_CardFactBox_Visible()
     var
         Host: TestPage "NSF Card FactBox";
     begin
@@ -87,59 +86,167 @@ codeunit 79910 "NSF Tests"
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Format(Host.Sub.Visible()), 'Yes');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure ListPlus_Value()
+    procedure Served_ListPlusContent_Value()
     var
-        Host: TestPage "NSF ListPlus";
+        Host: TestPage "NSF ListPlus Content";
     begin
         Initialize();
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure Document_Visible()
+    procedure Served_ListPlusContent_Visible()
     var
-        Host: TestPage "NSF Document";
+        Host: TestPage "NSF ListPlus Content";
     begin
         Initialize();
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Format(Host.Sub.Visible()), 'Yes');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardContent_Editable()
+    procedure Served_ListPlusFactBox_Value()
     var
-        Host: TestPage "NSF Card";
+        Host: TestPage "NSF ListPlus FactBox";
     begin
         Initialize();
         Host.OpenEdit();
         Host.Note.SetValue('typed');
-        Check('call', Format(Host.Sub.PartNote.Editable()), 'Yes');
-        Check('log call', Logged(), '');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardContent_PartEditable()
+    procedure Served_ListPlusFactBox_Visible()
     var
-        Host: TestPage "NSF Card";
+        Host: TestPage "NSF ListPlus FactBox";
     begin
         Initialize();
         Host.OpenEdit();
         Host.Note.SetValue('typed');
-        Check('call', Format(Host.Sub.Editable()), 'Yes');
-        Check('log call', Logged(), '');
+        Check('call', Format(Host.Sub.Visible()), 'Yes');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure Worksheet_Value()
+    procedure Served_DocumentContent_Value()
+    var
+        Host: TestPage "NSF Document Content";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Served_DocumentContent_Visible()
+    var
+        Host: TestPage "NSF Document Content";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Format(Host.Sub.Visible()), 'Yes');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Served_DocumentFactBox_Value()
+    var
+        Host: TestPage "NSF Document FactBox";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Served_DocumentFactBox_Visible()
+    var
+        Host: TestPage "NSF Document FactBox";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Format(Host.Sub.Visible()), 'Yes');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_Veto()
+    var
+        Host: TestPage "NSF Veto";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_NoModify()
+    var
+        Host: TestPage "NSF No Modify";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_PartShown()
+    var
+        Host: TestPage "NSF Part Shown";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_ComputedSource()
+    var
+        Host: TestPage "NSF Computed";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_OpenEffect()
+    var
+        Host: TestPage "NSF Open Effect";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_Worksheet()
     var
         Host: TestPage "NSF Worksheet";
     begin
@@ -147,37 +254,11 @@ codeunit 79910 "NSF Tests"
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardContent_AfterEditAction()
-    var
-        Host: TestPage "NSF Card";
-    begin
-        Initialize();
-        Host.OpenView();
-        Host.Edit().Invoke();
-        Host.Note.SetValue('typed');
-        Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
-    end;
-
-    [Test]
-    procedure CardContent_AfterHostRead()
-    var
-        Host: TestPage "NSF Card";
-    begin
-        Initialize();
-        Host.OpenEdit();
-        Host.Note.SetValue('typed');
-        Check('read', Host.Note.Value(), 'typed');
-        Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
-    end;
-
-    [Test]
-    procedure CardContent_TwoParts()
+    procedure Refused_TwoParts()
     var
         Host: TestPage "NSF Two Parts";
     begin
@@ -185,18 +266,94 @@ codeunit 79910 "NSF Tests"
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
     end;
 
     [Test]
-    procedure CardContent_HostOnOpenPage()
+    procedure Refused_Editable()
     var
-        Host: TestPage "NSF Card OnOpen";
+        Host: TestPage "NSF Card Content";
     begin
         Initialize();
         Host.OpenEdit();
         Host.Note.SetValue('typed');
+        Check('call', Format(Host.Sub.PartNote.Editable()), 'Yes');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_SameText()
+    var
+        Host: TestPage "NSF Card Content";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('stored');
         Check('call', Host.Sub.PartNote.Value(), 'note');
-        Check('log call', Logged(), '');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_BlankText()
+    var
+        Host: TestPage "NSF Card Content";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_TwoRows()
+    var
+        Host: TestPage "NSF Card Content";
+    begin
+        Initialize();
+        AddRow(2);
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_AfterEditAction()
+    var
+        Host: TestPage "NSF Card Content";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Edit().Invoke();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_AfterHostRead()
+    var
+        Host: TestPage "NSF Card Content";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('read', Host.Note.Value(), 'typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Refused_InsertedByTyping()
+    var
+        Host: TestPage "NSF Numbered";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.No.SetValue(5);
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
     end;
 }

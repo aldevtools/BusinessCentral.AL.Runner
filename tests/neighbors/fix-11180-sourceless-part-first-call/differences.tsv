@@ -1,8 +1,14 @@
 # key	entry
-# main panics on a measured call and stops the codeunit; CardContent_OpenNew_Value runs first and gives main's answer, the other calls are refused by both.
-NSF Tests::CardContent_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
-NSF Tests::CardContent_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
-NSF Tests::CardFactBox_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
-NSF Tests::CardFactBox_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
-NSF Tests::ListPlus_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
-NSF Tests::Document_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+# main panics at the first served cell and stops the codeunit; Main_ runs before it, and main runs no Refused_ cell.
+NSF Tests::Served_CardContent_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_CardContent_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_CardFactBox_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_CardFactBox_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_ListPlusContent_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_ListPlusContent_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_ListPlusFactBox_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_ListPlusFactBox_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_DocumentContent_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_DocumentContent_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_DocumentFactBox_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_DocumentFactBox_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)

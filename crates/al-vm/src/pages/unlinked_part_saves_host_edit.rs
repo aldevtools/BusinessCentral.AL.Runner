@@ -34,10 +34,26 @@
 //! measured cells save nothing at the call, under assumption `sourceless-part-first-call-no-save` (corpus PR 2519).
 
 use super::part_call_save_pins::CallSave;
-use super::pinned_body::page_table;
+use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
 use super::pinned_shape::{PartStep, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
+
+/// Page 62582 "LT NSC Part" (NoSourcePartTypedCallPages.al:9).
+const SOURCELESS_PART: &[&str] = &[
+    "PageType = CardPart",
+    "ApplicationArea = All",
+    "UsageCategory = None",
+    "field PartNote in - = var PartNote: Text {applicationarea=All}",
+    "trigger onopenpage: begin PartNote := 'note'; end",
+    "var PartNote: Text",
+];
+
+/// `Add` of codeunit 53001 "SH Trace", the one procedure the cells' host trigger calls.
+const TRACE_ADD: &[&str] = &[
+    "var Entry: Record \"«E»\"; begin Lines.Add(Line); if AlsoToTable then begin Entry.\"Line\" := CopyStr(Line, 1, 250); \
+     Entry.Insert(); end; end",
+];
 
 impl Session {
     /// The first call `m` on part `child` of `host` (on its control `target`, or on the part itself), while `host` holds an
@@ -99,11 +115,10 @@ impl Session {
     /// [`Session::save_host_edit_at_unlinked_part_call`] on a part without a source table (al-runner issue 11180):
     /// `Ok(true)` (nothing saved, nothing else to do) on the cells of corpus PR 2519,
     /// pages/parts/NoSourcePartTypedCall.al (codeunit 62580 "LT NSC Tests"), under assumption
-    /// `sourceless-part-first-call-no-save`: Value() of a part field or Visible() of the part, on a Card, ListPlus or
-    /// Document host with that one part, opened with OpenEdit, as the next call after one SetValue, on the code of
-    /// [`Session::sourceless_cell_code`]; the part in the content
-    /// area or the FactBoxes gives the same. Any other call that [`Session::unlinked_part_call_saves`] would read is refused;
-    /// the rest goes on as for a host that saves nothing here.
+    /// `sourceless-part-first-call-no-save`: Value() of the part's field or Visible() of the part, the next call after one
+    /// SetValue, on a host opened with OpenEdit; the pages, the trace procedure and the edited row as the cells' (see
+    /// [`Session::sourceless_cell_pages`] and [`Session::sourceless_cell_edit`]). Any other call that
+    /// [`Session::unlinked_part_call_saves`] would read is refused; the rest goes on as for a host that saves nothing here.
     fn sourceless_part_first_call(
         &mut self,
         host: &St,
@@ -114,100 +129,134 @@ impl Session {
         if !self.part_call_reaches_save_facts(host, child, m, target) {
             return Ok(false);
         }
-        let o = host.borrow().object as usize;
-        let measured_host = matches!(
-            self.engine.object_facts[o].page_type,
-            Some(al_ir::PageType::Card | al_ir::PageType::ListPlus | al_ir::PageType::Document)
-        );
-        let measured_call = matches!(
-            (m, target),
-            (PageMethod::Visible, None) | (PageMethod::Value, Some(ControlTarget::Control(_)))
-        );
-        let edit = matches!(
+        let opened = matches!(
             Self::part_host_opened(child),
             Some((true, PageMode::Edit, false, false))
-        );
-        // PR 2519 makes one SetValue after the open and then the call (a read of the part's control is no step).
-        let steps = Self::part_steps(child);
-        let measured_steps = matches!(
-            (target, steps.as_deref()),
-            (Some(_), Some([PartStep::Host(TestCall::Write(_))]))
-                | (
-                    None,
-                    Some([
-                        PartStep::Host(TestCall::Write(_)),
-                        PartStep::Own(TestCall::Page(PageMethod::Visible))
-                    ])
-                )
         );
         let as_opened = {
             let h = host.borrow();
             h.still_as_opened() && h.tree_calls.iter().all(|c| !c.failed)
         };
-        // With a sibling part, its later first call would see this one and skip the save rule: unmeasured.
-        let one_part = page_of(&self.engine(), host)
-            .controls
-            .iter()
-            .filter(|c| c.kind == ir::ControlKind::Part)
-            .count()
-            == 1;
-        if !(measured_host
-            && measured_call
-            && edit
-            && measured_steps
-            && as_opened
-            && one_part
-            && self.sourceless_cell_code(host, child, steps.as_deref()))
-        {
+        // A read of the part's own control is no step.
+        let steps = Self::part_steps(child);
+        let typed = match (m, target, steps.as_deref()) {
+            (PageMethod::Value, Some(ControlTarget::Control(_)), Some(&[PartStep::Host(TestCall::Write(typed))])) => {
+                Some(typed)
+            }
+            (
+                PageMethod::Visible,
+                None,
+                Some(
+                    &[
+                        PartStep::Host(TestCall::Write(typed)),
+                        PartStep::Own(TestCall::Page(PageMethod::Visible)),
+                    ],
+                ),
+            ) => Some(typed),
+            _ => None,
+        };
+        let measured = match typed {
+            Some(typed) if opened && as_opened && self.sourceless_cell_pages(host, child) => {
+                self.sourceless_cell_edit(host, typed)?
+            }
+            _ => false,
+        };
+        if !measured {
             return unsupported(
                 "this first call on a part without a source table while its host holds a typed, unsaved edit (whether the \
-                 host saves is measured only for Value() or Visible() as the next call after one SetValue on a Card, \
-                 ListPlus or Document with that one CardPart, a typed Text field and no other code, opened with OpenEdit)",
+                 host saves is measured only for the pages, the edit and the steps of corpus PR 2519)",
             );
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartFirstCallNoSave);
         Ok(true)
     }
 
-    /// Whether the typed control, the pages, the host's table and their code are of the kind PR 2519 measures: a typed Text
-    /// field with no validate code, a host whose only trigger is OnModifyRecord over a table with none, a CardPart whose only
-    /// trigger is OnOpenPage, no page or table extension and no event subscriber.
-    fn sourceless_cell_code(&self, host: &St, child: &St, steps: Option<&[PartStep]>) -> bool {
-        let Some([PartStep::Host(TestCall::Write(typed)), ..]) = steps else {
-            return false;
-        };
+    /// Whether the host page, the part page and the trace procedure read line for line as a cell of PR 2519: a Card,
+    /// ListPlus or Document over one field and one part, in the content area or the FactBoxes, whose one trigger logs; a
+    /// CardPart over one Text variable its OnOpenPage sets; no extension and no event subscriber.
+    fn sourceless_cell_pages(&self, host: &St, child: &St) -> bool {
         let engine = self.engine();
         let program = &engine.program;
         let (h, c) = (host.borrow().object as usize, child.borrow().object as usize);
-        let Some(t) = page_table(program, h) else {
+        let mut callees = Callees::new();
+        let (Some(host_lines), Some(part_lines)) = (
+            page_lines(program, h, &mut callees),
+            page_lines(program, c, &mut callees),
+        ) else {
             return false;
         };
-        let Some(table) = program.objects[t].table.as_ref() else {
+        let Some(table) = page_table(program, h) else {
             return false;
         };
-        let only = |st: &St, trigger: &str| {
-            let page = page_of(&engine, st);
-            page.triggers.iter().all(|(n, _)| n == trigger)
-                && page.extensions.is_empty()
-                && page.ext_triggers.is_empty()
-                && page
-                    .controls
-                    .iter()
-                    .all(|k| k.triggers.is_empty() && k.ext_triggers.is_empty())
+        let read = |page_type: &str, factbox: &str| {
+            let names = &mut Names::default();
+            let page_type = format!("PageType = {page_type}");
+            let part = format!("{factbox}part Sub in - page «P» {{applicationarea=All}}");
+            let want = [
+                page_type.as_str(),
+                "SourceTable = \"«T»\"",
+                "ApplicationArea = All",
+                "UsageCategory = None",
+                "group General in - {}",
+                "field Note in General = «F» {applicationarea=All}",
+                part.as_str(),
+                "trigger onmodifyrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('OnModify:' + Rec.\"«F»\")); end",
+            ];
+            names.lines_are(&host_lines, &want)
+                && names.lines_are(&part_lines, SOURCELESS_PART)
+                && names.bound('P') == Some(program.objects[c].name.as_str())
+                && callees_deep_are(&engine, &callees, TRACE_ADD, names)
         };
-        let typed_text = matches!(
-            page_of(&engine, host).controls.get(*typed).map(|k| &k.binding),
-            Some(ir::Binding::Field(f)) if table.fields.get(*f).is_some_and(|f| {
+        ["Card", "ListPlus", "Document"]
+            .iter()
+            .any(|t| ["", "factbox "].iter().any(|f| read(t, f)))
+            && ![h, c, table]
+                .iter()
+                .chain(callees.iter().map(|(o, _)| o))
+                .any(|&o| engine.events.any_subscriber_of(o))
+    }
+
+    /// Whether `host`'s edit is the cells': its table has an Integer primary key and no trigger or extension, holds one row,
+    /// and the row shown differs from it in the typed Text field alone, which is not blank.
+    fn sourceless_cell_edit(&mut self, host: &St, typed: usize) -> Result<bool, Signal> {
+        let pos = {
+            let engine = self.engine();
+            let Some(t) = page_table(&engine.program, host.borrow().object as usize) else {
+                return Ok(false);
+            };
+            let object = &engine.program.objects[t];
+            let Some(table) = object.table.as_ref() else {
+                return Ok(false);
+            };
+            let Some(&ir::Binding::Field(pos)) = page_of(&engine, host).controls.get(typed).map(|c| &c.binding) else {
+                return Ok(false);
+            };
+            let key_is_integer = matches!(
+                table.keys.first().map(Vec::as_slice),
+                Some(&[k]) if k != pos && table.fields.get(k).is_some_and(|f| matches!(f.ty, RtType::Integer))
+            );
+            let text = table.fields.get(pos).is_some_and(|f| {
                 matches!(f.ty, RtType::Text(_)) && f.on_validate.is_none() && f.ext_before_validate.is_empty()
-            })
-        );
-        typed_text
-            && only(host, "onmodifyrecord")
-            && only(child, "onopenpage")
-            && engine.object_facts[c].page_type == Some(al_ir::PageType::Other("cardpart".into()))
-            && table.extensions.is_empty()
-            && !program.objects[t].routines.iter().any(|r| r.is_trigger)
-            && ![h, c, t].iter().any(|&o| engine.events.any_subscriber_of(o))
+            });
+            if !key_is_integer || !text || !table.extensions.is_empty() || object.routines.iter().any(|r| r.is_trigger)
+            {
+                return Ok(false);
+            }
+            pos
+        };
+        if !self.source_table_holds(host, 1) {
+            return Ok(false);
+        }
+        let hrec = self.page_rec(host);
+        let Some(stored) = self.stored_row(&hrec)? else {
+            return Ok(false);
+        };
+        let fields = hrec.borrow().fields.to_vec();
+        let changed: Vec<usize> = (0..fields.len().max(stored.len()))
+            .filter(|&i| !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_values(a, b)))
+            .collect();
+        let blank = matches!(fields.get(pos), Some(Value::Text(t)) if t.is_empty());
+        Ok(changed == [pos] && !blank)
     }
 
     /// Whether call `m` on `target` of part `child` is one whose save [`Session::unlinked_part_call_saves`] decides by the
