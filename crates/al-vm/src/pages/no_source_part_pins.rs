@@ -512,13 +512,7 @@ fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
             Modal,
         ],
         // DocHost (View) and the Doc_* cells. OpenNew is not measured on a Document with an action.
-        ("document", true) => &[
-            View,
-            Edit,
-            Trapped(StaticWithRecord),
-            Trapped(VariableRunOnly),
-            Modal,
-        ],
+        ("document", true) => &[View, Edit, Trapped(StaticWithRecord), Trapped(VariableRunOnly), Modal],
         // ListPlusHost, WorksheetHost, NoPageTypeHost, NavigateHost_ActionPartUpdate_NextKeepsText.
         ("listplus" | "worksheet" | "navigatepage" | "", true) => &[View],
         // NoSrcCardHost, NoSrcListHost, NoSrcNoPageTypeHost.

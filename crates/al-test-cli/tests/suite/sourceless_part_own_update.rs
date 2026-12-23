@@ -42,6 +42,12 @@ fn assert_refused_in(pages: &str, extra: &str, codeunit: &str) {
     assert_refused_by_the_gate(codeunit, &outcome, &marks);
 }
 
+/// `pages` with `from` replaced by `to` once.
+fn changed_in(pages: &str, from: &str, to: &str) -> String {
+    assert!(pages.contains(from), "{from}");
+    pages.replacen(from, to, 1)
+}
+
 /// The neighbor pages with `from` replaced by `to` once.
 fn changed(from: &str, to: &str) -> String {
     assert!(PAGES.contains(from), "{from}");
@@ -62,8 +68,7 @@ fn other_measured_routes_and_hosts_are_served() {
     }
 }
 
-/// The rule reads neither the part's procedure body, its other controls, nor the host's: BC's answer is the same on every
-/// measured body.
+/// The shape reads neither the part's procedure body nor the host's other controls.
 #[test]
 fn a_changed_body_is_served() {
     for (from, to) in [
@@ -299,4 +304,426 @@ fn the_controls_pass_unmarked() {
 fn a_part_shown_after_the_open_by_the_hosts_row_trigger_is_served() {
     const SHOWN_LATER: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/ShownLater.al");
     assert_served(PAGES, SHOWN_LATER, "NSP Shown Later");
+}
+
+/// A stand-in for the corpus fixture table "ALT Universal" with the code it has in a corpus run: no code of its own, one
+/// table extension whose field has an OnValidate (corpus:tableextension:"ALT Universal Validated Ext"), and a manual
+/// OnAfterInsertEvent subscriber no test binds (corpus:"ALT Manual Table Event Sub"), when `subscriber`.
+fn universal(subscriber: bool) -> String {
+    let sub = if subscriber {
+        r#"
+codeunit 79932 "NSP Manual Universal Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Table, Database::"ALT Universal", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnAfterInsert(var Rec: Record "ALT Universal"; RunTrigger: Boolean)
+    begin
+    end;
+}
+"#
+    } else {
+        ""
+    };
+    format!(
+        r#"
+table 79930 "ALT Universal"
+{{
+    fields
+    {{
+        field(1; "Entry No."; Integer) {{ }}
+        field(6; "Text Field"; Text[100]) {{ }}
+    }}
+    keys {{ key(PK; "Entry No.") {{ Clustered = true; }} }}
+}}
+
+tableextension 79931 "NSP Universal Ext" extends "ALT Universal"
+{{
+    fields
+    {{
+        field(79931; "Ext Validated"; Text[50])
+        {{
+            trigger OnValidate()
+            begin
+            end;
+        }}
+    }}
+}}
+{sub}"#
+    )
+}
+
+/// Pages 62450 "TP NSU Msg Part" and 62451 "TP NSU Row List" of the corpus probe (NoSrcPartOwnUpdatePages.al:15, :62),
+/// under other ids.
+const PROBE_ROW_LIST: &str = r#"
+page 79933 "TP NSU Msg Part"
+{
+    PageType = CardPart;
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(MsgText; MessageText)
+            {
+                ApplicationArea = All;
+                Caption = 'Message Text';
+            }
+        }
+    }
+
+    procedure SetMessage(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+        CurrPage.Update(false);
+    end;
+
+    procedure SetMessageSaved(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+        CurrPage.Update(true);
+    end;
+
+    procedure SetMessageBare(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+        CurrPage.Update();
+    end;
+
+    procedure SetMessageQuiet(NewMessage: Text)
+    begin
+        MessageText := NewMessage;
+    end;
+
+    var
+        MessageText: Text;
+}
+
+page 79934 "TP NSU Row List"
+{
+    PageType = List;
+    SourceTable = "ALT Universal";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(RowNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(HostMessage; Rec."Text Field") { ApplicationArea = All; }
+                field(Note; NoteText)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.MessagePart.Page.SetMessage(NoteText);
+                    end;
+                }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(MessagePart; "TP NSU Msg Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ShowMsg)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessage(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgSaved)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessageSaved(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgBare)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessageBare(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgQuiet)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessageQuiet(Rec."Text Field");
+                end;
+            }
+            action(ShowMsgThenError)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessage(Rec."Text Field");
+                    Error('NSU stopped after the part update');
+                end;
+            }
+            action(ShowMsgHostUpdate)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.MessagePart.Page.SetMessage(Rec."Text Field");
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    var
+        NoteText: Text;
+}
+"#;
+
+/// A test codeunit "NSP Probe Run" with one test that seeds row 1 and runs `steps` on the probe's Row List `Host`. With
+/// `handler_body`, the test names the ModalPageHandler `HostHandler` over the Row List `Host`, whose body it is.
+fn probe_run(steps: &str, handler_body: Option<&str>) -> String {
+    let (attr, handler) = match handler_body {
+        None => (String::new(), String::new()),
+        Some(body) => (
+            "[HandlerFunctions('HostHandler')]".to_string(),
+            format!(
+                r#"
+    [ModalPageHandler]
+    procedure HostHandler(var Host: TestPage "TP NSU Row List")
+    begin
+        {body}
+    end;"#
+            ),
+        ),
+    };
+    format!(
+        r#"
+codeunit 79935 "NSP Probe Run"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    {attr}
+    procedure Run()
+    var
+        Row: Record "ALT Universal";
+        Host: TestPage "TP NSU Row List";
+    begin
+        Row."Entry No." := 1;
+        Row."Text Field" := 'R1';
+        Row.Insert();
+        {steps}
+    end;
+{handler}
+}}
+"#
+    )
+}
+
+/// The outcome and marks of `steps` (and the ModalPageHandler body `handler_body`, see `probe_run`) on the probe's Row
+/// List over the stand-in "ALT Universal" (with its manual subscriber when `subscriber`).
+fn probe_outcome(
+    subscriber: bool,
+    steps: &str,
+    handler_body: Option<&str>,
+) -> (Outcome, Vec<al_builtins::assumptions::Assumption>) {
+    let source = format!(
+        "{}{PROBE_ROW_LIST}{}",
+        universal(subscriber),
+        probe_run(steps, handler_body)
+    );
+    let mut outcomes = al_testkit::outcomes_and_marks_in(&source, "NSP Probe Run");
+    assert_eq!(outcomes.len(), 1, "{outcomes:?}");
+    let (_, outcome, marks) = outcomes.remove(0);
+    (outcome, marks)
+}
+
+/// The probe's Row List cell on two measured route and ask pairs: NoSrcPartOwnUpdate.al:112, OpenView with ShowMsg, where the
+/// part shows the text; and :222, OpenEdit with the Note control's OnValidate, served (a part read while the host holds the
+/// unsaved edit is refused by the dirty-host part-read rule, as in that cell, so it is not read here). Both under the
+/// assumption.
+#[test]
+fn the_probes_row_list_on_measured_routes_is_served_under_the_assumption() {
+    let view = format!("Host.OpenView();\n        {SHOW_ROW_1_AND_READ_THE_PART}");
+    let validate = "Host.OpenEdit();\n        Host.First();\n        Host.Note.SetValue('R1');";
+    for steps in [view.as_str(), validate] {
+        let (outcome, marks) = probe_outcome(true, steps, None);
+        assert!(matches!(outcome, Outcome::Pass), "{steps}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{steps}");
+    }
+}
+
+/// The ShowMsg action on the host's row 1, then a read of the part's text, as the OpenView cell (NoSrcPartOwnUpdate.al:112)
+/// and the ModalPageHandler of the static `Page.RunModal` cell (:1012) read it; the stand-in's row 1 has the text 'R1'.
+const SHOW_ROW_1_AND_READ_THE_PART: &str = "Host.First();\n        Host.ShowMsg.Invoke();\n        \
+                                 if Host.MessagePart.MsgText.Value() <> 'R1' then Error('part shows %1', Host.MessagePart.MsgText.Value());";
+
+/// The probe's Row List cell on the static `Page.RunModal` called as a statement, its ModalPageHandler invoking the action
+/// (NoSrcPartOwnUpdate.al:995): served under the assumption, the part showing the row's text.
+#[test]
+fn the_probes_row_list_on_a_static_run_modal_statement_is_served_under_the_assumption() {
+    let (outcome, marks) = probe_outcome(
+        true,
+        "Page.RunModal(Page::\"TP NSU Row List\");",
+        Some(SHOW_ROW_1_AND_READ_THE_PART),
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert_eq!(marks, vec![A]);
+}
+
+/// The same static `Page.RunModal` with its return value used: the platform opens the page as a lookup, a host no longer
+/// as the cell (NoSrcPartOwnUpdate.al:995) opened it, so the part's Update is refused. The served statement-form test
+/// above runs the same handler on the same pages, so that lookup is the one difference (the `still_as_opened` check).
+#[test]
+fn the_probes_row_list_opened_as_a_lookup_by_a_used_run_modal_is_refused() {
+    let (outcome, marks) = probe_outcome(
+        true,
+        "if Page.RunModal(Page::\"TP NSU Row List\") = Action::LookupOK then;",
+        Some(SHOW_ROW_1_AND_READ_THE_PART),
+    );
+    assert_refused_by_the_gate("used RunModal", &outcome, &marks);
+}
+
+/// A part with a part of its own (no cell: BC's compiler rejects a part in a CardPart, AL0215).
+#[test]
+fn a_part_with_parts_is_refused() {
+    let pages = changed(
+        "                Caption = 'Message Text';\n            }\n",
+        "                Caption = 'Message Text';\n            }\n            part(Child; \"NSP Quiet Part\") { ApplicationArea = All; }\n",
+    );
+    assert_refused_in(&pages, "", REPORTER);
+}
+
+/// Shapes next to the measured one: a ListPart, a trigger on another part of the host, the host's OnAfterGetRecord, an
+/// OnAfterGetCurrRecord a page extension gives a List host, and a subscriber to the host's event.
+#[test]
+fn a_shape_beside_the_measured_one_is_refused() {
+    let list_part = changed(
+        "page 79901 \"NSP Message Part\"\n{\n    PageType = CardPart;",
+        "page 79901 \"NSP Message Part\"\n{\n    PageType = ListPart;",
+    );
+    assert_refused_in(
+        &changed_in(
+            &list_part,
+            "    PageType = List;\n    SourceTable = \"NSP Row\";",
+            "    PageType = Card;\n    SourceTable = \"NSP Row\";",
+        ),
+        "",
+        REPORTER,
+    );
+    let sibling = changed(
+        "            part(MessagePart; \"NSP Message Part\")",
+        "            part(Sibling; \"NSP Quiet Part\") { ApplicationArea = All; }\n            part(MessagePart; \"NSP Message Part\")",
+    );
+    const SIBLING_TRIGGER: &str = r#"
+pageextension 79925 "NSP Quiet Part Ext" extends "NSP Quiet Part"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+"#;
+    assert_refused_in(&sibling, SIBLING_TRIGGER, REPORTER);
+    let host_agr = changed(
+        "}\n\npage 79903",
+        "\n    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npage 79903",
+    );
+    assert_refused_in(&host_agr, "", REPORTER);
+    const HOST_EXTENSION: &str = r#"
+pageextension 79921 "NSP Row List Ext" extends "NSP Row List"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+"#;
+    const HOST_SUBSCRIBER: &str = r#"
+codeunit 79926 "NSP Host Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NSP Row List", 'OnAfterGetCurrRecordEvent', '', false, false)]
+    local procedure OnHostAfterGetCurrRecord()
+    begin
+    end;
+}
+"#;
+    assert_refused_in(PAGES, HOST_EXTENSION, REPORTER);
+    assert_refused_in(PAGES, HOST_SUBSCRIBER, REPORTER);
+}
+
+/// A control's OnValidate is served on a measured cell's pages only: the reporter's host with an OnValidate that calls the
+/// part, on the field of its Rec, is refused.
+#[test]
+fn a_controls_validate_on_other_pages_is_refused() {
+    let pages = changed(
+        "                field(Message; Rec.Message) { ApplicationArea = All; }\n",
+        "                field(Message; Rec.Message)\n                {\n                    ApplicationArea = All;\n\n                    trigger OnValidate()\n                    begin\n                        CurrPage.MessagePart.Page.SetMessage(Rec.Message);\n                    end;\n                }\n",
+    );
+    let extra = reporter_route(
+        79927,
+        "NSP Validate",
+        "RowList: TestPage \"NSP Row List\";",
+        "RowList.OpenEdit();\n        RowList.First();\n        RowList.Message.SetValue('x');",
+        "",
+        "",
+    );
+    assert_refused_in(&pages, &extra, "NSP Validate");
+}
+
+/// A part with its own OnAfterGetCurrRecord on the pages of its measured cell (PartWithAGCR_ActionPartUpdateFalse_
+/// AGCROnceAfterAction).
+#[test]
+fn a_triggered_part_on_its_measured_pages_is_served() {
+    const CELL: &str = include_str!("../fixtures/10372-sourceless-part-update/AgcrCell.al");
+    const RUN: &str = r#"
+codeunit 79936 "NSP Agcr Run"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "ALT Universal";
+        Host: TestPage "TP NSU AGCR Host";
+    begin
+        Row."Entry No." := 1;
+        Row."Text Field" := 'R1';
+        Row.Insert();
+        Host.OpenView();
+        Host.First();
+        Host.ShowMsg.Invoke();
+        if Host.MessagePart.MsgText.Value() <> 'R1' then
+            Error('part shows %1', Host.MessagePart.MsgText.Value());
+    end;
+}
+"#;
+    let source = format!("{}{CELL}{RUN}", universal(true));
+    let mut outcomes = al_testkit::outcomes_and_marks_in(&source, "NSP Agcr Run");
+    let (_, outcome, marks) = outcomes.remove(0);
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    assert!(marks.contains(&A), "{marks:?}");
 }
