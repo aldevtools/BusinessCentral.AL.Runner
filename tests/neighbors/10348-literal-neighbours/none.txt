@@ -1,1 +1,0 @@
-No binary behavior changes: only the evidence text and awaited cases of the assumption list-new-line-extra-code-coded-literal-properties (corpus pull request 2518).
