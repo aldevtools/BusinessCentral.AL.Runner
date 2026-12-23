@@ -427,15 +427,17 @@ impl Session {
         Ok(())
     }
 
-    /// An editable repeater Provider in `area(FactBoxes)`, opened for edit, that passes no row: the runner reads 0 in its
+    /// An editable repeater Provider in `area(FactBoxes)`, declared on the host page, opened for edit, that passes no row: the runner reads 0 in its
     /// numeric fields where BC reads empty (assumption provider-empty-shows-no-row; state table group A, `*RW*_z0E`).
     pub(super) fn note_editable_factbox_provider_without_row(&self, host: &St, control: usize, link: &ir::PartLink) {
-        let editable = link
-            .provider
-            .is_some_and(|p| page_of(&self.engine(), host).controls[p].factbox)
-            && self.link_page(host, control).is_some_and(|p| {
-                p.borrow().mode == PageMode::Edit && !self.says_editable_false(&p) && self.has_repeater(&p)
-            });
+        let object = host.borrow().object as usize;
+        let editable = link.provider.is_some_and(|p| {
+            let engine = self.engine();
+            let provider = &page_of(&engine, host).controls[p];
+            provider.factbox && provider.owner.is_none_or(|o| o == object)
+        }) && self.link_page(host, control).is_some_and(|p| {
+            p.borrow().mode == PageMode::Edit && !self.says_editable_false(&p) && self.has_repeater(&p)
+        });
         if editable {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
         }
