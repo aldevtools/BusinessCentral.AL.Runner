@@ -599,7 +599,10 @@ impl Session {
         self.run_row_exprs(st, &columns);
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-        self.run_row_exprs(st, &columns);
+        // Without OnAfterGetCurrRecord the blank line runs the columns once (`held_view_steps.rs`).
+        if self.declares(st, "onaftergetcurrrecord") {
+            self.run_row_exprs(st, &columns);
+        }
         Ok(Landing::Done)
     }
 }

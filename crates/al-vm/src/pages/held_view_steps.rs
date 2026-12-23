@@ -1,46 +1,124 @@
-//! The steps on a long list whose whole view the client holds, as `Last` leaves it (`long_view.rs`). One rule: every step reads
-//! the rows it goes onto, one by one, each as a move onto a held row reads it (`read_client_row`); a step that stays on its row
-//! reads nothing. What the step does not depend on: the row count, how the page was opened, and the calls before it.
+//! The steps on a list whose whole view the client holds. `held_visits` is the one rule for every step: the rows and blank
+//! lines the client visits, in order. A row visit is a move onto a held row (`read_client_row`) on a page with
+//! OnAfterGetCurrRecord and reads nothing without it; a blank visit is `blank_line_visit`. The row count and how the client
+//! got where it stands do not matter, except for `Last` on the last row.
 //!
-//! | step | rows read |
-//! |---|---|
-//! | Last | on the last row nothing, or on a list with the blank line that line twice and the last row; else the last row |
-//! | Previous, Next, First | the row it goes onto; no such row: nothing |
-//! | GoToKey(k), GoToRecord(k) | rows 1 to k, with the parts at every row; no such key: every row |
-//! | FindFirstField, FindNextField, FindPreviousField | the rows it passes; a miss ends with one move onto the start row, or none when the search ended there |
+//! | step (from row `at` of rows 0..n) | walk | way back after a miss |
+//! |---|---|---|
+//! | FindFirstField | every row, not row 0 when the client is on it; the blank line | `at`, unless the walk ended there |
+//! | FindNextField | the rows after `at`; the blank line | the same |
+//! | FindPreviousField | the rows before `at`, last first | `at`, when the walk was not empty |
+//! | GoToKey, GoToRecord to row k | rows 0 to k, not row 0 when the client is on it | |
+//! | Next, Previous, First | the row it goes onto; past either end nothing | |
+//! | Last on the last row | on a list with the blank line: it twice (once when GoToKey or the open put the cursor there), row n-1 | |
+//! | Last elsewhere | the blank line, row n-1 | |
 //!
-//! Measured by corpus LastOnLongListStepsAfterLast.al and LastOnLongListAfterLastMatrix.al (corpus PR 2406, merged, not pinned
-//! yet), assumption `last-long-list-code`. A view shorter than the client's window keeps the older answers (`rows.rs`).
-//! Entry points: `holds_whole_view`, `columns_to_walk`, `walk_columns`, `last_on_held_last_row`, `blank_line_read`,
-//! `blank_line_columns`, `no_ask_above_held_view`, `way_back_on_held_view`, `sync_parts_on_scan_step`.
+//! From the blank line: FindFirstField walks every row and the blank line, FindNextField nothing, FindPreviousField every row
+//! and returns to the blank line. Measured by the cells of corpus PR 2632 (pages/long-list-open/LastOnLongListHeldView.al) and
+//! corpus PR 2406, assumption `last-long-list-code`. A view the client does not hold whole keeps the older answers.
+//! Entry points: `held_move`, `held_go_to`, `held_find`, `walk_columns`, `columns_to_walk`, `blank_line_read`,
+//! `blank_line_columns`, `sync_parts_on_scan_step`.
 
-use super::state::PageState;
+use super::state::ReadUpFromLast;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
+
+/// One thing the client does on a held view.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Visit {
+    Row(usize),
+    Blank,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum HeldStep {
+    FindFirst,
+    FindNext,
+    FindPrevious,
+    GoTo(usize),
+    Next,
+    Previous,
+    First,
+    Last,
+}
+
+/// Where the client stands: `at` is `None` on the blank line.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HeldPosition {
+    pub rows: usize,
+    pub at: Option<usize>,
+    /// `Last` put the cursor on the last row (`RowBlock::by_last`).
+    pub by_last: bool,
+    pub blank_line: bool,
+}
+
+/// The walk of `step` and the way back after a search that found no row (the table above).
+pub(super) fn held_visits(step: HeldStep, pos: HeldPosition) -> (Vec<Visit>, Vec<Visit>) {
+    let HeldPosition {
+        rows: n,
+        at,
+        by_last,
+        blank_line,
+    } = pos;
+    let blank = blank_line.then_some(Visit::Blank);
+    let row = Visit::Row;
+    let skip_first = usize::from(at == Some(0));
+    // The way back to `origin` after a walk that ended on the blank line or on the last row.
+    let back_from_end = |origin: usize| (blank_line || origin + 1 != n).then_some(row(origin));
+    let (walk, back): (Vec<Visit>, Option<Visit>) = match step {
+        // A search from the blank line ends back on it: the way back is its one visit.
+        HeldStep::FindFirst => match at {
+            Some(i) => ((skip_first..n).map(row).chain(blank).collect(), back_from_end(i)),
+            None => ((0..n).map(row).collect(), blank),
+        },
+        HeldStep::FindNext => match at {
+            Some(i) => ((i + 1..n).map(row).chain(blank).collect(), back_from_end(i)),
+            None => (Vec::new(), None),
+        },
+        HeldStep::FindPrevious => {
+            let walk: Vec<Visit> = (0..at.unwrap_or(n)).rev().map(row).collect();
+            let back = (!walk.is_empty()).then(|| at.map_or(Visit::Blank, row));
+            (walk, back)
+        }
+        HeldStep::GoTo(k) => ((skip_first..=k).map(row).collect(), None),
+        HeldStep::Next => (at.filter(|i| i + 1 < n).map(|i| row(i + 1)).into_iter().collect(), None),
+        HeldStep::Previous => (at.and_then(|i| i.checked_sub(1)).map(row).into_iter().collect(), None),
+        HeldStep::First => (vec![row(0)], None),
+        HeldStep::Last => {
+            let on_end = at.is_none_or(|i| i + 1 == n);
+            let blanks = match (on_end, at.is_none() || by_last) {
+                _ if !blank_line => 0,
+                (true, true) => 2,
+                _ => 1,
+            };
+            let last = (!on_end || blank_line).then_some(row(n - 1));
+            (std::iter::repeat_n(Visit::Blank, blanks).chain(last).collect(), None)
+        }
+    };
+    (walk, back.into_iter().collect())
+}
 
 impl Session {
-    /// The client holds the whole view, from its first row to its end, and that is at least one window of rows.
-    pub(super) fn holds_whole_view(s: &PageState) -> bool {
-        s.window.eof && s.window.from_start && s.window.holds_a_load()
-    }
-
     /// The view is in the primary key, ascending, without marks, of a stored table.
     pub(super) fn plain_order(rec: &Rec) -> bool {
         let r = rec.borrow();
         r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only && !r.temporary
     }
 
-    /// The function columns a step onto a held row runs: those the `Last` of this page walked. A page without
-    /// OnAfterGetCurrRecord reads nothing there and shows the value the walk noted (corpus LastOnLongListAfterLastMatrix.al
-    /// `Shape_NoCurrFn_41Rows_View_LGk5` `s2Log` = `0:`).
+    /// The function columns a step onto a held row runs: those the `Last` of this page walked, else on a held view every one
+    /// the client runs itself. A page without OnAfterGetCurrRecord reads nothing there and shows the value the walk noted
+    /// (corpus LastOnLongListAfterLastMatrix.al `Shape_NoCurrFn_41Rows_View_LGk5` `s2Log` = `0:`).
     pub(super) fn walk_columns(&mut self, st: &St) -> Vec<usize> {
         if !self.declares(st, "onaftergetcurrrecord") {
             return Vec::new();
         }
-        st.borrow()
-            .last_walk
-            .as_ref()
-            .map_or_else(Vec::new, |w| w.columns.clone())
+        let walked = st.borrow().last_walk.as_ref().map(|w| w.columns.clone());
+        match walked {
+            Some(columns) => columns,
+            None if self.holds_view(st) => self.columns_to_walk(st),
+            None => Vec::new(),
+        }
     }
 
     /// The function columns `Last` and the steps after it run themselves: every one but those the page runs after each of its row
@@ -52,41 +130,234 @@ impl Session {
         columns
     }
 
-    /// The page is one the table above is measured on: a list page on its own with OnAfterGetRecord and OnAfterGetCurrRecord,
-    /// in plain order, whose whole view the client holds.
-    fn steps_on_held_view(&mut self, st: &St) -> bool {
-        Self::holds_whole_view(&st.borrow())
-            && st.borrow().host.is_none()
-            && self.is_list_page(st)
+    /// The client holds the whole view, from its first row to its end, of a list page on its own, unfiltered, in plain order,
+    /// with no row being typed. A list with parts is measured only from a window of rows on; a list with the blank line not
+    /// with OnNewRecord or OnFindRecord, and no list with only one of OnFindRecord and OnNextRecord.
+    fn holds_view(&mut self, st: &St) -> bool {
+        let s = st.borrow();
+        // A block shorter than a load ended its view; a longer one holds it whole once a read showed the end.
+        // A walk onto the blank line ended the view too.
+        let held = (s.window.eof || !s.window.holds_a_load() || s.cursor == Cursor::NewLine)
+            && s.window.from_start
+            && !s.window.is_empty()
+            && (s.parts.is_empty() || s.window.holds_a_load())
+            && s.host.is_none()
+            && !s.dirty
+            && (!s.draft || s.cursor == Cursor::NewLine)
+            && !s.stale
+            && s.moved_rec_open_partial.is_none()
+            && s.read_up_from_last == ReadUpFromLast::Off
+            && !s.window_top_unread
+            && s.window_held_above.is_none_or(|h| h.rows != s.window.len())
+            && matches!(s.cursor, Cursor::Row | Cursor::NewLine);
+        let blank = s.new_line;
+        drop(s);
+        held && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && Self::plain_order(&self.page_rec(st))
-            && self.declares(st, "onaftergetrecord")
-            && self.declares(st, "onaftergetcurrrecord")
+            && self.page_rec(st).borrow().filters.is_empty()
+            && self.declares(st, "onfindrecord") == self.declares(st, "onnextrecord")
+            && !(blank && (self.declares(st, "onnewrecord") || self.declares(st, "onfindrecord")))
     }
 
-    /// `Last` with the cursor on the last row of a view the client holds whole; false: not that shape. A list with the blank line
-    /// goes over it twice and back (`C0;C0;R20;R20;C20`, with a function column `F0;C0;F0;F0;C0;F0;R20;R20;F20;C20;F20`); with
-    /// OnNewRecord or OnFindRecord such a list is not measured.
-    pub(super) fn last_on_held_last_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().dirty || !self.steps_on_held_view(st) {
-            return Ok(false);
+    /// Where the client stands on a view it holds whole; `None` when it holds none, or Rec is not one of its rows.
+    fn held_position(&mut self, st: &St) -> Result<Option<HeldPosition>, Signal> {
+        if !self.holds_view(st) {
+            return Ok(None);
         }
-        let key = self.row_key(&self.page_rec(st))?;
-        let last = st.borrow().window.len() - 1;
-        let blank = st.borrow().new_line;
-        if !Self::same_key(&st.borrow().window[last].key, &key)
-            || (blank && (self.declares(st, "onnewrecord") || self.declares(st, "onfindrecord")))
-        {
-            return Ok(false);
-        }
-        assume(Assumption::LastLongListCode);
-        if blank {
-            let before = self.xrec_before_move(st);
-            self.blank_line_visit(st)?;
-            self.blank_line_visit(st)?;
-            self.read_client_row_from(st, last, false, before)?;
+        let at = if st.borrow().cursor == Cursor::NewLine {
+            None
+        } else {
+            let key = self.row_key(&self.page_rec(st))?;
+            match st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) {
+                Some(at) => Some(at),
+                None => return Ok(None),
+            }
+        };
+        let s = st.borrow();
+        Ok(Some(HeldPosition {
+            rows: s.window.len(),
+            at,
+            by_last: s.window.by_last,
+            blank_line: s.new_line,
+        }))
+    }
+
+    /// Whether the table still has every row the walk goes over: a step over a row deleted since it was read is not measured.
+    fn visited_rows_alive(&mut self, st: &St, visits: &[Visit]) -> Result<bool, Signal> {
+        for visit in visits {
+            if let Visit::Row(i) = *visit
+                && !self.held_row_alive(st, i)?
+            {
+                return Ok(false);
+            }
         }
         Ok(true)
+    }
+
+    /// One visit of the walk or the way back of a step.
+    fn run_visit(&mut self, st: &St, visit: Visit) -> Result<(), Signal> {
+        let r = match visit {
+            Visit::Blank => self.blank_line_visit(st),
+            Visit::Row(i) => {
+                let before = self.xrec_before_move(st);
+                {
+                    let mut s = st.borrow_mut();
+                    s.draft = false;
+                    s.cursor = Cursor::Row;
+                }
+                if self.declares(st, "onaftergetcurrrecord") {
+                    self.read_client_row_from(st, i, false, before)
+                } else {
+                    let shown = st.borrow().window[i].shown.clone();
+                    self.page_rec(st).borrow_mut().fields = shown.into();
+                    self.set_xrec(st);
+                    Ok(())
+                }
+            }
+        };
+        self.torn_down_on_error(st, r)
+    }
+
+    /// Flags the run when the step's reads are not those a plain move onto a held row makes anyway.
+    fn assume_held_step(&mut self, st: &St, step: HeldStep, pos: HeldPosition) {
+        let on_end = pos.at.is_none_or(|i| i + 1 == pos.rows);
+        let plain = pos.at.is_some()
+            && match step {
+                HeldStep::Previous => !(pos.at == Some(0) && self.declares(st, "onfindrecord")),
+                HeldStep::Next | HeldStep::First => true,
+                HeldStep::Last => !(on_end && pos.blank_line),
+                HeldStep::GoTo(_) => {
+                    self.declares(st, "onaftergetrecord")
+                        && self.declares(st, "onaftergetcurrrecord")
+                        && (pos.at == Some(0) || !self.declares(st, "onfindrecord"))
+                }
+                HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious => false,
+            };
+        if !plain {
+            assume(Assumption::LastLongListCode);
+        }
+    }
+
+    /// First, Last, Next and Previous on a held view; `None`: not that shape, or a move the walk onto the blank line answers.
+    pub(super) fn held_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        if !matches!(
+            how,
+            PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
+        ) {
+            return Ok(None);
+        }
+        let Some(pos) = self.held_position(st)? else {
+            return Ok(None);
+        };
+        let step = match (how, pos.at) {
+            // Next on the last row of a list with the blank line walks onto it (`walk_onto_new_line`).
+            (PageMethod::Next, Some(i)) if i + 1 < pos.rows || !pos.blank_line => HeldStep::Next,
+            (PageMethod::Previous, Some(_)) => HeldStep::Previous,
+            // First on the first row keeps the older answers.
+            (PageMethod::First, at) if at != Some(0) => HeldStep::First,
+            (PageMethod::Last, _) => HeldStep::Last,
+            _ => return Ok(None),
+        };
+        let (walk, _) = held_visits(step, pos);
+        if !self.visited_rows_alive(st, &walk)? {
+            return Ok(None);
+        }
+        self.assume_held_step(st, step, pos);
+        st.borrow_mut().window.by_last = false;
+        for visit in &walk {
+            self.run_visit(st, *visit)?;
+        }
+        if step == HeldStep::Last {
+            st.borrow_mut().window.by_last = true;
+            return Ok(Some(true));
+        }
+        Ok(Some(!walk.is_empty()))
+    }
+
+    /// GoToKey and GoToRecord onto a row of a held view; false: not that shape, or the view has no such key.
+    pub(super) fn held_go_to(&mut self, st: &St, want: &[Value]) -> Result<bool, Signal> {
+        let Some(pos) = self.held_position(st)? else {
+            return Ok(false);
+        };
+        let Some(row) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want)) else {
+            return Ok(false);
+        };
+        let step = HeldStep::GoTo(row);
+        let (walk, _) = held_visits(step, pos);
+        if !self.visited_rows_alive(st, &walk)? {
+            return Ok(false);
+        }
+        self.assume_held_step(st, step, pos);
+        st.borrow_mut().window.by_last = false;
+        for visit in walk {
+            self.run_visit(st, visit)?;
+            // The parts read at every row passed; at the row found the call itself makes them read.
+            if visit != Visit::Row(row) && !st.borrow().parts.is_empty() {
+                self.sync_parts(st)?;
+            }
+        }
+        Ok(true)
+    }
+
+    /// FindFirstField, FindNextField or FindPreviousField on a held view: whether it found `wanted` in control `idx`, and
+    /// whether there was a row to look at; `None`: not that shape.
+    pub(super) fn held_find(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+        idx: usize,
+        wanted: &Value,
+    ) -> Result<Option<(bool, bool)>, Signal> {
+        let step = match how {
+            PageMethod::FindFirstField => HeldStep::FindFirst,
+            PageMethod::FindNextField => HeldStep::FindNext,
+            _ => HeldStep::FindPrevious,
+        };
+        let Some(pos) = self.held_position(st)? else {
+            return Ok(None);
+        };
+        // A search for the value the blank line shows is not measured.
+        if pos.blank_line && self.blank_line_shows(st, idx, wanted)? {
+            return Ok(None);
+        }
+        let (walk, back) = held_visits(step, pos);
+        if !self.visited_rows_alive(st, &walk)? {
+            return Ok(None);
+        }
+        self.assume_held_step(st, step, pos);
+        st.borrow_mut().window.by_last = false;
+        let searched = !walk.is_empty();
+        for visit in walk {
+            self.run_visit(st, visit)?;
+            if visit != Visit::Blank {
+                let here = self.control_value(st, idx)?;
+                if Self::variant_matches(&here, wanted) {
+                    return Ok(Some((true, searched)));
+                }
+                if !st.borrow().parts.is_empty() {
+                    self.sync_parts(st)?;
+                }
+            }
+        }
+        for visit in back {
+            match visit {
+                // The way back onto the blank line stays on it.
+                Visit::Blank => self.land_on_new_line(st)?,
+                Visit::Row(_) => self.run_visit(st, visit)?,
+            }
+        }
+        Ok(Some((false, searched)))
+    }
+
+    fn blank_line_shows(&mut self, st: &St, idx: usize, wanted: &Value) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = rec.borrow().table as usize;
+        let held = rec.borrow().fields.clone();
+        rec.borrow_mut().fields = self.initial_fields(table);
+        let here = self.control_value(st, idx);
+        rec.borrow_mut().fields = held;
+        Ok(Self::variant_matches(&here?, wanted))
     }
 
     /// What the client does when the walk of an editable list reaches the blank line: `blank_line_visit`, then the last row is
@@ -125,51 +396,17 @@ impl Session {
     /// The function columns that run around OnAfterGetCurrRecord when the cursor goes onto the blank line of a list whose
     /// `Last` walked them (`F0;C0;F0`, corpus LastOnLongListStepsAfterLast.al `E_Next`); none on any other page.
     pub(in crate::pages) fn blank_line_columns(&mut self, st: &St) -> Vec<usize> {
-        if st.borrow().last_walk.is_none() || !self.steps_on_held_view(st) {
+        if !self.holds_view(st) {
             return Vec::new();
         }
         assume(Assumption::LastLongListCode);
         self.expression_columns(st, true)
     }
 
-    /// Previous on the first row of a held view on a page with OnFindRecord answers No and asks the page nothing (corpus
-    /// LastOnLongListStepsAfterLast.al `Find_<n>Rows_View_FindPrev`: no `N(-1)` after `C1`).
-    pub(super) fn no_ask_above_held_view(&mut self, st: &St) -> bool {
-        let quiet = self.declares(st, "onfindrecord") && self.steps_on_held_view(st);
-        if quiet {
-            assume(Assumption::LastLongListCode);
-        }
-        quiet
-    }
-
-    /// The way back of a FindFirstField, FindNextField or FindPreviousField that found no row, onto the row with key `origin`:
-    /// one move onto it, or none when the search ended there. The parts do not read again. False: not that shape.
-    pub(super) fn way_back_on_held_view(&mut self, st: &St, origin: &[Value]) -> Result<bool, Signal> {
-        if !self.steps_on_held_view(st) {
-            return Ok(false);
-        }
-        let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, origin)) else {
-            return Ok(false);
-        };
-        assume(Assumption::LastLongListCode);
-        let on_row = st.borrow().cursor == Cursor::Row && !st.borrow().draft;
-        if on_row && Self::same_key(&self.row_key(&self.page_rec(st))?, origin) {
-            return Ok(true);
-        }
-        let before = self.xrec_before_move(st);
-        {
-            let mut s = st.borrow_mut();
-            s.draft = false;
-            s.cursor = Cursor::Row;
-        }
-        self.read_client_row_from(st, at, false, before)?;
-        Ok(true)
-    }
-
     /// The parts of a host read at every row a GoToKey or GoToRecord passes (`R1;R1;C1;P1;Q1;R2;...`); at the row it finds
     /// (`found`) the move itself makes them read.
     pub(super) fn sync_parts_on_scan_step(&mut self, st: &St, found: bool) -> Result<(), Signal> {
-        if found || st.borrow().parts.is_empty() || !self.steps_on_held_view(st) {
+        if found || st.borrow().parts.is_empty() || !self.holds_view(st) {
             return Ok(());
         }
         assume(Assumption::LastLongListCode);

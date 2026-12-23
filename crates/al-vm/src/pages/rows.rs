@@ -1474,6 +1474,9 @@ impl Session {
     /// `next`, `last`, `previous`, `first`, pinned for a table of 3 rows). `None` when the move is not
     /// one of those.
     pub(super) fn move_in_client_rows(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        if let Some(done) = self.held_move(st, how)? {
+            return Ok(Some(done));
+        }
         let partial = st.borrow().moved_rec_open_partial;
         if let Some(edges) = partial {
             return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
@@ -1537,9 +1540,6 @@ impl Session {
             && self.filtered_find_list_without_row_triggers(st);
         if how == PageMethod::Last && grows {
             self.grow_block_last(st, by_last)?;
-            return Ok(Some(true));
-        }
-        if how == PageMethod::Last && self.last_on_held_last_row(st)? {
             return Ok(Some(true));
         }
         if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
@@ -1631,9 +1631,6 @@ impl Session {
             && (rec.borrow().key == 0 || window.len() == 1)
         {
             return Ok(Some(true));
-        }
-        if how == PageMethod::Previous && at == 0 && self.no_ask_above_held_view(st) {
-            return Ok(Some(false));
         }
         let target = match how {
             PageMethod::First => 0,
@@ -2174,6 +2171,9 @@ impl Session {
                 "GoToKey on a descending find list whose open read stopped a full window above its last row (not pinned)",
             );
         }
+        if self.held_go_to(st, &want)? {
+            return Ok(Value::Boolean(true));
+        }
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
             if !found && !result_used {
                 return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
@@ -2201,7 +2201,8 @@ impl Session {
         {
             let held = {
                 let s = st.borrow();
-                (s.window.short_from_start() || (Self::holds_whole_view(&s) && s.window.holds_one_load()))
+                s.window
+                    .short_from_start()
                     .then(|| s.window.iter().position(|w| Self::same_key(&w.key, &want)))
                     .flatten()
             };
@@ -2214,10 +2215,6 @@ impl Session {
                 if self.declares(st, "onaftergetcurrrecord") && at > 0 {
                     let cur = self.row_key(&rec)?;
                     let on_first = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
-                    // From another row the scan starts on the first row (probe cells Find_19Rows_View_GkMid, Find_20Rows_View_GkMid).
-                    if !on_first {
-                        assume(Assumption::LastLongListCode);
-                    }
                     for i in usize::from(on_first)..=at {
                         self.read_client_row(st, i)?;
                     }
@@ -2355,6 +2352,38 @@ impl Session {
         Ok(Value::Boolean(found))
     }
 
+    /// `page_find_field` on a view the client does not hold whole, one page move per row: whether a row showed `wanted`,
+    /// and whether there was a row to look at. A miss goes back to the row it started on.
+    fn scan_find_field(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+        idx: usize,
+        wanted: &Value,
+    ) -> Result<(bool, bool), Signal> {
+        let origin = self.row_key(&self.page_rec(st))?;
+        let (first_step, step) = match how {
+            PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
+            PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
+            _ => (PageMethod::Previous, PageMethod::Previous),
+        };
+        let mut at = self.page_move(st, first_step)?;
+        // A search that had no row to look at (FindPreviousField on the first row) raises nothing (misc/lt-probes-needed-3/
+        // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
+        let searched = matches!(at, Value::Boolean(true));
+        while matches!(at, Value::Boolean(true)) {
+            let here = self.control_value(st, idx)?;
+            if Self::variant_matches(&here, wanted) {
+                return Ok((true, searched));
+            }
+            self.sync_parts_on_scan_step(st, false)?;
+            at = self.page_move(st, step)?;
+        }
+        let mut key = origin;
+        self.page_go_to_key(st, &mut key)?;
+        Ok((false, searched))
+    }
+
     /// `FindFirstField` / `FindNextField` / `FindPreviousField`: walks the rows of the view from the
     /// first row, the row after the current one, or the row before it, and stops on the first row
     /// whose control shows `value`. The Variant is type-sensitive: a Text never matches an Integer
@@ -2372,27 +2401,12 @@ impl Session {
         };
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.ret_used;
-        let origin = self.row_key(&self.page_rec(st))?;
-        let (first_step, step) = match how {
-            PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
-            PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
-            _ => (PageMethod::Previous, PageMethod::Previous),
+        let (found, searched) = match self.held_find(st, how, idx, &wanted)? {
+            Some(answer) => answer,
+            None => self.scan_find_field(st, how, idx, &wanted)?,
         };
-        let mut at = self.page_move(st, first_step)?;
-        // A search that had no row to look at (FindPreviousField on the first row) raises nothing (misc/lt-probes-needed-3/
-        // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
-        let searched = matches!(at, Value::Boolean(true));
-        while matches!(at, Value::Boolean(true)) {
-            let here = self.control_value(st, idx)?;
-            if Self::variant_matches(&here, &wanted) {
-                return Ok(Value::Boolean(true));
-            }
-            self.sync_parts_on_scan_step(st, false)?;
-            at = self.page_move(st, step)?;
-        }
-        if !self.way_back_on_held_view(st, &origin)? {
-            let mut key = origin;
-            self.page_go_to_key(st, &mut key)?;
+        if found {
+            return Ok(Value::Boolean(true));
         }
         // A Find...Field whose result is not used raises when no row carries the value
         // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
