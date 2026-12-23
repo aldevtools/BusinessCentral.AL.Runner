@@ -97,6 +97,7 @@ NB3 PK Card B Tests::cardB_XGR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 249
 NB3 PK Card B Tests::cardB_XGR_x_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK Card B Tests::cardB_XIR_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK Card B Tests::cardB_XIR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 PK Card B Tests::cardB_XIR_r_setrange	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code, or on a page other than a list
 NB3 PK Card B Tests::cardB_XIR_x_setrange	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code, or on a page other than a list
 NB3 PK Card B Tests::cardB_XLU_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK Card B Tests::cardB_XLU_r_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
@@ -120,6 +121,7 @@ NB3 PK Card B Tests::cardB_XMR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 249
 NB3 PK Card B Tests::cardB_XMR_x_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK Card B Tests::cardB_XNR_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK Card B Tests::cardB_XNR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 PK Card B Tests::cardB_XNR_r_setrange	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code, or on a page other than a list
 NB3 PK Card B Tests::cardB_XNR_x_setrange	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code, or on a page other than a list
 NB3 PK Card B Tests::cardB_XQC_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK Card B Tests::cardB_XQC_r_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
@@ -191,6 +193,7 @@ NB3 PK List B Tests::listB_XGR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 249
 NB3 PK List B Tests::listB_XGR_x_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK List B Tests::listB_XIR_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK List B Tests::listB_XIR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 PK List B Tests::listB_XIR_r_setrange	REFUSED an open TestPage goes out of scope: a list page after it inserted a new row outside its filters
 NB3 PK List B Tests::listB_XIR_x_setrange	REFUSED an open TestPage goes out of scope: a list page after it inserted a new row outside its filters
 NB3 PK List B Tests::listB_XLU_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK List B Tests::listB_XLU_r_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
@@ -214,6 +217,7 @@ NB3 PK List B Tests::listB_XMR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 249
 NB3 PK List B Tests::listB_XMR_x_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK List B Tests::listB_XNR_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK List B Tests::listB_XNR_x_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 PK List B Tests::listB_XNR_r_setrange	REFUSED an open TestPage goes out of scope: a list page after it inserted a new row outside its filters
 NB3 PK List B Tests::listB_XNR_x_setrange	REFUSED an open TestPage goes out of scope: a list page after it inserted a new row outside its filters
 NB3 PK List B Tests::listB_XQC_r_setkey	ASSUMED xrec-rec-one-view (corpus PR 2490)
 NB3 PK List B Tests::listB_XQC_r_setrange	ASSUMED xrec-rec-one-view (corpus PR 2490)
