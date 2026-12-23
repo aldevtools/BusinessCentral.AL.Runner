@@ -191,19 +191,25 @@ pub(crate) fn note_stopped(
 /// Whether codeunit `oi` (its tests, the handler functions they name and its OnRun trigger) can change a number
 /// sequence, or part of what it reaches is not known. The reach is the one of [`note_stopped`]: the calls, the table
 /// triggers, the objects run and the subscribers of every event but the `Global Triggers` database events. When that
-/// reach writes a table, those events fire, and what their subscribers lead to is not followed: instead, whether any
-/// entry point of the code outside Microsoft's dependency apps reaches a `NumberSequence` call counts
-/// (`ReachIndex::own_entries_take_numbers`), since Microsoft's code gets to such code through an entry point only. A
-/// number that Microsoft's own routines take on the way does not count: from almost any record they reach a number
-/// sequence or a part that is not known, so they would hold back every reader (runner issue 11142 keeps that case open).
-pub(super) fn can_change_sequences(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
+/// reach writes a table, those events fire, and what their subscribers lead to is not followed: instead, whether a
+/// body behind any entry point of the code outside Microsoft's dependency apps can change one of the sequences
+/// `followed` counts (`ReachIndex::own_entries_take`), since Microsoft's code gets to such code through an entry point
+/// only. A number that Microsoft's own routines take on the way does not count: from almost any record they reach a
+/// number sequence or a part that is not known, so they would hold back every reader (runner issue 11142 keeps that
+/// case open).
+pub(super) fn can_change_sequences(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    oi: usize,
+    followed: &std::collections::BTreeSet<(String, String)>,
+) -> bool {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = super::handlers::unit_roots(lowered, oi, true);
     let f = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let writes = f.writes_any || !f.writes.is_empty();
     f.unknown.is_some()
         || f.state_writes & state::NUMBER_SEQUENCE != 0
-        || writes && index.own_entries_take_numbers(&engine.events, lowered)
+        || writes && index.own_entries_take(&engine.events, lowered, followed)
 }
 
 /// What chain codeunit `oi`, which was not run (`why`), leaves for the later codeunits. `onrun_only`: it runs under

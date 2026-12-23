@@ -313,7 +313,8 @@ impl ChainWalk<'_> {
             if let Some((_, _, _, b)) = before {
                 let takes = !known_run
                     && !b.followed.is_empty()
-                    && (called_sequences || super::not_run_link::can_change_sequences(engine, lowered, link_oi));
+                    && (called_sequences
+                        || super::not_run_link::can_change_sequences(engine, lowered, link_oi, &b.followed));
                 super::carry_after::follow(&mut left, b, known_run, takes);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);

@@ -213,8 +213,8 @@ pub(crate) struct ReachIndex {
     /// walk that ended without finding one visited a set closed under what its routines reach, so each routine in it
     /// is clean, and a later question about a report skips them ([`report_that_cannot_run`]).
     report_clean: std::sync::Mutex<Vec<u64>>,
-    /// [`ReachIndex::own_entries_take_numbers`], asked once.
-    own_entries_take_numbers: OnceLock<bool>,
+    /// [`ReachIndex::own_entries_take`]: the sequences the bodies behind the entry points name, collected once.
+    own_entries_taken: OnceLock<Vec<Option<Box<str>>>>,
 }
 
 impl ReachIndex {
@@ -294,7 +294,7 @@ impl ReachIndex {
             summaries,
             report_clean: std::sync::Mutex::new(vec![0; total.div_ceil(64)]),
             first_routine,
-            own_entries_take_numbers: OnceLock::new(),
+            own_entries_taken: OnceLock::new(),
         }
     }
 
@@ -1107,6 +1107,8 @@ pub(crate) struct Summary {
     steps: Vec<Step>,
     /// The routines [`Step::Push`] pushes, by range.
     pushes: Vec<(usize, usize)>,
+    /// Per `NumberSequence` call of the body that can change a sequence: its name, `None` when it is no constant.
+    sequences_taken: Vec<Option<Box<str>>>,
 }
 
 #[derive(PartialEq)]
@@ -1723,6 +1725,13 @@ impl Rec<'_> {
             Class::State { reads, writes } => {
                 self.out.state_reads |= reads;
                 self.out.state_writes |= writes;
+                if kind == "NumberSequence" && writes != 0 {
+                    let name = match args.first() {
+                        Some(Arg::Value(Expr::Const(Const::Text(name)))) => Some(name.as_str().into()),
+                        _ => None,
+                    };
+                    self.summary.sequences_taken.push(name);
+                }
             }
             Class::RecordOp(op) => {
                 let (table, temporary) = self.record_table(o, r, receiver);
