@@ -174,15 +174,14 @@ fn the_record_that_set_the_global_filter_counts_with_it() {
 }
 
 #[test]
-fn a_later_record_of_the_table_is_refused_while_the_global_filter_stands() {
-    // BC counts 4 here (corpus:"LT P145 Page Run View"/SfSeed, seed_before = 4); the runtime would count 6.
+fn a_later_record_of_the_table_reads_the_standing_global_filter() {
+    // BC counts 4 here (corpus:"LT P145 Page Run View"/SfSeed, seed_before = 4); corpus PR 2446 measures the form.
     let mut b = Built::from_source(SRC);
     b.run_in("C", "Seed").unwrap();
     b.run_in("C", "SetGlobal").unwrap();
-    let why = unsupported(b.run_in("C", "CountFresh"));
-    assert!(why.contains("filter group 1"), "{why}");
-    let why = unsupported(b.run_in("C", "CountTemporary"));
-    assert!(why.contains("filter group 1"), "{why}");
+    assert_eq!(int(b.run_in("C", "CountFresh")), 4);
+    // An empty temporary record holds no row (corpus PR 2446, the temporary reader).
+    assert_eq!(int(b.run_in("C", "CountTemporary")), 0);
 }
 
 #[test]
@@ -200,23 +199,20 @@ fn a_later_record_reads_a_single_value_filter_only_for_the_measured_calls() {
     b.run_in("C", "Seed").unwrap();
     assert_eq!(int(b.run_in("C", "SetOne")), 1);
     assert_eq!(int(b.run_in("C", "CountFresh")), 1);
-    // FindFirst is not among the measured calls: main's refusal.
-    let why = unsupported(b.run_in("C", "FindFirstFresh"));
-    assert!(why.contains("filter group 1"), "{why}");
-    // A later record that sets another value in group 1: main's refusal.
-    let why = unsupported(b.run_in("C", "SetOtherByFresh"));
-    assert!(why.contains("filter group 1"), "{why}");
+    // Corpus PR 2446 (FindFirst) and 2583 (a second variable's value replaces the field's filter).
+    assert_eq!(int(b.run_in("C", "FindFirstFresh")), 3);
+    b.run_in("C", "SetOtherByFresh").unwrap();
     // Taken back by a record that held none: a later record reads every row.
     b.run_in("C", "ClearByFresh").unwrap();
     assert_eq!(int(b.run_in("C", "CountFresh")), 6);
 }
 
 #[test]
-fn a_record_still_holding_the_filter_after_another_took_it_back_is_refused() {
+fn a_record_still_holding_the_filter_after_another_took_it_back_reads_the_table_s_set() {
     let mut b = Built::from_source(SRC);
     b.run_in("C", "Seed").unwrap();
-    let why = unsupported(b.run_in("C", "SetterAfterFreshTookItBack"));
-    assert!(why.contains("took the global group's filter back"), "{why}");
+    // The set is empty: every row (corpus PR 2583, a setter that holds an old filter).
+    assert_eq!(int(b.run_in("C", "SetterAfterFreshTookItBack")), 6);
 }
 
 #[test]
@@ -449,6 +445,11 @@ codeunit 70963 G
 }
 "#;
 
+fn in_other(proc_name: &str) -> i32 {
+    let mut b = Built::from_source(OTHER);
+    int(b.run_in("G", proc_name))
+}
+
 fn refused_in_other(proc_name: &str) {
     let mut b = Built::from_source(OTHER);
     let why = unsupported(b.run_in("G", proc_name));
@@ -464,15 +465,7 @@ fn a_reader_with_no_filter_of_its_own_reads_the_shared_filter_for_the_measured_c
 
 #[test]
 fn a_reader_with_a_filter_or_view_of_its_own_keeps_main_s_refusal() {
-    for p in [
-        "GroupZeroFilter",
-        "FilterBeforeTheSet",
-        "GroupTwoFilter",
-        "GroupZeroFilterDeleteAll",
-        "MarkedOnly",
-        "Descending",
-        "OtherKey",
-    ] {
+    for p in ["GroupTwoFilter", "MarkedOnly", "Descending", "OtherKey"] {
         refused_in_other(p);
     }
 }
@@ -483,15 +476,29 @@ fn a_reader_in_another_current_filter_group_keeps_main_s_refusal() {
 }
 
 #[test]
-fn a_shared_write_with_run_trigger_keeps_main_s_refusal() {
-    for p in ["DeleteAllTrue", "InsertTrue", "ModifyAllTrue"] {
-        refused_in_other(p);
+fn a_shared_write_with_run_trigger_is_served() {
+    // Corpus PR 2583: the writes with their trigger argument.
+    for (p, want) in [("DeleteAllTrue", 0), ("InsertTrue", 0), ("ModifyAllTrue", 0)] {
+        assert_eq!(in_other(p), want, "{p}");
     }
 }
 
 #[test]
-fn a_shared_write_on_a_table_with_an_event_subscriber_keeps_main_s_refusal() {
-    refused_in_other("DeleteAllSubscribed");
+fn a_reader_s_own_group0_filter_applies_on_top_of_the_set() {
+    // Corpus PR 2583: the reader's own filters in group 0.
+    for (p, want) in [
+        ("GroupZeroFilter", 2),
+        ("FilterBeforeTheSet", 2),
+        ("GroupZeroFilterDeleteAll", 0),
+    ] {
+        assert_eq!(in_other(p), want, "{p}");
+    }
+}
+
+#[test]
+fn a_shared_write_on_a_table_with_an_event_subscriber_is_served() {
+    // Corpus PR 2583: the subscriber's Rec sees the set.
+    assert_eq!(in_other("DeleteAllSubscribed"), 0);
 }
 
 #[test]
@@ -502,8 +509,9 @@ fn a_shared_read_with_other_arguments_keeps_main_s_refusal() {
 }
 
 #[test]
-fn a_shared_filter_on_a_primary_key_field_keeps_main_s_refusal() {
-    refused_in_other("KeyFieldFilter");
+fn a_shared_filter_on_the_one_integer_primary_key_is_served() {
+    // Corpus PR 2583.
+    assert_eq!(in_other("KeyFieldFilter"), 1);
 }
 
 #[test]
@@ -537,7 +545,6 @@ fn a_record_ref_metadata_call_under_an_unmeasured_filter_form_keeps_main_s_refus
         ("RefFieldExist", "RecordRef.FieldExist"),
         ("RefKeyCount", "RecordRef.KeyCount"),
         ("RefIsTemporary", "RecordRef.IsTemporary"),
-        ("RefClose", "RecordRef.Close"),
     ] {
         let mut b = Built::from_source(SRC);
         b.run_in("C", "Seed").unwrap();

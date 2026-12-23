@@ -40,7 +40,12 @@ impl Session {
         t.fields.get(field).is_some_and(|d| {
             matches!(
                 d.ty,
-                RtType::Integer | RtType::Boolean | RtType::Option(_) | RtType::Enum(_) | RtType::Code(_) | RtType::Date
+                RtType::Integer
+                    | RtType::Boolean
+                    | RtType::Option(_)
+                    | RtType::Enum(_)
+                    | RtType::Code(_)
+                    | RtType::Date
             ) && (d.stored || schema.fields.get(field).is_some_and(|s| s.flow_filter))
         }) && (outside_key(&t, field) || only_integer_key)
     }
@@ -117,7 +122,13 @@ impl Session {
             .filter(|f| f.group == 1 && f.field == field)
             .cloned()
             .collect();
-        let Some(mut filters) = self.global_group1.filters.by_table.get(&table).map(|e| e.filters.clone()) else {
+        let Some(mut filters) = self
+            .global_group1
+            .filters
+            .by_table
+            .get(&table)
+            .map(|e| e.filters.clone())
+        else {
             return;
         };
         filters.retain(|f| f.field != field);
@@ -142,17 +153,19 @@ fn forms_call(reader: VarKind, op: Group1Op, group: i32, args: usize) -> bool {
     match (reader, op, group, args) {
         // The view readers, in group 0 and by a reader that stands in group 1.
         (Record, Group1Op::Record(Count | IsEmpty | FindFirst | FindLast | FindSet | Next), 0 | 1, 0) => true,
-        // Init, Clear and Reset leave the set. A reader in group 1: Init.
-        (Record, Group1Op::Record(Init), 0 | 1, 0) | (Record, Group1Op::Record(Clear | Reset), 0, 0) => true,
+        // Init, Clear and Reset leave the set, also by a reader that stands in group 1.
+        (Record, Group1Op::Record(Init | Clear | Reset), 0 | 1, 0) => true,
         // The writes, with and without their trigger arguments. Rename: a one-field primary key.
         (Record, Group1Op::Record(Insert), 0 | 1, 0..=2) => true,
         (Record, Group1Op::Record(Modify | Delete | DeleteAll), 0 | 1, 0..=1) => true,
         (Record, Group1Op::Record(ModifyAll), 0 | 1, 2..=3) => true,
         (Record, Group1Op::Record(Rename), 0 | 1, 1) => true,
-        // Get does not read the set. CopyFilters.
-        (Record, Group1Op::Record(Get), 0 | 1, 1) | (Record, Group1Op::Record(CopyFilters), 0, 1) => true,
-        // GetFilters, GetFilter and HasFilter show the reader's current group: in group 1 the set, in group 0 its own.
-        (Record, Group1Op::Record(GetFilters | HasFilter), 0 | 1, 0) => true,
+        // Get does not read the set.
+        (Record, Group1Op::Record(Get), 0 | 1, 1) => true,
+        // CopyFilters replaces the target's filters and filter group, whatever group the target stands in (corpus PR 2583).
+        (Record, Group1Op::Record(CopyFilters), 0..=2, 1) => true,
+        // GetFilters, GetFilter and HasFilter show the reader's current group: in group 1 the set, else its own.
+        (Record, Group1Op::Record(GetFilters | HasFilter), 0..=2, 0) => true,
         (Record, Group1Op::Record(GetFilter), 0 | 1, 1) => true,
         // The reader's own filter in group 0. The call writes the reader's filter and reads no row.
         (Record, Group1Op::Record(SetRange), 0, 1..=3) | (Record, Group1Op::Record(SetFilter), 0, 2..) => true,

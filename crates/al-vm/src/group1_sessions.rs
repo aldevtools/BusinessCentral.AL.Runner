@@ -69,6 +69,9 @@ pub enum Group1InstallShape {
 enum Ends {
     /// Set outside the measured shape: it stays for the session.
     Never,
+    /// Set in an app's install session outside the measured shape, and still there at its end: it stays, and only main's
+    /// calls read it ([`Session::entry_forms_measured`] takes [`Ends::Never`] alone).
+    OutlivedInstallSession,
     /// Set in a [`Group1InstallShape`] other than `Off`, by a routine that has not returned yet: it ends only when the
     /// routine runs to its end ([`Session::end_group1_install_routine`]).
     AwaitsRoutine,
@@ -77,7 +80,8 @@ enum Ends {
 }
 
 /// One table's group 1 filters. An entry with no filter is left by a record that took back the filter another record set
-/// ([`Session::set_global_group_filter`]): the records that still hold filters in group 1 are refused there.
+/// ([`Session::set_global_group_filter`]): a record that still holds filters in group 1 reads the entry, not its own
+/// ([`Session::forms_read`]).
 struct Entry {
     /// The filters, as text to compare ([`group1_signature`]).
     signature: String,
@@ -443,6 +447,9 @@ impl Session {
         let g = &mut self.global_group1;
         g.shape = Group1InstallShape::Off;
         g.filters.by_table.retain(|_, e| e.ends != Ends::WithInstallSession);
+        for e in g.filters.by_table.values_mut() {
+            e.ends = Ends::OutlivedInstallSession;
+        }
     }
 }
 
@@ -720,8 +727,7 @@ impl Session {
                     [Value::Integer(p)] if set_range => usize::try_from(*p).ok(),
                     _ => None,
                 };
-                let pinned =
-                    own.is_empty() && self.entry_pinned(rec, e) && field == e.filters.first().map(|f| f.field);
+                let pinned = own.is_empty() && self.entry_pinned(rec, e) && field == e.filters.first().map(|f| f.field);
                 if pinned && field.is_some() {
                     Some(Group1Set::ClearByAnother)
                 } else {
@@ -848,8 +854,8 @@ impl Session {
     /// view every measured reader had ([`reader_view_measured`]), a Next only inside the reader's FindSet loop, a write only
     /// when it runs no code ([`Self::shared_write_runs_no_code`]), and the entry in the measured form
     /// ([`Self::entry_pinned`]). After a record that held none took the filter back,
-    /// a record with no group 1 filter reads its own (:762-763, :797); one that still holds some is refused. Every other
-    /// shape is refused.
+    /// a record with no group 1 filter reads its own (:762-763, :797); one that still holds some reads the table's set
+    /// ([`Self::forms_read`], which also serves the other entry forms and calls). Every other shape is refused.
     pub(crate) fn group1_use(&self, rec: &Rec, table: u32, op: Group1Op, args: &[Value]) -> Result<Group1Use, Signal> {
         self.worker_call_measured(rec, table, op, args)?;
         if !op.is_filter_group() {
