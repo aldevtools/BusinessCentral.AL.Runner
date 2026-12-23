@@ -29,6 +29,8 @@ pub(crate) struct RunningRow {
     unmeasured: bool,
     /// The subscribers of its OnDatabaseDelete are running.
     in_database_delete: bool,
+    /// Its row code made the read of [`Session::webhook_is_empty_in_database_delete`].
+    asked_webhook: bool,
 }
 
 /// Main's refusal, kept for every shape the probe did not measure.
@@ -125,17 +127,16 @@ impl Session {
         let temp_writes = self.temp_table_writes(rec)?;
         self.row_code_unmeasured.borrow_mut().push(RunningRow::default());
         let deleted = self.delete_row(t, row, run, delete_all, set_rule);
-        let unmeasured = self
-            .row_code_unmeasured
-            .borrow_mut()
-            .pop()
-            .is_some_and(|r| r.unmeasured);
+        let ran = self.row_code_unmeasured.borrow_mut().pop().unwrap_or_default();
         match deleted {
             Err(Signal::Error(_)) => return unsupported(UNMEASURED),
             other => other?,
         };
-        if unmeasured || !self.wrote_measured(t, rec, &pk, mark, temp_writes)? {
+        if ran.unmeasured || !self.wrote_measured(t, rec, &pk, mark, temp_writes)? {
             return unsupported(UNMEASURED);
+        }
+        if ran.asked_webhook {
+            assume(Assumption::DeleteAllWebhookIsEmpty);
         }
         Ok(())
     }
@@ -157,12 +158,12 @@ impl Session {
     /// `wrote_measured` reads).
     pub(super) fn read_checks_noted(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         if self.webhook_is_empty_in_database_delete(method, t, rec) {
-            assume(Assumption::DeleteAllWebhookIsEmpty);
             // The checks note every read too; this one leaves the mark as it was.
             let before = (self.row_code_unmeasured.borrow().last()).is_some_and(|row| row.unmeasured);
             let checked = self.read_checks(method, rec, t);
             if let Some(row) = self.row_code_unmeasured.borrow_mut().last_mut() {
                 row.unmeasured = before;
+                row.asked_webhook = true;
             }
             return checked;
         }
