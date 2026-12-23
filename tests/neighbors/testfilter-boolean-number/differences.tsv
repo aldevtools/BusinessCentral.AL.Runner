@@ -1,0 +1,10 @@
+# key	entry
+# (corpus PR 2058 at c322d074): an editable List reads as every List does (HandedFilterPageFacts.al:2309
+# P15_Reads), and shows its blank line after the rows of an Option value handed to Page.Run under Trap (P15_Reads `opt`).
+TFB Tests::Boolean_SetRangeTrue	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TFB Tests::Boolean_SetRangeFalse	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TFB Tests::Boolean_SetFilterYesText	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TFB Tests::Boolean_SetFilterTypedTrue	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TFB Tests::Boolean_FilterGroup2	ASSUMED testfilter-view-filter-number (corpus PR 2058)
+TFB Tests::Boolean_HandedThenTestPageSetFilter	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
+TFB Option Tests::Option_SetRange	ASSUMED testfilter-view-filter-number (corpus PR 2058; the stored matches are not one or two, so the blank line keeps main)

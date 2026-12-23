@@ -95,15 +95,17 @@ impl Session {
     ) -> Result<Value, Signal> {
         let (on, inst) = (receiver.clone(), running.clone());
         let outer_fresh = std::mem::replace(&mut self.report.fresh_receiver, fresh);
+        let builtin =
+            |s: &mut Self| s.runner_logged_report_call((id, args), |s| s.report_builtin(id, receiver, args, running));
         let r = if !ENTRIES.contains(&id) {
-            self.report_builtin(id, receiver, args, running)
+            builtin(self)
         } else {
             let admission = Admission {
                 pending: self.excel_sheets_admits(id, args),
                 claimed: None,
             };
             let outer = std::mem::replace(&mut self.report.excel_sheets, admission);
-            let r = self.report_builtin(id, receiver, args, running);
+            let r = builtin(self);
             self.report.excel_sheets = outer;
             r
         };
@@ -197,11 +199,6 @@ fn measured_report(objects: &al_ir::Objects, object: usize, r: &al_ir::Report) -
         }
         _ => false,
     };
-    let heads = objects.heads();
-    let id = heads[object].id;
-    let extended = heads.iter().any(|h| {
-        h.is_kind(al_ir::ObjKind::ReportExtension) && (h.extends_id == id || h.report_ext_base == Some(object))
-    });
     layouts
         && !r.has_request_page
         && r.labels.is_empty()
@@ -209,7 +206,17 @@ fn measured_report(objects: &al_ir::Objects, object: usize, r: &al_ir::Report) -
         && only_column_routines(objects, object, r)
         && measured_dataset(objects, object, r)
         && r.extensions.is_empty()
-        && !extended
+        && extensions_of(objects, object).next().is_none()
+}
+
+/// Every reportextension of report `object` in the program, those that change no run (`Report::extensions` leaves them out) included.
+pub(super) fn extensions_of(objects: &al_ir::Objects, object: usize) -> impl Iterator<Item = usize> + '_ {
+    let heads = objects.heads();
+    let id = heads[object].id;
+    let of = move |h: &al_ir::ObjectHead| {
+        h.is_kind(al_ir::ObjKind::ReportExtension) && (h.extends_id == id || h.report_ext_base == Some(object))
+    };
+    heads.iter().enumerate().filter(move |(_, h)| of(h)).map(|(e, _)| e)
 }
 
 /// Every routine of report `object` evaluates a column of its dataset: the report declares no trigger or procedure, as the
