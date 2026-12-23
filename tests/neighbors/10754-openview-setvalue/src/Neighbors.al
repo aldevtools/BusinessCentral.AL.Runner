@@ -258,6 +258,164 @@ page 50714 "NB Closed Card"
     end;
 }
 
+page 50716 "NB Code List"
+{
+    PageType = List;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50717 "NB Temp Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50718 "NB Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50719 "NB Doc Host"
+{
+    PageType = Document;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50720 "NB Modify Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        exit(true);
+    end;
+}
+
+page 50721 "NB New Trigger Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+}
+
+page 50722 "NB NoModify Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ModifyAllowed = false;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50723 "NB Init Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        CurrPage.Editable(true);
+    end;
+}
+
 codeunit 50715 "NB Tests"
 {
     Subtype = Test;
@@ -492,6 +650,144 @@ codeunit 50715 "NB Tests"
         R.Id := 'H';
         R.Insert();
         P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ListKeyServed()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code List";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure TempPartKeyServed()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Part Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.Lines.IdCtl.SetValue('K');
+        if P.Lines.IdCtl.Value() <> 'H' then
+            Error('value %1', P.Lines.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ModifyTriggerKeyServed()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Modify Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure InitEditableKeyServed()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Init Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure DocumentHostPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Doc Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.Lines.IdCtl.SetValue('K');
+        if P.Lines.IdCtl.Value() <> 'H' then
+            Error('value %1', P.Lines.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure NewRecordTriggerKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB New Trigger Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure PagePropertyKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB NoModify Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure PendingEditKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.NameCtl.SetValue('n');
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ViewActionKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
         P.IdCtl.SetValue('K');
         if P.IdCtl.Value() <> 'H' then
             Error('value %1', P.IdCtl.Value());

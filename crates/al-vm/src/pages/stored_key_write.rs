@@ -1,15 +1,16 @@
 //! `TestField.SetValue` on the primary key field of a row the page has loaded: BC changes nothing.
 //!
 //! The control keeps its value and nothing is raised, also for a text longer than the field (assumption
-//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests"; corpus:"RBK Rename Blank Shapes"/PageClose_FromBlank). The
+//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests"; corpus:"RBK Rename Blank Shapes"/PageClose_FromBlank). The
 //! deciding fact is the key: a field outside it is written.
 //!
 //! Only the measured shapes are served; every other one keeps the ordinary write. Measured: a single Code key; a Card or
 //! List over a stored or temporary table, or a ListPart over a temporary one on a Card; a row under the cursor; a page the test opened with
 //! OpenView or OpenEdit; no edit pending on the page, its host or parts; no new row or built-in mode switch since it
-//! opened; no page property beyond the plain ones and no
-//! `CurrPage.Editable` call; no property on the field,
-//! the control or its groups beyond names and captions; no trigger, subscriber or TableRelation.
+//! opened; no page property beyond the plain ones; no
+//! page trigger beyond the measured ones (`TRIGGERS`); no `CurrPage.Editable(false)` outside OnInit; no property on the field,
+//! the control or its groups beyond names and captions; no validate trigger, validate subscriber or TableRelation. Table
+//! modify and rename triggers do not run for the ignored write.
 //!
 //! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
 
@@ -30,6 +31,19 @@ const PAGE_INERT: [&str; 6] = [
     "caption",
 ];
 
+/// The page triggers the measured pages carry; a ListPart was also measured with OnFindRecord and OnNextRecord.
+const TRIGGERS: [&str; 6] = [
+    "oninit",
+    "onopenpage",
+    "onaftergetrecord",
+    "onaftergetcurrrecord",
+    "onmodifyrecord",
+    "onqueryclosepage",
+];
+const PART_TRIGGERS: [&str; 2] = ["onfindrecord", "onnextrecord"];
+/// The page extension triggers measured.
+const EXT_TRIGGERS: [&str; 2] = ["onopenpage", "onmodifyrecord"];
+
 fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
     names.all(|n| INERT.iter().any(|i| n.eq_ignore_ascii_case(i)))
 }
@@ -42,7 +56,7 @@ impl Session {
             let s = st.borrow();
             let t = top.borrow();
             let opened = t.opened_by_test && !t.caught_by_trap && !t.mode_switched_since_open;
-            // Also a page whose code set `CurrPage.Editable`: not measured.
+            // `CurrPage.Editable(false)` after OnInit is not measured (OnInit, and `true` in OnOpenPage, are).
             let pending = |p: &PageState| p.dirty || p.left_opened_shape || p.editable_off || p.editable_set_after_open;
             if s.cursor != Cursor::Row
                 || !opened
@@ -61,12 +75,23 @@ impl Session {
         let engine = self.engine();
         let page_type = |p: &St| engine.object_facts[p.borrow().object as usize].page_type.clone();
         // A page property such as ModifyAllowed or Editable changes what the ordinary write does; none is measured.
+        // Page triggers outside the measured ones keep the ordinary write too.
         let plain = |p: &St| {
             let object = &engine.program.objects[p.borrow().object as usize];
+            let page = page_of(&engine, p);
+            let part = p.borrow().host.is_some();
             object
                 .properties
                 .iter()
                 .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
+                && page
+                    .triggers
+                    .iter()
+                    .all(|(t, _)| TRIGGERS.contains(&t.as_str()) || (part && PART_TRIGGERS.contains(&t.as_str())))
+                && page
+                    .ext_triggers
+                    .iter()
+                    .all(|(t, ..)| EXT_TRIGGERS.contains(&t.as_str()))
         };
         let measured_page = match &host {
             None => plain(st) && matches!(page_type(st), Some(PageType::Card | PageType::List)),
