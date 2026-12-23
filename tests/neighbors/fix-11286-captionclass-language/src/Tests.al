@@ -930,7 +930,7 @@ codeunit 50223 "LT11286N T24"
         RR.GetTable(R);
         GlobalLanguage(1033);
         asserterror R.TestField(Cc3, 5);
-        Check(GetLastErrorText(), 'Cc3 cap must be equal to ''5''  in LT11286N Row: Row No=A. Current value is ''0''.');
+        Check(GetLastErrorText(), 'Cc3 literal must be equal to ''5''  in LT11286N Row: Row No=A. Current value is ''0''.');
     end;
 
     local procedure Check(Got: Text; Want: Text)
@@ -970,7 +970,7 @@ codeunit 50224 "LT11286N T25"
         RR.GetTable(R);
         GlobalLanguage(1033);
         asserterror R.FieldError(Cc3);
-        Check(GetLastErrorText(), 'Cc3 cap must not be 0 in LT11286N Row Row No=''A''.');
+        Check(GetLastErrorText(), 'Cc3 literal must not be 0 in LT11286N Row Row No=''A''.');
     end;
 
     local procedure Check(Got: Text; Want: Text)
@@ -1090,7 +1090,7 @@ codeunit 50227 "LT11286N T28"
         RR.GetTable(R);
         GlobalLanguage(1031);
         asserterror R.TestField(Cc3, 5);
-        Check(GetLastErrorText(), 'Cc3 cap must be equal to ''5''  in LT11286N Row: Row No=A. Current value is ''0''.');
+        Check(GetLastErrorText(), 'Cc3 literal must be equal to ''5''  in LT11286N Row: Row No=A. Current value is ''0''.');
     end;
 
     local procedure Check(Got: Text; Want: Text)
@@ -1130,7 +1130,7 @@ codeunit 50228 "LT11286N T29"
         RR.GetTable(R);
         GlobalLanguage(1031);
         asserterror R.FieldError(Cc3);
-        Check(GetLastErrorText(), 'Cc3 cap must not be 0 in LT11286N Row Row No=''A''.');
+        Check(GetLastErrorText(), 'Cc3 literal must not be 0 in LT11286N Row Row No=''A''.');
     end;
 
     local procedure Check(Got: Text; Want: Text)
