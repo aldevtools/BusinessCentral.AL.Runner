@@ -1,0 +1,198 @@
+//! The entry points of the code outside Microsoft's dependency apps, and whether their reach takes a number.
+//!
+//! Microsoft's code and the platform reach a routine of an app under test, or of another publisher's app, only through
+//! an entry point: a subscriber to an event that Microsoft's code or the platform raises, a trigger (of a table, page
+//! or report, of an extension of one of Microsoft's, the OnRun of a codeunit run by an id), or a procedure of a
+//! codeunit that implements an interface. So one question answers "can code of these apps behind any Microsoft routine
+//! take a number" for every test codeunit: whether the reach of all entry points holds a `NumberSequence` call that can
+//! change a sequence (`not_run_link::can_change_sequences`). Entry: [`ReachIndex::own_entries_take_numbers`].
+
+use super::*;
+
+impl ReachIndex {
+    /// Whether object `o` is of one of Microsoft's dependency apps.
+    fn microsofts(lowered: &Lowered, o: usize) -> bool {
+        let head = lowered.program.objects.heads().get(o);
+        let app = head.and_then(|h| lowered.program.apps.get(h.app as usize));
+        app.is_some_and(|a| a.dependency && al_ir::is_microsoft_publisher(&a.publisher))
+    }
+
+    /// The entry points: of every object outside Microsoft's dependency apps, its triggers, its procedures when it is a
+    /// codeunit that lists an interface after `implements`, and its subscribers to an event that a routine of one of
+    /// Microsoft's dependency apps declares or that no routine declares (the platform raises it: the events of
+    /// `Global Triggers`, of a table's and a page's triggers, of the company open). A subscriber to an event that such
+    /// an object itself declares is none: only its own code raises it, and the reach of an entry point follows that.
+    pub(crate) fn own_entry_points(&self, events: &al_vm::events::Registry, lowered: &Lowered) -> Vec<(usize, usize)> {
+        let objs = &lowered.program.objects;
+        let mut declared_own = HashSet::new();
+        for (&(o, _), p) in &events.publishers {
+            if !Self::microsofts(lowered, o) {
+                declared_own.insert((p.object, p.event.as_str()));
+            }
+        }
+        let mut entries = Vec::new();
+        for (key, subs) in &events.subscribers {
+            let raised_outside = !declared_own.contains(&(key.0, key.1.as_str()));
+            let own = subs.iter().filter(|s| !Self::microsofts(lowered, s.object));
+            entries.extend(own.filter(|_| raised_outside).map(|s| (s.object, s.routine)));
+        }
+        for (o, head) in objs.heads().iter().enumerate() {
+            if Self::microsofts(lowered, o) || head.uncompiled {
+                continue;
+            }
+            let implements =
+                head.kind == ObjKind::Codeunit && head.properties.iter().any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE);
+            let routines = objs[o].routines.iter().enumerate();
+            entries.extend(
+                routines
+                    .filter(|(_, rt)| implements || rt.is_trigger)
+                    .map(|(r, _)| (o, r)),
+            );
+        }
+        entries.sort_unstable();
+        entries.dedup();
+        entries
+    }
+
+    /// Whether the reach of the entry points ([`ReachIndex::own_entry_points`]) holds a `NumberSequence` call that can
+    /// change a sequence. Asked once per engine. A part of that reach that is not known does not count: what it can
+    /// lead to outside Microsoft's dependency apps is an entry point again.
+    pub(crate) fn own_entries_take_numbers(&self, events: &al_vm::events::Registry, lowered: &Lowered) -> bool {
+        *self.own_entries_take_numbers.get_or_init(|| {
+            let roots = self.own_entry_points(events, lowered);
+            let f = union_reach_facts_without_database_events(events, lowered, self, &roots, &[]);
+            f.state_writes & state::NUMBER_SEQUENCE != 0
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{lowered, routine};
+    use super::*;
+
+    /// `src` with the objects named in `own` in a partner's app and the others in an app of `(dependency, publisher)`.
+    fn program(src: &str, own: &[&str], dependency: bool, publisher: &str) -> (Lowered, al_vm::events::Registry) {
+        let mut l = lowered(src);
+        let program = std::sync::Arc::get_mut(&mut l.program).expect("unshared");
+        let app = |dependency, publisher: &str| al_ir::AppInfo {
+            dependency,
+            publisher: publisher.into(),
+            ..Default::default()
+        };
+        program.apps = vec![app(dependency, publisher), app(false, "Partner")];
+        for i in 0..program.objects.heads().len() {
+            program.objects[i].app = u32::from(own.contains(&program.objects[i].name.as_str())) as _;
+        }
+        let events = al_vm::events::Registry::build(&l.program);
+        (l, events)
+    }
+
+    const SRC: &str = r#"
+        interface Shape { procedure Area(); }
+        table 18 Customer { fields { field(1; K; Integer) { } } }
+        codeunit 49 GlobalTriggerManagement {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+            local procedure Base(RecRef: RecordRef) var C: Record Customer; Id: Integer;
+            begin OnAfterOnDatabaseInsert(); C.Insert(true); Codeunit.Run(Id); end;
+            [IntegrationEvent(false, false)] local procedure OnAfterOnDatabaseInsert() begin end; }
+        table 50100 OwnRow { fields { field(1; K; Integer) { } }
+            trigger OnInsert() begin end; }
+        tableextension 50101 CustExt extends Customer { trigger OnAfterInsert() begin end; }
+        codeunit 50102 ByRunTimeId { trigger OnRun() begin Helper(); end;
+            procedure Helper() begin OnOwn(); end;
+            [IntegrationEvent(false, false)] local procedure OnOwn() begin end; }
+        codeunit 50103 Square implements Shape { procedure Area() begin end; }
+        codeunit 50106 Log {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+            local procedure Direct(RecRef: RecordRef) begin end;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::GlobalTriggerManagement, 'OnAfterOnDatabaseInsert', '', false, false)]
+            local procedure BehindCodeunit49() begin end;
+            [EventSubscriber(ObjectType::Table, Database::Customer, 'OnAfterInsertEvent', '', false, false)]
+            local procedure BehindMicrosoftsInsert(var Rec: Record Customer) begin end;
+            [EventSubscriber(ObjectType::Table, Database::OwnRow, 'OnAfterInsertEvent', '', false, false)]
+            local procedure BehindRecordRefInsert(var Rec: Record OwnRow) begin end;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::ByRunTimeId, 'OnOwn', '', false, false)]
+            local procedure OwnEvent() begin end; }"#;
+    const OWN: [&str; 5] = ["OwnRow", "CustExt", "ByRunTimeId", "Square", "Log"];
+
+    // Each way Microsoft's code reaches a routine of another app is an entry point; a routine of Microsoft's dependency
+    // apps is none, and neither is a procedure or a subscriber that only the app's own code reaches.
+    #[test]
+    fn own_entry_points_are_what_microsofts_code_and_the_platform_can_reach() {
+        for (dependency, publisher, microsofts) in [
+            (true, "Microsoft", true),
+            (false, "Microsoft", false),
+            (true, "Partner", false),
+        ] {
+            let (l, events) = program(SRC, &OWN, dependency, publisher);
+            let entries = ReachIndex::new(&events, &l).own_entry_points(&events, &l);
+            for (object, name) in [
+                ("Log", "Direct"),
+                ("Log", "BehindMicrosoftsInsert"),
+                ("Log", "BehindRecordRefInsert"),
+                ("OwnRow", "OnInsert"),
+                ("CustExt", "OnAfterInsert"),
+                ("ByRunTimeId", "OnRun"),
+                ("Square", "Area"),
+            ] {
+                assert!(
+                    entries.contains(&routine(&l, object, name)),
+                    "{name} {dependency} {publisher}"
+                );
+            }
+            for (object, name) in [("ByRunTimeId", "Helper"), ("Log", "OwnEvent")] {
+                assert!(
+                    !entries.contains(&routine(&l, object, name)),
+                    "{name} {dependency} {publisher}"
+                );
+            }
+            // Codeunit 49 in an app that is not one of Microsoft's dependency apps: its subscriber is an entry point,
+            // and the event it declares is raised by that app's own code.
+            let base = routine(&l, "GlobalTriggerManagement", "Base");
+            assert_eq!(!entries.contains(&base), microsofts, "Base {dependency} {publisher}");
+            let behind = routine(&l, "Log", "BehindCodeunit49");
+            assert_eq!(
+                entries.contains(&behind),
+                microsofts,
+                "BehindCodeunit49 {dependency} {publisher}"
+            );
+        }
+    }
+
+    // A `NumberSequence` call behind any one entry point counts, also through the app's own procedures and events; one
+    // that only a test method reaches does not.
+    #[test]
+    fn own_entries_take_numbers_when_a_reach_holds_a_number_sequence_call() {
+        let take = "NumberSequence.Next('S');";
+        for (name, takes) in [
+            ("BehindMicrosoftsInsert(var Rec: Record Customer)", true),
+            ("BehindRecordRefInsert(var Rec: Record OwnRow)", true),
+            ("OwnEvent()", true),
+            ("Direct(RecRef: RecordRef)", true),
+            ("BehindCodeunit49()", true),
+            ("NoSuchRoutine()", false),
+        ] {
+            let src = SRC.replacen(&format!("{name} begin end;"), &format!("{name} begin {take} end;"), 1);
+            let src =
+                format!("{src} codeunit 50110 Tests {{ Subtype = Test; [Test] procedure T() begin {take} end; }}");
+            let (l, events) = program(&src, &[&OWN[..], &["Tests"]].concat(), true, "Microsoft");
+            let index = ReachIndex::new(&events, &l);
+            assert_eq!(index.own_entries_take_numbers(&events, &l), takes, "{name}");
+        }
+        for (trigger, object) in [
+            ("OnInsert()", "OwnRow"),
+            ("OnAfterInsert()", "CustExt"),
+            ("Area()", "Square"),
+        ] {
+            let src = SRC.replacen(
+                &format!("{trigger} begin end;"),
+                &format!("{trigger} begin {take} end;"),
+                1,
+            );
+            let (l, events) = program(&src, &OWN, true, "Microsoft");
+            let index = ReachIndex::new(&events, &l);
+            assert!(index.own_entries_take_numbers(&events, &l), "{object}");
+        }
+    }
+}
