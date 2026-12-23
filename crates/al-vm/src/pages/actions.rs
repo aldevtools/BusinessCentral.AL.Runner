@@ -2614,6 +2614,8 @@ impl Session {
                 if let LeftSettle::Cell { first } = settle {
                     left_row_window_first = Some(first);
                 }
+            } else {
+                left_row_window_first = self.kept_row_window(st, validate_start.as_ref(), without_curr, &rec)?;
             }
         }
         if !st.borrow().dirty {

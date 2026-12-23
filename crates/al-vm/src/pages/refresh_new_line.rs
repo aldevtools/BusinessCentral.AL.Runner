@@ -52,8 +52,9 @@ pub(super) enum EarlierCalls {
     Reads,
     /// Value reads and `GoToKey` (the cells of corpus testpage/RzUpdateFromValidate.al).
     LeftRow,
-    /// `LeftRow`, SetValue calls of controls bound to page variables that did not fail, and more than one gap of a DeleteAll
-    /// of another table (`validate_left_row.rs`, `any_view`).
+    /// `LeftRow`, SetValue calls of controls bound to page variables that did not fail, `Last` and `Next` calls (the SQ cells
+    /// of scenarios `Last` and `Kept`, corpus pull request 2568), and more than one gap of a DeleteAll of another table
+    /// (`validate_left_row.rs`, `any_view`).
     LeftRowAfterVarWrites,
 }
 
@@ -493,16 +494,21 @@ impl Session {
     /// `earlier`: `GoToKey` calls among the earlier calls and one gap of a DeleteAll of another table between two calls
     /// (`TreeGap::DeletedOtherTable`), and for `EarlierCalls::LeftRowAfterVarWrites` earlier SetValue calls of controls bound to
     /// page variables too.
-    pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, earlier_calls: EarlierCalls) -> bool {
+    pub(super) fn var_control_written_after(
+        &self,
+        st: &St,
+        after_one_failed: bool,
+        earlier_calls: EarlierCalls,
+    ) -> bool {
         let left_row_cell = earlier_calls != EarlierCalls::Reads;
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();
         use crate::pages::tree_gap::TreeGap;
+        use al_builtins::page_op::PageMethod;
         let gap_measured = (left_row_cell && s.tree_gap == TreeGap::DeletedOtherTable)
             || (earlier_calls == EarlierCalls::LeftRowAfterVarWrites && s.tree_gap == TreeGap::DeletedOtherTableAgain);
-        let known =
-            !s.tree_calls_unknown || (gap_measured && crate::pages::pinned_shape::tree_calls_all_kept(&s));
+        let known = !s.tree_calls_unknown || (gap_measured && crate::pages::pinned_shape::tree_calls_all_kept(&s));
         if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
             return false;
         }
@@ -511,8 +517,9 @@ impl Session {
         };
         let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
             (c.call == TestCall::Read
-                || (left_row_cell && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey))
-                || (earlier_calls == EarlierCalls::LeftRowAfterVarWrites && var_write(c.call)))
+                || (left_row_cell && c.call == TestCall::Page(PageMethod::GoToKey))
+                || (earlier_calls == EarlierCalls::LeftRowAfterVarWrites
+                    && (var_write(c.call) || matches!(c.call, TestCall::Page(PageMethod::Last | PageMethod::Next)))))
                 && !c.no
         });
         let failed: Vec<(usize, TestCall)> = earlier

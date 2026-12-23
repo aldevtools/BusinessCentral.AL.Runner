@@ -54,7 +54,9 @@ impl TreeGap {
         match (self, inserts_only, deleted_other_table) {
             (TreeGap::None, true, _) => TreeGap::OneInsert { after: calls },
             (TreeGap::None, false, true) => TreeGap::DeletedOtherTable,
-            (TreeGap::DeletedOtherTable | TreeGap::DeletedOtherTableAgain, false, true) => TreeGap::DeletedOtherTableAgain,
+            (TreeGap::DeletedOtherTable | TreeGap::DeletedOtherTableAgain, false, true) => {
+                TreeGap::DeletedOtherTableAgain
+            }
             _ => TreeGap::Other,
         }
     }

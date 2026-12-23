@@ -12,10 +12,16 @@
 //! `left_row_cell`'s table. The rest of the eight, the row settled on being the first of the view, the empty view in the other
 //! cells and the page shapes of the sales-prices probe (OnInit, OnOpenPage, Editable, Visible, DelayedInsert false, one page
 //! extension, subscribers to OnOpenPage and OnAfterGetCurrRecord) run through assumption `list-left-row-settle-widened`
-//! (`LeftRow::assumed`): the settle rule is the same there.
+//! (`LeftRow::assumed`): the settle rule is the same there. Every other set of filters on stored fields in filter groups 0 and
+//! 2, earlier SetValue calls of controls bound to page variables, earlier Last and Next calls and the other control properties
+//! run through assumption `list-left-row-settle-any-view` (`LeftRow::any_view`, the SQ cells of corpus pull request 2568); in
+//! those cells a row that stays in the changed view has its rows read again too (`kept_row_window`).
+//!
+//! One gate, `left_row_cell`: a new measured shape is a new fact of `LeftRow` set there, never a second predicate.
 //!
 //! Entry points: `left_row_cell` (the predicate), `settles_left_row` (the gate of `run_refresh`), `refresh_left_row_empty` (a
-//! filter that leaves no row) and `window_at_settled_row` (the rows the client holds after it).
+//! filter that leaves no row), `kept_row_window` (the row stays) and `window_at_settled_row` (the rows the client holds after
+//! each).
 
 use super::pinned_shape::PLAIN_PROPERTIES;
 use super::refresh_new_line::EarlierCalls;
@@ -35,6 +41,9 @@ pub(super) struct LeftRow {
     assumed: bool,
     /// A fact of the cell is outside both and inside what assumption `list-left-row-settle-any-view` measured (`any_view_cell`).
     any_view: bool,
+    /// The test wrote controls bound to page variables, or called Last or Next, before the running SetValue
+    /// (`EarlierCalls::LeftRowAfterVarWrites`); always an `any_view` cell.
+    after_var_writes: bool,
 }
 
 impl LeftRow {
@@ -129,7 +138,8 @@ impl Session {
         // The test's calls before the running SetValue: value reads and GoToKey, or also SetValue calls of controls bound to page
         // variables (the Sales Type and Item No. steps of every SQ cell but `Nofilt`: `any_view`).
         let reads_before = self.var_control_written_after(st, false, EarlierCalls::LeftRow);
-        let calls_measured = reads_before || self.var_control_written_after(st, false, EarlierCalls::LeftRowAfterVarWrites);
+        let calls_measured =
+            reads_before || self.var_control_written_after(st, false, EarlierCalls::LeftRowAfterVarWrites);
         if !([curr, get, new, find, next] == [true, false, false, false, false]
             && matches!(
                 onvalidate.saves.as_slice(),
@@ -174,6 +184,7 @@ impl Session {
         Ok(Some(LeftRow {
             assumed: cell.assumed || page_assumed,
             any_view: cell.any_view || other_control_props || !reads_before,
+            after_var_writes: !reads_before,
             ..cell
         }))
     }
@@ -256,6 +267,7 @@ impl Session {
                 ends_pinned: !open_edit || combo == (2, false),
                 assumed: start_assumed || !pinned.contains(&combo),
                 any_view: false,
+                after_var_writes: false,
             }));
         }
         let measured = |filters: &[FieldFilter]| {
@@ -267,6 +279,7 @@ impl Session {
             ends_pinned: false,
             assumed: false,
             any_view: true,
+            after_var_writes: false,
         }))
     }
 
@@ -447,6 +460,36 @@ impl Session {
         let first = !self.has_row_before(&at_settled)?;
         cell.assume(first);
         Ok(Some(LeftSettle::Cell { first }))
+    }
+
+    /// A list in an `after_var_writes` cell whose filters, changed in the OnValidate, still hold the row it stands on: the
+    /// client reads its rows again from that row, as when the list settles on a neighbor row (`window_at_settled_row`).
+    /// `Some(first)` then, `first`: no row comes before it in the view. Measured by the SQ cells of scenarios `Kept` and `Off`
+    /// (corpus pull request 2568, SqTestsA.al: `first=Yes:R2:` on the first row of the view, else `first=Yes:R1:C:R1`). `None`
+    /// for every other page, for filters the OnValidate left as they were, and for a test that only read values and called
+    /// GoToKey before (the `KStart` `Nofilt` cells, which main serves unflagged with the rows the client held: the same result
+    /// there, since the row is the first of the view): those keep the client's rows.
+    pub(super) fn kept_row_window(
+        &mut self,
+        st: &St,
+        start: Option<&ValidateStart>,
+        without_curr: bool,
+        rec: &Rec,
+    ) -> Result<Option<bool>, Signal> {
+        let Some(start) = start else {
+            return Ok(None);
+        };
+        if crate::records::same_filters(&start.filters, &rec.borrow().filters) {
+            return Ok(None);
+        }
+        let Some(cell) = self
+            .left_row_cell(st, start, without_curr)?
+            .filter(|c| c.after_var_writes)
+        else {
+            return Ok(None);
+        };
+        cell.assume(false);
+        Ok(Some(!self.has_row_before(rec)?))
     }
 
     /// A list in the cell whose filter leaves no row at all: it shows no row and lists no new line; under OpenEdit it reads
