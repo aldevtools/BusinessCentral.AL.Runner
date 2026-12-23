@@ -376,9 +376,9 @@ impl Session {
         // al-runner issue 7375). A row that is gone under a changed key is not pinned.
         let key_changed = held.as_deref() != Some(row_id(&t, &fields).as_str());
         let pk = if key_changed {
-            Self::sql_key(rec, &t, &fetched)
+            self.sql_key(rec, &t, &fetched)
         } else {
-            Self::sql_key(rec, &t, &fields)
+            self.sql_key(rec, &t, &fields)
         };
         let cx = self.cx.clone();
         self.note_row_code_read();

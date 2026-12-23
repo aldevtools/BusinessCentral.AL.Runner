@@ -246,7 +246,7 @@ impl Session {
         let Value::BigInteger(version) = rec.borrow().fields[i] else {
             return;
         };
-        let key = Self::sql_key(rec, t, &rec.borrow().fields);
+        let key = self.sql_key(rec, t, &rec.borrow().fields);
         let mut produced = Vec::new();
         if op.serving.statement && op.facts.method == RecordOp::Modify {
             produced.push(Produced::Version(key.clone(), version));
@@ -343,7 +343,7 @@ impl Session {
         if !facts.statement() || facts.method != RecordOp::Insert {
             return Vec::new();
         }
-        let key = Self::sql_key(rec, t, &rec.borrow().fields);
+        let key = self.sql_key(rec, t, &rec.borrow().fields);
         let same = |k: &[Value]| super::stale_rule::same_key(k, &key);
         (produced.iter())
             .filter_map(|p| match p {

@@ -65,7 +65,6 @@ impl Session {
             && r.company.is_none()
             && !r.change_company_called
             && r.filters.is_empty()
-            && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
             && !r.marked_only
             && r.view_assumption.is_none()
@@ -108,17 +107,20 @@ impl Session {
     /// Get('A', 10:00:00) find the row stored from 10:00:00.001, Get('A', 10:00:00.002) does not, as it looks for
     /// 10:00:00.003 (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_DateTimeKey_Milliseconds_InsertGet). Through a RecordId
     /// it is not pinned.
-    fn get_rounded_key(rec: &Rec, mut pk: Vec<Value>, from_id: bool) -> Result<(Vec<Value>, bool), Signal> {
+    fn get_rounded_key(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        pk: Vec<Value>,
+        from_id: bool,
+    ) -> Result<(Vec<Value>, bool), Signal> {
         let rounds = !rec.borrow().temporary && crate::sqltime::key_rounds(&pk);
-        if rounds {
-            if from_id {
-                return unsupported(
-                    "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
-                );
-            }
-            pk = crate::sqltime::rounded_key(&pk);
+        if rounds && from_id {
+            return unsupported(
+                "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
+            );
         }
-        Ok((pk, rounds))
+        Ok((self.stored_key(rec, t, pk), rounds))
     }
 
     /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
@@ -658,9 +660,7 @@ impl Session {
                 }
                 let mut stored = Self::to_store(rec, view);
                 self.webhook_application_id(&t, rec, &mut stored)?;
-                if let Some(bad) =
-                    self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Insert { run })?
-                {
+                if let Some(bad) = self.sql_columns(rec, &t, &mut stored)? {
                     let shape = InsertShape {
                         auto: auto.is_some(),
                         run,
@@ -820,7 +820,7 @@ impl Session {
                 self.tenant_license_state_refuses(&t, "modify")?;
                 self.document_service_trigger_refused(&t, rec, run, "Modify")?;
                 // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `modify var`).
-                let pk = Self::sql_key(rec, &t, &rec.borrow().fields);
+                let pk = self.sql_key(rec, &t, &rec.borrow().fields);
                 let stored = self
                     .store_for(rec)?
                     .get(&cx, &t, &pk)
@@ -936,9 +936,7 @@ impl Session {
                 if let (false, Some(old)) = (rec.borrow().temporary, stored_row.as_deref()) {
                     crate::sqltime::keep_rolled(old, &mut stored, read_rolled)?;
                 }
-                if let Some(bad) =
-                    self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Modify { run })?
-                {
+                if let Some(bad) = self.sql_columns(rec, &t, &mut stored)? {
                     let shape = (caller, stored_row.is_some(), run);
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
@@ -990,7 +988,7 @@ impl Session {
                 self.document_service_trigger_refused(&t, rec, run, "Delete")?;
                 if let Some(e) = self.read_only_platform_table(&t, rec, RecordOp::Delete) {
                     let row = rec.borrow().fields.clone();
-                    let pk = Self::sql_key(rec, &t, &row);
+                    let pk = self.sql_key(rec, &t, &row);
                     let exists = self
                         .store_for(rec)?
                         .get(&cx, &t, &pk)
@@ -1053,7 +1051,7 @@ impl Session {
                     ));
                 }
                 let key = self.get_key(rec, &t, args, from_id.is_some())?;
-                let (pk, get_rounds) = Self::get_rounded_key(rec, key.pk.clone(), from_id.is_some())?;
+                let (pk, get_rounds) = self.get_rounded_key(rec, &t, key.pk.clone(), from_id.is_some())?;
                 match self.cached_get(rec, &cx, &t, &pk, args.len(), from_id.is_none() && !get_rounds)? {
                     Some(row) => {
                         self.get_load = true;
@@ -1121,12 +1119,12 @@ impl Session {
                     // remembers the key of the row it last read as its position.
                     "=" => {
                         let fields = rec.borrow().fields.clone();
-                        let pk = Self::exact_key(rec, &t, &fields, "Find('=')")?;
+                        let pk = self.exact_key(rec, &t, &fields, "Find('=')")?;
                         let row = self
                             .store_for(rec)?
                             .get(&cx, &t, &pk)
                             .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                        match row {
+                        match row.filter(|r| !self.secondary_lookup_misses(rec, &t, r)) {
                             Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => Some(row),
                             _ => None,
                         }
@@ -1134,7 +1132,7 @@ impl Session {
                     // `>` and `<`: the first row past the buffer's position in the current key.
                     ">" | "<" => {
                         let key = rec.borrow().key;
-                        let pos = position(&t, key, &rec.borrow().fields);
+                        let pos = self.stored_position(rec, &t, key, position(&t, key, &rec.borrow().fields));
                         self.scan(rec, &t, (which == ">") == asc, Some(pos))?
                     }
                     // Two or three direction characters are tried in the order written, and the first that finds a row
@@ -1145,7 +1143,7 @@ impl Session {
                     // events/TestProbeEventContracts.al:Find_NeighbourSearch_*).
                     w if w.len() >= 2 && w.chars().all(|c| matches!(c, '<' | '=' | '>')) => {
                         let key = rec.borrow().key;
-                        let pos = position(&t, key, &rec.borrow().fields);
+                        let pos = self.stored_position(rec, &t, key, position(&t, key, &rec.borrow().fields));
                         let mut found = None;
                         for c in w.chars() {
                             found = match c {
@@ -1158,7 +1156,7 @@ impl Session {
                                 // the positioned record). Base Application's Req. Wksh.-Make Order `Code` needs it as well.
                                 '=' => {
                                     let fields = rec.borrow().fields.clone();
-                                    let pk = Self::exact_key(rec, &t, &fields, "Find")?;
+                                    let pk = self.exact_key(rec, &t, &fields, "Find")?;
                                     let exact = self
                                         .store_for(rec)?
                                         .get(&cx, &t, &pk)
@@ -1353,7 +1351,7 @@ impl Session {
                 let forward = (steps >= 0) == asc;
                 let mut moved = 0;
                 for _ in 0..steps.unsigned_abs().max(if steps == 0 { 0 } else { 1 }) {
-                    let pos = position(&t, key, &rec.borrow().fields);
+                    let pos = self.stored_position(rec, &t, key, position(&t, key, &rec.borrow().fields));
                     match self.scan(rec, &t, forward, Some(pos))? {
                         Some(row) => {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
@@ -1371,8 +1369,7 @@ impl Session {
             }
             RecordOp::IsEmpty if self.demo_gl_entry_is_empty(method, &t, rec) => Ok(Value::Boolean(false)),
             RecordOp::Count | RecordOp::IsEmpty => {
-                let count_by_al = method == RecordOp::Count && self.is_al_record_call(RecordOp::Count, rec);
-                let (filters, flow_field_filters) = self.split_filters_read(rec, count_by_al)?;
+                let (filters, flow_field_filters) = self.split_filters(rec)?;
                 let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {
                     // IsEmpty needs one row: the store stops at it.
                     let limit = if method == RecordOp::IsEmpty { 1 } else { usize::MAX };
@@ -1408,7 +1405,6 @@ impl Session {
                 r.position = None;
                 let group = r.filter_group;
                 r.filters.remove_key(pos, group);
-                r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // A FlowField filter in the OR group is dropped: GetFilters does not show it and no row is filtered by it
                 // (corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ, `getFilters`, `flowFieldOnly`, `nameOrFlowField`).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
@@ -1416,7 +1412,6 @@ impl Session {
                 }
                 if let Some(range) = super::setrange_filter::setrange_filter(&ty, &args[1..])? {
                     let filter = FieldFilter::new(pos, range, group);
-                    self.mark_decimal_cut_filter(rec, &mut r, &t, (RecordOp::SetRange, &filter), None, args);
                     r.filters.push(filter);
                 }
                 Ok(Value::Null)
@@ -1597,14 +1592,12 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
                 r.filters.remove_key(pos, group);
-                r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ (`nameOrFlowField`: SetFilter too).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
                     return Ok(Value::Null);
                 }
                 let mut filter = FieldFilter::new(pos, expr, group);
                 filter.typed_equal_ends = equal_range_ends(args.len(), &filter.expr);
-                self.mark_decimal_cut_filter(rec, &mut r, &t, (RecordOp::SetFilter, &filter), Some(text.trim()), args);
                 r.filters.push(filter);
                 Ok(Value::Null)
             }
@@ -1616,7 +1609,6 @@ impl Session {
                 // SetAutoCalcFields_SurvivesResetAndClear).
                 let mut r = rec.borrow_mut();
                 r.filters.clear();
-                r.decimal_cut_filters.clear();
                 // The filter group goes back to 0 (corpus:"LT PnE Record Misc"/RecordRef_FilterGroup `afterReset`).
                 r.filter_group = 0;
                 // Reset drops the marks too (corpus:"LT RcA CountMark"/ClearMarks_And_Reset `markAfterReset`).
@@ -1917,7 +1909,7 @@ impl Session {
                 let from_al = std::mem::take(&mut self.tx.rename_from_al);
                 // The statement form of Rename called from AL code, read before the triggers run.
                 let (statement_from_al, rename_note) = (from_al && !self.ret_used, self.rename_note(rec, &t));
-                let old_key = Self::sql_key(rec, &t, &rec.borrow().fields);
+                let old_key = self.sql_key(rec, &t, &rec.borrow().fields);
                 self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key);
                 if !rec.borrow().temporary {
                     self.rename_jit_gone(rec)?;
@@ -1974,7 +1966,7 @@ impl Session {
                 let blank_key = self.blank_key_rename(&cx, rec, &t, &refs, &old, &new, from_al)?;
                 // The row is found under the key the column holds (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete: the record holds 10:00:00 after
                 // Get('A', 10:00:00.001) and its Rename to 12:00:00.001 is found under 12:00:00).
-                let old_pk = Self::sql_key(rec, &t, &old);
+                let old_pk = self.sql_key(rec, &t, &old);
                 // A Rename of a row that holds a Time past the day: whether the row keeps it is not probed.
                 if !rec.borrow().temporary
                     && self
@@ -2037,13 +2029,13 @@ impl Session {
                     }
                 }
                 let mut stored = Self::to_store(rec, self.stored_view(&t, &row));
-                if let Some(bad) = self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Rename)? {
+                if let Some(bad) = self.sql_columns(rec, &t, &mut stored)? {
                     return self.fail_rename_sql_range(rec, &t, bad, (from_al, refs.is_empty()), &old);
                 }
                 Self::refuse_rename_writing_rolled(&stored)?;
                 // A rename to the key the row has succeeds and writes the row again, which is what
                 // stamps it (corpus:"Test Record SystemId"/Record_Rename_ToTheSameKey_MovesSystemModifiedAt, corpus:"Test Record SystemId"/Initialize).
-                let same_key = ops::compare_keys(&old_pk, &Self::sql_key(rec, &t, &row))?;
+                let same_key = ops::compare_keys(&old_pk, &self.sql_key(rec, &t, &row))?;
                 let before_store = self.store.change_counter();
                 match self.store_rename(rec, &cx, &t, (&old_pk, same_key), stored, mark)? {
                     RenameOutcome::Renamed => {

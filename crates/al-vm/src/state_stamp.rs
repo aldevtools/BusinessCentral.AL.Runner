@@ -564,7 +564,6 @@ impl Session {
         // The fresh state with the held filters: the comparison of the rest then reads every part but the filters.
         let mut with_filters = b.clone();
         with_filters.filters = a.filters.clone();
-        with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
         let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);
         (held && self.untouched_temp(rc, &a, &with_filters, 1)).then(|| a.filters.to_vec())
     }

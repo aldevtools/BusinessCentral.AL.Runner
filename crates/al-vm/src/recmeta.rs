@@ -2359,11 +2359,15 @@ impl Session {
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
         let declared = |ev: &str| self.engine.events.is_subscribed(t.object as usize, ev);
+        let subscribed = declared("onbeforemodifyevent") || declared("onaftermodifyevent");
         let bulk = !run_trigger
             && !rec.borrow().temporary
-            && !declared("onbeforemodifyevent")
-            && !declared("onaftermodifyevent")
+            && !subscribed
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
+        let by_row = subscribed || (run_trigger && self.table_trigger(t, "OnModify").is_some());
+        if by_row && self.decimal_fetch_finds_nothing(rec, t) {
+            rows.clear();
+        }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
