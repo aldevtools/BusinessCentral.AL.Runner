@@ -1,6 +1,0 @@
-# key	entry
-# The reader is not run on main and on head: the subscriber behind codeunit 49 takes a number. Its run on head made the
-# NumberSequence call first, on a sequence a test method inserted, so the result carries the assumption id. BC 27 has no
-# TestRunnerHub: nothing differs there.
-NR6D Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
-NR6D Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29

@@ -264,8 +264,21 @@ impl Session {
         Ok(())
     }
 
+    /// A call of the test on the page ended without an error: SetValue on a field (with or without an OnValidate), or Invoke on
+    /// an action with an OnAction, on the page or on a part of it. While the top-level page shows its blank record, it remembers whether its
+    /// view now holds rows (counted in the table under Rec's filters); `first_on_no_row` reads that. The last run decides: one
+    /// that leaves the view empty keeps the blank record for a row the test inserts afterwards (runner issue 11168,
+    /// assumption `blank-record-first-after-page-code`).
+    pub(in crate::pages) fn page_code_ran(&mut self, st: &St) -> Result<(), Signal> {
+        let top = Self::root_page(st);
+        let filled = top.borrow().no_row() == NoRow::Blank && self.view_row_count(&top)? > 0;
+        top.borrow_mut().set_blank_view_filled(filled);
+        Ok(())
+    }
+
     /// First on a page showing no row. Before the find (`found` None): a list-like page answers No and reads nothing, and a row
-    /// the test inserted since is not found (`Some(false)`). After a find that found no row (`found` Some(false)): a card-like page
+    /// the test inserted since is not found (`Some(false)`); rows the view held when the test's last field or action call ended are found by
+    /// the page's normal find (`None`, `page_code_ran`). After a find that found no row (`found` Some(false)): a card-like page
     /// lands again, as at the open, and answers No. A row found is first on any page (`None` here, state `Off`).
     pub(in crate::pages) fn first_on_no_row(&mut self, st: &St, found: Option<bool>) -> Result<Option<bool>, Signal> {
         if st.borrow().no_row() == NoRow::Off {
@@ -275,6 +288,10 @@ impl Session {
             return Ok(None);
         };
         match (f.kind == Kind::Card, found) {
+            (false, None) if st.borrow().blank_view_filled() => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordFirstAfterPageCode);
+                Ok(None)
+            }
             (false, None) => Ok(Some(false)),
             (true, Some(false)) => {
                 self.land_over_empty_view(st, Cause::First)?;
