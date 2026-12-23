@@ -64,7 +64,7 @@ fn carries_app_id(kind: al_ir::ObjKind) -> bool {
 }
 
 /// The value of property `name` as written in the object body.
-pub(super) fn prop<'a, O: ObjectInfo + ?Sized>(o: &'a O, name: &str) -> Option<&'a str> {
+pub(crate) fn prop<'a, O: ObjectInfo + ?Sized>(o: &'a O, name: &str) -> Option<&'a str> {
     o.properties()
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(name))
@@ -129,7 +129,7 @@ pub(super) fn split_top(body: &str) -> Option<Vec<&str>> {
 /// in declared order joined by `,` under assumption `api-version-list-comma-joined` (corpus PR 1602,
 /// pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not measured and are refused. A value that
 /// is not a list of literals keeps the first literal, as before.
-pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(
+pub(crate) fn api_version_column<O: ObjectInfo + ?Sized>(
     o: &O,
 ) -> Result<(String, Option<al_builtins::assumptions::Assumption>), String> {
     let Some(v) = prop(o, "APIVersion") else {

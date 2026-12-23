@@ -9,6 +9,8 @@
 use super::base::Base;
 use super::{encode, member, odata_root, stored_record_var};
 use crate::Session;
+use crate::platform::CompanyRow;
+use crate::platform::objects::{api_version_column, prop, string_lit};
 use crate::platform::seed::ServiceTable;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -60,6 +62,33 @@ fn url_name(name: &str) -> Option<String> {
 }
 
 impl Session {
+    /// The Api route of the page or query `id` (GetUrlPublishedOwnObject `ApiPage_*`, `ApiQuery_*`): PageType or QueryType
+    /// API; no APIVersion reads `beta`, of several versions the one [`api_version`] picks answers. The declared case of
+    /// publisher, group and EntitySetName stays.
+    fn api_route(&self, kind: ObjKind, id: i32) -> ApiRoute {
+        let Some(index) = self.compiled_object(kind, id) else {
+            return ApiRoute::Unmeasured;
+        };
+        let o = &self.engine.program.objects.heads()[index];
+        let kind_property = if kind == ObjKind::Page { "PageType" } else { "QueryType" };
+        if !prop(o, kind_property).is_some_and(|v| v.eq_ignore_ascii_case("API")) {
+            return ApiRoute::NotApi;
+        }
+        let lit = |name: &str| prop(o, name).map(string_lit);
+        let prefix = match (lit("APIPublisher"), lit("APIGroup")) {
+            (Some(Some(publisher)), Some(Some(group))) => format!("/api/{publisher}/{group}"),
+            (None, None) => "/api".to_string(),
+            _ => return ApiRoute::Unmeasured,
+        };
+        let (Some(Some(entity_set)), Ok((versions, _))) = (lit("EntitySetName"), api_version_column(o)) else {
+            return ApiRoute::Unmeasured;
+        };
+        match api_version(&versions) {
+            Some(version) => ApiRoute::Route(format!("{prefix}/{version}"), entity_set),
+            None => ApiRoute::Unmeasured,
+        }
+    }
+
     /// The answer for the object `id` of Object Type `ty` that a row names, or `None` (refused: a row with another column
     /// set, a Web Service row a fresh tenant does not have, several rows of a query, and every unmeasured company or
     /// argument).
@@ -88,7 +117,7 @@ impl Session {
             return Ok(None);
         };
         match args.len() {
-            4 => self.published_no_record(base, kind, company, ty, service),
+            4 => self.published_no_record(base, kind, company, ty, id, service),
             5 | 6 => self.published_record(base, kind, args, company, ty, id, service),
             _ => Ok(None),
         }
@@ -138,6 +167,7 @@ impl Session {
         kind: &str,
         (company, name): (Company, &str),
         ty: i32,
+        id: i32,
         service: Service,
     ) -> Result<Option<Value>, Signal> {
         // A fresh tenant's row is measured with the session company; a row of the test's also without a company for
@@ -148,8 +178,24 @@ impl Session {
         if !measured {
             return Ok(None);
         }
+        let api = match (&service, kind, ty) {
+            (Service::Tenant(..), "Api", PAGE) => self.api_route(al_ir::ObjKind::Page, id),
+            (Service::Tenant(..), "Api", QUERY) => self.api_route(al_ir::ObjKind::Query, id),
+            _ => ApiRoute::NotApi,
+        };
         let answer = match (&service, kind, ty) {
-            (Service::Unpublished, _, _) | (_, "Api", _) => String::new(),
+            (Service::Unpublished, _, _) => String::new(),
+            (_, "Api", _) => match api {
+                ApiRoute::NotApi => String::new(),
+                ApiRoute::Route(root, entity_set) => match self.company_system_id(name)? {
+                    CompanyRow::Found(id) => format!(
+                        "{root}/companies({})/{entity_set}",
+                        al_builtins::pagefmt::guid_text(&id).trim_matches(['{', '}'])
+                    ),
+                    CompanyRow::Missing | CompanyRow::NotLoaded => return Ok(None),
+                },
+                ApiRoute::Unmeasured => return Ok(None),
+            },
             (Service::Seeded(svc) | Service::Tenant(svc, _), "SOAP", CODEUNIT | PAGE) => {
                 let object = if ty == CODEUNIT { "Codeunit" } else { "Page" };
                 let co = match company {
@@ -197,8 +243,9 @@ impl Session {
                 return Ok(Some(base.none()));
             }
             Service::Tenant(svc, several) if ty == PAGE => {
-                // The record forms are pinned with one row; which of several rows answers is assumed.
-                if several {
+                // The record forms are pinned with one row and a name of letters (GetUrlServiceClientRecord.al:299,
+                // `SSUrlSvcList`); several rows and a name the address rewrites or that holds a digit are assumed.
+                if several || !svc.chars().all(|c| c.is_ascii_alphabetic()) {
                     assume(Assumption::GetUrlPublishedService);
                 }
                 svc
@@ -242,6 +289,37 @@ impl Session {
     }
 }
 
+/// The version of the address from the APIVersion column (versions joined by `,`): the only one, or of several the
+/// `v<major>.<minor>` with the highest major number, compared as numbers, `beta` below every one of them
+/// (GetUrlPublishedOwnObject `ApiVersions_*`). `None` for two versions that share the highest major, which is not measured.
+fn api_version(joined: &str) -> Option<&str> {
+    if !joined.contains(',') {
+        return Some(joined);
+    }
+    let mut numbered = Vec::new();
+    for version in joined.split(',').filter(|v| *v != "beta") {
+        let (major, minor) = version.strip_prefix('v')?.split_once('.')?;
+        minor.parse::<u32>().ok()?;
+        numbered.push((major.parse::<u32>().ok()?, version));
+    }
+    let top = numbered.iter().map(|n| n.0).max()?;
+    let mut at_top = numbered.iter().filter(|n| n.0 == top);
+    match (at_top.next(), at_top.next()) {
+        (Some(only), None) => Some(only.1),
+        _ => None,
+    }
+}
+
+/// What `ClientType::Api` reads of a published page or query.
+enum ApiRoute {
+    /// The object declares no API type: the empty text.
+    NotApi,
+    /// `/api/<publisher>/<group>/<version>` (without publisher and group when neither is declared) and the EntitySetName.
+    Route(String, String),
+    /// An API object of a shape that is not measured.
+    Unmeasured,
+}
+
 /// The OData address of a service, without the company part for none.
 fn odata_path((company, name): (Company, &str), service: &str) -> Result<String, Signal> {
     let company = match company {
@@ -249,4 +327,16 @@ fn odata_path((company, name): (Company, &str), service: &str) -> Result<String,
         _ => encode(&name.replace('\'', "''"))?,
     };
     Ok(format!("{}/{service}", odata_root(&company)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::api_version;
+
+    #[test]
+    fn a_shared_highest_major_is_not_picked() {
+        assert_eq!(api_version("v1.0,v1.5"), None);
+        assert_eq!(api_version("v2.0,v1.0,v2.5"), None);
+        assert_eq!(api_version("v1.0,v1.5,v2.0"), Some("v2.0"));
+    }
 }

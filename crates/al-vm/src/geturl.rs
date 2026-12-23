@@ -424,7 +424,7 @@ impl Session {
                 // `SOAP recordref` of GetUrlShapesARecords.al and GetUrlShapesAPrefix.al, tests/al-language-https-geturl-shapes-a),
                 // stored or temporary (a temporary Record, `RecordRef.Open(.., true)`: cells `Page21_*` and `Page22_*` of codeunit
                 // 200108 in GetUrlShapesAServices.al, corpus PR 2402: the empty text as for a stored one).
-                // A published page does not get here: the row check above refuses it (its address is not built).
+                // A published page does not get here: the row check above answers it (geturl/published.rs) or refuses it.
                 (Some("Page"), _, 5)
                     if public && (matches!(args.get(4), Some(Value::Record(_))) || is_open_recordref(args.get(4))) =>
                 {

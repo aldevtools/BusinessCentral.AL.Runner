@@ -1,7 +1,7 @@
 //! GetUrl of a service client type (SOAP, OData, ODataV4, Api) with five arguments: an object and a record, no UseFilters
 //! (al-runner issue 7586 item 5). The pinned shapes answer the empty text (corpus:"SS UrlSvc Record Tests"/ClientCases); their
-//! neighbors refuse. An object a Web Service or Tenant Web Service row names refuses with every argument list: BC gives an
-//! address with the service name there (corpus:"SS UrlSvc Record Tests"/GetUrl_ServiceClients_PagePublishedAsTenantWebService), which is not built.
+//! neighbors refuse. An object a Web Service or Tenant Web Service row names is not answered here: the pinned record form of a published
+//! page is served by `al-vm` geturl/published.rs, the other shapes of a named object with a record are refused.
 
 use super::y48_platform_probes::outcomes;
 use al_test_cli::report::Outcome;
