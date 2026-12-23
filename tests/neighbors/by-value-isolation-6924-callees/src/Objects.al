@@ -70,6 +70,14 @@ table 50100 "BVR Row"
         Tools.UseCopy(Row, Use, Reading);
     end;
 
+    procedure XRecToOwn(Use: Text; var Reading: Text)
+    var
+        Tools: Codeunit "BVR Tools";
+    begin
+        Reading += 'xrec ' + Tools.State(xRec) + ' | ';
+        TakeInTable(xRec, Use, Reading);
+    end;
+
     procedure TakeInTable(Row: Record "BVR Row"; Use: Text; var Reading: Text)
     var
         Tools: Codeunit "BVR Tools";
@@ -293,6 +301,38 @@ codeunit 50108 "BVR Tools"
         Row.FindFirst();
     end;
 
+    // One, three or five filters, each on a Normal field and each met by the rows 2, 3 and 5.
+    procedure Narrow(var Row: Record "BVR Row"; Count: Integer)
+    begin
+        Row.SetRange(Status, Row.Status::Posted);
+        if Count >= 3 then begin
+            Row.SetRange(Name, 'A', 'D');
+            Row.SetRange(Id, 1, 5);
+        end;
+        if Count = 5 then begin
+            Row.SetRange(Amount, 0, 100);
+            Row.SetRange(Doc, 'D1', 'D5');
+        end;
+    end;
+
+    procedure PrepareCount(var Row: Record "BVR Row"; Count: Integer; Level: Text)
+    begin
+        Narrow(Row, Count);
+        SetLevel(Row, Level);
+        Row.FindFirst();
+    end;
+
+    procedure LoadedCount(var Row: Record "BVR Row"; Count: Integer; Level: Text)
+    begin
+        Row.SetCurrentKey(Status, Name);
+        Narrow(Row, Count);
+        Row.SetLoadFields(Doc);
+        SetLevel(Row, Level);
+        if Row.FindSet() then
+            repeat
+            until Row.Next() = 0;
+    end;
+
     procedure SetLevel(var Row: Record "BVR Row"; Level: Text)
     begin
         if Level = 'UpdLock' then
@@ -381,5 +421,23 @@ codeunit 50109 "BVR Log"
     procedure GetLoaded(): Boolean
     begin
         exit(Loaded);
+    end;
+}
+
+codeunit 50112 "BVR Trigger Caller"
+{
+    trigger OnRun()
+    var
+        Row: Record "BVR Row";
+        Tools: Codeunit "BVR Tools";
+        Log: Codeunit "BVR Log";
+        CalleePage: Page "BVR Page";
+        Reading: Text;
+    begin
+        Tools.Prepare(Row, '');
+        Reading := 'before ' + Tools.State(Row) + ' | ';
+        CalleePage.Take(Row, 'CalcFields', Reading);
+        Log.Start('', '', false);
+        Log.Add(Reading + ' | after ' + Tools.State(Row));
     end;
 }

@@ -68,6 +68,41 @@ codeunit 50111 "BVR Expected"
                 exit('before iso=Default f={Name: A..D, Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No | copy iso=Default f={} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No id=2 total now=102 n=5 first=4 amount=40 total found=0 | after iso=Default f={Name: A..D, Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No total=102');
             'AutoCalc_Loaded_UpdLock':
                 exit('before iso=UpdLock f={Name: A..D, Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No | copy iso=Default f={} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No id=2 total now=102 n=5 first=4 amount=40 total found=0 | after iso=UpdLock f={Name: A..D, Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No total=102');
+            'OneFilters_Interface_UpdLock',
+            'OneFilters_Page_UpdLock',
+            'OneFilters_Report_UpdLock',
+            'OneFilters_TableExt_UpdLock':
+                exit('before iso=UpdLock f={Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes | copy iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=2 total now=102 n=5 first=1 amount=10 total found=0 | after iso=UpdLock f={Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes');
+            'OneFilters_Interface_Loaded',
+            'OneFilters_Page_Loaded',
+            'OneFilters_Report_Loaded',
+            'OneFilters_TableExt_Loaded':
+                exit('before iso=Default f={Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No | copy iso=Default f={} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No id=2 total now=0 n=5 first=4 amount=40 total found=0 | after iso=Default f={Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No');
+            'ThreeFilters_Interface_UpdLock',
+            'ThreeFilters_Page_UpdLock',
+            'ThreeFilters_Report_UpdLock',
+            'ThreeFilters_TableExt_UpdLock':
+                exit('before iso=UpdLock f={Id: 1..5, Name: A..D, Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes | copy iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=2 total now=102 n=5 first=1 amount=10 total found=0 | after iso=UpdLock f={Id: 1..5, Name: A..D, Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes');
+            'ThreeFilters_Interface_Loaded',
+            'ThreeFilters_Page_Loaded',
+            'ThreeFilters_Report_Loaded',
+            'ThreeFilters_TableExt_Loaded':
+                exit('before iso=Default f={Id: 1..5, Name: A..D, Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No | copy iso=Default f={} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No id=2 total now=0 n=5 first=4 amount=40 total found=0 | after iso=Default f={Id: 1..5, Name: A..D, Status: Posted} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=No');
+            'FiveFilters_Interface_UpdLock',
+            'FiveFilters_Page_UpdLock',
+            'FiveFilters_Report_UpdLock',
+            'FiveFilters_TableExt_UpdLock':
+                exit('before iso=UpdLock f={Id: 1..5, Name: A..D, Status: Posted, Amount: 0..100, Doc: D1..D5} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes | copy iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=2 total now=102 n=5 first=1 amount=10 total found=0 | after iso=UpdLock f={Id: 1..5, Name: A..D, Status: Posted, Amount: 0..100, Doc: D1..D5} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes');
+            'FiveFilters_Interface_Loaded',
+            'FiveFilters_Page_Loaded',
+            'FiveFilters_Report_Loaded',
+            'FiveFilters_TableExt_Loaded':
+                exit('before iso=Default f={Id: 1..5, Name: A..D, Status: Posted, Amount: 0..100, Doc: D1..D5} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=Yes | copy iso=Default f={} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=Yes id=2 total now=0 n=5 first=4 amount=40 total found=0 | after iso=Default f={Id: 1..5, Name: A..D, Status: Posted, Amount: 0..100, Doc: D1..D5} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=Yes');
+            'Closed_FromTrigger',
+            'Closed_Attribute':
+                exit('before iso=Default f={Name: A..D, Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes | copy iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=2 total now=102 n=5 first=1 amount=10 total found=0 | after iso=Default f={Name: A..D, Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes');
+            'Closed_XRec':
+                exit('before iso=Default f={Name: A..D, Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes | xrec iso=Default f={Name: A..D, Status: Posted} grp=0 key=Id asc=Yes doc loaded=No amount loaded=No | copy iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=0 total now=0 n=5 first=1 amount=10 total found=0 | after iso=Default f={Name: A..D, Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes');
         end;
         exit('no reading of Business Central for ' + Cell);
     end;
