@@ -53,10 +53,12 @@ impl Session {
         if let Some(start) = start {
             let demo_notes = self.demo_written.notes();
             // Raised in a TryFunction whose result is used, the subscriber writes in the try, which refuses it (corpus PR 2514, T5
-            // and, under TransactionModel::None, T6). Where writes in a TryFunction are allowed, nothing refuses it.
-            let own_transaction = self.engine.write_in_try_allowed || !self.used_try_in_this_world();
-            let began_tx_at = (own_transaction && self.no_transaction()).then(|| self.store.writes());
-            let own_world = began_tx_at.is_some() || own_transaction && self.in_request_handler();
+            // and, under TransactionModel::None, T6). Where writes in a TryFunction are allowed no cell has it: as `main`, no
+            // transaction under None and one below a request page handler.
+            let in_try = self.used_try_in_this_world();
+            let began_tx_at = (!in_try && self.no_transaction()).then(|| self.store.writes());
+            let own_world =
+                began_tx_at.is_some() || (!in_try || self.engine.write_in_try_allowed) && self.in_request_handler();
             self.tx.tx_world += usize::from(own_world);
             self.events.isolated_subscribers.push(IsolatedFrame {
                 start,
