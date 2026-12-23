@@ -9,8 +9,8 @@ use crate::Session;
 use crate::hostvalues::{SYSTEM_CREATED_AT, unix_millis_of_datetime};
 use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::RecordOp;
-use al_data::{AccessContext, TableDef};
 use al_builtins::value::{RtType, Value};
+use al_data::{AccessContext, TableDef};
 use std::collections::BTreeSet;
 
 /// What is known of the order of the install rows of one table (`InstallFacts::row_order`).
@@ -124,7 +124,11 @@ impl Session {
     ) -> Option<String> {
         let marked = matches!(fields.get(pos), Some(Value::DateTime(at))
             if self.install_stamps().is_some_and(|(from, to)| (from..=to).contains(at)));
-        let facts = self.engine.install_facts.get().filter(|_| !temporary && !self.install_scope);
+        let facts = self
+            .engine
+            .install_facts
+            .get()
+            .filter(|_| !temporary && !self.install_scope);
         if let Some(order) = facts.and_then(|f| f.row_order.get(&(table as usize))) {
             let def = self.engine.tables.get(table as usize)?.as_ref()?;
             let name = match def.fields.get(pos)?.id {
