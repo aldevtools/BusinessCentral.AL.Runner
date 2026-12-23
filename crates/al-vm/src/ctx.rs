@@ -177,10 +177,6 @@ impl al_builtins::native::Ctx for Session {
     fn supported_major(&self) -> bool {
         Session::supported_major(self)
     }
-    fn http_probe_1424_measured(&self) -> bool {
-        let target = self.engine.target.as_ref();
-        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
-    }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
         al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))

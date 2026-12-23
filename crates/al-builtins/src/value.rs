@@ -1880,12 +1880,9 @@ pub struct HeaderBag {
     pub items: Vec<Header>,
     /// `HttpRequestMessage.SetCookie` wrote the `Cookie` header of these request headers (http::request_cookies).
     pub set_cookies: bool,
-    /// Something other than the measured calls changed this collection: Add of a text value, TryAddWithoutValidation,
-    /// Remove, Clear, a second WriteFrom(Text), a WriteFrom(InStream) or a SecretText of its content, any ReadAs of its content, or the collection
-    /// came from `HttpContent.Clear`, a content copy (`HttpContentState::deep_copy`) or a client rebuild.
-    /// `HttpHeaders.Contains('')` is measured only on collections without it (`http::headers::contains_empty_measured`).
-    /// Nothing clears it: a collection keeps it while it lives.
-    pub edited: bool,
+    /// A step ran on this collection that no test measures `HttpHeaders.Contains('')` after (`http::headers::Step`).
+    /// Nothing clears it: a collection keeps it while it lives, and a copy of its content takes it along.
+    pub contains_empty_unmeasured: bool,
 }
 
 impl Header {
@@ -1960,8 +1957,6 @@ pub struct HttpContentState {
     pub uninitialized: bool,
     /// The bytes were handed out as an `InStream`: a second `ReadAs(InStream)` gets an empty stream.
     pub stream_taken: bool,
-    /// A `WriteFrom` has put a body here (a second one may add a Content-Length, see `write_body`).
-    pub written: bool,
     /// The value is a copy an assignment or a by-value parameter made (`deep_copy`), not the content a request handed out.
     /// On an uninitialized content it decides what is not pinned for a copy: `ReadAs(InStream)` as a statement and
     /// `GetHeaders` with the result used refuse (`ReadAs(Text)` answers the same for both). It is also part of the rule
@@ -1977,12 +1972,6 @@ pub struct HttpContentState {
     /// No method was called on this content yet; it was only assigned, passed by value or handed on otherwise
     /// (`http::content_handed_on`). It stands for the variable main keeps as `LibraryValue::Empty` (`http::content_unused`).
     pub untouched: bool,
-    /// A `ReadAs` ran since the last `WriteFrom` or `Clear`. A stream write after a changed Content-Type is measured only
-    /// without it (`http::content::keep_stream_content_type`).
-    pub read_since_write: bool,
-    /// The content of a response a test handler filled (`http::send`). A stream write after a changed Content-Type is
-    /// measured only on a content the test made (`http::content::keep_stream_content_type`).
-    pub handler_filled: bool,
 }
 
 impl Default for HttpContentState {
@@ -1994,14 +1983,11 @@ impl Default for HttpContentState {
             headers,
             uninitialized: false,
             stream_taken: false,
-            written: false,
             copied: false,
             from_stream: false,
             secret: false,
             secret_read: crate::http::SecretReadShape::Other,
             untouched: false,
-            read_since_write: false,
-            handler_filled: false,
         }
     }
 }

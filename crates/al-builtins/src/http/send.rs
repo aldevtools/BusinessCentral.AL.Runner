@@ -80,7 +80,6 @@ pub(super) fn client_settings_change(s: &mut HttpClientState, leaves_default: bo
         ));
     }
     s.default_headers = crate::value::new_header_list(crate::value::HeaderKind::Default);
-    s.default_headers.borrow_mut().edited = true;
     s.timeout_ms = HttpClientState::default().timeout_ms;
     s.base_address.clear();
     s.rebuilt = true;
@@ -126,7 +125,13 @@ pub(super) fn client_use_cookies(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     if c.ret_used() {
         return unsupported("the result of HttpClient.UseResponseCookies (not pinned)");
     }
-    with_client(r, |s| client_settings_change(s, on, "UseResponseCookies"))?.map(|()| Value::Null)
+    with_client(r, |s| {
+        client_settings_change(s, on, "UseResponseCookies")?;
+        if on {
+            note_step(&mut s.default_headers.borrow_mut(), Step::CookiesRebuild);
+        }
+        Ok(Value::Null)
+    })?
 }
 
 /// `HttpClient.AddCertificate(Certificate[, Password])`, Text or SecretText, reads the certificate when it is called
@@ -198,15 +203,6 @@ pub(super) fn send(
     // A handler that set IsSuccessfulRequest to false makes the call answer false with the response it filled; as a statement
     // the call raises nothing (corpus:"LT DA Http Handler Odd"/Handler_UnsuccessfulRequest, corpus:"LT DA Http Handler Odd"/Handler_BlockedAndUnsuccessful).
     let success = state.success;
-    // The response a handler filled is not the response variable of the probe: `Contains('')` on its headers and on its
-    // content is not measured (assumption http-contains-empty-name), nor a stream write on its content (assumption
-    // http-stream-write-keeps-removed-content-type).
-    state.headers.borrow_mut().edited = true;
-    let mut handed = state.content.clone();
-    with_content(Some(&mut handed), |s| {
-        s.headers.borrow_mut().edited = true;
-        s.handler_filled = true;
-    })?;
     *cell.borrow_mut() = LibraryValue::HttpResponse(HttpResponseState {
         status: state.status,
         reason: state.reason,

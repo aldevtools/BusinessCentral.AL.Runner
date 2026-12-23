@@ -233,11 +233,6 @@ pub trait Ctx: FormatCtx {
     fn supported_major(&self) -> bool {
         true
     }
-    /// `al_version::http_probe_1424_measured` for the run's target (`crate::assumptions::measured_in`: a minor that inherits
-    /// the answer marks this read). Without a target nothing is measured.
-    fn http_probe_1424_measured(&self) -> bool {
-        false
-    }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
     fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {
