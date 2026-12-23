@@ -2374,8 +2374,13 @@ pub enum PublisherRef {
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
-    /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests").
+    /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests"); for table twins the TableSubscriber
+    /// tests of the first two.
     Picked { object: u32, twins: Vec<u32> },
+    /// As [`Self::Picked`], in a shape the pin above has none of and only the twin-table cells (corpus PR 2378: table twins) or
+    /// the twin access cells (corpus PR 2560: table and codeunit twins) measure: the event of every twin runs through the
+    /// assumption `subscriber-publisher-table-twins`.
+    PickedAssumed { object: u32, twins: Vec<u32> },
     /// Several visible objects have the kind and name, and the file names none of them by a measured rule: raising the event
     /// of any of them is refused.
     Unpicked(Vec<u32>),

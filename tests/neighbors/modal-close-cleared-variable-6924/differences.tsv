@@ -1,0 +1,36 @@
+# key	entry
+CR Tests::Caption_Only	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Editable_Only	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::ExtGlobal_SecondRun	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::OnInit_SecondRun	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_NoHandler	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnAfterGetRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnFindRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnOpenPage	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnQueryClosePage	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Two_Failed_Runs_Then_LookupMode	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Type_ConfirmationDialog	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Type_NavigatePage	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Type_StandardDialog	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_And_Global	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Then_LookupMode	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Then_SetRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::SelectionFilter_With_OnInit	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Setting_Wins_Over_OnInit	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Caption_Same	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Editable_Same	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Run_Then_GetRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Ascending	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Count	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_CurrentKey	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Mark	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Passed	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Written	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Ascending	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Count	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_CurrentKey	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Field_Only	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_FindFirst	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Temp_Mark	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Filters	PINNED corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses
+CR Close Tests::Viewed_Rec_Filters	ASSUMED modal-handler-error-close-outside-lookup
