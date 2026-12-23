@@ -18,3 +18,6 @@ NKV Tests::Card_RefillOnI1_GoToRecordI2_PartNextFalse	PINNED corpus:"PG PRC Test
 NKV Tests::Card_RefillOnI2_Previous_NoRow	PINNED corpus:"PG PRC Tests"/Previous_CurrRecCard_RefillOnI2_PartFindsNoRow
 NKV Tests::SaveCard_RefillOnI1_GoToRecordI2_NoRow	PINNED corpus:"PG PRC Tests"/GoToRecord_SaveCard_RefillOnI1_PartFindsNoRow
 NKV Tests::WideCard_RefillOnI1_GoToRecordI2_NoRow	PINNED corpus:"PG PRC Tests"/GoToRecord_WideCard_RefillOnI1_PartFindsNoRow
+# A third host row: refused on both binaries (main also flagged the move).
+PSR Move Neighbors::GoToRecordAgain_SecondOfThree	REFUSED a GoToRecord onto the row a host with OnAfterGetCurrRecord stands on
+PSR Move Neighbors::GoToRecordAgain_ThirdOfThree	REFUSED a GoToRecord onto the row a host with OnAfterGetCurrRecord stands on
