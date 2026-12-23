@@ -156,22 +156,24 @@ fn main_passed_by_bc(versions: &[VersionEntry]) -> Vec<(String, BTreeSet<CaseId>
 
 /// The test codeunits the shared run selects, computed from the oracle files and the not-passing lists of the pin, so
 /// that no corpus bump has to edit a list here: one of every suite of the main pass and of the first pass with an
-/// environment of its own (all of the isolation probe, whose failures are compared as a whole), one of the `json` and of the `record` area, one whose cases differ between the oracles, and
-/// three that the lists say the runtime passes on some versions only. A further pass compiles the corpus once more
-/// for each version and adds no code path of the report; the CI jobs `corpus run BC 27/28/29` run every pass.
+/// environment of its own, all of the isolation probe (its failures are compared as a whole, in a pass of its own), one
+/// of the `json` and of the `record` area, one whose cases differ between the oracles, and three that the lists say the
+/// runtime passes on some versions only. A further pass compiles its apps once more for each version and adds no code
+/// path of the report; the CI jobs `corpus run BC 27/28/29` run every pass.
 fn selection() -> BTreeSet<u32> {
     let cfg = oracle_file();
     let versions = cfg.versions;
     let mut out = BTreeSet::new();
-    let run_passes = versions
-        .iter()
-        .flat_map(|v| al_test_cli::pass::passes(v).into_iter().take(2));
-    for s in run_passes.flat_map(|(view, _)| view.suites) {
-        let cases = suite_cases(&s).into_iter().map(|c| c.id.codeunit);
-        if s.format == OracleFormat::Xunit {
-            out.extend(cases);
-        } else {
-            out.extend(cases.min());
+    for v in &versions {
+        for (i, (view, _)) in al_test_cli::pass::passes(v).into_iter().enumerate() {
+            for s in view.suites {
+                let cases = suite_cases(&s).into_iter().map(|c| c.id.codeunit);
+                if s.format == OracleFormat::Xunit {
+                    out.extend(cases);
+                } else if i < 2 {
+                    out.extend(cases.min());
+                }
+            }
         }
     }
     let passed_by_bc = main_passed_by_bc(&versions);
@@ -1765,10 +1767,92 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
         .collect();
     let passing = drift::restrict(&passing, &drift::common(&oracle));
     assert!(out.contains("Version comparison"), "{out}");
+    // The tables may be empty here; `the_version_comparison_names_the_cases_that_differ` has one of each kind.
     for (what, sets) in [("oracle", &oracle), ("runtime", &passing)] {
-        // The selection holds a difference of each kind, so that the table is not only ever "none".
-        assert!(!drift::differences(sets).is_empty(), "no {what} difference is selected");
         assert!(out.contains(&drift::table(what, sets)), "{what}: {out}");
+    }
+}
+
+/// A root of this test's own, so that a difference of each kind exists whatever the corpus pin and the runtime do:
+/// real BC 27 fails `FailsOnRealBc27`, and the runtime fails `OnlyFrom29` on BC 27 (the corpus symbol of its guard).
+#[test]
+fn the_version_comparison_names_the_cases_that_differ() {
+    let dir = tempfile::tempdir().unwrap();
+    let put = |file: &str, text: &str| {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let mut toml =
+        "corpus_repo = \"corpus\"\ncorpus_app = \"corpus/tests/al-language\"\ncorpus_commit = \"COMMIT\"\n".to_string();
+    for (major, runtime, bc, fails) in [
+        (27, "16.1", "27.5", "<failure message='no'/>"),
+        (29, "18.0", "29.1", ""),
+    ] {
+        toml.push_str(&format!(
+            "[[version]]\nmajor = {major}\napp_runtime = \"{runtime}\"\nbc_version = \"{bc}\"\n\
+             junit = \"{major}.xml\"\nbaseline = \"{major}.txt\"\n"
+        ));
+        put(
+            &format!("oracle/{major}.xml"),
+            &format!(
+                "<testsuites><testsuite name='Codeunit 50100'>\
+                 <testcase classname='Codeunit 50100' name='Same'/>\
+                 <testcase classname='Codeunit 50100' name='OnlyFrom29'/>\
+                 <testcase classname='Codeunit 50100' name='FailsOnRealBc27'>{fails}</testcase>\
+                 </testsuite></testsuites>"
+            ),
+        );
+    }
+    put(
+        "corpus/tests/al-language/app.json",
+        r#"{"id": "0a1b2c3d-0000-4000-8000-000000000001", "name": "Drift", "publisher": "Fixture", "version": "1.0.0.0",
+            "platform": "27.0.0.0", "idRanges": [{"from": 50100, "to": 50100}], "runtime": "16.1"}"#,
+    );
+    put(
+        "corpus/tests/al-language/Drift.al",
+        "codeunit 50100 Drift\n{\n    Subtype = Test;\n\n    [Test]\n    procedure Same()\n    begin\n    end;\n\n\
+         \x20   [Test]\n    procedure OnlyFrom29()\n    begin\n#if not BC29PLUS\n        Error('older');\n#endif\n    end;\n\n\
+         \x20   [Test]\n    procedure FailsOnRealBc27()\n    begin\n    end;\n}\n",
+    );
+    // The CLI reads the corpus commit from git.
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir.path().join("corpus"))
+            .args(["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "fixture"]);
+    let commit = git(&["rev-parse", "HEAD"]);
+    put("oracle/oracle.toml", &toml.replace("COMMIT", commit.trim()));
+    let out = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+        .arg("--root")
+        .arg(dir.path())
+        .args(["--all-versions", "--no-deps", "--no-ratchet"])
+        .output()
+        .unwrap();
+    let (out, err) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    let header = "case(s) differ between versions (BC majors that have the case)";
+    for table in [
+        format!("oracle: 1 {header}\n  50100 FailsOnRealBc27: 29\n"),
+        format!("runtime: 1 {header}\n  50100 OnlyFrom29: 29\n"),
+    ] {
+        assert!(out.contains(&table), "{table}in {out}\n{err}");
     }
 }
 
@@ -1803,12 +1887,21 @@ fn require_dotnet_turns_an_unusable_dotnet_into_a_setup_error() {
 #[test]
 fn the_other_test_apps_are_reported_apart_from_the_main_one() {
     let run = all_versions();
+    let mut isolation = Vec::new();
     for v in oracle_file().versions {
         let r = run.json(v.major);
         let suites = r["suites"].as_array().unwrap();
         for s in &v.suites {
             let got = suites.iter().find(|x| x["name"] == s.name.as_str());
-            let cases = run.selected_of(suite_cases(s));
+            // The isolation probe's suites (xunit) are compared whole: real BC fails cases there on purpose, and only
+            // this test checks that the runtime fails each of them under its runner (the corpus jobs leave out every
+            // case BC failed, `not_passing::expected_cases`). So a missing report fails.
+            let whole = s.format == OracleFormat::Xunit;
+            let cases = if whole {
+                suite_cases(s)
+            } else {
+                run.selected_of(suite_cases(s))
+            };
             // A pass without a selected case does not run, so its suites are not listed.
             if cases.is_empty() {
                 assert!(got.is_none(), "BC {}: suite {} has no selected case", v.major, s.name);
@@ -1820,8 +1913,18 @@ fn the_other_test_apps_are_reported_apart_from_the_main_one() {
             assert_eq!(got["counts"]["total"], cases.len() - failed, "{what}");
             assert_eq!(got["bc_failed"], failed, "{what}");
             assert_eq!(got["bc_failed_reproduced"], failed, "{what}");
+            if whole {
+                assert!(failed > 0, "{what}");
+                let list = std::fs::read_to_string(root().join(&s.baseline)).unwrap();
+                let listed = al_test_cli::not_passing::parse(&list).unwrap();
+                let pass = cases.iter().filter(|c| !c.bc_failed && !listed.contains(&c.id)).count();
+                assert_eq!(got["counts"]["pass"], pass, "{what}");
+                isolation.push((v.major, s.name.clone()));
+            }
         }
     }
+    let both = ["isolation-function", "isolation-codeunit"].map(|n| (28, n.to_string()));
+    assert_eq!(isolation, both);
 }
 
 // BC 27 and 29 have no isolation oracle (the probe only ran in the BC 28.4 nightly). The install-session suite

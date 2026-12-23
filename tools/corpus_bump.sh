@@ -43,7 +43,7 @@
 # recording is a dry run against the run's commit.
 # --from-pr (owner decision 2026-11-05) does not wait for the corpus master run: the pin moves to the merge commit of
 # the given corpus pull requests, and the oracle is the current oracle with the codeunits each pull request's own CI
-# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Steps 6 and 7 are the same.
+# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Step 6 is the same.
 # --body FILE writes the bump pull request body (which corpus runs the oracle came from) to FILE.
 # A bump from a run (not --from-pr) also passes the provenance checks of ADR-077 (tools/corpus_bump_provenance.py): the
 # run is green or the nightly exception, its results manifest is of its latest attempt, and its JUnit files pass the
@@ -134,7 +134,7 @@ old_pin_report() {
   done
   before="$dir/pass-rate.json"
 }
-# Steps 6 and 7, the same for both modes. Argument: where the oracle came from (for the last line).
+# Step 6, the same for both modes. Argument: where the oracle came from (for the last line).
 finish() {
 # 6. The not-passing lists (ADR-065). The base is HEAD, the commit before the bump: a line is added only for a case its
 # oracle did not have, and a case it had that does not pass is a regression (exit 1).
@@ -335,7 +335,7 @@ if [ "${#todo[@]}" -gt 0 ]; then
 fi
 }
 
-# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then steps 6 and 7.
+# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then step 6.
 if [ -n "$prs" ]; then
   echo "docs/probes-needed.md table rows before: $(probe_rows)"
   pargs=(--root "$root" --prs "$prs")
