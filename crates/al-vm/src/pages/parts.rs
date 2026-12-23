@@ -1406,8 +1406,8 @@ impl Session {
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
                     // A Provider that shows no row (no line, or the blank line it stands on by itself): the linked part shows
-                    // no row, also where a stored row holds the blank link value (corpus:"LT PX Provider Outside
-                    // FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
+                    // no row, also where a stored row holds the blank link value
+                    // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
                     // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
                     let no_provider_row = link.provider.is_some() && {
                         let p = src_page.borrow();

@@ -1,6 +1,6 @@
-//! An `Editable = false` part linked through a Provider that shows no row does not select a blank-key detail (corpus:"LT PX
-//! Provider Outside FB"/ExtContent_OpenEditGoToKey, BaseFactBoxes_OpenEditGoToKey). The editable part of such a chain and a
-//! new host with it are refused: refusal plumbing, corpus pull request 2515 measures them.
+//! An `Editable = false` part linked through a Provider that shows no row does not select a blank-key detail
+//! (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey).
+//! The editable part of such a chain and a new host with it are refused: refusal plumbing, corpus pull request 2515 measures them.
 
 use al_testkit::{refusal, run, text};
 
