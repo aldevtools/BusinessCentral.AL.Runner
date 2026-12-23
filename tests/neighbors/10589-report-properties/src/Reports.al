@@ -277,3 +277,99 @@ report 77224 "NB RP Laid Out"
     }
 }
 
+
+report 77225 "NB RP Word Laid Out"
+{
+    UsageCategory = None;
+    MaximumDatasetSize = 2;
+    UseRequestPage = false;
+    DefaultRenderingLayout = Doc;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(Doc)
+        {
+            Type = Word;
+            LayoutFile = 'Probe.docx';
+        }
+    }
+}
+
+report 77226 "NB RP Paged"
+{
+    UsageCategory = None;
+    MaximumDatasetSize = 2;
+    DefaultRenderingLayout = Doc;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(Doc)
+        {
+            Type = Word;
+            LayoutFile = 'Probe.docx';
+        }
+    }
+}
+
+report 77227 "NB RP Detail Bare"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    MaximumDatasetSize = 2;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            PrintOnlyIfDetail = true;
+            column(Id; Id) { }
+
+            dataitem(C; "NB RP Child")
+            {
+                DataItemLink = ParentId = field(Id);
+            }
+        }
+    }
+}
+
+report 77228 "NB RP Zero Extended"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    MaximumDatasetSize = 0;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+}
+
+reportextension 77229 "NB RP Zero Extension" extends "NB RP Zero Extended"
+{
+    dataset
+    {
+        add(R)
+        {
+            column(Twice; Id * 2) { }
+        }
+    }
+}

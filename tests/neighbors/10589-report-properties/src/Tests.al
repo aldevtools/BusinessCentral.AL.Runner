@@ -155,6 +155,20 @@ codeunit 77204 "NB RP Tests"
     end;
 
     [Test]
+    procedure PrintOnlyIfDetailBareChild()
+    begin
+        Seed(5, 1, 0);
+        Served(Report::"NB RP Detail Bare");
+    end;
+
+    [Test]
+    procedure LimitZeroExtensionColumn()
+    begin
+        Seed(3, 0, 0);
+        Served(Report::"NB RP Zero Extended");
+    end;
+
+    [Test]
     procedure GrandchildAtLimit()
     begin
         Seed(1, 1, 2);
@@ -168,15 +182,90 @@ codeunit 77204 "NB RP Tests"
         Canceled(Report::"NB RP Grand");
     end;
 
-    [Test]
-    procedure LimitWithPdfRefused()
+    local procedure SaveAs(ReportId: Integer; Format: ReportFormat): Boolean
     var
         Side: Record "NB RP Side" temporary;
         OutS: OutStream;
     begin
-        Seed(1, 0, 0);
         Side.Data.CreateOutStream(OutS);
-        Report.SaveAs(Report::"NB RP Laid Out", '', ReportFormat::Pdf, OutS);
+        exit(Report.SaveAs(ReportId, '', Format, OutS));
+    end;
+
+    [Test]
+    procedure LimitPdfUnder()
+    begin
+        Seed(2, 0, 0);
+        if not SaveAs(Report::"NB RP Word Laid Out", ReportFormat::Pdf) then
+            Error('not saved: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure LimitPdfOver()
+    begin
+        Seed(3, 0, 0);
+        if SaveAs(Report::"NB RP Word Laid Out", ReportFormat::Pdf) then
+            Error('saved, expected the cancel');
+        CheckCancel();
+    end;
+
+    [Test]
+    procedure LimitExcelFromLayoutOver()
+    begin
+        Seed(3, 0, 0);
+        if SaveAs(Report::"NB RP Laid Out", ReportFormat::Excel) then
+            Error('saved, expected the cancel');
+        CheckCancel();
+    end;
+
+    [Test]
+    procedure LimitRenderingExecuteOver()
+    begin
+        Seed(3, 0, 0);
+        asserterror Report.Execute(Report::"NB RP Word Laid Out", '');
+        CheckCancel();
+    end;
+
+    [Test]
+    procedure LimitRenderingRunModalUnder()
+    begin
+        Seed(2, 0, 0);
+        Report.RunModal(Report::"NB RP Word Laid Out", false);
+    end;
+
+    [Test]
+    [HandlerFunctions('SavePdfHandler')]
+    procedure LimitRequestPageSaveAsPdfOver()
+    begin
+        Seed(3, 0, 0);
+        asserterror Report.Run(Report::"NB RP Paged");
+        CheckCancel();
+    end;
+
+    [Test]
+    [HandlerFunctions('SaveXmlHandler')]
+    procedure LimitRequestPageSaveAsXmlRefused()
+    begin
+        Seed(1, 0, 0);
+        Report.Run(Report::"NB RP Paged");
+    end;
+
+    [Test]
+    procedure LimitSaveAsFileRefused()
+    begin
+        Seed(1, 0, 0);
+        Report.SaveAsPdf(Report::"NB RP Word Laid Out", 'nb.pdf');
+    end;
+
+    [RequestPageHandler]
+    procedure SavePdfHandler(var RequestPage: TestRequestPage "NB RP Paged")
+    begin
+        RequestPage.SaveAsPdf('nb.pdf');
+    end;
+
+    [RequestPageHandler]
+    procedure SaveXmlHandler(var RequestPage: TestRequestPage "NB RP Paged")
+    begin
+        RequestPage.SaveAsXml('nb.xml', 'nbset.xml');
     end;
 
     [Test]
@@ -215,7 +304,7 @@ codeunit 77204 "NB RP Tests"
     end;
 
     [Test]
-    procedure MultiSheetsVariableExcelFromLayoutRefused()
+    procedure MultiSheetsVariableExcelFromLayout()
     var
         Rep: Report "NB RP Multi Excel";
         Side: Record "NB RP Side" temporary;

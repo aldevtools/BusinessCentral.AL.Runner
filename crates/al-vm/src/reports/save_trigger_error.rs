@@ -663,10 +663,8 @@ impl Session {
         // The cancel of `MaximumDatasetSize` is answered as the cells measured it (`dataset_limit.rs`).
         if super::dataset_limit::is_cancel(&e.code) {
             if !call.result_used {
-                self.report.limit_canceled = false;
                 return Err(Signal::Error(e));
             }
-            self.keep_dataset_cancel(schema.report());
             self.hold_error(*e)?;
             return Ok(Value::Boolean(false));
         }

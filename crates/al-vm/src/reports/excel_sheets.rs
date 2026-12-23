@@ -114,6 +114,7 @@ impl Session {
         self.report.fresh_receiver = outer_fresh;
         // A method on a report variable rests on the assumption also when it reads no schema (`Language`).
         if let Some(Value::Codeunit(on)) = &on {
+            self.dataset_limit_assumed(on);
             self.excel_sheets_assumed(on);
         }
         self.note_report_method(on, &inst);
@@ -161,19 +162,6 @@ impl Session {
         if declared.is_some_and(|r| r.excel_multiple_data_sheets) && !self.excel_sheets_claimed(inst) {
             assume(Assumption::ReportExcelMultipleDataSheets);
         }
-    }
-
-    /// Refuses an Excel file that is about to be made from a layout of `inst`, a report with the property, outside the
-    /// pinned calls: what the file holds is not measured.
-    pub(crate) fn excel_sheets_file_refused(&self, inst: &super::Inst, schema: &super::Schema) -> Result<(), Signal> {
-        if !schema.report().excel_multiple_data_sheets || self.excel_sheets_claimed(inst) {
-            return Ok(());
-        }
-        Err(Signal::unsupported(format!(
-            "Report \"{}\": an Excel file from a layout with ExcelLayoutMultipleDataSheets = true, outside the pinned static \
-             Report.SaveAs(Id, '', Excel, OutStream) (not pinned)",
-            schema.name()
-        )))
     }
 }
 
