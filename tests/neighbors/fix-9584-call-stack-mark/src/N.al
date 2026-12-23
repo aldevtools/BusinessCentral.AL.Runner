@@ -43,6 +43,16 @@ codeunit 50100 "N Call Stack Mark"
         Check(Log.Content.Length(), 4);
     end;
 
+    // The reporter's UTF-16 bytes: the letter A and the mark's unit.
+    [Test]
+    procedure BinaryUtf16LetterAndMarkUnit_Length()
+    var
+        Log: Record "N Log" temporary;
+    begin
+        Binary(Log, 65, 0, 208, 253);
+        Check(Log.Content.Length(), 4);
+    end;
+
     // Binary content that ends in the mark's bytes: the position of a stream there is known.
     [Test]
     procedure BinaryMarkBytesAtEnd_Eos()

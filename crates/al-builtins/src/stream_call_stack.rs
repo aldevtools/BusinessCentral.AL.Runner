@@ -16,19 +16,19 @@
 //! Binary content can hold the bytes of the mark by chance (al-runner issue 9584), so the bytes alone never decide. Content
 //! holds a call stack text ([`content_holds_mark`], the one rule) when its bytes hold the mark (UTF-8, or as UTF-16 text) AND
 //! either a Text with the mark was written into it (`BlobBuf::call_stack_text`) or a mark stands where the runtime puts one.
-//! That second half reads the bytes before the mark on its own line, so it serves every route that carries the bytes alone:
-//! a byte copy, a file, `Blob.Import`, a .NET write.
+//! That second half reads the bytes directly before the mark, so it serves every route that carries the bytes alone: a byte
+//! copy, a file, `Blob.Import`, a .NET write.
 //!
-//! What the runtime puts before the mark, at every place that builds it:
+//! What the runtime puts before the mark, at every place that builds it ([`BEFORE_MARK`]):
 //! - a collected call stack (`al-vm` `callstack.rs`): the tracked frame lines, CR LF after each, or nothing;
 //! - the last error's call stack (`native/error_fns.rs`): the frame lines, `\` after each, or nothing;
 //! - `Exception.ToString` (`al-vm` `dotnet/last_error.rs`): a line feed and `   at `;
-//! - any of them in a JSON string: the line breaks and `\` are escapes, which hold a `\`.
+//! - any of them as a JSON string: `"`, or the escaped line break `\n` or `\\`.
 //!
-//! So from the last line feed or `\` before the mark (or the start of the content) to the mark there is no binary control
-//! character, whatever stands elsewhere in the content. What follows the mark is not fixed (AL code appends to the text).
-//! A mark with no frame before it at the start of the content, or after text alone, cannot be told from binary data that
-//! holds the bytes by chance: it counts as a call stack text.
+//! What follows the mark is not fixed (AL code appends to the text). A mark at the start of the content, with no frame before
+//! it, cannot be told from binary data that starts with the bytes: it counts as a call stack text. Text that AL code itself
+//! puts directly before a mark with no frame is not told from binary data (`A` and the mark): only the written Text
+//! remembers it.
 //! A write of a Text decides from the Text alone ([`write_over`]); a copy of the buffer keeps the flag, and `CopyStream`
 //! carries it from its source ([`carry`]).
 
@@ -42,7 +42,7 @@ pub(crate) fn holds_mark(t: &str) -> bool {
 
 /// Whether content `b` holds a call stack text: its bytes hold the mark (the UTF-8 bytes a UTF-8, Windows and MS-DOS stream
 /// write for it, see `Encoding::encode`, or `b` is UTF-16 text that holds it), and a Text with the mark was written into it
-/// (`remembered`) or one of the marks stands where the runtime puts one ([`holds`]).
+/// (`remembered`) or one of the marks stands where the runtime puts one ([`BEFORE_MARK`]).
 pub(crate) fn content_holds_mark(remembered: bool, b: &[u8]) -> bool {
     #[cfg(test)]
     tests::SCANS.set(tests::SCANS.get() + 1);
@@ -50,22 +50,22 @@ pub(crate) fn content_holds_mark(remembered: bool, b: &[u8]) -> bool {
         || utf16_units_with_mark(b).is_some_and(|u| holds(&u, &[CALL_STACK_MARK as u16], remembered))
 }
 
-/// Whether `units` hold `mark`; without `anywhere`, only a mark with no binary control character before it on its own line
-/// (the module header: a line ends at a line feed or a `\`). The bytes below 0x20 that are no binary control are NUL (the
-/// terminator `Write` adds), tab, line feed and carriage return.
+/// What the runtime writes directly before the mark, if anything is before it (the module header).
+const BEFORE_MARK: [&str; 5] = ["\n", "\\", "\"", "\\n", "\n   at "];
+
+/// Whether `units` hold `mark`; without `anywhere`, only a mark at the start or directly after one of [`BEFORE_MARK`].
 fn holds<T: Copy + PartialEq + Into<u16>>(units: &[T], mark: &[T], anywhere: bool) -> bool {
-    let mut text_line = true;
-    units.iter().enumerate().any(|(i, &u)| {
-        if (anywhere || text_line) && units[i..].starts_with(mark) {
-            return true;
-        }
-        match u.into() {
-            0x0A | 0x5C => text_line = true,
-            0x01..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F => text_line = false,
-            _ => {}
-        }
-        false
-    })
+    let after = |i: usize, p: &str| {
+        i >= p.len()
+            && units[i - p.len()..i]
+                .iter()
+                .zip(p.bytes())
+                .all(|(&u, c)| u.into() == u16::from(c))
+    };
+    units
+        .windows(mark.len())
+        .enumerate()
+        .any(|(i, w)| w == mark && (anywhere || i == 0 || BEFORE_MARK.iter().any(|p| after(i, p))))
 }
 
 /// The code units of `b`, if it is UTF-16 text that holds the mark.
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn a_counted_copy_loop_searches_no_content() {
         for (bytes, held) in [
-            (&b"ab\r\nx\xEF\xB7\x90y"[..], true),
+            (&b"ab\r\n\xEF\xB7\x90xy"[..], true),
             (&b"\x01b\x02c\xEF\xB7\x90bc"[..], false),
         ] {
             let source = new_blob();
@@ -259,12 +259,13 @@ mod tests {
     }
 
     #[test]
-    fn content_holds_a_call_stack_text_when_remembered_or_the_line_of_a_mark_is_text() {
-        // A binary control character on the line of the mark, in the single-byte and the UTF-16 form.
-        let binary: [&[u8]; 3] = [
+    fn content_holds_a_call_stack_text_when_remembered_or_a_mark_stands_where_the_runtime_puts_it() {
+        // Other bytes before the mark, in the single-byte and the UTF-16 form; the last is the reporter's `A` and the mark.
+        let binary: [&[u8]; 4] = [
             &[1, 2, 0xEF, 0xB7, 0x90, 3],
             &[b'a', 10, 1, 0xEF, 0xB7, 0x90],
             &[1, 0, 0xD0, 0xFD],
+            &[65, 0, 0xD0, 0xFD],
         ];
         for b in binary {
             assert!(!content_holds_mark(false, b), "{b:?}");
@@ -278,7 +279,6 @@ mod tests {
             format!("\u{1}\n   at {mark}"),
             format!("[\"\u{1}\", {{\"Callstack\":\"a\\r\\n{mark}\"}}]"),
             format!("{mark}\u{1}"),
-            format!("Stack: {mark}"),
         ] {
             for enc in [Encoding::Utf8, Encoding::Utf16] {
                 assert!(content_holds_mark(false, &enc.encode(&text)), "{enc:?} {text:?}");
