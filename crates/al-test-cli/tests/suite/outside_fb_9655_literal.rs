@@ -1,8 +1,11 @@
-//! The corpus probe of the item of al-runner issue 9655 on literal Editable, Visible and Style (corpus pull request 1692, merged at 7a22983b, not pinned yet:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLiteralProperties.al:826-878, measured on BC 29.1, 4 of 4 green
-//! in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
-//! `coded_literal_control_props`), field controls with Editable = true, Visible = false and Style = None as literals. The probe
-//! and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
+//! The corpus probe of the item of al-runner issue 9655 on literal Editable, Visible and Style (corpus pull request
+//! 1692, merged at 7a22983b: tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLiteralProperties.al:826-878)
+//! and its follow-ups 1754, 1852, 1857 and 1871, all in the pinned corpus: on the page of the page-with-code shape
+//! (`al-vm` pages/code_inserted_coded.rs `coded_literal_control_props`), field controls with Editable = true, Visible =
+//! false and Style = None as literals. The corpus run counts a flagged pass as a pass; these tests check the flag: a
+//! page whose literal controls stand as a pinned cell has them runs clean, and a slot no cell measures keeps the
+//! assumption `list-new-line-extra-code-coded-literal-properties` (`al-vm` pages/code_inserted_literal_slots.rs). The
+//! probes and the neighbors are read from the neighbor app.
 
 use al_builtins::assumptions::Assumption::{
     ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLiteralProperties,
@@ -16,41 +19,70 @@ const PROBE: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiter
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/Neighbors.al");
 
-/// The cells with an OnValidate on the controls that carry the literals (corpus pull request 1754, merged at 00ce4f82, not pinned yet, 4 of 4 green on BC
-/// 29.1 in 3 runs), whole, as the neighbor app holds it.
-const VALIDATE: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralPropertiesValidate.al");
+/// The cells with an OnValidate on the controls that carry the literals (corpus pull request 1754, merged at 00ce4f82,
+/// pinned), whole, as the neighbor app holds it.
+const VALIDATE: &str =
+    include_str!("../fixtures/9655-literal-properties/ProbeLiteralPropertiesValidate.al");
 
 /// The neighbors the review of PR 9666 asks for, each with BC's answer (BC 29.1).
 const REVIEW: &str = include_str!("../fixtures/9655-literal-properties/ReviewNeighbors.al");
 
 /// The neighbor of a literal on a related control (review of PR 9666, 2026-12-01 04:39Z), with BC's answer (BC 29.1).
-const RELATION: &str = include_str!("../fixtures/9655-literal-properties/LiteralRelationNeighbors.al");
+const RELATION: &str =
+    include_str!("../fixtures/9655-literal-properties/LiteralRelationNeighbors.al");
 
-/// Every cell passes, flagged with the new entry: both controls of the repro, and each literal alone.
+/// Every cell passes clean of the literal entry: both controls of the repro, and each literal alone (pinned).
 #[test]
 fn issue_9655_literal_property_cells() {
-    passes_flagged(PROBE, "LT NZ6 Tests", 4);
+    passes_pinned(PROBE, "LT NZ6 Tests", 4);
 }
 
 /// Each of the `n` tests of codeunit `codeunit` in `source` passes, flagged with the literal entry and the entries of the
 /// page with code.
 pub(super) fn passes_flagged(source: &str, codeunit: &str, n: usize) {
+    passes_with_literal_mark(source, codeunit, n, true);
+}
+
+/// Each of the `n` tests of codeunit `codeunit` in `source` passes, flagged with the entries of the page with code and
+/// not with the literal entry: its literal controls stand as a pinned cell has them.
+pub(super) fn passes_pinned(source: &str, codeunit: &str, n: usize) {
+    passes_with_literal_mark(source, codeunit, n, false);
+}
+
+/// Whether the cell `name` is on a page with a property kind of the field controls, the actions or the parts, which keeps
+/// the literal entry (review of al-runner PR 11071).
+pub(super) fn kind_page(name: &str) -> bool {
+    let kinds = [
+        "EveryPropertyKind",
+        "ControlProperties",
+        "ActionProperties",
+        "PartProperties",
+    ];
+    // A kind page without a literal control, a copied base cell, has nothing to mark.
+    name.contains("Literal") && kinds.iter().any(|k| name.contains(k))
+}
+
+/// Each of the `n` tests of codeunit `codeunit` in `source` passes, flagged with the entries of the page with code, and
+/// with the literal entry when `literal`.
+fn passes_with_literal_mark(source: &str, codeunit: &str, n: usize, literal: bool) {
     let o = super::outside_fb_8712::outcomes(source, codeunit);
     assert_eq!(o.len(), n, "{codeunit}");
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedLiteralProperties,
-            ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
-        ] {
+        for id in [ListNewLineExtraCodeCoded, ListNewLineExtraCode] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
+        assert_eq!(
+            marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+            literal,
+            "{name}: {marks:?}"
+        );
     }
 }
 
-/// A read of the control whose Visible is the literal false raises BC's error, as the neighbor expects; Style = Attention, a
-/// literal the cells do not set, keeps main's refusal at the landing's refresh.
+/// A read of the control whose Visible is the literal false raises BC's error, as the neighbor expects, on the repro's
+/// page, whose literal controls stand as the pinned cell has them; Style = Attention, a literal the cells do not set,
+/// keeps main's refusal at the landing's refresh.
 #[test]
 fn issue_9655_literal_property_neighbors() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ6 Nb Tests");
@@ -59,7 +91,7 @@ fn issue_9655_literal_property_neighbors() {
         if name.contains("VisibleFalseRead") {
             assert_eq!(*r, Outcome::Pass, "{name}");
             assert!(
-                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                !marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
                 "{name}: {marks:?}"
             );
         } else {
@@ -74,18 +106,11 @@ fn issue_9655_literal_property_neighbors() {
     }
 }
 
-/// The cells of corpus pull request 1754 pass, flagged with the entry: the literals on controls with an OnValidate of their own.
+/// The cells of corpus pull request 1754 (merged at 00ce4f82, pinned) pass clean of the literal entry: the literals on
+/// controls with an OnValidate of their own.
 #[test]
 fn issue_9666_validate_cells() {
-    let o = super::outside_fb_8712::outcomes(VALIDATE, "LT NY2 Tests");
-    assert_eq!(o.len(), 4);
-    for (name, r, marks) in &o {
-        assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(
-            marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
-            "{name}: {marks:?}"
-        );
-    }
+    passes_pinned(VALIDATE, "LT NY2 Tests", 4);
 }
 
 /// A literal on the landing or the later control beside 1692's pair (three literal controls), and the literal on a control
@@ -121,18 +146,23 @@ pub(super) fn refused(source: &str, codeunit: &str, n: usize, why: &str) {
     }
 }
 
-/// The probe of corpus pull request 1852 (merged at 7d1cc8e3, not pinned yet), whole: 1692's literal controls on the page with every property kind.
-const EVERY_KIND: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralEveryKind.al");
+/// The probe of corpus pull request 1852 (merged at 7d1cc8e3, pinned), whole: 1692's literal controls on the page with
+/// every property kind.
+const EVERY_KIND: &str =
+    include_str!("../fixtures/9655-literal-properties/ProbeLiteralEveryKind.al");
 
-/// The probe of corpus pull request 1857 (merged at 124f9d16, not pinned yet), whole: a literal control beside a control with a TableRelation.
-const BESIDE_RELATION: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralBesideRelation.al");
+/// The probe of corpus pull request 1857 (merged at 124f9d16, pinned), whole: a literal control beside a control with a
+/// TableRelation.
+const BESIDE_RELATION: &str =
+    include_str!("../fixtures/9655-literal-properties/ProbeLiteralBesideRelation.al");
 
 /// Literal sets no cell measures, a literal Style beside a StyleExpr, and literals beside an array-element control or a
 /// cue-group part (review of PR 9666, 2026-12-02), each with BC's answer (BC 29.1).
-const SET_NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/LiteralSetNeighbors.al");
+const SET_NEIGHBORS: &str =
+    include_str!("../fixtures/9655-literal-properties/LiteralSetNeighbors.al");
 
-/// The cells of corpus pull request 1852 pass, flagged with the literal and page-properties entries: each shape of the literal
-/// controls on the page with every property kind (the copied base cell of 1682 carries no literal).
+/// The cells of corpus pull request 1852 pass, flagged with the page-properties entry, and with the literal entry on the
+/// page with every property kind: each shape of the literal controls on the page with every property kind, and the copied base cell of 1682.
 #[test]
 fn issue_9666_literal_every_kind_cells() {
     let o = super::outside_fb_8712::outcomes(EVERY_KIND, "LT NQ6 Tests");
@@ -143,29 +173,21 @@ fn issue_9666_literal_every_kind_cells() {
             marks.contains(&ListNewLineExtraCodeCodedPageProperties),
             "{name}: {marks:?}"
         );
-        let base = name == "NewLine_PageWithCaptionsStylesAndPropertyExpressions_ShowsAndSavesTheRow";
         assert_eq!(
             marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
-            !base,
+            kind_page(name),
             "{name}: {marks:?}"
         );
     }
 }
 
-/// The literal control beside a landing or a later control with a TableRelation passes, flagged (corpus pull request 1857,
-/// LT NJ1 and LT NJ2; its sorted half LT NJ3 needs the sorted literals and the Editable-only relation of later pull requests).
+/// The literal control beside a landing or a later control with a TableRelation passes clean of the literal entry
+/// (corpus pull request 1857, LT NJ1 and LT NJ2; its sorted half LT NJ3 needs the sorted literals and the Editable-only
+/// relation of later pull requests).
 #[test]
 fn issue_9666_literal_beside_relation_cells() {
     for codeunit in ["LT NJ1 Tests", "LT NJ2 Tests"] {
-        let o = super::outside_fb_8712::outcomes(BESIDE_RELATION, codeunit);
-        assert_eq!(o.len(), 6, "{codeunit}");
-        for (name, r, marks) in &o {
-            assert_eq!(*r, Outcome::Pass, "{name}");
-            assert!(
-                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
-                "{name}: {marks:?}"
-            );
-        }
+        passes_pinned(BESIDE_RELATION, codeunit, 6);
     }
 }
 
@@ -185,8 +207,8 @@ fn issue_9666_literal_set_neighbors_keep_main() {
     }
 }
 
-/// The probe of corpus pull request 1871 (merged at 38dee04e, not pinned yet), whole: the literal shapes on the pages with one property kind, and the
-/// literal controls before the landing control and before the Value control.
+/// The probe of corpus pull request 1871 (merged at 38dee04e, pinned), whole: the literal shapes on the pages with one
+/// property kind, and the literal controls before the landing control and before the Value control.
 const KINDS: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralKinds.al");
 
 /// A SetValue into a control that carries a literal (review of PR 9666, 2026-12-03), with BC's answer (BC 29.1).
@@ -194,12 +216,13 @@ const WRITE_NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/
 
 /// A literal control beside a control with a TableRelation in shapes no cell measures (review of PR 9666, 2026-12-03), with
 /// BC's answer (BC 29.1).
-const RELATION_SHAPES: &str = include_str!("../fixtures/9655-literal-properties/RelationShapeNeighbors.al");
+const RELATION_SHAPES: &str =
+    include_str!("../fixtures/9655-literal-properties/RelationShapeNeighbors.al");
 
 /// The cells of corpus pull request 1871 pass: each literal shape on 1682's pages with one property kind (LT NA1), 1692's two
 /// literal controls in the other slots (LT NB1), the two literal controls in the other slots of the page with every property
-/// kind (LT NB2), and the Remark pair in the other slots beside 1737's landing and later relations (LT NB5, LT NB6). A cell
-/// with a literal control is flagged with the literal entry; the copied base cells of 1682 and 1737 are not.
+/// kind (LT NB2), and the Remark pair in the other slots beside 1737's landing and later relations (LT NB5, LT NB6). Only
+/// the cells on a page with a control, action or part property kind are flagged with the literal entry.
 #[test]
 fn issue_9666_literal_kinds_and_slots_cells() {
     for (codeunit, n) in [
@@ -215,7 +238,7 @@ fn issue_9666_literal_kinds_and_slots_cells() {
             assert_eq!(*r, Outcome::Pass, "{name}");
             assert_eq!(
                 marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
-                name.contains("Literal"),
+                kind_page(name),
                 "{name}: {marks:?}"
             );
         }
@@ -249,7 +272,8 @@ fn issue_9666_literal_beside_unmeasured_relations_keep_main() {
 /// A literal control beside a FactBox the part gate takes on the plain page (review of PR 9666, 2026-12-03 12:36Z), with BC's
 /// answer (BC 29.1): beside the FactBox that enqueues its task through a procedure (corpus pull request 1695) and beside the
 /// FactBox with an OnPageBackgroundTaskError, which no literal cell measures.
-const PART_NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/LiteralPartNeighbors.al");
+const PART_NEIGHBORS: &str =
+    include_str!("../fixtures/9655-literal-properties/LiteralPartNeighbors.al");
 
 /// Those literal pages keep main's refusal at the landing's refresh.
 #[test]
@@ -268,4 +292,37 @@ fn issue_9666_literal_beside_a_joined_visible_action_keeps_main() {
         include_str!("../fixtures/9655-literal-properties/LiteralJoinedVisibleNeighbors.al"),
         "LT NK7 Nb Tests",
     );
+}
+
+/// The repro page of 1692 as 1871 copies it (LT NB1) with the literal controls in a slot no pinned cell measures
+/// (SlotNeighbors.al): the pair between Name and Note, between Note and Mark, between Shown and Status and between
+/// Status and Kind, the pair split after Name and after the last control, and Editable = true alone right before Value;
+/// and one property of a kind where the cells carry the whole kind or none of it, beside a measured slot: the Usage part
+/// control without ApplicationArea, a Caption on MarkLine, a Caption on Note beside an EntryNo control, a Notes
+/// systempart beside the plain parts. Each passes as on main and keeps the literal entry (al-runner issue 10348).
+#[test]
+fn issue_10348_unmeasured_slots_keep_the_assumption() {
+    let slots = include_str!("../fixtures/9655-literal-properties/SlotNeighbors.al");
+    passes_flagged(&format!("{KINDS}\n{slots}"), "LT NA6 Nb Tests", 10);
+}
+
+/// One fact each beside a pinned cell's literal layout (SlotFactNeighbors.al on 1871's LT NB1 page, ValueNeighbors.al on
+/// its LT NB2 page): a trigger on a non-literal control, a property value or the source table differs from every pinned
+/// cell. Each passes and keeps the literal entry (review of al-runner PR 11071).
+#[test]
+fn issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption() {
+    let facts = include_str!("../fixtures/9655-literal-properties/SlotFactNeighbors.al");
+    let values = include_str!("../fixtures/9655-literal-properties/ValueNeighbors.al");
+    let source = format!("{KINDS}\n{facts}\n{values}");
+    // M04 (no OnValidate on Value) and M17 (Remark outside the repeater) are refused at a later step, so they are the
+    // neighbor app's alone.
+    for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
+        passes_flagged(&source, &format!("LT NB1 M{n:02} Tests"), 1);
+    }
+    for n in (10..17).chain([18]) {
+        passes_flagged(&source, &format!("LT NB1T{n:02} Tests"), 1);
+    }
+    for n in 0..6 {
+        passes_flagged(&source, &format!("LT NB2 V{n:02} Tests"), 1);
+    }
 }

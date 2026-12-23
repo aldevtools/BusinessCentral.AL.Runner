@@ -1684,7 +1684,7 @@ impl Session {
         // :4790-5168, every one `copy ... temp=No ... gs={} grp=0 key=Id asc=Yes`, the stored Count). The page route and the row's
         // source are read in `Session::own_rec_hand_on`. A caller whose view is a fresh record's already gets that copy from main
         // (`T07a_GetRow`, `T10b_AssignFromFiltered`, `T11a_ResetBefore`, `T11b_ClearBefore` of the neighbor app
-        // by-value-validate-temporary): the copy is no reading of the assumption then, and holds no mark.
+        // by-value-validate-temporary of runner PR 10505): the copy is no reading of the assumption then, and holds no mark.
         if unmarked
             && session_table_view(&st)
             && !call.receiver

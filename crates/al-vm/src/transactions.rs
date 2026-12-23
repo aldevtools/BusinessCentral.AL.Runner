@@ -298,7 +298,9 @@ impl Session {
     /// the error is raised with an unpinned text.
     pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
         let base = self.test_frame_base();
+        let handler = self.snapshot_handler_scope();
         let scope = match self.call_stack.len() - base {
+            _ if handler.is_some() => handler,
             // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
             0 | 1 => {
                 let name = al_version::test_runner_root_scope(self.engine.target.as_ref());
@@ -798,7 +800,10 @@ impl Session {
         // Codeunit.Run begins a transaction of its own, so a write is allowed inside it even
         // under TransactionModel::None, and the transaction ends with the run
         // (codeunits/TestWriteTxTestBoundary.al:Test10_ARunCodeunitMayWriteUnderNone).
-        let began_world = self.tx_model == TxModel::None && self.tx.tx_world == 0;
+        // So it is in the request page handler of a Snapshot report: the run's row stays when the handler's own write is refused
+        // later (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_CodeunitRunThenInsert_*).
+        let from_handler = self.in_snapshot_handler();
+        let began_world = from_handler || self.no_transaction();
         let marks_before = if guarded { self.mark_snapshot() } else { Vec::new() };
         let commits_before = self.commits;
         let run_arg = RunArg::of(record_arg, &self.engine.field_facts, &self.engine.tables);
@@ -893,6 +898,9 @@ impl Session {
             }
             Ok(_) => {
                 if began_world {
+                    if from_handler {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+                    }
                     self.refuse_inconsistent_end("Codeunit.Run")?;
                     self.commit_as(crate::CommitBy::Other);
                 }
@@ -936,7 +944,17 @@ impl Session {
     /// the other writes are refused as unsupported rather than given a guessed outcome.
     pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
         if !self.no_transaction() && !self.report.request_only_page {
-            return Ok(());
+            if !self.in_snapshot_handler() {
+                return Ok(());
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+            // In a TryFunction of the handler the write raises that error, not this one (`gate_used_try_write`), unless writes are
+            // allowed there.
+            if !self.engine.write_in_try_allowed
+                && self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world)
+            {
+                return Ok(());
+            }
         }
         match method {
             RecordOp::Insert
@@ -975,18 +993,16 @@ impl Session {
 
     /// The transaction of an isolated event's subscriber that raised is gone with its writes (corpus
     /// al-language/codeunits/TestIsolatedEventSubscriberError.al:47, asserted :56), and so are its writes of demo tables
-    /// (al-runner issue 9277). The store and the demo rows are put back as `before` holds them, not rolled back to the last
-    /// commit: the event is isolated only when nothing is pending (`dispatch.rs`).
+    /// (al-runner issue 9277). The store and the demo rows are put back as `restored` holds them: the save at the last Commit
+    /// that ran while the subscriber ran, or at its start (`Session::isolated_subscriber_restore`).
     ///
     /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3), so
     /// `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
-    pub(crate) fn undo_isolated_subscriber(
-        &mut self,
-        before: (al_data::memory::MemStore, crate::records::demo_written::DemoWritten),
-        phase: TxPhase,
-    ) {
-        (self.store, self.demo_written) = before;
+    pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
+        let (store, demo_written) = restored;
+        self.store = store;
+        self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }

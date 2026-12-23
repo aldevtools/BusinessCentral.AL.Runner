@@ -383,7 +383,9 @@ impl Session {
         // (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler; corpus:"Test Report Inst RunReqPage"
         // writes a log row from OnOpenPage).
         let outer = std::mem::replace(&mut self.report.request_only_page, want_parameters);
+        let phase = self.request_page_phase(crate::state::RequestPagePhase::Handler(self.call_stack.len()));
         let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
+        self.request_page_phase(phase);
         self.report.request_only_page = outer;
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {

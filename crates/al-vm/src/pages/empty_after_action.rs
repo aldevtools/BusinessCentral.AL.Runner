@@ -83,7 +83,7 @@ impl Session {
                     break;
                 }
                 reads.push(probe.borrow().fields.clone());
-                if !every_row || reads.len() >= Self::WINDOW {
+                if !every_row || fills_a_load(reads.len()) {
                     break;
                 }
             }
@@ -91,7 +91,7 @@ impl Session {
                 break;
             }
         }
-        if reads.len() >= Self::WINDOW {
+        if fills_a_load(reads.len()) {
             return refuse("the view before the action held a full window of rows or more");
         }
         for fields in reads {
@@ -107,7 +107,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
-            s.window = Default::default();
+            s.window.clear();
             s.focus = None;
             s.focus_in_row = false;
             s.empty_after_action = true;
@@ -160,9 +160,7 @@ impl Session {
     pub(super) fn stands_on_first_of_view(&mut self, st: &St, rec: &Rec, key: &[Value]) -> Result<bool, Signal> {
         let first = {
             let s = st.borrow();
-            s.window_from_start
-                && s.window.len() < Self::WINDOW
-                && s.window.first().is_some_and(|w| Self::same_key(&w.key, key))
+            s.window.short_from_start() && s.window.first().is_some_and(|w| Self::same_key(&w.key, key))
         };
         Ok(first && !(self.view_changed_by_action(st) && self.has_row_before(rec)?))
     }
