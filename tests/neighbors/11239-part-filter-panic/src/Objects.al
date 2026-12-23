@@ -706,3 +706,67 @@ codeunit 79736 "NB SL Page Events"
     begin
     end;
 }
+
+page 79719 "NB SL Two Match Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        Rec."Line No." := 3;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79738 "NB SL Two Match Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Two Match Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.Refill();
+                end;
+            }
+        }
+    }
+}

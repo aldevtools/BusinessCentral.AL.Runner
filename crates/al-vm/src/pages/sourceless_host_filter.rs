@@ -17,7 +17,7 @@ impl Session {
     /// The test's filter read the rows of part `st` of `host`, which has no source table, again after the part's own Update.
     /// Measured (corpus PR 2587, NoSrcHostPartFilter.al, "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow):
     /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
-    /// asked from a host action, the filter one value or cleared and finding a row, neither page with a page trigger, a
+    /// asked from a host action, the test's filter one value finding one row or cleared leaving rows, neither page with a page trigger, a
     /// control trigger but the host's actions, an extension, a subscriber or a property but `SourceTableTemporary`. Not
     /// OpenView: there BC's Next on the one filtered row moves
     /// (ViewHost_KeyWithoutActionBefore_RefillShowsPrimaryKeyOrder), the runner's does not (al-runner issue 11310).
@@ -67,16 +67,20 @@ impl Session {
                 && r.ascending
                 && !r.marked_only
                 && r.filters.len() <= 1
-                && r.filters
-                    .iter()
-                    .all(|f| f.group == 0 && matches!(f.expr, FilterExpr::Eq(_)))
+                // The filter is the one the test typed, not one the part's code wrote.
+                && r.filters.iter().all(|f| {
+                    f.group == 0 && matches!(f.expr, FilterExpr::Eq(_)) && st.borrow().test_typed_filter(&r, f.field).is_some()
+                })
         };
         if !filtered {
             return Ok(false);
         }
+        let value_filter = !rec.borrow().filters.is_empty();
         let used = self.ret_used;
-        let rows = self.view_rows(&rec, 1);
+        let rows = self.view_rows(&rec, 2);
         self.ret_used = used;
-        Ok(!rows?.is_empty())
+        // Every measured value filter finds exactly one row; the cleared one leaves two.
+        let rows = rows?.len();
+        Ok(if value_filter { rows == 1 } else { rows > 0 })
     }
 }

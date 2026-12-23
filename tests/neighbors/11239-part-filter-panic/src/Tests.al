@@ -443,3 +443,26 @@ codeunit 79768 "NB SL Switched"
     end;
 }
 
+
+codeunit 79770 "NB SL Two Match"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Two Match Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First');
+        Assert.IsTrue(Host.Lines.Next(), 'Next');
+        Host.Close();
+    end;
+}
