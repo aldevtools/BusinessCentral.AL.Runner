@@ -1,3 +1,0 @@
-# key	entry	version
-HS D Mixed::D1_NoCall	PINNED corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts (a test that calls no sequence does not read what the carry left)
-HS D Mixed::D2_NoCall	PINNED corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts (same)

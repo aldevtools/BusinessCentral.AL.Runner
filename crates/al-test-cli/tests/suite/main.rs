@@ -135,6 +135,7 @@ mod isolation_probe;
 mod json_raw_tab_readfrom;
 mod key_after_first_edit_new_document;
 mod language_catalog_current;
+mod last_error_ranges;
 mod legal_guard;
 mod list_factbox_new_line;
 mod list_read_order;

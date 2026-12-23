@@ -1,6 +1,0 @@
-# key	entry
-R6 Tests::WlSetRange	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R6 Tests::WlModifyTxt	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R6 Tests::IdOnly	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R6 Tests::ObserveRead	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R6 Tests::ObserveDeepChain	ASSUMED card-action-filtered-row-lands (corpus PR 2058)

@@ -1,3 +1,0 @@
-# Two declared companies: two tests write and lock in the second one.
---companies
-CRONUS International Ltd.,RLR Other Co

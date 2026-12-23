@@ -144,13 +144,14 @@ impl Session {
         let first = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
         let message = if held.len() == 1 { first } else { summary(&first) };
         // corpus:"PA Misc Contracts"/ErrorCollection_ScopeExitText, ErrorCollection_SingleError: code Dialog.
+        let error = Signal::Error(Box::new(AlError {
+            message,
+            code: "Dialog".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        }));
         mark_collection(
-            Err(Signal::Error(Box::new(AlError {
-                message,
-                code: "Dialog".into(),
-                call_stack: String::new(),
-                ..Default::default()
-            }))),
+            Err(crate::field_error_flag::scope_end_error(&held, error)),
             Collection::Scope,
         )
     }
@@ -192,7 +193,7 @@ impl Session {
                     .error_scopes
                     .visible()
                     .iter()
-                    .filter_map(al_builtins::errorinfo::copy_of)
+                    .filter_map(al_builtins::errorinfo::copy_handed_out)
                     .collect();
                 if clear {
                     if let Some(&s) = self.error_scopes.starts.last() {

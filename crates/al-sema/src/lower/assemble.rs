@@ -1725,6 +1725,10 @@ fn split_tables(
             }
         }
         (table.keys, table.unique_keys, table.key_props, table.key_declared_in) = base_keys;
+        let (own, ext_removed): (Vec<u32>, Vec<u32>) = std::mem::take(&mut table.removed_key_declared_in)
+            .into_iter()
+            .partition(|&d| d as usize == b);
+        table.removed_key_declared_in = own;
         // Hand it to the extensions.
         let mut touched: Vec<usize> = by_ext.iter().map(|(e, _)| *e).collect();
         touched.extend(ext_keys.iter().map(|(e, _)| *e));
@@ -1763,6 +1767,7 @@ fn split_tables(
                 TableContribution {
                     fields: Vec::new(),
                     keys: Vec::new(),
+                    declares_removed_key: ext_removed.contains(&(e as u32)),
                     modifies,
                     properties: ext_props,
                 }

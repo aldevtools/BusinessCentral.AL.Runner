@@ -1,8 +1,0 @@
-# key	entry
-RI8 Tests::FilterBlank_SaveUsed	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (G5_19 :2693, the same view)	29
-RI8 Tests::IncludeCaption_SaveUsed	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (R3)	29
-RI8 Tests::OrderBlank_SaveUsed	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (G5_19 :2693, the same view)	29
-RI8 Tests::OrderSection_SaveUsed	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (G5_19 :2693)	29
-RI8 Tests::Order_SaveUsed	ASSUMED report-inherent-permissions-execute (G5_19 :2693)	29
-RI8 Tests::Proc_Run	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (P2_Var_SetGlobal_Run :10801)	29
-RI8 Tests::Temporary_SaveUsed	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (G5_20 :2753)	29

@@ -8,9 +8,9 @@
 use al_builtins::assumptions::Assumption::FirstLastStayParts;
 use al_test_cli::report::Outcome;
 
-const OBJECTS: &str = include_str!("../../../../tests/neighbors/first-last-stay-parts/src/FirstStayObjects.al");
-const TESTS: &str = include_str!("../../../../tests/neighbors/first-last-stay-parts/src/FirstStayTests.al");
-const DIFFERENCES: &str = include_str!("../../../../tests/neighbors/first-last-stay-parts/differences.tsv");
+const OBJECTS: &str = include_str!("../fixtures/first-last-stay-parts/FirstStayObjects.al");
+const TESTS: &str = include_str!("../fixtures/first-last-stay-parts/FirstStayTests.al");
+const DIFFERENCES: &str = include_str!("../fixtures/first-last-stay-parts/differences.tsv");
 
 /// The `differences.tsv` rows of `codeunit`: test name and entry.
 fn rows_of(codeunit: &str) -> Vec<(&'static str, &'static str)> {

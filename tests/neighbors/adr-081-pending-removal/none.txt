@@ -1,1 +1,0 @@
-bump tooling only: the awaiting check, its lists and the bump scripts read no AL code and change no AL result

@@ -1,7 +1,0 @@
-# key	entry
-R10 Tests::Clear_ThenInvoke	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R10 Tests::Clear_ThenModTrig	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R10 Tests::OnModify_Land	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R10 Tests::ReopenAfterSetFilter	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R10 Tests::Stale_Land	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-R10 Tests::XRecRead_Land	ASSUMED card-action-filtered-row-lands (corpus PR 2058)

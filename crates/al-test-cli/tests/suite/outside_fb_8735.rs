@@ -8,10 +8,10 @@ use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineWrit
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/8735-new-line-writes-other-table/src/Probe.al");
+const PROBE: &str = include_str!("../fixtures/8735-new-line-writes-other-table/Probe.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8735-new-line-writes-other-table/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8735-new-line-writes-other-table/Neighbors.al");
 
 /// The measured cells pass, flagged by both assumptions: the repro of 8735 (the table field inserts two rows of another table)
 /// on an empty group and with a row before; the control inserts a row of another table, on both; the table field inserts one
