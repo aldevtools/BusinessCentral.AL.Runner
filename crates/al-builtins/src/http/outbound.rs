@@ -80,7 +80,8 @@ pub fn failure_without_connection(url: &str) -> Option<(&'static str, &'static s
 }
 
 fn is_loopback(host: &str) -> bool {
-    host == "localhost" || host == "[::1]" || host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
+    let octets: Option<Vec<u8>> = host.split('.').map(|p| p.parse::<u8>().ok()).collect();
+    host == "localhost" || host == "[::1]" || matches!(octets.as_deref(), Some([127, _, _, _]))
 }
 
 /// The failure of a request to `url` that goes out with no prompt and reaches nothing; None when its outcome needs the network.
