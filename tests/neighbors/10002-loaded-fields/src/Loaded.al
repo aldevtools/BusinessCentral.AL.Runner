@@ -75,6 +75,16 @@ codeunit 50111 "OVN Tests"
     end;
 
     [Test]
+    procedure TempDefaultInsertModify()
+    var
+        Item: Record "OVN Item" temporary;
+    begin
+        Item.Insert();
+        Item.Modify();
+        Check(StrSubstNo('%1', Six(Item)), 'no=Yes desc=Yes tag=Yes amt=Yes sysid=Yes cnt=Yes');
+    end;
+
+    [Test]
     procedure FieldRefValueDefault()
     var
         Item: Record "OVN Item";
@@ -141,30 +151,6 @@ codeunit 50111 "OVN Tests"
         Clear(Item);
         Item := Other;
         Check(StrSubstNo('%1', Six(Item)), 'no=No desc=No tag=No amt=No sysid=No cnt=No');
-    end;
-
-    [Test]
-    procedure CopyOfNoAssign()
-    var
-        Item: Record "OVN Item";
-        Fresh: Record "OVN Item";
-    begin
-        Seed();
-        Item.Get('A');
-        Clear(Item);
-        DoNothing(Item.Description);
-        Fresh := Item;
-        Check(StrSubstNo('%1 copy[%2]', Six(Item), Six(Fresh)), 'no=No desc=No tag=No amt=No sysid=No cnt=No copy[no=No desc=No tag=No amt=No sysid=No cnt=No]');
-    end;
-
-    [Test]
-    procedure TempDefaultInsertModify()
-    var
-        Item: Record "OVN Item" temporary;
-    begin
-        Item.Insert();
-        Item.Modify();
-        Check(StrSubstNo('%1', Six(Item)), 'no=Yes desc=Yes tag=Yes amt=Yes sysid=Yes cnt=Yes');
     end;
 
     [Test]
@@ -860,6 +846,20 @@ codeunit 50111 "OVN Tests"
         Clear(Item);
         Item.SetPosition('No.=CONST(B)');
         Check(StrSubstNo('%1', Six(Item)), 'no=Yes desc=Yes tag=Yes amt=Yes sysid=Yes cnt=Yes');
+    end;
+
+    [Test]
+    procedure CopyOfNoAssign()
+    var
+        Item: Record "OVN Item";
+        Fresh: Record "OVN Item";
+    begin
+        Seed();
+        Item.Get('A');
+        Clear(Item);
+        DoNothing(Item.Description);
+        Fresh := Item;
+        Check(StrSubstNo('%1 copy[%2]', Six(Item), Six(Fresh)), 'no=No desc=No tag=No amt=No sysid=No cnt=No copy[no=No desc=No tag=No amt=No sysid=No cnt=No]');
     end;
 
 }

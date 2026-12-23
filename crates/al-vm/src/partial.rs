@@ -644,12 +644,20 @@ impl Session {
     /// reads as loaded without that assumption, as a temporary record does after an Insert of default values.
     fn untouched_since_fresh(&mut self, t: &TableDef, r: &al_builtins::value::RecordState) -> bool {
         let fresh = self.initial_fields(t.object as usize);
-        !r.assigned
+        let mut flags_only = false;
+        let untouched = !r.assigned
             && fresh.len() == r.fields.len()
-            && fresh
-                .iter()
-                .zip(r.fields.iter())
-                .all(|(a, b)| a.identical(b) || (!r.load.write_mark && only_blob_flags(a, b)))
+            && fresh.iter().zip(r.fields.iter()).all(|(a, b)| {
+                if a.identical(b) {
+                    return true;
+                }
+                flags_only = !r.load.write_mark && only_blob_flags(a, b);
+                flags_only
+            });
+        if untouched && flags_only {
+            assume(Assumption::LoadFieldsWritten);
+        }
+        untouched
     }
 
     /// `Record.LoadFields(Fields)`: on a record that was never fetched it does not read the row (the buffer keeps
