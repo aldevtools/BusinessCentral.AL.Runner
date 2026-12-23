@@ -396,7 +396,8 @@ impl Lowerer<'_> {
     }
 
     /// The id for a write of `value` through `FieldRef.Value#1` (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`)
-    /// or `FieldRef.Validate#1` by how the value is written, `None` for a written form no rule reads. A `FieldRef.Value()`
+    /// or `FieldRef.Validate#1` (`FR.Validate(X)`, and `FR.Validate := X`, which lowers as the call: `is_assign_call`) by how
+    /// the value is written, `None` for a written form no rule reads. A `FieldRef.Value()`
     /// call is told apart first (BC reads it as the value of its field, although it types like a Variant), then a Variant, then
     /// a Text, Code or Label (al-vm `fieldref_media_text`); an Integer named alone goes to [`Self::fieldref_value_written_id`].
     pub(super) fn fieldref_written_id(

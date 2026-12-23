@@ -428,11 +428,25 @@ codeunit 69171 "NM Text Guid"
         Row.Insert();
     end;
 
+    // A Variant that cannot be converted raises another code and text on BC 27 (corpus PR 2531). The app has no
+    // preprocessor symbol, so it reads the BC major from the installed Test Runner app.
     local procedure AssertEvaluate(Input: Text; TypeName: Text)
+    var
+        App: Record "NAV App Installed App";
+        ExpectedCode: Text;
+        ExpectedText: Text;
     begin
-        if GetLastErrorCode() <> 'Evaluate:Argument' then
+        ExpectedCode := 'Evaluate:Argument';
+        ExpectedText := 'The value "' + Input + '" can''t be evaluated into type ' + TypeName + '.';
+        App.SetRange(Name, 'Test Runner');
+        App.FindFirst();
+        if App."Version Major" = 27 then begin
+            ExpectedCode := 'Argument';
+            ExpectedText := 'Invalid Conversion. Source: NavVariant, Destination: Nav' + TypeName + '.';
+        end;
+        if GetLastErrorCode() <> ExpectedCode then
             Error('code: %1', GetLastErrorCode());
-        if GetLastErrorText() <> 'The value "' + Input + '" can''t be evaluated into type ' + TypeName + '.' then
+        if GetLastErrorText() <> ExpectedText then
             Error('text: %1', GetLastErrorText());
     end;
 
