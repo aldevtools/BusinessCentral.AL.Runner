@@ -69,6 +69,15 @@ pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> bool
     std::mem::replace(&mut r.load.write_mark, true)
 }
 
+/// Whether a field holds what a fresh record's does: `now` is the `fresh` value, or a Blob that differs only in `persisted`.
+/// The Modify of a temporary row sets that on the Blobs of the buffer, which its xRec shares; no one wrote the field
+/// (assumption `load-fields-written`: the xRec of a temporary Modify reads as not loaded).
+fn as_fresh(fresh: &Value, now: &Value) -> bool {
+    fresh.identical(now)
+        || matches!((fresh, now), (Value::Blob(a), Value::Blob(b))
+            if a.borrow().differing_fields(&b.borrow()) == ["persisted"])
+}
+
 /// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
 pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
     r.load.buffer = Some(Buffer {
@@ -631,7 +640,7 @@ impl Session {
     /// fresh one; one that wrote only fresh values does not.
     fn untouched_since_fresh(&mut self, t: &TableDef, r: &al_builtins::value::RecordState) -> bool {
         let fresh = self.initial_fields(t.object as usize);
-        !r.assigned && fresh.len() == r.fields.len() && fresh.iter().zip(r.fields.iter()).all(|(a, b)| a.identical(b))
+        !r.assigned && fresh.len() == r.fields.len() && fresh.iter().zip(r.fields.iter()).all(|(a, b)| as_fresh(a, b))
     }
 
     /// `Record.LoadFields(Fields)`: on a record that was never fetched it does not read the row (the buffer keeps
