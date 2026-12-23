@@ -269,6 +269,7 @@ mod tests {
                 unique_keys: vec![],
                 key_props: vec![],
                 key_order_assumed: false,
+                removed_row_order_assumed: false,
                 key_declared_in: vec![],
                 removed_key_declared_in: vec![],
                 removed_keys: vec![],

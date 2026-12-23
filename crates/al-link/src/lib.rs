@@ -1836,6 +1836,7 @@ mod tests {
                     removed_key_declared_in: vec![],
                     removed_keys: vec![],
                     key_order_assumed: false,
+                    removed_row_order_assumed: false,
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],

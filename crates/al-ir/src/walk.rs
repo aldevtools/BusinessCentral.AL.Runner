@@ -673,6 +673,7 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
         removed_key_declared_in,
         removed_keys,
         key_order_assumed: _,
+        removed_row_order_assumed: _,
         per_company: _,
         extensions,
         unsupported: _,

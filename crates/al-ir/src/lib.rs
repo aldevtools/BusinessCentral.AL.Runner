@@ -1886,6 +1886,8 @@ pub struct Table {
     pub removed_keys: Vec<RemovedKey>,
     /// The order of `keys` rests on assumption `table-extension-key-order`: its readers flag it.
     pub key_order_assumed: bool,
+    /// The place of a Removed key among `keys` rests on that assumption: the Key table's rows and `No.` flag it.
+    pub removed_row_order_assumed: bool,
     pub per_company: bool,
     /// Object index of each table extension (their triggers are not run yet).
     pub extensions: Vec<usize>,

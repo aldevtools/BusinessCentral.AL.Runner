@@ -822,8 +822,8 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             continue;
         };
         let measured_type = al_ir::key_rows_measured(prop(o, "TableType"));
-        // Where the order of the extensions' keys is assumed, so is each declared key's row.
-        let ordered = |row: Entry| match schema.key_order_assumed {
+        // Where the order of the extensions' keys, live or Removed, is assumed, so is each declared key's row.
+        let ordered = |row: Entry| match schema.key_order_assumed || schema.removed_row_order_assumed {
             true => row.assuming(Assumption::TableExtensionKeyOrder),
             false => row,
         };

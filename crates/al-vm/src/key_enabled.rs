@@ -182,7 +182,13 @@ impl Session {
             (text.to_string(), code)
         } else {
             let no = if inside {
-                self.key_table_number(bt, i as usize - 1)
+                let number = self.key_table_number(bt, i as usize - 1);
+                // The Removed keys counted before it stand there by the extensions' order.
+                let schema = self.engine.program.objects[bt.object as usize].table.as_ref();
+                if number != i && schema.is_some_and(|t| t.removed_row_order_assumed) {
+                    assume(Assumption::TableExtensionKeyOrder);
+                }
+                number
             } else {
                 i
             };
