@@ -2048,8 +2048,6 @@
 74027 Attribute_NoXPath
 74027 Attribute_OtherPaths
 74027 Attribute_Statement
-74027 Attribute_UpAndSelf
-74027 Issue_Repro_ParentOfAttribute
 74027 NodeAsXmlNode_LastError
 74027 NodeAsXmlNode_Manager
 74027 NodeAsXmlNode_NoXPath
@@ -2062,18 +2060,6 @@
 74027 NodeDetached_OtherPaths
 74027 NodeDetached_Statement
 74027 NodeDetached_UpAndSelf
-74027 NodeFromList_LastError
-74027 NodeFromList_Manager
-74027 NodeFromList_NoXPath
-74027 NodeFromList_OtherPaths
-74027 NodeFromList_Statement
-74027 NodeFromList_UpAndSelf
-74027 NodeFromSelect_LastError
-74027 NodeFromSelect_Manager
-74027 NodeFromSelect_NoXPath
-74027 NodeFromSelect_OtherPaths
-74027 NodeFromSelect_Statement
-74027 NodeFromSelect_UpAndSelf
 74027 NodeNoDocument_LastError
 74027 NodeNoDocument_Statement
 74027 NodeNoDocument_UpAndSelf
