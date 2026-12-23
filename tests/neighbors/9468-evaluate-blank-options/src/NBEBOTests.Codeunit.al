@@ -16,6 +16,16 @@ codeunit 77420 "NB EBO Tests"
         exit(T);
     end;
 
+    local procedure NulText(): Text
+    var
+        C: Char;
+        T: Text;
+    begin
+        C := 0;
+        T += C;
+        exit(T);
+    end;
+
     [Test]
     procedure Kept_PinnedBlankMember_PlainCaption()
     var
@@ -47,13 +57,11 @@ codeunit 77420 "NB EBO Tests"
         Row: Record "NB EBO Row" temporary;
         RecRef: RecordRef;
         FldRef: FieldRef;
-        Nul: Text[1];
     begin
         RecRef.GetTable(Row);
         FldRef := RecRef.Field(14);
-        Nul[1] := 0;
         Check(Format(Evaluate(FldRef, ''), 0, 9), 'true');
-        Check(Format(Evaluate(FldRef, Nul), 0, 9), 'true');
+        Check(Format(Evaluate(FldRef, NulText()), 0, 9), 'true');
     end;
 
     [Test]
@@ -71,6 +79,118 @@ codeunit 77420 "NB EBO Tests"
         Ok := Evaluate(Row.Pair, 'green');
         Ord := Row.Pair;
         Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|1');
+    end;
+
+    [Test]
+    procedure Kept_EnumVariable_SpaceBeforeEmpty()
+    var
+        E: Enum "NB EBO Space Empty";
+        Ok: Boolean;
+    begin
+        E := E::Beta;
+        Ok := Evaluate(E, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, Tab());
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+    end;
+
+    [Test]
+    procedure Kept_EnumVariable_Three()
+    var
+        E: Enum "NB EBO Three";
+        Ok: Boolean;
+    begin
+        E := E::Beta;
+        Ok := Evaluate(E, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, Tab());
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+    end;
+
+    [Test]
+    procedure Kept_EnumVariable_OrdinalsDescend()
+    var
+        E: Enum "NB EBO Rev";
+        Ok: Boolean;
+    begin
+        E := E::Beta;
+        Ok := Evaluate(E, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
+        E := E::Beta;
+        Ok := Evaluate(E, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
+        E := E::Beta;
+        Ok := Evaluate(E, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
+        E := E::Beta;
+        Ok := Evaluate(E, Tab());
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
+    end;
+
+    [Test]
+    procedure Kept_EnumVariable_ExtensionValue()
+    var
+        E: Enum "NB EBO Ext";
+        Ok: Boolean;
+    begin
+        E := E::Beta;
+        Ok := Evaluate(E, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
+        E := E::Beta;
+        Ok := Evaluate(E, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
+        E := E::Beta;
+        Ok := Evaluate(E, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
+        E := E::Beta;
+        Ok := Evaluate(E, Tab());
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
+    end;
+
+    [Test]
+    procedure Kept_EnumField_ExtensionValueEmptyCaption()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+    begin
+        Row.EExt := Row.EExt::Beta;
+        Ok := Evaluate(Row.EExt, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
+        Row.EExt := Row.EExt::Beta;
+        Ok := Evaluate(Row.EExt, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
+        Row.EExt := Row.EExt::Beta;
+        Ok := Evaluate(Row.EExt, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
+        Row.EExt := Row.EExt::Beta;
+        Ok := Evaluate(Row.EExt, Tab());
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
+    end;
+
+    [Test]
+    procedure Kept_EnumVariable_FirstMember_Statement_1034()
+    var
+        E: Enum "NB EBO First Space";
+    begin
+        GlobalLanguage(1034);
+        E := E::First;
+        Evaluate(E, '');
+        GlobalLanguage(1033);
+        Check(Format(E.AsInteger()), '0');
     end;
 
     [Test]
@@ -152,6 +272,65 @@ codeunit 77420 "NB EBO Tests"
         Ok := Evaluate(Row.NamedSpaceCap, Tab());
         Ord := Row.NamedSpaceCap;
         Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|1');
+    end;
+
+    [Test]
+    procedure EnumField_Last()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+    begin
+        Row.ELast := Row.ELast::Beta;
+        Ok := Evaluate(Row.ELast, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
+        Row.ELast := Row.ELast::Beta;
+        Ok := Evaluate(Row.ELast, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
+        Row.ELast := Row.ELast::Beta;
+        Ok := Evaluate(Row.ELast, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
+        Row.ELast := Row.ELast::Beta;
+        Ok := Evaluate(Row.ELast, Tab());
+        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
+    end;
+
+    [Test]
+    procedure EnumVariable_TwoBlank()
+    var
+        E: Enum "NB EBO Two";
+        Ok: Boolean;
+    begin
+        E := E::Beta;
+        Ok := Evaluate(E, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+        E := E::Beta;
+        Ok := Evaluate(E, Tab());
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
+    end;
+
+    [Test]
+    procedure EnumVariable_FirstMember_1034()
+    var
+        E: Enum "NB EBO First Space";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1034);
+        E := E::First;
+        Ok := Evaluate(E, '');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|0');
+        E := E::First;
+        Ok := Evaluate(E, ' ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|0');
+        E := E::First;
+        Ok := Evaluate(E, '  ');
+        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|0');
+        GlobalLanguage(1033);
     end;
 
     [Test]
@@ -368,177 +547,6 @@ codeunit 77420 "NB EBO Tests"
         Row.ETwo := Row.ETwo::Beta;
         Ok := Evaluate(Row.ETwo, Tab());
         Check(Format(Ok, 0, 9) + '|' + Format(Row.ETwo.AsInteger()), 'true|1');
-    end;
-
-    [Test]
-    procedure EnumField_Last()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-    begin
-        Row.ELast := Row.ELast::Beta;
-        Ok := Evaluate(Row.ELast, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
-        Row.ELast := Row.ELast::Beta;
-        Ok := Evaluate(Row.ELast, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
-        Row.ELast := Row.ELast::Beta;
-        Ok := Evaluate(Row.ELast, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
-        Row.ELast := Row.ELast::Beta;
-        Ok := Evaluate(Row.ELast, Tab());
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.ELast.AsInteger()), 'true|10');
-    end;
-
-    [Test]
-    procedure EnumVariable_TwoBlank()
-    var
-        E: Enum "NB EBO Two";
-        Ok: Boolean;
-    begin
-        E := E::Beta;
-        Ok := Evaluate(E, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, Tab());
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-    end;
-
-    [Test]
-    procedure EnumVariable_FirstMember_1034()
-    var
-        E: Enum "NB EBO First Space";
-        Ok: Boolean;
-    begin
-        GlobalLanguage(1034);
-        E := E::First;
-        Ok := Evaluate(E, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|0');
-        E := E::First;
-        Ok := Evaluate(E, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|0');
-        E := E::First;
-        Ok := Evaluate(E, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|0');
-        GlobalLanguage(1033);
-    end;
-
-    [Test]
-    procedure Kept_EnumVariable_SpaceBeforeEmpty()
-    var
-        E: Enum "NB EBO Space Empty";
-        Ok: Boolean;
-    begin
-        E := E::Beta;
-        Ok := Evaluate(E, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, Tab());
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-    end;
-
-    [Test]
-    procedure Kept_EnumVariable_Three()
-    var
-        E: Enum "NB EBO Three";
-        Ok: Boolean;
-    begin
-        E := E::Beta;
-        Ok := Evaluate(E, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-        E := E::Beta;
-        Ok := Evaluate(E, Tab());
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|1');
-    end;
-
-    [Test]
-    procedure Kept_EnumVariable_OrdinalsDescend()
-    var
-        E: Enum "NB EBO Rev";
-        Ok: Boolean;
-    begin
-        E := E::Beta;
-        Ok := Evaluate(E, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
-        E := E::Beta;
-        Ok := Evaluate(E, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
-        E := E::Beta;
-        Ok := Evaluate(E, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
-        E := E::Beta;
-        Ok := Evaluate(E, Tab());
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|7');
-    end;
-
-    [Test]
-    procedure Kept_EnumVariable_ExtensionValue()
-    var
-        E: Enum "NB EBO Ext";
-        Ok: Boolean;
-    begin
-        E := E::Beta;
-        Ok := Evaluate(E, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
-        E := E::Beta;
-        Ok := Evaluate(E, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
-        E := E::Beta;
-        Ok := Evaluate(E, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
-        E := E::Beta;
-        Ok := Evaluate(E, Tab());
-        Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|77410');
-    end;
-
-    [Test]
-    procedure Kept_EnumField_ExtensionValueEmptyCaption()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-    begin
-        Row.EExt := Row.EExt::Beta;
-        Ok := Evaluate(Row.EExt, '');
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
-        Row.EExt := Row.EExt::Beta;
-        Ok := Evaluate(Row.EExt, ' ');
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
-        Row.EExt := Row.EExt::Beta;
-        Ok := Evaluate(Row.EExt, '  ');
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
-        Row.EExt := Row.EExt::Beta;
-        Ok := Evaluate(Row.EExt, Tab());
-        Check(Format(Ok, 0, 9) + '|' + Format(Row.EExt.AsInteger()), 'true|77410');
-    end;
-
-    [Test]
-    procedure Kept_EnumVariable_FirstMember_Statement_1034()
-    var
-        E: Enum "NB EBO First Space";
-    begin
-        GlobalLanguage(1034);
-        E := E::First;
-        Evaluate(E, '');
-        GlobalLanguage(1033);
-        Check(Format(E.AsInteger()), '0');
     end;
 
     [Test]

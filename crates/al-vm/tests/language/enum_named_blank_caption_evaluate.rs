@@ -193,9 +193,10 @@ codeunit 69810 C
     end;
 
     procedure ReporterOptionFieldRefNul(): Text
-    var Row: Record "NB Option Row"; RecRef: RecordRef; FldRef: FieldRef; R: Boolean; Nul: Text;
+    var Row: Record "NB Option Row"; RecRef: RecordRef; FldRef: FieldRef; R: Boolean; Nul: Text; Ch: Char;
     begin
-        Nul[1] := 0;
+        Ch := 0;
+        Nul += Ch;
         RecRef.GetTable(Row);
         FldRef := RecRef.Field(4);
         R := Evaluate(FldRef, Nul);

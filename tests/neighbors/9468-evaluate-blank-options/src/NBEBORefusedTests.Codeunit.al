@@ -16,6 +16,16 @@ codeunit 77421 "NB EBO Refused Tests"
         exit(T);
     end;
 
+    local procedure NulText(): Text
+    var
+        C: Char;
+        T: Text;
+    begin
+        C := 0;
+        T += C;
+        exit(T);
+    end;
+
     [Test]
     procedure Refused_MixEmptyNone_OtherOrder()
     var
@@ -184,13 +194,11 @@ codeunit 77421 "NB EBO Refused Tests"
         RecRef: RecordRef;
         FldRef: FieldRef;
         Ord: Integer;
-        Nul: Text[1];
     begin
-        Nul[1] := 0;
         RecRef.GetTable(Row);
         FldRef := RecRef.Field(2);
         FldRef.Value := 5;
-        Check(Format(Evaluate(FldRef, Nul), 0, 9), 'refused');
+        Check(Format(Evaluate(FldRef, NulText()), 0, 9), 'refused');
         Ord := FldRef.Value;
         Check(Format(Ord), '5');
     end;
