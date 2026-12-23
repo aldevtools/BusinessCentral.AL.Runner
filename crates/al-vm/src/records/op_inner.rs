@@ -592,23 +592,16 @@ impl Session {
                         // An id another row holds: Insert with a return value answers false and the variable does not keep it
                         // (corpus:"LT QR SystemId Events"/InsertDuplicate, corpus:"LT QR SystemId Events"/QR_OnInsert_DuplicateOfExistingRow, corpus:"LT QR SystemId Events"/QR_Subscriber_OnBeforeInsert_DuplicateOfExistingRow, `caller has first id No`; which id it holds instead is not pinned, docs/probes-needed.md);
                         // the statement form raises DB:RecordExists (corpus:"LT QR SystemId Events"/QR_Subscriber_OnBeforeInsert_DuplicateOfExistingRow, corpus:"LT QR SystemId Events"/InsertDuplicateStatement, corpus:"LT QR SystemId Events"/QR_OnInsert_DuplicateOfExistingRow_Statement).
-                        if rec.borrow().temporary {
-                            if self.system_id_taken(rec, &t)? {
-                                return unsupported(
-                                    "a SystemId an Insert trigger sets on a temporary record that another of its rows holds (not pinned)",
-                                );
-                            }
-                        } else if let Err(e) = self.check_system_id_unique(rec, &t, &self.key_first_versions(rec, &t)) {
-                            if self.ret_used && matches!(e, Signal::Error(_)) {
-                                rec.borrow_mut().fields[i] = platform;
-                                return Ok(Value::Boolean(false));
-                            }
-                            return Err(e);
+                        // The guarded answer does not depend on whether the primary key exists too, so it is given before the write.
+                        if self.ret_used && !rec.borrow().temporary && self.system_id_taken(rec, &t)? {
+                            rec.borrow_mut().fields[i] = platform;
+                            return Ok(Value::Boolean(false));
                         }
+                        self.check_system_id_unique(rec, &t)?;
                     }
                 }
                 if keep_id {
-                    self.check_system_id_unique(rec, &t, &[])?;
+                    self.check_system_id_unique(rec, &t)?;
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;

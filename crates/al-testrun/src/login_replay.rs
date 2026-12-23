@@ -1239,7 +1239,8 @@ mod tests {
     }
 
     // The reads of the test codeunit that are not noted (`Session::test_object_by_content`) are the key's and the decision's,
-    // which hold the codeunit by content. A new caller here is a read the start does not know of: it needs its place in
+    // which hold the codeunit by content, and the two runner steps that keep the codeunit next to a method's TestPermissions
+    // (its reader `test_method_state` compares it through the noted read). A new caller here is a read the start does not know of: it needs its place in
     // ADR-073 (amendment 2026-12-19) first. The same list for al-vm is the test `unnoted_reads_are_listed`.
     #[test]
     fn unnoted_reads_of_the_test_codeunit_are_listed() {
@@ -1262,7 +1263,16 @@ mod tests {
             }
         }
         found.sort();
-        assert_eq!(found, ["install.rs", "login_replay.rs", "runtime/run.rs"]);
+        assert_eq!(
+            found,
+            [
+                "install.rs",
+                "login_replay.rs",
+                "runtime/al_runner.rs",
+                "runtime/run.rs",
+                "runtime/runner_reset.rs"
+            ]
+        );
     }
 
     // A key field is a SHA-256 of its lines (each line its length, then its bytes), not a 64-bit hash: two inputs that
