@@ -315,18 +315,26 @@ codeunit {reader} "P5 {name} Reader"
         ("FC", then("FC", "asserterror NumberSequence.Range('P5FC', 0, false);")),
         ("FR", then("FR", "if Codeunit.Run(Codeunit::\"P5 Boom\") then;")),
         ("AV", then("AV", "asserterror Error(Msg);")),
-        ("TS", then("TS", "NumberSequence.Restart('P5TSx', 30, false); asserterror Error(InnerErr);")),
+        (
+            "TS",
+            then(
+                "TS",
+                "NumberSequence.Restart('P5TSx', 30, false); asserterror Error(InnerErr);",
+            ),
+        ),
         ("TF", then("TF", "Error('the test fails');")),
         ("UW", then("UW", "Rows.Put('UW-B1'); asserterror Error(InnerErr);")),
         ("KE", then("KE", "asserterror Error(InnerErr);")),
     ];
-    let mut src = vec![r#"
+    let mut src = vec![
+        r#"
 codeunit 50795 "P5 Boom"
 {
     trigger OnRun() begin Error('boom'); end;
 }
 "#
-    .to_string()];
+        .to_string(),
+    ];
     let mut id = 50800;
     for (name, step) in clean.iter().chain(&flagged) {
         src.push(pair(id, name, false, step));

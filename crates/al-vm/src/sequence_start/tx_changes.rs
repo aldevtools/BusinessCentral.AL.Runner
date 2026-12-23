@@ -146,7 +146,10 @@ impl Session {
     pub(crate) fn settle_tx_changes(&mut self, commit: bool) {
         let by = self.access_notes.rollback_by.take();
         if !commit {
-            self.access_notes.only_restarted.values_mut().for_each(|only| *only = false);
+            self.access_notes
+                .only_restarted
+                .values_mut()
+                .for_each(|only| *only = false);
         }
         let changes = std::mem::take(&mut self.access_notes.tx_changes);
         let notes = &mut self.access_notes;
