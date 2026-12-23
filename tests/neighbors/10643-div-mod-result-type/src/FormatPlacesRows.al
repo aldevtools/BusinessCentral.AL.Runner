@@ -670,7 +670,7 @@ codeunit 73007 "NB10643 Format Field Places"
 }
 
 // A codeunit of its own: a test refused on main marks every later test of its codeunit ran-after-refused-step, which would
-// show as a difference of these rows.
+// show as a difference of these rows. Fld_Unit2_Zero fails on main and on head: issue 11236.
 codeunit 73008 "NB10643 Format Zero And Amount"
 {
     Subtype = Test;
