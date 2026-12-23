@@ -79,10 +79,11 @@ impl Session {
             s.last_walk = (!columns.is_empty()).then(|| LastWalk {
                 columns: columns.clone(),
                 past_main_block: new_rows >= load_size(),
-                on_move: false,
             });
             // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
             s.row_exprs_live |= !columns.is_empty();
+            // The walk's last ask answered 0: Next on the last row asks the page nothing more (probe cells Find_*Rows_View_Next).
+            s.window.read_to_end |= walked.is_some() && find_page;
         }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`; probe cells FnColumnCounts topic 8).
@@ -119,7 +120,7 @@ impl Session {
     /// OnAfterGetCurrRecord on it, the columns again, then the last row is read again (probe cells FnColumnCounts topics 7 to 10:
     /// `...;R41;F0;C0;F0;R41;R41;F41;C41;F41`, no OnAfterGetRecord on the empty record). A page without OnAfterGetCurrRecord runs
     /// the columns once and reads nothing more (`R20;{R,F}21..<n>;F0`).
-    fn blank_line_read(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
+    pub(super) fn blank_line_read(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         let last = st.borrow().window.last().map(|w| w.stored.clone());
@@ -320,11 +321,7 @@ impl Session {
         ];
         let rec = self.page_rec(st);
         let columns = self.expression_columns(st, true);
-        let plain_order = {
-            let r = rec.borrow();
-            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only && !r.temporary
-        };
-        let shape = plain_order
+        let shape = Self::plain_order(&rec)
             && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
@@ -339,11 +336,11 @@ impl Session {
                 },
             );
         // A page with a function column that the cells do not have keeps main's answer: those have OnAfterGetRecord and
-        // OnAfterGetCurrRecord and no part.
+        // OnAfterGetCurrRecord (with or without a part), or the blank line and no part.
         let columns_measured = columns.is_empty()
-            || (st.borrow().parts.is_empty()
-                && self.declares(st, "onaftergetrecord")
-                && (self.declares(st, "onaftergetcurrrecord") || st.borrow().new_line));
+            || (self.declares(st, "onaftergetrecord")
+                && (self.declares(st, "onaftergetcurrrecord")
+                    || (st.borrow().parts.is_empty() && st.borrow().new_line)));
         // Two pages keep main's answer, whose open differs from what BC shows (cells StyleExpr P_Style_OpenView_40 `open` reads two windows
         // and goes back to row 1; RowChanges T3_Asg_OpenView_41 `row1` is `N1x`, the open runs the trigger again on the row it changed):
         // a control with StyleExpr, and a first window whose rows a row trigger changed. Follow-up: the open of those pages.
@@ -492,7 +489,6 @@ impl Session {
     }
 }
 
-/// The steps after the walk of a `Last` (assumption `last-long-list-code`).
 impl Session {
     /// The one read of a row the client takes into its window, for the open (`rows.rs`) and for the walk past the
     /// window: the row's key and stored fields, then OnAfterGetRecord, then the expression columns `controls`
@@ -511,42 +507,5 @@ impl Session {
         }
         let shown = rec.borrow().fields.to_vec();
         Ok(crate::pages::WindowRow { key, stored, shown })
-    }
-
-    /// Runs `f` with the function columns of the page's `Last` walk running on every row it reads (`runs`), or none. None also
-    /// after a call the cells do not measure between `Last` and the move (`row_exprs_live`, dropped by `row_exprs_kept`).
-    pub(super) fn with_walk_columns<T>(&mut self, st: &St, runs: bool, f: impl FnOnce(&mut Self) -> T) -> T {
-        let live = st.borrow().row_exprs_live;
-        if let Some(w) = st.borrow_mut().last_walk.as_mut() {
-            w.on_move = runs && live;
-        }
-        let r = f(self);
-        if let Some(w) = st.borrow_mut().last_walk.as_mut() {
-            w.on_move = false;
-        }
-        r
-    }
-
-    /// A second `Last`, a GoToKey or a GoToRecord after a walk past main's block (main refuses that first `Last`, so it has no
-    /// answer for the step): the function's calls of the step are not pinned. After a walk of 21 to 39 rows these steps run
-    /// main's code, with no function column.
-    pub(super) fn refuse_step_after_long_walk(&self, st: &St) -> Result<(), Signal> {
-        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
-            return unsupported(
-                "Last, GoToKey or GoToRecord after Last walked a list with a function column (the function's calls of that step are not pinned)",
-            );
-        }
-        Ok(())
-    }
-
-    /// The way back to the row a FindFirstField, FindNextField or FindPreviousField started on, of a list whose `Last` walked past
-    /// main's block: no cell measures the calls of that step.
-    pub(super) fn refuse_way_back_after_long_walk(&self, st: &St) -> Result<(), Signal> {
-        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
-            return unsupported(
-                "FindFirstField, FindNextField or FindPreviousField after Last walked a list with a function column (the calls of the way back are not pinned)",
-            );
-        }
-        Ok(())
     }
 }

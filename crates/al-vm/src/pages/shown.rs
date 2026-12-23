@@ -850,7 +850,7 @@ fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir
 /// A TestPage call (`ok`: it succeeded and the page's code called no `CurrPage` method) pinned to leave the values a list
 /// noted per row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
 /// rows again and a close ends the page. On a list whose `Last` left a walk (`walked`: `PageState::last_walk`) the moves after it
-/// note the row they go to and keep the rest (LastOnLongListFnColumnCounts.al: Previous, Next and First).
+/// note the row they go to and keep the rest, and `Editable` reads nothing (`held_view_steps.rs`).
 fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, walked: bool) -> bool {
     let on_control = matches!(target, Some(ControlTarget::Control(_)));
     let client_move = target.is_none() && method.recv() == PageRecv::TestPage;
@@ -858,7 +858,12 @@ fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, walk
         PageMethod::Value => on_control,
         PageMethod::FindFirstField | PageMethod::FindNextField => method.recv() == PageRecv::TestPage,
         PageMethod::Next => client_move,
-        PageMethod::First | PageMethod::Previous | PageMethod::Last => walked && client_move,
+        PageMethod::First
+        | PageMethod::Previous
+        | PageMethod::Last
+        | PageMethod::GoToKey
+        | PageMethod::GoToRecord
+        | PageMethod::Editable => walked && client_move,
         PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Close => target.is_none(),
         _ => false,
     }

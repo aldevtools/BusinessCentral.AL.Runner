@@ -1195,9 +1195,6 @@ impl Session {
 
     /// Moves the cursor; the Boolean the move methods return.
     pub(super) fn page_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
-        if how == PageMethod::Last {
-            self.refuse_step_after_long_walk(st)?;
-        }
         let result_used = self.ret_used;
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
@@ -1541,7 +1538,11 @@ impl Session {
         if how == PageMethod::Last && grows {
             self.grow_block_last(st, by_last)?;
             return Ok(Some(true));
-        } else if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
+        }
+        if how == PageMethod::Last && self.last_on_held_last_row(st)? {
+            return Ok(Some(true));
+        }
+        if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
             return self.last_past_the_window(st, find_page);
         }
         let rec = self.page_rec(st);
@@ -1949,14 +1950,8 @@ impl Session {
         self.read_client_row(st, idx)
     }
 
-    /// A move of the page. After a walk of `Last` over function columns, Previous, Next and First run them (cells
-    /// LastOnLongListFnColumnCounts.al); no other move does (`LastWalk::on_move`).
+    /// A move of the page.
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
-        let runs_columns = matches!(how, PageMethod::Next | PageMethod::Previous | PageMethod::First);
-        self.with_walk_columns(st, runs_columns, |s| s.page_move_steps(st, how))
-    }
-
-    fn page_move_steps(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         self.refuse_descending_filtered_find_move(st)?;
         if st.borrow().window_top_unread {
             if how == PageMethod::First {
@@ -2082,7 +2077,6 @@ impl Session {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
-        self.refuse_step_after_long_walk(st)?;
         let result_used = self.ret_used;
         // A TestPart raises when the key has the wrong number of fields, and when the key is
         // missing and the result is not used (corpus:"Test TestPart":
@@ -2204,26 +2198,24 @@ impl Session {
         {
             let held = {
                 let s = st.borrow();
-                s.window
-                    .short_from_start()
+                (s.window.short_from_start() || (Self::holds_whole_view(&s) && s.window.holds_one_load()))
                     .then(|| s.window.iter().position(|w| Self::same_key(&w.key, &want)))
                     .flatten()
             };
             if let Some(at) = held {
                 // With OnAfterGetCurrRecord the client steps from the first row to the key one move at a time (pages/lt-ai-list-
                 // corpus:"LT AI List Navigation Order"/GoToRecord_BeforeAnyNavigation_NavCurr `R:R1002;F:==Yes;R:R1002;C:R1002;R:R1003;
-                // ...;C:R1004`). Pinned from the first row onto a later one; from another row not. Onto the first row while
+                // ...;C:R1004`). Pinned from the first row onto a later one. Onto the first row while
                 // standing on it the row is read as by a move (not pinned, kept as before: corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_OnlyRow
                 // List_DeletedByAction_PassThroughFind_OnlyRow does not observe those reads).
                 if self.declares(st, "onaftergetcurrrecord") && at > 0 {
                     let cur = self.row_key(&rec)?;
                     let on_first = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
+                    // From another row the scan starts on the first row (probe cells Find_19Rows_View_GkMid, Find_20Rows_View_GkMid).
                     if !on_first {
-                        return unsupported(
-                            "GoToKey on a find list with OnAfterGetCurrRecord from a row other than the first (the reads are not pinned)",
-                        );
+                        assume(Assumption::LastLongListCode);
                     }
-                    for i in 1..=at {
+                    for i in usize::from(on_first)..=at {
                         self.read_client_row(st, i)?;
                     }
                     return Ok(Value::Boolean(true));
@@ -2394,9 +2386,10 @@ impl Session {
             }
             at = self.page_move(st, step)?;
         }
-        let mut key = origin;
-        self.refuse_way_back_after_long_walk(st)?;
-        self.page_go_to_key(st, &mut key)?;
+        if !self.way_back_on_held_view(st, &origin)? {
+            let mut key = origin;
+            self.page_go_to_key(st, &mut key)?;
+        }
         // A Find...Field whose result is not used raises when no row carries the value
         // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
         // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).

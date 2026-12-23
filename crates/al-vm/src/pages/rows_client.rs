@@ -76,13 +76,8 @@ impl Session {
             return Ok(());
         }
         // The function columns of a list whose `Last` walked them run after the row's last read and after the current-record
-        // trigger (probe cells LastOnLongListFnColumnCounts.al: Previous, Next and First after Last log `R<p>;R<p>;F<p>;C<p>;F<p>`).
-        let columns = st
-            .borrow()
-            .last_walk
-            .as_ref()
-            .filter(|w| w.on_move)
-            .map_or_else(Vec::new, |w| w.columns.clone());
+        // trigger, on every step onto a held row (`held_view_steps.rs`: `R<p>;R<p>;F<p>;C<p>;F<p>`).
+        let columns = Self::walk_columns(st);
         self.reread_held_row(st, target)?;
         self.populate_current_pair_first(st)?;
         if self.declares(st, "onfindrecord") {
@@ -149,6 +144,7 @@ impl Session {
                 self.torn_down_on_error(st, r)?;
             }
             found = at_key(self, 0) == Some(true);
+            self.sync_parts_on_scan_step(st, found)?;
         }
         let mut idx = 1;
         let mut gone_seen = false;
@@ -190,6 +186,7 @@ impl Session {
             let r = self.arrive_held(st, idx);
             self.torn_down_on_error(st, r)?;
             found = at_key(self, idx) == Some(true);
+            self.sync_parts_on_scan_step(st, found)?;
             idx += 1;
         }
         if found {
