@@ -27,8 +27,7 @@
 #      the same file (as a pending-removal row), with an area issue of its own, and the script prints its count and how it
 #      moved, tools/pending_removal_step.sh). The last list pass also prints the pass-loss table (ADR-081: the passes of the
 #      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
-#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
-#   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
+#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD).
 # It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
 # of an awaited assumption (awaiting_check): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
@@ -44,7 +43,7 @@
 # recording is a dry run against the run's commit.
 # --from-pr (owner decision 2026-11-05) does not wait for the corpus master run: the pin moves to the merge commit of
 # the given corpus pull requests, and the oracle is the current oracle with the codeunits each pull request's own CI
-# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Steps 6 and 7 are the same.
+# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Step 6 is the same.
 # --body FILE writes the bump pull request body (which corpus runs the oracle came from) to FILE.
 # A bump from a run (not --from-pr) also passes the provenance checks of ADR-077 (tools/corpus_bump_provenance.py): the
 # run is green or the nightly exception, its results manifest is of its latest attempt, and its JUnit files pass the
@@ -135,16 +134,7 @@ old_pin_report() {
   done
   before="$dir/pass-rate.json"
 }
-# The runtime's harness totals leave out the cases real BC skipped (BC 27 lists O_Database_CopyCompany as <skipped/>):
-# 14975 JUnit cases were 14974 runtime cases in bump 27. The oracle README keeps the JUnit count (cases()).
-run_cases() { python3 - "$1" <<'PY'
-import sys, xml.etree.ElementTree as ET
-n = sum(1 for c in ET.parse(sys.argv[1]).iter("testcase")
-        if c.get("name") != "OnRun" and c.find("skipped") is None)
-print(n)
-PY
-}
-# Steps 6 and 7, the same for both modes. Argument: where the oracle came from (for the last line).
+# Step 6, the same for both modes. Argument: where the oracle came from (for the last line).
 finish() {
 # 6. The not-passing lists (ADR-065). The base is HEAD, the commit before the bump: a line is added only for a case its
 # oracle did not have, and a case it had that does not pass is a regression (exit 1).
@@ -336,16 +326,6 @@ if [ -n "$body" ] && [ -f "$body" ]; then
 fi
 rm -f "$loss_file" "$pending_file"
 
-# 7. The harness counts: totals per major and the BC 29 area totals the harness asserts.
-dir="$(mktemp -d)"
-./target/release/al-test-cli --root . --all-versions --no-deps --json "$dir/pass-rate.json" >/dev/null 2>&1 || true
-hargs=()
-for leg in $legs; do
-  major="${leg%%.*}"
-  hargs+=("$major" 0 0 "$(run_cases "$root/oracle/$major/junit.xml")" "$(run_cases "$root/oracle/$major/junit-onprem.xml")")
-done
-python3 -I "$here/corpus_bump_harness.py" "$root" "$dir" "$old" "$sha" "${hargs[@]}"
-rm -rf "$dir"
 echo "docs/probes-needed.md table rows after: $(probe_rows) (strike the rows the new probes settle by hand)"
 echo "bumped to $sha from $1; review git diff and open the pull request (its CI is the gate)"
 if [ "${#todo[@]}" -gt 0 ]; then
@@ -355,7 +335,7 @@ if [ "${#todo[@]}" -gt 0 ]; then
 fi
 }
 
-# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then steps 6 and 7.
+# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then step 6.
 if [ -n "$prs" ]; then
   echo "docs/probes-needed.md table rows before: $(probe_rows)"
   pargs=(--root "$root" --prs "$prs")
@@ -516,7 +496,7 @@ echo "docs/probes-needed.md table rows before: $(probe_rows)"
 if [ "$dry" = 1 ]; then
   record_windows --dry-run --pin "$sha"
   echo "would move corpus to $sha, copy the artifacts above into oracle/27, 28, 29,"
-  echo "update oracle/oracle.toml and oracle/README.md, the not-passing lists and the harness counts"
+  echo "update oracle/oracle.toml and oracle/README.md, and the not-passing lists"
   echo "suite artifacts for oracle.toml:${suite_ids:- none}"
   echo "dry run: nothing changed"
   exit 0

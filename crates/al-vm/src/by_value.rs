@@ -52,7 +52,9 @@ impl Session {
                 });
             }
         }
-        Value::Record(Rc::new(RefCell::new(st)))
+        let copy = Rc::new(RefCell::new(st));
+        self.note_xrec_copy(rc, &copy);
+        Value::Record(copy)
     }
 
     /// [`Session::record_by_value`] for a copy whose SecurityFiltering the corpus does not measure: an event argument, a

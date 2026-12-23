@@ -73,6 +73,8 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         // The count belongs with the slots that saved (`BlobRef`): a stored row has none.
         saved_epoch: _,
         shared_before: _,
+        // Runtime state of a `File`'s streams: a baseline keeps none of it, so the bytes form keeps none either.
+        file_streams: _,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -191,6 +193,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         live_view: Default::default(),
         saved_epoch: 0,
         shared_before: None,
+        file_streams: Default::default(),
     })
 }
 
@@ -265,6 +268,8 @@ impl BlobBuf {
             live_view,
             saved_epoch: _,
             shared_before: _,
+            // Runtime state of a `File`'s streams, on no bytes form and left out of the comparison like the bytes form.
+            file_streams: _,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -357,6 +362,8 @@ mod tests {
             live_view: Default::default(),
             saved_epoch: 0,
             shared_before: Default::default(),
+            // The `File` stream state is runtime-only, on no bytes form: the round-trip leaves it at its default too.
+            file_streams: Default::default(),
         }
     }
 
@@ -429,7 +436,7 @@ mod tests {
         assert_eq!(
             all.len(),
             28,
-            "every field of the set buffer but `live_view` is apart from a new one's: {all:?}"
+            "every field of the set buffer but `live_view` and the `File` stream state is apart from a new one's: {all:?}"
         );
     }
 }

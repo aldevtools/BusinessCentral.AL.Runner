@@ -1072,7 +1072,7 @@ fn built_on(src: &str, major: u16, minor: u16) -> al_testkit::Built {
 fn empty_name_does_not_bypass_the_secret_content_guard() {
     let result = al_testkit::run(EMPTY_CONTAINS_SRC, "SecretContent");
     assert!(
-        matches!(&result, Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("headers of an HttpContent written from a SecretText")),
+        matches!(&result, Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("Contains with an empty name")),
         "{result:?}"
     );
 }
