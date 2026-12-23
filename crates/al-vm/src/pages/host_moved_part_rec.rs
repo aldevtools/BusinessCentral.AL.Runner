@@ -19,7 +19,8 @@
 //!   :267); the Get onto R1 (:977, :1034) gives `P:R1=Yes;` and then the plain host's read.
 //! - corpus PR 2620 (open), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowFirstOpenMoves.al, codeunit 68515
 //!   `FirstOpen_HostMovesPartTo*`: the same six Gets of 2141 on a first open (host and part pages nothing opened before,
-//!   opened once) give the same logs, so an earlier open of the host is no fact of this gate.
+//!   opened once) give the same logs, so for that cell an earlier open of the host is no fact of this gate. No cell
+//!   measures a first open of 2072's :1027.
 //!
 //! Served under assumption `host-moves-part-rec-before-first-read` until the probes are in the corpus pin.
 //!
@@ -208,7 +209,7 @@ impl Session {
         if !self.host_move_measured(host, control, child, &open_row)? {
             return Ok(());
         }
-        // Not in the corpus pin yet: corpus PRs 2072 (merged as e5f2752) and 2141 (`host-moves-part-rec-before-first-read`).
+        // Not in the corpus pin yet: corpus PRs 2072 (merged as e5f2752), 2141 and 2620 (`host-moves-part-rec-before-first-read`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMovesPartRecBeforeFirstRead);
         let rec = self.page_rec(child);
         // A Get onto the row OnOpenPage left moved nothing: BC runs no OnAfterGetRecord of its own (:977, :1034).

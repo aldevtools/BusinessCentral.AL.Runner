@@ -1,6 +1,6 @@
 // The shape of corpus PR 2141's host Get onto the part's first row (OpenFirstRowCopyAndMoves.al at 9a79f35, :977 and :1034),
-// its objects copied under other names, with neighbors that flip one fact: the Get finds nothing, or the log and part are
-// those of corpus PR 2072, which measured no Get onto the first row.
+// its objects copied under other names, with neighbors that flip one fact: the Get finds nothing, the host opens for edit,
+// the log runs in mode CopyNoShare, or the log and part are those of corpus PR 2072 (no Get onto the first row measured).
 table 79750 "NB HMP Row"
 {
     DataClassification = SystemMetadata;
@@ -195,13 +195,6 @@ page 79752 "NB HMP Part"
         Log: Codeunit "NB HMP Log";
     begin
         Log.Add('P:R1=' + Format(Rec.Get('R1')));
-    end;
-
-    procedure GetMissing()
-    var
-        Log: Codeunit "NB HMP Log";
-    begin
-        Log.Add('P:R9=' + Format(Rec.Get('R9')));
     end;
 }
 

@@ -1,6 +1,7 @@
-// Each test opens and closes its host once first, as the probe's cells do, then checks the whole log of the second open and
-// the row the part shows. The measured shapes (corpus PR 2141 HostMovesPartToFirst_OpenView_PartFirstRow and _FourRows) check
-// BC's log; every neighbor expects main's answer.
+// The measured shapes check BC's log: corpus PR 2620 FirstOpen_HostMovesPartToFirst (the first test, one open) and corpus
+// PR 2141 HostMovesPartToFirst_OpenView_PartFirstRow and _FourRows (each opens and closes its host once first, as the
+// probe's cell does, then checks the whole log of the second open and the row the part shows). Every neighbor expects
+// main's answer.
 codeunit 79770 "NB HMP Tests"
 {
     Subtype = Test;
