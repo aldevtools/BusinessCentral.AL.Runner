@@ -46,13 +46,47 @@ impl RenameRef {
     }
 }
 
+/// A field whose relation to the renamed table the rename cannot follow. It matters only while its table holds a row:
+/// a rename rewrites rows, so with none there is nothing to get wrong (`Session::refuse_unread_references`;
+/// corpus:"LT Y65 Rename Const Relation"/Y65_Rename_Reporter_Item renames Item while "MD RelTwo XA Host", which holds
+/// such fields, is empty).
+pub(crate) struct UnreadRef {
+    table: u32,
+    why: String,
+}
+
+/// The field's TableRelation as written: the text of each declaration and `modify()`.
+fn relation_shape(f: &ir::Field) -> String {
+    if !f.relation_texts.is_empty() {
+        return f.relation_texts.join(" / ");
+    }
+    f.properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
+        .map_or_else(String::new, |(_, v)| v.clone())
+}
+
 impl Session {
-    /// Every relation arm that points at table `t`, or why the rename cannot be done faithfully.
-    pub(crate) fn rename_references(&self, t: &TableDef) -> Result<Vec<RenameRef>, Signal> {
+    /// Refuses the rename when a table with a field in `unread` holds a row. Asked before the rename and again before
+    /// the rows follow it, as the triggers between them can insert one.
+    pub(crate) fn refuse_unread_references(&self, unread: &[UnreadRef]) -> Result<(), Signal> {
+        match unread.iter().find(|u| self.store.has_rows(u.table)) {
+            Some(u) => unsupported(u.why.clone()),
+            None => Ok(()),
+        }
+    }
+
+    /// Every relation arm that points at table `t`, and the fields whose relation to it cannot be followed.
+    pub(crate) fn rename_references(&self, t: &TableDef) -> Result<(Vec<RenameRef>, Vec<UnreadRef>), Signal> {
         let name = t.name.to_lowercase();
         let mut refs = Vec::new();
+        let mut unread = Vec::new();
         for (oi, o) in self.engine.program.objects.heads().iter().enumerate() {
             let Some(schema) = &o.table else { continue };
+            // The table as the store knows it, for `refuse_unread_references`.
+            let Some(object) = self.engine.tables[oi].as_ref().map(|d| d.object) else {
+                continue;
+            };
             for (pos, f) in schema.fields.iter().enumerate() {
                 if !f.relation {
                     continue;
@@ -69,10 +103,18 @@ impl Session {
                         k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name)
                     });
                     if mentions {
-                        return unsupported(format!(
-                            "Rename of {}: {}.{} relates to it through a TableRelation shape that is not understood yet",
-                            t.name, o.name, f.name
-                        ));
+                        unread.push(UnreadRef {
+                            table: object,
+                            why: format!(
+                                "Rename of {}: {}.{} relates to it through a TableRelation shape that is not understood yet \
+                                 (TableRelation = {}), and {} holds rows",
+                                t.name,
+                                o.name,
+                                f.name,
+                                relation_shape(f),
+                                o.name
+                            ),
+                        });
                     }
                     continue;
                 }
@@ -88,10 +130,19 @@ impl Session {
                                 );
                             }
                             if arm.wheres.is_none() {
-                                return unsupported(format!(
-                                    "Rename of {}: the where() of {}.{}'s relation is not understood yet",
-                                    t.name, o.name, f.name
-                                ));
+                                unread.push(UnreadRef {
+                                    table: object,
+                                    why: format!(
+                                        "Rename of {}: the where() of {}.{}'s relation is not understood yet \
+                                         (TableRelation = {}), and {} holds rows",
+                                        t.name,
+                                        o.name,
+                                        f.name,
+                                        relation_shape(f),
+                                        o.name
+                                    ),
+                                });
+                                continue;
                             }
                             for a in &arm.assumes {
                                 al_builtins::assumptions::assume(*a);
@@ -106,17 +157,21 @@ impl Session {
                         // An arm whose target the workspace does not declare may still be this table
                         // through a name we could not resolve.
                         None if crate::recmeta::mentions_table(&arm.table_name, &name) => {
-                            return unsupported(format!(
-                                "Rename of {}: {}.{} relates to a table of the same name this workspace cannot resolve",
-                                t.name, o.name, f.name
-                            ));
+                            unread.push(UnreadRef {
+                                table: object,
+                                why: format!(
+                                    "Rename of {}: {}.{} relates to a table of the same name this workspace cannot \
+                                     resolve, and {} holds rows",
+                                    t.name, o.name, f.name, o.name
+                                ),
+                            });
                         }
                         _ => {}
                     }
                 }
             }
         }
-        Ok(refs)
+        Ok((refs, unread))
     }
 
     /// After the row at `old` became `new`: rewrites every referencing row. `statement_from_al`: AL code called the

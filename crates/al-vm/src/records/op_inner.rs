@@ -1923,11 +1923,12 @@ impl Session {
                     self.rename_jit_gone(rec)?;
                 }
                 // Fields that relate to this table follow the rename; a temporary record has none.
-                let refs = if rec.borrow().temporary {
-                    Vec::new()
+                let (refs, unread) = if rec.borrow().temporary {
+                    (Vec::new(), Vec::new())
                 } else {
                     self.rename_references(&t)?
                 };
+                self.refuse_unread_references(&unread)?;
                 let old = rec.borrow().fields.to_vec();
                 let mut new = old.clone();
                 // A temporary record's Blob reads empty through a stream right after a Rename, whether the write was
@@ -2113,6 +2114,7 @@ impl Session {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
                         if !same_key {
+                            self.refuse_unread_references(&unread)?;
                             self.propagate_rename(rec, &t, &refs, &old_fields, &row, statement_from_al)?;
                             // The platform moves the record's links with system rights: a set without any grant on
                             // Record Link renames (corpus:"LT Y19 Perm Writes"

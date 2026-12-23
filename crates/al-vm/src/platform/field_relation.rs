@@ -9,8 +9,8 @@
 //! table and no field (`WithoutField`) reads RelationFieldNo 0: a clean pass in main's clean shapes (`pinned_shape`), through
 //! the assumption `relation-field-no-without-field` where one measured family holds every fact of the read
 //! (`families::measured_family`, the cells in `field_relation/cells.tsv`), and everywhere else as main answered: main's flagged
-//! shapes (`main_shapes`), else main's refusal of the read (`not_measured`) or, for a modify() that ends in a condition, of the
-//! row (`conditional_modify_refused`).
+//! shapes (`main_shapes`), else main's refusal of the read (`not_measured`) or, for a modify() that ends in a condition, of both columns
+//! (`conditional_modify_unknown`).
 
 mod families;
 mod filter_branch;
@@ -95,7 +95,7 @@ pub(super) fn relation_columns(
         };
     let names_field = matches!(single, Some((_, Some(_), _)));
     if table_too && (names_field || f.relation_set_by == RelationSetBy::SeveralModifies) {
-        return Err(conditional_modify_refused(&what()));
+        return Ok(conditional_modify_unknown(t, &what(), r));
     }
     // Created By and Modified By relate to the User table's field 0 (record/
     // corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
@@ -140,10 +140,10 @@ pub(super) fn relation_columns(
             r[pos(t, 22)] = Value::Integer(0);
             return Ok(Some(rest));
         }
-        // No family holds the read: main's answer. RelationTableNo rests on the entry too, so main's row refusal (review of
-        // PR 10861, round 3, HIGH 1).
+        // No family holds the read: main's answer. RelationTableNo rests on the entry too, so neither column is served
+        // (review of PR 10861, round 3, HIGH 1).
         if table_too {
-            return Err(conditional_modify_refused(&what()));
+            return Ok(conditional_modify_unknown(t, &what(), r));
         }
         if relation.mains_flagged_shape(c) {
             r[pos(t, 22)] = Value::Integer(0);
@@ -178,11 +178,15 @@ fn extensions_app(c: &Catalog, table: &Object) -> Option<u32> {
     apps.all(|a| a == first).then_some(first)
 }
 
-/// Main's refusal of the Field row of a relation that a tableextension's `modify()` ends in a condition.
-fn conditional_modify_refused(what: &str) -> String {
-    format!(
-        "{what}: the TableRelation a tableextension adds ends in a condition; the Field row of such a relation is not pinned"
-    )
+/// The two relation columns of a relation that a tableextension's `modify()` ends in a condition, in no measured shape: a
+/// read, a filter or an order that uses one is refused. The row's other columns do not come from the relation, so they read
+/// (corpus:"LT Y2 Field Row SystemId Tests"/FieldRow_SystemId_FilterAndGetBySystemId scans every Field row).
+fn conditional_modify_unknown(t: &TableDef, what: &str, r: &mut al_data::Row) -> Option<Rest> {
+    let whose = format!("{what}, the TableRelation a tableextension adds ends in a condition");
+    for id in [21, 22] {
+        r[pos(t, id)] = super::unknown(t, id, &whose);
+    }
+    None
 }
 
 /// Whether property `name` of `o` is absent or one of `values`.
