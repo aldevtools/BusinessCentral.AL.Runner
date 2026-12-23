@@ -42,11 +42,11 @@ impl Session {
         };
         let handle = Rc::as_ptr(rec) as usize;
         let raises = another_id
-            && self.running_ops.borrow().iter().any(|op| {
-                op.facts.method == RecordOp::Insert
-                    && op.handle() == handle
-                    && self.before_write_of(op)
-            });
+            && self
+                .running_ops
+                .borrow()
+                .iter()
+                .any(|op| op.facts.method == RecordOp::Insert && op.handle() == handle && self.before_write_of(op));
         if !raises {
             return Ok(());
         }
