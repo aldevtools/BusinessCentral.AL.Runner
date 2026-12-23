@@ -126,7 +126,6 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `option_members.rs`: Memberless Option lists. Entry: `memberless`.
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
 - `date_difference.rs`: Difference of two Dates or DateTimes…
-- `install_clock.rs`: Instants install code ran at. Entry: `begin`.
 - `conv/`: Implicit conversions at run time from the run…
 - `conv/variant_records.rs`: Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
 - `conv/option_field_variant.rs`: a Variant holding an Option field with captions. Entry: `format`, `read`.
@@ -323,7 +322,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install.rs`: Each app's install code. Entry: `plan`.
 - `install_orders.rs`: Install groups, sorted (ADR-082). Entry: `install_partner_apps`.
 - `install_ranks.rs`: Install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
-- `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
+- `install_reliance.rs`: Writes relying on earlier code. Entry: `relying_writes`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
@@ -475,7 +474,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
+- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters TestPages read. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Insert. `running_ops.rs`: what runs. `insert_buffer.rs`: inserts queued. `stale.rs`: row versions. `system_id_unique.rs`: SystemId uniqueness.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -509,7 +508,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
-- `install_rows.rs`: System fields of install rows. Entry: `install_row_order`.
+- `install_rows.rs`: Install rows' system fields. Entry: `install_row_order`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
