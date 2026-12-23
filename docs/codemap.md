@@ -433,7 +433,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
-- `isolated_commit.rs`: What an isolated subscriber's error puts back. Entry: `Session::isolated_subscriber_restore`.
+- `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_restore`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
@@ -481,8 +481,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: A Modify through a stale buffer, and the Modify after a failed guarded Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source, for Modify after a failed Insert. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (5 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`
-- `reports/request_handler.rs`: Which writes a `[RequestPageHandler]` may make. Entry: `in_request_handler_call`, `request_handler_refuses_write`.
+- `reports/` (6 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.
@@ -512,7 +511,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `testdata.rs`: Restored company rows. Entry: `TestBacking`.
 - `transaction_type.rs`: `Database.CurrentTransactionType`. Entry: `current_transaction_type`.
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
-- `used_try_name.rs`: The name a TryFunctionWrite error gives. Entry: `used_try_scope`.
+- `used_try_name.rs`: The name in a TryFunctionWrite. Entry: `used_try_scope`.
 - `missing_object.rs`: The missing-object error: its text and the caller it names. Entry: `Session::missing_object`.
 - `consistent_marks.rs` (+ folder): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
 - `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
