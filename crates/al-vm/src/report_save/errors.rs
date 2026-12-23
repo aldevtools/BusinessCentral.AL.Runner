@@ -33,12 +33,6 @@ pub(super) fn error_of(id: ErrorId, report_id: u32, format: Format) -> AlError {
             ),
             "ReportUnsupportedFormat",
         ),
-        ErrorId::NoDataItem => unreachable!("the text names a table: `Session::report_no_data_item` makes it"),
-        // corpus pull request 2328 (open), RXRvwRaiseTests.al:203 FanLegacy_StatementRecord_StoredRdlcCompany_NoLayout.
-        ErrorId::NoRdlcLayout => error(
-            format!("Report {report_id} does not have a layout of type Rdlc."),
-            "ReportNoLayout",
-        ),
         // corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Pdf `used err|text` and `used err|code` (corpus pull request 1371).
         ErrorId::ResultEmpty => error(
             "The report couldn\u{2019}t be generated, because it was empty. Adjust your filters and try again.".into(),

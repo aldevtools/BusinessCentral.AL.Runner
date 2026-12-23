@@ -1,35 +1,8 @@
-//! The answers of a `Report.SaveAs` that stops before the save table (moved out of `report_save_core`): a processing-only report, and
-//! a report with columns and no layout at all.
+//! The answer of a `Report.SaveAs` of a processing-only report (moved out of `report_save_core`).
 
 use super::*;
 
 impl Session {
-    /// A report with columns and no layout at all: the rendering formats stop after OnInitReport with the error, which a used result
-    /// turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its
-    /// Word, Excel and Html siblings, the call in a TryFunction).
-    pub(super) fn save_of_report_without_layout(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        at: usize,
-        result_used: bool,
-    ) -> Result<Option<Value>, Signal> {
-        let Some(e) = self.no_valid_layout(schema)? else {
-            return Ok(None);
-        };
-        if self.report_init(inst)? {
-            return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
-        }
-        if at == 0 {
-            self.report_mark_executed(inst);
-        }
-        if result_used {
-            self.last_error = e;
-            return Ok(Some(Value::Boolean(false)));
-        }
-        Err(Signal::Error(Box::new(e)))
-    }
-
     /// corpus:"Probe Col SaveAs"/SaveAs_Xml_ProcessingOnlyReport_IsRefused, corpus:"Probe Col SaveAs"/SaveAs_Xml_ErrorInATrigger_ReturnsFalseWithTheErrorText: false with the text and the code
     /// `ReportProcessingOnly`, no trigger runs and nothing is written. With the answer dropped
     /// BC's behaviour is not pinned. `xml` is `None` for a format other than Xml, and for Xml whether the save goes to a

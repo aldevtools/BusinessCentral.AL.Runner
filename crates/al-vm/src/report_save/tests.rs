@@ -5,24 +5,15 @@ use super::Format;
 use super::cell::{Answer, Cell, Evidence, Renders};
 use super::cells::CELLS;
 use super::facts::*;
-use super::lookup::{self, Before, overlap, reads, refines, refines_before_run};
-
-/// Whether the row answers before the run: it answers without a run and reads no run fact.
-fn is_before(c: &Cell) -> bool {
-    c.answer.before_run() && !Fact::ALL.iter().any(|f| f.after_run() && reads(&c.key, *f))
-}
+use super::lookup::{self, Before, overlap, reads, refines};
 
 #[test]
 fn report_save_rows_that_overlap_nest() {
     for (i, a) in CELLS.iter().enumerate() {
         for b in &CELLS[i + 1..] {
             if overlap(&a.key, &b.key) {
-                // A row that answers before the run answers first, whatever run fact the other reads (`before_run`).
-                let nests = |x: &Cell, y: &Cell| {
-                    refines(&x.key, &y.key) || (is_before(x) && refines_before_run(&x.key, &y.key))
-                };
                 assert!(
-                    nests(a, b) || nests(b, a),
+                    refines(&a.key, &b.key) || refines(&b.key, &a.key),
                     "rows overlap without nesting:\n{a:?}\n{b:?}"
                 );
                 assert!(a.key != b.key, "two rows with one key:\n{a:?}\n{b:?}");
@@ -33,15 +24,11 @@ fn report_save_rows_that_overlap_nest() {
 
 #[test]
 fn report_save_a_row_answered_before_the_run_wins_over_every_row_it_overlaps() {
-    let before = is_before;
+    let before = |c: &Cell| c.answer.before_run() && !Fact::ALL.iter().any(|f| f.after_run() && reads(&c.key, *f));
     for a in CELLS.iter().filter(|c| before(c)) {
-        // Between two rows that answer before the run the more specific one answers (`lookup::before_run`; the nesting check above).
-        for b in CELLS
-            .iter()
-            .filter(|b| b.key != a.key && !before(b) && overlap(&a.key, &b.key))
-        {
+        for b in CELLS.iter().filter(|b| b.key != a.key && overlap(&a.key, &b.key)) {
             assert!(
-                refines_before_run(&a.key, &b.key),
+                refines(&a.key, &b.key),
                 "a row that answers before the run is overlapped by a more specific row:\n{a:?}\n{b:?}"
             );
         }
@@ -91,7 +78,6 @@ fn base() -> Facts {
         listed: false,
         selection: Selection::None,
         stored: Stored::None,
-        record: Record::NotGiven,
         named: None,
         rows: None,
         dataset_rgba: None,
@@ -148,7 +134,7 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     assert!(
         why.contains(
             "Never measured: data items = another tree (measured: a tree whose top-level items all break as measured; \
-             a tree whose top-level items are all empty as measured; a tree whose top-level items are all empty, by a Break and by an empty view; one; one top-level item with a tree below it; three top-level; two top-level)"
+             a tree whose top-level items are all empty as measured; a tree whose top-level items are all empty, by a Break and by an empty view; one; three top-level; two top-level)"
         ),
         "{why}"
     );
@@ -298,7 +284,6 @@ fn report_save_every_fact_of_the_vector_is_in_fact_all() {
         listed: _,
         selection: _,
         stored: _,
-        record: _,
         named: _,
         rows: _,
         dataset_rgba: _,
@@ -325,7 +310,6 @@ fn report_save_every_fact_of_the_vector_is_in_fact_all() {
         Fact::Listed,
         Fact::Selection,
         Fact::Stored,
-        Fact::Record,
         Fact::Named,
         Fact::Rows,
         Fact::DatasetRgba,
@@ -773,35 +757,4 @@ fn report_save_the_html_hash_cell_does_not_read_the_trigger_error_facts() {
         ..HTML_HASH_CELL
     };
     assert!(!is_hash_cell(&other));
-}
-
-/// The rows of a RecordRef (`cells_record`, corpus pull request 2328): a table no data item reads answers false before the run for the
-/// answer used only; the statement keeps main's raise at the RecordRef (`Session::report_set_view`).
-#[test]
-fn report_save_a_recordref_of_a_table_no_item_reads_answers_false_for_the_answer_used_only() {
-    let fan = Facts {
-        call: Call::StaticRecordRef,
-        decl: Decl::Legacy,
-        data_items: DataItems::OneTopTree,
-        record: Record::NoItem,
-        ..base()
-    };
-    let answer = |f: &Facts| match lookup::before_run(&CELLS, f) {
-        Before::Answer(c) => Some(c.answer),
-        _ => None,
-    };
-    assert_eq!(
-        answer(&fan),
-        Some(super::cell::Answer::False(super::cell::ErrorId::NoDataItem))
-    );
-    let statement = Facts {
-        answer: AnswerForm::Statement,
-        ..fan
-    };
-    assert_eq!(answer(&statement), None);
-    let read = Facts {
-        record: Record::ReadByItem,
-        ..fan
-    };
-    assert_eq!(answer(&read), None);
 }

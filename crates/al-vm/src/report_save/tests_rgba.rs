@@ -31,11 +31,6 @@ fn decl(answer: AnswerForm, call: Call) -> Facts {
         listed: false,
         selection: Selection::TempWord,
         stored: Stored::None,
-        record: if call == Call::StaticRecordRef {
-            Record::ReadByItem
-        } else {
-            Record::NotGiven
-        },
         named: Some(false),
         rows: Some(Rows::Some),
         dataset_rgba: Some(false),

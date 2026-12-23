@@ -33,7 +33,6 @@ macro_rules! each_fact {
             listed: Listed,
             selection: Selection,
             stored: Stored,
-            record: Record,
         )
     };
 }
@@ -96,15 +95,6 @@ pub(super) fn refines(a: &Key, b: &Key) -> bool {
     Fact::ALL
         .iter()
         .all(|&f| key_value(b, f).is_none() || key_value(a, f) == key_value(b, f))
-}
-
-/// Whether `a` reads every fact `b` reads before the run, with the same value: a row that answers before the run (`a`) wins over
-/// `b` at the lookup before it, whatever run facts `b` reads (the lookup after the run never sees the save then).
-#[cfg(test)]
-pub(super) fn refines_before_run(a: &Key, b: &Key) -> bool {
-    Fact::ALL
-        .iter()
-        .all(|&f| f.after_run() || key_value(b, f).is_none() || key_value(a, f) == key_value(b, f))
 }
 
 /// Whether some vector matches both keys.

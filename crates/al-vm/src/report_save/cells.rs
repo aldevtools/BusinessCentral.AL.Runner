@@ -107,7 +107,6 @@ fn cells() -> Vec<Cell> {
     rgba_rows(&mut t);
     no_row_rows(&mut t);
     super::cells_decl::decl_rows(&mut t);
-    super::cells_record::record_rows(&mut t);
     super::cells_rgba_trees::tree_rgba_rows(&mut t);
     super::cells_items::top_level_items_rows(&mut t);
     super::cells_items::tree_tops_rows(&mut t);
@@ -263,18 +262,16 @@ fn stored_rows(t: &mut Vec<Cell>) {
         // The Custom Layout row was measured without a RecordRef only; another call under the RDLC row refuses, where the
         // rows of the other kind would answer with the default layout.
         if call == Call::StaticPlain {
-            for other in [Call::Other, Call::VariableRecordRef] {
-                t.push(cell(
-                    Key {
-                        call: Is(other),
-                        rows: Is(Rows::Some),
-                        ..rdlc
-                    },
-                    Answer::Refuse(STORED_RDLC_OTHER_CALL),
-                    Events::NotChecked,
-                    Evidence::Pinned(STORED_RDLC),
-                ));
-            }
+            t.push(cell(
+                Key {
+                    call: Is(Call::Other),
+                    rows: Is(Rows::Some),
+                    ..rdlc
+                },
+                Answer::Refuse(STORED_RDLC_OTHER_CALL),
+                Events::NotChecked,
+                Evidence::Pinned(STORED_RDLC),
+            ));
             let none = Key {
                 format: Is(format),
                 call: Is(call),
