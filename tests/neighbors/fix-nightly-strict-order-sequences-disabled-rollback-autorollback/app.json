@@ -1,4 +1,0 @@
-{ "id": "ed3e86e8-79fb-41fb-a603-3dda8faabfef", "name": "Neighbor Disabled Rollback autorollback", "publisher": "Neighbor 11091", "version": "1.0.0.0",
-  "platform": "27.0.0.0", "runtime": "16.0",
-  "idRanges": [ { "from": 53950, "to": 53959 } ],
-  "dependencies": [] }

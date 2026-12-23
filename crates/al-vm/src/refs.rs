@@ -10,6 +10,7 @@
 
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
+use crate::key_enabled::KeyUse;
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
@@ -293,7 +294,10 @@ fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
 ///
 /// In a table of an app each of these groups keeps the order its fields are declared in (Order_DeclaredOrder and Order_FlowDeclared of
 /// corpus PR 2321), and the fields of its table extension follow those of the table (Order_ExtensionDeclared), also when the extension is
-/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). With two or more extensions all stay by number.
+/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). Several extensions of one app go by their file
+/// and then by their place in it (Order_ThreeExtensions and Order_ThreeFiles; Order_Folders and Order_FileCase of corpus PR 2336):
+/// `Program::table_extension_order`. Where no cell measures the shape of the extensions (several apps, a table of another app, a path
+/// with another character) all stay by number, as on main.
 fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
@@ -319,31 +323,57 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     // The table extension that declares a field.
     let extension = |i: usize| {
         let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
-        (owner.filter(|&o| o != t.object)).map(|o| &s.engine.program.objects[o as usize])
+        owner.filter(|&o| o != t.object)
     };
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    // Two or more extensions add fields: BC lists those of one file by their place in it, not by their ids (Order_ThreeExtensions of
-    // corpus PR 2321), and several files by file (Order_ThreeFiles, served in pull request 10899). No cell has them of several apps.
-    let mut extensions = fields.iter().filter_map(|&i| extension(i)).map(|e| (e.app, e.id));
-    let first = extensions.next();
-    // The cells read tables of the normal type. A table of another TableType (Temporary: Order_TableTypeTemporary of corpus PR 2415,
-    // open; CRM) has none yet, so main's order. The other types are refused before.
-    let normal_type = matches!(
-        s.engine.object_facts[t.object as usize].table_type,
-        None | Some(al_ir::TableType::Normal)
-    );
-    if !normal_type || extensions.any(|e| Some(e) != first) {
+    let Some(by_file) = extension_places(s, t.object, fields.iter().filter_map(|&i| extension(i))) else {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),
         };
-    }
+    };
+    let place = |i: usize| extension(i).map(|e| place_in(by_file, e));
     let by_number = fields.clone();
-    fields.sort_by_key(|&i| (in_key(i), class(i), extension(i).is_some(), i));
+    fields.sort_by_key(|&i| (in_key(i), class(i), place(i), i));
     FieldOrder {
         assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
         fields: fields.into(),
     }
+}
+
+/// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), or empty when at most one of
+/// them declares a field (`declaring`: the extension of each such field). `None` keeps the order by number: no cell measures the shape of
+/// two or more, or the program has no entry for them (a dependency's table that the compile did not reach). Of the other TableTypes that
+/// are not refused before, Temporary and CRM, the cells read a table without an extension (Order_TableTypeTemporary and
+/// Order_TableTypeCRM of corpus PR 2415) and with one that adds no field (Order_ProcedureExtensionTemporary_KeyFirst, Order_KeyExtensionTemporary_KeyFirst
+/// and Order_ProcedureExtensionCRM_KeyFirst of corpus PR 2479), so a field of an extension of such a table, also a disabled or a removed one,
+/// keeps the order by number.
+fn extension_places(s: &Session, table: u32, declaring: impl Iterator<Item = u32>) -> Option<&[u32]> {
+    use al_ir::TableType::{Crm, Normal, Temporary};
+    let mut declaring: Vec<u32> = declaring.collect();
+    declaring.sort_unstable();
+    declaring.dedup();
+    let field_added = || {
+        let t = s.engine.program.objects[table as usize].table.as_ref();
+        t.is_some_and(|t| t.fields.iter().any(|f| f.declared_in.is_some_and(|o| o != table)))
+    };
+    match &s.engine.object_facts[table as usize].table_type {
+        None | Some(Normal) => {}
+        Some(Temporary | Crm) if !field_added() => {}
+        Some(_) => return None,
+    }
+    if declaring.len() < 2 {
+        return Some(&[]);
+    }
+    let orders = &s.engine.program.table_extension_order;
+    let at = orders.binary_search_by_key(&table, |(t, _)| *t).ok()?;
+    let by_file = orders[at].1.as_deref()?;
+    declaring.iter().all(|e| by_file.contains(e)).then_some(by_file)
+}
+
+/// The place of table extension `ext` in `by_file` ([`extension_places`]); 0 for the one extension of a table.
+fn place_in(by_file: &[u32], ext: u32) -> usize {
+    by_file.iter().position(|&x| x == ext).unwrap_or(0)
 }
 
 impl Session {
@@ -1162,6 +1192,14 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        // An operation a RecordRef method starts shares no view (`records/xrec_view_to_rec.rs`).
+        self.shared_views.ref_op_starts();
+        let r = self.recordref_op_gated(method, lib, args);
+        self.shared_views.ref_op_ends();
+        r
+    }
+
+    fn recordref_op_gated(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
@@ -1208,6 +1246,17 @@ impl Session {
         r
     }
 
+    /// What `RecordRef.GetTable` refuses or raises for its source record before it looks at the ref.
+    fn get_table_source_check(&self, src: &Rec) -> Result<(), Signal> {
+        if crate::records::media_key_marked(src) {
+            return Err(Signal::unsupported(format!(
+                "RecordRef.GetTable of a record {}",
+                crate::records::MEDIA_KEY
+            )));
+        }
+        self.handover_connection_check(src)
+    }
+
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         match method {
             "Open" => return self.rr_open(lib, args),
@@ -1228,8 +1277,8 @@ impl Session {
             // A ref that was never opened takes its table from the record (Assert.RecordIsEmpty does this).
             "GetTable" => {
                 let from_variant = std::mem::take(&mut self.variant_refs.get_table);
-                if matches!(args.first(), Some(Value::Record(src)) if crate::records::media_key_marked(src)) {
-                    return unsupported(format!("RecordRef.GetTable of a record {}", crate::records::MEDIA_KEY));
+                if let Some(Value::Record(src)) = args.first() {
+                    self.get_table_source_check(src)?;
                 }
                 let src = match args.first() {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany
@@ -1442,7 +1491,10 @@ impl Session {
             // As Record.Truncate: every row the filters select goes, with or without the argument
             // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
             // Truncate_WithoutTriggerArgument).
-            "Truncate" => self.recordref_record_op(method, &rec, args),
+            "Truncate" => {
+                self.recordref_permission_call();
+                self.recordref_record_op(method, &rec, args)
+            }
             // Field(FieldName): the name is matched case-insensitively and as given, never trimmed, and a caption is not a
             // name; an unknown name raises FieldNotFound with the supplied text
             // (corpus:"LT P107 RecRef Names"/P107_FieldByName).
@@ -1554,13 +1606,8 @@ impl Session {
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = key_count(&bt) as i64;
-                    if i < 1 || i > count {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: format!("The {} table does not have an active key at index {i}.", t.name),
-                            code: "DB:KeyNotFound".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
+                    if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
+                        return Err(self.current_key_index_error(&bt, &t.name, i, count));
                     }
                     let mut r = rec.borrow_mut();
                     if (i as usize) <= base {
@@ -1575,8 +1622,10 @@ impl Session {
                 }
                 let r = rec.borrow();
                 Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => r.key as i32 + 1,
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
+                    _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
+                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
+                        self.current_system_key_number(&bt)
+                    }
                     _ => -1,
                 }))
             }
@@ -1737,6 +1786,7 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
+            d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             Self::set_table_load_list(&s, &mut d, share);
@@ -1772,9 +1822,13 @@ impl Session {
         };
         let t = self.table(&rec)?;
         match method {
-            // Every key a table declares is enabled: the lowerer does not read key
-            // properties, and no corpus key sets Enabled = false.
-            "Active" => Ok(Value::Boolean(true)),
+            // A key with Enabled = false is not active (`key_enabled.rs`); every other key is.
+            "Active" => Ok(Value::Boolean(self.key_enabled(
+                &t,
+                k,
+                rec.borrow().temporary,
+                &KeyUse::Active,
+            ))),
             "FieldCount" => Ok(Value::Integer(key_fields(&t, k).map_or(0, |f| f.len()) as i32)),
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
             "FieldIndex" => {
@@ -2083,6 +2137,7 @@ impl Session {
                 {
                     return unsupported("FieldRef.CalcSum on a field of another type (not pinned)");
                 }
+                self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
                 Ok(Value::Boolean(true))
             }

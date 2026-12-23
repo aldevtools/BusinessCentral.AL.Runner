@@ -18,7 +18,7 @@ use al_builtins::value::{RecordState, RtType, Value};
 use al_data::Store as _;
 use al_ir as ir;
 use rust_decimal::prelude::ToPrimitive;
-use state::row_block::{exceeds_a_load, fills_a_load, is_a_load, load_size};
+use state::row_block::{LoadRows, exceeds_a_load, fills_a_load, is_a_load, load_size};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -243,6 +243,7 @@ pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
 mod blank_enum_rows;
 mod empty_list_one_row;
+mod grow_block;
 mod held_above;
 mod held_above_close;
 mod held_above_quiet_close;
@@ -505,9 +506,15 @@ impl Session {
     /// The page's `Rec` and `xRec`, those it has: none without a source table or before it opens.
     fn page_records(&self, st: &St) -> Vec<Rec> {
         let s = st.borrow();
-        let (Some(inst), object) = (s.instance.as_ref(), &self.engine.program.objects[s.object as usize]) else {
-            return Vec::new();
-        };
+        match s.instance.as_ref() {
+            Some(inst) => self.instance_records(s.object as usize, inst),
+            None => Vec::new(),
+        }
+    }
+
+    /// The `Rec` and `xRec` of the instance `inst` of page `object` (a report for its request page), those it has.
+    pub(crate) fn instance_records(&self, object: usize, inst: &Rc<RefCell<al_builtins::value::Instance>>) -> Vec<Rec> {
+        let object = &self.engine.program.objects[object];
         let globals = &inst.borrow().globals;
         [object.rec_slot, object.xrec_slot]
             .into_iter()
@@ -668,6 +675,7 @@ impl Session {
             let started = self.page_rec(st).borrow().fields.clone();
             st.borrow_mut().agcr_started = Some(started.into_vec());
         }
+        let apart = self.shared_views.page_trigger_starts(name, &self.page_records(st));
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.
         let vars_before = (declared && name == "onaftergetcurrrecord" && stored_row).then(|| self.row_var_values(st));
         if let Some(r) = page.triggers.iter().find(|(n, _)| n == name).map(|(_, r)| *r) {
@@ -704,6 +712,7 @@ impl Session {
                 }
             }
         }
+        self.shared_views.page_trigger_ends(name, apart);
         if fetch {
             if let Some(held) = held_xrec {
                 self.set_xrec_fields(st, held);
@@ -1258,7 +1267,12 @@ impl Session {
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
-        self.relation_field_no_put_back(&self.page_records(st));
+        let records = self.page_records(st);
+        self.relation_field_no_put_back(&records);
+        // Page code has one view for its Rec and xRec (`xrec-rec-one-view`).
+        if let [rec, x] = records.as_slice() {
+            self.share_view_now(rec, x);
+        }
         let result = self.call(object, r, inst, args);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
