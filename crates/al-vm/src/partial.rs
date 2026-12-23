@@ -69,25 +69,6 @@ pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> bool
     std::mem::replace(&mut r.load.write_mark, true)
 }
 
-/// Whether builtin `id` is a form of `Evaluate`: one that answers false left its variable as it was.
-pub(crate) fn is_evaluate(id: al_builtins::builtin_id::BuiltinId) -> bool {
-    use al_builtins::builtin_id::ids;
-    matches!(
-        id,
-        ids::SYSTEM_EVALUATE_1
-            | ids::SYSTEM_EVALUATEBOUNDED_1
-            | ids::SYSTEM_EVALUATEDATEVARIABLE_1
-            | ids::SYSTEM_EVALUATEENUMFIELD_1
-            | ids::SYSTEM_EVALUATEENUMVARIABLE_1
-            | ids::SYSTEM_EVALUATEISOLATIONLEVELVARIABLE_1
-            | ids::SYSTEM_EVALUATELOCALVARIABLE_1
-            | ids::SYSTEM_EVALUATEMEMBERLESSVAROPTION_1
-            | ids::SYSTEM_EVALUATEMEMBERLESSVAROPTIONELEMENT_1
-            | ids::SYSTEM_EVALUATEOPTIONFIELD_1
-            | ids::SYSTEM_EVALUATEVARIABLEOPTION_1
-    )
-}
-
 /// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
 pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
     r.load.buffer = Some(Buffer {

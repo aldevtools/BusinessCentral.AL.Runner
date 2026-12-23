@@ -131,15 +131,9 @@ impl Session {
             (Some(ir::Arg::Ref(p)), Some(v)) => Some((p, v)),
             _ => None,
         };
-        // A failed `Evaluate` into a record field stores nothing (assumption `load-fields-written`).
-        let args = match args {
-            [ir::Arg::Ref(p @ ir::Place::Field(..)), ..]
-                if matches!(ret, Value::Boolean(false)) && crate::partial::is_evaluate(id) =>
-            {
-                self.note_by_ref_write(p, f)?;
-                &[]
-            }
-            _ => args,
+        let args = match crate::var_decimal_field::answered_without_store(id, &ret) {
+            true => self.unstored_operands(args, f)?,
+            false => args,
         };
         self.builtin_write_back(id, class, back, args, &mut values, drain_pending, f)?;
         self.return_vec(values);
@@ -162,7 +156,7 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
-        if f.decimal_fields.is_some() {
+        if f.bound_fields.is_some() {
             self.var_decimal_builtin_back(id, args, values, f)?;
         }
         if let Some((p, v)) = recv {
@@ -1012,8 +1006,8 @@ impl Session {
         if facts.var_codeunits {
             self.events.next_var_codeunits = self.var_codeunits_of(object, routine, args, &values, f);
         }
-        if facts.var_decimals {
-            self.events.next_decimal_fields = self.decimal_fields_of((object, routine), args, &values, try_call, f);
+        if facts.binds_fields {
+            self.events.next_bound_fields = self.bound_fields_of((object, routine), args, &values, try_call, f)?;
         }
         if facts.dotnet_refs {
             self.dotnet.next_direct_params = self.direct_dotnet_params((object, routine), args, f);
@@ -1068,7 +1062,7 @@ impl Session {
             self.events.next_var_codeunits.clear();
         }
         // A call refused before its frame was made leaves them behind.
-        self.events.next_decimal_fields = None;
+        self.events.next_bound_fields = None;
         self.dotnet.next_direct_params = None;
         if var_lens {
             self.events.next_var_lens.clear();
@@ -1799,6 +1793,7 @@ impl Session {
         how: Store,
     ) -> Result<(), Signal> {
         let assign = how.assigns();
+        let call_back = matches!(how, Store::CallBack { .. });
         self.buffer_connection_check(rc)?;
         let write = match how {
             Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
@@ -1828,11 +1823,14 @@ impl Session {
             BlobMove::WriteBack
         };
         let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, how, Holder::Other, || FieldKind::Plain)?;
+        // The callee marked the record when it wrote its `var` parameter (`var_decimal_field.rs`): the write-back marks only
+        // a value that a write without a note left.
+        let written = !call_back || r.load.write_mark || !v.identical(&r.fields[pos]);
         r.before_field_write();
         crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         r.touched = true;
-        r.assigned = true;
-        r.load.write_mark = true;
+        r.assigned |= written;
+        r.load.write_mark |= written;
         if r.load.partial {
             r.load.written(pos);
         }
