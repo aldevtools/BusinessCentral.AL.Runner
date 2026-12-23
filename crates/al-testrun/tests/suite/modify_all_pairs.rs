@@ -65,7 +65,7 @@ fn issue_10437_several_pairs_run_through_the_assumption() {
         ("RefuseValueTooLong", "a value its field cannot take"),
         ("RefusePrimaryKey", "a primary key field"),
         ("RefuseSystemId", "of a normal table"),
-        ("RefuseAudit", "of a normal table"),
+        ("RefuseAudit", "an audit field"),
         ("RefuseBoolean", "of a normal table"),
         ("RefuseFlowField", "of a normal table"),
         ("RefuseRecordRef", "builtin RecordRef.ModifyAll#1 is not implemented"),
@@ -181,7 +181,12 @@ fn issue_10437_the_extended_table_cells() {
     let results = run(include_str!("modify_all_pairs_ext.al"), "30.0");
     assert_eq!(results.len(), 13, "{results:?}");
     for (test, outcome, _) in &results {
-        assert_eq!(outcome, &Outcome::Pass, "{test}");
+        // BC raises nothing there; what decides it is not measured, so the runner does not run it.
+        if test == "D2_OldDateTimeInSecondPairWithNoMatchingRow" {
+            assert!(matches!(outcome, Outcome::NotRun(_)), "{outcome:?}");
+        } else {
+            assert_eq!(outcome, &Outcome::Pass, "{test}");
+        }
     }
 }
 

@@ -45,6 +45,9 @@ impl Session {
             if several && t.keys[0].contains(&pos) {
                 return unsupported("ModifyAll of several fields with a primary key field (not measured)");
             }
+            if several && t.fields[pos].id > 2_000_000_000 {
+                return unsupported("ModifyAll of several fields with an audit field (not measured)");
+            }
             if several && self.auto_increment_field(t)? == Some(pos) {
                 return unsupported("ModifyAll of several fields with an AutoIncrement field (not measured)");
             }
