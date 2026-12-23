@@ -162,8 +162,10 @@ impl Session {
         }
         if let Some(ir::PropVal::Lit(ml)) = ctl.prop("captionml") {
             assume(Assumption::CaptionClassFieldLanguage);
-            let entry = al_builtins::format::caption_ml_text(ml, self.global_language()).map_err(Signal::unsupported)?;
-            return entry.map_or_else(|| unsupported("a control CaptionML without an entry for the language or ENU"), Ok);
+            if let Ok(Some(caption)) = al_builtins::format::caption_ml_text(ml, self.global_language()) {
+                return Ok(caption);
+            }
+            // A language or a list the probe has no cell for keeps the source field's caption, or the control's name.
         }
         let Some((def, pos)) = self.control_table_field(st, idx) else {
             return Ok(ctl.name.clone());
