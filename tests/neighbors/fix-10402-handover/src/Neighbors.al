@@ -22,7 +22,7 @@ table 50940 "PIN Row"
         Note := 'TRIG';
         if Mode = 1 then
             Get(Id);
-        if Mode = 4 then
+        if (Mode = 4) or (Mode = 6) then
             SetRange(Id, Id);
         if Mode = 5 then
             xRec.Note := 'W';
@@ -57,6 +57,7 @@ codeunit 50942 C
     procedure Rows(Mode: Integer)
     var R: Record "PIN Row"; Log: Codeunit "PIN Log"; i: Integer;
     begin
+        R.DeleteAll(false);
         for i := 1 to 2 do begin R.Id := i; R.Note := 'ROW' + Format(i); R.Mode := Mode; R.Insert(false); end;
         R.SetRange(Id, 1, 2);
         Log.Take();
@@ -66,6 +67,7 @@ codeunit 50942 C
     procedure Marked()
     var R: Record "PIN Row"; Log: Codeunit "PIN Log";
     begin
+        R.DeleteAll(false);
         R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
         R.Mark(true);
         R.MarkedOnly(true);
@@ -76,12 +78,46 @@ codeunit 50942 C
     procedure Sorted()
     var R: Record "PIN Row"; Log: Codeunit "PIN Log";
     begin
+        R.DeleteAll(false);
         R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
         R.SetCurrentKey(Note);
         Log.Take();
         R.DeleteAll(true);
         if Log.Take() = '' then Error('no log');
     end;
+    procedure Temporary()
+    var R: Record "PIN Row" temporary; Log: Codeunit "PIN Log";
+    begin
+        R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
+        Log.Take();
+        R.DeleteAll(true);
+        if Log.Take() = '' then Error('no log');
+    end;
+    procedure Partial()
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log";
+    begin
+        R.DeleteAll(false);
+        R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
+        R.SetLoadFields(Note);
+        Log.Take();
+        R.DeleteAll(true);
+        if Log.Take() = '' then Error('no log');
+    end;
+    procedure Grouped()
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log";
+    begin
+        R.DeleteAll(false);
+        R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
+        R.FilterGroup(2);
+        R.SetRange(Id, 1);
+        Log.Take();
+        R.DeleteAll(true);
+        if Log.Take() = '' then Error('no log');
+    end;
+    [Test] procedure TemporaryRows() begin Temporary(); end;
+    [Test] procedure PartialRows() begin Partial(); end;
+    [Test] procedure FilterGroupRows() begin Grouped(); end;
+    [Test] procedure OwnSetRange() begin Rows(6); end;
     [Test] procedure Plain() begin Rows(0); end;
     [Test] procedure SubscriberWritesTwo() begin Rows(4); end;
     [Test] procedure XRecWritten() begin Rows(5); end;
