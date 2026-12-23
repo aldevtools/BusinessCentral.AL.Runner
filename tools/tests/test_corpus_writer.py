@@ -74,5 +74,24 @@ class AddMore(Base):
         self.assertIn('procedure P_More1()', self.read(al))
 
 
+class Obsmode(Base):
+    def test_the_helper_is_found_by_name_in_both_corpus_layouts(self):
+        helper = '    procedure Finish()\n    begin\n    end;\n}\n\n// Kept from an earlier run\n'
+        for folder in ('al-language', 'al-language-support'):
+            corpus = os.path.join(self.tmp.name, folder)
+            rel = os.path.join('tests', folder, '_fixtures', 'ProbeObserver.Codeunit.al')
+            os.makedirs(os.path.dirname(os.path.join(corpus, rel)))
+            path = self.write(os.path.join(folder, rel), helper)
+            git = ['git', '-C', corpus, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+            for args in (['init', '-q'], ['add', rel], ['commit', '-qm', 'x']):
+                subprocess.check_call(git + args)
+            env = dict(os.environ, CORPUS=corpus)
+            for mode, observing in (('on', True), ('off', False)):
+                r = subprocess.run([sys.executable, os.path.join(TOOLS, 'obsmode.py'), mode],
+                                   capture_output=True, text=True, env=env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual('SingleInstance = true' in self.read(path), observing)
+
+
 if __name__ == '__main__':
     unittest.main()
