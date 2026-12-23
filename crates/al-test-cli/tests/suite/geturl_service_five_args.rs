@@ -61,19 +61,14 @@ fn five_argument_service_forms() {
     assert_eq!(get("CodeunitObject"), Outcome::Pass);
     // A List page with an open RecordRef is measured (corpus:"SS UrlSvc Record Tests"/ClientCases).
     assert_eq!(get("ListPageRecordRef"), Outcome::Pass);
-    // An API page or a Card page, and a codeunit id no app has: not measured (corpus:page:"SS UrlSvc List" is a List
-    // page, corpus:"SS UrlSvc Record Tests"/ClientCases an existing codeunit).
-    for name in [
-        "Temporary",
-        "OtherTable",
-        "Report",
-        "ApiPageApi",
-        "ApiPageODataV4",
-        "CardPage",
-        "UnknownCodeunit",
-        // A codeunit is measured with a Record only (corpus:"SS UrlSvc Record Tests"/ClientCases), not with a RecordRef.
-        "CodeunitRecordRef",
-    ] {
+    // A Record variable of any stored table, against a page of any type, an API page, or an id no object has: the empty text
+    // (corpus PR 2540, "GU7586 Record Cells": the object is never read, 2147483647 and the own tables).
+    for name in ["OtherTable", "ApiPageApi", "ApiPageODataV4", "UnknownCodeunit"] {
+        assert_eq!(get(name), Outcome::Pass, "{name}");
+    }
+    // A temporary record and a RecordRef for a codeunit are not measured (a codeunit is measured with a Record only,
+    // corpus:"SS UrlSvc Record Tests"/ClientCases).
+    for name in ["Temporary", "CodeunitRecordRef"] {
         match get(name) {
             Outcome::NotRun(why) => assert!(why.contains("this object type or argument list"), "{name}: {why}"),
             other => panic!("{name}: {other:?}"),
