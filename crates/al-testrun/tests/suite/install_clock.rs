@@ -17,6 +17,7 @@ fn with(first: &str, second: &str, more: &str, test: &str) -> TestResult {
         r#"
 table 50300 "Row" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Login; DateTime) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
 table 50306 "Source" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+table 50307 "Copied" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
 codeunit 50301 "First"
 {{
     Subtype = Install;
@@ -70,6 +71,18 @@ fn refused(r: &TestResult, field: &str) {
 fn created_at_of_rows_two_routines_add_with_a_checked_insert_is_served_and_marked() {
     passes_marked(&with(CHECKED, CHECKED, "", "RunOrder"));
     passes_marked(&with(CHECKED, CHECKED, "", "ThroughRef"));
+}
+
+/// A RecordRef write that adds no row, and a CopyRows or a RecordRef insert into another table, add no row to it.
+#[test]
+fn created_at_is_served_when_a_routine_adds_rows_to_other_tables_in_other_ways() {
+    for more in [
+        "Ref.GetTable(R); if Ref.Modify() then;",
+        "Ref.Open(50306); Ref.Field(1).Value := 1; if Ref.Insert() then;",
+        "DT.SetTables(Database::Source, Database::Copied); DT.AddFieldValue(1, 1); DT.CopyRows();",
+    ] {
+        passes_marked(&with(&format!("{CHECKED} {more}"), CHECKED, "", "RunOrder"));
+    }
 }
 
 #[test]

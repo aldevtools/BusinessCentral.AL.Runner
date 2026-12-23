@@ -2,7 +2,7 @@
 //! routines in one part (assumption `install-row-created-at`). Entry: [`add`].
 
 use crate::baseline::other_inserts;
-use crate::install::{Closure, Order, order_of};
+use crate::install::{Closure, Order, label, order_of};
 use al_sema::lower::Lowered;
 use al_vm::InstallFacts;
 
@@ -33,8 +33,11 @@ pub(crate) fn add(
         let others = other_inserts(lowered, routines[i].0, routines[i].1);
         for &t in c.written.union(&others) {
             let why = refused.clone().or_else(|| {
-                (others.contains(&t)).then(|| {
-                    "an install routine adds rows to it in another way than `if Insert() then`, and when BC stamps such a row is not pinned (issue 11009)".to_string()
+                others.contains(&t).then(|| {
+                    format!(
+                        "{} adds rows to it in another way than `if Insert() then`, and when BC stamps such a row is not pinned (issue 11009)",
+                        label(lowered, routines[i].0, routines[i].1)
+                    )
                 })
             });
             let fact = out

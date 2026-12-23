@@ -595,8 +595,13 @@ fn unseeded_tables(
 struct RecRefWrites {
     /// The tables an insert other than `if Record.Insert() then` can add a row to ([`other_inserts`]).
     other_inserts: BTreeSet<u32>,
-    /// `DataTransfer.CopyRows` runs: it can add rows to any table.
+    /// `DataTransfer.CopyRows` runs, and the tables `DataTransfer.SetTables` names as its destination with a constant id.
     copies_rows: bool,
+    copied_to: BTreeSet<u32>,
+    /// A `DataTransfer.SetTables` whose destination is known only at run time.
+    copied_anywhere: bool,
+    /// An Insert on a RecordRef: it can add a row to every table a RecordRef write can reach.
+    ref_inserts: bool,
     /// The tables a `RecordRef.Open` with a constant id or a `RecordRef.GetTable` of a stored record opens.
     opens: BTreeSet<u32>,
     /// A RecordRef whose table `opens` may not hold: every source other than those two (an `Open` with a table id known
@@ -714,30 +719,40 @@ impl WriteWalk<'_> {
     /// `NavApp.LoadPackageData(Database::X)` with a constant table id writes the rows of table X (al-runner issue 7359:
     /// a refused load leaves the table without the rows the app ships, as a stopped root's Insert does).
     fn package_data_table(&mut self, args: &[Arg]) {
-        let Some(Arg::Value(Expr::Const(al_ir::Const::Integer(n)))) = args.first() else {
-            return;
+        if let Some(t) = self.const_table(args.first()) {
+            self.out.extend(t);
+            self.recref.other_inserts.extend(t);
+        }
+    }
+    /// The table a constant table id names (`Some(None)`: no table of the program has it); `None` for any other argument.
+    fn const_table(&self, arg: Option<&Arg>) -> Option<Option<u32>> {
+        let Some(Arg::Value(Expr::Const(al_ir::Const::Integer(n)))) = arg else {
+            return None;
         };
         let found = self
             .heads
             .iter()
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id.is_some_and(|id| i64::from(id) == i64::from(*n)));
-        if let Some(t) = found {
-            self.out.insert(t as u32);
-            self.recref.other_inserts.insert(t as u32);
+        Some(found.map(|t| t as u32))
+    }
+    /// The DataTransfer calls that add rows ([`other_inserts`]).
+    fn data_transfer(&mut self, method: &str, args: &[Arg]) {
+        match method {
+            "SetTables" => match self.const_table(args.get(1)) {
+                Some(t) => self.recref.copied_to.extend(t),
+                None => self.recref.copied_anywhere = true,
+            },
+            "CopyRows" => self.recref.copies_rows = true,
+            _ => {}
         }
     }
     /// `RecordRef.Open`, `RecordRef.GetTable`, `RecordRef.Get` and the RecordRef writes on `receiver`, for
     /// [`RecRefWrites`].
     fn recordref(&mut self, method: &str, receiver: &Arg, args: &[Arg]) {
         match method {
-            "Open" => match args.first() {
-                Some(Arg::Value(Expr::Const(al_ir::Const::Integer(n)))) => {
-                    let found = self.heads.iter().position(|o| {
-                        o.kind == al_ir::ObjKind::Table && o.id.is_some_and(|id| i64::from(id) == i64::from(*n))
-                    });
-                    self.recref.opens.extend(found.map(|t| t as u32));
-                }
-                _ => self.recref.any_table = true,
+            "Open" => match self.const_table(args.first()) {
+                Some(t) => self.recref.opens.extend(t),
+                None => self.recref.any_table = true,
             },
             "GetTable" => {
                 let place = match args.first() {
@@ -754,6 +769,7 @@ impl WriteWalk<'_> {
             "Get" | "GetTableVariant" => self.recref.any_table = true,
             "Insert" | "Modify" | "Rename" | "ModifyAll" | "Delete" | "DeleteAll" | "Truncate" => {
                 self.recref.writes = true;
+                self.recref.ref_inserts |= method == "Insert";
                 let local = match receiver {
                     Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))) => *i >= self.root_params,
                     _ => false,
@@ -855,7 +871,9 @@ impl WriteWalk<'_> {
                 args,
                 ret_used,
             } => {
-                self.recref.copies_rows |= id.name().starts_with("DataTransfer.CopyRows");
+                if let Some(rest) = id.name().strip_prefix("DataTransfer.") {
+                    self.data_transfer(rest.split('#').next().unwrap_or(""), args);
+                }
                 if self.loads && id.name() == "NavApp.LoadPackageData#1" {
                     self.package_data_table(args);
                 }
@@ -995,7 +1013,12 @@ fn write_reach(
             .map(|t| t as u32)
     };
     let mut other_inserts = std::mem::take(&mut recref.other_inserts);
+    // A CopyRows without a SetTables in the reach copies to a table other code set.
     if recref.copies_rows {
+        other_inserts.extend(&recref.copied_to);
+    }
+    let copied_anywhere = recref.copied_anywhere || recref.copied_to.is_empty();
+    if recref.copies_rows && copied_anywhere {
         other_inserts.extend(tables());
     }
     if recref.writes {
@@ -1004,7 +1027,9 @@ fn write_reach(
             opened.extend(tables());
         }
         out.extend(&opened);
-        other_inserts.extend(opened);
+        if recref.ref_inserts {
+            other_inserts.extend(opened);
+        }
     }
     // Rows that event subscribers of those writes add are not counted: which of them run depends on
     // data (a subscriber that writes a table when something else is configured), and counting every
@@ -1018,7 +1043,8 @@ fn tables_written_in(lowered: &Lowered, object: usize, routine: usize, mode: (bo
 }
 
 /// The tables the reach can add a row to in another way than `if Record.Insert() then`: a plain `Insert()`, an Insert with
-/// arguments, a write through a `RecordRef`, `NavApp.LoadPackageData`, `DataTransfer.CopyRows` (`install_created.rs`).
+/// arguments, an Insert on a `RecordRef`, `NavApp.LoadPackageData` with a constant table id, `DataTransfer.CopyRows`
+/// (`install_created.rs`).
 pub(crate) fn other_inserts(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
     write_reach(lowered, object, routine, (true, false)).2
 }
