@@ -1303,6 +1303,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
+                self.note_typed_card_under_provider_new(st);
                 self.save_unsaved_host_first(st)?;
                 self.insert_untouched_new_host(st)?;
                 self.new_record(st)

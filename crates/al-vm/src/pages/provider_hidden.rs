@@ -166,10 +166,12 @@ impl Session {
             && self.engine.object_facts[object].page_type == Some(ir::PageType::Card)
     }
 
-    /// The pin of a `read_only_chain_part` over no rows covers a part without OnNewRecord; its OnNewRecord is assumed.
+    /// The pin of a `read_only_chain_part` over no rows covers a ListPart without OnNewRecord. Its OnNewRecord is assumed,
+    /// and so is every CardPart Provider's run of the triggers (`read_only_factbox_card_provider`), which no pin covers.
     pub(super) fn note_read_only_chain_part_new_record(&self, st: &St) {
         let object = st.borrow().object as usize;
-        if self.declares_or_ext_declares(st, "onnewrecord")
+        if self.read_only_factbox_card_provider(st)
+            || self.declares_or_ext_declares(st, "onnewrecord")
             || self.engine().events.is_subscribed(object, "onnewrecordevent")
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderChainReadOnlyPartNewRecord);
@@ -370,6 +372,7 @@ impl Session {
         st: &St,
         how: al_builtins::page_op::PageMethod,
     ) -> Result<bool, Signal> {
+        self.note_linked_move_over_own_new_line(st, how)?;
         if !st.borrow().provider_loaded_no_row {
             return Ok(false);
         }
@@ -390,6 +393,69 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
         Ok(true)
+    }
+
+    /// Last() or GoToKey() on a linked repeater part whose Provider passes its own new line, with a row stored under the
+    /// link's blank values: the runner runs the part's triggers, BC runs none (assumption provider-empty-shows-no-row;
+    /// state table group G, `CTRW*_GoKey` and `CTRW*_Last`).
+    fn note_linked_move_over_own_new_line(
+        &mut self,
+        st: &St,
+        how: al_builtins::page_op::PageMethod,
+    ) -> Result<(), Signal> {
+        use al_builtins::page_op::PageMethod as M;
+        if matches!(how, M::Last | M::GoToKey)
+            && matches!(self.linked_provider_passes(st), Some((_, _, ProviderPass::OwnNewLine)))
+            && self.has_repeater(st)
+        {
+            let rec = self.page_rec(st);
+            let filters = rec.borrow().filters.iter().cloned().collect();
+            if self.stored_rows_passing(&rec, filters)? != 0 {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+            }
+        }
+        Ok(())
+    }
+
+    /// An editable repeater Provider in `area(FactBoxes)`, opened for edit, that passes no row: the runner reads 0 in its
+    /// numeric fields where BC reads empty (assumption provider-empty-shows-no-row; state table group A, `*RW*_z0E`).
+    pub(super) fn note_editable_factbox_provider_without_row(&self, host: &St, control: usize, link: &ir::PartLink) {
+        let editable = link
+            .provider
+            .is_some_and(|p| page_of(&self.engine(), host).controls[p].factbox)
+            && self.link_page(host, control).is_some_and(|p| {
+                p.borrow().mode == PageMode::Edit && !self.says_editable_false(&p) && self.has_repeater(&p)
+            });
+        if editable {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+        }
+    }
+
+    /// New() on a repeater Provider in `area(FactBoxes)` while a linked CardPart holds a typed value: the runner stores the
+    /// value, BC drops it (assumption provider-empty-shows-no-row; state table group D, `FBRWCW_New` and `FBRWCW_NewSet`).
+    pub(super) fn note_typed_card_under_provider_new(&self, st: &St) {
+        let Some((host, idx)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
+        else {
+            return;
+        };
+        if !(page_of(&self.engine(), &host).controls[idx].factbox && self.has_repeater(st)) {
+            return;
+        }
+        let typed = Self::open_parts_with_hidden(&host).into_iter().any(|(i, part)| {
+            page_of(&self.engine(), &host).controls[i]
+                .part_link
+                .as_ref()
+                .is_some_and(|l| l.provider == Some(idx))
+                && part.borrow().dirty
+                && !self.has_repeater(&part)
+        });
+        if typed {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+        }
     }
 
     /// A CardPart Provider in `area(FactBoxes)` that loaded no row, where the move's answer differs from BC's. With a row
@@ -495,9 +561,13 @@ impl Session {
             && self
                 .link_page(host, control)
                 .is_some_and(|p| self.says_editable_false(&p) && self.has_repeater(&p))
-            && Self::open_parts_with_hidden(host)
-                .into_iter()
-                .any(|(i, linked)| i == control && self.says_editable_false(&linked))
+            && Self::open_parts_with_hidden(host).into_iter().any(|(i, linked)| {
+                let object = linked.borrow().object as usize;
+                i == control
+                    && self.says_editable_false(&linked)
+                    && self.has_repeater(&linked)
+                    && self.engine.object_facts[object].page_type_lower() == "listpart"
+            })
     }
 
     /// The host, the control and `provider_passes` of the Provider that part `st` is linked through; `None` for a part
