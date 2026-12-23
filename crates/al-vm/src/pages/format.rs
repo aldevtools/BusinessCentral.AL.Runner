@@ -1631,29 +1631,20 @@ impl Session {
         st.borrow().mode != PageMode::View && self.editable_as_a_whole(st)
     }
 
-    /// What a test's `Editable()` of the page and its controls reads: `page_editable`, or a page whose `OpenView` opens
-    /// editable (`view_opens_editable`). The runtime's own steps keep asking `page_editable`: only the read is measured.
-    pub(super) fn test_read_editable(&self, st: &St) -> bool {
-        self.page_editable(st) || (self.view_opens_editable(st) && self.editable_as_a_whole(st))
-    }
-
     /// `TestPage.OpenView` of a Worksheet, StandardDialog or NavigatePage opens editable (assumption
-    /// open-view-editable-page-types).
-    fn view_opens_editable(&self, st: &St) -> bool {
+    /// open-view-editable-page-types). Only a test's `Editable()` asks, and records the assumption where its answer
+    /// differs; the runtime's own steps keep asking `page_editable`: only the read is measured.
+    pub(super) fn view_opens_editable(&self, st: &St) -> bool {
         use al_ir::PageType as T;
         let s = st.borrow();
-        let opens = s.mode == PageMode::View
+        s.mode == PageMode::View
             && s.opened_by_test
             && !s.mode_switched_since_open
             && s.host.is_none()
             && matches!(
                 self.engine.object_facts[s.object as usize].page_type,
                 Some(T::Worksheet | T::StandardDialog | T::NavigatePage)
-            );
-        if opens {
-            assume(Assumption::OpenViewEditablePageTypes);
-        }
-        opens
+            )
     }
 
     /// `page_editable` apart from the open mode: neither the page's property, `CurrPage.Editable(false)` nor a lookup lock says no.
@@ -1695,7 +1686,7 @@ impl Session {
         self.control_editable_for(st, idx, false)
     }
 
-    /// `control_editable`; `test_read`: a test's `Editable()` asks (`test_read_editable`).
+    /// `control_editable`; `test_read`: a test's `Editable()` asks (`view_opens_editable`).
     pub(super) fn control_editable_for(&mut self, st: &St, idx: usize, test_read: bool) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
         if self.failed_step_reads_blank(st, idx) {
@@ -1832,18 +1823,22 @@ impl Session {
                 }
             }
         }
-        let page_editable = if test_read {
-            self.test_read_editable(st)
-        } else {
-            self.page_editable(st)
-        } && !(rec_bound && open_lock == Some(PageMode::New));
+        let locked = rec_bound && open_lock == Some(PageMode::New);
+        let kept = self.page_editable(st);
+        let view_opens = test_read && !kept && self.view_opens_editable(st) && self.editable_as_a_whole(st);
         // A Worksheet opened for view answers the Editable expression of a repeater control, read-only as the page is
         // (corpus:"LT RT Ed Tests"/RT_EdWs_OpenView_GoToRecord_AB
         // RT_EdWs_OpenView_GoToRecord_AB `A:No/No`, `B:Yes/Yes`). Only that reason for a read-only page is pinned.
-        if rec_bound && !page_editable && self.view_worksheet_expression(st, idx) {
-            return self.row_prop_bool(st, idx, "editable", true);
+        let view_expression = rec_bound && !(kept && !locked) && self.view_worksheet_expression(st, idx);
+        let allows = |page_editable: bool| !rec_bound || (page_editable && !locked) || view_expression;
+        if !allows(kept || view_opens) {
+            return Ok(false);
         }
-        Ok((!rec_bound || page_editable) && self.row_prop_bool(st, idx, "editable", true)?)
+        let answer = self.row_prop_bool(st, idx, "editable", true)?;
+        if answer && !allows(kept) {
+            assume(Assumption::OpenViewEditablePageTypes);
+        }
+        Ok(answer)
     }
 
     /// A repeater control with an Editable expression of the page's own variables, on a Worksheet opened for view that is

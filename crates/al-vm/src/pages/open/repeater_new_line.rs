@@ -58,9 +58,10 @@ impl Session {
         if let Some(b) = self.factbox_part_editable(st) {
             return Ok(b);
         }
-        if self.test_read_editable(st) {
+        if self.page_editable(st) {
             return Ok(true);
         }
+        let view_opens = self.view_opens_editable(st) && self.editable_as_a_whole(st);
         // A preset of false on these page types locks the fields and leaves the page Editable() Yes (assumption
         // trap-page-editable-preset).
         let preset_locks_fields_only = {
@@ -76,7 +77,10 @@ impl Session {
                 )
         };
         if preset_locks_fields_only && !self.says_editable_false(st) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrapPageEditablePreset);
+            // With the preset on the variable alone, its fields locked: the page read No.
+            if st.borrow().variable_preset == Some(false) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrapPageEditablePreset);
+            }
             return Ok(true);
         }
         let object = st.borrow().object as usize;
@@ -86,6 +90,11 @@ impl Session {
             s.mode == PageMode::View && !s.editable_off && !s.lookup && s.host.is_none()
         };
         let page_says_read_only = self.says_editable_false(st);
-        Ok(worksheet && only_view && !page_says_read_only && self.repeater_line(st)? == RepeaterLine::Denied)
+        let read_only_worksheet =
+            worksheet && only_view && !page_says_read_only && self.repeater_line(st)? == RepeaterLine::Denied;
+        if view_opens && !read_only_worksheet {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenViewEditablePageTypes);
+        }
+        Ok(view_opens || read_only_worksheet)
     }
 }

@@ -764,6 +764,28 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// `Editable` of a Page variable whose page is not open: `Editable(x)` presets what a run opens with
+    /// (`take_editable_preset`), `Editable()` reads it, else the page's own `Editable` property (corpus
+    /// corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers:
+    /// a page with `Editable = false` reads No before it runs).
+    fn page_var_editable(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
+        if let Some(v) = args.first() {
+            let on = ops::truthy(v)?;
+            let mut s = st.borrow_mut();
+            s.editable_preset = Some(on);
+            s.variable_preset = Some(on);
+            return Ok(Value::Null);
+        }
+        let own = !self.says_editable_false(st);
+        let s = st.borrow();
+        let now = s.editable_preset.unwrap_or(own);
+        // A run took the value (assumption trap-page-editable-preset).
+        if now != s.variable_preset.unwrap_or(own) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrapPageEditablePreset);
+        }
+        Ok(Value::Boolean(now))
+    }
+
     pub(super) fn test_page_op_inner(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         if method.recv() == PageRecv::TestPage
             && self.is_request_page(st)
@@ -989,20 +1011,7 @@ impl Session {
                 // what the page opens with, for Run and RunModal alike
                 // (corpus:"Probe Page Variable Editable").
                 if !st.borrow().open {
-                    return match args.first() {
-                        Some(v) => {
-                            let on = ops::truthy(v)?;
-                            st.borrow_mut().editable_preset = Some(on);
-                            Ok(Value::Null)
-                        }
-                        // What it was set to, else the page's own `Editable` property (corpus
-                        // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
-                        // reads No before it runs).
-                        None => {
-                            let own = !self.says_editable_false(st);
-                            Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
-                        }
-                    };
+                    return self.page_var_editable(st, args);
                 }
                 match args.first() {
                     // CurrPage.Editable(false) in OnOpenPage makes the page, page-variable controls

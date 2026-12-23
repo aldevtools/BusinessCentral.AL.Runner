@@ -293,6 +293,7 @@ closed_check! {
     new_row_stored_by_part_access: !*new_row_stored_by_part_access,
     blank_key_edit_reread: !*blank_key_edit_reread,
     editable_preset: editable_preset.is_none(),
+    variable_preset: variable_preset.is_none(),
     caption: caption.is_none(),
     caption_set: untouched(caption_set),
     parts: parts.is_empty(),

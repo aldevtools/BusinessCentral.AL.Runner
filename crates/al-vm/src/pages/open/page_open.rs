@@ -213,11 +213,15 @@ impl Session {
             // OnInit reads the page's own Editable, not what the variable was set to before (pages/PWPageVariableEditable.al:221-240;
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
-            let preset = st.borrow_mut().editable_preset.take();
+            let (preset, variable) = {
+                let mut s = st.borrow_mut();
+                (s.editable_preset.take(), s.variable_preset.take())
+            };
             let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
+                s.variable_preset = variable;
             }
             drop(s);
             r?;

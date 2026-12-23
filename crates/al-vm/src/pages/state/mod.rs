@@ -1131,6 +1131,9 @@ pub struct PageState {
     /// `P.Editable(false)` or `P.Editable := false` on a Page variable before it runs: the page
     /// opens non-editable (corpus:"Probe Page Variable Editable").
     pub editable_preset: Option<bool>,
+    /// What `Editable(x)` on the Page variable last set; no run takes it. The answers without assumption
+    /// trap-page-editable-preset come from it, and a mark is recorded only where the answer differs from those.
+    pub variable_preset: Option<bool>,
     /// The preset the last run took (`take_editable_preset`): a run consumes `editable_preset`.
     pub open_preset: Option<bool>,
     /// The open that starts is a non-modal `Page.Run` of a Card (`begin_handled_run`): what its OnInit assigned to
@@ -1557,13 +1560,10 @@ impl PageState {
         !std::mem::replace(&mut self.inited, true)
     }
 
-    /// The `Editable` preset this run takes, leaving none for the next one (assumption trap-page-editable-preset: the
-    /// preset, and a later run of a variable that had one).
+    /// The `Editable` preset this run takes, leaving none for the next one (assumption trap-page-editable-preset).
+    /// Marked where the taking is read: `editable_after_init`, `run_preset` and the Page variable's `Editable()`.
     pub(crate) fn take_editable_preset(&mut self) -> Option<bool> {
         let preset = self.editable_preset.take();
-        if preset.is_some() || self.open_preset.is_some() {
-            assume(Assumption::TrapPageEditablePreset);
-        }
         if preset.is_some() {
             self.open_preset = preset;
         }
@@ -1572,7 +1572,11 @@ impl PageState {
 
     /// The preset the running page took, or one it still holds (a part takes none).
     pub(crate) fn run_preset(&self) -> Option<bool> {
-        self.editable_preset.or(self.open_preset)
+        let preset = self.editable_preset.or(self.open_preset);
+        if preset.is_some() != self.variable_preset.is_some() {
+            assume(Assumption::TrapPageEditablePreset);
+        }
+        preset
     }
 
     /// OnInit has run: the Editable set on the page variable before it ran applies now, and what OnInit assigned to
@@ -1586,12 +1590,15 @@ impl PageState {
                 self.editable_off = !on;
                 self.editable_off_in_open = false;
             }
-            None if stands && self.editable_off => assume(Assumption::TrapPageEditablePreset),
             None if stands => {}
             None => {
                 self.editable_off = false;
                 self.editable_off_in_open = false;
             }
+        }
+        let variable_alone = (self.variable_preset == Some(false), false);
+        if (self.editable_off, self.editable_off_in_open) != variable_alone {
+            assume(Assumption::TrapPageEditablePreset);
         }
         self.editable_set_later = None;
         self.open_editable = self.open_editable.after_init();
