@@ -2557,6 +2557,10 @@ fn start_isolation(
     session.stop_noting_tx_ends();
     let sequences = (isolation == TestIsolation::Codeunit)
         .then(|| crate::isolation::CodeunitSequences::begin(session, measured_runner));
+    // What an asserterror leaves of a Delete there reads them (al-vm `sequence_start/tx_changes.rs` `disabled_step_fate`).
+    if isolation == TestIsolation::Disabled {
+        session.note_tx_ends(false);
+    }
     session.begin_codeunit_row_locks(isolation == TestIsolation::Codeunit && !execute, onrun_from);
     (checkpoint, sequences)
 }

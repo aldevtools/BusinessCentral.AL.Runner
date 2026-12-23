@@ -84,6 +84,7 @@ impl Session {
             // Scratch of one StartSession call.
             background_unmeasured: _,
             background_measured_at: _,
+            background_numbers: _,
             xrec_operation: _,
             xp_pass_views: _,
             frames: _,

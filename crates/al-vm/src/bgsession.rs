@@ -105,6 +105,20 @@ struct Parked {
     opening_company: bool,
 }
 
+/// The numbers a session `StartSession` started took with `NumberSequence.Next`. When the session then fails they stay taken,
+/// while its rows are gone: S05, S06 and S07 of BgSessionBoundaries.al (corpus-pr2405:"TxB Session Tests", assumption
+/// `failed-session-number-stays`). The shape: a sequence of the session company that existed before the session, with no
+/// step of the starter open; a Next after a write of the transaction the error then rolls back.
+#[derive(Debug, Default)]
+pub(crate) struct BgNumbers {
+    /// The starting session had inserted, restarted or deleted a sequence and not committed.
+    starter_step_open: bool,
+    /// The sequences (company, name).
+    taken: std::collections::BTreeSet<(String, String)>,
+    /// The session's counts of commits and rollbacks when it took them: one transaction.
+    taken_at: Option<(u64, u64)>,
+}
+
 impl Session {
     /// Runs codeunit `codeunit` in a new session to its end and commits what it wrote; the new session's id (see the
     /// module documentation for what is refused).
@@ -180,6 +194,10 @@ impl Session {
         let id = self.next_background_session_id();
         self.background_unmeasured = false;
         self.background_measured_at = self.store.mutations();
+        self.background_numbers = BgNumbers {
+            starter_step_open: self.sequence_step_open(),
+            ..Default::default()
+        };
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
@@ -283,9 +301,10 @@ impl Session {
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below; a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
-    /// show to depend on the writes before it) keeps main's answer.
-    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
+    /// error of the kinds below. A number NumberSequence.Next took stays taken ([`BgNumbers`]); a call of
+    /// TaskScheduler.CancelTask or of any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of
+    /// its own, which depends on the writes before it) keeps main's answer.
+    fn failed_session_served(&mut self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
         use al_builtins::native::ExceptionKind as K;
         // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
@@ -296,14 +315,41 @@ impl Session {
             K::Unknown => e.code == "DB:RecordExists",
             _ => false,
         };
-        let shape = timeout_ms.is_none() && plain_record && measured_error && !self.background_unmeasured;
+        let numbers = std::mem::take(&mut self.background_numbers);
+        // The one rollback since the Next is the session's own, and no commit came between.
+        let now = (self.commits, self.rollbacks_made());
+        let numbers_stay = (numbers.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
+        let shape =
+            timeout_ms.is_none() && plain_record && measured_error && !self.background_unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
         let served = shape
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
         if served {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
+            for key in &numbers.taken {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionNumberStays);
+                self.assume_sequence(key, al_builtins::assumptions::Assumption::FailedSessionNumberStays);
+            }
         }
         served
+    }
+
+    /// `NumberSequence.Next` took a number from the sequence `key`. In the shape of [`BgNumbers`] the call leaves the session
+    /// as measured as it was before it (`unmeasured_before`).
+    pub(crate) fn bg_next_taken(&mut self, key: &(String, String), unmeasured_before: bool) {
+        let at = (self.commits, self.rollbacks_made());
+        let numbers = &mut self.background_numbers;
+        // `has_uncommitted`: a write of the open transaction; a write of a kind no cell measures marks the session itself.
+        if self.background_session
+            && self.store.has_uncommitted()
+            && !numbers.starter_step_open
+            && numbers.taken_at.is_none_or(|t| t == at)
+            && key.0 == *self.cx.company
+        {
+            numbers.taken.insert(key.clone());
+            numbers.taken_at = Some(at);
+            self.background_unmeasured = unmeasured_before;
+        }
     }
 
     /// The one rule for the writes of a session `StartSession` started: notes a write of kind `write` to `table`, and whether a

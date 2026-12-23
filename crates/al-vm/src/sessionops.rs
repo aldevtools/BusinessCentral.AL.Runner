@@ -361,6 +361,7 @@ impl Session {
             return unsupported(format!("builtin {id}"));
         };
         self.note_storage_call(StorageKind::Sequences);
+        let unmeasured_before = self.background_unmeasured;
         self.note_background_unmeasured();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
@@ -468,6 +469,9 @@ impl Session {
                     args[2] = Value::BigInteger(s.increment);
                 }
                 self.note_numbers_taken(&key);
+                if method == "Next" {
+                    self.bg_next_taken(&key, unmeasured_before);
+                }
                 self.runner_log_drew(descending);
                 Ok(Value::BigInteger(first))
             }

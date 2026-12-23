@@ -995,6 +995,8 @@ pub struct Session {
     pub(crate) background_unmeasured: bool,
     /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
     pub(crate) background_measured_at: u64,
+    /// The numbers that session took with NumberSequence.Next (`bgsession.rs`).
+    pub(crate) background_numbers: bgsession::BgNumbers,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1686,6 +1688,7 @@ impl Session {
             background_session: false,
             background_unmeasured: false,
             background_measured_at: 0,
+            background_numbers: Default::default(),
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
