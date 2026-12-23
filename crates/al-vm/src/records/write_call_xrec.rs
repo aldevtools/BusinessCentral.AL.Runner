@@ -592,7 +592,7 @@ pub(crate) enum Reader {
 impl HandedXrec {
     /// Takes Rec's view into `x`; once code set `x`'s own view since the last take, `x` stops following Rec for the rest
     /// of the call (`follows`). Once the view taken differs from its own at the hand-out, every read of its view marks
-    /// `xrec-copy-at-call` (`RecordState::view_assumption`).
+    /// `xrec-copy-at-call` (`RecordState::view_assumptions`).
     fn pull(&mut self, x: &Rec, rec: &Rec) {
         if Rc::ptr_eq(x, rec) {
             return;
@@ -605,8 +605,8 @@ impl HandedXrec {
         let now = FollowedView::of(&rec.borrow());
         xs.filters = now.filters.clone().into();
         xs.filter_group = now.group;
-        if !now.same(&self.own) && xs.view_assumption.is_none() {
-            xs.view_assumption = Some(Assumption::XrecCopyAtCall);
+        if !now.same(&self.own) && xs.view_assumptions.is_empty() {
+            xs.view_assumptions.insert(Assumption::XrecCopyAtCall);
         }
         self.synced = now;
     }
@@ -797,8 +797,8 @@ impl WriteCall {
                 continue;
             };
             xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
-            if h.row_copy && !xs.filters.is_empty() && xs.view_assumption.is_none() {
-                xs.view_assumption = Some(Assumption::XrecCopyAtCall);
+            if h.row_copy && !xs.filters.is_empty() && xs.view_assumptions.is_empty() {
+                xs.view_assumptions.insert(Assumption::XrecCopyAtCall);
             }
         }
     }
@@ -983,9 +983,9 @@ impl WriteCall {
             let mut xs = x.borrow_mut();
             xs.filters = filters.clone().into();
             if !filters.is_empty() {
-                xs.view_assumption = match reader {
-                    Reader::Validate => mark,
-                    Reader::ProcedureOrModify => Some(Assumption::XRecInsertDeleteCall),
+                xs.view_assumptions = match reader {
+                    Reader::Validate => mark.into_iter().collect(),
+                    Reader::ProcedureOrModify => [Assumption::XRecInsertDeleteCall].into(),
                 };
             }
         }
