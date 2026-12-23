@@ -135,6 +135,7 @@ impl Session {
             change_company_called: false,
             moved_to_session_company: false,
             crm: self.engine.object_facts[table as usize].crm(),
+            crm_opened: false,
             fields: self.initial_fields(table as usize),
             filters: Default::default(),
             decimal_cut_filters: Vec::new(),

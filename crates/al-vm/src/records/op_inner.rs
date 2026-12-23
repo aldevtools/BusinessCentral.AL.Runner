@@ -130,7 +130,7 @@ impl Session {
     }
 
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
-        self.connection_check(rec)?;
+        self.method_connection_check(rec, method)?;
         self.note_session_company_use(method, rec, args);
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
@@ -1652,10 +1652,7 @@ impl Session {
                         }
                     }
                 }
-                match t.keys[..declared]
-                    .iter()
-                    .position(|k| k.len() >= wanted.len() && k[..wanted.len()] == wanted[..])
-                {
+                match self.first_key_starting_with(t.object, &t.keys[..declared], &wanted) {
                     Some(k) => {
                         let mut r = rec.borrow_mut();
                         // Another sorting starts ascending again; the same one keeps its directions
@@ -1919,7 +1916,7 @@ impl Session {
                 }
                 // Fields that relate to this table follow the rename; a temporary record has none.
                 let refs = if rec.borrow().temporary {
-                    Vec::new()
+                    crate::rename::References::default()
                 } else {
                     self.rename_references(&t)?
                 };
@@ -1957,6 +1954,7 @@ impl Session {
                         new[field] = self.rename_argument(v, &ty)?;
                     }
                 }
+                self.refuse_unread_references(&t, &refs, &old, &new)?;
                 self.refuse_selected_company_rename(rec.borrow().temporary, &t, &old, &new)?;
                 let auto_increment_refusal = self.check_rename_values(rec, &t, &old, &mut new)?;
                 if self.is_profile_row(&t, rec.borrow().temporary) {
