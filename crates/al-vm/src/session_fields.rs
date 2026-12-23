@@ -384,6 +384,7 @@ macro_rules! session_fields {
                 running_ops => |s: &Session| s.running_ops.borrow().is_empty(),
                 statement_table_triggers => |s: &Session| s.statement_table_triggers.is_empty(),
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
+                several_pairs_row => |s: &Session| s.several_pairs_row.is_none(),
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
                 shared_proc_xrec => |s: &Session| s.shared_proc_xrec.is_empty(),

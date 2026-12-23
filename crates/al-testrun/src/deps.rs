@@ -664,7 +664,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
                     d.path.clone(),
                 )))
             }),
-            runtime: None,
+            runtime: d.runtime.as_deref().and_then(crate::runtime::parse_runtime),
             app_json_keys: Vec::new(),
             platform_internals_visible_to: std::mem::take(&mut d.platform_internals_visible_to),
         });

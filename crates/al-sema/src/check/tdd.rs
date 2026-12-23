@@ -210,10 +210,12 @@ fn catalog_param_ty(p: &str) -> Option<Ty> {
 
 /// Whether argument `i` of the record method `method` names a field, as a stub field site may (ADR-051 decision 10):
 /// the first argument of `Validate`, `SetRange`, `SetFilter`, `TestField`, `ModifyAll`, `FieldNo` and `FieldCaption`,
-/// and every argument of `CalcFields` and `SetCurrentKey`.
-pub(crate) fn field_arg_method(method: &str, i: usize) -> bool {
+/// every argument of `CalcFields` and `SetCurrentKey`, and the field of each later pair of `ModifyAll`.
+pub(crate) fn field_arg_method(method: &str, i: usize, n: usize) -> bool {
     match method.to_ascii_lowercase().as_str() {
-        "validate" | "setrange" | "setfilter" | "testfield" | "modifyall" | "fieldno" | "fieldcaption" => i == 0,
+        "validate" | "setrange" | "setfilter" | "testfield" | "fieldno" | "fieldcaption" => i == 0,
+        // The field of each pair; with an odd argument count the last argument is RunTrigger.
+        "modifyall" => i % 2 == 0 && (i == 0 || i + 1 < n),
         "calcfields" | "setcurrentkey" => true,
         _ => false,
     }
@@ -419,8 +421,28 @@ impl<'a> Checker<'a> {
         arg_tys: &[Ty],
     ) {
         let method = member_name(callee).to_ascii_lowercase();
-        let Some(first) = args.first() else { return };
-        if !field_arg_method(&method, 0) || !self.tdd_is_pending(sc, first) {
+        let n = args.len();
+        if method == "modifyall" && n >= 4 {
+            for f in (0..n - 1).step_by(2) {
+                self.tdd_settle_field_arg(sc, &args[f], args, arg_tys, f + 1..f + 2);
+            }
+        } else if let Some(first) = args.first()
+            && field_arg_method(&method, 0, n)
+        {
+            self.tdd_settle_field_arg(sc, first, args, arg_tys, field_value_args(&method, n));
+        }
+    }
+
+    /// One field argument of [`Self::tdd_settle_field_args`], typed by the arguments `values`.
+    fn tdd_settle_field_arg(
+        &mut self,
+        sc: &Scope,
+        first: &SyntaxNode,
+        args: &[SyntaxNode],
+        arg_tys: &[Ty],
+        values: std::ops::Range<usize>,
+    ) {
+        if !self.tdd_is_pending(sc, first) {
             return;
         }
         if !self.tdd_site(sc, first).is_some_and(|(_, s)| s.kind == TddKind::Field) {
@@ -428,7 +450,7 @@ impl<'a> Checker<'a> {
         }
         let mut known: Vec<Ty> = Vec::new();
         let mut stub_value = false;
-        for j in field_value_args(&method, args.len()) {
+        for j in values.clone() {
             if self
                 .tdd_site(sc, &args[j])
                 .is_some_and(|(_, s)| s.ret == TddRet::Pending)
@@ -454,7 +476,7 @@ impl<'a> Checker<'a> {
             }
             [] if stub_value => {
                 self.tdd_refuse_both(sc, first);
-                for j in field_value_args(&method, args.len()) {
+                for j in values {
                     self.tdd_refuse_both(sc, &args[j]);
                 }
             }

@@ -574,7 +574,43 @@ impl Lowerer<'_> {
         if builtin == "Record.FieldNo#1" {
             return self.field_pos(table, id).ok_or_else(|| "field position".to_string());
         }
+        if builtin.starts_with("Record.ModifyAll#") && builtin != "Record.ModifyAll#1" {
+            self.several_pairs_field(table, id)?;
+        }
         self.readable_field_pos(table, id)
+    }
+
+    /// The static facts of the assumption `modifyall-several-pairs` about a written field, all of them measured
+    /// (al-runner issue 10437 and corpus PR 2498): a normal field of type Text, Code, Integer, Decimal, Boolean, Option,
+    /// Date or DateTime, of a table of TableType Normal, table extensions included. The facts known only at run time are in
+    /// al-vm `records/modify_all.rs`.
+    fn several_pairs_field(&self, table: usize, id: u32) -> L<()> {
+        let field = self.members[table].fields.iter().find(|f| f.id == id);
+        let measured_field = field.is_some_and(|f| {
+            f.class == crate::members::FieldClass::Normal
+                && matches!(
+                    f.ty,
+                    Ty::Text(_)
+                        | Ty::Code(_)
+                        | Ty::Integer
+                        | Ty::Decimal
+                        | Ty::Boolean
+                        | Ty::Option(_)
+                        | Ty::Date
+                        | Ty::DateTime
+                )
+        });
+        let normal_table = self.ws.object_ast(table).properties().all(|p| {
+            !p.name().eq_ignore_ascii_case("TableType") || p.value_text().trim().eq_ignore_ascii_case("Normal")
+        });
+        if measured_field && normal_table {
+            return Ok(());
+        }
+        Err(
+            "ModifyAll of several fields is measured only for normal Text, Code, Integer, Decimal, Boolean, Option, \
+             Date and DateTime fields of a normal table"
+                .into(),
+        )
     }
 
     /// The triggers named `trigger` that `modify(field)` blocks of the table's `extensions` declare.

@@ -1128,6 +1128,10 @@ pub(crate) struct Cand {
 }
 
 impl Cand {
+    fn takes(&self, argc: usize) -> bool {
+        self.min <= argc && argc <= self.max
+    }
+
     fn is_field_pos(&self, i: usize) -> bool {
         self.fields.get(i).copied().unwrap_or(self.rest_field)
     }

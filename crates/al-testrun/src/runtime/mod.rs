@@ -48,6 +48,32 @@ pub fn load_app(dir: &std::path::Path) -> Result<al_sema::workspace::AppSource, 
     })
 }
 
+/// A manifest's `runtime` text as [`Manifest::runtime`] holds it.
+pub(crate) fn parse_runtime(text: &str) -> Option<(u32, u32)> {
+    let r = al_version::Runtime::parse(text).ok()?;
+    Some((u32::from(r.major), u32::from(r.minor)))
+}
+
+/// `target` with `Target::dependency_runtimes` filled from the manifests of the dependency apps among `apps`.
+pub(crate) fn with_dependency_runtimes<'a>(
+    target: &al_version::Target,
+    dependencies: impl Iterator<Item = (&'a al_sema::workspace::AppSource, &'a Manifest)>,
+) -> al_version::Target {
+    let newest = al_version::Runtime::max_for_bc(target.bc.major);
+    let mut t = target.clone();
+    t.dependency_runtimes = dependencies
+        .filter_map(|(a, m)| {
+            let (major, minor) = m.runtime?;
+            let own = al_version::Runtime {
+                major: u16::try_from(major).ok()?,
+                minor: u16::try_from(minor).ok()?,
+            };
+            (own < newest).then(|| (a.id.to_lowercase(), own))
+        })
+        .collect();
+    t
+}
+
 /// What only an app's manifest says that `ModuleInfo` reports (publisher and version).
 #[derive(Debug, Clone, Default)]
 pub struct Manifest {
@@ -271,10 +297,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
             .flatten()
             .filter_map(|s| s.as_str().map(String::from))
             .collect(),
-        runtime: manifest["runtime"]
-            .as_str()
-            .and_then(|r| al_version::Runtime::parse(r).ok())
-            .map(|r| (u32::from(r.major), u32::from(r.minor))),
+        runtime: manifest["runtime"].as_str().and_then(parse_runtime),
         app_json_keys: manifest
             .as_object()
             .map(|o| o.keys().cloned().collect())

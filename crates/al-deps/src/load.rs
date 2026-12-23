@@ -331,6 +331,8 @@ pub struct DependencyApp {
     /// With `Request::lazy_sources`, a package read lazily: `app.files` holds the paths and empty
     /// texts, and this reads a file and hashes the package (ADR-022, "pure tests").
     pub lazy: Option<al_sema::LazySource>,
+    /// [`Manifest::runtime`] of the app.
+    pub runtime: Option<String>,
     /// The `preprocessorSymbols` of the app's own `app.json`, or of `NavxManifest.xml` for a compiled package. The
     /// app's sources are preprocessed with these and not with the project's.
     pub preprocessor_symbols: Vec<String>,
@@ -925,6 +927,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
             path,
             role,
             listed_dependencies: manifest.listed_dependencies(),
+            runtime: manifest.runtime.clone(),
             lazy: lazy.map(|l| l.source),
             preprocessor_symbols: manifest.preprocessor_symbols.clone(),
             resources: extras.resources,

@@ -910,7 +910,13 @@ impl Session {
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), caller.direct(run))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
-                    return self.fail_unique(&t, unique_key, &row);
+                    // A `ModifyAll` with several pairs written in one statement shows the fields of the caller's record
+                    // variable (assumption `modifyall-several-pairs`, al-runner issue 10437).
+                    let caller = match &self.several_pairs_row {
+                        Some((copy, Some(caller))) if Rc::ptr_eq(copy, rec) => Some(caller.borrow().fields.clone()),
+                        _ => None,
+                    };
+                    return self.fail_unique(&t, unique_key, caller.as_deref().unwrap_or(&row));
                 }
                 let mut view = self.stored_view(&t, &row);
                 // A temporary row keeps the FlowField values a Modify wrote: a Get, a Find and a later CalcFields-free read show them

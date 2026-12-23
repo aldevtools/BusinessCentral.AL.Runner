@@ -875,7 +875,7 @@ impl<'a> Checker<'a> {
     ) -> Ty {
         let e = self.infer(sc, target);
         if let E::Callable(c) = &e {
-            let visible: Vec<&Cand> = c.iter().filter(|c| c.hidden.is_none()).collect();
+            let visible: Vec<&Cand> = c.iter().filter(|c| !self.hidden_in(sc.file, c)).collect();
             // A bare name is an assignment call only for a global builtin whose assignment form is the call (`Sleep := 1`,
             // corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms); a bare procedure name keeps its own resolution (lowering).
             if target.kind() == SyntaxKind::NameRef
@@ -1663,7 +1663,7 @@ impl<'a> Checker<'a> {
                         self.types.get(&(sc.file, r.start().into(), r.end().into())).cloned()
                     });
                 let cands: Vec<&Cand> = match &target {
-                    E::Callable(c) => c.iter().filter(|c| c.hidden.is_none()).collect(),
+                    E::Callable(c) => c.iter().filter(|c| !self.hidden_in(sc.file, c)).collect(),
                     _ => Vec::new(),
                 };
                 let unknown_callee = matches!(target, E::Val(Ty::Unknown));
@@ -1684,7 +1684,7 @@ impl<'a> Checker<'a> {
                         arg_tys.push(t);
                         continue;
                     }
-                    let field_pos = cands.iter().any(|c| c.is_field_pos(i));
+                    let field_pos = field_position(&cands, i, args.len());
                     // `Page.FindFirstField(Code, 'x')`: a bare name in a field position of a test page
                     // method is a control of that page (corpus
                     // corpus:"Test Page Platform Src Tests"/PositionsOnTheNamedRow).
@@ -1742,7 +1742,7 @@ impl<'a> Checker<'a> {
                         // `Rec.SetRange(F, ...)`, `Rec.TestField(F, ...)` and the other record methods that name a
                         // field names one the table lacks: a stub field site, as `Rec.F` is. Its type comes from the
                         // value arguments (`tdd_settle_field_args`).
-                        if super::tdd::field_arg_method(&member_name(callee), i)
+                        if super::tdd::field_arg_method(&member_name(callee), i, args.len())
                             && self.tdd_field_arg(sc, a, &kids[0], receiver.as_ref())
                         {
                             arg_tys.push(Ty::Unknown);
@@ -2389,6 +2389,13 @@ fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
     recv.kind() == SyntaxKind::NameRef
         && name_of(recv).eq_ignore_ascii_case("CurrPage")
         && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))
+}
+
+/// Whether argument `i` of a call with `argc` arguments names a field. An overload that cannot take that many arguments
+/// has no say: the third argument of `ModifyAll(F, V, RunTrigger)` is a field only in the two-pair form.
+fn field_position(cands: &[&Cand], i: usize, argc: usize) -> bool {
+    let any_fits = cands.iter().any(|c| c.takes(argc));
+    cands.iter().any(|c| (!any_fits || c.takes(argc)) && c.is_field_pos(i))
 }
 
 /// Whether `node` is inside the `requestpage` section of a report: its control, action and page triggers and its

@@ -355,8 +355,11 @@ impl Session {
             RecordOp::Delete | RecordOp::DeleteAll => &["onbeforedeleteevent", "onafterdeleteevent"],
             _ => return Ok(false),
         };
-        let run_at = if method == RecordOp::ModifyAll { 2 } else { 0 };
-        let run = match args.get(run_at) {
+        let run_arg = match method {
+            RecordOp::ModifyAll => crate::records::modify_all::run_trigger_arg(args),
+            _ => args.first(),
+        };
+        let run = match run_arg {
             Some(v) => crate::ops::truthy(v)?,
             None => false,
         };

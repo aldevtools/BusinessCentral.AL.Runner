@@ -201,6 +201,7 @@ impl Session {
             running_ops: _,
             statement_table_triggers: _,
             modify_all_pk_xrec: _,
+            several_pairs_row: _,
             row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,

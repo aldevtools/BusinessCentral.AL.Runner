@@ -177,6 +177,12 @@ impl CorpusRuntime {
         opts: &RunOptions,
         mut grow: Grow,
     ) -> Result<(CorpusRuntime, Option<KeptCompile>), String> {
+        let target = target.map(|t| {
+            let dependencies = apps.iter().zip(manifests).zip(&kinds);
+            let dependencies = dependencies.filter(|(_, k)| **k == al_sema::AppKind::Dependency);
+            super::with_dependency_runtimes(t, dependencies.map(|(pair, _)| pair))
+        });
+        let target = target.as_ref();
         // A lean compile leaves workspace objects out: `--affected` needs the hash of each. A run with effects outside it
         // is never redone, so it compiles as the full run does (`narrowing.rs`).
         let live = Narrowing::live_effects(opts);

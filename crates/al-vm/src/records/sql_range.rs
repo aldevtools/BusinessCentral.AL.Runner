@@ -253,6 +253,7 @@ impl Session {
         // Main's shape. A value only corpus:"LT SD Floor 1753" measured runs only by the Insert statement into the tables it measured
         // (`InsertEvidence`).
         let value_measured = match bad.insert {
+            InsertEvidence::ModifyAllOnly => false,
             InsertEvidence::Pinned | InsertEvidence::Reporter => true,
             InsertEvidence::ProbeHour => {
                 shape.of_al && (code == TableCode::Plain || (code == TableCode::OwnTrigger && shape.run))
@@ -311,6 +312,15 @@ impl Session {
             run,
             used: self.ret_used,
         };
+        // A row of a `ModifyAll` with several pairs: it raises here, after the Before event and the triggers, with
+        // RunTrigger true and false (assumption `modifyall-several-pairs`, al-runner issue 10437).
+        if self
+            .several_pairs_row
+            .as_ref()
+            .is_some_and(|(row, _)| std::rc::Rc::ptr_eq(row, rec))
+        {
+            return Err(Signal::Error(Box::new(bad.error)));
+        }
         let measured = self.sql_range_write_measured(rec)
             && row_exists
             && modify_cell_measured(form, code, bad.kind)
@@ -361,6 +371,29 @@ impl Session {
         Ok(())
     }
 
+    /// `ModifyAll` with several pairs and a value its SQL column cannot hold: written in one statement, it raises at the
+    /// ModifyAll, with rows or without (assumption `modifyall-several-pairs`, al-runner issue 10437). Rows written one by
+    /// one raise in their Modify (`fail_modify_sql_range`), and no row raises nothing.
+    pub(super) fn several_pairs_sql_range(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        writes: &[(usize, Value)],
+        (of_al, one_statement): (bool, bool),
+    ) -> Result<(), Signal> {
+        if !(of_al && one_statement && self.sql_range_write_measured(rec)) {
+            return Ok(());
+        }
+        let caption = self.caption(t);
+        for (pos, value) in writes {
+            let bad = crate::sqltime::bad_field(t, *pos, value, &|i| self.field_caption(t, i), &caption)?;
+            if let Some(bad) = bad {
+                return Err(Signal::Error(Box::new(bad.error)));
+            }
+        }
+        Ok(())
+    }
+
     /// A Rename to a key value its SQL column cannot hold. Pinned (corpus:"LT SD Floor 1753"/Rename_DateKey_1,
     /// corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1): the Rename raises the
     /// platform's error and the row keeps its key, for a Date in 1753, the Date 1752-12-31 and a DateTime in 1753, in a table
@@ -382,6 +415,14 @@ impl Session {
         // `rename_of_al`: a Rename AL code calls (`TxState::rename_from_al`), here on a Record variable (not a RecordRef);
         // `unrelated`: no field of another table relates to the table (`rename_references` found none).
         let shape = self.sql_range_write_measured(rec)
+            && matches!(
+                bad.insert,
+                InsertEvidence::Pinned
+                    | InsertEvidence::Reporter
+                    | InsertEvidence::ProbeHour
+                    | InsertEvidence::ProbePlain
+                    | InsertEvidence::ProbeOutside
+            )
             && rename_of_al
             && !self.through_recordref
             && unrelated

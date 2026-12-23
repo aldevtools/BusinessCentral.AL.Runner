@@ -30,6 +30,19 @@ impl<'a> Checker<'a> {
             .is_some_and(|f| self.ws.kinds.get(f.app) == Some(&crate::workspace::AppKind::Dependency))
     }
 
+    /// Whether `c` is an overload the code of `file` does not have, because only a runtime newer than the target's has
+    /// it. A dependency app has those of them up to its own runtime (`Catalog::dependency_runtime`): alc compiled it
+    /// there (al-runner issue 10437).
+    pub(crate) fn hidden_in(&self, file: usize, c: &Cand) -> bool {
+        let Some(since) = c.hidden else {
+            return false;
+        };
+        let dependency = self.in_dependency(file).then(|| &self.ws.apps[self.ws.files[file].app]);
+        dependency
+            .and_then(|a| self.catalog.dependency_runtime(&a.id))
+            .is_none_or(|own| since > own)
+    }
+
     /// Whether alc compiles the builtin call `id` with `argc` arguments at some runtime before `at` but not at `at`:
     /// a method removed in an older runtime.
     fn removed_at(&self, id: &str, argc: usize, at: al_version::Runtime) -> bool {
@@ -142,7 +155,7 @@ impl<'a> Checker<'a> {
         };
         let is_hidden = |c: &Cand| match declared {
             Some(r) => since_of(c).is_some_and(|s| s > r),
-            None => c.hidden.is_some(),
+            None => self.hidden_in(sc.file, c),
         };
         // How many arguments fit a candidate, how many count, and whether one needs an enum conversion (`enum_overload`).
         let fit_of = |c: &Cand| {
@@ -377,7 +390,7 @@ impl<'a> Checker<'a> {
         if !c.is_empty() && sc.codeunit_on_run && sc.rec_unqualified && n.eq_ignore_ascii_case("isdirty") {
             if let Some(rec) = sc.rec.clone() {
                 let record = self.catalog_cands("Record", n, true, &rec);
-                if record.iter().any(|r| r.hidden.is_none()) {
+                if record.iter().any(|r| !self.hidden_in(sc.file, r)) {
                     c = record;
                 }
             }

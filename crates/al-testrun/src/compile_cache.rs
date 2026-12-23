@@ -339,6 +339,7 @@ pub fn source_hash(app: &AppSource) -> [u8; 32] {
 /// builtins catalog, which depends on the runtime version (`Catalog::for_target`); the BC version and
 /// build do not change a compile (the build is in the apps' own versions and source hashes). Keeping
 /// them out lets projects on one BC build whose app.json names another BC minor share a layer.
+/// `dependency_runtimes` gates the overloads a dependency app has, so a listed one is part of the key.
 fn target_text(t: &al_version::Target) -> String {
     // Destructured without `..`: a field added to the target must be decided here to compile.
     // `app_runtimes` lists apps under test only; the cache holds dependency apps, which it never gates.
@@ -346,12 +347,15 @@ fn target_text(t: &al_version::Target) -> String {
         bc: _,
         runtime,
         app_runtimes: _,
+        dependency_runtimes,
     } = t;
     let al_version::Runtime {
         major: rt_major,
         minor: rt_minor,
     } = runtime;
-    format!("runtime {rt_major}.{rt_minor}")
+    let mut older: Vec<String> = dependency_runtimes.iter().map(|(id, r)| format!(" {id}={r}")).collect();
+    older.sort();
+    format!("runtime {rt_major}.{rt_minor}{}", older.concat())
 }
 
 /// The key of the entry for the dependency `apps` (program order), their manifests, the
@@ -768,6 +772,9 @@ pub fn open_or_build_mode(
     layer_by_layer: bool,
 ) -> Result<(Layers, CacheReport), String> {
     let opened = std::time::Instant::now();
+    // Every app here is a dependency app; the key and the compile of each layer take their runtimes.
+    let target = target.map(|t| crate::runtime::with_dependency_runtimes(t, apps.iter().zip(manifests)));
+    let target = target.as_ref();
     let planned = {
         let dep_refs: Vec<&AppSource> = apps.iter().collect();
         layer_keys(&dep_refs, manifests, target, identities, &cc.country)

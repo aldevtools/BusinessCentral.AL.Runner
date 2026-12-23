@@ -184,6 +184,8 @@ pub struct Catalog {
     alc: Vec<HashMap<usize, AlcRuntime>>,
     /// `Target::app_runtimes`: the declared runtime of an app under test below `runtime`, by app id in lower case.
     app_runtimes: HashMap<String, Runtime>,
+    /// `Target::dependency_runtimes`, by app id in lower case.
+    dependency_runtimes: HashMap<String, Runtime>,
     /// The BC major of the run target (`for_target`); `None` for the whole catalog.
     bc_major: Option<u16>,
 }
@@ -213,6 +215,11 @@ impl Catalog {
             .app_runtimes
             .iter()
             .filter(|(_, r)| *r < target.runtime)
+            .map(|(id, r)| (id.to_lowercase(), *r))
+            .collect();
+        c.dependency_runtimes = target
+            .dependency_runtimes
+            .iter()
             .map(|(id, r)| (id.to_lowercase(), *r))
             .collect();
         c
@@ -262,6 +269,7 @@ impl Catalog {
             runtime,
             alc,
             app_runtimes: HashMap::new(),
+            dependency_runtimes: HashMap::new(),
             bc_major: None,
         }
     }
@@ -334,6 +342,14 @@ impl Catalog {
             }
         }
         out
+    }
+
+    /// The newest runtime whose overloads the dependency app `app_id` has: the one it declares
+    /// (`Target::dependency_runtimes`), else the newest of the target's BC major. `None` without a target.
+    pub fn dependency_runtime(&self, app_id: &str) -> Option<Runtime> {
+        let newest = Runtime::max_for_bc(self.bc_major?);
+        let declared = self.dependency_runtimes.get(&app_id.to_lowercase());
+        Some(declared.map_or(newest, |r| (*r).min(newest)))
     }
 
     /// The runtime an app under test declares when it is below this catalog's runtime (`Target::app_runtimes`).

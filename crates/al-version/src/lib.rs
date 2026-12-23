@@ -40,6 +40,9 @@ pub const MIN_BC_MAJOR: u16 = 27;
 /// Runtime major minus BC major (ADR-015 2.0): BC 27 is runtime 16.0.
 const RUNTIME_OFFSET: u16 = 11;
 
+/// The first BC major whose runtime has the major's own number.
+const FIRST_ALIGNED_MAJOR: u16 = 30;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum VersionError {
     Empty,
@@ -83,6 +86,10 @@ pub struct Target {
     /// `runtime`: the builtins such an app may call are those of its own runtime (the AL compiler gives AL0666 for
     /// the others; al-runner issue 5573). Empty: every app sees `runtime`. Dependency apps are never listed.
     pub app_runtimes: Vec<(String, Runtime)>,
+    /// The `runtime` of each dependency app whose manifest declares one below the newest of `bc`
+    /// ([`Runtime::max_for_bc`]), by app id: alc compiled it without the overloads newer than that. A dependency not
+    /// listed has that newest runtime (al-runner issue 10437).
+    pub dependency_runtimes: Vec<(String, Runtime)>,
 }
 
 impl BcVersion {
@@ -167,12 +174,15 @@ impl fmt::Display for BcVersion {
 }
 
 impl Runtime {
-    /// The runtime that ships with a BC major (BC 27 is 16.0).
+    /// The runtime that ships with a BC major: BC 27 is 16.0, and from BC 30 on the runtime has the major's own number
+    /// (compiler 30.0.47 takes `"runtime": "30.0"` and rejects 19.0 and 18.1 with AL1043).
     pub fn for_bc(major: u16) -> Runtime {
-        Runtime {
-            major: major.saturating_sub(RUNTIME_OFFSET),
-            minor: 0,
-        }
+        let major = if major >= FIRST_ALIGNED_MAJOR {
+            major
+        } else {
+            major.saturating_sub(RUNTIME_OFFSET)
+        };
+        Runtime { major, minor: 0 }
     }
 
     /// The newest runtime the real service tier of a BC major publishes. It is higher than `for_bc`
@@ -215,6 +225,7 @@ impl Target {
             bc,
             runtime,
             app_runtimes: Vec::new(),
+            dependency_runtimes: Vec::new(),
         }
     }
 
@@ -331,6 +342,13 @@ mod tests {
         assert_eq!(Runtime::for_bc(28), Runtime { major: 17, minor: 0 });
         assert_eq!(Runtime::for_bc(29), Runtime { major: 18, minor: 0 });
         assert_eq!(Runtime::floor(), Runtime::for_bc(27));
+    }
+
+    #[test]
+    fn runtime_is_the_bc_major_from_30_on() {
+        assert_eq!(Runtime::for_bc(30), Runtime { major: 30, minor: 0 });
+        assert_eq!(Runtime::max_for_bc(30), Runtime { major: 30, minor: 0 });
+        assert_eq!(Runtime::for_bc(31), Runtime { major: 31, minor: 0 });
     }
 
     #[test]

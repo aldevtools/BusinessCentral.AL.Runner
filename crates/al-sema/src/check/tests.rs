@@ -274,7 +274,7 @@ fn unresolved_name_member_and_call_are_diagnosed() {
             &cu("procedure P() var R: Record \"ALT Universal\"; begin R.Nope := 1; end;")
         ]),
         vec![
-            "AR1002 no member `Nope` on Record \"ALT Universal\"; not known to the catalog (docs for runtime up to 18.0)",
+            "AR1002 no member `Nope` on Record \"ALT Universal\"; not known to the catalog (docs for runtime up to 30.0)",
             // And the compiler's own code for it (corpus must-not-compile 0060).
             "AL0132 'Record \"ALT Universal\"' does not contain a definition for 'Nope'"
         ]
@@ -418,7 +418,7 @@ fn an_unknown_builtin_member_says_it_is_not_in_the_catalog() {
     assert_eq!(d[1], "AL0132 'JsonObject' does not contain a definition for 'Nope'");
     assert!(d[0].starts_with("AR1002 no member `Nope` on JsonObject"), "{d:?}");
     assert!(
-        d[0].contains("not known to the catalog") && d[0].contains("up to 18.0"),
+        d[0].contains("not known to the catalog") && d[0].contains("up to 30.0"),
         "{d:?}"
     );
 }
@@ -1335,6 +1335,56 @@ fn a_dependency_page_assigning_its_own_text_caption_gets_no_al0129() {
     assert!(r.diagnostics.iter().all(|d| d.code != "AL0129"), "{:?}", r.diagnostics);
 }
 
+#[test]
+fn a_dependency_app_sees_every_overload_whatever_the_target_runtime() {
+    // alc compiled a dependency at its own runtime, so the tested apps' runtime gates nothing in it (al-runner issue
+    // 10437: Microsoft's Test Runner calls the runtime 30.0 ModifyAll while the tested apps declare 18.0).
+    // A newer overload that fits better (Run), a member that is only newer (FullyQualifiedName) and a newer data type.
+    let dep = "codeunit 50190 D { procedure P() var R: Record \"ALT Universal\"; X: DataSourceContext; T: Text; \
+               begin Codeunit.Run('E'); T := R.FullyQualifiedName(); \
+               R.ModifyAll(\"No.\", 'a', Amount, 0); end; }\
+               codeunit 50191 E { }";
+    let app = |id: &str, deps: Vec<String>, files: Vec<&str>| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps,
+        files: files
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| (format!("{id}{i}.al"), s.to_string()))
+            .collect(),
+    };
+    let tested = cu("procedure P() var D: Codeunit D; begin Codeunit.Run('E'); D.P(); end;");
+    let w = Workspace::load_apps(
+        vec![
+            app("dep", vec![], vec![TABLE, dep]),
+            app("a", vec!["dep".into()], vec![&tested]),
+        ],
+        vec![
+            crate::workspace::AppKind::Dependency,
+            crate::workspace::AppKind::default(),
+        ],
+        &Default::default(),
+    );
+    let m = crate::members::build(&w);
+    // A BC 30 build whose tested apps declare 16.0: the dependency, which declares none, has the overloads up to 30.0.
+    let mut target = al_version::Target::for_bc(al_version::BcVersion::parse("30").unwrap());
+    target.runtime = al_version::Runtime::parse("16.0").unwrap();
+    let r = check(&w, &m, &Catalog::for_target(&target));
+    let got: Vec<String> = r
+        .diagnostics
+        .iter()
+        .map(|d| format!("{} {}", d.code, d.message))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            "AL0666 'Run' is not available in runtime version '16.0'. The supported runtime versions are: '17.0' or greater."
+        ],
+        "only the tested app's own call"
+    );
+}
+
 // Page.Run, Page.RunModal and Report.Run with a RecordRef in the place of the record do not compile (al-runner issue
 // 9280): must-not-compile 1634-page-run-recordref.al:1-3 (runtime 17.1 and 18.0) and 1633-page-run-recordref-bc27.al:1-3
 // (runtime 16.1).
@@ -1709,4 +1759,110 @@ fn a_recordref_that_is_not_a_local_as_the_record_of_page_run_below_runtime_17_co
     }
     let local = cu(&format!("procedure P() var RecRef: RecordRef; begin {three} end;"));
     assert_eq!(diags_declared("29", "16.1", &[RECREF_RUN_OBJECTS, &local]).len(), 3);
+}
+
+// The assumption `modifyall-several-pairs`: the field positions of a ModifyAll with several pairs (compiler 30.0.47).
+/// Corpus PR 2498 cases 6093 to 6095: a field named through another variable does not compile, one pair or several;
+/// another element of the receiver's array does.
+#[test]
+fn modify_all_takes_no_field_of_another_variable() {
+    let table = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }"#;
+    let call = |bc: &str, call: &str| {
+        let body =
+            format!("procedure P() var R: Record T; Other: Record T; Rs: array[2] of Record T; begin {call}; end;");
+        diags_for(bc, &[table, &cu(&body)])
+    };
+    for (bc, text) in [
+        ("30.0", "R.ModifyAll(Other.A, 1)"),
+        ("30.0", "R.ModifyAll(Other.A, 1, B, 2)"),
+        ("30.0", "R.ModifyAll(A, 1, Other.B, 2)"),
+        ("29.0", "R.ModifyAll(Other.A, 1)"),
+        ("30.0", "Rs[1].ModifyAll(Other.A, 1)"),
+    ] {
+        let found = call(bc, text);
+        assert!(found.iter().any(|d| d.contains("AL0166")), "{bc} {text}: {found:?}");
+    }
+    for text in [
+        "R.ModifyAll(R.A, 1)",
+        "R.ModifyAll(A, 1, R.B, 2)",
+        "Rs[1].ModifyAll(Rs[2].A, 1, Rs[2].B, 2)",
+        "with R do ModifyAll(R.A, 1)",
+    ] {
+        assert!(call("30.0", text).is_empty(), "{text}: {:?}", call("30.0", text));
+    }
+}
+
+/// A `ModifyAll` field is a field of the receiver, named bare or through the receiver itself: every other route is
+/// AL0166, also where the two tables differ (compilers 16.2, 17.0, 18.0 and 30.0, local compiles of al-runner issue
+/// 10437: a variable or a function result of another table as base or as receiver, a `with` receiver, and a bare name
+/// that only the enclosing table has). `U` has `B` at another position than `T`.
+#[test]
+fn modify_all_takes_only_a_field_of_its_receiver() {
+    let tables = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }
+        table 50001 "U" { fields { field(1; "No."; Integer) { } field(2; Pad; Integer) { } field(3; A; Integer) { } field(4; B; Integer) { } field(5; OnlyU; Integer) { }
+        procedure InU() var R: Record T; begin INU; end; } }"#;
+    let call = |bc: &str, call: &str, in_u: &str| {
+        let body = format!(
+            "procedure GetT(): Record T begin end; procedure GetU(): Record U begin end;
+             procedure P() var R: Record T; R2: Record T; O: Record U; begin {call}; end;"
+        );
+        diags_for(bc, &[&tables.replace("INU", in_u), &cu(&body)])
+    };
+    for (bc, text, in_u) in [
+        ("30.0", "R.ModifyAll(O.B, 1, A, 2)", ""),
+        ("30.0", "with R do ModifyAll(O.B, 1, A, 2)", ""),
+        ("30.0", "with R do ModifyAll(R2.B, 1, A, 2)", ""),
+        ("30.0", "GetT().ModifyAll(O.B, 1, A, 2)", ""),
+        ("30.0", "GetT().ModifyAll(R.B, 1, A, 2)", ""),
+        ("30.0", "R.ModifyAll(GetU().B, 1, A, 2)", ""),
+        ("30.0", "R.ModifyAll(GetT().B, 1, A, 2)", ""),
+        ("30.0", "with O do R.ModifyAll(OnlyU, 1, A, 2)", ""),
+        ("30.0", "", "R.ModifyAll(OnlyU, 1, A, 2)"),
+        ("30.0", "", "R.ModifyAll(Rec.B, 1, A, 2)"),
+        ("30.0", "", "ModifyAll(R.B, 1, A, 2)"),
+        ("27.0", "with R do ModifyAll(O.B, 1)", ""),
+        ("27.0", "GetT().ModifyAll(O.B, 1)", ""),
+        ("27.0", "R.ModifyAll(GetU().B, 1)", ""),
+        ("27.0", "", "R.ModifyAll(OnlyU, 1)"),
+        ("27.0", "R.ModifyAll(R2.B, 1)", ""),
+    ] {
+        let found = call(bc, text, in_u);
+        assert!(
+            found.iter().any(|d| d.contains("AL0166")),
+            "{bc} {text} {in_u}: {found:?}"
+        );
+    }
+    for (text, in_u) in [
+        ("GetT().ModifyAll(B, 1, A, 2)", ""),
+        ("GetT().ModifyAll(GetT().B, 1, A, 2)", ""),
+        ("with R do ModifyAll(R.B, 1, A, 2)", ""),
+        ("with R do ModifyAll(B, 1, A, 2)", ""),
+        ("with O do R.ModifyAll(B, 1, A, 2)", ""),
+        ("", "R.ModifyAll(B, 1, A, 2)"),
+        ("", "ModifyAll(Rec.B, 1, A, 2)"),
+        ("", "Rec.ModifyAll(B, 1, A, 2)"),
+    ] {
+        let found = call("30.0", text, in_u);
+        assert!(!found.iter().any(|d| d.contains("AL0166")), "{text} {in_u}: {found:?}");
+    }
+}
+
+#[test]
+fn modify_all_with_several_pairs_takes_a_field_once_in_each_field_position() {
+    let table = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }"#;
+    let call = |args: &str| {
+        let body = format!("procedure P() var R: Record T; V: Integer; begin R.ModifyAll({args}); end;");
+        diags_for("30.0", &[table, &cu(&body)])
+    };
+    assert!(call("A, 1, B, 2").is_empty(), "{:?}", call("A, 1, B, 2"));
+    for (args, code) in [
+        ("A, 1, A, 2", "AL0937"),
+        ("A, 1, V, 2", "AL0166"),
+        ("A, 1, 3, 2", "AL0166"),
+        ("A, 1, 1 + 1, 2", "AL0166"),
+        ("A, 1, Abs(1), 2", "AL0166"),
+    ] {
+        let found = call(args);
+        assert!(found.iter().any(|d| d.contains(code)), "{args}: {found:?}");
+    }
 }

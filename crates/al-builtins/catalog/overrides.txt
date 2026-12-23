@@ -51,3 +51,19 @@
 + TestHandlerContext.Skip inst (Reason: Text) @18.0
 + DataSourceContext.CodeunitId inst () -> Integer @18.0
 + DataSourceContext.AppId inst () -> Guid @18.0
+
+# From runtime 30.0 one ModifyAll takes 2 to 5 field and value pairs (compiler 30.0.47: compiles at 30.0, AL0666 'ModifyAll'
+# ... `30.0` or greater at 18.0, AL0126 for 6 pairs). The scrape has only the one-pair form. What it does: the assumption
+# `modifyall-several-pairs`.
++ Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0
++ Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0
++ Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0
++ Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0
+
+# RecordRef.ModifyAll is new in runtime 30.0, with field numbers (compiler 30.0.47: compiles at 30.0, AL0666 at 18.0, AL0126
+# for 6 pairs). No behavior is measured, so the runner does not run it.
++ RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0
++ RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0
++ RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0
++ RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0
++ RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0

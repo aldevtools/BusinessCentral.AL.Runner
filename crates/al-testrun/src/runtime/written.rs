@@ -102,7 +102,7 @@ mod ops {
     pub fn runs_triggers(method: &str, args: &[Arg]) -> bool {
         let run_trigger = match method {
             "Rename" | "Validate" => return true,
-            "ModifyAll" => args.get(2),
+            "ModifyAll" => al_vm::run_trigger_arg(args),
             _ => args.first(),
         };
         !matches!(run_trigger, None | Some(Arg::Value(Expr::Const(Const::Boolean(false)))))
