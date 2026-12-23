@@ -35,7 +35,7 @@ fn run(files: Vec<(String, String)>) -> CorpusRuntime {
 fn issue_10886_an_open_crm_record_keeps_the_rows_of_its_connection() {
     let rt = run(vec![("rows.al".into(), ROWS.to_string())]);
     let results = rt.results();
-    assert_eq!(results.len(), 84);
+    assert_eq!(results.len(), 85);
     let wrong: Vec<_> = (results.iter())
         .filter(|r| !matches!(r.outcome, Outcome::Pass))
         .map(|r| format!("{}: {:?}", r.test, r.outcome))

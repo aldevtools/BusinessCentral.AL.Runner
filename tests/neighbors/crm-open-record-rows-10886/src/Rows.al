@@ -86,6 +86,7 @@ codeunit 50911 "NBW Tests"
     [Test] procedure NamedResult_AtEnd() begin Target('NamedAtEnd', 1); end;
     [Test] procedure NamedResult_BareExit() begin Target('NamedBareExit', 1); end;
     [Test] procedure NamedResult_ToFresh() begin Target('NamedToFresh', 2); end;
+    [Test] [HandlerFunctions('OkRequest')] procedure SavedValues_NextRun() begin SavedValues(); end;
     // main refuses these.
     [Test] procedure Error_Insert() begin Kept('Insert', 'Error'); end;
     [Test] procedure Error_Modify() begin Kept('Modify', 'Error'); end;
@@ -149,6 +150,37 @@ codeunit 50911 "NBW Tests"
                 Error('a row under B');
         if Now <> '' then
             Disconnect(Now);
+    end;
+
+    // A SaveValues request page stores the data item's record of the run under A. The run under B reads the rows of B.
+    local procedure SavedValues()
+    var
+        Row: Record "NBW Row";
+        RowB: Record "NBW Row";
+        First: Report "NBW Saved Rows";
+        Second: Report "NBW Saved Rows";
+    begin
+        Connect('A');
+        AddRow(Row, 'a1');
+        Commit();
+        First.RunModal();
+        if First.RowsRead() <> 1 then
+            Error('first run: %1, expected 1', First.RowsRead());
+        Connect('B');
+        AddRow(RowB, 'b1');
+        AddRow(RowB, 'b2');
+        Commit();
+        Second.RunModal();
+        if Second.RowsRead() <> 2 then
+            Error('second run: %1, expected 2', Second.RowsRead());
+        Disconnect('A');
+        Disconnect('B');
+    end;
+
+    [RequestPageHandler]
+    procedure OkRequest(var Request: TestRequestPage "NBW Saved Rows")
+    begin
+        Request.OK().Invoke();
     end;
 
     // Bound is opened under A (one row), OpenB under B (two rows), which is the default: what Bound, or a RecordRef of it, counts afterwards.
@@ -364,4 +396,36 @@ codeunit 50913 "NBW Count Run"
             Error(Format(Rec.Count()));
         Rec.Name := Format(Rec.Count());
     end;
+}
+
+report 50914 "NBW Saved Rows"
+{
+    ProcessingOnly = true;
+    dataset
+    {
+        dataitem(Item; "NBW Row")
+        {
+            RequestFilterFields = Name;
+        }
+    }
+    requestpage { SaveValues = true; }
+
+    trigger OnInitReport()
+    begin
+        // Opens the record before the request page takes over the stored one.
+        if Item.Count() < 0 then;
+    end;
+
+    trigger OnPreReport()
+    begin
+        Found := Item.Count();
+    end;
+
+    procedure RowsRead(): Integer
+    begin
+        exit(Found);
+    end;
+
+    var
+        Found: Integer;
 }
