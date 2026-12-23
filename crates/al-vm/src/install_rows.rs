@@ -18,7 +18,7 @@ pub struct InstallRowOrder {
     pub why: String,
     /// The assumptions the order of the SystemCreatedAt values rests on besides `install-row-created-at`, or why the run
     /// order of the routines that write the table is not known.
-    pub created_at: Result<std::collections::BTreeSet<al_builtins::assumptions::Assumption>, String>,
+    pub created_at: Result<BTreeSet<Assumption>, String>,
 }
 
 impl Session {
