@@ -645,7 +645,12 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        let place = VariantPlace::of_argument(receiver_kind, object == self.oi, callee_has_attributes);
+                        let place = VariantPlace::of_argument(
+                            receiver_kind,
+                            object == self.oi,
+                            callee_local,
+                            callee_has_attributes,
+                        );
                         out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
                     }
                 }

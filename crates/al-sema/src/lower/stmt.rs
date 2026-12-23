@@ -394,10 +394,10 @@ impl Lowerer<'_> {
                 f.name
             ));
         }
-        let captions: Vec<String> = match crate::members::first_string_literal(text) {
-            Some(list) => list.split(',').map(str::to_string).collect(),
-            None => return Err(format!("Format of option field {} with OptionCaption `{text}`", f.name)),
+        let Some(list) = crate::members::first_string_literal(text) else {
+            return Err(format!("Format of option field {} with OptionCaption `{text}`", f.name));
         };
+        let captions: Vec<String> = list.split(',').map(str::to_string).collect();
         if &captions == names {
             return Ok(value);
         }
@@ -415,9 +415,12 @@ impl Lowerer<'_> {
         // A caption list shorter than the members shows the member names past its end, a longer one is cut to the members
         // (an ordinal past the members shows its number): corpus:"LT FmtOpt Captions"
         // (`Uno,Dos` for One,Two,Three: `Three`; `Uno,Dos,Tres,Quatro` for One,Two: ordinal 2 is `2`).
-        let mut captions = captions;
-        captions.truncate(names.len());
-        captions.extend(names[captions.len()..].iter().cloned());
+        // An empty entry shows the member name too (assumption `translated-option-fieldref-value-text`; for the member " "
+        // corpus:"LT AX Format Option"/BlankFirstMember_Format).
+        if captions.iter().zip(names).any(|(c, n)| c.is_empty() && !n.trim().is_empty()) {
+            self.assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+        }
+        let captions = al_builtins::conv::option_field_variant::member_texts(names, &list);
         Ok(ir::Expr::Convert(RtType::Option(captions.into()), Box::new(value)))
     }
 
