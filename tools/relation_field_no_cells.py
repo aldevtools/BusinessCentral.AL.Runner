@@ -23,14 +23,17 @@ import re
 import subprocess
 import sys
 
-# (corpus PR, git ref of the file the CI measured, path). The PRs merged are read at origin/master: their files have not changed since
-# the merge commit (239edfcf for 2287, 300c9ef3 for 2274, 1fb99dba for 1999).
+# (corpus PR, git ref of the file the CI measured, path). The PRs are all merged and are read at origin/master: their files have not
+# changed since the merge commit (239edfcf for 2287, 300c9ef3 for 2274, 1fb99dba for 1999, 04418cda for 2291, 2dcdc955 for 2324,
+# 9db9355d for 2396, 3c2760d2 for 2456).
 SOURCES = [
     (1999, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoKeyShapes.al"),
     (2274, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoOtherApp.al"),
     (2287, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoMoreShapes.al"),
-    (2291, "refs/remotes/openpr/2291", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoAppCombinations.al"),
-    (2324, "refs/remotes/openpr/2324", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoTypePairs.al"),
+    (2291, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoAppCombinations.al"),
+    (2324, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoTypePairs.al"),
+    (2396, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoFamilies.al"),
+    (2456, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoFlowFields.al"),
 ]
 
 # The apps whose objects a probe names, by the folder of the corpus that builds them. The probe's own file is in `al-language`.
@@ -235,6 +238,7 @@ class Catalog:
         self.corpus = corpus
         self.files = {}
         self.objects = []
+        self.matched = set()
 
     def load(self, ref, path):
         key = (ref, path)
@@ -247,7 +251,17 @@ class Catalog:
 
     def load_named(self, ref, name):
         """Loads the files of `ref` in APP_DIRS that declare a table named `name`."""
-        pat = r'^\s*table\s+[0-9]+\s+"?' + re.escape(name) + r'"?\s*$'
+        self.load_matching(ref, r'^\s*table\s+[0-9]+\s+"?' + re.escape(name) + r'"?\s*$')
+
+    def load_extensions(self, ref, name):
+        """Loads the files of `ref` in APP_DIRS that extend the table named `name`: a probe's reader names the table, and the
+        field it reads may be one that another app's table extension adds."""
+        self.load_matching(ref, r'^\s*tableextension\s+[0-9]+\s.*\sextends\s+"?' + re.escape(name) + r'"?\s*$')
+
+    def load_matching(self, ref, pat):
+        if (ref, pat) in self.matched:
+            return
+        self.matched.add((ref, pat))
         try:
             hits = git(self.corpus, "grep", "-l", "-i", "-E", pat, ref, "--", *APP_DIRS)
         except subprocess.CalledProcessError:
@@ -346,6 +360,7 @@ def key_types(cat, ref, obj):
 
 
 def all_fields(cat, ref, table):
+    cat.load_extensions(ref, table["name"])
     exts = [o for o in cat.objects if o["kind"] == "tableextension" and o["ref"] == ref
             and (o["extends"] or "").lower() == table["name"].lower()]
     return table["fields"] + [f for e in exts for f in e["fields"]]
