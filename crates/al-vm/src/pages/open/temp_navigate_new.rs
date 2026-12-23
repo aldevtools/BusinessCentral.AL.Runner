@@ -18,8 +18,8 @@ use al_ir as ir;
 impl Session {
     /// The mode and `with_record` `load_first_row` goes on with. A test's OpenNew of a StandardDialog or NavigatePage
     /// arrives as `Edit` (`open_mode`). The row OnOpenPage left Rec on goes first (`open_new_on_onopenpage_row`); else the
-    /// first row of the view (assumption open-new-dialog-first-row). A dialog whose OnOpenPage left Rec on a stored row of a
-    /// view with several rows is in neither: it starts a new row, as before.
+    /// page opens as OpenEdit does: on the row Rec's key names, else the first row of the view (assumption
+    /// open-new-dialog-first-row). Marks are not measured: an OnOpenPage that leaves `MarkedOnly` starts a new row.
     pub(super) fn open_new_load(
         &mut self,
         st: &St,
@@ -38,9 +38,9 @@ impl Session {
             st.borrow_mut().mode = PageMode::Edit;
             return Ok((PageMode::Edit, with_record));
         }
-        if dialog && !(self.rec_on_stored_row(st)? && self.view_row_count(st)? > 1) {
+        if dialog && !self.page_rec(st).borrow().marked_only {
             assume(Assumption::OpenNewDialogFirstRow);
-            return Ok((mode, with_record));
+            return Ok((mode, with_record || self.rec_names_one_of_several_rows(st)?));
         }
         st.borrow_mut().mode = PageMode::New;
         Ok((PageMode::New, with_record))
@@ -71,6 +71,13 @@ impl Session {
             return Ok(Some(true));
         }
         Ok(self.open_new_wizard_shape(st)?.then_some(false))
+    }
+
+    /// Rec's key names a stored row, filtered or with unsaved values, and the view holds several rows: the page opens on
+    /// that row.
+    fn rec_names_one_of_several_rows(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        Ok(self.stored_row(&rec)?.is_some() && self.view_row_count(st)? > 1)
     }
 
     /// Rec, without filter or marks, stands as stored on a row of its view: the row it stands on when OnOpenPage ends, for any
