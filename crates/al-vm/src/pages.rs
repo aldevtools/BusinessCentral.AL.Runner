@@ -503,9 +503,15 @@ impl Session {
     /// The page's `Rec` and `xRec`, those it has: none without a source table or before it opens.
     fn page_records(&self, st: &St) -> Vec<Rec> {
         let s = st.borrow();
-        let (Some(inst), object) = (s.instance.as_ref(), &self.engine.program.objects[s.object as usize]) else {
-            return Vec::new();
-        };
+        match s.instance.as_ref() {
+            Some(inst) => self.instance_records(s.object as usize, inst),
+            None => Vec::new(),
+        }
+    }
+
+    /// The `Rec` and `xRec` of the instance `inst` of page `object` (a report for its request page), those it has.
+    pub(crate) fn instance_records(&self, object: usize, inst: &Rc<RefCell<al_builtins::value::Instance>>) -> Vec<Rec> {
+        let object = &self.engine.program.objects[object];
         let globals = &inst.borrow().globals;
         [object.rec_slot, object.xrec_slot]
             .into_iter()

@@ -8,8 +8,8 @@
 //! method that writes the view of one handle ([`view_writer`]) [`Session::shared_view_after`] copies the view to the
 //! partners that had the same view before it. A partner whose view differed before the write keeps its own (main's
 //! answer), and so do the pairs [`Session::share_view`] does not take: a temporary record, an operation started
-//! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, and a page's own pair in the triggers of
-//! [`PAGE_TRIGGERS_OWN_VIEWS`].
+//! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, everything while a page's OnInit runs
+//! ([`SharedViews::page_trigger_starts`]), and a page's own pair in the triggers of [`PAGE_TRIGGERS_OWN_VIEWS`].
 //!
 //! The copy is flagged when the partner's view is read (`RecordState::view_assumption`), not when it is made. One shape
 //! is pinned and stays clean: `xRec.SetRange(Field, Value)` and `xRec.MarkedOnly(true)` in a field OnValidate trigger of
@@ -38,9 +38,11 @@ type Handle = Weak<RefCell<RecordState>>;
 /// The page triggers in which the page's Rec and xRec keep their own views (main's answer); in all other code a page
 /// runs (`pages.rs` `page_call`) the two have one view. OnDeleteRecord: a TestPage cannot delete a row, so no cell
 /// reaches it. OnInit: BC has one view inside it and drops what it wrote before OnOpenPage; the runner does not drop it
-/// (`run_oninit`), so a write through xRec there must not reach the Rec the page opens with.
+/// (`run_oninit`), so a write through xRec there must not reach the Rec the page opens with. That holds for every pair
+/// of the code OnInit starts, so no pair at all is shared while an OnInit runs (`SharedViews::on_inits`).
 /// The text of assumption `xrec-rec-one-view` names the same two.
-pub(crate) const PAGE_TRIGGERS_OWN_VIEWS: [&str; 2] = ["ondeleterecord", "oninit"];
+pub(crate) const PAGE_TRIGGERS_OWN_VIEWS: [&str; 2] = ["ondeleterecord", ON_INIT];
+const ON_INIT: &str = "oninit";
 
 /// The page's own pair while a trigger of [`PAGE_TRIGGERS_OWN_VIEWS`] runs, with the two views at its start.
 pub(crate) struct OwnViews {
@@ -58,18 +60,24 @@ pub(crate) struct SharedViews {
     /// The pages' own pairs that are not shared now, as (Rec, xRec) (main's answer): a trigger of
     /// [`PAGE_TRIGGERS_OWN_VIEWS`] runs, or the page's OnInit wrote a view and left the two different.
     apart: Vec<(Handle, Handle)>,
+    /// The OnInit triggers of pages and request pages running now. While one runs no pair is made one and no write is
+    /// copied, in its own code and in the table code it starts (main's answer).
+    on_inits: u32,
 }
 
 impl SharedViews {
-    /// No RecordRef method, `DeleteAll` or `ModifyAll` runs: the one-view rule applies only then. Also the state
-    /// between two tests (`session_fields.rs`); the pairs hold no value of their own.
+    /// No RecordRef method, `DeleteAll`, `ModifyAll` or page OnInit runs: the one-view rule applies only then. Also the
+    /// state between two tests (`session_fields.rs`); the pairs hold no value of their own.
     pub(crate) fn at_rest(&self) -> bool {
-        self.ref_ops == 0 && self.bulk_ops == 0
+        self.ref_ops == 0 && self.bulk_ops == 0 && self.on_inits == 0
     }
 
     /// Page trigger `name` starts, with the page's `records` (Rec, xRec): for a trigger of [`PAGE_TRIGGERS_OWN_VIEWS`] the
-    /// page's own pair is not shared while it runs. Ended by [`SharedViews::page_trigger_ends`] with what this returns.
+    /// page's own pair is not shared while it runs, and during OnInit no pair is. Ended by
+    /// [`SharedViews::page_trigger_ends`] with what this returns. Every run of an OnInit goes through here: an open
+    /// page's (`page_trigger`) and a request page's without its page (`request_page_on_init`).
     pub(crate) fn page_trigger_starts(&mut self, name: &str, records: &[Rec]) -> Option<OwnViews> {
+        self.on_inits += u32::from(name == ON_INIT);
         let [rec, x] = records else {
             return None;
         };
@@ -90,10 +98,11 @@ impl SharedViews {
     /// OnInit cells of "XPV Kind Tests", corpus PR 2490), the runner keeps it on the handle that wrote it, as main does. A
     /// pair that differed before OnInit (the caller's filter on Rec) and that OnInit did not write is shared again.
     pub(crate) fn page_trigger_ends(&mut self, name: &str, started: Option<OwnViews>) {
+        self.on_inits -= u32::from(name == ON_INIT);
         let Some(OwnViews { pair: (rec, x), before }) = started else {
             return;
         };
-        let kept = name == "oninit"
+        let kept = name == ON_INIT
             && match (rec.upgrade(), x.upgrade()) {
                 (Some(r), Some(o)) => {
                     let (r, o) = (r.borrow(), o.borrow());
@@ -400,10 +409,18 @@ impl Session {
     }
 
     /// Before `method` runs on `rec`: the partners of `rec` that have its view now, when the method writes the view. None
-    /// inside a `DeleteAll` or a `ModifyAll`: a pair made before it copies no write made there.
+    /// inside a `DeleteAll` or a `ModifyAll`: a pair made before it copies no write made there. While a page's OnInit
+    /// runs, only the record of the pinned Validate nest (module header), which main serves there too.
     pub(crate) fn shared_view_before(&self, method: RecordOp, rec: &Rec) -> Vec<Rec> {
         let views = &self.shared_views;
-        if views.pairs.is_empty() || views.bulk_ops != 0 || !view_writer(method) {
+        if !view_writer(method) {
+            return Vec::new();
+        }
+        if views.on_inits != 0 {
+            let nest = self.measured_nest_record(rec).filter(|p| !Rc::ptr_eq(p, rec));
+            return nest.into_iter().collect();
+        }
+        if views.pairs.is_empty() || views.bulk_ops != 0 {
             return Vec::new();
         }
         // Every handle a chain of pairs links to `rec`: the xRec of a Validate and the xRec of the trigger that called it
@@ -434,6 +451,10 @@ impl Session {
     /// copied and flagged at its read, except in the pinned shape of the module header.
     pub(crate) fn shared_view_after(&self, method: RecordOp, rec: &Rec, args: &[Value], partners: Vec<Rec>) {
         for p in partners {
+            if self.shared_views.on_inits != 0 {
+                self.pinned_write_alone(method, rec, args, &p);
+                continue;
+            }
             self.pull_xrec_view(&p);
             let view = {
                 let (r, o) = (rec.borrow(), p.borrow());
@@ -472,6 +493,20 @@ impl Session {
             let mut r = h.borrow_mut();
             before.clone().put(&mut r);
             flag_at_read(&mut r);
+        }
+    }
+
+    /// While a page's OnInit runs: the pinned write of `method` on the nest's xRec `x` gives the nest's record `p` that
+    /// filter or MarkedOnly state and nothing else of the view (main's answer, the pins of the module header).
+    fn pinned_write_alone(&self, method: RecordOp, x: &Rec, args: &[Value], p: &Rec) {
+        if !self.pinned_nest_write(method, x, args, p) {
+            return;
+        }
+        let (xr, mut r) = (x.borrow(), p.borrow_mut());
+        if method == RecordOp::SetRange {
+            r.filters = xr.filters.clone();
+        } else {
+            r.marked_only = true;
         }
     }
 
