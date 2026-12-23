@@ -4,7 +4,7 @@ BlankRecordFirstAfterPageCode => {
     tests: "No Microsoft test asserts it. An outside report (al-runner issue 11168): page 344 Navigate, DocNoFilter.SetValue, Find.Invoke, First.",
     probe: "Corpus PR 2526 (aldevtools/BusinessCentral.AL.Language.Tests, open), tests/al-language/pages/blank-row-page-code/BlankRowPageCode.al, codeunit \"BLP Tests\". Measured with standalone apps on a local BC of the 28 series, minor 5 (issue 11168 matrix; cells V, A, X, Y, T, NT, CT, OT, ACT, VCT, TN, TO, TP, PT, ADT, VDT, E, ET, TC, TCT of the small-rule app).",
     awaiting: Awaiting {
-        issues: &[11168],
+        issues: &[11168, 11200],
         cases: &[r#"corpus-pr2526:"BLP Tests""#],
         since: "2026-12-23",
     },
