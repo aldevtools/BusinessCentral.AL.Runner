@@ -81,7 +81,77 @@ codeunit 50120 "SQ Prices MainA"
         P.StartingDateFilter.SetValue('');
         Result := 'cur=' + P.Tag.Value() + ':' + Log.Take();
         Result += '|first=' + Format(P.First()) + ':' + P.Tag.Value() + ':' + Log.Take();
-        Error('OBS %1', Result);
+        Check(Result, 'cur=T1:C:T1|first=Yes:W0:C:W0');
+    end;
+
+    // No row stays: under OpenEdit a Decimal of the blank line reads 0.00, under OpenView blank (the RP_DateEmpty cells).
+    [Test]
+    procedure DecimalOnEmptyView_Edit_A()
+    begin
+        Check(DecimalOnEmptyView(false), 'at=5.00|cur=0.00|first=No:0.00|next=No:0.00|assert=ok|dec=0');
+    end;
+
+    [Test]
+    procedure DecimalOnEmptyView_View_A()
+    begin
+        Check(DecimalOnEmptyView(true), 'at=5.00|cur=|first=No:|next=No:|assert=ok|dec=0');
+    end;
+
+    // The row leaves by a filter in another filter group, by one on a FlowField, and after a call that failed: not measured.
+    [Test]
+    procedure FilterGroup4_A()
+    var
+        P: TestPage "SQ Prices A";
+    begin
+        Log.Seed();
+        ResetA();
+        P.OpenEdit();
+        P.KGroup4.SetValue(true);
+        Error('OBS cur=%1', P.Tag.Value());
+    end;
+
+    [Test]
+    procedure FlowFieldFilter_A()
+    var
+        P: TestPage "SQ Prices A";
+    begin
+        Log.Seed();
+        ResetA();
+        P.OpenEdit();
+        P.KFlow.SetValue(true);
+        Error('OBS cur=%1', P.Tag.Value());
+    end;
+
+    [Test]
+    procedure FailedCallBefore_A()
+    var
+        P: TestPage "SQ Prices A";
+    begin
+        Log.Seed();
+        ResetA();
+        P.OpenEdit();
+        asserterror P.KStart.SetValue('no boolean');
+        P.KEnd.SetValue(true);
+        Error('OBS cur=%1', P.Tag.Value());
+    end;
+
+    local procedure DecimalOnEmptyView(ViewMode: Boolean) Result: Text
+    var
+        P: TestPage "SQ Prices A";
+    begin
+        Log.Seed();
+        ResetA();
+        OpenA(P, ViewMode);
+        Result := 'at=' + P."Unit Price".Value();
+        P.StartingDateFilter.SetValue(Format(DMY2Date(1, 1, 1900)));
+        Result += '|cur=' + P."Unit Price".Value();
+        Result += '|first=' + Format(P.First()) + ':' + P."Unit Price".Value();
+        Result += '|next=' + Format(P.Next()) + ':' + P."Unit Price".Value();
+        if ViewMode then
+            P."Unit Price".AssertEquals('')
+        else
+            P."Unit Price".AssertEquals(0);
+        Result += '|assert=ok|dec=' + Format(P."Unit Price".AsDecimal());
     end;
 
     local procedure Check(Actual: Text; Expected: Text)

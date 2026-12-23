@@ -727,6 +727,9 @@ pub struct PageState {
     /// The filters OnOpenPage left on the page's record, when none stood before it (`None`: OnInit or a handed record set some, or
     /// the page has no source). Whether a filter that stands at an OnValidate came from OnOpenPage (`validate_left_row.rs`).
     pub open_page_filters: Option<Vec<al_builtins::filter::FieldFilter>>,
+    /// A filter in filter group 0 stood on the page's record before OnOpenPage, on a page that declares OnInit
+    /// (`Session::no_filters_before_open`).
+    pub init_filter_group_0: bool,
     /// AL code called a method but `Caption` on the page, for any number of calls (`code_calls` keeps only the first).
     pub code_called_but_caption: bool,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.
@@ -791,6 +794,8 @@ pub struct PageState {
     /// An action left the list's view without rows (`empty_view_after_action`): while the page shows no row, its repeater
     /// controls read blank, page variables too.
     pub empty_after_action: bool,
+    /// What a Decimal control shows on a list that a header field's filter left without rows. Ends in `drop_held`.
+    pub emptied_list: super::validate_left_row::EmptiedList,
     /// While an action runs: the view of the page's record (filters, key and its ad-hoc fields, Ascending) as it was before
     /// the action, so the refresh inside the action can tell the view changed (al-runner issue 6381).
     pub view_before_action: Option<ActionView>,
@@ -1379,8 +1384,9 @@ impl PageState {
         self.no_row = v;
     }
 
-    /// A held error ends where a row or a landing comes: the state goes `Off`.
+    /// A held error and the blank line of a list its filter left empty end where a row or a landing comes: the state goes `Off`.
     pub(in crate::pages) fn drop_held(&mut self) {
+        self.emptied_list = Default::default();
         if self.no_row == NoRow::Held {
             self.no_row = NoRow::Off;
         }

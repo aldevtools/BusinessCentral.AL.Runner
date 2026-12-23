@@ -24,6 +24,11 @@ tableextension 50101 "SQ Price Ext" extends "SQ Price"
     fields
     {
         field(50101; "SQ Extra A"; Decimal) { DataClassification = SystemMetadata; }
+        field(50109; "SQ Item Count"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("SQ Item" where("No." = field("Item No.")));
+        }
         field(50102; "SQ Extra B"; Boolean) { DataClassification = SystemMetadata; }
     }
 }

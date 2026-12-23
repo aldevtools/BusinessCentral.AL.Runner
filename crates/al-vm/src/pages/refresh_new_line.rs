@@ -45,19 +45,6 @@ pub(super) enum FoundRowSave {
     SaveRecord,
 }
 
-/// The calls of the test on the page before the running SetValue that `var_control_written_after` takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum EarlierCalls {
-    /// Value reads only.
-    Reads,
-    /// Value reads and `GoToKey` (the cells of corpus testpage/RzUpdateFromValidate.al).
-    LeftRow,
-    /// `LeftRow`, SetValue calls of controls bound to page variables that did not fail, `Last` and `Next` calls (the SQ cells
-    /// of scenarios `Last` and `Kept`, corpus pull request 2568), and more than one gap of a DeleteAll of another table
-    /// (`validate_left_row.rs`, `any_view`).
-    LeftRowAfterVarWrites,
-}
-
 /// The lines of the SaveRecord cells' pages after their PageType (`pinned_body::page_lines`): page 73682 "LT FU Worksheet"
 /// (StaleUpdateNewLine.al:57-179) and page 73683 "LT FU List" (:185-307) read the same. `«T»` is the table's name.
 const FOUND_ROW_PAGE: [&str; 20] = [
@@ -487,68 +474,19 @@ impl Session {
     /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
     /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
     pub(super) fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
-        self.var_control_written_after(st, after_one_failed, EarlierCalls::Reads)
-    }
-
-    /// Whether the test, before the running call, wrote a control bound to a page variable or called `Last` or `Next`: the
-    /// calls that only `EarlierCalls::LeftRowAfterVarWrites` admits. Says nothing about the log gaps between the calls.
-    pub(super) fn wrote_var_or_moved_before(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let s = st.borrow();
-        let Some((_, earlier)) = s.tree_calls.split_last() else {
-            return false;
-        };
-        earlier.iter().any(|c| match c.call {
-            TestCall::Write(i) => matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)),
-            TestCall::Page(m) => matches!(
-                m,
-                al_builtins::page_op::PageMethod::Last | al_builtins::page_op::PageMethod::Next
-            ),
-            _ => false,
-        })
-    }
-
-    /// Whether the test called `Last` on page `st` before the running call.
-    pub(super) fn called_last_before(&self, st: &St) -> bool {
-        let s = st.borrow();
-        let earlier = s.tree_calls.split_last().map_or(&[][..], |(_, earlier)| earlier);
-        earlier
-            .iter()
-            .any(|c| c.call == TestCall::Page(al_builtins::page_op::PageMethod::Last))
-    }
-
-    /// `only_var_control_written`, with the calls of the left-row cells (`validate_left_row.rs`) for the other values of
-    /// `earlier`: `GoToKey` calls among the earlier calls and one gap of a DeleteAll of another table between two calls
-    /// (`TreeGap::DeletedOtherTable`), and for `EarlierCalls::LeftRowAfterVarWrites` earlier SetValue calls of controls bound to
-    /// page variables too.
-    pub(super) fn var_control_written_after(
-        &self,
-        st: &St,
-        after_one_failed: bool,
-        earlier_calls: EarlierCalls,
-    ) -> bool {
-        let left_row_cell = earlier_calls != EarlierCalls::Reads;
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();
-        use crate::pages::tree_gap::TreeGap;
-        use al_builtins::page_op::PageMethod;
-        let gap_measured = (left_row_cell && s.tree_gap == TreeGap::DeletedOtherTable)
-            || (earlier_calls == EarlierCalls::LeftRowAfterVarWrites && s.tree_gap == TreeGap::DeletedOtherTableAgain);
-        let known = !s.tree_calls_unknown || (gap_measured && crate::pages::pinned_shape::tree_calls_all_kept(&s));
-        if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
+        if s.host.is_some() || s.tree_calls_unknown || s.tree_calls.iter().any(|c| c.part.is_some()) {
             return false;
         }
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
-        let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
-            (c.call == TestCall::Read
-                || (left_row_cell && c.call == TestCall::Page(PageMethod::GoToKey))
-                || (earlier_calls == EarlierCalls::LeftRowAfterVarWrites
-                    && (var_write(c.call) || matches!(c.call, TestCall::Page(PageMethod::Last | PageMethod::Next)))))
-                && !c.no
-        });
+        let reads = earlier
+            .iter()
+            .filter(|c| !c.failed)
+            .all(|c| c.call == TestCall::Read && !c.no);
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()

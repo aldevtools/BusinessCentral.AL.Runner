@@ -275,6 +275,26 @@ pageextension 50120 "SQ Prices A Ext" extends "SQ Prices A"
                     KindValidate(0, OnlyValid);
                 end;
             }
+            field(KGroup4; KGroup4)
+            {
+                ApplicationArea = All;
+                Caption = 'KGroup4';
+
+                trigger OnValidate()
+                begin
+                    KindValidate(6, KGroup4);
+                end;
+            }
+            field(KFlow; KFlow)
+            {
+                ApplicationArea = All;
+                Caption = 'KFlow';
+
+                trigger OnValidate()
+                begin
+                    KindValidate(7, KFlow);
+                end;
+            }
             field(KStart; KStart)
             {
                 ApplicationArea = All;
@@ -349,6 +369,8 @@ pageextension 50120 "SQ Prices A Ext" extends "SQ Prices A"
         KGroup0: Boolean;
         KBefore: Boolean;
         KPrice: Boolean;
+        KGroup4: Boolean;
+        KFlow: Boolean;
 
     local procedure KindValidate(Kind: Integer; Active: Boolean)
     var
@@ -367,24 +389,32 @@ pageextension 50120 "SQ Prices A Ext" extends "SQ Prices A"
 
     local procedure SetKindFilters(Kind: Integer; Active: Boolean)
     begin
-        if Kind = 3 then
-            Rec.FilterGroup(0)
-        else
-            Rec.FilterGroup(2);
+        case Kind of
+            3:
+                Rec.FilterGroup(0);
+            6:
+                Rec.FilterGroup(4);
+            else
+                Rec.FilterGroup(2);
+        end;
         if Active then begin
             if Kind in [0, 1, 3, 4] then
                 Rec.SetFilter(Rec."Starting Date", '..%1', WorkDate());
             if Kind in [0, 2, 3, 4] then
                 Rec.SetFilter(Rec."Ending Date", '%1|%2..', 0D, WorkDate());
-            if Kind = 5 then
+            if Kind in [5, 6] then
                 Rec.SetRange(Rec."Unit Price", 10);
+            if Kind = 7 then
+                Rec.SetRange(Rec."SQ Item Count", 2);
         end else begin
             if Kind in [0, 1, 3, 4] then
                 Rec.SetRange(Rec."Starting Date");
             if Kind in [0, 2, 3, 4] then
                 Rec.SetRange(Rec."Ending Date");
-            if Kind = 5 then
+            if Kind in [5, 6] then
                 Rec.SetRange(Rec."Unit Price");
+            if Kind = 7 then
+                Rec.SetRange(Rec."SQ Item Count");
         end;
         Rec.FilterGroup(0);
     end;

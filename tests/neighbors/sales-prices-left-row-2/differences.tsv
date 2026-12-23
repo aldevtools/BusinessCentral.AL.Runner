@@ -40,3 +40,10 @@ NP C43 Tests::C43_MultiLine_Edit_First	REFUSED CurrPage.Update on a list whose f
 NP C43 Tests::C43_MultiLine_Edit_Last	REFUSED CurrPage.Update on a list whose filters left the row it stands on
 NP C43 Tests::C43_MultiLine_Edit_Kept	REFUSED CurrPage.Update on a list whose filters left the row it stands on
 NP C43 Tests::C43_MultiLine_Edit_Empty	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+# No row stays: a Decimal control (probe cells RP_DateEmpty_Edit and _View).
+SQ Prices MainA::DecimalOnEmptyView_Edit_A	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices MainA::DecimalOnEmptyView_View_A	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+# Another filter group, a FlowField filter, a failed earlier call: no cell measures them.
+SQ Prices MainA::FilterGroup4_A	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+SQ Prices MainA::FlowFieldFilter_A	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+SQ Prices MainA::FailedCallBefore_A	REFUSED CurrPage.Update on a list whose filters left the row it stands on
