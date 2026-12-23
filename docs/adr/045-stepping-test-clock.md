@@ -243,6 +243,6 @@ stamp of the data, so the install code of an app runs after that of its dependen
 `SystemCreatedAt` of an install row is the clock at the call that adds the row, whatever the insert form; the assumption
 lists the forms. The mark follows the value: every DateTime read from a field that lies in the time install code ran passes
 it (`SystemModifiedAt` and a field filled with `CurrentDateTime` included). A Date, a Time or a Text made from the install
-clock is not marked. A row `NavApp.LoadPackageData` adds keeps the run clock, without the lead and without the mark: when
+clock is not marked (al-runner issue 11416). A row `NavApp.LoadPackageData` adds keeps the run clock, without the lead and without the mark: when
 BC stamps it against the login and against another routine's insert is not measured (al-runner issue 11395; CLAUDE.md hard
 rule 4, shared setup code). Where the order of the install rows of a table is not known, its `SystemCreatedAt` stays refused.
