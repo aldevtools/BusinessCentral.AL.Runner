@@ -2166,11 +2166,13 @@ impl Session {
                         .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)
                 }
             }
-            // A Blob assigned to a local Variant: the Variant holds a copy (`blob_transfer::moved`), whatever field or holder
-            // the Blob came from. A field read stored in another Variant is moved before it comes here
-            // (`blob_transfer::FieldRead`, `Op::BlobFieldRead`).
-            Value::Blob(_)
-                if assign && matches!(p, ir::Place::Local(_)) && matches!(self.place_type(p, f), RtType::Variant) =>
+            // A Blob assigned to a Variant: the Variant holds a copy (`blob_transfer::moved`), whatever Variant it is and
+            // whatever field or holder the Blob came from. A field read that `Op::BlobFieldRead` moved already
+            // (`blob_transfer::FieldRead`) has no other holder.
+            Value::Blob(b)
+                if assign
+                    && (matches!(p, ir::Place::Local(_)) || std::sync::Arc::strong_count(b) > 1)
+                    && matches!(self.place_type(p, f), RtType::Variant) =>
             {
                 let how = BlobMove::Variant;
                 crate::blob_transfer::moved(None, v, how, Holder::Other, || FieldKind::Plain)?

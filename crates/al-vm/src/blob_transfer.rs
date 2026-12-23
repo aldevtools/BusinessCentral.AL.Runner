@@ -523,6 +523,9 @@ pub(crate) fn recordref_set_table_ran(r: &Rc<RefCell<RecordState>>) {
 pub(crate) enum Argument {
     /// A record handed by value: whether it is temporary, what it is as a source, what takes it, and by which call.
     Record(bool, Holder, Taker, Call),
+    /// A Blob value another holder has too, handed to a by-value Variant parameter: it moves as [`BlobMove::Variant`]
+    /// (corpus PR 2574, any routine, from a field or `FieldRef.Value`).
+    Blob,
     /// Anything else: bound as before.
     Other,
 }
@@ -612,14 +615,15 @@ impl Argument {
 
     /// The argument `a` of a call for its parameter of type `param`, with `commits` the session's commit count. `call` is
     /// [`Argument::measured_call`] for a by-value parameter.
-    pub(crate) fn of(a: &Value, call: Option<Call>, param: &RtType, commits: u64) -> Argument {
+    pub(crate) fn of(a: &Value, call: Option<Call>, by_var: bool, param: &RtType, commits: u64) -> Argument {
         let taker = match param {
             RtType::Record(_, false) => Taker::RecordParam,
             RtType::Record(_, true) => Taker::TemporaryParam,
             RtType::Variant => Taker::VariantParam,
             _ => return Argument::Other,
         };
-        match (a, call) {
+        match (a, call.filter(|_| !by_var)) {
+            (Value::Blob(b), _) if !by_var && std::sync::Arc::strong_count(b) > 1 => Argument::Blob,
             (Value::Record(rc), Some(call)) => {
                 let r = rc.borrow();
                 Argument::Record(r.temporary, Holder::of(&r, commits), taker, call)
@@ -1284,6 +1288,7 @@ impl Session {
             Argument::Record(temporary, holder, taker, call) => {
                 self.blobs_by_value(bound, temporary, holder, taker, call)
             }
+            Argument::Blob => moved(None, bound, BlobMove::Variant, Holder::Other, || FieldKind::Plain),
             Argument::Other => Ok(bound),
         }
     }

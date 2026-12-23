@@ -563,6 +563,15 @@ pub fn note_write(buf: &mut BlobBuf) {
 /// becomes `rendered_text::WRITTEN_OVER_KIND` (ADR-040 amendment 2026-11-12, A4).
 pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     let mut buf = b.borrow_mut();
+    let replaces = buf.render_pending.as_deref() == Some(UNLOADED_WRITE)
+        && (buf.write_pos, buf.never_loaded_insert, bytes.is_empty()) == (0, false, false);
+    if replaces {
+        // The row of a temporary record read with Get, or a copy of a record nobody loaded: as a database row's, the record
+        // held none of the content, so the write is all of it (corpus PR 2574).
+        crate::assumptions::assume(crate::assumptions::Assumption::BlobCompareRecordStates);
+        buf.bytes.clear();
+        buf.render_pending = None;
+    }
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
     buf.assigned_write = AssignedWrite::No;
@@ -1266,8 +1275,10 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         // earlier stream stays, as the stored bytes still decide what the Blob holds.
         let unloaded_content = !buf.loaded && !buf.bytes.is_empty();
         buf.dotnet_view = 0;
-        if unloaded_content || buf.render_pending.as_deref().is_some_and(is_unloaded_write_mark) {
+        if unloaded_content {
             buf.render_pending = Some(UNLOADED_WRITE.into());
+        } else if buf.render_pending.as_deref().is_some_and(is_unloaded_write_mark) {
+            // The mark stays.
         } else if !dotnet_bytes_unknown(buf.render_pending.as_deref()) && crate::placeholder_output::of(&buf).is_none()
         {
             // The bytes a .NET stream wrote after Close or over handed-back bytes stay unknown: the new stream writes over

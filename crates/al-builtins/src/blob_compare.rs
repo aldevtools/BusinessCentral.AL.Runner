@@ -46,10 +46,8 @@ struct Seen {
 fn seen(b: &BlobRef) -> Result<Seen, Signal> {
     let saved = b.saved();
     let buf: &BlobBuf = &b.borrow();
-    if buf.render_pending.is_some() {
-        return Err(Signal::Unsupported(
-            "comparison of a Blob that holds a rendered report (ADR-040)".into(),
-        ));
+    if let Some(mark) = &buf.render_pending {
+        return Err(crate::stream::render_pending_error(mark));
     }
     let loaded = !buf.unread_content && buf.loaded;
     Ok(Seen {

@@ -22,7 +22,6 @@ impl Session {
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
         self.pull_xrec_view(rc);
         let mut st = rc.borrow().copy_as_new_variable();
-        al_builtins::stream::own_contents(&mut st.fields);
         // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
         st.row_source = self.row_source_carried(rc);
         if st.temporary {
