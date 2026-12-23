@@ -594,8 +594,11 @@ impl Session {
         // xRec is the new record itself there (corpus:"LT PnG New Record"/HandedRecordNoFilters `AGCR(,)`,
         // PnGHandedRecord `AGCR(FILTERED,FILTERED)`).
         self.set_xrec(st);
+        let columns = self.blank_line_columns(st);
+        self.run_row_exprs(st, &columns);
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        self.run_row_exprs(st, &columns);
         Ok(Landing::Done)
     }
 }

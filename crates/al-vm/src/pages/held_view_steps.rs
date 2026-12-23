@@ -11,11 +11,12 @@
 //!
 //! Measured by corpus LastOnLongListStepsAfterLast.al and LastOnLongListAfterLastMatrix.al (corpus PR 2406, merged, not pinned
 //! yet), assumption `last-long-list-code`. A view shorter than the client's window keeps the older answers (`rows.rs`).
-//! Entry points: `holds_whole_view`, `walk_columns`, `last_on_held_last_row`, `way_back_on_held_view`, `sync_parts_on_scan_step`.
+//! Entry points: `holds_whole_view`, `columns_to_walk`, `walk_columns`, `last_on_held_last_row`, `blank_line_read`,
+//! `blank_line_columns`, `no_ask_above_held_view`, `way_back_on_held_view`, `sync_parts_on_scan_step`.
 
 use super::state::PageState;
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The client holds the whole view, from its first row to its end, and that is at least one window of rows.
@@ -35,6 +36,15 @@ impl Session {
             .last_walk
             .as_ref()
             .map_or_else(Vec::new, |w| w.columns.clone())
+    }
+
+    /// The function columns `Last` and the steps after it run themselves: every one but those the page runs after each of its row
+    /// triggers, as a page with parts does (`fn_controls.rs`).
+    pub(super) fn columns_to_walk(&mut self, st: &St) -> Vec<usize> {
+        let by_trigger = self.fn_log_controls(st);
+        let mut columns = self.expression_columns(st, true);
+        columns.retain(|c| !by_trigger.contains(c));
+        columns
     }
 
     /// The page is one the table above is measured on: a list page on its own with OnAfterGetRecord and OnAfterGetCurrRecord,
@@ -66,13 +76,65 @@ impl Session {
         }
         assume(Assumption::LastLongListCode);
         if blank {
-            let columns = Self::walk_columns(st);
             let before = self.xrec_before_move(st);
-            self.blank_line_read(st, &columns)?;
-            self.blank_line_read(st, &columns)?;
+            self.blank_line_visit(st)?;
+            self.blank_line_visit(st)?;
             self.read_client_row_from(st, last, false, before)?;
         }
         Ok(true)
+    }
+
+    /// What the client does when the walk of an editable list reaches the blank line: `blank_line_visit`, then the last row is
+    /// read again (`...;R41;F0;C0;F0;R41;R41;F41;C41;F41`, corpus LastOnLongListStepsAfterLast.al). A page without
+    /// OnAfterGetCurrRecord runs the columns once and reads nothing more (`R20;{R,F}21..<n>;F0`).
+    pub(super) fn blank_line_read(&mut self, st: &St) -> Result<(), Signal> {
+        self.blank_line_visit(st)?;
+        if self.declares(st, "onaftergetcurrrecord") {
+            self.populate_current_pair_first(st)?;
+        }
+        Ok(())
+    }
+
+    /// The client passes the blank line of an editable list without staying on it: the function columns on the empty record,
+    /// OnAfterGetCurrRecord on it, the columns again (`F0;C0;F0`); no OnAfterGetRecord. Rec is then the last row held, or, on a
+    /// page without OnAfterGetCurrRecord, the record it was.
+    fn blank_line_visit(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let table = rec.borrow().table as usize;
+        let last = st.borrow().window.last().map(|w| w.stored.clone());
+        let held = rec.borrow().fields.clone();
+        rec.borrow_mut().fields = self.initial_fields(table);
+        let columns = self.expression_columns(st, true);
+        self.run_row_exprs(st, &columns);
+        if !self.declares(st, "onaftergetcurrrecord") {
+            rec.borrow_mut().fields = held;
+            return Ok(());
+        }
+        let ran = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
+        let columns = self.columns_to_walk(st);
+        self.run_row_exprs(st, &columns);
+        rec.borrow_mut().fields = last.map_or(held, Into::into);
+        ran.map(|_| ())
+    }
+
+    /// The function columns that run around OnAfterGetCurrRecord when the cursor goes onto the blank line of a list whose
+    /// `Last` walked them (`F0;C0;F0`, corpus LastOnLongListStepsAfterLast.al `E_Next`); none on any other page.
+    pub(in crate::pages) fn blank_line_columns(&mut self, st: &St) -> Vec<usize> {
+        if st.borrow().last_walk.is_none() || !self.steps_on_held_view(st) {
+            return Vec::new();
+        }
+        assume(Assumption::LastLongListCode);
+        self.expression_columns(st, true)
+    }
+
+    /// Previous on the first row of a held view on a page with OnFindRecord answers No and asks the page nothing (corpus
+    /// LastOnLongListStepsAfterLast.al `Find_<n>Rows_View_FindPrev`: no `N(-1)` after `C1`).
+    pub(super) fn no_ask_above_held_view(&mut self, st: &St) -> bool {
+        let quiet = self.declares(st, "onfindrecord") && self.steps_on_held_view(st);
+        if quiet {
+            assume(Assumption::LastLongListCode);
+        }
+        quiet
     }
 
     /// The way back of a FindFirstField, FindNextField or FindPreviousField that found no row, onto the row with key `origin`:

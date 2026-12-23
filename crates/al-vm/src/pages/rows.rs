@@ -1632,6 +1632,9 @@ impl Session {
         {
             return Ok(Some(true));
         }
+        if how == PageMethod::Previous && at == 0 && self.no_ask_above_held_view(st) {
+            return Ok(Some(false));
+        }
         let target = match how {
             PageMethod::First => 0,
             PageMethod::Last => window.len() - 1,
@@ -2384,6 +2387,7 @@ impl Session {
             if Self::variant_matches(&here, &wanted) {
                 return Ok(Value::Boolean(true));
             }
+            self.sync_parts_on_scan_step(st, false)?;
             at = self.page_move(st, step)?;
         }
         if !self.way_back_on_held_view(st, &origin)? {

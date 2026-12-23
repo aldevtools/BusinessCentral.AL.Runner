@@ -37,7 +37,7 @@ impl Session {
         }
         let before = self.xrec_before_move(st);
         let columns = if walked.is_some() {
-            self.expression_columns(st, true)
+            self.columns_to_walk(st)
         } else {
             Vec::new()
         };
@@ -45,21 +45,22 @@ impl Session {
         // no walk at all and reads the blank line first (probe cells FnColumnCounts topics 7 and 9: `C0;R20;R20;C20`).
         let blank_end = walked.is_some() && st.borrow().new_line;
         if blank_end && walked == Some(0) {
-            self.blank_line_read(st, &columns)?;
+            self.blank_line_read(st)?;
             let mut s = st.borrow_mut();
             s.window.eof = true;
             s.window.whole = true;
         } else {
             self.read_block_past_the_window(st, whole, walked.is_some())?;
             if blank_end {
-                self.blank_line_read(st, &columns)?;
+                self.blank_line_read(st)?;
             }
         }
         // A view of exactly one window on a find page reads its last row once more before the `=` ask (cell Traced_OpenView_20Rows).
         if walked == Some(0) && find_page && !blank_end {
-            self.populate_current(st)?;
+            self.populate_current_pair_first(st)?;
         }
         let new_rows = st.borrow().window.len().saturating_sub(load_size());
+        let has_columns = walked.is_some() && !self.expression_columns(st, true).is_empty();
         if walked.is_some() {
             // A view of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
             // the block read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
@@ -76,7 +77,7 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.last_walk = (!columns.is_empty()).then(|| LastWalk {
+            s.last_walk = has_columns.then(|| LastWalk {
                 columns: columns.clone(),
                 past_main_block: new_rows >= load_size(),
             });
@@ -116,37 +117,6 @@ impl Session {
         Ok(Some(true))
     }
 
-    /// What the client does when the walk of an editable list reaches the blank line: the function columns on the empty record,
-    /// OnAfterGetCurrRecord on it, the columns again, then the last row is read again (probe cells FnColumnCounts topics 7 to 10:
-    /// `...;R41;F0;C0;F0;R41;R41;F41;C41;F41`, no OnAfterGetRecord on the empty record). A page without OnAfterGetCurrRecord runs
-    /// the columns once and reads nothing more (`R20;{R,F}21..<n>;F0`).
-    pub(super) fn blank_line_read(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        let table = rec.borrow().table as usize;
-        let last = st.borrow().window.last().map(|w| w.stored.clone());
-        let held = rec.borrow().fields.clone();
-        let has_current = self.declares(st, "onaftergetcurrrecord");
-        rec.borrow_mut().fields = self.initial_fields(table);
-        self.run_row_exprs(st, columns);
-        let ran = if has_current {
-            let r = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
-            self.run_row_exprs(st, columns);
-            r.map(|_| ())
-        } else {
-            Ok(())
-        };
-        rec.borrow_mut().fields = if has_current {
-            last.map_or(held, Into::into)
-        } else {
-            held
-        };
-        ran?;
-        if has_current {
-            self.populate_current(st)?;
-        }
-        Ok(())
-    }
-
     /// Runs the function columns `columns` for the row Rec stands on (none: nothing).
     pub(super) fn note_current_row_exprs(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
         if columns.is_empty() {
@@ -174,13 +144,13 @@ impl Session {
         rec.borrow_mut().fields = last_stored.clone().into();
         // The walk's rows run the function columns after each row's OnAfterGetRecord, but the first one, the row read again
         // (`read_row_into_window`; probe cells walk steps 1a). The 21 to 39 rows of main's path keep main's answer: they run none.
-        let columns = if guarded {
-            self.expression_columns(st, true)
-        } else {
-            Vec::new()
-        };
+        let columns = if guarded { self.columns_to_walk(st) } else { Vec::new() };
         let controls = (!columns.is_empty()).then_some(columns);
-        self.populate_current(st)?;
+        if guarded {
+            self.populate_current_pair_first(st)?;
+        } else {
+            self.populate_current(st)?;
+        }
         let mut new_rows = 0;
         loop {
             if !self.nav_next(st, 1)? {

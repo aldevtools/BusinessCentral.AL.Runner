@@ -357,7 +357,7 @@ pub enum ReadBackwards {
 /// the columns the walk ran only: every other control and call keeps the answer of the page without a walk.
 #[derive(Clone, Debug, Default)]
 pub struct LastWalk {
-    /// The function columns the walk ran and noted.
+    /// The function columns the walk ran and noted; empty on a page with parts, whose row triggers run them (`fn_controls.rs`).
     pub columns: Vec<usize>,
     /// The walk went past main's one block of 20 rows (main refuses that `Last`: `read_block_past_the_window`): a read of a walked
     /// column whose value was not noted waits for what the cells do not measure.
