@@ -910,6 +910,8 @@ impl Session {
                 Some(Ok(l)) if (access.kind == 0 || (access.kind == 5 && access.op == Op::Execute)) && l[p] == 1 => {
                     u = merge(u, 1)
                 }
+                // A report's own InherentPermissions grants its Execute only where `reports/permission_gates.rs` serves it.
+                Some(Ok(_)) if access.kind == 3 => {}
                 Some(Ok(l)) => assumed = l[p],
                 Some(Err(why)) => unpinned = Some(why),
                 None => {}
@@ -1148,7 +1150,7 @@ impl Session {
         }
     }
 
-    fn execute_verdict(&mut self, object: usize) -> Verdict {
+    pub(crate) fn execute_verdict(&mut self, object: usize) -> Verdict {
         let access = self.execute_access(object);
         if access.kind < 0 {
             return Verdict::Allow;
@@ -1162,13 +1164,34 @@ impl Session {
     #[cold]
     #[inline(never)]
     pub(crate) fn permission_gate_execute_decided(&mut self, object: usize) -> Result<(), Signal> {
-        if self.permission_caller.or_else(|| self.frames.last().copied()) == Some(object) {
+        self.execute_decided(object, false)
+    }
+
+    /// `permission_gate_execute_decided` where a denial on a report refuses, whatever the report declares (`report_start_gate`).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn permission_gate_execute_refusing_decided(&mut self, object: usize) -> Result<(), Signal> {
+        self.execute_decided(object, true)
+    }
+
+    /// The object whose code makes the call about to start: the Execute of an object its own code calls is not checked (a routine call);
+    /// a fresh start of a report by its own code is not a routine call (`reports/permission_gates.rs` `admit_declaring`).
+    pub(crate) fn permission_caller_object(&self) -> Option<usize> {
+        self.permission_caller.or_else(|| self.frames.last().copied())
+    }
+
+    fn execute_decided(&mut self, object: usize, refuse_report: bool) -> Result<(), Signal> {
+        if self.permission_caller_object() == Some(object) {
             return Ok(());
         }
         let access = self.execute_access(object);
         match self.execute_verdict(object) {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
+            // A report's InherentPermissions or InherentEntitlements decide its Execute only for the starts `reports/permission_gates.rs` serves.
+            Verdict::Deny { .. } if access.kind == 3 && (refuse_report || self.report_denial_refused(object)) => {
+                Err(Signal::unsupported(unpinned_denial(access, UNMEASURED_DECLARING)))
+            }
             Verdict::Deny { by, .. } => {
                 let heads = self.engine.program.objects.heads();
                 let o = &heads[object];
@@ -1947,6 +1970,9 @@ impl Session {
         Some(LOWERED.into())
     }
 }
+
+/// Why an Execute check of a report that declares InherentPermissions or InherentEntitlements is refused outside the measured starts.
+const UNMEASURED_DECLARING: &str = "an Execute denial on a report that declares InherentPermissions or InherentEntitlements, outside the starts served (Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream) of the measured report with InherentPermissions = X or InherentEntitlements = X)";
 
 /// The refusal of a denial whose error is not pinned.
 fn unpinned_denial(access: Access, probe: &str) -> String {

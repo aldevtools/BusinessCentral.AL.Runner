@@ -98,7 +98,7 @@ impl Session {
         let (shown, stored) = {
             let mut s = st.borrow_mut();
             new_rows.append(&mut s.window.take());
-            s.window = new_rows.into();
+            s.window.set_rows(new_rows);
             let triggers_run = s.triggers_run;
             s.window_held_above = Some(HeldAbove {
                 rows: s.window.len(),
@@ -238,7 +238,7 @@ impl Session {
         let p = page.borrow();
         p.triggers_run != previous.triggers_run()
             || p.stale
-            || !p.window_from_start
+            || !p.window.from_start
             || p.window_held_above.is_none_or(|h| h.rows != p.window.len())
     }
 
@@ -294,7 +294,7 @@ impl Session {
         let (shown, stored) = {
             let mut s = st.borrow_mut();
             new_rows.append(&mut s.window.take());
-            s.window = new_rows.into();
+            s.window.set_rows(new_rows);
             s.window_held_above = Some(HeldAbove {
                 rows: s.window.len(),
                 stopped: false,
@@ -360,7 +360,7 @@ impl Session {
         self.read_held_row(st, last - 1)?;
         self.read_held_row(st, last)?;
         let mut new_rows = Vec::new();
-        while new_rows.len() < Self::WINDOW && self.nav_next(st, 1)? {
+        while !fills_a_load(new_rows.len()) && self.nav_next(st, 1)? {
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_current(st)?;
@@ -377,7 +377,7 @@ impl Session {
             let rows = s.window.len();
             if let Some(held) = s.window_held_above.as_mut() {
                 held.rows = rows;
-                held.at_end = new_rows_read < Self::WINDOW;
+                held.at_end = !fills_a_load(new_rows_read);
                 held.top_read_last = false;
             }
             (s.window[last].shown.clone(), s.window[last].stored.clone())
