@@ -46,25 +46,49 @@ impl BlobBuf {
 /// reach the other, and a look at the other after it is flagged ([`SharedBefore`], `blob-compare-record-states`; corpus PR
 /// 2574). The one hand-over that shares is `RecordRef := RecordRef`: both variables hold one record there.
 pub fn own_content(b: &BlobRef) -> BlobRef {
-    let copy = {
-        let mut buf = b.borrow_mut();
-        buf.shared_before.get_or_insert_default();
-        buf.clone()
-    };
-    let mut own = BlobRef::of(BlobCell::new(copy));
+    b.borrow_mut().shared_before.get_or_insert_default();
+    let copy = b.borrow().clone();
+    own_slot(b, copy)
+}
+
+/// [`own_content`] without the link, so no later look is flagged: for the hand-overs where the pinned corpus proves that the
+/// new holder has its own content. A by-value record parameter and a record put into a Variant:
+/// corpus:"LT BC4 ByValue Stored", corpus:"LT BC4 ByValue Temp", corpus:"LT BC4 Sequences". RecordRef.GetTable:
+/// corpus:"LT BC3 Temp Moves".
+pub fn proven_own_content(b: &BlobRef) -> BlobRef {
+    let mut copy = b.borrow().clone();
+    copy.shared_before = None;
+    own_slot(b, copy)
+}
+
+/// `copy` as a buffer of its own that keeps the saved state of `b`'s slot.
+fn own_slot(b: &BlobRef, copy: BlobBuf) -> BlobRef {
+    let mut own = BlobRef::of(BlobCell::new(BlobBuf {
+        own_temp_read: false,
+        ..copy
+    }));
     own.set_saved(b.saved());
     own
 }
 
 /// [`own_content`] for every Blob of `fields`, which a record variable just took over from another one as they are.
 pub fn own_contents(fields: &mut Fields) {
+    replace_blobs(fields, own_content);
+}
+
+/// [`proven_own_content`] for every Blob of `fields`.
+pub fn proven_own_contents(fields: &mut Fields) {
+    replace_blobs(fields, proven_own_content);
+}
+
+fn replace_blobs(fields: &mut Fields, copy: fn(&BlobRef) -> BlobRef) {
     // A shared buffer holds no Blob (`Fields`); walking it mutably would only copy it.
     if fields.is_shared() {
         return;
     }
     for v in fields {
         if let Value::Blob(b) = v {
-            *b = own_content(b);
+            *b = copy(b);
         }
     }
 }
@@ -72,7 +96,11 @@ pub fn own_contents(fields: &mut Fields) {
 /// The unloaded copy a Get of a temporary record hands out for a persisted Blob.
 pub fn copy_blob_temp_row(b: &BlobRef) -> BlobRef {
     let c = copy_blob(b, false);
-    c.borrow_mut().temp_row = true;
+    {
+        let mut own = c.borrow_mut();
+        own.temp_row = true;
+        own.own_temp_read = true;
+    }
     c
 }
 
@@ -114,6 +142,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
     copy.temp_read = false;
+    copy.own_temp_read = false;
     copy.shared_pos = None;
     copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
     BlobRef::of(BlobCell::new(copy))

@@ -1459,10 +1459,10 @@ impl RecordState {
     /// the attribute (the probe reads such elements only directly). Going back to the declared value is what `Clear` does, so a
     /// declared value that came with an unmeasured copy stays unpinned here too.
     ///
-    /// Its Blobs have their own content (`blob_copies::own_content`), whatever routine or object the parameter is of.
+    /// Its Blobs have their own content (`blob_copies::proven_own_content`, which names the pins), whatever routine or object the parameter is of.
     pub fn copy_as_new_variable(&self) -> RecordState {
         let mut st = self.clone();
-        crate::stream::own_contents(&mut st.fields);
+        crate::blob_copies::proven_own_contents(&mut st.fields);
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;

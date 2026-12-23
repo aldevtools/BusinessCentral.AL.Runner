@@ -37,6 +37,7 @@ const DOTNET_REWRITTEN: u32 = 1 << 15;
 const NEVER_LOADED_INSERT: u32 = 1 << 16;
 const TEMP_READ: u32 = 1 << 17;
 const CALL_STACK_TEXT: u32 = 1 << 18;
+const OWN_TEMP_READ: u32 = 1 << 19;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -64,6 +65,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         unread_content,
         never_loaded_insert,
         temp_read,
+        own_temp_read,
         utf16_binary,
         call_stack_text,
         unicode_read,
@@ -97,6 +99,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*unread_content, UNREAD_CONTENT),
         (*never_loaded_insert, NEVER_LOADED_INSERT),
         (*temp_read, TEMP_READ),
+        (*own_temp_read, OWN_TEMP_READ),
         (*utf16_binary, UTF16_BINARY),
         (*call_stack_text, CALL_STACK_TEXT),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
@@ -179,6 +182,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         unread_content: on(UNREAD_CONTENT),
         never_loaded_insert: on(NEVER_LOADED_INSERT),
         temp_read: on(TEMP_READ),
+        own_temp_read: on(OWN_TEMP_READ),
         call_stack_text: on(CALL_STACK_TEXT),
         utf16_binary: on(UTF16_BINARY),
         unicode_read,
@@ -264,6 +268,7 @@ impl BlobBuf {
             unread_content,
             never_loaded_insert,
             temp_read,
+            own_temp_read,
             utf16_binary,
             call_stack_text,
             unicode_read,
@@ -303,6 +308,7 @@ impl BlobBuf {
             ("unread_content", *unread_content == other.unread_content),
             ("never_loaded_insert", *never_loaded_insert == other.never_loaded_insert),
             ("temp_read", *temp_read == other.temp_read),
+            ("own_temp_read", *own_temp_read == other.own_temp_read),
             ("utf16_binary", *utf16_binary == other.utf16_binary),
             ("call_stack_text", *call_stack_text == other.call_stack_text),
             ("unicode_read", *unicode_read == other.unicode_read),
@@ -359,6 +365,7 @@ mod tests {
             unread_content: true,
             never_loaded_insert: true,
             temp_read: true,
+            own_temp_read: true,
             utf16_binary: true,
             call_stack_text: true,
             unicode_read: Some(Encoding::Windows),
@@ -422,6 +429,7 @@ mod tests {
                 "unread_content",
                 "never_loaded_insert",
                 "temp_read",
+                "own_temp_read",
                 "unicode_read",
                 "content_edits",
                 "shared_pos",

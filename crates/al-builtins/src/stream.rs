@@ -130,6 +130,10 @@ pub struct BlobBuf {
     /// `Session::measured_temp_read`), or an XMLport export's pass (`Session::mark_pass_read`), or the unloaded Blob a
     /// temporary Rename kept (`Session::renamed_blob`). A copy of the record keeps it, a copy of the field does not.
     pub temp_read: bool,
+    /// The buffer is the one a temporary record's own Get handed out (`blob_copies::copy_blob_temp_row`); no copy keeps
+    /// it. A shorter write into it is measured by corpus PR 2574 only. Into any second holder's copy the pinned corpus
+    /// shows that the write is all of the content: corpus:"LT BC4 ByValue Temp", corpus:"LT FieldRef Blob Copy".
+    pub own_temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
     /// (corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator `utf16` and `utf16terminated` read `4|w` of 77 00 F6 00 72 00, corpus:"LT PnE Stream Read"/ReadTextLength_Encodings `utf16len4`
@@ -525,6 +529,7 @@ pub fn new_blob() -> BlobRef {
         shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
+        own_temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
@@ -580,8 +585,12 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
         && (buf.write_pos, buf.never_loaded_insert, bytes.is_empty()) == (0, false, false);
     if replaces {
         // The row of a temporary record read with Get, or a copy of a record nobody loaded: as a database row's, the record
-        // held none of the content, so the write is all of it (corpus PR 2574).
-        crate::assumptions::assume(crate::assumptions::Assumption::BlobCompareRecordStates);
+        // held none of the content, so the write is all of it (corpus PR 2574). Writing over from the start gives the same
+        // content unless the write is shorter than the buffer. The pinned corpus shows it for every copy, not for a temporary
+        // record's own read (`BlobBuf::own_temp_read`).
+        if bytes.len() < buf.bytes.len() && buf.own_temp_read {
+            crate::assumptions::assume(crate::assumptions::Assumption::BlobCompareRecordStates);
+        }
         buf.bytes.clear();
         buf.render_pending = None;
     }
@@ -1358,6 +1367,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
+        own_temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
