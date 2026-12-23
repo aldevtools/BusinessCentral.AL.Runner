@@ -41,7 +41,7 @@ fn issue_11124_the_try_write_text_names_the_caller_of_the_procedure_that_uses_th
         ("Database_InsertByTestMethod", vec![name]),
         ("Database_InsertByHelper", vec![name]),
         ("Database_ValidateByTestMethod", vec![name]),
-        ("Database_InsertByHandler", vec![name]),
+        ("Database_InsertByHandler", vec![handler, name]),
         ("Handler_ConfirmHandler", vec![handler, name]),
         ("Test_ConfirmHandler", vec![name]),
         ("Unread_TwoDeep", vec![]),

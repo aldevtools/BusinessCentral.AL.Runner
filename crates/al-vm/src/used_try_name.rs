@@ -5,12 +5,31 @@
 //! test method uses it itself, so the root scope of the runner is (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3:
 //! 'RunTests' under the classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0); the OnRun of a
 //! guarded `Codeunit.Run` ([`Session::guarded_run_caller`]). Every deeper caller goes through assumption
-//! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9). Any other caller has no name: the error is
+//! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9; corpus PR 2532, ReportHandlerEventTryNames.al, D1 to D7 and C1). Any other caller has no name: the error is
 //! raised with an unpinned text.
 
-use crate::Session;
+use crate::{Session, events};
 use al_builtins::assumptions::{Assumption, HitBits, inherited_in};
 use al_ir::ObjKind;
+
+/// The caller of a subscriber of a database event, which no AL procedure publishes: BC's own scope, whoever wrote or validated (corpus PR
+/// 2532, D1 to D7).
+const DATABASE_EVENT_SCOPE: &str = "InjectedEventMethodScope";
+
+/// Whether subscriber `routine` handles a database event the cells have: OnBeforeInsertEvent, OnAfterInsertEvent and OnAfterValidateEvent
+/// of a table.
+fn measured_database_event(routine: &al_ir::Routine) -> bool {
+    routine.attributes.iter().any(|a| {
+        let args = events::split_args(&a.text);
+        a.name.eq_ignore_ascii_case("EventSubscriber")
+            && args.get(2).is_some_and(|event| {
+                matches!(
+                    events::unquote(event).to_ascii_lowercase().as_str(),
+                    "onbeforeinsertevent" | "onafterinsertevent" | "onaftervalidateevent"
+                )
+            })
+    })
+}
 
 /// The name a TryFunctionWrite error gives.
 pub(crate) struct TryScope {
@@ -54,6 +73,13 @@ impl Session {
         }
         let caller = user - 1;
         let event = self.call_stack[caller].event;
+        if self.call_stack[user].subscriber && !event {
+            // The database raises the event, so no publisher stands above the subscriber.
+            return measured_database_event(self.routine_at(user).1).then(|| TryScope {
+                name: DATABASE_EVENT_SCOPE.to_string(),
+                assumed: true,
+            });
+        }
         if caller == base && !event && self.is_test_method(self.frames[base], self.call_stack[base].routine) {
             return Some(pinned(self.routine_at(base).1.name.clone()));
         }
@@ -76,14 +102,14 @@ impl Session {
             .then(|| self.routine_at(base + 1).1.name.clone())
     }
 
-    /// Whether the cells have the routine of frame `user` as the one that uses the result: a procedure, an event subscriber and a
-    /// `[MessageHandler]`. A trigger and the other handlers are not measured.
+    /// Whether the cells have the routine of frame `user` as the one that uses the result: a procedure, an event subscriber, a
+    /// `[MessageHandler]` and a `[ConfirmHandler]` (corpus PR 2532, C1). A trigger and the other handlers are not measured.
     fn measured_user(&self, user: usize) -> bool {
         let (_, routine) = self.routine_at(user);
         !routine.is_trigger
             && (routine.attributes.iter()).all(|a| {
                 let name = a.name.to_ascii_lowercase();
-                name == "messagehandler" || !name.ends_with("handler")
+                matches!(name.as_str(), "messagehandler" | "confirmhandler") || !name.ends_with("handler")
             })
     }
 

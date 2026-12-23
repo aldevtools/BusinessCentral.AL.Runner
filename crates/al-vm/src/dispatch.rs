@@ -227,6 +227,7 @@ impl Session {
         self.frames.push(object);
         self.call_stack.push(crate::CallFrame {
             event: true,
+            subscriber: false,
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),

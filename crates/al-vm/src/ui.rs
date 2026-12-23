@@ -442,6 +442,14 @@ impl Session {
                 assume(Assumption::RequestPageHandlerNoTransaction);
                 Err(Signal::Error(e))
             }
+            // Out of a Confirm it keeps the code without a request page handler too (corpus PR 2532, C2). A Message is not measured
+            // there: as on main.
+            Err(Signal::Error(mut e))
+                if kind == UiKind::Confirm && e.code == crate::transactions::TRY_FUNCTION_WRITE =>
+            {
+                e.read_hits = e.read_hits.with(Assumption::TryFunctionWriteCallerName);
+                Err(Signal::Error(e))
+            }
             Err(Signal::Error(mut e))
                 if matches!(kind, UiKind::Message | UiKind::Confirm) && !e.code.starts_with("TestWrapped") =>
             {
