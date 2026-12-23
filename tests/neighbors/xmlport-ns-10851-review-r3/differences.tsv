@@ -1,0 +1,31 @@
+# key	entry
+LT XNS Import Tests::XNS_B1_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B1_Import)
+LT XNS Import Tests::XNS_B2_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B2_Import)
+LT XNS Import Tests::XNS_B3_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B3_Import)
+LT XNS Import Tests::XNS_B4_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B4_Import)
+LT XNS Import Tests::XNS_B5_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B5_Import)
+LT XNS Import Tests::XNS_B6_Import	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Import Tests"/XNS_B6_Import)
+LT XNS Import Tests::XNS_R10_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R11_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R1_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R2_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R3_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R4_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R5_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R6_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R7_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R7b_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R7c_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R8_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_R9_Import	REFUSED XmlPort import of an XmlPort document other than the measure
+LT XNS Import Tests::XNS_W1_Import	REFUSED XmlPort import of a root element of another name, for a port
+LT XNS Import Tests::XNS_W2_Import	REFUSED XmlPort import with UseDefaultNamespace of a document of a s
+LT XNS Import Tests::XNS_W3_Import	REFUSED XmlPort import with UseDefaultNamespace of a document of a s
+LT XNS Key Tests::XNS_K1_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Key Tests"/XNS_K1_Export)
+LT XNS Key Tests::XNS_K1b_Export	ASSUMED xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Key Tests"/XNS_K1b_Export)
+LT XNS Own Text Tests::XNS_O1_Export	ASSUMED xmlport-container-own-text,xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Own Text Tests"/XNS_O1_Export)
+LT XNS Own Text Tests::XNS_O2_Export	ASSUMED xmlport-container-own-text,xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Own Text Tests"/XNS_O2_Export)
+LT XNS Own Text Tests::XNS_O3_Export	ASSUMED xmlport-container-own-text,xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Own Text Tests"/XNS_O3_Export)
+LT XNS Own Text Tests::XNS_O4_Export	ASSUMED xmlport-container-own-text,xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Own Text Tests"/XNS_O4_Export)
+LT XNS Own Text Tests::XNS_O5_Export	ASSUMED xmlport-container-own-text,xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Own Text Tests"/XNS_O5_Export)
+LT XNS Own Text Tests::XNS_O6_Export	ASSUMED xmlport-container-own-text,xmlport-unused-namespace-prefix (corpus PR 2280 "LT XNS Own Text Tests"/XNS_O6_Export)

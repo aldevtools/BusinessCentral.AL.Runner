@@ -1,3 +1,0 @@
-# BC's TestRunnerHub, RequiredTestIsolation = Function: tests that end with an error (issue 10450, fix round 2).
---isolation
-required

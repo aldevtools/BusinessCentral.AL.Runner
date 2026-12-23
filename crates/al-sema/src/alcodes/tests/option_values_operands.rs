@@ -2,7 +2,7 @@
 //! `TableRelation` where-condition binds. Every cell was measured with alc 30 on the symbols of BC 27.5, 28.5 and 29.0 (the
 //! single-quoted `const` cells also with alc 16.2, 17.0 and 18.0): all gave the same answer for every cell, and the five
 //! places (SubPageLink, CalcFormula, TableRelation if and where) gave the same answer per cell. The accepted cells are the
-//! neighbor app `tests/neighbors/fix-11027-al0383`.
+//! neighbor app `fix-11027-al0383` of runner PR 11032.
 
 use super::option_values::*;
 

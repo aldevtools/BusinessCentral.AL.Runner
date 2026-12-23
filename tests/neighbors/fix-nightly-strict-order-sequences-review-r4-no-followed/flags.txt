@@ -1,0 +1,4 @@
+# al-runner's own route under each codeunit's RequiredTestIsolation (the TestRunnerHub), in BC's order.
+--strict-order
+--isolation
+required
