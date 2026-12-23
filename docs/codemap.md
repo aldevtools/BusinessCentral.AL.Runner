@@ -471,7 +471,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
 - `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
-- `translations/class_field.rs`: Captions of a field with a `CaptionClass` under a session language. Entry: `field_caption_checked`.
+- `translations/class_field.rs`: The caption of a table field in the session language, with or without a `CaptionClass`, for the table reads and the error texts. Entry: `field_caption_checked`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
 - `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.

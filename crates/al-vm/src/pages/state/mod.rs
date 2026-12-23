@@ -453,8 +453,8 @@ pub struct PageState {
     /// The caption each control's CaptionClass resolved to when the page filled: (control index, class text, caption).
     /// `Caption()` reads it without raising OnResolveCaptionClass again (corpus:"W2 Caption Tests"/ClaimedArea_CaptionReadTwice).
     pub control_captions: Vec<(usize, String, String)>,
-    /// Whether the open resolved the literal CaptionClass texts of the source table's fields (`own_area_caption.rs`):
-    /// set by the first row fill since the open, cleared by the next open.
+    /// Whether this open looked for literal CaptionClass texts of the source table's fields to translate
+    /// (`own_area_caption.rs`); they may still wait in `open_pass_literals`. Cleared by the next open.
     pub literal_classes_checked: bool,
     /// The literal CaptionClass texts, with their field positions, that wait for the open's passes over the CaptionClass
     /// expressions (`Session::caption_open_pass`). `None`: the open translated them, or translates none.

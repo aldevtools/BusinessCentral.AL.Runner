@@ -1,28 +1,17 @@
-//! Own-area CaptionClass texts (an area that is not a number, resolved by an OnResolveCaptionClass subscriber) of a page's source
-//! table fields, on the pages corpus:"CCA Own Area Tests" pins (al-runner issues 7410 and 7431; BC 27, 28 and 29).
+//! The CaptionClass texts of a page's source table fields at the open of the page (al-runner issues 7410, 7431 and 11286).
 //!
-//! - The literal texts (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `OwnArea_Issue7410_Card_LiteralCaptionReadTwice`): the open of the Card raises
-//!   OnResolveCaptionClass for every field of the source table with such a text, in field order, also for the field without a
-//!   control (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `(CCAOCL|2,1|s)(CCAOCM|2,1|s)`), once per session and text (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice, the second open raises nothing).
-//!   `Caption()` of the control raises nothing, before and after a SetValue (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice). A first OpenView raises at the open
-//!   too (record/captions/WcExtFieldAfterResolve.al:403, :411 `log-open`). Every other page keeps main's path: the caption is
-//!   resolved at the first `Caption()` (`read_literal_field_caption`).
-//! - An expression (:315-357 `ReadCard`, `ReadList`, :543-583 the Card of issue 7431): the control shows the subscriber's
-//!   caption on the Card opened with OpenEdit and the List opened with OpenView. Elsewhere it stays refused
-//!   (`expression_plain_caption`).
+//! - The literal texts: the open of a top-level Card translates every one of them in field order, also of a field without a
+//!   control; an own-area text raises OnResolveCaptionClass once per session, text and language
+//!   (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `(CCAOCL|2,1|s)(CCAOCM|2,1|s)`; a first OpenView:
+//!   record/captions/WcExtFieldAfterResolve.al:403). `Caption()` of a control then raises nothing. With an expression in the
+//!   table the literals are translated in the open's passes (`caption_open_pass`). Any other page translates a literal at the
+//!   first `Caption()` (`source_class_caption`).
+//! - The subscriber's caption of an expression: `own_area_control_caption_pinned` names the Card and the List the corpus pins, each
+//!   fact of the pin by equality (`own_area_pinned_page`, `own_area_session_pinned`, `own_area_calls_pinned`); any other page
+//!   carries the assumption `caption-class-field-language` (`control_expression_caption`).
 //!
-//! Each path requires every fact of its pin by equality (`own_area_pinned_page`, `own_area_session_pinned`,
-//! `own_area_calls_pinned`).
-//!
-//! Own-area CaptionClass texts on the pages corpus:"CCA Own Area Tests" pins, each gate an
-//! allowlist of the pin's facts (page shape `own_area_pinned_page`, session
-//! `own_area_session_pinned`, test calls `own_area_calls_pinned`). The literal of every source table
-//! field resolved at the open of the pinned Card (al-runner issue 7410), and `Caption()` reading the
-//! session's translation afterwards; every other page resolves at the first read
-//! (`read_literal_field_caption` in `caption_class.rs`). The subscriber's caption of an expression on
-//! the pinned Card and List (al-runner issue 7431). Entry points:
-//! `resolve_literal_field_classes_at_open` (by `populate_expressions`),
-//! `own_area_control_caption_pinned` (by `control_expression_caption`).
+//! Entry points: `resolve_literal_field_classes_at_open` (by `populate_expressions`), `own_area_control_caption_pinned` (by
+//! `control_expression_caption`).
 
 use super::pinned_shape::TestCall;
 use super::*;

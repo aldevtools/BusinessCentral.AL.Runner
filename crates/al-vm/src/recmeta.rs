@@ -2829,7 +2829,7 @@ pub(crate) enum ExprCaption {
     /// '101,0,..', '1,1,1', QdCaptionClassAreas.al:262-296).
     Translate,
     /// A text with no comma, or with an area that is not a number: the caption is the text as it is
-    /// (`Session::expression_plain_caption`).
+    /// (`Session::control_expression_caption`).
     Plain,
 }
 
