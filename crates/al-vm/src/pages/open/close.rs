@@ -460,6 +460,7 @@ impl Session {
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+            st.borrow_mut().close.refused_by_subscriber();
             return Ok(Value::Null);
         }
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in

@@ -2629,11 +2629,11 @@ impl Session {
                 }
             }
             let r = self.answer_typed_page(&st, handler);
+            self.release_page_variable(&st);
             {
                 let mut s = st.borrow_mut();
-                s.instance = None;
-                s.ext_instances.clear();
-                s.inited = false;
+                // Pinned clean ("LT Y17 PH Tests"): no mark for the next use.
+                s.variable_form = crate::pages::platform_close::VariableForm::Own;
                 s.set_record = None;
                 s.set_view = false;
             }
@@ -2644,26 +2644,37 @@ impl Session {
         // corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable `IOIO`); a second RunModal does not
         // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
-        let fresh = self.run_after_refused_close(&st, modal)?;
+        let released = self.take_released_form(&st);
         let last = st.borrow_mut().last_run_modal.replace(modal);
         if let (false, Some(last)) = (trapped, last) {
             if last != modal {
-                return unsupported(
-                    "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
-                );
-            }
-            if !modal && !fresh {
+                if !released {
+                    return unsupported(
+                        "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
+                    );
+                }
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
+            } else if !modal {
                 let own_globals = self.engine.program.objects[object as usize].globals.iter().any(|g| {
                     !["Rec", "xRec", "CurrPage"]
                         .iter()
                         .any(|n| g.name.eq_ignore_ascii_case(n))
                 });
                 if own_globals {
-                    return unsupported(
-                        "a second non-modal Run of a Page variable whose page has variables of its own (whether they keep their values is not pinned)",
+                    // Only a variable whose calls began with a run is measured: nothing set before the first one.
+                    let run_first = matches!(
+                        st.borrow().code_calls.first(),
+                        Some(al_builtins::page_op::PageMethod::Run | al_builtins::page_op::PageMethod::RunModal)
                     );
+                    if !(released && run_first) {
+                        return unsupported(
+                            "a second non-modal Run of a Page variable whose page has variables of its own (whether they keep their values is not pinned)",
+                        );
+                    }
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
+                } else {
+                    st.borrow_mut().inited = false;
                 }
-                st.borrow_mut().inited = false;
             }
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
@@ -2882,60 +2893,10 @@ impl Session {
             self.mark_closed(&st);
             return Err(e);
         }
-        if modal && st.borrow_mut().close.take_test_vetoed_in_handler() {
-            // A TestPage.Close() the page's OnQueryClosePage refused in the handler: RunModal raises, no OnClosePage runs
-            // (pages/triggers/PageModalQueryCloseVeto.al:167 Modal_HandlerClose_VetoAlways, :236
-            // Modal_HandlerOkThenClose_VetoAlways). Only a veto by the page's own trigger is pinned.
-            self.refuse_unpinned_modal_veto(&st)?;
-            st.borrow_mut().modal = false;
-            let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
-            return Err(error_code(
-                format!("The RunModal procedure could not close the page {id} as it has already been closed."),
-                "TestCodeUnit",
-            ));
-        }
-        // A plain `TestPage.Close()` in the handler of a modal page: RunModal raises; the static RunModal of a Dialog page, with
-        // and without a record (corpus:"LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome), and a Page
-        // variable's RunModal of a Card given SetRecord, whose Rec is the blank record without filters afterwards
-        // (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), and a lookup List
-        // after an open over an empty view (`empty_open_test_close_measured`).
+        let vetoed_in_handler = st.borrow_mut().close.take_test_vetoed_in_handler();
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
-        if modal && closed_in_handler && !self.relation_closed_in_handler(&st) {
-            let page_type = self.engine.object_facts[st.borrow().object as usize]
-                .page_type_lower()
-                .to_string();
-            // The Page variable's run of a StandardDialog: DialogCloseRefused.al:531 (`dialog-close-refused`).
-            let variable_dialog = self.refused_run_modal_measured(&st);
-            if variable_dialog {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
-            }
-            let pinned = matches!(
-                (page_type.as_str(), st.borrow().modal_run),
-                ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            ) || variable_dialog
-                || self.empty_open_test_close_measured(&st)?;
-            if !pinned {
-                return unsupported(
-                    "a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card (not pinned)",
-                );
-            }
-            st.borrow_mut().modal = false;
-            if let Some(inst) = st.borrow().instance.clone() {
-                let object = st.borrow().object as usize;
-                if let Some(slot) = self.engine.program.objects[object].rec_slot {
-                    if let Value::Record(r) = inst.borrow().globals[slot].clone() {
-                        let initial = self.initial_fields(r.borrow().table as usize);
-                        let mut r = r.borrow_mut();
-                        r.fields = initial;
-                        r.filters.clear();
-                    }
-                }
-            }
-            let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
-            return Err(error_code(
-                format!("The RunModal procedure could not close the page {id} as it has already been closed."),
-                "TestCodeUnit",
-            ));
+        if modal && (vetoed_in_handler || closed_in_handler && !self.relation_closed_in_handler(&st)) {
+            return self.closed_in_modal_handler(&st, vetoed_in_handler);
         }
         self.close_page_left_open(&st, modal)?;
         // A handler that left its page torn down closed it without OK (corpus

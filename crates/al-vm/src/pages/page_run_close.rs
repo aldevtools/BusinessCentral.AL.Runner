@@ -131,11 +131,6 @@ impl PageRunCall {
 }
 
 impl PageRun {
-    /// The run is a Page variable's `Run()` with no other call on the page ([`PageRunCall::VariableRunOnly`]).
-    pub(crate) fn is_variable_run_only(&self) -> bool {
-        self.call == PageRunCall::VariableRunOnly
-    }
-
     /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
     pub(crate) fn is_static_with_record(&self) -> bool {
         self.call == PageRunCall::StaticWithRecord

@@ -100,6 +100,11 @@ impl Session {
         if let Some(i) = st.borrow().instance.clone() {
             return Ok(i);
         }
+        // The next use after a run released the form (`platform_close.rs`). A page over a temporary source is pinned
+        // clean (PageVarOpenRow.al:738).
+        if self.take_released_form(st) && !self.page_property_true(st, "SourceTableTemporary") {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
+        }
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
