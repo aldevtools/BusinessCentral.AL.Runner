@@ -7,7 +7,8 @@
 //! Only the measured shapes are served; every other one keeps the ordinary write. Measured: a single Code key; a Card or
 //! List over a stored or temporary table, or a ListPart over a temporary one on a Card; a row under the cursor; a page the test opened with
 //! OpenView or OpenEdit; no edit pending on the page, its host or parts; no new row or built-in mode switch since it
-//! opened; no page property beyond the plain ones; no property on the field,
+//! opened; no page property beyond the plain ones and no
+//! `CurrPage.Editable` call; no property on the field,
 //! the control or its groups beyond names and captions; no trigger, subscriber or TableRelation.
 //!
 //! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
@@ -41,7 +42,8 @@ impl Session {
             let s = st.borrow();
             let t = top.borrow();
             let opened = t.opened_by_test && !t.caught_by_trap && !t.mode_switched_since_open;
-            let pending = |p: &PageState| p.dirty || p.left_opened_shape;
+            // Also a page whose code set `CurrPage.Editable`: not measured.
+            let pending = |p: &PageState| p.dirty || p.left_opened_shape || p.editable_off || p.editable_set_after_open;
             if s.cursor != Cursor::Row
                 || !opened
                 || t.modal

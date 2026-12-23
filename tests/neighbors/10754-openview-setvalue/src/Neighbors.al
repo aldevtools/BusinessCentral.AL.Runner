@@ -238,6 +238,26 @@ codeunit 50714 "NB Subscriber"
     end;
 }
 
+page 50714 "NB Closed Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(false);
+    end;
+}
+
 codeunit 50715 "NB Tests"
 {
     Subtype = Test;
@@ -460,5 +480,20 @@ codeunit 50715 "NB Tests"
         R.DeleteAll();
         P.OpenView();
         P.IdCtl.SetValue('K');
+    end;
+
+    [Test]
+    procedure EditableCallKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Closed Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
     end;
 }
