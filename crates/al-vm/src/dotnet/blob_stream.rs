@@ -340,9 +340,7 @@ fn put(state: &RefCell<Vec<Value>>, bytes: &[u8]) -> Result<(), Signal> {
         let mut buf = blob.borrow_mut();
         stream::note_write(&mut buf);
         let at = pos.min(buf.bytes.len());
-        let overlap = bytes.len().min(buf.bytes.len() - at);
-        buf.bytes[at..at + overlap].copy_from_slice(&bytes[..overlap]);
-        buf.bytes.extend_from_slice(&bytes[overlap..]);
+        stream::write_over(&mut buf, at, bytes, None);
         buf.content_edits = buf.content_edits.wrapping_add(1);
         buf.loaded = true;
         buf.refetch = false;
