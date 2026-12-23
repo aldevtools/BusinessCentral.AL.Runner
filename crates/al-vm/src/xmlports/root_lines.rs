@@ -531,6 +531,9 @@ enum TriggerError {
     Raised,
     /// A failed `Record.Get`: the platform's own text (corpus PR TODOPR, XpRtSteps.al `*_GetFail`).
     NotFound,
+    /// `Page.Run` of a page, or `Report.Run` of a report with a request page, that no handler takes: the platform's "Unhandled UI"
+    /// text, wrapped as that of `Error` is (corpus PR TODOPR, XpRtSteps.al `*_PageRun`, `*_ReportRequest`).
+    Unhandled,
 }
 
 impl TriggerError {
@@ -551,6 +554,7 @@ impl TriggerError {
                 Some(TriggerError::Raised)
             }
             "DB:RecordNotFound" if call == ids::RECORD_GET_1 => Some(TriggerError::NotFound),
+            "MissingUIHandler" if matches!(call, ids::PAGE_RUN_4 | ids::REPORT_RUN_3) => Some(TriggerError::Unhandled),
             _ => None,
         }
     }
@@ -560,6 +564,7 @@ impl TriggerError {
         match self {
             TriggerError::Raised => "error",
             TriggerError::NotFound => "not found",
+            TriggerError::Unhandled => "unhandled",
         }
     }
 }
@@ -588,10 +593,10 @@ impl Session {
                 let n = schema.node(node);
                 let Some(kind) = TriggerError::of(&e).filter(|_| n.name == n.xml_name) else {
                     return unsupported(
-                        "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with an error other than of Error(Text) or Record.Get, or of an element with an XmlName (not pinned)",
+                        "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with an error other than of Error(Text), Record.Get, Page.Run or Report.Run, or of an element with an XmlName (not pinned)",
                     );
                 };
-                if kind == TriggerError::Raised {
+                if matches!(kind, TriggerError::Raised | TriggerError::Unhandled) {
                     e.message = format!(
                         "Could not process node {}. The following error occurred: {}",
                         n.xml_name, e.message
@@ -612,7 +617,7 @@ impl Session {
     /// The end of an export of a measured root-with-lines port that a trigger ended with an error (`xp_run_lines_trigger`): the
     /// result of a used call is false and the error is the last error (XpRtCalls.al:240 _Mode3: `Ok := Xmlport.Export(..)`
     /// false, `GetLastErrorText`). A call whose result is not used raises the error of `Error(Text)` (corpus PR TODOPR,
-    /// XpRtSteps.al `*_Unused`); that of a failed `Get` is not measured there and refused.
+    /// XpRtSteps.al `*_Unused`, the "Unhandled UI" ones too); that of a failed `Get` is not measured there and refused.
     pub(super) fn xp_export_node_failed(
         &mut self,
         inst: &Inst,
