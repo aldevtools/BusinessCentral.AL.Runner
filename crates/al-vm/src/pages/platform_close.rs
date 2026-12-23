@@ -131,6 +131,19 @@ impl Session {
         Ok(())
     }
 
+    /// A `TestPage.Close()` OnQueryClosePage refused and that no modal handler's run answers for: what the last error is.
+    /// Inside a handler it is measured for AL code's Run of a page without parts (h_D_vr_close2).
+    pub(super) fn refused_test_close_error(&mut self, st: &St) {
+        self.last_error = if self.ui_state.page_handler_depth == 0 {
+            veto_error()
+        } else if st.borrow().page_run.is_some() && self.without_parts(st) {
+            assume(Assumption::DialogCloseRefused);
+            veto_error()
+        } else {
+            al_builtins::native::unpinned_error()
+        };
+    }
+
     /// `answer_page`: TestPage.Close() in the handler of a modal run, refused (`vetoed`) or allowed: RunModal raises
     /// (PageModalQueryCloseVeto.al:167, :236; "LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome).
     pub(super) fn closed_in_modal_handler(&mut self, st: &St, vetoed: bool) -> Result<Value, Signal> {

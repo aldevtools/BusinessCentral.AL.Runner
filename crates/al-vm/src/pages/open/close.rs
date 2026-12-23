@@ -101,16 +101,14 @@ impl Session {
                 st.borrow_mut().close.test_close_vetoed_in_handler();
             } else if st.borrow().modal && self.ui_state.page_handler_depth > 0 && !st.borrow().close.vetoed() {
                 st.borrow_mut().close.test_close_closed_in_handler();
-            } else if st.borrow().close.vetoed() {
+            } else if st.borrow().close.vetoed()
+                || self.ui_state.page_handler_depth > 0 && st.borrow().close.vetoed_by_subscriber()
+            {
                 // A Close() the page's own OnQueryClosePage refused returns, and the veto is the last error, also inside a
                 // TryFunction and over an earlier error (testpage/TestPageCloseVeto_Tests.al:245 RP_PlainVeto_LastErrorAfterClose,
                 // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
                 // al-runner issue 5769). Pinned outside a page handler only.
-                self.last_error = if self.ui_state.page_handler_depth == 0 {
-                    crate::pages::state::veto_error()
-                } else {
-                    al_builtins::native::unpinned_error()
-                };
+                self.refused_test_close_error(st);
             }
             self.mark_closed_by_test(st);
             self.format_procedures_after_close(st, format_procedures)?;
