@@ -29,7 +29,7 @@ codeunit 50200 "N7586 Code"
 {
 }
 
-// The table with the id of Customer: the gate of a report or query with a record reads the id 18 (the probe's record is a Customer).
+// A table with the id of Customer, the table of the probe's record; the gate reads no table id.
 table 18 "N7586 Customer"
 {
     fields

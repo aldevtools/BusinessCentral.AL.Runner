@@ -103,7 +103,7 @@ codeunit 50201 "N7586 Tests"
             Error('expected %1 in %2', Part, U);
     end;
 
-    // The probe's record cells (corpus branch p1219-geturl-useFilters, "GU7586 Record Cells"): a Record of any stored table, the object is not read.
+    // The probe's record cells (corpus PR 2540, "GU7586 Record Cells"): a Record of any stored table, the object is not read.
     // Default: a codeunit, query, table and report with a Record of a table that is not Customer, UseFilters absent, false and true: the empty text, whatever the table of the object.
     [Test]
     procedure Default_OtherTableRecord_NonPageObjects()
@@ -648,4 +648,29 @@ codeunit 50202 "N7586 Assert"
         if Expected <> Actual then
             Error('expected %1 but was %2', Expected, Actual);
     end;
+
+    // The seeded published queries (corpus PR 2540, "GU7586 Seeded Queries").
+    [Test]
+    procedure OData_Query101_Seeded() var U: Text; begin U := GetUrl(ClientType::OData, CompanyName(), ObjectType::Query, 101); if StrPos(U, '/SalesDashboard') = 0 then Error(U); end;
+
+    [Test]
+    procedure OData_Query257_Seeded() var U: Text; begin U := GetUrl(ClientType::OData, CompanyName(), ObjectType::Query, 257); if StrPos(U, '/DimensionSets') = 0 then Error(U); end;
+
+    [Test]
+    procedure ODataV4_Query101_Seeded() var U: Text; begin U := GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Query, 101); if StrPos(U, '/SalesDashboard') = 0 then Error(U); end;
+
+    [Test]
+    procedure ODataV4_Query257_Seeded() var U: Text; begin U := GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Query, 257); if StrPos(U, '/DimensionSets') = 0 then Error(U); end;
+
+    [Test]
+    procedure SOAP_Query101_Seeded() var U: Text; begin U := GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Query, 101); if U <> '' then Error(U); end;
+
+    [Test]
+    procedure SOAP_Query257_Seeded() var U: Text; begin U := GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Query, 257); if U <> '' then Error(U); end;
+
+    [Test]
+    procedure OData_Query101_Record() var Row: Record "N7586 Row"; U: Text; begin Prepared(Row); U := GetUrl(ClientType::OData, CompanyName(), ObjectType::Query, 101, Row, true); if U <> '' then Error(U); end;
+
+    [Test]
+    procedure Default_Query101_Record() var Row: Record "N7586 Row"; U: Text; begin Prepared(Row); U := GetUrl(ClientType::Default, CompanyName(), ObjectType::Query, 101, Row, true); if U <> '' then Error(U); end;
 }

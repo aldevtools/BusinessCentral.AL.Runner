@@ -62,7 +62,7 @@ fn five_argument_service_forms() {
     // A List page with an open RecordRef is measured (corpus:"SS UrlSvc Record Tests"/ClientCases).
     assert_eq!(get("ListPageRecordRef"), Outcome::Pass);
     // A Record variable of any stored table, against a page of any type, an API page, or an id no object has: the empty text
-    // (corpus branch p1219-geturl-useFilters, case "GU7586 Record Cells": the object is never read, 2147483647 and the own tables).
+    // (corpus PR 2540, "GU7586 Record Cells": the object is never read, 2147483647 and the own tables).
     for name in ["OtherTable", "ApiPageApi", "ApiPageODataV4", "UnknownCodeunit"] {
         assert_eq!(get(name), Outcome::Pass, "{name}");
     }

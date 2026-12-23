@@ -525,8 +525,8 @@ impl Session {
                 (Some("Page"), 6) => matches!(args.get(5), Some(Value::Boolean(_))),
                 _ => false,
             };
-        // The cells of assumption `geturl-client-forms` (corpus PR 2323, "GU7586 Desktop Clients"; corpus branch
-        // p1219-geturl-useFilters, "GU7586 Record Cells"), on the http tier only: a query, table or codeunit with a positive
+        // The cells of assumption `geturl-client-forms` (corpus PR 2323, "GU7586 Desktop Clients"; corpus PR 2540,
+        // "GU7586 Record Cells"), on the http tier only: a query, table or codeunit with a positive
         // id, and any of the five object types with a Record variable of a stored table. `web_query` writes them.
         let probed_form = !base.public()
             && positive_id
