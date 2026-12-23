@@ -710,11 +710,11 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Stored(10);
         P.OpenEdit();
         Row.Get(21);
-        Check('open', 'H1|0', P.CodeCtl.Value() + '|' + Format(Row.Quantity));
+        Check('open', 'H1|99', P.CodeCtl.Value() + '|' + Format(Row.Quantity));
         P.Close();
     end;
 
-    // OnAfterGetRecord calls Commit: keeps main's read (`reachable_mutates`), clean pass on both.
+    // OnAfterGetRecord calls Commit: keeps main's read (effects/table_write.rs), clean pass on both.
     [Test]
     procedure Commit30_OpenLast()
     var
@@ -723,7 +723,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Stored(10);
         P.OpenEdit();
         Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
-        Check('last', 'Yes|C10|' + Reads(20, 30) + 'RC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
 
@@ -809,7 +809,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetRecord shows a message: flagged.
+    // OnAfterGetRecord shows a message, whose handler runs: keeps main's read, a clean pass as on main.
     [Test]
     [HandlerFunctions('AnyMessage')]
     procedure MessageTrace30_OpenRead()
@@ -860,6 +860,97 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Check('open', 'H1', P.CodeCtl.Value());
         P.Close();
         Log.Take();
+    end;
+
+    // A row trigger that reaches a builtin which runs AL code or writes rows: keeps main's read (effects/table_write.rs),
+    // clean pass on both.
+    [Test]
+    procedure RunInstance30_OpenLast()
+    var
+        P: TestPage "NB5808 Run Instance";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    [Test]
+    procedure RunById30_OpenLast()
+    var
+        P: TestPage "NB5808 Run By Id";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    [Test]
+    procedure Validate30_OpenLast()
+    var
+        P: TestPage "NB5808 Validate";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    [Test]
+    procedure Truncate30_OpenLast()
+    var
+        P: TestPage "NB5808 Truncate";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The read on reaches row 25, where Get on another table fails: the error rests on the assumption (main reads 20 rows and
+    // opens without it, so the test fails there).
+    [Test]
+    procedure MissingMark30_OpenErrors()
+    var
+        Mark: Record "NB5808 Read Mark";
+        P: TestPage "NB5808 Missing Mark";
+        I: Integer;
+    begin
+        Mark.DeleteAll();
+        for I := 1 to 30 do
+            if I <> 25 then begin
+                Mark."Line No." := I;
+                Mark.Insert();
+            end;
+        Stored(10);
+        asserterror P.OpenEdit();
+    end;
+
+    // 60 rows, a walk that reads a further block, back to row 1, InsertBefore: the client holds 60 rows, not the 40 of the
+    // cells, so the refresh keeps main's rows.
+    [Test]
+    procedure Actions60_InsertBeforeAfterFurtherBlock()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+        I: Integer;
+    begin
+        Row.FillRows(60);
+        P.OpenEdit();
+        for I := 2 to 40 do
+            P.Next();
+        P.First();
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'H1|RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('next', 'Yes|O1|CO1;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
     end;
 
     [MessageHandler]

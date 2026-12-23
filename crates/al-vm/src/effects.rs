@@ -13,12 +13,15 @@
 //! What dies with the call: the routine's locals, and the variables of the instance it runs on when that instance is
 //! *transient*: the empty record of the page open, a record or codeunit held in a local or in a variable of a
 //! transient instance, and a fresh instance of a codeunit an event subscriber runs on.
+//!
+//! The same walk answers whether a routine can change the rows of one table (`effects/table_write.rs`).
 
 use crate::Engine;
 use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
 mod open_risk;
+mod table_write;
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -164,6 +167,26 @@ struct Walk<'a> {
     checked_write: Option<String>,
     /// The first dialog (`dialog_checked_at_run_time`) the walk let through, as `calls <Dialog.Method>`.
     dialog: Option<String>,
+    /// The walk of [`Engine::may_change_table`] (`table_write.rs`): the table whose rows the routines must not change.
+    keeps_table: Option<u32>,
+}
+
+impl<'a> Walk<'a> {
+    fn new(engine: &'a Engine, reads_collections: bool, top: (usize, usize)) -> Self {
+        Walk {
+            engine,
+            seen: HashSet::new(),
+            kept: None,
+            strict: false,
+            reads_collections,
+            path: Vec::new(),
+            top,
+            rec_guarded: 0,
+            checked_write: None,
+            dialog: None,
+            keeps_table: None,
+        }
+    }
 }
 
 /// The instance code runs on, for what its writes to the instance's variables do.
@@ -256,18 +279,7 @@ impl Engine {
         {
             return known.clone();
         }
-        let mut w = Walk {
-            engine: self,
-            seen: HashSet::new(),
-            kept: None,
-            strict: false,
-            reads_collections,
-            path: Vec::new(),
-            top: self.caption_expression_body(object, routine),
-            rec_guarded: 0,
-            checked_write: None,
-            dialog: None,
-        };
+        let mut w = Walk::new(self, reads_collections, self.caption_expression_body(object, routine));
         let effect = match w.routine(object, routine, Inst::Transient) {
             Err(why) => Some(Effect::Refused(why)),
             Ok(()) => w.kept.take().map(Effect::Kept),
@@ -356,6 +368,9 @@ impl Walk<'_> {
         // SingleInstance codeunit, the bound one of a manual subscriber, else a fresh one.
         if let Some(p) = self.engine.events.publishers.get(&at) {
             if let Some(subs) = self.engine.events.subscribers_at(p.object, &p.event) {
+                if self.keeps_table.is_some() && !subs.is_empty() {
+                    return Err("raises an event a subscriber listens to".into());
+                }
                 for s in subs.clone() {
                     let on = if self.single_instance(s.object) {
                         Inst::Single
@@ -378,6 +393,8 @@ impl Walk<'_> {
             return self.strict_place(place, at);
         }
         match place {
+            // A variable is no table row; only what an index runs counts.
+            Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) if self.keeps_table.is_some() => Ok(()),
             Place::Local(_) => Ok(()),
             Place::Global(slot) => {
                 let o = &self.engine.program.objects[at.0];
@@ -619,6 +636,15 @@ impl Walk<'_> {
                 args,
                 ret_used: _,
             } => {
+                if let Some(source) = self.keeps_table {
+                    if !self.keeps_the_table(*id, receiver.as_deref(), args, at, source) {
+                        return Err(format!("calls {}", id.name()));
+                    }
+                    if let Some(r) = receiver {
+                        self.args(std::slice::from_ref(r), at, inst)?;
+                    }
+                    return self.args(args, at, inst);
+                }
                 if dialog_checked_at_run_time(*id) {
                     self.dialog
                         .get_or_insert_with(|| format!("calls {}", id.name().split('#').next().unwrap_or(id.name())));

@@ -1,9 +1,10 @@
 //! The view read of a list whose repeater has a control whose Editable or Enabled property is an expression, or whose StyleExpr
 //! names a Text variable: the client reads past its window of 20 rows (corpus PR 2147, testpage/RowEditableAfterGetCurrRecord.al,
 //! codeunit 69899 "TP RE Agcr Tests"; corpus PR 2180, testpage/EditableExpressionReadOn.al, codeunit 69853 "TP RN Tests";
-//! corpus PR 2190, testpage/EditableExpressionReadOnEdges.al, codeunit 53960 "TP RO Edge Tests"; assumption
-//! `list-open-reads-on-editable-expression` until a corpus bump pins them, noted by the steps that use the rows read on and by
-//! an open whose extra OnAfterGetRecord runs leave a trace, `read_on_leaves_a_trace`).
+//! corpus PR 2190, testpage/EditableExpressionReadOnEdges.al, codeunit 53960 "TP RO Edge Tests"; corpus PR 2509,
+//! testpage/EditableReadOnOtherTableWrite.al, codeunit 54381 "TP RW Other Table Write"; assumption
+//! `list-open-reads-on-editable-expression` until a corpus bump pins them, noted by the steps that use the rows read on, by
+//! an open whose extra OnAfterGetRecord runs leave a trace, `read_on_leaves_a_trace`, and by a read on that ends with an error).
 //!
 //! What BC does, on 27.5, 28.5 and 29.0 alike (`R<code>` is OnAfterGetRecord, `C<code>` OnAfterGetCurrRecord):
 //! - a flat list reads the window and the row it opens on, then the last row of the window again and up to 20 rows after it;
@@ -33,7 +34,11 @@
 //!   from row 1 of 60 rows after inserting 1 row (Actions60_InsertBefore, Actions60_InsertAmong, Actions60_InsertAfter, with
 //!   and without CurrPage.Update) and holds the row the action inserted; from row 2 of 30 rows leaving 30 rows
 //!   (Actions30_FlipEdit); and a 30-row tree from row 1 leaving 30 rows after its OnAfterGetCurrRecord (TreeAction30_FlipEdit).
-//!   Every other refresh keeps main's rows (`leave_the_rows_read_on_to_main`).
+//!   Every other refresh keeps main's rows (`leave_the_rows_read_on_to_main`);
+//! - OnAfterGetRecord's Insert, Modify, Delete and DeleteAll on another table, direct and through a codeunit, run for every row
+//!   read, repeats included, after OpenEdit and after Last (2509 OtherTable_Insert_Direct30, OtherTable_Insert_Callee60,
+//!   OtherTable_Modify_Direct60, OtherTable_Modify_Callee60, OtherTable_Delete_Direct60, OtherTable_Delete_Callee60,
+//!   OtherTable_DeleteAll_Direct60, OtherTable_DeleteAll_Callee60).
 //!
 //! What decides the read on is a repeater control whose Editable or Enabled is an expression: of a page variable, of a field of
 //! Rec, of both, or Enabled only, on the page's own field or on one a page extension adds (2180 RecExpr30, EnabledOnly30,
@@ -52,7 +57,7 @@
 //! modal or lookup page, and an open after other calls keep main's read. So do the shapes no measured page has
 //! (`page_facts_as_measured`, `row_triggers_may_touch_rec`): Editable, DelayedInsert or AutoSplitKey on the page, an Editable
 //! repeater, a FlowField in it, a control of a page extension on a tree, and a row trigger, a procedure it calls or a
-//! subscriber that moves or changes Rec. Entry points: `open_reads_on_flat` (by `populate_window_in_view`), `open_reads_on_tree` (by
+//! subscriber that moves or changes Rec or may change the source table (`effects/table_write.rs`). Entry points: `open_reads_on_flat` (by `populate_window_in_view`), `open_reads_on_tree` (by
 //! `page_first_row_from`), `last_after_one_block_read_on` and `next_onto_the_last_row_held` (by `move_in_client_rows`),
 //! `read_on_after_the_refresh` (by `read_list_again_from_row_in_view`) and `tree_reads_on_after_the_refresh` (by `run_refresh`).
 
@@ -209,8 +214,8 @@ impl Session {
     /// the OnAfterGetRecordEvent and OnAfterGetCurrRecordEvent subscribers. The read on steps from the row such a trigger
     /// leaves (`read_on_from_the_last_row_held`); the measured triggers only read fields of Rec (corpus PR 2190 ExtLog30, Sub30
     /// `open`), so a trigger that calls a method of Rec, writes it, hands it on by `var`, runs ClearAll or raises an event of
-    /// its own someone subscribes to keeps main's read, and so does any Commit, ClearAll, interface call, .NET call, unknown callee
-    /// or database write that may change the source table (not `writes_another_table`) reachable from those row triggers.
+    /// its own someone subscribes to keeps main's read, and so does anything reachable from those row triggers that may change
+    /// the rows of the source table or that the walk cannot follow (`effects/table_write.rs`, `may_change_table`).
     fn row_triggers_may_touch_rec(&self, st: &St) -> bool {
         let code = self.row_code(st, &["onaftergetrecord", "onaftergetcurrrecord"]);
         let engine = self.engine();
@@ -233,50 +238,13 @@ impl Session {
                     &|p| matches!(p, ir::Place::Local(n) if *n < params),
                 )
             })
-            || Self::reachable_mutates(&engine, &code, self.page_rec(st).borrow().table)
-    }
-
-    /// Whether any routine reachable from `code` across all objects may change the rows of `source` (a database write that is
-    /// not `writes_another_table`), or executes Commit, ClearAll, an interface call, a .NET call, a subscribed event or a
-    /// missing routine body.
-    fn reachable_mutates(engine: &crate::Engine, code: &RowCode, source: u32) -> bool {
-        let mut seen = std::collections::HashSet::new();
-        let mut todo: Vec<(usize, usize)> = code.page_side.iter().chain(&code.subscribers).copied().collect();
-        let mut mutates = false;
-        while let Some((o, r)) = todo.pop() {
-            if !seen.insert((o, r)) {
-                continue;
+            || {
+                let source = self.page_rec(st).borrow().table;
+                code.page_side
+                    .iter()
+                    .chain(&code.subscribers)
+                    .any(|&(o, r)| engine.may_change_table(o, r, source))
             }
-            let Some(routine) = engine.program.objects.get(o).and_then(|obj| obj.routines.get(r)) else {
-                return true;
-            };
-            al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| match e {
-                ir::Expr::InterfaceCall { .. } | ir::Expr::DotNet { .. } => mutates = true,
-                ir::Expr::Builtin { id, receiver, args, .. } if is_db_write_or_commit_or_clearall(*id) => {
-                    mutates |= !writes_another_table(engine, (o, routine), receiver.as_deref(), args, source)
-                }
-                ir::Expr::Call {
-                    object: callee,
-                    routine: cr,
-                    ..
-                } => {
-                    if let Some(p) = engine.events.publishers.get(&(*callee, *cr)) {
-                        mutates |= engine
-                            .events
-                            .subscribers
-                            .get(&(p.object, p.event.clone()))
-                            .is_some_and(|s| !s.is_empty());
-                    } else {
-                        todo.push((*callee, *cr));
-                    }
-                }
-                _ => {}
-            });
-            if mutates {
-                return true;
-            }
-        }
-        false
     }
 
     /// Whether the OnAfterGetRecord runs of a read on leave a trace AL code can read later: the page's and its page extensions'
@@ -395,6 +363,11 @@ impl Session {
             return Ok(());
         }
         self.note_the_reads_of_the_open(st);
+        noted_if_it_ends_with_an_error(self.flat_reads_on(st))
+    }
+
+    /// The reads of `open_reads_on_flat`.
+    fn flat_reads_on(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let opened_on = rec.borrow().fields.clone();
         let xrec = self.page_xrec_fields(st);
@@ -424,7 +397,7 @@ impl Session {
         {
             return Ok(());
         }
-        self.tree_reads_on(st)
+        noted_if_it_ends_with_an_error(self.tree_reads_on(st))
     }
 
     /// The refresh of a tree after an action, whose reads stopped after its first window (`read_on_after_the_refresh`): after its
@@ -578,7 +551,7 @@ impl Session {
     /// Before the refresh after an action reads the rows again: a list whose open read on gets main's rows first when the refresh
     /// is not one the cells measure (`read_on_after_the_refresh`), so main's code reads them as main does. Measured: a Worksheet
     /// with OnAfterGetCurrRecord, without OnFindRecord and OnNextRecord, not a part, whose view the action left as it was, on
-    /// row 1 (Code '10', `M10`) of 60 rows after inserting 1 row (corpus PR 2190 Actions60_InsertBefore, Actions60_InsertAmong,
+    /// row 1 (Code '10', `M10`) of 60 rows of which it holds the 40 its open read, after inserting 1 row (corpus PR 2190 Actions60_InsertBefore, Actions60_InsertAmong,
     /// Actions60_InsertAfter), on row 2 (Code '20', `M20`) of 30 rows leaving 30 rows (Actions30_FlipEdit), and a 30-row tree with
     /// TreeInitialState ExpandAll on row 1 (Code '10', `M10`) leaving 30 rows (TreeAction30_FlipEdit).
     pub(super) fn leave_an_unmeasured_refresh_to_main(&mut self, st: &St) -> Result<(), Signal> {
@@ -604,7 +577,13 @@ impl Session {
                         && rows_after == 30
                 } else {
                     match pos {
-                        Some(0) => s.open_read_on == OpenReadOn::OneBlock && before == Some(60) && rows_after == 61,
+                        // The open's rows, the window and one block: a later block read (`next_onto_the_last_row_held`) is not measured.
+                        Some(0) => {
+                            s.open_read_on == OpenReadOn::OneBlock
+                                && s.window.len() == 2 * load_size()
+                                && before == Some(60)
+                                && rows_after == 61
+                        }
                         Some(1) => {
                             s.open_read_on == OpenReadOn::ToTheEnd
                                 && s.window.len() == 30
@@ -640,6 +619,12 @@ impl Session {
         let flat = self.tree_indentation(st).is_none();
         let mut s = st.borrow_mut();
         let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
+        // Rows past the open's block are held only after moves that took main past its first window: main then no longer knows
+        // how its rows were read, wherever the cursor went back to.
+        if flat && s.window.from_start && s.window.len() > 2 * load_size() && at.is_some_and(|i| i < load_size()) {
+            s.forget_window_reads();
+            return Ok(());
+        }
         if flat
             && s.window.from_start
             && s.open_read_on == OpenReadOn::ToTheEnd
@@ -784,54 +769,9 @@ fn root(p: &ir::Place) -> &ir::Place {
     }
 }
 
-/// Whether a write called on `receiver` changes rows of a table other than `source` only: a record variable of the routine or
-/// its object of another table, without arguments (no RunTrigger) and no subscriber on that table's events. The rows the read on
-/// reads are then as the measured cells read them (corpus PR 2147 AgcrFlatStored_WalkLog_TriggersOfLandedRow, whose triggers log
-/// through codeunit "SH Trace", which can insert into its own table).
-fn writes_another_table(
-    engine: &crate::Engine,
-    (object, routine): (usize, &ir::Routine),
-    receiver: Option<&ir::Arg>,
-    args: &[ir::Arg],
-    source: u32,
-) -> bool {
-    let place = match receiver {
-        Some(ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p))) => p,
-        _ => return false,
-    };
-    let slot = match place {
-        ir::Place::Local(n) => routine.locals.get(*n),
-        ir::Place::Global(g) => engine.program.objects[object].globals.get(*g),
-        _ => None,
-    };
-    let Some(al_builtins::value::RtType::Record(table, _)) = slot.map(|s| &s.ty) else {
-        return false;
-    };
-    args.is_empty() && *table != source && !engine.events.subscribers.keys().any(|(o, _)| *o == *table as usize)
-}
-
-/// Whether `id` is a database write, Commit or ClearAll.
-fn is_db_write_or_commit_or_clearall(id: al_builtins::builtin_id::BuiltinId) -> bool {
-    matches!(
-        id.name(),
-        "Database.Commit#1"
-            | "System.ClearAll#1"
-            | "Record.Insert#1"
-            | "Record.Insert#2"
-            | "Record.Insert#3"
-            | "Record.Modify#1"
-            | "Record.Delete#1"
-            | "Record.Rename#1"
-            | "Record.ModifyAll#1"
-            | "Record.DeleteAll#1"
-            | "RecordRef.Insert#1"
-            | "RecordRef.Insert#2"
-            | "RecordRef.Insert#3"
-            | "RecordRef.Modify#1"
-            | "RecordRef.Delete#1"
-            | "RecordRef.Rename#1"
-            | "RecordRef.DeleteAll#1"
-    )
+/// An error that ends a read on reaches the test only through the rows read on, a trace or none: it rests on the assumption.
+fn noted_if_it_ends_with_an_error(read: Result<(), Signal>) -> Result<(), Signal> {
+    read.inspect_err(|_| assume(Assumption::ListOpenReadsOnEditableExpression))
 }
 
 /// The code `Session::row_code` collects: (object, routine) of each routine.

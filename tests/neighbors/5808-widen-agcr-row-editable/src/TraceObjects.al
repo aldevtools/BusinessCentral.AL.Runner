@@ -325,7 +325,7 @@ codeunit 58138 "NB5808 Db Writer"
     end;
 }
 
-// OnAfterGetRecord calls a codeunit that writes another table: reads on (`writes_another_table`).
+// OnAfterGetRecord calls a codeunit that writes another table: reads on (effects/table_write.rs).
 page 58139 "NB5808 Db Callee Trace"
 {
     PageType = Worksheet;
@@ -394,7 +394,7 @@ page 58140 "NB5808 Other Modify"
     end;
 }
 
-// OnAfterGetRecord calls Commit: keeps main's read (`reachable_mutates`).
+// OnAfterGetRecord calls Commit: keeps main's read (effects/table_write.rs).
 page 58141 "NB5808 Commit Trace"
 {
     PageType = Worksheet;
@@ -427,4 +427,225 @@ page 58141 "NB5808 Commit Trace"
 
     var
         Log: Codeunit "NB5808 Log";
+}
+
+// Writes a later row of the source table: what a row trigger reaches through Codeunit.Run below.
+codeunit 58146 "NB5808 Row Writer"
+{
+    trigger OnRun()
+    var
+        Row: Record "NB5808 Row";
+    begin
+        if Row.Get(21) then begin
+            Row.Quantity := 99;
+            Row.Modify();
+        end;
+    end;
+}
+
+// Another table whose OnValidate writes the source table.
+table 58147 "NB5808 Validated"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; Source; Integer)
+        {
+            trigger OnValidate()
+            var
+                Row: Record "NB5808 Row";
+            begin
+                if Row.Get(Source) then begin
+                    Row.Quantity := 99;
+                    Row.Modify();
+                end;
+            end;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+// OnAfterGetRecord runs a codeunit instance, whose OnRun may write anything: keeps main's read.
+page 58142 "NB5808 Run Instance"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Writer.Run();
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Writer: Codeunit "NB5808 Row Writer";
+        Log: Codeunit "NB5808 Log";
+}
+
+// The same by codeunit id.
+page 58143 "NB5808 Run By Id"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Codeunit.Run(Codeunit::"NB5808 Row Writer");
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// OnAfterGetRecord validates a field of another table, whose OnValidate writes the source table: keeps main's read.
+page 58144 "NB5808 Validate"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Validated.Validate(Source, 21);
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Validated: Record "NB5808 Validated";
+        Log: Codeunit "NB5808 Log";
+}
+
+// OnAfterGetRecord truncates rows of the source table (none here): keeps main's read.
+page 58145 "NB5808 Truncate"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Other: Record "NB5808 Row";
+    begin
+        Other.SetRange("Line No.", 999999);
+        Other.Truncate();
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// OnAfterGetRecord reads another table by Get, which fails for a row the open reads only when it reads on.
+page 58148 "NB5808 Missing Mark"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Mark.Get(Rec."Line No.");
+    end;
+
+    var
+        Mark: Record "NB5808 Read Mark";
 }

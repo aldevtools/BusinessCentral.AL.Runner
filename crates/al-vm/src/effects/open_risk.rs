@@ -14,7 +14,6 @@ use crate::Engine;
 use al_builtins::builtin_id::BuiltinId;
 use al_builtins::value::RtType;
 use al_ir::{Arg, BinOp, Const, Expr, Place, Stmt, UnOp};
-use std::collections::HashSet;
 
 /// Methods of Text that read their arguments, whatever they are, and cannot raise an error.
 const TEXT_READ: &[&str] = &[
@@ -146,18 +145,8 @@ impl Engine {
         if let Some(found) = known.get(&(object, routine)) {
             return found.clone();
         }
-        let mut w = Walk {
-            engine: self,
-            seen: HashSet::new(),
-            kept: None,
-            strict: true,
-            reads_collections: false,
-            path: Vec::new(),
-            top: (object, routine),
-            rec_guarded: 0,
-            checked_write: None,
-            dialog: None,
-        };
+        let mut w = Walk::new(self, false, (object, routine));
+        w.strict = true;
         // The page's own instance outlives the run.
         let found = w.routine(object, routine, Inst::Lasting).err();
         known.insert((object, routine), found.clone());
