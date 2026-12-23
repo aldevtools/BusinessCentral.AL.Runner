@@ -1766,7 +1766,14 @@ impl Session {
             let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
             let agcr_noted = s.agcr_prop_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
             drop(s);
-            if ran_for_it && !last {
+            // After a read on an expression over fields of Rec only answers from Rec, as main does (`open_read_on.rs`).
+            let of_rec = ran_for_it
+                && !last
+                && st.borrow().open_read_on != super::state::OpenReadOn::No
+                && self.prop_reads_rec_only(st, idx, name);
+            if of_rec {
+                Self::note_read_on_used(st);
+            } else if ran_for_it && !last {
                 let agcr = self.declares(st, "onaftergetcurrrecord");
                 if agcr && agcr_noted {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AgcrRowEditableAfterReadOn);

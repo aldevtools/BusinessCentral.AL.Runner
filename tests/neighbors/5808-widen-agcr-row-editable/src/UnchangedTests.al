@@ -959,7 +959,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // Editable() on the row opened on, without OnAfterGetCurrRecord (al-vm pages/open_read_on.rs `read_on_without_agcr`).
+    // Editable() on the row opened on, without OnAfterGetCurrRecord (al-vm pages/open_read_on.rs `prop_reads_rec_only`).
     [Test]
     procedure NoAgcrRecExpr30_Editable()
     var
@@ -968,6 +968,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Stored(10);
         P.OpenEdit();
         Check('open', 'H1|No', P.CodeCtl.Value() + '|' + Format(P.QtyCtl.Editable()));
+        Check('last', 'Yes|C10|No', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Format(P.QtyCtl.Editable()));
         P.Close();
     end;
 
@@ -996,7 +997,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // Editable over Rec and over a page variable on two controls without OnAfterGetCurrRecord: main's read, clean pass on both.
+    // Editable over Rec and over a page variable on two controls without OnAfterGetCurrRecord: reads on, the same answers as main.
     [Test]
     procedure NoAgcrBothKinds30_Editable()
     var
@@ -1006,6 +1007,32 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.OpenEdit();
         Check('open', 'H1|No', P.CodeCtl.Value() + '|' + Format(P.QtyCtl.Editable()));
         Check('kind', 'No', Format(P.KindCtl.Editable()));
+        P.Close();
+    end;
+
+    // The same with OnAfterGetCurrRecord.
+    [Test]
+    procedure AgcrRecExpr30_Editable()
+    var
+        P: TestPage "NB5808 Agcr RecExpr";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|No', P.CodeCtl.Value() + '|' + Format(P.QtyCtl.Editable()));
+        Check('last', 'Yes|C10|No', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Format(P.QtyCtl.Editable()));
+        P.Close();
+    end;
+
+    // The same over a page variable.
+    [Test]
+    procedure AgcrVarExpr30_Editable()
+    var
+        P: TestPage "NB5808 Agcr VarExpr";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|No', P.CodeCtl.Value() + '|' + Format(P.QtyCtl.Editable()));
+        Check('last', 'Yes|C10|No', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Format(P.QtyCtl.Editable()));
         P.Close();
     end;
 

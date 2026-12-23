@@ -717,7 +717,6 @@ impl Session {
         if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
-        // A list whose repeater has a control with an Editable expression reads on past the window (`open_read_on.rs`).
         self.open_reads_on_flat(st)?;
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
             self.read_rows_above_the_moved_rec(st, start.clone(), end_reached)?;
@@ -1552,7 +1551,6 @@ impl Session {
             self.grow_block_last(st, by_last)?;
             return Ok(Some(true));
         } else if how == PageMethod::Last && st.borrow().open_read_on == OpenReadOn::OneBlock {
-            // Last after a read on that stopped after a block past the window reads on to the end first (`open_read_on.rs`).
             if let Some(moved) = self.last_after_one_block_read_on(st)? {
                 return Ok(Some(moved));
             }
@@ -1632,8 +1630,7 @@ impl Session {
         // nothing either (corpus:"LT SU Refill Key Tests"/Id_Filter_Refill `last` `Yes/4:`, after a GoToRecord
         // miss left the cursor on row 4). In another key the same holds for a view of one row (corpus master 97c29f86,
         // corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne `last` `Yes/10:` after a refill to one row); with more
-        // rows it is not pinned and reads the row as before. The same after a read on of `open_read_on.rs` that reached the end of
-        // the view (`read_on_reached_the_end`).
+        // rows it is not pinned and reads the row as before, as after a read on to the end (`read_on_reached_the_end`).
         if how == PageMethod::Last
             && at + 1 == window.len()
             && (!fills_a_load(window.len()) || Self::read_on_reached_the_end(st))
@@ -1655,7 +1652,6 @@ impl Session {
             _ => return Ok(None),
         };
         if how == PageMethod::Next && target + 1 == window.len() {
-            // Next onto the last row held after a read on that stopped after a block reads the next block first (`open_read_on.rs`).
             self.next_onto_the_last_row_held(st)?;
         }
         let line_ran = how == PageMethod::Last && !find_page && st.borrow().new_line && st.borrow().host.is_none();

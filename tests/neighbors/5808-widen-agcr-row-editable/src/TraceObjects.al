@@ -966,7 +966,7 @@ page 58090 "NB5808 NoAgcr Var Field"
         Flag: Boolean;
 }
 
-// Without OnAfterGetCurrRecord, one Editable over a field of Rec and one over a page variable: keeps main's read.
+// Without OnAfterGetCurrRecord, one Editable over a field of Rec and one over a page variable: reads on.
 page 58091 "NB5808 NoAgcr Both Kinds"
 {
     PageType = Worksheet;
@@ -1003,4 +1003,83 @@ page 58091 "NB5808 NoAgcr Both Kinds"
 
     var
         Flag: Boolean;
+}
+
+// Editable over a field of Rec with OnAfterGetCurrRecord.
+page 58102 "NB5808 Agcr RecExpr"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Flag := Rec.Kind = Rec.Kind::Order;
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Flag := true;
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+// The same, the expression over a page variable.
+page 58104 "NB5808 Agcr VarExpr"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Flag;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Flag := Rec.Kind = Rec.Kind::Order;
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Seen := true;
+    end;
+
+    var
+        Flag: Boolean;
+        Seen: Boolean;
 }
