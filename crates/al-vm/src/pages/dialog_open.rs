@@ -193,7 +193,8 @@ impl Session {
                 self.hold_landing_error(*e).map(|()| true)
             }
             Verdict::Raise
-                if (class, route) == (ErrorClass::TestField, DialogRoute::RunModal) && self.own_new_record_failed(st) =>
+                if (class, route) == (ErrorClass::TestField, DialogRoute::RunModal)
+                    && self.own_new_record_failed(st) =>
             {
                 self.hold_or_abort(st, cause, true, e)
             }
