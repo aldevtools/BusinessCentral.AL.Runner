@@ -175,7 +175,8 @@ impl Session {
                 Some(_) => None,
                 None => change.and_then(|c| self.later_read_step_fate(&key, c, by)),
             };
-            match in_test.or(read_later) {
+            let disabled = change.and_then(|c| self.disabled_step_fate(&key, c, by));
+            match in_test.or(read_later).or(disabled) {
                 Some(Fate::Keep) => {
                     self.access_notes.held.insert(key.clone());
                     if let Some(c) = self.sequences_changed.get_mut(&key) {
@@ -212,9 +213,16 @@ impl Session {
                     continue;
                 }
             }
+            if disabled.is_some() {
+                let a = Assumption::DisabledDeleteOutlivesAsserterror;
+                self.later_codeunit_sequences.insert((key.clone(), a));
+                self.assume_sequence(&key, a);
+                continue;
+            }
             if read_later.is_some() {
-                self.later_codeunit_sequences.insert(key.clone());
-                self.assume_sequence(&key, Assumption::LaterCodeunitSequences);
+                let a = Assumption::LaterCodeunitSequences;
+                self.later_codeunit_sequences.insert((key.clone(), a));
+                self.assume_sequence(&key, a);
                 continue;
             }
             // No cell of PR 1573 reads the sequence in the step's test after the asserterror.
@@ -257,14 +265,7 @@ impl Session {
         if !(measured_run && one_step && c.calls_after == reads && began_after_earlier_write(log)) {
             return None;
         }
-        // Nothing reached from the last point (the step's test body start) to the step, and no Page or TestPage call from
-        // there to the rollback (`Interval` does not read page calls).
-        let (last, now) = (log.last()?, self.data_access());
-        let untouched = Interval::of(&last.access, &c.access) == Interval::Untouched;
-        if !(untouched && (last.access.page_calls, c.access.page_calls) == (now.page_calls, now.page_calls)) {
-            return None;
-        }
-        match (Interval::of(&c.access, &now), c.step) {
+        match (self.reached_since_step(log, c)?, c.step) {
             (Interval::Untouched, SequenceStep::Restart) => Some(Fate::Keep),
             (Interval::RecordWrite, SequenceStep::Restart | SequenceStep::Delete) => Some(Fate::Undo),
             _ => None,
@@ -310,16 +311,51 @@ impl Session {
         if !(measured_calls && shape && !c.next_after_reach) {
             return None;
         }
-        let (last, now) = (log.last()?, self.data_access());
-        let untouched = Interval::of(&last.access, &c.access) == Interval::Untouched;
-        if !(untouched && (last.access.page_calls, c.access.page_calls) == (now.page_calls, now.page_calls)) {
-            return None;
-        }
-        match Interval::of(&c.access, &now) {
+        match self.reached_since_step(log, c)? {
             Interval::RecordWrite => Some(Fate::Undo),
             Interval::Untouched => Some(Fate::Keep),
             _ => None,
         }
+    }
+
+    /// What AL code reached from the change `c` to now. `None`: it reached something from the last point (the step's test
+    /// body start) to the step, or called a Page or TestPage since that point (`Interval` does not read page calls).
+    fn reached_since_step(&self, log: &[super::TxPoint], c: &TxChange) -> Option<Interval> {
+        let (last, now) = (log.last()?, self.data_access());
+        let untouched = Interval::of(&last.access, &c.access) == Interval::Untouched
+            && (last.access.page_calls, c.access.page_calls) == (now.page_calls, now.page_calls);
+        untouched.then(|| Interval::of(&c.access, &now))
+    }
+
+    /// The shape of corpus-pr2429:"NSQ X3"/B_Act (SeqLaterCodeunitCodeunit.al:1157-1212, assumption
+    /// `disabled-delete-outlives-asserterror`): in a codeunit under RequiredTestIsolation = Disabled a Delete of a
+    /// sequence of the session company made before the test's transaction reached a table, then a Record write, then an asserterror of
+    /// an `Error` with a literal text. The Delete stands, where under Codeunit isolation the same steps undo it
+    /// ([`Self::later_read_step_fate`], cell O3). Every fact is read by equality.
+    fn disabled_step_fate(&self, key: &Key, c: &TxChange, by: RollbackBy) -> Option<Fate> {
+        let notes = &self.access_notes;
+        let log = notes.tx_log.as_deref()?;
+        let measured_run = by == RollbackBy::AssertError { literal: true }
+            && self.hub_disabled
+            && self.isolation_from_hub
+            && self.tx_model == TxModel::AutoCommit;
+        let one_step = c.step == SequenceStep::Delete
+            && c.new_in_tx
+            && !c.repeated
+            && key.0 == *self.cx.company
+            && c.at == Some(log.len())
+            && self.sequence_unmarked(key);
+        // Deleted, not inserted again, and only asked for with Exists since.
+        let gone = !self.sequences.contains_key(key)
+            && !notes.inserted_at.contains_key(key)
+            && c.calls_after.iter().all(|(m, k)| *m == "Exists" && k == key);
+        let shape = measured_run && one_step && gone && began_after_earlier_write(log);
+        (shape && self.reached_since_step(log, c)? == Interval::RecordWrite).then_some(Fate::Keep)
+    }
+
+    /// The open transaction holds an Insert, Restart or Delete of a number sequence.
+    pub(crate) fn sequence_step_open(&self) -> bool {
+        !(self.access_notes.inserts_open.is_empty() && self.access_notes.tx_changes.is_empty())
     }
 
     /// The Deletes an asserterror undid since the last call: DE measures them only in a test that fails after the
