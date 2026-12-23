@@ -752,6 +752,7 @@ codeunit 77189 "NB CIA QueryCloseError"
     Subtype = Test;
 
     [Test]
+    [HandlerFunctions('CloseMessage')]
     procedure QueryCloseError()
     var
         Page1: TestPage "NB CIA QueryError";
@@ -761,6 +762,12 @@ codeunit 77189 "NB CIA QueryCloseError"
         Log.Take();
         Page1.Walk.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
+    end;
+
+    [MessageHandler]
+    procedure CloseMessage(Message: Text[1024])
+    begin
+        Log.Add('M ' + Message);
     end;
 
     local procedure Initialize()
