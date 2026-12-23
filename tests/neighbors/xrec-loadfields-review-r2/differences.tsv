@@ -29,7 +29,7 @@ P Tests::C_S1_EBD_14	REFUSED Record.Modify(): xRec in a table extension's insert
 P Tests::C_S1_EBD_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_EBD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_EBD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S1_EBD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S1_EBD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S1_EBD_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_EBD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_EBD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -43,7 +43,7 @@ P Tests::C_S1_ED_14	REFUSED Record.Modify(): xRec in a table extension's insert 
 P Tests::C_S1_ED_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_ED_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_ED_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S1_ED_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S1_ED_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S1_ED_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_ED_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_ED_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -57,7 +57,7 @@ P Tests::C_S1_TD_14	ASSUMED ran-after-refused-step,row-written-during-statement,
 P Tests::C_S1_TD_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_TD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_TD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S1_TD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S1_TD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S1_TD_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_TD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S1_TD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -91,7 +91,7 @@ P Tests::C_S2_EBD_13	ASSUMED ran-after-refused-step,row-written-during-statement
 P Tests::C_S2_EBD_14	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
 P Tests::C_S2_EBD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_EBD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S2_EBD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S2_EBD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S2_EBD_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_EBD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_EBD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -104,7 +104,7 @@ P Tests::C_S2_ED_13	ASSUMED ran-after-refused-step,row-written-during-statement,
 P Tests::C_S2_ED_14	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
 P Tests::C_S2_ED_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_ED_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S2_ED_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S2_ED_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S2_ED_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_ED_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_ED_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -116,7 +116,7 @@ P Tests::C_S2_TD_13	ASSUMED ran-after-refused-step,row-written-during-statement,
 P Tests::C_S2_TD_14	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
 P Tests::C_S2_TD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_TD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S2_TD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S2_TD_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S2_TD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_TD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S2_TD_9	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -143,7 +143,7 @@ P Tests::C_S3_EBI_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EBI_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EBI_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EBI_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S3_EBI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S3_EBI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S3_EBI_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EBI_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EBI_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -157,7 +157,7 @@ P Tests::C_S3_EI_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EI_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EI_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EI_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S3_EI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S3_EI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S3_EI_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EI_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_EI_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -171,7 +171,7 @@ P Tests::C_S3_TI_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_TI_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_TI_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_TI_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S3_TI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S3_TI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S3_TI_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_TI_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S3_TI_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -203,7 +203,7 @@ P Tests::C_S4_EBI_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EBI_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EBI_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EBI_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S4_EBI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S4_EBI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S4_EBI_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EBI_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EBI_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -217,7 +217,7 @@ P Tests::C_S4_EI_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EI_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EI_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EI_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S4_EI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S4_EI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S4_EI_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EI_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_EI_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -228,7 +228,7 @@ P Tests::C_S4_TI_12	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_TI_2	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_TI_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_TI_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S4_TI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S4_TI_5	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 P Tests::C_S4_TI_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_TI_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S4_TI_9	ASSUMED ran-after-refused-step,xrec-insert-delete-call
