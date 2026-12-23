@@ -88,9 +88,9 @@ impl Session {
         match self.caption_empty_runs_pinned(st, exprs) {
             Some(runs) => {
                 for _ in 0..runs {
-                    for (pos, expr) in exprs {
-                        self.field_caption_class_value(t, *pos, Some(empty), expr)?;
-                    }
+                    self.caption_open_pass(st, exprs, |this, pos, expr| {
+                        this.field_caption_class_value(t, pos, Some(empty), expr)
+                    })?;
                 }
             }
             // The open's row run and those of later moves refuse a dialog too (`PageState::caption_dialogs_refused`).
@@ -332,14 +332,48 @@ impl Session {
             s.caption_dialogs_refused = true;
             s.caption_writes_checked = true;
         }
+        // A Card runs them 6 times and once more for each of its field controls (probe of runner PR 11326: 2 controls, 8; the
+        // same rule gives the pinned 8, 9 and 11 of the Cards with 2, 3 and 5 controls and the 20 of the one with 14).
+        let runs = {
+            let engine = self.engine();
+            let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
+            let controls = (page_of(&engine, st).controls.iter()).filter(|c| c.kind == ir::ControlKind::Field);
+            if card { 6 + controls.count() } else { 20 }
+        };
         self.with_caption_dialogs(CaptionDialogs::Refused, |this| {
-            for _ in 0..20 {
-                for (pos, expr) in exprs {
-                    this.field_caption_class_value_write_checked(t, *pos, empty, expr)?;
-                }
+            for _ in 0..runs {
+                this.caption_open_pass(st, exprs, |this, pos, expr| {
+                    this.field_caption_class_value_write_checked(t, pos, empty, expr)
+                })?;
             }
             Ok(())
         })
+    }
+
+    /// One pass of a page open over the CaptionClass fields of the source table: `run` runs an expression with the empty record.
+    /// With literals waiting (`PageState::open_pass_literals`) the pass goes in field order, a literal is translated and so is
+    /// the text an expression gave; a text the session keeps raises nothing (assumption `caption-class-field-language`).
+    fn caption_open_pass(
+        &mut self,
+        st: &St,
+        exprs: &[(usize, String)],
+        run: impl Fn(&mut Self, usize, &str) -> Result<String, Signal>,
+    ) -> Result<(), Signal> {
+        let waiting = st.borrow().open_pass_literals.clone();
+        let mut literals = waiting.iter().flat_map(|l| l.iter()).peekable();
+        if waiting.is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        }
+        for (pos, expr) in exprs {
+            while let Some((at, class)) = literals.next_if(|(at, _)| at < pos) {
+                self.translate_at_open(st, Some(*at), class)?;
+            }
+            let class = run(self, *pos, expr)?;
+            if waiting.is_some() {
+                self.translate_at_open(st, None, &class)?;
+            }
+        }
+        literals.try_for_each(|(at, class)| self.translate_at_open(st, Some(*at), class))
     }
 
     /// Why a Record write the walk let through (`Engine::caption_checked_write`) keeps main's static refusal on a page that runs

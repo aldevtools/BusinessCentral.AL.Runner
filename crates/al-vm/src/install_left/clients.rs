@@ -64,6 +64,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         query_cache: _,
         caption_dialogs,
         caption_write_guard,
+        unraised_translations,
         bg_drain_after_call,
         page_xrec,
         card_insert,
@@ -112,6 +113,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !bg_task_error_unrecorded
         && *caption_dialogs == crate::pages::CaptionDialogs::default()
         && caption_write_guard.is_none()
+        && unraised_translations.is_empty()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
         && card_insert.is_none()

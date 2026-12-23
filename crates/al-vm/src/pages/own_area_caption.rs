@@ -64,25 +64,46 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
         }
         self.note_own_area_bindings();
+        // With an expression beside them the literals wait for the passes that run it (`caption_open_pass`). A control with a
+        // CaptionClass of its own keeps the literals first: its place in that order is not measured.
         let engine = self.engine();
-        let page = page_of(&engine, st);
+        let own_class = (page_of(&engine, st).controls.iter()).any(|c| c.prop("captionclass").is_some());
+        let table = self.page_rec(st).borrow().table as usize;
+        let expression = (engine.program.objects[table].table.iter().flat_map(|t| &t.fields)).any(|f| {
+            (f.properties.iter())
+                .any(|(k, raw)| k.eq_ignore_ascii_case("CaptionClass") && crate::recmeta::string_literal(raw).is_none())
+        });
+        if expression && !own_class {
+            st.borrow_mut().open_pass_literals = Some(classes.into());
+            return Ok(());
+        }
+        (classes.iter()).try_for_each(|(pos, class)| self.translate_at_open(st, Some(*pos), class))
+    }
+
+    /// The open of page `st` translates `class`, the literal CaptionClass of field `pos` or the text an expression gave (`None`),
+    /// and keeps a literal's caption for the controls over the field. A text that raises no event is kept for the session too.
+    pub(super) fn translate_at_open(&mut self, st: &St, pos: Option<usize>, class: &str) -> Result<(), Signal> {
+        if !super::format::raises_resolve(class) {
+            self.keep_unraised_translation(class);
+            return Ok(());
+        }
         // The pin's subscriber shows no dialog and raises no error; what BC does with one at the open is not measured.
-        self.with_caption_dialogs(CaptionDialogs::Refused, |this| {
-            for (pos, class) in classes {
-                // A caption the runtime cannot know is refused where it is read.
-                let (caption, unknown) = this.caption_class_translate_deferring(&class)?;
-                if unknown.is_some() {
-                    continue;
-                }
-                for (idx, c) in page.controls.iter().enumerate() {
-                    if matches!(c.binding, ir::Binding::Field(p) if p == pos) && c.prop("captionclass").is_none() {
-                        let kept = (idx, class.clone(), caption.clone());
-                        st.borrow_mut().control_captions.push(kept);
-                    }
-                }
+        let (caption, unknown) = self.with_caption_dialogs(CaptionDialogs::Refused, |this| {
+            this.caption_class_translate_deferring(class)
+        })?;
+        // A caption the runtime cannot know is refused where it is read.
+        if unknown.is_some() || pos.is_none() {
+            return Ok(());
+        }
+        let engine = self.engine();
+        for (idx, c) in page_of(&engine, st).controls.iter().enumerate() {
+            if matches!(c.binding, ir::Binding::Field(p) if Some(p) == pos) && c.prop("captionclass").is_none() {
+                let mut s = st.borrow_mut();
+                s.control_captions.retain(|(i, ..)| *i != idx);
+                s.control_captions.push((idx, class.to_string(), caption.clone()));
             }
-            Ok(())
-        })
+        }
+        Ok(())
     }
 
     /// The literal CaptionClass texts the open of page `st` translates, with their field positions in field order, when the page
@@ -116,10 +137,12 @@ impl Session {
             .filter_map(|(pos, f)| {
                 let (_, raw) = (f.properties.iter()).find(|(k, _)| k.eq_ignore_ascii_case("CaptionClass"))?;
                 let class = crate::recmeta::string_literal(raw)?;
-                super::format::raises_resolve(&class).then_some((pos, class))
+                Some((pos, class))
             })
             .collect();
-        (!classes.is_empty()).then_some(classes)
+        (classes.iter())
+            .any(|(_, class)| super::format::raises_resolve(class))
+            .then_some(classes)
     }
 
     /// Whether a control of page `st` shows the caption a subscriber gave its field's own-area CaptionClass expression: a pinned

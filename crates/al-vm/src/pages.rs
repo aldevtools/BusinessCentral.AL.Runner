@@ -440,9 +440,8 @@ pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
-    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
-    test_control_by_id,
+    LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards, ReadUpFromLast,
+    SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {

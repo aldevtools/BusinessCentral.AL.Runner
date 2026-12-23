@@ -456,6 +456,9 @@ pub struct PageState {
     /// Whether the open resolved the literal CaptionClass texts of the source table's fields (`own_area_caption.rs`):
     /// set by the first row fill since the open, cleared by the next open.
     pub literal_classes_checked: bool,
+    /// The literal CaptionClass texts, with their field positions, that wait for the open's passes over the CaptionClass
+    /// expressions (`Session::caption_open_pass`). `None`: the open translated them, or translates none.
+    pub open_pass_literals: Option<Rc<[(usize, String)]>>,
     /// Why the caption in `control_captions` of a control is not known: (control index, refusal). `Caption()` refuses with it.
     /// Only read together with a `control_captions` entry of the same control, which an open clears.
     pub caption_refusals: Vec<(usize, String)>,
@@ -1701,6 +1704,7 @@ impl PageState {
     pub(crate) fn forget_captions_at_open(&mut self) {
         self.control_captions = Vec::new();
         self.literal_classes_checked = false;
+        self.open_pass_literals = None;
         self.forget_field_captions();
     }
 

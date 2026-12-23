@@ -129,9 +129,7 @@ impl Session {
     /// The control's caption, in the language the page was opened in. A control with its own CaptionClass is read in the
     /// session language (what a change does to it is not measured).
     pub(super) fn control_caption(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
-        let own_class = page_of(&self.engine(), st).controls[idx]
-            .prop("captionclass")
-            .is_some();
+        let own_class = page_of(&self.engine(), st).controls[idx].prop("captionclass").is_some();
         match own_class {
             true => self.control_caption_in_force(st, idx),
             false => self.in_open_language(st, |s| match s.source_class(st, idx).is_some() {

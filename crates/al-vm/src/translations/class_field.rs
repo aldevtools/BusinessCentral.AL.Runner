@@ -68,7 +68,11 @@ impl Session {
             (true, true) => {
                 class.is_empty()
                     || class == "3,"
-                    || comma && matches!(crate::recmeta::expression_class(&class), crate::recmeta::ExprCaption::Plain)
+                    || comma
+                        && matches!(
+                            crate::recmeta::expression_class(&class),
+                            crate::recmeta::ExprCaption::Plain
+                        )
             }
             (true, false) => class == "3,",
             (false, true) => comma || result == class,

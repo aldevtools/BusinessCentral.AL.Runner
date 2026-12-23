@@ -197,12 +197,35 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
         }
         if let Some((_, caption)) = kept.into_iter().find(|(l, _)| *l == language) {
+            if (self.pages.unraised_translations.iter()).any(|(t, l)| t == text && *l == language) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+            }
             return Ok(caption);
         }
         let caption = translate(self)?;
         self.caption_translations
             .push((text.to_string(), language, caption.clone()));
         Ok(caption)
+    }
+
+    /// A page open keeps a text of area 3 or with no comma like any other translation, so an OnAfterCaptionClassResolve
+    /// subscriber bound after the open is not asked for it (assumption `caption-class-field-language`). While one listens at the
+    /// open, whether the event is raised there is not measured: nothing is kept.
+    pub(super) fn keep_unraised_translation(&mut self, text: &str) {
+        let caption = match text.split_once(',') {
+            Some(("3", caption)) => caption,
+            None => text,
+            Some(_) => return,
+        };
+        let declared = (self.engine.events).is_subscribed(crate::events::CAPTION_CLASS, "onaftercaptionclassresolve");
+        let language = self.global_language();
+        let kept = |s: &Self| (s.caption_translations.iter()).any(|(t, l, _)| t == text && *l == language);
+        if caption.is_empty() || !declared || self.after_resolve_subscribed() || kept(self) {
+            return;
+        }
+        let caption = caption.to_string();
+        self.caption_translations.push((text.to_string(), language, caption));
+        self.pages.unraised_translations.push((text.to_string(), language));
     }
 
     /// A table field's CaptionClass with no comma while a subscriber listens to OnAfterCaptionClassResolve: the first read raises

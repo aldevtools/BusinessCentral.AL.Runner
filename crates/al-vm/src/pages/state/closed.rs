@@ -45,6 +45,7 @@ closed_check! {
     open_language: open_language.is_none(),
     control_captions: control_captions.is_empty(),
     literal_classes_checked: !*literal_classes_checked,
+    open_pass_literals: open_pass_literals.is_none(),
     caption_refusals: caption_refusals.is_empty(),
     field_captions: field_captions.is_empty(),
     field_format_texts: field_format_texts.is_empty(),
