@@ -82,8 +82,9 @@ pub fn failure_without_connection(url: &str) -> Option<(&'static str, &'static s
 /// Whether `url` is a target the prompt is measured for (corpus PR 1958): `127.0.0.1` port 1, `localhost` port 1, or a
 /// host that never resolves.
 pub fn in_prompt_cells(url: &str) -> bool {
-    host_and_port(url)
-        .is_some_and(|(host, port)| never_resolves(&host) || (matches!(&*host, "127.0.0.1" | "localhost") && port == Some("1")))
+    host_and_port(url).is_some_and(|(host, port)| {
+        never_resolves(&host) || (matches!(&*host, "127.0.0.1" | "localhost") && port == Some("1"))
+    })
 }
 
 /// The failure of a request to `url` that goes out and reaches nothing; None when its outcome needs the network.
@@ -133,7 +134,9 @@ pub(super) fn answer_failed(c: &mut dyn Ctx, cell: &RefCell<LibraryValue>, faile
     };
     *cell.borrow_mut() = LibraryValue::HttpResponse(response);
     let answered = c.ret_used().then_some(Value::Boolean(false));
-    if failed.blocked && let Some(answer) = answered {
+    if failed.blocked
+        && let Some(answer) = answered
+    {
         return Ok(answer);
     }
     // `GetLastErrorText(true)` gives the same text (corpus PR 1958, every cell); only that reader marks the assumption.
