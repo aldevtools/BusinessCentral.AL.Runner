@@ -9,15 +9,80 @@
 //! filter group, no last error, a transaction of its own and its own id. Whatever no probe measures is refused: a start
 //! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
-//! waits with Sleep or still runs at its Timeout, an error in the new session, a
-//! session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
+//! waits with Sleep or still runs at its Timeout, an error in the new session other than the one `Session::failed_session_served`
+//! lists, a session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
 //! GuiAllowed, CurrentClientType). Its UI calls are refused as UI outside a test method.
+//!
+//! A session that fails with an `Error` keeps what it committed and loses its writes since its last Commit
+//! (`Session::failed_session_served`).
 //!
 //! A temporary record, filters, marks and unsaved field values are handed over as Y30 measured on BC 29 (probe branch
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
 use al_builtins::builtin_id::ids;
+use al_builtins::record_op::RecordOp;
+
+/// A kind of write in a session `StartSession` started.
+#[derive(Clone, Copy)]
+pub(crate) enum BgWrite {
+    Insert,
+    Modify,
+    Rename,
+    Delete,
+    ModifyAll,
+    DeleteAll,
+    Truncate,
+    CreateTask,
+}
+
+/// The written table, as far as the cells tell tables apart.
+#[derive(Clone, Copy)]
+enum BgTable {
+    /// An ordinary database table: an app's table with no `TableType` other than Normal.
+    App,
+    RecordLink,
+    /// A system table such as Company, User or a profile setting, an external or CRM table.
+    Other,
+}
+
+impl BgWrite {
+    fn of(method: RecordOp) -> Option<Self> {
+        Some(match method {
+            RecordOp::Insert => Self::Insert,
+            RecordOp::Modify => Self::Modify,
+            RecordOp::Rename => Self::Rename,
+            RecordOp::Delete => Self::Delete,
+            RecordOp::ModifyAll => Self::ModifyAll,
+            RecordOp::DeleteAll => Self::DeleteAll,
+            RecordOp::Truncate => Self::Truncate,
+            _ => return None,
+        })
+    }
+
+    /// Whether a cell shows what a failed session leaves of this write. The app tables: BgSessionMatrix.al (corpus PR 2471).
+    /// Record Link: the direct Insert, Modify, Delete, ModifyAll and DeleteAll cells and the cells of linked rows in
+    /// BgSessionRecordLink.al (same PR); the commit controls of its Truncate and Rename cells show no effect of the statement, so those two are not measured.
+    fn measured_on(self, table: BgTable) -> bool {
+        use BgTable::{App, Other, RecordLink};
+        match (self, table) {
+            (Self::CreateTask, App | RecordLink | Other) => true,
+            (Self::Insert | Self::Modify | Self::Delete | Self::ModifyAll | Self::DeleteAll, App | RecordLink) => true,
+            (Self::Rename | Self::Truncate, App) => true,
+            (Self::Rename | Self::Truncate, RecordLink) => false,
+            (
+                Self::Insert
+                | Self::Modify
+                | Self::Delete
+                | Self::ModifyAll
+                | Self::DeleteAll
+                | Self::Rename
+                | Self::Truncate,
+                Other,
+            ) => false,
+        }
+    }
+}
 
 /// What the starting session keeps aside while the new one runs.
 struct Parked {
@@ -61,6 +126,7 @@ impl Session {
         if self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty() {
             return refuse("a start while the starting session holds an uncommitted write or a lock");
         }
+        let mut plain_record = false;
         let record = match record {
             None => None,
             Some(Value::Record(rc)) => {
@@ -79,6 +145,7 @@ impl Session {
                         "a temporary record, or one with filters or marks, handed to the session with filters of another filter group or another key or order",
                     );
                 }
+                plain_record = !shaped;
                 drop(r);
                 let copy = self.record_by_value_unmeasured(&rc);
                 // A temporary record hands over a temporary record with all the caller's rows and its current row; the
@@ -108,6 +175,9 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
+        self.background_unmeasured = false;
+        self.background_measured_at = self.store.mutations();
+        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
             ..TxState::fresh()
@@ -143,6 +213,16 @@ impl Session {
         if failed && self.store.has_uncommitted() {
             self.rollback_failed_run();
         }
+        // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
+        let session_error = std::mem::take(&mut self.last_error);
+        // A media imported in the session: BC drops the Tenant Media row of an import its failure rolls back (cells Q01, Q02), the
+        // runtime keeps it (`rollback_transaction` restores removed media only), so such a session is not served.
+        if self.media.objects.borrow().keys().any(|id| !media_before.contains(id)) {
+            self.background_unmeasured = true;
+        }
+        // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
+        // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
+        self.bg_write_check();
         self.background_session = false;
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
@@ -183,8 +263,113 @@ impl Session {
         }
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
+            Ok(Value::Boolean(false)) if self.failed_session_served(&session_error, timeout_ms, plain_record) => Ok(id),
             Ok(_) | Err(Signal::Error(_)) => refuse("an error in the new session"),
             Err(other) => Err(other),
+        }
+    }
+
+    /// Whether the session that failed with `e` is one whose end BC measured: whatever it wrote since its last Commit is
+    /// rolled back (`codeunit_run` did that: the rollback of a failed run) and what it committed stays; the starting session
+    /// sees no error. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
+    /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
+    /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
+    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
+    /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
+    /// error of the kinds below; a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
+    /// show to depend on the writes before it) keeps main's answer.
+    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
+        use al_builtins::native::ExceptionKind as K;
+        // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
+        // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
+        // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
+        // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
+        let measured_error = match e.exception {
+            K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
+            K::Unknown => e.code == "DB:RecordExists",
+            _ => false,
+        };
+        let shape = timeout_ms.is_none() && plain_record && measured_error && !self.background_unmeasured;
+        let target = self.engine.target.as_ref();
+        let served = shape
+            && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
+        if served {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
+        }
+        served
+    }
+
+    /// The one rule for the writes of a session `StartSession` started: notes a write of kind `write` to `table`, and whether a
+    /// cell measured that pair in a failed session ([`BgWrite::measured_on`]). The flag is only ever set, so a write noted twice
+    /// (the record method, then its store write) keeps the stricter answer.
+    fn bg_note_write(&mut self, write: BgWrite, table: BgTable) {
+        if self.background_session && !write.measured_on(table) {
+            self.background_unmeasured = true;
+        }
+    }
+
+    /// [`Self::bg_note_write`] for a record method that writes `rec`'s table `t`, before it runs: a Truncate and a Rename are
+    /// known only here, as their store writes are those of a DeleteAll and a Modify or Rename.
+    pub(crate) fn bg_note_record_method(&mut self, method: RecordOp, rec: &crate::records::Rec, t: &al_data::TableDef) {
+        if !self.background_session || !method.writes() || rec.borrow().temporary {
+            return;
+        }
+        match BgWrite::of(method) {
+            Some(write) => self.bg_note_write(write, self.bg_table(t)),
+            None => self.background_unmeasured = true,
+        }
+    }
+
+    /// Called before a store write of `records/store_write.rs`: a record method's row, a record link's, an AutoIncrement row.
+    pub(crate) fn bg_store_write(&mut self, write: BgWrite, rec: &crate::records::Rec, t: &al_data::TableDef) {
+        if !self.background_session {
+            return;
+        }
+        if !rec.borrow().temporary {
+            self.bg_note_write(write, self.bg_table(t));
+        }
+        self.bg_write_check();
+    }
+
+    /// `TaskScheduler.CreateTask`'s row, a system table's, before it is written.
+    pub(crate) fn bg_task_row_write(&mut self) {
+        self.bg_note_write(BgWrite::CreateTask, BgTable::Other);
+        self.bg_write_check();
+    }
+
+    /// A change of the store since the last noted write came from another path (SetTaskReady, a user, password, company or
+    /// profile write, a rename cascade) and that no cell measured, so the failed session is not served.
+    fn bg_write_check(&mut self) {
+        if self.background_session && self.store.mutations() != self.background_measured_at {
+            self.background_unmeasured = true;
+        }
+    }
+
+    fn bg_table(&self, t: &al_data::TableDef) -> BgTable {
+        let object = t.object as usize;
+        let id = self.engine.program.objects[object].id;
+        let table_type = &self.engine.object_facts[object].table_type;
+        if id == Some(crate::RECORD_LINK) {
+            BgTable::RecordLink
+        } else if id.is_some_and(|id| id < 2_000_000_000) && matches!(table_type, None | Some(al_ir::TableType::Normal))
+        {
+            BgTable::App
+        } else {
+            BgTable::Other
+        }
+    }
+
+    /// Called after such a write: its changes are the measured ones.
+    pub(crate) fn bg_write_done(&mut self) {
+        if self.background_session {
+            self.background_measured_at = self.store.mutations();
+        }
+    }
+
+    /// The session `StartSession` started called NumberSequence or CancelTask: what a failed session leaves of it is not served.
+    pub(crate) fn note_background_unmeasured(&mut self) {
+        if self.background_session {
+            self.background_unmeasured = true;
         }
     }
 
