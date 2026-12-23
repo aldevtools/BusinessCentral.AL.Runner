@@ -1,5 +1,5 @@
-// Shapes whose answer is main's: the handler stays unused and fails the test on both runs. They have their own codeunit,
-// so that no refused test before them adds a note to one run's message only.
+// Shapes whose answer is main's, and the shapes refused on both runs (kept last). They have their own codeunit, so that
+// no refused test before them adds a note or a flag on one run only.
 codeunit 69351 "Neighbors Send Kept Main"
 {
     Subtype = Test;
@@ -95,6 +95,35 @@ codeunit 69351 "Neighbors Send Kept Main"
         Chosen := 'Block Once';
         Run('https://127.0.0.1:1', false, false);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
+    end;
+
+    [Test]
+    procedure NoPromptHandler_Unresolvable()
+    begin
+        Prompts := 0;
+        UseGet := false;
+        Run('https://lt-sp.invalid/x', false, false);
+        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
+    end;
+
+    [Test]
+    procedure NoPromptHandler_PrivateAddress_TextTrue()
+    begin
+        Prompts := 0;
+        UseGet := false;
+        Run('https://10.0.0.1:1', false, true);
+        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
+    end;
+
+    [Test]
+    [HandlerFunctions('Prompt')]
+    procedure OtherHost_PromptHandlerBound()
+    begin
+        Prompts := 0;
+        UseGet := false;
+        Chosen := 'Block Once';
+        Run('https://example.com/x', false, true);
+        Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
     end;
 
     [StrMenuHandler]
