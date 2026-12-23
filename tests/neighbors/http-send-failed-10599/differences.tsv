@@ -8,6 +8,7 @@ Neighbors Prompt From Handler::FromHandler_BlockOnce	ASSUMED http-outbound-promp
 Neighbors Prompt From Handler::FromHandler_RowFalse	ASSUMED http-outbound-prompt (corpus PR 2565 HttpOutboundPromptRow.al, AllowOutboundFromHandler cells)
 Neighbors Prompt Kept Main::AllowAlwaysLocalhostThenInvalid_AsksOnce	ASSUMED http-outbound-prompt (corpus PR 2565)
 Neighbors Prompt Kept Main::InTryFunction_RowFalse_Blocked	ASSUMED http-outbound-prompt (corpus PR 2565)
+Neighbors Send Prompt::AllowAlways_FullErrorTextOfStoredRow	ASSUMED http-outbound-prompt (corpus PR 1958, Send_Unresolvable_AllowAlways)
 Neighbors Send Prompt::AllowAlways_Invalid_ServesLaterPrivate	ASSUMED http-outbound-prompt (corpus PR 2565)
 Neighbors Send Prompt::AllowAlways_LoopbackHttps_ConnectionError29	ASSUMED http-outbound-prompt (outside reporter's Windows run, runner issue 10323)	29
 Neighbors Send Prompt::AllowOnce_LoopbackHttps_ConnectionError29	ASSUMED http-outbound-prompt (outside reporter's Windows run, runner issue 10323)	29
@@ -18,6 +19,7 @@ Neighbors Send Prompt::BlockAlways_NextTestPromptsAgain	ASSUMED http-outbound-pr
 Neighbors Send Prompt::BlockOnce_LoopbackHttps_Asked29	ASSUMED http-outbound-prompt (outside reporter's Windows run, runner issue 10323)	29
 Neighbors Send Prompt::BlockOnce_PrivateTargets	ASSUMED http-outbound-prompt (corpus PR 2565)
 Neighbors Send Prompt::Negative_IsBlockOnce	ASSUMED http-outbound-prompt (corpus PR 2565)
+Neighbors Send Prompt::RowAllow_FullErrorText	ASSUMED http-outbound-prompt (corpus PR 1958, stored row of Send_Unresolvable_AllowAlways)
 Neighbors Send Prompt::RowAllow_NoHandler_LoopbackHttps_ConnectionError29	ASSUMED http-outbound-prompt (outside reporter's Windows run, runner issue 10323)	29
 Neighbors Send Prompt::RowBlock_NoHandler	ASSUMED http-outbound-prompt (corpus PR 2565)
 Neighbors Send Prompt::Seven_IsBlockOnce	ASSUMED http-outbound-prompt (corpus PR 2565)

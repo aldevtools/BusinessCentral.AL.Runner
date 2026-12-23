@@ -62,11 +62,12 @@ impl Session {
         let Some(failed) = allowed_failure(url, connection_error) else {
             return real_request(url);
         };
-        // A true row whose request fails as with no prompt is main's answer: nothing is assumed.
-        if !ask && failure_without_connection(url).is_some_and(|(message, _)| message == failed.message) {
-            return real_request(url);
+        // A true row whose request fails as with no prompt leaves main's answer, so sending it assumes nothing. Only reading
+        // its `GetLastErrorText(true)` marks the assumption (`answer_failed`): measured on a row an "Always" answer wrote
+        // (corpus PR 1958, `Send_Unresolvable_AllowAlways`, the second send).
+        if ask || failure_without_connection(url).is_none_or(|(message, _)| message != failed.message) {
+            assume(Assumption::HttpOutboundPrompt);
         }
-        assume(Assumption::HttpOutboundPrompt);
         if ask {
             // The handler gets 1, "Allow Always", so a handler that sets nothing answers that. 3 is "Block Always"; a number
             // that names no option is "Block Once" (corpus PR 1958).

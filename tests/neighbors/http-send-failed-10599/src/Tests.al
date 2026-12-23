@@ -250,6 +250,30 @@ codeunit 69350 "Neighbors Send Prompt"
         Expect('none', Row());
     end;
 
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure RowAllow_FullErrorText()
+    begin
+        Prompts := 0;
+        PutRow(true);
+        Expect('0 HttpRequest:Socket 0', Send('https://lt-n.invalid'));
+        Expect(GetLastErrorText(), GetLastErrorText(true));
+        Expect('0 HttpRequest:Security 0', Send('https://10.0.0.1:1'));
+        Expect(GetLastErrorText(), GetLastErrorText(true));
+    end;
+
+    [Test]
+    [HandlerFunctions('Menu')]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure AllowAlways_FullErrorTextOfStoredRow()
+    begin
+        Prompts := 0;
+        Chosen := 1;
+        Expect('0 HttpRequest:Socket 1', Send('https://lt-n.invalid'));
+        Expect('true', Row());
+        Expect('0 HttpRequest:Socket 1', Send('https://lt-n.invalid'));
+        Expect(GetLastErrorText(), GetLastErrorText(true));
+    end;
 }
 
 codeunit 69352 "Neighbors Prompt Allow All"
