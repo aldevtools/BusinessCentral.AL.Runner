@@ -1207,7 +1207,7 @@ pub struct Session {
     /// `runner-permission-sets-grant-all` instead of refusing.
     pub runner_permission_step: bool,
     /// The TestPermissions of the running test method (`effective_test_permissions`) and the test codeunit it was set for, as the runner's
-    /// reset step found them; `None` outside a test method (an OnRun, an install). Read by `test_method_state` and `test_method_adds_no_permissions`.
+    /// reset step found them; `None` outside a test method (an OnRun, an install). Read by `test_method_permissions_disabled` and `test_method_adds_no_permissions`.
     pub test_method_permissions: Option<(Option<usize>, String)>,
     /// ADR-066 decision 1: the test codeunit run of a test runner codeunit (`test_runner_host.rs`).
     pub(crate) runner_host: test_runner_host::RunnerHost,

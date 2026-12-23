@@ -12,15 +12,6 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
-/// What a test method says of TestPermissions in a test codeunit with `TestPermissions = Disabled` (`Session::test_method_state`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum MethodState {
-    /// The codeunit's property stands, or the method says Disabled too.
-    Disabled,
-    /// The method's attribute says Restrictive or NonRestrictive.
-    Attribute,
-}
-
 /// Who calls a record method that the permission gate checks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RecordCaller {
@@ -271,35 +262,17 @@ impl Session {
         }
     }
 
-    /// What the running test method says of TestPermissions in a test codeunit with `TestPermissions = Disabled` (the method's attribute
-    /// wins for the runner, `effective_test_permissions`, and decides whether the runner assigns its sets): `Disabled` is the state of
-    /// every cell of corpus PR 2136 but cell 28, `Attribute` that of cell 28 (`[TestPermissions(Restrictive)]` and `(NonRestrictive)`,
-    /// Twin10 G5_28 :3246-:3345; BC's answer to the attribute differs by host, No on a local Windows BC 29.0 container and Yes on the Linux CI container, so it is not measurable and stays refused). A codeunit without the property, and any other value, is no cell's state: `None`. Outside a test method
-    /// of the running test codeunit, the codeunit's property alone.
-    pub(crate) fn test_method_state(&self) -> Option<MethodState> {
-        if !self.test_permissions_disabled() {
-            return None;
-        }
-        match &self.test_method_permissions {
-            Some((object, v)) if *object == self.test_object() => match v.to_ascii_lowercase().as_str() {
-                "disabled" => Some(MethodState::Disabled),
-                "restrictive" | "nonrestrictive" => Some(MethodState::Attribute),
-                _ => None,
-            },
-            _ => Some(MethodState::Disabled),
-        }
-    }
-
     /// The test codeunit has `TestPermissions = Disabled` and the running method does not override it: the state of the lowered arm's
-    /// cells (corpus PR 2075) and of the unlowered arm's but cell 28 (`test_method_state`).
+    /// cells (corpus PR 2075) and of the unlowered arm's cells (corpus PR 2136) but cell 28 (`test_method_adds_no_permissions`).
     pub(crate) fn test_method_permissions_disabled(&self) -> bool {
-        self.test_method_state() == Some(MethodState::Disabled)
+        self.test_permissions_disabled() && self.test_method_adds_no_permissions()
     }
 
     /// The running test method has the TestPermissions of its codeunit or `Disabled`: its own attribute brings no other value (a value
     /// that only repeats the codeunit's reaches the platform as the codeunit's does, `effective_test_permissions`). True outside a test
     /// method (an install, an OnRun). `[TestPermissions(Restrictive)]` and `(NonRestrictive)` in a codeunit of another value are cell 28
-    /// of corpus PR 2136 (`test_method_state`): what a read-permission call answers there differs by host.
+    /// of corpus PR 2136 (Twin10 G5_28 :3246-:3345): what a read-permission call answers there differs by host (No on a local Windows
+    /// BC 29.0 container and Yes on the Linux CI container), so it is not measurable and stays refused.
     pub(crate) fn test_method_adds_no_permissions(&self) -> bool {
         match &self.test_method_permissions {
             Some((object, v)) if *object == self.test_object() => {
