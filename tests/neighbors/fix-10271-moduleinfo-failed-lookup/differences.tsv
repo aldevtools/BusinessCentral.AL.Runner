@@ -15,3 +15,8 @@ MI Tests::Read_ByVar	ASSUMED module-info-read-after-failed-lookup (corpus PR 194
 MI Tests::Read_UnderAssertError	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)
 MI Tests::Read_UnderCodeunitRun	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)
 MI Tests::Read_UnderTryFunction	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)
+MI Session Tests::Session_EndsAsWithAnError	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945), failed-session-rolls-back
+MI Boundary Tests::Read_PageBackgroundTaskRun	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)
+MI Boundary Tests::Read_PageBackgroundTaskEnqueued	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)
+MI Boundary Tests::Read_IsolatedSubscriber	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)
+MI Boundary Tests::Read_StatementFormUnderCodeunitRun	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)
