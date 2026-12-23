@@ -26,3 +26,4 @@ Neighbors Date Width Tests::NineStringDateInThirty	ASSUMED format-length-nine-st
 Neighbors Date Width Tests::NineStringDateMinusThree	ASSUMED format-length-nine-string (corpus PR 2613)
 Neighbors Date Width Tests::NineStringClosingDateInTwelve	ASSUMED format-length-nine-string (corpus PR 2613)
 Neighbors Date Width Tests::NineStringClosingDateMinusThirty	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringDateInTwelve	PINNED corpus:"FLN Length Neighbors"/StandardFormatString9_Length
