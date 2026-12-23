@@ -323,4 +323,57 @@ codeunit 96903 "HK Review Shapes"
         H.Add('Cache-Control', 'no-store');
         Error(State(H, 'Cache-Control'));
     end;
+
+    [Test]
+    procedure CacheControlTriedTwiceKeepsItsPlace()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.TryAddWithoutValidation('Cache-Control', 'no-cache');
+        H.Add('X-A', '1');
+        H.TryAddWithoutValidation('Cache-Control', 'no-store');
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure ValueAfterAnAddedEmptySecretCacheControl()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.Add('Cache-Control', Secret(''));
+        H.Add('X-A', '1');
+        H.Add('Cache-Control', 'no-store');
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure AddedEmptySecretCacheControlTwice()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.Add('Cache-Control', Secret(''));
+        H.Add('X-A', '1');
+        H.Add('Cache-Control', Secret(''));
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure BlankCacheControlThenTwoDirectives()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.TryAddWithoutValidation('Cache-Control', ' ');
+        H.Add('X-A', '1');
+        H.Add('Cache-Control', 'no-cache');
+        H.Add('Cache-Control', 'no-store');
+        Error(State(H, 'Cache-Control'));
+    end;
 }

@@ -362,14 +362,13 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
         "cache-control" => {
             let old: Vec<String> = existing.map(|h| h.values.clone()).unwrap_or_default();
             match cache_control(&old, value)? {
-                Some(merged) if merged.is_empty() => Ok(Some(Typed {
-                    values: Vec::new(),
-                    replace: true,
-                })),
-                Some(merged) => Ok(Some(Typed {
-                    values: vec![merged],
-                    replace: true,
-                })),
+                Some(merged) => {
+                    // A first value without a directive, which only `TryAddWithoutValidation` stores, stays in front of
+                    // the merged ones (assumption http-secret-header-names).
+                    let mut values: Vec<String> = old.into_iter().take(1).filter(|v| split_list(v).is_empty()).collect();
+                    values.extend(Some(merged).filter(|m| !m.is_empty()));
+                    Ok(Some(Typed { values, replace: true }))
+                }
                 None => fail(),
             }
         }

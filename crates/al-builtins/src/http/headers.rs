@@ -132,12 +132,17 @@ pub(super) fn keep_secret_content_type(items: &mut [Header]) {
     }
 }
 
-pub(super) fn push_value(items: &mut Vec<Header>, name: &str, value: String, secret: bool) {
-    // An emptied SecretText Cookie header is listed where its next value is added (`http::request_cookies`).
+/// An entry with no values is a SecretText name and no header: an emptied Cookie (`http::request_cookies`) or a SecretText
+/// `Add` of a Cache-Control value without a directive. `Keys` does not list it; a value makes it a header, listed last.
+fn list_where_added(items: &mut Vec<Header>, name: &str) {
     if let Some(at) = position(items, name).filter(|at| items[*at].values.is_empty()) {
-        let emptied = items.remove(at);
-        items.push(emptied);
+        let entry = items.remove(at);
+        items.push(entry);
     }
+}
+
+pub(super) fn push_value(items: &mut Vec<Header>, name: &str, value: String, secret: bool) {
+    list_where_added(items, name);
     match position(items, name) {
         Some(at) => {
             let h = &mut items[at];
@@ -146,6 +151,31 @@ pub(super) fn push_value(items: &mut Vec<Header>, name: &str, value: String, sec
             h.plain |= !secret;
         }
         None => items.push(Header::new(name.to_string(), vec![value], secret)),
+    }
+}
+
+/// The one value a typed header holds now (Cache-Control), where the header stands (corpus:"LT Hdr198 Cache Triples"/
+/// P198_InterleavedAndRemoved `keys`; `TryAddWithoutValidation` the same, assumption http-secret-header-names). No values
+/// means a Cache-Control without a directive was added: no header, and a SecretText still makes the name secret.
+fn replace_values(items: &mut Vec<Header>, stored: String, values: Vec<String>, secret: bool) {
+    if !values.is_empty() {
+        list_where_added(items, &stored);
+    }
+    // A value kept without a directive beside the merged ones.
+    if values.len() > 1 {
+        assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+    }
+    match position(items, &stored) {
+        Some(at) => {
+            let h = &mut items[at];
+            if !values.is_empty() {
+                h.values = values;
+            }
+            h.secret |= secret;
+            h.plain |= !secret;
+        }
+        None if values.is_empty() && !secret => {}
+        None => items.push(Header::new(stored, values, secret)),
     }
 }
 
@@ -247,21 +277,7 @@ fn add_known(bag: &mut HeaderBag, name: &str, value: &str, secret: bool) -> Resu
         assume(crate::assumptions::Assumption::HttpTypedHeaderValueShapes);
     }
     match typed {
-        Some(t) if t.replace => {
-            // The value is replaced where the header stands (corpus:"LT Hdr198 Cache Triples"/P198_InterleavedAndRemoved `keys`).
-            match position(&bag.items, name) {
-                Some(at) if t.values.is_empty() => {
-                    bag.items.remove(at);
-                }
-                Some(at) => {
-                    bag.items[at].values = t.values;
-                    bag.items[at].secret |= secret;
-                    bag.items[at].plain |= !secret;
-                }
-                None if t.values.is_empty() => {}
-                None => bag.items.push(Header::new(stored, t.values, secret)),
-            }
-        }
+        Some(t) if t.replace => replace_values(&mut bag.items, stored, t.values, secret),
         Some(t) => {
             for v in t.values {
                 push_value(&mut bag.items, &stored, v, secret);
@@ -599,20 +615,16 @@ pub(super) fn headers_try_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
         };
         add_value(b, &name, &value, secret, |b| {
             match typed_add(b, &name, &value) {
-                Ok(Some(t)) if t.replace => {
-                    match position(&b.items, &name) {
-                        // With a SecretText on either side the header keeps its place (http-secret-header-names).
-                        Some(at) if secret || b.items[at].secret => {
-                            let h = &mut b.items[at];
-                            h.values = t.values;
-                            h.secret = true;
-                            h.plain |= !secret;
-                        }
-                        _ => {
-                            b.items.retain(|h| !h.name.eq_ignore_ascii_case(&name));
-                            b.items.push(Header::new(stored, t.values, secret));
-                        }
+                Ok(Some(t)) if t.replace && !t.values.is_empty() => {
+                    if position(&b.items, &name).is_some_and(|at| at + 1 < b.items.len()) {
+                        assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
                     }
+                    replace_values(&mut b.items, stored, t.values, secret)
+                }
+                // A Cache-Control without a directive, where no header holds one, is kept as written.
+                Ok(Some(t)) if t.replace => {
+                    assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+                    push_value(&mut b.items, &stored, value.clone(), secret)
                 }
                 Ok(Some(t)) => {
                     for v in t.values {
