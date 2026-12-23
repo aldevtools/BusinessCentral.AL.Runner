@@ -129,6 +129,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dialog.ErrorGlobalTextPinned#1", error_text_global_text_pinned),
     ("Record.FieldErrorConstant#1", field_error_constant),
     ("Record.FieldErrorComputed#1", field_error_computed),
+    ("FieldRef.FieldErrorLiteral#1", field_error_literal),
     ("ErrorInfo.CreateLiteral#1", crate::errorinfo::create_literal),
     ("Dialog.Error#1", crate::errorinfo::raise),
     ("Session.GetExecutionContext#1", execution_context),
@@ -173,8 +174,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         Ok(Value::Text("Microsoft Dynamics 365 Business Central".into()))
     }),
     // False in a test: measured on real BC by corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers
-    // (Assert.IsFalse(TaskScheduler.CanCreateTask())).
-    ("TaskScheduler.CanCreateTask#1", |_, _, _| Ok(Value::Boolean(false))),
+    // (Assert.IsFalse(TaskScheduler.CanCreateTask())); true in install code and in the Company Triggers subscribers of the install
+    // session (corpus tests/al-language-install-session/IsInstallSessionTests.al:89, :94, :138, :16 "true in install code, false in the test").
+    ("TaskScheduler.CanCreateTask#1", |c, _, _| {
+        Ok(Value::Boolean(c.install_without_client()))
+    }),
     // CreateTask, TaskExists, CancelTask and SetTaskReady keep the session's tasks: `Ctx::session_op` (al-vm tasks.rs).
     ("Session.StartSession#1", start_session),
     ("Session.StartSession#2", start_session_timeout),
@@ -427,7 +431,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Variant.IsInStream#1", |_, r, _| is(r, "InStream")),
     ("Variant.IsOutStream#1", |_, r, _| is(r, "OutStream")),
     // `IsBinary` is No for every value the corpus puts in a Variant: numbers, text, a record, a Blob field's value, an InStream,
-    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (types/variant/LTP89IsMisc.al:Binary_*).
+    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (corpus:"LT P89 Is Misc" Binary_*).
     ("Variant.IsBinary#1", |_, _, _| Ok(Value::Boolean(false))),
     ("Variant.IsBoolean#1", |_, r, _| is(r, "Boolean")),
     ("Variant.IsInteger#1", |_, r, _| is(r, "Integer")),

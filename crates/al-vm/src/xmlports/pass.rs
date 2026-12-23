@@ -302,6 +302,7 @@ impl Session {
                 },
             };
             self.load(&rec, row)?;
+            Self::mark_pass_read(&rec);
             if matches!(
                 rec.borrow().unpinned_buffer,
                 Some(crate::records::XP_ROW_AFTER_ONCE | crate::records::XP_NESTED_ROW_AFTER_ONCE)
@@ -444,7 +445,7 @@ impl Session {
         if v.started {
             // Pinned by corpus:"LT QR XP Container Tests" TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_TwoReplies, TU_LinkedKey_KeyAtFirstPass, TU_LinkedKey_DescendingAtFirstPass (was assumption `xmlport-link-pass-reset`).
             let mut r = rec.borrow_mut();
-            r.filters = v.filters;
+            r.filters = v.filters.into();
             r.filter_group = v.filter_group;
             r.key = v.key;
             r.adhoc = v.adhoc;
@@ -475,7 +476,7 @@ impl Session {
         let filter_group = r.filter_group;
         drop(r);
         let e = &mut self.xp_pass_views[pos].2;
-        e.filters = filters;
+        e.filters = filters.to_vec();
         e.filter_group = filter_group;
         e.started = true;
         Ok(())
@@ -599,7 +600,7 @@ pub(crate) struct ViewStart {
 impl ViewStart {
     fn of(r: &al_builtins::value::RecordState) -> ViewStart {
         ViewStart {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             filter_group: r.filter_group,
             key: r.key,
             adhoc: r.adhoc.clone(),
@@ -609,7 +610,7 @@ impl ViewStart {
     }
 
     fn restore(self, r: &mut al_builtins::value::RecordState) {
-        r.filters = self.filters;
+        r.filters = self.filters.into();
         r.filter_group = self.filter_group;
         r.key = self.key;
         r.adhoc = self.adhoc;

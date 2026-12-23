@@ -30,6 +30,9 @@
 //!   SQL-range kind at a read or a Commit, and every body of corpus:"LT SD Floor 1753" ends in Error(). Whether the
 //!   leave of the body sends it, so that the asserterror catches it, is not known: refused (`refuse_pending_at_assert_end`).
 //!
+//! `send_queue_at_write`: a Modify, Delete or Rename sends the queue again at its write, after the triggers (assumption
+//! `insert-queue-sent-at-write`).
+//!
 //! the insert queue of a table (al-runner issue 7407; record/duplicate-
 //! corpus:"LT DB Duplicate Buffer"): which statement-form Inserts are queued, the 5th row,
 //! Commit and the next access that send it, and where a pending duplicate-key Insert raises. A page
@@ -457,6 +460,7 @@ impl Session {
     /// [`Session::record_op`] for a method AL code calls on a Record or a RecordRef: its Insert may go into the insert queue
     /// (`TxState::insert_from_al`).
     pub(crate) fn record_op_of_al(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        self.cap_al_write(method, rec);
         self.tx.insert_from_al = method == RecordOp::Insert;
         self.tx.rename_from_al = method == RecordOp::Rename;
         self.tx.get_from_al = method == RecordOp::Get && !self.through_recordref;
@@ -471,8 +475,10 @@ impl Session {
         };
         let al_read = self.mark_al_record_read(method, false);
         let r = self.record_op(method, rec, args);
+        super::row_source::after_method(&mut rec.borrow_mut(), method, args, &r);
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
+        self.cap_al_end(method, rec, args, &r);
         self.tx.write_of_al = None;
         self.tx.get_from_al = false;
         self.send_other_companies_of_table(method, rec);
@@ -492,12 +498,16 @@ impl Session {
     /// Leaves the error `e` of an Insert of `rec` into table `object` pending, of kind `kind`, unless one is pending already, and
     /// notes which record's Insert it was (`TxState::deferred_by`).
     pub(super) fn defer_insert(&mut self, rec: &Rec, object: u32, e: AlError, kind: DeferredKind) {
-        self.tx.open.deferred_insert.get_or_insert(DeferredInsert {
-            table: object as usize,
-            error: e,
-            kind,
-        });
+        if self.tx.open.deferred_insert.is_none() {
+            self.tx.open.deferred_insert = Some(DeferredInsert {
+                table: object as usize,
+                error: e,
+                kind,
+            });
+            self.note_insert_deferred(rec);
+        }
         self.tx.deferred_by = Some(Rc::as_ptr(rec) as usize);
+        self.cap_write_deferred();
     }
 
     /// The end of an `asserterror` body without an error (`op_assert`): an Insert error still deferred here (a duplicate key,
@@ -870,6 +880,32 @@ impl Session {
         let e = self.tx.open.deferred_insert.take().expect("checked").error;
         self.tx.deferred_raised += 1;
         Err(Signal::Error(Box::new(e)))
+    }
+}
+
+impl Session {
+    /// Raises the Insert error deferred for `t`, when one is and `rec` is a database record: the next access of the table
+    /// sends the queue (corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension).
+    pub(crate) fn raise_deferred_insert_of(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        let deferred = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == t.object as usize);
+        if rec.borrow().temporary || !deferred {
+            return Ok(());
+        }
+        let e = self.tx.open.deferred_insert.take().expect("checked").error;
+        self.tx.deferred_raised += 1;
+        Err(Signal::Error(Box::new(e)))
+    }
+
+    /// The write of a `Modify`, `Delete` or `Rename` is an access of its table too: an Insert error deferred since the
+    /// statement began (by a statement of its triggers) comes out after the table extensions' `OnModify`, `OnDelete` or
+    /// `OnRename` and before the row is written, so no `OnAfter` trigger runs (assumption `insert-queue-sent-at-write`:
+    /// cells `EM_L1V_InsSame`, `ED_L1V_InsSame`, `ER_L1V_InsSame`).
+    pub(crate) fn send_queue_at_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        let raised = self.raise_deferred_insert_of(t, rec);
+        if raised.is_err() {
+            assume(Assumption::InsertQueueSentAtWrite);
+        }
+        raised
     }
 }
 

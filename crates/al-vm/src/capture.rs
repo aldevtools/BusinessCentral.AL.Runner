@@ -16,6 +16,13 @@
 //!   loop, the loop and pass that were active when it started (across calls), the statements of its own routine that
 //!   each pass ran (nested loops' included), and how it ended. A record of a value or a message produced inside a loop
 //!   names the innermost active loop (across calls) and its pass.
+//! * **Record events** (`CaptureConfig::events`). The writes of records, in order: `capture/events.rs`.
+
+mod events;
+
+pub use events::{
+    FieldChange, FieldValue, LoadEvent, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent,
+};
 
 use crate::exec::CapSite;
 use crate::{Frame, Session};
@@ -32,11 +39,13 @@ pub struct CaptureConfig {
     pub values: bool,
     /// The loops and their passes.
     pub loops: bool,
+    /// The writes of records, in execution order (al-runner issue 10894).
+    pub events: bool,
 }
 
 impl CaptureConfig {
     pub fn any(self) -> bool {
-        self.values || self.loops
+        self.values || self.loops || self.events
     }
 }
 
@@ -142,6 +151,9 @@ struct Seen {
 struct CapFrame {
     /// The routine belongs to an app of the run, not to a dependency: only those are captured.
     tracked: bool,
+    /// The routine: its object and its index there.
+    object: usize,
+    routine: usize,
     scope: String,
     /// What was last seen of each local.
     last: Vec<Seen>,
@@ -153,6 +165,22 @@ struct CapFrame {
     stmt_base: usize,
 }
 
+/// What was open at a moment: the lengths of `Capture::stmt` and `Capture::active` (`Session::cap_open_now`).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct CapOpen {
+    stmt: usize,
+    active: usize,
+}
+
+/// Where a record event takes place (`Capture::place`).
+struct Place {
+    scope: Option<String>,
+    /// The object and the index of the routine.
+    routine: Option<(usize, usize)>,
+    /// The statement: its position id.
+    statement: Option<u32>,
+}
+
 pub(crate) struct Capture {
     cfg: CaptureConfig,
     out: Captured,
@@ -162,12 +190,24 @@ pub(crate) struct Capture {
     /// The statements being executed, innermost last.
     stmt: Vec<u32>,
     open: Vec<bool>,
+    /// With `CaptureConfig::events`: the writes of records, and the order of all that is kept.
+    events: Option<Box<events::Recorder>>,
 }
 
 impl Capture {
     /// Whether the routine running now is captured.
     pub(crate) fn tracking(&self) -> bool {
         self.frames.last().is_some_and(|f| f.tracked)
+    }
+
+    /// The routine of the app under test whose statement runs, and that statement: a frame without an open statement has none.
+    fn place(&self) -> Place {
+        let at = (self.frames.iter().rev()).find(|f| f.tracked && self.stmt.len() > f.stmt_base);
+        Place {
+            scope: at.map(|f| f.scope.clone()),
+            routine: at.map(|f| (f.object, f.routine)),
+            statement: at.and(self.stmt.last().copied()),
+        }
     }
 
     fn innermost(&self) -> (Option<u32>, Option<u32>) {
@@ -278,6 +318,7 @@ impl Session {
                 active: Vec::new(),
                 stmt: Vec::new(),
                 open: Vec::new(),
+                events: cfg.events.then(Box::default),
             })
         });
     }
@@ -368,22 +409,27 @@ impl Session {
         if !crate::partial::holds_field(&st, pos) {
             return None;
         }
-        let value = match &field.ty {
-            RtType::Library(k @ (LibraryKind::Blob | LibraryKind::Media | LibraryKind::MediaSet)) => {
-                Rendered::Unrendered(format!("the content of a {} field is not captured", k.name()))
-            }
-            _ => self.render(st.fields.get(pos)?),
-        };
         Some(AssignedField {
             id: crate::refs::al_field_no(field.id),
             name: field.name.clone(),
-            value,
+            value: self.field_shown(&field.ty, st.fields.get(pos)?),
         })
     }
 
-    /// A routine starts: the locals it starts with are the baseline of what its statements write.
+    /// The value `v` of a field of type `ty`: never the content of a Blob, Media or MediaSet.
+    fn field_shown(&self, ty: &RtType, v: &Value) -> Rendered {
+        match ty {
+            RtType::Library(k @ (LibraryKind::Blob | LibraryKind::Media | LibraryKind::MediaSet)) => {
+                Rendered::Unrendered(format!("the content of a {} field is not captured", k.name()))
+            }
+            _ => self.render(v),
+        }
+    }
+
+    /// A routine (`routine` of `object`, which is `r`) starts: the locals it starts with are the baseline of what its statements
+    /// write.
     #[inline(never)]
-    pub(crate) fn cap_enter_frame(&mut self, object: usize, r: &ir::Routine, locals: &[Value]) {
+    pub(crate) fn cap_enter_frame(&mut self, object: usize, routine: usize, r: &ir::Routine, locals: &[Value]) {
         if self.capture.is_none() {
             return;
         }
@@ -410,6 +456,8 @@ impl Session {
         let Some(c) = self.capture.as_mut() else { return };
         c.frames.push(CapFrame {
             tracked,
+            object,
+            routine,
             scope: r.name.clone(),
             last,
             loops: Vec::new(),
@@ -471,14 +519,26 @@ impl Session {
         }
     }
 
-    /// The depth of the open statements (an `asserterror` that catches an error drops what the error left open).
-    pub(crate) fn cap_stmt_depth(&self) -> usize {
-        self.capture.as_ref().map_or(0, |c| c.stmt.len())
+    /// What is open now: the statements and the loops (`Session::cap_close_to`).
+    pub(crate) fn cap_open_now(&self) -> CapOpen {
+        self.capture.as_ref().map_or(CapOpen::default(), |c| CapOpen {
+            stmt: c.stmt.len(),
+            active: c.active.len(),
+        })
     }
 
-    pub(crate) fn cap_stmt_truncate(&mut self, n: usize) {
-        if let Some(c) = self.capture.as_mut() {
-            c.stmt.truncate(n);
+    /// An error that a statement catches (an `asserterror`, the arguments of a TryFunction call) went through what was
+    /// opened since `at`: the statements it left open are closed, and so are the loops it left, as `Unfinished` (an
+    /// error went through them). What the error left in a called routine ended with that routine (`cap_leave_frame`).
+    pub(crate) fn cap_close_to(&mut self, at: CapOpen) {
+        let Some(c) = self.capture.as_mut() else { return };
+        c.stmt.truncate(at.stmt);
+        let left: Vec<u32> = c.active.drain(at.active.min(c.active.len())..).collect();
+        for &id in &left {
+            c.close(id, ClosedBy::Unfinished);
+        }
+        if let Some(fr) = c.frames.last_mut() {
+            fr.loops.retain(|l| !left.contains(l));
         }
     }
 
@@ -523,6 +583,9 @@ impl Session {
                     iteration,
                 });
             }
+        }
+        if let Some(e) = c.events.as_mut() {
+            e.values_kept(records.len());
         }
         c.out.values.extend(records);
     }
@@ -608,6 +671,9 @@ impl Session {
             c.out.truncated = true;
             return;
         }
+        if let Some(e) = c.events.as_mut() {
+            e.values_kept(1);
+        }
         c.out.values.push(ValueRecord {
             scope: fr.scope.clone(),
             variable: slot.name.clone(),
@@ -633,6 +699,9 @@ impl Session {
         if c.out.messages.len() >= MAX_RECORDS {
             c.out.truncated = true;
             return;
+        }
+        if let Some(e) = c.events.as_mut() {
+            e.message_kept();
         }
         c.out.messages.push(MessageRecord {
             text: text.to_string(),

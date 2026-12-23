@@ -7,9 +7,10 @@
 //! stamps them at the Insert, so a row whose Insert row version is at or below one sent before it holds a lower value than BC's.
 //! `Database.LastUsedRowVersion` still moves as BC's (`Session::note_read_for_row_versions`); a read of the field of such a row,
 //! and a find or query that filters or sorts on it, are refused. Other reads of those rows run, in install code too.
-//! One shape is served: a read of the SystemRowVersion of the Insert's own Record variable sends the table's waiting rows
-//! (`send_on_version_read`, assumption `insert-buffer-version-read`, corpus PR 2152, RowVersionJournalBatch.al), so such a
-//! row is never sent after a higher row version. A row sent by anything else after a higher one gets its version at the
+//! One source is served beside that: a read of the SystemRowVersion of an Insert's own Record variable or RecordRef sends the
+//! table's waiting rows (`send_on_version_read`, assumption `insert-buffer-version-read`, corpus PR 2152,
+//! RowVersionJournalBatch.al). After that read, a full insert buffer or a read of the table, every buffer of the batch shows its
+//! last row's version (`send_entry`, `TxState::batch_views`). A row sent after a higher row version gets its version at the
 //! send on BC, above the other table's rows (corpus PR 1613 :889-:915, :958, :971; 1509 :420): those reads keep the refusal.
 //!
 //! inserted rows sent after a higher row version (`send_pending_insert`, `Session::restamped_rows`,
@@ -46,9 +47,26 @@ impl Session {
     /// Sends entry `at` of `pending_inserts` (`send_pending_insert`) and raises the row version sent: to the last of its rows, or, when
     /// a row version sent before is at or above it, by one new row version that grows `Database.LastUsedRowVersion` as BC's
     /// send does. Returns the last row version its Inserts handed out.
+    ///
+    /// Every Record variable and RecordRef that ran an Insert of the batch then shows the version of its last row
+    /// (`show_batch_version`; corpus PR 2152, RowVersionJournalBatch.al `batchN`: the Insert's own record shows the version of the
+    /// last row inserted, narrow and wide alike; assumption `insert-buffer-version-read`), on every table with an insert buffer
+    /// (`insert_buffer_size`) whose batch keeps the Inserts' row versions (`batch_keeps_versions`).
     pub(crate) fn send_entry(&mut self, at: usize) -> i64 {
         let current = self.tx.committed_row_version.max(self.tx.open.row_versions.sent);
+        let rv = &self.tx.open.row_versions;
+        let (table, company) = (rv.pending_inserts[at].0, rv.pending_inserts[at].1.clone());
+        let buffers: Vec<_> = rv
+            .insert_buffers
+            .iter()
+            .filter(|(o, c, _, _)| (*o, c) == (table, &company))
+            .filter_map(|(_, _, v, b)| b.upgrade().map(|b| (*v, b)))
+            .collect();
+        let shows = self.batch_keeps_versions(at) && self.insert_buffer_size(table).is_some();
         let last = self.send_pending_insert(at);
+        if shows {
+            self.show_batch_version(table, &company, &buffers, last);
+        }
         if last > current {
             self.tx.open.row_versions.sent = last;
         } else {
@@ -59,32 +77,72 @@ impl Session {
         last
     }
 
-    /// The insert buffer of entry `at` is full (`insert_buffer_full`) and sends its rows: the Record variables that ran their
-    /// Inserts and still hold the row of that Insert show the row version of the last of them (corpus PR 2152, the journal
-    /// batch file's `Batch5` cells: `lur/v` same after a read of the first row's own buffer).
-    pub(crate) fn send_full_buffer(&mut self, at: usize) {
+    /// Whether the rows of entry `at` of `pending_inserts` get, on BC, the row versions their Inserts handed out: none is at or
+    /// below a row version sent before, and no other table's row waits with a lower one.
+    fn batch_keeps_versions(&self, at: usize) -> bool {
         let rv = &self.tx.open.row_versions;
-        let (table, company) = (rv.pending_inserts[at].0, rv.pending_inserts[at].1.clone());
-        let buffers: Vec<_> = rv
-            .insert_buffers
-            .iter()
-            .filter(|(o, c, _, _)| (*o, c) == (table, &company))
-            .filter_map(|(_, _, v, b)| b.upgrade().map(|b| (*v, b)))
-            .collect();
-        let last = self.send_entry(at);
-        self.tx.open.row_versions.assumed_full_send = true;
-        let Some(pos) = self.engine.tables[table as usize]
-            .as_deref()
-            .and_then(|t| t.fields.iter().position(|f| f.id == ROW_VERSION))
-        else {
+        let (first, last) = (rv.pending_inserts[at].2, rv.pending_inserts[at].3);
+        first > self.tx.committed_row_version.max(rv.sent)
+            && rv
+                .pending_inserts
+                .iter()
+                .enumerate()
+                .all(|(i, e)| i == at || e.2 > last)
+    }
+
+    /// Writes `last` into each buffer of a sent batch that still holds the row version of its Insert, and notes it in
+    /// `TxState::batch_views`, so that a read of it carries the assumption.
+    fn show_batch_version(
+        &mut self,
+        table: u32,
+        company: &Option<String>,
+        buffers: &[(i64, Rc<RefCell<RecordState>>)],
+        last: i64,
+    ) {
+        let Some((pos, key)) = self.row_version_and_key(table) else {
             return;
         };
         for (v, b) in buffers {
             let mut b = b.borrow_mut();
-            if matches!(b.fields.get(pos), Some(&Value::BigInteger(now)) if now == v) {
+            if *v != last && matches!(b.fields.get(pos), Some(&Value::BigInteger(now)) if now == *v) {
                 b.fields[pos] = Value::BigInteger(last);
+                self.tx.batch_views.push(crate::state::BatchView {
+                    table,
+                    company: company.clone(),
+                    version: last,
+                    key: key.iter().map(|&k| b.fields[k].clone()).collect(),
+                });
             }
         }
+    }
+
+    /// The position of SystemRowVersion and the primary key positions of the table at `table`.
+    fn row_version_and_key(&self, table: u32) -> Option<(usize, Vec<usize>)> {
+        let t = self.engine.tables.get(table as usize)?.as_deref()?;
+        let pos = t.fields.iter().position(|f| f.id == ROW_VERSION)?;
+        Some((pos, t.keys.first()?.clone()))
+    }
+
+    /// Whether `r`, whose SystemRowVersion is `v`, is a buffer a send wrote the batch's last version into
+    /// (`show_batch_version`), or a copy of one.
+    fn is_batch_view(&self, r: &RecordState, v: i64) -> bool {
+        let views = &self.tx.batch_views;
+        views.iter().any(|x| {
+            (x.table, &x.company, x.version) == (r.table, &r.company, v)
+                && self
+                    .row_version_and_key(r.table)
+                    .is_some_and(|(_, key)| {
+                        let now: Vec<_> = key.iter().filter_map(|&k| r.fields.get(k).cloned()).collect();
+                        same_key(&now, &x.key)
+                    })
+        })
+    }
+
+    /// The insert buffer of entry `at` is full (`insert_buffer_full`) and sends its rows (`send_entry`; corpus PR 2152, the
+    /// journal batch file's `Batch5` cells: `lur/v` same after a read of the first row's own buffer).
+    pub(crate) fn send_full_buffer(&mut self, at: usize) {
+        self.send_entry(at);
+        self.tx.open.row_versions.assumed_full_send = true;
     }
 
     /// How many waiting Inserts fill the insert buffer of `table`, which then sends them itself: 5 rows of a table with up to
@@ -134,15 +192,15 @@ impl Session {
         }
     }
 
-    /// A read of SystemRowVersion through a Record field of the Record variable `rc` that ran the Insert of a row the open
-    /// transaction has not sent yet (`insert_buffers`): the read sends the table's waiting rows, and the buffer shows the
-    /// row version of the last of them, now and on every later read (corpus PR 2152, RowVersionJournalBatch.al `Run` with
-    /// `BeforeRead` and without it, assumption `insert-buffer-version-read`). Only a batch no row version sent before reaches is
-    /// served (its first row version is above `committed.max(sent)`): a batch at or below one sent before it gets a higher
-    /// version on BC, which this runtime does not give (`restamped_read` refuses that read).
+    /// A read of SystemRowVersion through a Record field or `FieldRef.Value` of the Record variable or RecordRef `rc` that ran the
+    /// Insert of a row the open transaction has not sent yet (`insert_buffers`): the read sends the table's waiting rows
+    /// (`send_entry`; corpus PR 2152, RowVersionJournalBatch.al `Run` with `BeforeRead` and without it, assumption
+    /// `insert-buffer-version-read`). Only a batch that keeps the Inserts' row versions is served (`batch_keeps_versions`): any
+    /// other gets higher versions on BC, which this runtime does not give (`restamped_read` refuses that read). A Modify of the
+    /// table in the open transaction keeps main's answer: BC handed out one version more, at no stable place in the batch
+    /// (measured on the corpus PR 2152 shapes, two runs differ).
     pub(crate) fn send_on_version_read(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) {
-        let rv = &self.tx.open.row_versions;
-        if rv.pending_inserts.is_empty() && !rv.assumed_full_send {
+        if self.tx.open.row_versions.pending_inserts.is_empty() && self.tx.batch_views.is_empty() {
             return;
         }
         let (object, company, v) = {
@@ -150,18 +208,19 @@ impl Session {
             let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
                 return;
             };
-            match (r.temporary, t.fields.get(pos).map(|f| f.id), r.fields.get(pos)) {
-                (false, Some(ROW_VERSION), Some(&Value::BigInteger(v))) => (t.object, r.company.clone(), v),
-                _ => return,
+            let (false, Some(ROW_VERSION), Some(&Value::BigInteger(v))) =
+                (r.temporary, t.fields.get(pos).map(|f| f.id), r.fields.get(pos))
+            else {
+                return;
+            };
+            if self.is_batch_view(&r, v) {
+                assume(Assumption::InsertBufferVersionRead);
             }
+            (t.object, r.company.clone(), v)
         };
         // A read of the version of a row that waits in the insert queue sends that queue (`note_version_read_of_queue`).
         self.note_version_read_of_queue(object, &company, v);
         let rv = &self.tx.open.row_versions;
-        if rv.assumed_full_send {
-            assume(Assumption::InsertBufferVersionRead);
-        }
-        let current = self.tx.committed_row_version.max(rv.sent);
         let own = rv
             .insert_buffers
             .iter()
@@ -169,24 +228,18 @@ impl Session {
         let Some(at) = rv
             .pending_inserts
             .iter()
-            .position(|(o, c, first, _, _)| (*o, c) == (object, &company) && *first > current)
+            .position(|(o, c, _, _, _)| (*o, c) == (object, &company))
         else {
             return;
         };
-        // A row of another table that waits with a lower row version would then be sent after a higher one (BC's answer for
-        // that is not measured, `restamped_read` refuses it later): main's answer stays (corpus PR 2152 `Notrig` cells).
-        let last_waiting = rv.pending_inserts[at].3;
-        let alone = rv
-            .pending_inserts
-            .iter()
-            .enumerate()
-            .all(|(i, e)| i == at || e.2 > last_waiting);
-        if !own || !alone || self.insert_buffer_size(object).is_none() {
+        let modified = self.tx.open.writes.iter().any(|w| {
+            (w.table, &w.company, w.kind) == (object, &company, crate::state::TxWriteKind::Modify)
+        });
+        if !own || modified || !self.batch_keeps_versions(at) || self.insert_buffer_size(object).is_none() {
             return;
         }
         assume(Assumption::InsertBufferVersionRead);
-        let last = self.send_entry(at);
-        rc.borrow_mut().fields[pos] = Value::BigInteger(last);
+        self.send_entry(at);
     }
 
     /// Whether field `pos` of table `t` holds the row version: SystemRowVersion, or an SQLTimestamp field, which takes the

@@ -6,7 +6,7 @@ use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
 use al_builtins::describe::Describe;
-use al_builtins::native::Signal;
+use al_builtins::native::{ErrorOrigin, Signal};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 
@@ -119,27 +119,6 @@ impl Session {
             )),
             Some(Err(e)) => Err(e),
             None => Ok(v),
-        }
-    }
-
-    /// `Op::StoreRecordOfVariant`: `v`, what a Variant gave a Record slot, into place `p`. A record goes in as
-    /// `var_option::Store::AssignRecordOfVariant`, which writes as `:=` does and tells `records/whole_write_cells.rs` that
-    /// the source is a Variant; any other value as `:=`.
-    #[inline(never)]
-    fn store_record_of_variant(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
-        let how = match v {
-            Value::Record(_) => crate::var_option::Store::AssignRecordOfVariant,
-            _ => crate::var_option::Store::Assign,
-        };
-        self.write_as(&chunk.places[p as usize], v, f, how)
-    }
-
-    /// `Op::StoreVarSectionValue` and `Op::StoreRecordOfVariant`: the two stores below, one arm of `run_range`.
-    fn store_pair(&mut self, chunk: &Chunk, op: Op, f: &mut Frame) -> Result<(), Signal> {
-        match op {
-            Op::StoreRecordOfVariant { p, a } => self.store_record_of_variant(chunk, p, take(f, a, chunk.nlocals), f),
-            Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, chunk.nlocals), f),
-            _ => unreachable!("run_range sends only the two store ops here"),
         }
     }
 
@@ -281,7 +260,7 @@ impl Session {
                     }
                 }
                 Op::StorePlace { p, a, fr, own } => self.store_place(chunk, p, take(f, a, nl), f, (fr, own))?,
-                Op::StoreVarSectionValue { .. } | Op::StoreRecordOfVariant { .. } => self.store_pair(chunk, op, f)?,
+                Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
                     let v = Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?;
@@ -300,7 +279,8 @@ impl Session {
                             B::Add => x.checked_add(y).map(Value::Integer),
                             B::Sub => x.checked_sub(y).map(Value::Integer),
                             B::Mul => x.checked_mul(y).map(Value::Integer),
-                            B::Mod if y != 0 => Some(Value::Integer(x.wrapping_rem(y))),
+                            // The smallest Integer mod -1 overflows (corpus:"LT ScT Int Arith"/Integer_Overflow `min_mod_neg`): `None` takes the general path.
+                            B::Mod if y != 0 => x.checked_rem(y).map(Value::Integer),
                             B::Eq => Some(Value::Boolean(x == y)),
                             B::Ne => Some(Value::Boolean(x != y)),
                             B::Lt => Some(Value::Boolean(x < y)),
@@ -540,7 +520,7 @@ impl Session {
     /// them; on an error the call answers false and the code goes on after it.
     #[inline(never)]
     fn op_try_args(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, d: u16) -> Result<usize, Signal> {
-        let open = self.cap_stmt_depth();
+        let open = self.cap_open_now();
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
             // Only an error of a procedure the arguments call is pinned (its frame is in the error's call stack already). An
@@ -548,7 +528,7 @@ impl Session {
             // lane T14 keeps the conversion of a by-value argument there, not pinned (docs/probes-needed.md).
             Err(Signal::Error(e)) if e.call_stack.is_empty() => Err(Signal::Error(e)),
             Err(Signal::Error(mut e)) => {
-                self.cap_stmt_truncate(open);
+                self.cap_close_to(open);
                 self.add_top_frame(&mut e);
                 // No cell of `runner_rollback::statements_kept` has an error in the arguments.
                 self.catch_error(*e, crate::caught_errors::TrappedBy::TryArguments)?;
@@ -573,7 +553,7 @@ impl Session {
         lone: bool,
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
-        let open = self.cap_stmt_depth();
+        let open = self.cap_open_now();
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
         let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
@@ -593,10 +573,12 @@ impl Session {
             // An `exit` with a value that left the body (al-sema `refuse_assert_error_leaves` turns every other leave into a refusal).
             Ok(_) | Err(Signal::Exit(_)) => Err(Signal::unsupported(ir::ASSERT_ERROR_LEAVE)),
             Err(Signal::Error(mut e)) => {
+                // The statements and the loops the error left open are closed first: the record events place the
+                // rollback at the `asserterror`, outside the loops of its body (al-runner issue 10894 part 3).
+                // Nothing in between reads them.
+                self.cap_close_to(open);
                 self.guarded_bodies_leave_pin();
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
-                // The statements the error left open are closed.
-                self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
@@ -805,7 +787,19 @@ impl Session {
                 )));
             };
             let i = int(&f.locals[b as usize])?;
-            Self::char_at(&t, i)?
+            Self::char_at(&t, i).map_err(|e| {
+                // The flag hides the index 0 of a Text read (corpus PR 2462, LTExRaiseSitesExcludeFlag.al
+                // `ArrayIndex_AssertError` `text_index_zero`).
+                if i == 0 && matches!(f.locals[a as usize], Value::Text(_)) {
+                    let redacted = ErrorOrigin::Redacted(
+                        "The value of INDEXING parameter 1 is outside of the permitted range. The current value is: <redacted>. The permitted range is: from 1 to 2,147,483,647."
+                            .into(),
+                    );
+                    al_builtins::native::flag_measured(e, redacted)
+                } else {
+                    e
+                }
+            })?
         };
         release(f, a, nl);
         release(f, b, nl);
@@ -1046,10 +1040,16 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
-        // Taken by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        if !site.local_values.is_empty() || self.engine.program.objects[f.object].kind == ir::ObjKind::Page {
-            self.next_arg_origins = self.by_value_arg_origins(site, f, &values);
-        }
+        // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
+        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        self.next_call = crate::records::NextCall {
+            origins: if !site.local_values.is_empty() || from_page {
+                self.by_value_arg_origins(site, f, &values)
+            } else {
+                Vec::new()
+            },
+            receiver: site.instance.is_some(),
+        };
         let r = self.call_site(
             site.object,
             site.routine,
@@ -1059,7 +1059,7 @@ impl Session {
             site.try_call,
             f,
         );
-        self.next_arg_origins.clear();
+        self.next_call = Default::default();
         r
     }
 
@@ -1205,6 +1205,11 @@ impl Session {
         recv: Option<&Value>,
         values: &mut [Value],
     ) -> Result<(), Signal> {
+        // A held TestPage field may be passed by value. Check the callback before
+        // dispatch so the plain, stream and VM paths use the same allowlist.
+        if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
+            hook.note_call(site.id);
+        }
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);

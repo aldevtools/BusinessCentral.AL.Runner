@@ -253,6 +253,15 @@ pub(super) fn field_error_constant(
     ctx.field_error_with_form(r, args, ErrorTextForm::Constant)
 }
 
+/// `FieldRef.FieldError(Text)` of a string literal.
+pub(super) fn field_error_literal(
+    ctx: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
+    ctx.field_error_with_form(r, args, ErrorTextForm::Literal)
+}
+
 /// `Record.FieldError(Field, Text)` of a local Text or Code variable, a concatenation or a literal
 /// (`ErrorTextForm::Computed`; a literal answers the same, corpus:"LT P86 Last Error"/FieldError_Exclude).
 pub(super) fn field_error_computed(

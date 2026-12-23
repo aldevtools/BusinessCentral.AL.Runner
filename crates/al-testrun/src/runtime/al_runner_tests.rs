@@ -654,3 +654,42 @@ codeunit 60341 "Key Tests"
         "{got:?}"
     );
 }
+
+const ATTRIBUTE_RUNNER: &str = r#"
+codeunit 60400 "Attribute Runner" { Subtype = TestRunner; trigger OnRun() begin Codeunit.Run(60402); end; }
+report 60401 "Attribute Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    trigger OnPreReport() begin end;
+    trigger OnPostReport() begin end;
+}
+codeunit 60402 "Attribute Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test] procedure Plain() begin Report.Run(Report::"Attribute Report", false); end;
+    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive() begin Report.Run(Report::"Attribute Report", false); end;
+}
+"#;
+
+// Under a test runner codeunit (`Steps::Al`) the method's `[TestPermissions(Restrictive)]` is recorded as it is under the built-in steps
+// (`RunnerReset::before`): the method of a Disabled codeunit that says Restrictive is no cell's state (Twin10 G5_28 :3246-:3345; BC's answer differs by host, so it is not measurable), so the
+// report that declares InherentPermissions keeps main's refusal there, while the method without the attribute is served.
+#[test]
+fn a_runner_codeunit_records_the_method_attribute_for_the_report_gates() {
+    let got = outcomes_through(ATTRIBUTE_RUNNER, 60402, Some(60400));
+    let by = |name: &str| {
+        got.iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, o)| o.clone())
+            .expect("ran")
+    };
+    assert_eq!(by("Plain"), Outcome::Pass);
+    assert!(
+        matches!(by("Restrictive"), Outcome::NotRun(_)),
+        "{:?}",
+        by("Restrictive")
+    );
+}

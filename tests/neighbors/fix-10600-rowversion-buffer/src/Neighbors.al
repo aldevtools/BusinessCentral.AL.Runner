@@ -391,4 +391,302 @@ codeunit 50106 "NB RV Tests"
         Check(N.SystemRowVersion);
         Clean();
     end;
+
+    [Test]
+    procedure TwoVars_SecondThenFirst()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        if N1.SystemRowVersion <> V then
+            Error('the two versions differ');
+        Clean();
+    end;
+
+    [Test]
+    procedure TwoVars_GetThenOwn()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        G.Get(2);
+        if N1.SystemRowVersion <> G.SystemRowVersion then
+            Error('the two versions differ');
+        Clean();
+    end;
+
+    [Test]
+    procedure TwoVars_FreshGetOfFirst()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        G.Get(1);
+        if G.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
+
+    [Test]
+    procedure TwoVars_CopyAfterSend()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        G := N1;
+        if G.SystemRowVersion <> V then
+            Error('the two versions differ');
+        Clean();
+    end;
+
+    [Test]
+    procedure OneRef_Own()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        Ref.Open(Database::"NB RV Narrow");
+        Ref.Init();
+        Ref.Field(1).Value := 1;
+        Ref.Insert();
+        V := Ref.Field(0).Value();
+        Check(V);
+        Clean();
+    end;
+
+    [Test]
+    procedure RefAndRec_ReadRec()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        Ref.Open(Database::"NB RV Narrow");
+        Ref.Init();
+        Ref.Field(1).Value := 1;
+        Ref.Insert();
+        N1.Id := 2;
+        N1.Insert();
+        V := N1.SystemRowVersion;
+        if Format(Ref.Field(0).Value()) <> Format(V) then
+            Error('the two versions differ');
+        Clean();
+    end;
+
+    [Test]
+    procedure OwnModifyAhead_Own()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        G.Id := 9;
+        G.Insert();
+        Commit();
+        G.Get(9);
+        G.Modify();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        if N1.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
+
+    [Test]
+    procedure Full_TwoVars()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        for I := 2 to 5 do begin
+            N2.Id := I;
+            N2.Insert();
+        end;
+        Check(N1.SystemRowVersion);
+        Clean();
+    end;
+
+    [Test]
+    procedure Full_ThenOtherCommittedRead()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        O.Id := 1;
+        O.Insert();
+        Commit();
+        N1.Id := 1;
+        N1.Insert();
+        for I := 2 to 5 do begin
+            N2.Id := I;
+            N2.Insert();
+        end;
+        O.Get(1);
+        if O.SystemRowVersion = 0 then
+            Error('no version');
+        Clean();
+    end;
+
+    [Test]
+    procedure Full_ThenOwnCommittedRead()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        G.Id := 9;
+        G.Insert();
+        Commit();
+        N1.Id := 1;
+        N1.Insert();
+        for I := 2 to 5 do begin
+            N2.Id := I;
+            N2.Insert();
+        end;
+        G.Get(9);
+        if G.SystemRowVersion = 0 then
+            Error('no version');
+        Clean();
+    end;
+
+    [Test]
+    procedure TwoTables_OtherWaitsLower()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        O.Id := 1;
+        O.Insert();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        if N1.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
+
+    [Test]
+    procedure Wide_TwoVars()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        Ref: RecordRef;
+        Ref2: RecordRef;
+        V: BigInteger;
+        I: Integer;
+        W1: Record "NB RV Wide";
+        W2: Record "NB RV Wide";
+    begin
+        Clean();
+        W1.Id := 1;
+        W1.Insert();
+        W2.Id := 2;
+        W2.Insert();
+        V := W2.SystemRowVersion;
+        if W1.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
 }

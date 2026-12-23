@@ -1,8 +1,10 @@
 //! Row-version notes and the stale-record verdict (moved out of `records.rs`).
 //!
 //! row-version notes (`note_write`, `note_bulk_write`/`note_bulk_end` for ModifyAll, DeleteAll,
-//! Rename, Truncate), `modify_row_version` and `bump_row_version`.
+//! Rename, Truncate), `modify_row_version` and `bump_row_version`; `raise_if_written_since`: the Modify or Delete whose row another
+//! variable wrote while the statement ran (assumption `row-written-during-statement`).
 
+use super::running_ops::Produced;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -76,6 +78,7 @@ impl Session {
             after: self.store.change_counter(),
             bulk: None,
             through_recordref: self.through_recordref,
+            failed_insert_source_version: None,
             bulk_shape,
             by,
             changed,
@@ -446,6 +449,48 @@ impl Session {
         at == self.store.change_counter()
     }
 
+    /// A `Modify` or `Delete` whose row another record variable wrote since the statement began (a statement of its own
+    /// triggers or subscribers): the write raises DB:RecordChanged after the table extensions' `OnModify` or `OnDelete`, and
+    /// the row keeps what that statement wrote (assumption `row-written-during-statement`: cells `TM_L1V_ModSame`,
+    /// `EM_L1V_ModSame`, `ED_L1V_ModSame`). A write through the statement's own record gave the buffer the new version and
+    /// raises nothing (`EM_R1V_ModSame`). `entry`: the row's key and its stored version when the statement began, and the
+    /// store's change counter then. `produced`: what the served nested statements left; only the version one of them wrote, still
+    /// the stored one, raises. A buffer whose key a trigger changed keeps main's answer.
+    pub(crate) fn raise_if_written_since(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        (pk, version, before): (&[Value], Option<&Value>, u64),
+        produced: &[Produced],
+    ) -> Result<(), Signal> {
+        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+            return Ok(());
+        };
+        let Some(Value::BigInteger(at_entry)) = version else {
+            return Ok(());
+        };
+        if rec.borrow().temporary || before == self.store.change_counter() {
+            return Ok(());
+        }
+        if !super::stale_rule::same_key(&Self::sql_key(rec, t, &rec.borrow().fields), pk) {
+            return Ok(());
+        }
+        let cx = self.cx_for(rec, t)?;
+        let stored = (self.store_for(rec)?.get(&cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let Some(Value::BigInteger(now)) = stored.as_ref().map(|r| r[i].clone()) else {
+            return Ok(());
+        };
+        let mine = matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == now);
+        // Only the version a served statement wrote counts: a write by any other code keeps main's answer.
+        let written =
+            |p: &Produced| matches!(p, Produced::Version(k, v) if *v == now && super::stale_rule::same_key(k, pk));
+        if now == *at_entry || mine || !produced.iter().any(written) {
+            return Ok(());
+        }
+        assume(Assumption::RowWrittenDuringStatement);
+        Err(self.record_changed(t, rec)?)
+    }
+
     /// The error of a write through a stale buffer (corpus:"Test Record Stale Buffer Write").
     pub(crate) fn record_changed(&self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
         let identification = self.identification(t, &rec.borrow().fields)?;
@@ -523,7 +568,9 @@ impl Session {
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
         let i = t.fields.iter().position(|f| f.id == 2_000_000_005)?;
-        if self.temp_never_stamps(t, rec) {
+        // Two temporary branches differ in what they keep of main. A temporary record of a table with an SQLTimestamp field takes
+        // no version and leaves no mark (pinned, `temp_never_stamps`); this early return is main's.
+        if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
             return None;
         }
         self.next_row_version += 1;
@@ -531,6 +578,11 @@ impl Session {
         if !rec.borrow().temporary {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
+        }
+        // Any other temporary record counts a version and marks its row (`marked`) as on main (unmeasured, so main's result stays),
+        // but the buffer keeps its own version (pinned, `temp_never_stamps`).
+        if self.temp_never_stamps(rec) {
+            return Some((i, rec.borrow().fields[i].clone()));
         }
         let old = std::mem::replace(
             &mut rec.borrow_mut().fields[i],
@@ -566,12 +618,21 @@ impl Session {
         Ok(())
     }
 
-    /// A temporary record of a table with an SQLTimestamp field never stamps: the field and SystemRowVersion keep what the buffer
-    /// holds through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned
-    /// to the field), and Init keeps them (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp, corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow, corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp).
-    /// A temporary record of a table without one is not pinned and keeps its own row versions.
-    pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
-        rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
+    /// A temporary record never stamps: SystemRowVersion and the SQLTimestamp fields keep what the buffer holds (0 for a new row,
+    /// the database row's values for a copy of one, a value code assigned to the field) through Insert, Modify, Rename, ModifyAll
+    /// with and without a filter or RunTrigger, DeleteAll then Insert, RecordRef writes, `:=`, Copy with and without ShareTable,
+    /// TransferFields, GetTable and SetTable, a parameter and a temporary buffer assigned to a database record; readers are
+    /// Record.SystemRowVersion, FieldRef.Value and Format, TestField, filters, keys and page controls. Pinned for a table with and
+    /// without an SQLTimestamp field (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, QR_Temp_ModifyAllStamp;
+    /// corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 codeunits 76924-76927 and 76931,
+    /// TempRowVersionSingleInstance.al codeunit 76933; corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary).
+    /// The buffer and the stored row hold that one value from the start of the write, so code that runs inside the write reads it
+    /// from every reader (pinned for the OnModify and OnDelete trigger: corpus:"TRV Shown Tests"/ModifyAll_Filtered_RunTrigger,
+    /// DeleteAll_Filtered_RunTrigger). This is the only rule about a temporary row's version: no reader has one of its own.
+    /// A table extension's OnAfter trigger and an After subscriber read that value too, by the chain rule (CLAUDE.md rule 3): the
+    /// source step is pinned at TempRowVersionCopies.al:23-44 and the After reader adds no code of its own.
+    pub(super) fn temp_never_stamps(&self, rec: &Rec) -> bool {
+        rec.borrow().temporary
     }
 
     /// The SQLTimestamp fields take the row version the write gives the row (see `sql_timestamp_before`).
@@ -594,6 +655,16 @@ impl Session {
             rec.borrow_mut().fields[i] = v;
         }
     }
+}
+
+/// The stored version of the row at the start of a `Modify`, for `raise_if_written_since`. Only a buffer that holds that
+/// version (`buffer`: the version field's index and the buffer's value) can be found stale by a write during the statement: a
+/// buffer that came from another row (the target of a failed Insert) keeps main's answer.
+pub(crate) fn entry_version(buffer: Option<(usize, i64)>, stored: Option<&[Value]>) -> Option<Value> {
+    let (i, held) = buffer?;
+    stored
+        .map(|r| r[i].clone())
+        .filter(|v| matches!(v, Value::BigInteger(a) if *a == held))
 }
 
 /// The reads that send a pending Insert's row version, besides the ones `record_op_inner` already counted as `more`.

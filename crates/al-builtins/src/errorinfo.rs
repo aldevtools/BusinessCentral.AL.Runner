@@ -90,11 +90,22 @@ fn with_state<R>(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState) -> R
     }
 }
 
-/// A write to the ErrorInfo: it is no longer built by `Create` alone (`ErrorInfoBuilt`).
+/// A write to the ErrorInfo of a property corpus PR 2462 did not set before `FieldError` (`ErrorInfoBuilt`).
 fn set(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
     with_state(r, |s| {
         f(s);
         s.built = ErrorInfoBuilt::Other;
+    })
+    .map(|()| Value::Null)
+}
+
+/// A write to the ErrorInfo of Message, Title, DetailedMessage, DataClassification or ErrorType.
+fn set_measured(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
+    with_state(r, |s| {
+        f(s);
+        if s.built != ErrorInfoBuilt::Other {
+            s.built = ErrorInfoBuilt::Measured;
+        }
     })
     .map(|()| Value::Null)
 }
@@ -146,7 +157,8 @@ fn fresh(message: String, collectible: bool) -> ErrorInfoState {
         page_no: 0,
         custom_dimensions: None,
         actions: 0,
-        built: ErrorInfoBuilt::Other,
+        built: ErrorInfoBuilt::Measured,
+        collected_field_error: None,
         collected_internal: None,
     }
 }
@@ -189,6 +201,7 @@ fn create(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.field_no = int(a, 3)?;
     }
     if a.len() > 4 {
+        s.built = ErrorInfoBuilt::Other;
         s.page_no = int(a, 4)?;
     }
     if a.len() > 5 {
@@ -206,11 +219,14 @@ fn create(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     Ok(wrap(s))
 }
 
-/// `ErrorInfo.Create('literal')`: one string literal and no other argument (the lowering picks this id). It creates what
-/// `Create(Message)` creates and records that it was built so.
+/// `ErrorInfo.Create('literal' [, Collectible])`, the message a string literal (the lowering picks this id). It creates what
+/// `Create` creates and records that it was built from a literal alone, or from a literal and Collectible true.
 pub(crate) fn create_literal(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+    let literal_only = matches!(a.get(1), None | Some(Value::Boolean(true)));
     let v = create(ctx, r, a)?;
-    if let Value::Library(_, cell) = &v {
+    if let Value::Library(_, cell) = &v
+        && literal_only
+    {
         if let LibraryValue::ErrorInfo(s) = &mut *cell.borrow_mut() {
             s.built = ErrorInfoBuilt::CreateLiteral;
         }
@@ -219,20 +235,20 @@ pub(crate) fn create_literal(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
 }
 
 macro_rules! text_prop {
-    ($name:ident, $field:ident) => {
+    ($name:ident, $field:ident, $set:ident) => {
         fn $name(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if a.is_empty() {
                 return with_state(r, |s| Value::Text(s.$field.clone().into()));
             }
             let t = text_stored(a, 0)?;
-            set(r, |s| s.$field = t)
+            $set(r, |s| s.$field = t)
         }
     };
 }
-text_prop!(message_set_or_read, message);
-text_prop!(title, title);
-text_prop!(detailed_message, detailed_message);
-text_prop!(control_name, control_name);
+text_prop!(message_set_or_read, message, set_measured);
+text_prop!(title, title, set_measured);
+text_prop!(detailed_message, detailed_message, set_measured);
+text_prop!(control_name, control_name, set);
 
 /// `Message`. A read of a Message that a measured collection gave runs through assumption `errorinfo-internal-text` wherever
 /// it happens, also in a later test that kept the ErrorInfo (`collect_measured`).
@@ -262,18 +278,23 @@ int_prop!(page_no, page_no);
 int_prop!(table_id, table_id);
 
 macro_rules! option_prop {
-    ($name:ident, $field:ident, $ty:literal) => {
+    ($name:ident, $field:ident, $ty:literal, $set:ident) => {
         fn $name(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if a.is_empty() {
                 return with_state(r, |s| option($ty, s.$field));
             }
             let o = option_arg(a, 0)?;
-            set(r, |s| s.$field = o)
+            $set(r, |s| s.$field = o)
         }
     };
 }
-option_prop!(verbosity, verbosity, "Verbosity");
-option_prop!(data_classification, data_classification, "DataClassification");
+option_prop!(verbosity, verbosity, "Verbosity", set);
+option_prop!(
+    data_classification,
+    data_classification,
+    "DataClassification",
+    set_measured
+);
 
 fn collectible(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
@@ -293,7 +314,7 @@ fn error_type(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return with_state(r, |s| option("ErrorType", s.error_type.unwrap_or(0)));
     }
     let o = option_arg(a, 0)?;
-    set(r, |s| s.error_type = Some(o))
+    set_measured(r, |s| s.error_type = Some(o))
 }
 
 /// `Err.RecordId := Rid` reads back and leaves the TableId as it was (corpus:"Probe Property Assign Forms"/ErrorInfo_RecordId_AssignAndDefault).
@@ -516,13 +537,18 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
         }
     }
     let raised = matches!((measured, collectible, scopes), (true, false, (0, 0, 0) | (1, 1, 0)));
-    assume_measured(raised);
+    // The shapes measured on the raised text only: raised while not collectible with no scope open.
+    let raised_only =
+        !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
+    assume_measured(raised || raised_only);
     Err(if raised {
         dialog_error(
             raised_text(bare(&id)),
             Some(collected_text(bare(&id))),
             Some(raised_text(&id)),
         )
+    } else if raised_only {
+        dialog_error(raised_text(bare(&id)), None, Some(raised_text(&id)))
     } else {
         dialog_error(raised_text(&id), None, None)
     })
@@ -631,6 +657,42 @@ fn internal_text_measured(s: &ErrorInfoState) -> bool {
         _ => false,
     };
     others_fresh && one_enum_member && !s.message.is_empty() && s.detailed_message.is_empty()
+}
+
+/// Whether an `ErrorInfo` is an Internal one whose raised text, and only that, the probes measured as the bare id: raised while not
+/// collectible with no scope open. Either exactly one of Title, ControlName, TableId, FieldNo, PageNo, RecordId, SystemId, CustomDimensions
+/// (set or only read) and one action set, with a Message and no DetailedMessage and both enums as a fresh ErrorInfo has them (corpus:"LT EIP Internal Props"/Title_Set_RaisedText,
+/// ControlName_Set_RaisedText, TableId_Set_RaisedText, FieldNo_Set_RaisedText, PageNo_Set_RaisedText, RecordId_Set_RaisedText,
+/// SystemId_Set_RaisedText, CustomDimensions_OneEntry_RaisedText, CustomDimensions_Read_RaisedText, AddAction_One_RaisedText,
+/// AddNavigationAction_One_RaisedText); or none of them and DataClassification SystemMetadata with a Message and a DetailedMessage,
+/// with neither, or with Verbosity Verbose and a Message and no DetailedMessage (SystemMetadata_WithDetailedMessage_RaisedText,
+/// SystemMetadata_NoMessage_RaisedText, SystemMetadata_AndVerbose_RaisedText). Its collected and scope-end readings are not measured.
+fn raised_text_measured(s: &ErrorInfoState) -> bool {
+    if s.error_type != Some(1) {
+        return false;
+    }
+    let set = [
+        !s.title.is_empty(),
+        !s.control_name.is_empty(),
+        s.table_id != 0,
+        s.record_id.is_some(),
+        s.system_id.is_some(),
+        s.field_no != 0,
+        s.page_no != 0,
+        s.custom_dimensions.is_some(),
+        s.actions != 0,
+    ];
+    let (message, detailed) = (!s.message.is_empty(), !s.detailed_message.is_empty());
+    match (
+        set.into_iter().filter(|&b| b).count(),
+        s.data_classification,
+        s.verbosity,
+    ) {
+        (1, 0, 1) => message && !detailed && s.actions <= 1,
+        (0, 6, 1) => message == detailed,
+        (0, 6, 4) => message && !detailed,
+        _ => false,
+    }
 }
 
 /// The measured form of a correlation id: 36 characters, lower case hex with dashes and no braces (corpus PR 1666
@@ -761,9 +823,34 @@ pub fn message_of(v: &Value) -> Option<String> {
     state_of(v, |s| s.message.clone())
 }
 
-/// How an `ErrorInfo` value was built.
+/// How an `ErrorInfo` value was built. One with custom dimensions is `Other` (corpus PR 2462 ran none). A line break in
+/// its Message changes nothing: the Message never shows.
 pub fn built_of(v: &Value) -> Option<ErrorInfoBuilt> {
-    state_of(v, |s| s.built)
+    state_of(v, |s| {
+        if s.custom_dimensions.is_some() {
+            ErrorInfoBuilt::Other
+        } else {
+            s.built
+        }
+    })
+}
+
+/// Marks the copy a measured `FieldError` is about to collect, with the Message it holds.
+pub fn mark_collected_field_error(copy: &Value) {
+    state_mut_of(copy, |s| s.collected_field_error = Some(s.message.clone()));
+}
+
+/// The copy of a collected error that AL code receives: it no longer carries the `FieldError` mark, so that raising it
+/// again leaves the scope-end text unknown (no cell measured that).
+pub fn copy_handed_out(held: &Value) -> Option<Value> {
+    let copy = copy_of(held)?;
+    state_mut_of(&copy, |s| s.collected_field_error = None);
+    Some(copy)
+}
+
+/// Whether the copy still holds the Message a measured `FieldError` collected it with.
+pub fn is_collected_field_error(held: &Value) -> bool {
+    state_of(held, |s| s.collected_field_error.as_ref() == Some(&s.message)).unwrap_or(false)
 }
 
 pub fn native_for(sig: &Signature) -> Option<NativeFn> {
