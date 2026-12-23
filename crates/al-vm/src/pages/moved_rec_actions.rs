@@ -14,15 +14,15 @@
 //!   pages/parts/PartOpenMovedRecWalksUpdate.al `HostAction_UpdateFalse_MovedRecPart_RereadsWindowFromItsRow` `action`
 //!   `2|P2;A;P2;...;P21;P2;P1;`, `close` `P2;`).
 //!
-//! - the windows of probe PR 2239 pages/parts/PartOpenMovedRecPositions.al and PartOpenMovedRecSequences.al (`Window`: the state of
-//!   the unread rows around the part's window and whether the part stands on its second row, per body of `ACTION_BODIES`,
-//!   `HOST_UPDATE_BODIES` and each validated write): a body that logs, or one that logs and calls `CurrPage.Update(false)`, in each
-//!   of the four states (`OpenEdit_N{10R2,60R25,60R58}_*`); a part's logging write in three of them (`..._PartField_ValidatedWrite`);
-//!   `Update(true)` and `Update()` of an asking host (`OpenEdit_AskHost_Action_UpdateTrue`, `..._UpdateNoArgument`) and `Update(false)`
-//!   twice (`OpenEdit_MovingPart_HostActionUpdateFalseTwice`), each in the one window its cell measured.
 //! - the part's own field whose OnValidate logs and calls `CurrPage.Update(true)`, `(false)` or `()` (`WriteCode::LogsUpdate`): the row, the
-//!   log, then the window again, in three of the states (probe PR 2248 `PartOpenMovedRecPartValidateUpdate.al`
+//!   log, then the window again (probe PR 2248 `PartOpenMovedRecPartValidateUpdate.al`
 //!   `Part_ValidateLogsUpdate*_MovedRecRow{2Of10,2Of30,25Of60}_ReadsRowThenWindowAgain`).
+//!
+//! No body reads differently by the row the part stands on or by the rows left unread around its window: only whether that row
+//! is the first of the view matters, and a part opens this way on a later row only (probe PR 2516, every body on rows 2, 3, the
+//! middle and the last of 10, 30 and 60 rows: pages/parts/PartOpenMovedRecCodeCalls.al:41, PartOpenMovedRecSequences.al:45,
+//! PartOpenMovedRecPositions.al:41, PartOpenMovedRecPartValidateUpdate.al:26, PartOpenMovedRecWalksUpdate.al:38,
+//! PartOpenOnMovedRecCalls.al:50).
 //!
 //! Served for a host and part `moved_rec_action_served` names: one ListPart over a temporary source without a link on a ListPlus
 //! host the test's OpenEdit opened, only value reads before the action. Under assumption `plain-part-get-later-row`; any other
@@ -30,118 +30,33 @@
 
 use super::part_refill_at_open::WriteCode;
 use super::pinned_body::{Names, callees_with_calls_are, routine_text};
-use super::state::UnreadEdges;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
-
-/// The states of the open window a call was measured on: the edges with rows left unread behind them (`PageState::
-/// moved_rec_open_partial`: `None` for none, `below`, both, `above`) and whether the part stood on the second row of its window
-/// only. The cells of probe PR 2239 pages/parts/PartOpenMovedRecPositions.al measured four calls at the second of 10 rows (no edge),
-/// the 25th of 60 (both) and the 58th of 60 (above), the cells of probes 2186 and 2201 at the second of 30 (below); a call measured
-/// at one of them takes that one (`Window`), so a position or a row count is no shape (owner, 2026-12-03: depth and hop count are never shapes; the same reads at
-/// three rows and three lengths, review of runner PR 10543, round 10, HIGH 1), and an edge state no cell measured is none.
-#[derive(Clone, Copy)]
-pub(super) struct Window {
-    edges: &'static [Option<UnreadEdges>],
-    /// The part stood on the second row of the window when measured (the cells at 10 and at 30 rows).
-    second_only: bool,
-}
-
-const NO_EDGE: Option<UnreadEdges> = None;
-const BELOW: Option<UnreadEdges> = Some(UnreadEdges {
-    above: false,
-    below: true,
-});
-const BOTH: Option<UnreadEdges> = Some(UnreadEdges {
-    above: true,
-    below: true,
-});
-const ABOVE: Option<UnreadEdges> = Some(UnreadEdges {
-    above: true,
-    below: false,
-});
-
-impl Window {
-    /// Every edge state the positions cells measured, on any row of the window.
-    pub(super) const EVERY: Window = Window {
-        edges: &[NO_EDGE, BELOW, BOTH, ABOVE],
-        second_only: false,
-    };
-    /// The edge states the positions cells measured a validated write in, on any row of the window (`OpenEdit_N10R2_` and
-    /// `OpenEdit_N60R25_PartField_ValidatedWrite`). The state with rows unread above only is not measured and not served: BC
-    /// 29.0.54011.55816 gave two results for the open of that write's cell (`OpenEdit_N60R58_...`, dropped from probe PR 2239
-    /// in 6f14b9ade), so no result is known there. The runner then treats the part as one on its first row (main's path),
-    /// which is no claim about BC.
-    const WRITE: Window = Window {
-        edges: &[NO_EDGE, BOTH],
-        second_only: false,
-    };
-    /// The edge states the cells of probe PR 2248 measured a part's logging OnValidate that calls `CurrPage.Update` in, on any row of the
-    /// window (`Part_ValidateLogsUpdate*_MovedRecRow{2Of10,2Of30,25Of60}_ReadsRowThenWindowAgain`).
-    const LOG_UPDATE: Window = Window {
-        edges: &[NO_EDGE, BELOW, BOTH],
-        second_only: false,
-    };
-    /// The second of 30 rows: rows below the window unread (probes 2173, 2186 and 2201).
-    pub(super) const SECOND_OF_30: Window = Window {
-        edges: &[BELOW],
-        second_only: true,
-    };
-    /// The second of 10 rows: no edge unread (probe PR 2239 `PartOpenMovedRecSequences.al`).
-    const SECOND_OF_10: Window = Window {
-        edges: &[NO_EDGE],
-        second_only: true,
-    };
-
-    /// The part `part` holds the window its open read left, the row it opened on in it, in a state `self` names. No call moved it
-    /// (`only_host_moves(0)`), so the window is the open's.
-    fn holds(self, part: &St) -> bool {
-        let p = part.borrow();
-        let at = (p.part_opened_on_moved_rec.as_ref())
-            .and_then(|o| p.window.iter().position(|w| Session::same_key(&w.key, &o.key)));
-        at.is_some_and(|at| !self.second_only || at == 1) && self.edges.contains(&p.moved_rec_open_partial)
-    }
-}
 
 /// The bodies of the action triggers of the cells, as `pinned_body::routine_text` writes them, each with the window states it was
 /// measured in. `«C»` is the host's part control, put in by name (`exact_control`): a name slot would take the rest of a longer body
 /// for a control name. A host's action that logs: probe PR 2239 `PartOpenMovedRecPositions.al` `OpenEdit_N{10R2,60R25,60R58}_
 /// HostAction_LogsA`; a part's: `..._PartAction_LogsB`; one that asks the part: probe PR 2186 `OpenEdit_HostActionAsksPart_ThenClose`.
-const ACTION_BODIES: &[(&str, Window)] = &[
-    ("var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); end", Window::EVERY),
-    (
-        "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.«C».Ask('«b»', false); end",
-        Window::SECOND_OF_30,
-    ),
-    ("begin «V».Add('«a»'); end", Window::EVERY),
+const ACTION_BODIES: &[&str] = &[
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); end",
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.«C».Ask('«b»', false); end",
+    "begin «V».Add('«a»'); end",
 ];
 
 /// The bodies of a host's action that asks its own page's `CurrPage.Update` after the log (probe PR 2201
 /// pages/parts/PartOpenMovedRecWalksUpdate.al, codeunit "LT PL Walk Update Tests", the same on 27.5, 28.5 and 29.0:
 /// `HostAction_UpdateFalse_MovedRecPart_RereadsWindowFromItsRow`, `HostAction_UpdateTrue_MovedRecPart_RereadsWindowFromItsRow`,
 /// `HostAction_UpdateNoArgument_MovedRecPart_RereadsWindowFromItsRow`).
-const HOST_UPDATE_BODIES: &[(&str, Window)] = &[
+const HOST_UPDATE_BODIES: &[&str] = &[
     // Probe PR 2239 `PartOpenMovedRecPositions.al` `OpenEdit_N{10R2,60R25,60R58}_HostAction_LogsAThenUpdateFalse`.
-    (
-        "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(false); end",
-        Window::EVERY,
-    ),
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(false); end",
     // Probe PR 2239 `PartOpenMovedRecSequences.al` `OpenEdit_AskHost_Action_UpdateTrue` and `_UpdateNoArgument` on the asking host too.
-    (
-        "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(true); end",
-        Window::SECOND_OF_30,
-    ),
-    (
-        "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(); end",
-        Window::SECOND_OF_30,
-    ),
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(true); end",
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(); end",
     // Twice: the part reads its window once (probe PR 2239 pages/parts/PartOpenMovedRecSequences.al
     // `OpenEdit_MovingPart_HostActionUpdateFalseTwice` `action` `A|2|P2;A;P2;...;P10;P2;P1;`, `close` `P2;`).
-    (
-        "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(false); CurrPage.Update(false); end",
-        Window::SECOND_OF_10,
-    ),
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(false); CurrPage.Update(false); end",
 ];
 
 /// The OnValidate bodies of a host's control that call one procedure of its part's page (probe PR 2173
@@ -206,15 +121,15 @@ impl Session {
 
     /// The host and its part that page `st` (the host with one part, or that part) belongs to when the part is one of the
     /// shape this module serves: one ListPart over a temporary source without a link, on a ListPlus host the test's OpenEdit
-    /// opened, in the primary key ascending, standing on the row it opened on as the cells opened it, in a window state `window` names,
-    /// and not moved since, with only value reads before.
-    pub(super) fn moved_rec_served_part(&self, st: &St, window: Window) -> Option<(St, St)> {
-        self.moved_rec_served_part_as(st, false, window)
+    /// opened, in the primary key ascending, holding the row it opened on as the cells opened it, and not moved since, with only
+    /// value reads before.
+    pub(super) fn moved_rec_served_part(&self, st: &St) -> Option<(St, St)> {
+        self.moved_rec_served_part_as(st, false)
     }
 
     /// `moved_rec_served_part`; `linked_list`: a ListPart over a stored source linked by fields is served too (the cells of
     /// `WriteCode::UpdateTrue`).
-    fn moved_rec_served_part_as(&self, st: &St, linked_list: bool, window: Window) -> Option<(St, St)> {
+    fn moved_rec_served_part_as(&self, st: &St, linked_list: bool) -> Option<(St, St)> {
         let (host, part) = match st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) {
             Some(host) => (host, st.clone()),
             None => {
@@ -246,9 +161,16 @@ impl Session {
             && no_other_calls
             && list_part
             && Self::in_primary_key_ascending(&self.page_rec(&part).borrow())
-            && window.holds(&part)
+            && Self::holds_moved_rec_row(&part)
             && self.moved_rec_part_measured_as(&part, linked_list))
         .then_some((host, part))
+    }
+
+    /// The part `part` holds the row it opened on in its window. No call moved it (`only_host_moves(0)`), so the window is
+    /// the open's.
+    fn holds_moved_rec_row(part: &St) -> bool {
+        let p = part.borrow();
+        (p.part_opened_on_moved_rec.as_ref()).is_some_and(|o| p.window.iter().any(|w| Self::same_key(&w.key, &o.key)))
     }
 
     /// The part an action `idx` of page `st` (the host, or a part) is measured on: `Some((host, part))`.
@@ -263,33 +185,37 @@ impl Session {
         {
             return None;
         }
-        let window = self.moved_rec_action_body_window(st, idx)?;
-        self.moved_rec_served_part(st, window)
+        if !self.moved_rec_action_body(st, idx) {
+            return None;
+        }
+        self.moved_rec_served_part(st)
     }
 
-    /// The window states the cells measured the OnAction of action `idx` of `st` in, when it is a body they measured and the
-    /// procedures it calls are the ones they called:
+    /// The OnAction of action `idx` of `st` is a body the cells measured and the procedures it calls are the ones they called:
     /// it logs a constant through a log codeunit's `Add`, and the host's may then ask the part's `Update(false)` through the
     /// part's `Ask` (probe PR 2186 `PartOpenMovedRecCodeCalls.al` pages 56931, 56934 and 56938: `OpenEdit_HostAction_DoesNothing_ThenClose`,
-    /// `OpenEdit_PartAction_DoesNothing_ThenClose`, `OpenEdit_HostActionAsksPart_ThenClose`). Any other body (an `Update(true)`, a
-    /// write, an `Error`, a `Close`, a move of the part's Rec, a call of another page) takes main's path.
-    fn moved_rec_action_body_window(&self, st: &St, idx: usize) -> Option<Window> {
+    /// `OpenEdit_PartAction_DoesNothing_ThenClose`, `OpenEdit_HostActionAsksPart_ThenClose`). Any other body (an `Error`, a
+    /// write, a `Close`, a move of the part's Rec, a call of another page) takes main's path.
+    fn moved_rec_action_body(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
-        let r = page_of(&engine, st).controls[idx].trigger("onaction")?;
+        let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") else {
+            return false;
+        };
         let mut callees = Vec::new();
-        let text = routine_text(&engine.program, st.borrow().object as usize, r, &mut callees)?;
+        let Some(text) = routine_text(&engine.program, st.borrow().object as usize, r, &mut callees) else {
+            return false;
+        };
         let mut names = Names::default();
         let host_update = st.borrow().host.is_none();
         // The host's action that asks its part names the part's control; a part's action has no such control to name.
         let control = self.only_part_control(st).map(|(_, c)| c);
-        let host_bodies: &[(&str, Window)] = if host_update { HOST_UPDATE_BODIES } else { &[] };
-        let window = ACTION_BODIES
+        let host_bodies: &[&str] = if host_update { HOST_UPDATE_BODIES } else { &[] };
+        let found = ACTION_BODIES
             .iter()
-            .filter(|(w, _)| !w.contains("«C»") || control.is_some())
+            .filter(|w| !w.contains("«C»") || control.is_some())
             .chain(host_bodies)
-            .find(|(w, _)| names.line_is(&text, &exact_control(w, control.as_deref())))
-            .map(|(_, window)| *window)?;
-        callees_with_calls_are(&engine, &callees, ACTION_CALLEES, &mut names).then_some(window)
+            .any(|w| names.line_is(&text, &exact_control(w, control.as_deref())));
+        found && callees_with_calls_are(&engine, &callees, ACTION_CALLEES, &mut names)
     }
 
     /// A value typed into control `idx` of part `st` (or, for `CurrPage.Update(false)` alone, of its host,
@@ -303,15 +229,8 @@ impl Session {
         let code = self.write_code(st, idx)?;
         // The host's field whose OnValidate updates the host with `true` was measured with a stored linked ListPart as well as the
         // temporary one (probe PR 2239 `OpenEdit_LinkedStoredPart_HostNoteValidateUpdateTrue`, `OpenEdit_MovingPart_HostNote
-        // ValidateUpdateTrue`), at the second of 10 rows; the part's field that logs on two edge states at any row (probe PR 2239
-        // `PartOpenMovedRecPositions.al` `PartField_ValidatedWrite`); the other writes at the second of 30 rows (probes 2173, 2186).
-        let (linked_list, window) = match code {
-            WriteCode::UpdateTrue => (true, Window::SECOND_OF_10),
-            WriteCode::Logs => (false, Window::WRITE),
-            WriteCode::LogsUpdate => (false, Window::LOG_UPDATE),
-            _ => (false, Window::SECOND_OF_30),
-        };
-        self.moved_rec_served_part_as(st, linked_list, window)?;
+        // ValidateUpdateTrue`).
+        self.moved_rec_served_part_as(st, code == WriteCode::UpdateTrue)?;
         match code {
             WriteCode::Empty | WriteCode::Logs | WriteCode::LogsUpdate => on_part,
             WriteCode::UpdateFalse => true,
@@ -459,7 +378,7 @@ impl Session {
         }
         assume(Assumption::PlainPartGetLaterRow);
         // A logging OnValidate read the row before it ran (`moved_rec_before_validated_write`); the OnValidate that is the Update alone has not.
-        if code == Some(WriteCode::UpdateFalse) {
+        if code == Some(WriteCode::UpdateFalse) && !self.moved_rec_on_row_one(st)? {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         self.reread_moved_rec_part(st)?;
@@ -484,9 +403,7 @@ impl Session {
     /// `OpenEdit_NoAsk_HostCancel_ThenClose` `cancel error|text` `The built-in action = Cancel is not found on the page.`,
     /// `cancel` `2|`, `close` `P2;`).
     pub(super) fn moved_rec_cancel_no_op(&self, st: &St) -> bool {
-        st.borrow().host.is_none()
-            && self.moved_rec_served_part(st, Window::SECOND_OF_30).is_some()
-            && !self.builtin_offered(st, "Cancel")
+        st.borrow().host.is_none() && self.moved_rec_served_part(st).is_some() && !self.builtin_offered(st, "Cancel")
     }
 
     /// The part reads the row it stands on when it read another one last (the read its open left for later), as at the close

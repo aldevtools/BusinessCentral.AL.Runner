@@ -595,10 +595,9 @@ pub struct PageState {
     /// key ascending: the host's code set it (`open/part_rec_row.rs` `note_part_order_before_view`, read by
     /// `own_order_before`).
     pub part_order_set_before_view: bool,
-    /// The host's code set this key and direction on the part's Rec before its open, and the open reset Rec to the page's own
-    /// order (`open/part_rec_row.rs` `note_part_order_before_view`); given back by `note_part_rec_moved` when the OnOpenPage
-    /// moved nothing.
-    pub part_order_reset: Option<(usize, bool)>,
+    /// The open reset an order the host's code set on the part's Rec (`open/part_rec_row.rs` `note_part_order_before_view`),
+    /// until the open read (`open_part_on_moved_rec`).
+    pub part_order_reset: bool,
     /// The host's read of the move running now asked this moved-Rec part's `Update`: it reads again once the move's reads of the
     /// host's linked parts ended (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
     pub moved_reread_pending: bool,
@@ -1377,7 +1376,7 @@ impl PageState {
     pub fn forget_moved_rec_open(&mut self) {
         self.part_rec_moved_by_onopenpage = false;
         self.part_view_set_by_onopenpage = None;
-        self.part_order_reset = None;
+        self.part_order_reset = false;
         self.moved_reread_pending = false;
         self.part_opened_on_moved_rec = None;
     }

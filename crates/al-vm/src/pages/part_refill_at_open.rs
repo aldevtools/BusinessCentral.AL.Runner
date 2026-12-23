@@ -47,7 +47,6 @@
 //! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
 
 use super::code_close_veto::TriggerKind;
-use super::moved_rec_actions::Window;
 use super::moved_rec_parts::ask_flags;
 use super::part_open_pins::OpenRead;
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
@@ -307,12 +306,24 @@ impl Session {
         // first (probe PR 2164 `OpenEdit_ListPart_UpdateFalse_SecondKeyAsc_GetRow5`
         // `5|O5;U(G);P5;P5;P6;P7;P5;P4;P3;P2;P1;P5;P5;P6;P7;P5;P4;P3;P2;P1;`).
         let reads_row_first = rec.borrow().temporary && rec.borrow().key != 0;
-        if !reads_row_first && read_last.is_some_and(|k| !Self::same_key(&k, &stands_on)) {
+        if !reads_row_first
+            && read_last.is_some_and(|k| !Self::same_key(&k, &stands_on))
+            && !self.moved_rec_on_row_one(part)?
+        {
             self.page_trigger(part, "onaftergetrecord", vec![])?;
         }
         self.open_part_on_moved_row(part)?;
         part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default());
         Ok(())
+    }
+
+    /// Part `part` stands on the first row of its view in the primary key ascending: neither a read of the part after a host
+    /// move nor the host's close reads that row by itself (probe PR 2516 pages/parts/PartOpenMovedRecPartCounts.al:42, a part
+    /// its own Previous moved to row 1).
+    pub(super) fn moved_rec_on_row_one(&mut self, part: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(part);
+        let ascending = Self::in_primary_key_ascending(&rec.borrow());
+        Ok(ascending && self.on_first_row_of_view(&rec)?)
     }
 
     /// The host `host` read the row a move of the test landed on, its OnAfterGetRecord asking `asked` (`(part, save)`): each
@@ -360,10 +371,12 @@ impl Session {
             };
             route && h.calls_after_open.last_is_host_move() && h.calls_after_open.moves().is_some()
         };
-        // Two parts or more were measured on one Next from the open and nothing else (`moved_rec_set_calls_measured`); any other
-        // move of such a set, after a part's call or a value typed, takes main's path.
+        // The parts and the host's calls are steps (`moved_rec_steps_measured`), and the read asked each part's `Update(false)` or
+        // nothing. Two parts or more that are no steps were measured on one Next from the open and nothing else
+        // (`moved_rec_set_calls_measured`); any other move of such a set takes main's path.
+        let steps = asked.iter().all(|(_, save)| !save) && self.moved_rec_steps_measured(host, &moved);
         let set_measured = self.moved_rec_parts_measured(host, &moved, asked)
-            && (moved.len() < 2 || Self::moved_rec_set_calls_measured(host));
+            && (moved.len() < 2 || steps || Self::moved_rec_set_calls_measured(host));
         let order: Vec<usize> = moved.iter().map(|(i, _)| *i).collect();
         // Each part's flag of the asks of the move's read, one round of one ask per part (`ask_flags`).
         let saves = if asked.is_empty() {
@@ -404,9 +417,12 @@ impl Session {
                 && self.page_rec(part).borrow().temporary
                 && Self::in_primary_key_ascending(&self.page_rec(part).borrow())
                 && (asks.is_empty() || asked_once)
-                && (self.moved_rec_part_kept(part)?
-                    || (Self::moved_rec_part_next_then_host_next(host, *idx)
-                        && self.moved_rec_part_stands(part)? == Some(false)));
+                && match self.moved_rec_part_stands(part)? {
+                    Some(true) => true,
+                    // A part its own Next or Previous, or a host move before, left on another row.
+                    Some(false) => steps,
+                    None => false,
+                };
             if !served {
                 part.borrow_mut().host_refill = HostRefill::None;
                 continue;
@@ -435,6 +451,13 @@ impl Session {
             }
             && (Self::moved_rec_one_host_move(host, PageMethod::GoToRecord)
                 || Self::moved_rec_one_host_move(host, PageMethod::GoToKey));
+        // A GoToRecord among steps asks and reads every part twice, as one alone does (probe PR 2516
+        // pages/parts/PartOpenMovedRecPartCounts.al:42).
+        let moved: Vec<(usize, St)> = (parts.iter())
+            .filter(|(_, p)| p.borrow().part_opened_on_moved_rec.is_some())
+            .cloned()
+            .collect();
+        let stepping = when == Reread::BeforeHostRead && self.moved_rec_steps_measured(host, &moved);
         // Only a move whose target the host's view holds goes on to read again: a GoToRecord of a row it does not hold reads
         // as main reads it (probe PR 2146 `OpenEdit_HostGoToRecordMissingRow_ThenClose`: three reads, then No).
         let lands = when == Reread::BeforeHostRead
@@ -448,7 +471,7 @@ impl Session {
             // `OpenEdit_ListPart_UpdateFalse_HostGoToRecord_ThenClose`, probe PR 2173 `OpenEdit_UpdateFalse_HostGoToKeyC_ThenClose`:
             // `U(G);P2;...;P1;` after each ask); any other part reads once the move ended.
             let due = match when {
-                Reread::BeforeHostRead => lands && (linked || (one_list_part_on_list_plus && list_part)),
+                Reread::BeforeHostRead => lands && (linked || stepping || (one_list_part_on_list_plus && list_part)),
                 Reread::EndOfMove => !linked,
             };
             if due && std::mem::take(&mut part.borrow_mut().moved_reread_pending) {
@@ -583,9 +606,7 @@ impl Session {
     pub(super) fn runs_only_the_write(&self, page: &St, idx: usize) -> bool {
         match self.write_code(page, idx) {
             Some(WriteCode::None) => true,
-            Some(WriteCode::Empty) => {
-                page.borrow().host.is_none() && self.moved_rec_served_part(page, Window::SECOND_OF_30).is_some()
-            }
+            Some(WriteCode::Empty) => page.borrow().host.is_none() && self.moved_rec_served_part(page).is_some(),
             _ => false,
         }
     }
@@ -671,9 +692,11 @@ impl Session {
         match (part, call) {
             (_, TestCall::Read) => AfterOpenCall::Read,
             (_, TestCall::Other(m)) if Self::field_read(m) => AfterOpenCall::Read,
-            (true, TestCall::Page(First | Last | Next | Previous)) => AfterOpenCall::PartMove,
+            (true, TestCall::Page(First | Last)) => AfterOpenCall::PartMove,
+            (true, TestCall::Page(Next | Previous)) => AfterOpenCall::PartStep,
             (true, TestCall::Page(GoToKey)) => AfterOpenCall::PartGoToKey,
-            (false, TestCall::Page(First | Last | Next | Previous | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(First | Last | Next | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(Previous)) => AfterOpenCall::HostPrevious,
             (false, TestCall::Page(GoToKey)) => AfterOpenCall::HostGoToKey,
             (false, TestCall::Page(Close)) => AfterOpenCall::Close,
             (false, TestCall::Page(OK)) => AfterOpenCall::HostOkAction,

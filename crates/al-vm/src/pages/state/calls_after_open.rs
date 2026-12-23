@@ -10,12 +10,16 @@
 pub enum AfterOpenCall {
     /// A value read: it reads no row and changes nothing here.
     Read,
-    /// First, Last, Next or Previous of a part.
+    /// First or Last of a part.
     PartMove,
+    /// Next or Previous of a part.
+    PartStep,
     /// GoToKey of a part.
     PartGoToKey,
-    /// First, Last, Next, Previous or GoToRecord of the page itself.
+    /// First, Last, Next or GoToRecord of the page itself.
     HostMove,
+    /// Previous of the page itself.
+    HostPrevious,
     /// GoToKey of the page itself.
     HostGoToKey,
     /// Close of the page itself.
@@ -72,16 +76,9 @@ impl Moves {
     /// Only the page's own moves, `n` of them, all landed: no part move or GoToKey, no value typed, no OK. The sets of parts probe
     /// PR 2186 measured went through one host Next and nothing else (`moved_rec_parts.rs`).
     pub fn only_host_moves(&self, n: u32) -> bool {
-        self.only_moves(0, n)
-    }
-
-    /// Only part moves, `part` of them that landed (no GoToKey), and the page's own moves, `host` of them, all landed: no part move
-    /// that answered No, no value typed, no OK. The part's Next and then the host's Next were measured (probe PR 2239
-    /// pages/parts/PartOpenMovedRecSequences.al `OpenEdit_PlainHost_PartNextHostNext`, `OpenEdit_AskHost_PartNextHostNext`).
-    pub fn only_moves(&self, part: u32, host: u32) -> bool {
-        self.host == host
-            && self.host_landed == host
-            && self.part == part
+        self.host == n
+            && self.host_landed == n
+            && self.part == 0
             && self.part_keys == 0
             && self.without_no_writes_or_ok()
     }
@@ -114,6 +111,8 @@ pub struct CallsAfterOpen {
     /// A call ended that no cell measured: an `Other` call, a call that raised, a part's GoToKey that answered No, a call
     /// after the page's Close or OK; or `mark_unmeasured`.
     unmeasured: bool,
+    /// A call ended that is no step (`only_steps`).
+    off_step: bool,
     /// The page's Close ended.
     closed: bool,
 }
@@ -163,19 +162,20 @@ impl CallsAfterOpen {
         let Some(call) = self.running.take() else {
             return;
         };
+        self.off_step |= !Self::is_step(call, no, failed);
         match call {
             Read | HostOkAction => {}
             _ if failed => self.unmeasured = true,
-            PartMove if no && stepped_up && !self.running_stepped_up => Self::count(&mut self.moves, call),
-            PartMove if no => self.moves.part_no += 1,
+            PartMove | PartStep if no && stepped_up && !self.running_stepped_up => Self::count(&mut self.moves, call),
+            PartMove | PartStep if no => self.moves.part_no += 1,
             PartGoToKey if no => self.unmeasured = true,
             HostGoToKey if no => {
                 Self::count(&mut self.moves, call);
                 self.moves.host_key_no += 1;
             }
-            PartMove | PartGoToKey | HostMove | HostGoToKey => {
+            PartMove | PartStep | PartGoToKey | HostMove | HostPrevious | HostGoToKey => {
                 Self::count(&mut self.moves, call);
-                if !no && matches!(call, HostMove | HostGoToKey) {
+                if !no && matches!(call, HostMove | HostPrevious | HostGoToKey) {
                     self.moves.host_landed += 1;
                 }
             }
@@ -191,6 +191,24 @@ impl CallsAfterOpen {
         }
     }
 
+    /// `call`, ended so, is one of the steps probe PR 2516 measured a moved-Rec part's host and parts through, each giving the
+    /// same whatever came before it (`moved_rec_parts.rs` `moved_rec_steps_measured`): a value read, a part's Next or Previous
+    /// that landed, the page's First, Last, Next or GoToRecord that landed, its Previous (landed or No) and its Close.
+    fn is_step(call: AfterOpenCall, no: bool, failed: bool) -> bool {
+        use AfterOpenCall::*;
+        match call {
+            Read => true,
+            PartStep | HostMove | Close => !no && !failed,
+            HostPrevious => !failed,
+            _ => false,
+        }
+    }
+
+    /// Every call of the test so far, the running one too, is a step (`is_step`), or a move that runs now.
+    pub fn only_steps(&self) -> bool {
+        !self.unmeasured && !self.off_step && self.running.is_none_or(|c| Self::is_step(c, false, false))
+    }
+
     /// Something no cell measured happened: the test wrote to the store between two calls (the calls no longer tell what the
     /// page shows), or a move's read asked a part's `Update` other than the cells did.
     pub fn mark_unmeasured(&mut self) {
@@ -199,7 +217,10 @@ impl CallsAfterOpen {
 
     /// The last call the test started is a move of the page itself.
     pub fn last_is_host_move(&self) -> bool {
-        matches!(self.last, Some(AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey))
+        matches!(
+            self.last,
+            Some(AfterOpenCall::HostMove | AfterOpenCall::HostPrevious | AfterOpenCall::HostGoToKey)
+        )
     }
 
     /// The moves so far, the running call counted as landing; `None` once a call no cell measured ran, or runs now.
@@ -211,7 +232,9 @@ impl CallsAfterOpen {
         if let Some(call) = self.running {
             Self::count(&mut moves, call);
             match call {
-                AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey => moves.host_landed += 1,
+                AfterOpenCall::HostMove | AfterOpenCall::HostPrevious | AfterOpenCall::HostGoToKey => {
+                    moves.host_landed += 1;
+                }
                 AfterOpenCall::HostWrite => moves.host_writes += 1,
                 AfterOpenCall::PartWrite => moves.part_writes += 1,
                 AfterOpenCall::HostOk => moves.host_ok = true,
@@ -225,12 +248,12 @@ impl CallsAfterOpen {
     fn count(moves: &mut Moves, call: AfterOpenCall) {
         use AfterOpenCall::*;
         match call {
-            PartMove => moves.part += 1,
+            PartMove | PartStep => moves.part += 1,
             PartGoToKey => {
                 moves.part += 1;
                 moves.part_keys += 1;
             }
-            HostMove | HostGoToKey => moves.host += 1,
+            HostMove | HostPrevious | HostGoToKey => moves.host += 1,
             Read | Close | HostWrite | PartWrite | HostOkAction | BuiltInInvoke | HostOk | HostAction | PartAction
             | HostPartCall | Other => {}
         }

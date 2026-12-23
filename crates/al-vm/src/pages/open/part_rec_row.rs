@@ -5,19 +5,9 @@
 //! PR 10543, round 3, HIGH 6). Its second read at the open: `part_refill_at_open.rs` `reread_moved_rec_part`.
 
 use super::super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
-use super::super::pinned_body::{Names, callees_deep_are, routine_text};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
-
-/// The OnOpenPage of the part whose open `part_order_reset_stays` keeps in the order the open reset to: it logs the order of Rec,
-/// fills rows 1 to Rows and finds the first one without a Get (`FindFirst` or `Find('-')` by a variable), and the procedures it calls.
-const FIND_OPEN_PAGE: &str = "begin «V».FillAndFind(Rec); end";
-const FIND_CALLEES: &[&str] = &[
-    "\"«W»\".FillAndFind: var No: Integer; begin Seen(Row, 'S'); for No := 1 to RowCount do begin Row.Init(); Row.\"No.\" := No; Row.\"Seq\" := No; Row.Insert(); end; case FindMode of 1: begin Row.FindFirst(); end; 2: begin Row.Find('-'); end; end; Add(('O' + Format(Row.\"No.\"))); Seen(Row, 'E'); end",
-    "\"«W»\".Seen: begin Add((((((Prefix + '(') + Row.CurrentKey()) + ',') + Format(Row.Ascending())) + ')')); end",
-    "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
-];
 
 /// Rec of a part before its OnOpenPage: the primary key, the primary key of the row it last read, whether a row of its
 /// temporary source has that primary key, and whether Rec's order is the page's own (`own_order_before`).
@@ -156,9 +146,9 @@ impl Session {
     /// major, Rec left on row 5 of rows 1 to 7: `OpenEdit_HostSeqDesc_PartRestoresKey_NoView` and
     /// `OpenEdit_HostPkDesc_PartKeepsOrder_NoView` `open` `5|K;S(No.,Yes);O5;E(No.,Yes);P5;P6;P7;P5;P4;P3;P2;P1;`,
     /// `OpenEdit_HostSeqDesc_PartKeepsOrder_ViewSeqDesc` `5|K;S(Seq,No);O5;E(Seq,No);P5;P5;P4;P3;P2;P1;P5;P6;P7;`. Rec is reset
-    /// to that order here (`part_order_reset`). Where the open does not end on the row the OnOpenPage left Rec on
-    /// (`restore_part_order`), Rec gets the host's order back, as on main. Any other state keeps main's path
-    /// (`part_order_set_before_view`).
+    /// to that order here and stays so whatever the OnOpenPage does: no measured body gets the host's order back, also one that
+    /// does not touch Rec or leaves it on row 1 (probe PR 2516 pages/parts/PartOpenMovedRecEdges.al:37). Any other state keeps
+    /// main's path (`part_order_set_before_view`).
     pub(in crate::pages) fn note_part_order_before_view(&mut self, st: &St, has_source: bool) -> Result<(), Signal> {
         if !has_source || st.borrow().host.is_none() {
             return Ok(());
@@ -183,7 +173,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.part_order_set_before_view = set && !reset;
-            s.part_order_reset = host_order.filter(|_| reset);
+            s.part_order_reset = reset;
         }
         if reset {
             assume(Assumption::PlainPartGetLaterRow);
@@ -262,54 +252,6 @@ impl Session {
         ))
     }
 
-    /// The open of part `st` did not take the moved-Rec open, the host's code had set the order Seq descending
-    /// (`part_order_reset`), and the OnOpenPage left Rec in the primary key ascending on the first row of the view by a find: the
-    /// page keeps the order it reset to, and reads as main's open reads a part in that order (probe PR 2239
-    /// pages/parts/PartOpenMovedRecEdges.al, the same on 27.5, 28.5 and 29.0: `OpenEdit_HostSeqDesc_PartFindFirst_NoGet` and
-    /// `OpenEdit_HostSeqDesc_PartFindMinus_NoGet` `open` `1|K;S(No.,Yes);O1;E(No.,Yes);P1;...;P7;P1;`, `close` empty). The find is
-    /// the OnOpenPage's body, told line for line (`FIND_OPEN_PAGE`, `FIND_CALLEES`): a Get of that row is no cell, and keeps the order
-    /// the host set, as main does.
-    fn part_order_reset_stays(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().part_order_reset != Some((1, false)) || !self.unextended_unsubscribed(st) {
-            return Ok(false);
-        }
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let Some(r) = page_of(&engine, st)
-            .triggers
-            .iter()
-            .find(|(n, _)| n == "onopenpage")
-            .map(|(_, r)| *r)
-        else {
-            return Ok(false);
-        };
-        let mut callees = Vec::new();
-        let mut names = Names::default();
-        let finds = routine_text(&engine.program, object, r, &mut callees)
-            .is_some_and(|text| names.line_is(&text, FIND_OPEN_PAGE))
-            && callees_deep_are(&engine, &callees, FIND_CALLEES, &mut names);
-        let rec = self.page_rec(st);
-        if !finds || !Self::in_primary_key_ascending(&rec.borrow()) || !self.on_first_row_of_view(&rec)? {
-            return Ok(false);
-        }
-        assume(Assumption::PlainPartGetLaterRow);
-        Ok(true)
-    }
-
-    /// The open of part `st` ended without the moved-Rec open (or its OnOpenPage moved nothing): Rec gets back the order the
-    /// host's code set, which the open reset (`note_part_order_before_view`), when the OnOpenPage left it as reset.
-    fn restore_part_order(&self, st: &St) {
-        let reset = st.borrow_mut().part_order_reset.take();
-        if let Some((key, ascending)) = reset {
-            let rec = self.page_rec(st);
-            let mut r = rec.borrow_mut();
-            if Self::in_primary_key_ascending(&r) {
-                r.key = key;
-                r.ascending = ascending;
-            }
-        }
-    }
-
     /// The part's OnOpenPage (its own, an extension's, or a subscriber of its event) moved Rec: another primary key, a row
     /// read that Rec did not stand on before (a Get of the blank key's row moves it too), or a row of its temporary source
     /// inserted at the primary key Rec kept (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert: rows 1, 2, -2, -1 and 0
@@ -331,9 +273,6 @@ impl Session {
         };
         let moved = !Self::same_key(&pk, &now_pk) || !same_read || (!on_row && now_on_row);
         st.borrow_mut().part_rec_moved_by_onopenpage = moved;
-        if !moved {
-            self.restore_part_order(st);
-        }
         Ok(())
     }
 
@@ -361,22 +300,14 @@ impl Session {
     /// `2|O2;P2;P3;P2;P1;`, `close` `P2;`). True when it opened so, under assumption `plain-part-get-later-row`; any other
     /// state keeps main's path.
     pub(super) fn open_part_on_moved_rec(&mut self, st: &St) -> Result<bool, Signal> {
-        let served = self.open_part_on_moved_rec_measured(st)?;
-        if !served {
-            if self.part_order_reset_stays(st)? {
-                st.borrow_mut().part_order_reset = None;
-            } else {
-                self.restore_part_order(st);
-            }
-        }
-        Ok(served)
-    }
-
-    fn open_part_on_moved_rec_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let moved = std::mem::take(&mut st.borrow_mut().part_rec_moved_by_onopenpage);
         let set_view = st.borrow_mut().part_view_set_by_onopenpage.take();
         // An order the host's code set that the open did not reset (`part_order_reset_measured`) keeps main's path, whatever
         // order the part's own view gives Rec after it.
+        let reset = std::mem::take(&mut st.borrow_mut().part_order_reset);
+        if reset && moved {
+            self.move_part_rec_back_into_view(st)?;
+        }
         if st.borrow().part_order_set_before_view
             || !self.part_open_running
             || !moved
@@ -384,8 +315,16 @@ impl Session {
         {
             return Ok(false);
         }
-        assume(Assumption::PlainPartGetLaterRow);
-        self.open_part_on_moved_row(st)?;
+        let row_one = self.on_first_row_of_view(&self.page_rec(st))?;
+        if row_one && !self.moved_rec_row_one_measured(st) {
+            return Ok(false);
+        }
+        // On row 1 the open reads as main's from the first row, so main reads it; the part is marked for the calls after it
+        // (probe PR 2516 pages/parts/PartOpenMovedRecCodeCalls.al:41).
+        if !row_one {
+            assume(Assumption::PlainPartGetLaterRow);
+            self.open_part_on_moved_row(st)?;
+        }
         let rec = self.page_rec(st);
         let opened = super::super::state::MovedRecOpen {
             key: self.row_key(&rec)?,
@@ -395,13 +334,58 @@ impl Session {
         let mut s = st.borrow_mut();
         s.part_opened_on_moved_rec = Some(opened);
         s.host_refill = HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default());
-        Ok(true)
+        Ok(!row_one)
+    }
+
+    /// Part `st`, whose host-set order the open reset and whose OnOpenPage left Rec past the last row of its own view: Rec
+    /// stands on that last row, and the part opens as on it (probe PR 2516 pages/parts/PartOpenMovedRecEdges.al:1041: rows 1 to
+    /// 7 filled by the OnOpenPage, then `SetRange` 2 to 6 with Rec on row 7, `open` `6|...;P6;P5;P4;P3;P2;`, `close` `P6;`).
+    /// Any other Rec keeps main's path.
+    fn move_part_rec_back_into_view(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        for (which, found) in [("=", false), (">", false), ("<", true)] {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            self.ret_used = true;
+            let answer = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
+            if matches!(answer, Value::Boolean(true)) != found {
+                return Ok(());
+            }
+            if found {
+                assume(Assumption::PlainPartGetLaterRow);
+                let last = probe.borrow().clone();
+                *rec.borrow_mut() = last;
+            }
+        }
+        Ok(())
+    }
+
+    /// Part `st`, whose OnOpenPage read row 1 and left Rec there, is the shape whose calls the cells measured on row 1: a
+    /// ListPart over a temporary source without a link in the primary key ascending, on a ListPlus host the test's OpenEdit
+    /// opened (probe PR 2516: pages/parts/PartOpenMovedRecCodeCalls.al:41, PartOpenMovedRecSequences.al:45,
+    /// PartOpenOnMovedRecCalls.al:50, the `OpenEdit_N{10,30,60}R1_*` cells).
+    fn moved_rec_row_one_measured(&self, st: &St) -> bool {
+        let Some((host, control)) = (st.borrow().host.as_ref()).and_then(|(h, c)| h.upgrade().map(|h| (h, *c))) else {
+            return false;
+        };
+        let facts = &self.engine.object_facts;
+        let list_part = facts[st.borrow().object as usize].page_type_lower() == "listpart";
+        let list_plus = matches!(
+            facts[host.borrow().object as usize].page_type,
+            Some(al_ir::PageType::ListPlus)
+        );
+        let rec = self.page_rec(st);
+        list_part
+            && list_plus
+            && host.borrow().test_open_edit()
+            && page_of(&self.engine(), &host).controls[control].part_unlinked()
+            && rec.borrow().temporary
+            && Self::in_primary_key_ascending(&rec.borrow())
     }
 
     /// The states of probe PRs 2071, 2119 and 2150 (`open_part_on_moved_rec`): a ListPart or CardPart without OnFindRecord and
     /// OnNextRecord, over a temporary source without a link or a stored one linked by fields alone, on a ListPlus, Card,
     /// Document or Worksheet host the test's own OpenEdit or OpenView opened, on a row; its OnOpenPage (its own, an extension's
-    /// or a subscriber's) left Rec on a row of its view other than the first, the view read on the primary key ascending
+    /// or a subscriber's) left Rec on a row of its view (the first one: `moved_rec_row_one_measured`), the view read on the primary key ascending
     /// without marks, or another order probe PRs 2150, 2164 and 2167 measured (`other_order_measured`).
     /// Any other order keeps main's path (review of runner PR 10543, round 4, HIGH 2 and 3).
     /// `set_view`: Rec as its OnOpenPage left it, when the order is the OnOpenPage's (`PageState::part_view_set_by_onopenpage`).
@@ -458,13 +442,10 @@ impl Session {
         }
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
-        if !matches!(
+        Ok(matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
             Value::Boolean(true)
-        ) {
-            return Ok(false);
-        }
-        Ok(!self.on_first_row_of_view(&rec)?)
+        ))
     }
 
     /// Rec is in the primary key ascending without marks.

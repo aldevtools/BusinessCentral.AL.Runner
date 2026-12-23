@@ -939,7 +939,14 @@ impl Session {
             .iter()
             .filter(|(_, p)| refilled(p).is_some_and(RefillFrom::moved_rec))
             .count();
-        let multi_calls_measured = moved_rec_parts < 2 || Self::moved_rec_set_calls_measured(host);
+        let moved: Vec<(usize, St)> = parts
+            .iter()
+            .filter(|(_, p)| refilled(p).is_some_and(RefillFrom::moved_rec))
+            .cloned()
+            .collect();
+        let multi_calls_measured = moved_rec_parts < 2
+            || Self::moved_rec_set_calls_measured(host)
+            || self.moved_rec_steps_measured(host, &moved);
         if parts.iter().filter_map(|(_, p)| refilled(p)).all(RefillFrom::moved_rec) {
             parts.reverse();
         }
@@ -981,15 +988,22 @@ impl Session {
             }
             // The part the host's OnValidate moved Rec of reads the row the client stands on (`PageState::client_row`).
             let client_row = part.borrow_mut().client_row.take();
+            if moved_rec && client_row.is_none() && self.moved_rec_on_row_one(&part)? {
+                continue;
+            }
+            let moved_shown = client_row.is_some();
             if let Some(row) = client_row {
                 self.page_rec(&part).borrow_mut().fields = row.into();
             }
             let stands_on = self.row_key(&self.page_rec(&part))?;
-            if part
-                .borrow()
-                .agr_row
-                .as_ref()
-                .is_none_or(|k| Self::same_key(k, &stands_on))
+            // The row the OnValidate's move left showing is read also when it was the row read last (row 1: probe PR 2516
+            // pages/parts/PartOpenOnMovedRecCalls.al:50).
+            if !moved_shown
+                && part
+                    .borrow()
+                    .agr_row
+                    .as_ref()
+                    .is_none_or(|k| Self::same_key(k, &stands_on))
             {
                 continue;
             }

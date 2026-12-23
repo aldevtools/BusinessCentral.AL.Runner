@@ -19,9 +19,9 @@
 //!   the parts read once after the asks.
 //!
 //! Each part of a set is in the primary key ascending without marks and declares no OnAfterGetCurrRecord (none of the cells has
-//! one), and each cell closed after exactly one host Next (`moved_rec_set_calls_measured`). One part, on a ListPlus host, also
-//! went through the part's Next that landed and then the host's Next that landed (`moved_rec_part_next_then_host_next`; probe PR
-//! 2239 pages/parts/PartOpenMovedRecSequences.al `OpenEdit_PlainHost_PartNextHostNext`, `OpenEdit_AskHost_PartNextHostNext`).
+//! one), and each cell closed after exactly one host Next (`moved_rec_set_calls_measured`). ListParts over temporary sources on
+//! a ListPlus host also went through sequences of part and host moves, each step the same whatever came before it
+//! (`moved_rec_steps_measured`, probe PR 2516).
 //!
 //! One part is no row: it opens, reads again and follows its host's moves on every host the earlier probes measured it on, with
 //! the gates of those cells (`part_refill_at_open.rs`).
@@ -174,34 +174,36 @@ impl Session {
         asks.is_empty() || ask_flags(asks, &order).is_some_and(|flags| row.asks.contains(&flags.as_slice()))
     }
 
-    /// The test's calls so far, for a set of two parts or more, are the one the cells made: one host `Next` that landed, then
+    /// The host `host`, its moved-Rec parts `moved` and the test's calls so far are ones probe PR 2516 composed from single
+    /// steps (pages/parts/PartOpenMovedRecPartCounts.al:42-48, the same on 27.5, 28.5 and 29.0): a ListPlus host the test's
+    /// OpenEdit opened, whose parts are all of them ListParts over temporary sources that opened on the row their OnOpenPage left
+    /// Rec on, one part or a set `ROWS` lists; every call a value read, a part's Next or Previous that landed, the host's
+    /// First, Last, Next or GoToRecord that landed, its Previous, or its Close (`CallsAfterOpen::only_steps`). Each step gives
+    /// the same whatever came before it: a part's moves that part and reads nothing; a host move that lands reads nothing on a
+    /// host that asks nothing, and on one whose read asks each part's `Update(false)` reads each part again from the row it
+    /// stands on; the close reads each part's row, the last part first, and nothing for a part on row 1. The caller checks the
+    /// asks.
+    pub(super) fn moved_rec_steps_measured(&self, host: &St, moved: &[(usize, St)]) -> bool {
+        let tree = {
+            let h = host.borrow();
+            h.host.is_none()
+                && h.hidden_parts.is_empty()
+                && h.parts.len() == moved.len()
+                && h.calls_after_open.only_steps()
+        };
+        tree && !moved.is_empty()
+            && self.moved_rec_host_kind(host) == Some(HostKind::ListPlus)
+            && self.moved_rec_shapes(host, moved).is_some_and(|shapes| {
+                shapes.iter().all(|s| *s == Shape::ListTemp)
+                    && (shapes.len() == 1 || ROWS.iter().any(|r| r.host == HostKind::ListPlus && r.shapes == shapes))
+            })
+    }
+
+    /// The test's calls so far, for a set of two parts or more that are no steps, are the one the cells made: one host `Next` that landed, then
     /// value reads and a Close (probe PR 2186 `OpenEdit_{ListPlus,Card,Document,Worksheet}_*_HostNext`). Told at the host's read of
     /// that Next and at the close.
     pub(super) fn moved_rec_set_calls_measured(host: &St) -> bool {
         Self::moved_rec_one_host_move(host, PageMethod::Next)
-    }
-
-    /// The test's calls so far are the part `idx`'s Next that landed, then the host's Next that landed, between value reads and a
-    /// Close: on a plain host the host's move reads nothing and the close reads the part's row, on a host that asks the part's
-    /// `Update(false)` the part reads its row and its window again from the row it stands on (probe PR 2239
-    /// pages/parts/PartOpenMovedRecSequences.al `OpenEdit_PlainHost_PartNextHostNext` `hostnext` `Yes|B|3|`, `close` `P3;`;
-    /// `OpenEdit_AskHost_PartNextHostNext` `hostnext` `Yes|B|3|U(G);P3;P3;...;P22;P3;P2;P1;`, `close` `P3;`).
-    pub(super) fn moved_rec_part_next_then_host_next(host: &St, idx: usize) -> bool {
-        let h = host.borrow();
-        let calls: Vec<_> = (h.tree_calls.iter())
-            .filter(|c| !matches!(c.call, TestCall::Read | TestCall::Page(PageMethod::Close)))
-            .collect();
-        !h.tree_calls_unknown
-            && matches!(
-                calls.as_slice(),
-                [a, b] if a.part == Some(idx)
-                    && a.call == TestCall::Page(PageMethod::Next)
-                    && !a.no
-                    && b.part.is_none()
-                    && b.call == TestCall::Page(PageMethod::Next)
-                    && !b.no
-            )
-            && h.calls_after_open.moves().is_some_and(|m| m.only_moves(1, 1))
     }
 
     /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing else
