@@ -31,6 +31,20 @@ fn type_members() -> std::sync::Arc<[String]> {
         .into()
 }
 
+/// The error of a set to `new` in a transaction that has started at `from`.
+fn cannot_change_type(from: i32, new: i32) -> Signal {
+    let members = type_members();
+    let name = |t: i32| members.get(t as usize).cloned().unwrap_or_default();
+    al_error_code(
+        &format!(
+            "The transaction type cannot be changed after a transaction has started.\\\\A transaction starts when the first database operation, such as FIND, NEXT, INSERT, DELETE, MODIFY, SUM, or COUNT, is run.\\\\The error occurred because the transaction type was changed from {} to {}.",
+            name(from),
+            name(new)
+        ),
+        "DB:CannotChangeTransactionType",
+    )
+}
+
 /// What the session's transaction type rests on when no corpus case pins it (`TxState::type_origin`). The default: a pinned
 /// value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -51,20 +65,30 @@ impl Session {
             Some(Value::Option(t, _)) => *t,
             Some(other) => return unsupported(format!("CurrentTransactionType set to {}", other.describe())),
         };
-        // After a lock (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not pinned.
-        if self.tx.phase != TxPhase::Write && self.tx.open.locks.any() {
+        // After a Record.LockTable and no write, at UpdateNoLocks, the set is as after a write (`Self::set_after_lock`).
+        // After another lock (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not
+        // pinned outside the company open (`Self::company_open_set`).
+        let locked = self.tx.phase != TxPhase::Write && self.tx.open.locks.any();
+        if let Some(done) = self.company_open_set(new) {
+            self.moment_type_set(new, false);
+            return done.map(|()| Value::Null);
+        }
+        let measured_lock =
+            self.tx.open.only_lock_table() && self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+        if locked && !measured_lock {
             return unsupported(
-                "Database.CurrentTransactionType set after a LockTable or a locking ReadIsolation (not pinned)",
+                "Database.CurrentTransactionType set after a locking ReadIsolation or a RecordRef.LockTable, or after a \
+                 LockTable at another type than UpdateNoLocks (not pinned)",
             );
         }
         // At the start of a codeunit's first test method the test runner's transaction may have started (the description of
         // corpus pull request 1520): until a Commit or the rollback of an asserterror in the code of the test ends it, a set is
         // one after the start.
-        let fresh = self.tx.phase == TxPhase::Fresh && !self.tx.open.runner_tx;
+        let fresh = !locked && self.tx.phase == TxPhase::Fresh && !self.tx.open.runner_tx;
         // The set is a step of the moment an Update report is measured at (`OpenTx::moment`).
         self.moment_type_set(
             new,
-            fresh || (self.tx.phase == TxPhase::Fresh && new == self.tx.transaction_type),
+            fresh || (!locked && self.tx.phase == TxPhase::Fresh && new == self.tx.transaction_type),
         );
         if fresh {
             // After a rollback in a codeunit's first test method the set takes effect as after a Commit
@@ -77,8 +101,83 @@ impl Session {
             (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
             return Ok(Value::Null);
         }
-        self.set_after_start(new)?;
+        if locked {
+            self.set_after_lock(new)?;
+        } else {
+            self.set_after_start(new)?;
+        }
         Ok(Value::Null)
+    }
+
+    /// A set to `new` while the test session opens the company, after a read or a lock and no write (`None`: the rules
+    /// of every other place decide). Measured by the cells of corpus-pr2501:"LT COS Tests", assumption
+    /// `company-open-pending-transaction`:
+    /// - the transaction has started after a locking ReadIsolation or a LockTable on a database table, and after a read
+    ///   of [`Self::note_company_open_read`]. After every other read the set takes effect, any number of times;
+    /// - started at UpdateNoLocks: Update and Snapshot raise, the others have no effect; at Update: UpdateNoLocks and
+    ///   Browse have no effect; at Browse, Snapshot or Report: UpdateNoLocks and Update raise. No cell: `None`.
+    fn company_open_set(&mut self, new: i32) -> Option<Result<(), Signal>> {
+        let open = &self.tx.open;
+        let pending = self.tx.phase == TxPhase::Read || (self.tx.phase == TxPhase::Fresh && open.locks.any());
+        if !(self.opening_company && pending) {
+            return None;
+        }
+        let from = self.tx.transaction_type;
+        let started = open.locks.any() || open.read_started;
+        let done = match (started, from, new) {
+            (false, ..) => {
+                self.set_company_open_type(new);
+                Ok(())
+            }
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
+            | (true, BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE) => {
+                Err(cannot_change_type(from, new))
+            }
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT)
+            | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE) => Ok(()),
+            _ => return None,
+        };
+        al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
+        Some(done)
+    }
+
+    /// The type the company open sets or resets to: only a reader of the type is flagged.
+    pub(crate) fn set_company_open_type(&mut self, new: i32) {
+        let marks = al_builtins::assumptions::HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
+        (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
+    }
+
+    /// After a read of a database table while the test session opens the company: whether it started the transaction.
+    /// The one list of the reads that did every time (corpus-pr2501:"LT COS Tests"): a Find('-') and a FindSet that
+    /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
+    /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did or did not
+    /// with the server's data cache, and the runner has none: they start nothing here.
+    pub(crate) fn note_company_open_read(&mut self, method: RecordOp, args: &[Value], read: &Result<Value, Signal>) {
+        if !self.opening_company || !matches!(read, Ok(Value::Boolean(true))) {
+            return;
+        }
+        let first = matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-");
+        self.tx.open.read_started |= match (method, self.tx.transaction_type) {
+            (RecordOp::FindSet, _) => true,
+            (RecordOp::Find, _) => first,
+            (RecordOp::Get, BROWSE | SNAPSHOT | UPDATE) => true,
+            _ => false,
+        };
+    }
+
+    /// A set to `new` after a Record.LockTable with no write, at UpdateNoLocks: as after a write. Update and Snapshot
+    /// raise, every other set has no effect (corpus-pr2501:"LT COS Tests", assumption
+    /// `transaction-type-set-after-locktable`).
+    fn set_after_lock(&mut self, new: i32) -> Result<(), Signal> {
+        let from = self.transaction_type_seen()?;
+        al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterLocktable);
+        match new {
+            UPDATE | SNAPSHOT => Err(cannot_change_type(from, new)),
+            TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT => Ok(()),
+            _ => unsupported(format!(
+                "Database.CurrentTransactionType set to ordinal {new} after a lock"
+            )),
+        }
     }
 
     /// A set to `new` once the transaction may have started: after a database call, or at the start of a codeunit's first
@@ -146,14 +245,7 @@ impl Session {
             origin.marks = origin.marks.with(Assumption::TransactionTypeSetAfterStart);
         }
         if new != from && from == TRANSACTION_TYPE_UPDATE_NO_LOCKS && matches!(new, UPDATE | SNAPSHOT) {
-            return Err(al_error_code(
-                &format!(
-                    "The transaction type cannot be changed after a transaction has started.\\\\A transaction starts when the first database operation, such as FIND, NEXT, INSERT, DELETE, MODIFY, SUM, or COUNT, is run.\\\\The error occurred because the transaction type was changed from {} to {}.",
-                    name(from),
-                    name(new)
-                ),
-                "DB:CannotChangeTransactionType",
-            ));
+            return Err(cannot_change_type(from, new));
         }
         Ok(())
     }

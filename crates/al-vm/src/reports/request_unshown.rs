@@ -34,7 +34,17 @@ impl Session {
             return Ok(());
         };
         self.report.rp_init_done.push(Rc::downgrade(inst));
-        self.call(object, r, inst.clone(), Vec::new()).map(|_| ())
+        self.request_page_on_init(object, r, inst)
+    }
+
+    /// Runs the request page's OnInit `r` of `inst` where no page is open. The views of Rec and xRec are kept as in the
+    /// OnInit of an open page (`page_trigger`), by the same owner (`SharedViews::page_trigger_starts`).
+    fn request_page_on_init(&mut self, object: usize, r: usize, inst: &Inst) -> Result<(), Signal> {
+        let records = self.instance_records(object, inst);
+        let own = self.shared_views.page_trigger_starts("oninit", &records);
+        let result = self.call(object, r, inst.clone(), Vec::new());
+        self.shared_views.page_trigger_ends("oninit", own);
+        result.map(|_| ())
     }
 
     /// Whether the request page's OnInit of `inst` already ran at a procedure's first use.
@@ -75,7 +85,7 @@ impl Session {
         if self.request_page_init_done(inst) {
             return Ok(false);
         }
-        self.call(schema.object, r, inst.clone(), Vec::new()).map(|_| true)
+        self.request_page_on_init(schema.object, r, inst).map(|_| true)
     }
 
     /// The request page's OnOpenPage, then its OnClosePage, for the parameters of an Execute whose page's OnInit ran without
