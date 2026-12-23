@@ -391,8 +391,8 @@ impl RowCopy {
     /// Whether the caller's filters have a form the cells of XRecOwnValidateTests.al run: none, or one filter, which is
     /// - on a single-field primary key, a two-ended `SetRange` (`T0_DeleteAll_Range` :783), and before any act of the
     ///   trigger also one value (`T2_DeleteAll_SetRangeOneValue` :942) or `1|2` (`T4_DeleteAll_FilterAlternatives` :914);
-    /// - read after the trigger's own act only (`served` [`Served::TvCells`]), one value on a field outside the key
-    ///   (`TV_DeleteAll_CallerOffKey_*` :2238, :2253) or on the first field of a longer key
+    /// - read after the trigger's own act only (`served` [`Served::TvCells`]), one value on a field outside a
+    ///   single-field key (`TV_DeleteAll_CallerOffKey_*` :2238, :2253) or on the first field of a two-field key
     ///   (`TK_DeleteAll_OtherKeyField_*` :2207, :2222).
     fn filters_in_cells(&self, served: Served) -> bool {
         let [f] = self.filters.as_slice() else {
@@ -403,7 +403,8 @@ impl RowCopy {
         match &f.expr {
             _ if f.group != 0 => false,
             _ if one_value(&f.expr) && key.as_slice() == [f.field] => !after_act,
-            _ if one_value(&f.expr) => after_act && (!key.contains(&f.field) || key.first() == Some(&f.field)),
+            _ if one_value(&f.expr) && key.len() == 1 => after_act,
+            _ if one_value(&f.expr) => after_act && key.len() == 2 && key[0] == f.field,
             FilterExpr::Range(Some(_), Some(_)) => key.as_slice() == [f.field],
             FilterExpr::Or(v) => {
                 !after_act
@@ -417,12 +418,23 @@ impl RowCopy {
 
     /// Whether the filters the trigger's own act left (`filters` besides the caller's) have the form of the TV cells:
     /// after `SetRange` one value (`TV_DeleteAll_SetRangeInTrigger` :1703), after `SetFilter` a range of two values
-    /// (`TV_DeleteAll_SetFilterInTrigger` :1718, `'1..9'`).
+    /// (`TV_DeleteAll_SetFilterInTrigger` :1718, `'1..9'`). On a longer key the cells' act filters the second of two
+    /// fields under a caller's filter on the first (`TK_DeleteAll_OtherKeyField_*` :2207, :2222), and no other.
     fn own_view_in_cells(&self, filters: &[FieldFilter], view: RowView) -> bool {
         let callers = |f: &FieldFilter| {
             (self.filters.iter()).any(|c| same_filters(std::slice::from_ref(c), std::slice::from_ref(f)))
         };
-        filters.iter().filter(|f| !callers(f)).all(|f| match view {
+        let key = &self.subscribers.key;
+        let mut own = filters.iter().filter(|f| !callers(f));
+        if key.len() > 1 {
+            let other_field = key.len() == 2
+                && (self.filters.iter()).any(|c| c.field == key[0])
+                && own.clone().all(|f| f.field == key[1]);
+            if !other_field {
+                return false;
+            }
+        }
+        own.all(|f| match view {
             RowView::OwnSetRange => one_value(&f.expr),
             RowView::OwnSetFilter => matches!(f.expr, FilterExpr::Range(Some(_), Some(_))) && !one_value(&f.expr),
             RowView::Unwritten | RowView::Inherited | RowView::Other => false,

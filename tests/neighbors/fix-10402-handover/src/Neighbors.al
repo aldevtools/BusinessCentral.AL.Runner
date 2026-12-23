@@ -59,6 +59,28 @@ codeunit 50943 "PIN Subs"
         end;
     end;
 }
+table 50945 "PIN Two"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var Log: Codeunit "PIN Log";
+            begin
+                Log.Add(xRec.GetFilters());
+            end;
+        }
+    }
+    keys { key(PK; A, B) { } }
+    trigger OnDelete()
+    begin
+        SetFilter(A, '1..9');
+        Validate(Aux, 9);
+    end;
+}
 codeunit 50942 C
 {
     Subtype = Test;
@@ -128,6 +150,17 @@ codeunit 50942 C
     [Test] procedure OwnSetRange() begin Rows(6); end;
     [Test] procedure XRecWrittenInProcedure() begin Rows(7); end;
     [Test] procedure OwnUnequalSetFilter() begin Rows(11); end;
+    procedure SameKeyField()
+    var R: Record "PIN Two"; Log: Codeunit "PIN Log"; i: Integer;
+    begin
+        R.DeleteAll(false);
+        for i := 1 to 2 do begin R.A := 1; R.B := i; R.Insert(false); end;
+        R.SetRange(A, 1);
+        Log.Take();
+        R.DeleteAll(true);
+        if Log.Take() = '' then Error('no log');
+    end;
+    [Test] procedure OwnFilterOnTheCallersKeyField() begin SameKeyField(); end;
     [Test] procedure Plain() begin Rows(0); end;
     [Test] procedure SubscriberWritesTwo() begin Rows(4); end;
     [Test] procedure XRecWritten() begin Rows(5); end;

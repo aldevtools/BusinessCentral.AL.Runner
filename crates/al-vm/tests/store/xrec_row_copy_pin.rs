@@ -78,10 +78,15 @@ table 69985 "PIN Two"
                 Log.Add(xRec.GetFilters());
             end;
         }
+        field(4; Mode; Integer) { }
     }
     keys { key(PK; A, B) { } }
     trigger OnDelete()
     begin
+        if Mode = 1 then
+            SetFilter(A, '1..9');
+        if (Mode = 2) or (Mode = 3) then
+            SetRange(B, B);
         Validate(Aux, 9);
     end;
 }
@@ -166,6 +171,18 @@ codeunit 69982 C
         R.DeleteAll(true);
         Error(Log.Take());
     end;
+    procedure TwoAct(Mode: Integer)
+    var R: Record "PIN Two"; Log: Codeunit "PIN Log"; i: Integer;
+    begin
+        for i := 1 to 2 do begin R.A := 1; R.B := i; R.Mode := Mode; R.Insert(false); end;
+        if Mode <> 3 then R.SetRange(A, 1);
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    [Test] procedure ActOnTheCallersKeyField() begin TwoAct(1); end;
+    [Test] procedure ActOnTheOtherKeyField() begin TwoAct(2); end;
+    [Test] procedure ActWithNoCallerFilterOnALongerKey() begin TwoAct(3); end;
     procedure Isolated()
     var R: Record "PIN Row"; Log: Codeunit "PIN Log";
     begin
@@ -306,4 +323,11 @@ fn a_write_to_the_copy_in_on_validate_marks_the_test() {
 #[test]
 fn a_record_method_no_cell_runs_on_the_copy_marks_the_test() {
     assert!(run("XRecFilteredInOnValidate").1);
+}
+
+#[test]
+fn on_a_longer_key_only_an_act_on_the_other_field_marks_nothing() {
+    assert!(run("ActOnTheCallersKeyField").1);
+    assert!(run("ActWithNoCallerFilterOnALongerKey").1);
+    assert!(!run("ActOnTheOtherKeyField").1);
 }
