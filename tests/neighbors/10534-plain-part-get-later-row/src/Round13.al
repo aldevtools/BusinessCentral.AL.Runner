@@ -267,7 +267,9 @@ codeunit 70989 "NB534R13 Order Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '7|O1;P7;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -284,7 +286,9 @@ codeunit 70989 "NB534R13 Order Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '7|O1;P7;P6;P5;P4;P3;P2;P1;P7;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -301,6 +305,8 @@ codeunit 70989 "NB534R13 Order Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '7|O7;P7;P6;P5;P4;P3;P2;P1;P7;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 }
