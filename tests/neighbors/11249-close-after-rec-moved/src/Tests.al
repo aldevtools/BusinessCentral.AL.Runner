@@ -1,4 +1,4 @@
-codeunit 77172 "NB CIA Tests"
+codeunit 77172 "NB CIA Walk_Plain"
 {
     Subtype = Test;
 
@@ -14,6 +14,38 @@ codeunit 77172 "NB CIA Tests"
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
 
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77173 "NB CIA Unsaved"
+{
+    Subtype = Test;
+
     [Test]
     procedure Unsaved()
     var
@@ -25,6 +57,38 @@ codeunit 77172 "NB CIA Tests"
         Page1.Unsaved.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77174 "NB CIA FilterWalk"
+{
+    Subtype = Test;
 
     [Test]
     procedure FilterWalk()
@@ -38,6 +102,38 @@ codeunit 77172 "NB CIA Tests"
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
 
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77175 "NB CIA SetAscending"
+{
+    Subtype = Test;
+
     [Test]
     procedure SetAscending()
     var
@@ -49,6 +145,38 @@ codeunit 77172 "NB CIA Tests"
         Page1.Ascend.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77176 "NB CIA DeletedShown"
+{
+    Subtype = Test;
 
     [Test]
     procedure DeletedShown()
@@ -62,6 +190,38 @@ codeunit 77172 "NB CIA Tests"
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
 
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77177 "NB CIA RenamedShown"
+{
+    Subtype = Test;
+
     [Test]
     procedure RenamedShown()
     var
@@ -73,6 +233,38 @@ codeunit 77172 "NB CIA Tests"
         Page1.Renamed.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77178 "NB CIA NoClose"
+{
+    Subtype = Test;
 
     [Test]
     procedure NoClose()
@@ -86,6 +278,38 @@ codeunit 77172 "NB CIA Tests"
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
 
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77179 "NB CIA CloseThenError"
+{
+    Subtype = Test;
+
     [Test]
     procedure CloseThenError()
     var
@@ -97,6 +321,38 @@ codeunit 77172 "NB CIA Tests"
         Page1.CloseError.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77180 "NB CIA CloseTwice"
+{
+    Subtype = Test;
 
     [Test]
     procedure CloseTwice()
@@ -110,6 +366,38 @@ codeunit 77172 "NB CIA Tests"
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
 
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77181 "NB CIA Veto"
+{
+    Subtype = Test;
+
     [Test]
     procedure Veto()
     var
@@ -121,6 +409,38 @@ codeunit 77172 "NB CIA Tests"
         Page1.Walk.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77182 "NB CIA FindTrigger"
+{
+    Subtype = Test;
 
     [Test]
     procedure FindTrigger()
@@ -134,6 +454,38 @@ codeunit 77172 "NB CIA Tests"
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
 
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77183 "NB CIA PageExtension"
+{
+    Subtype = Test;
+
     [Test]
     procedure PageExtension()
     var
@@ -145,6 +497,38 @@ codeunit 77172 "NB CIA Tests"
         Page1.Walk.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77184 "NB CIA Subscriber"
+{
+    Subtype = Test;
 
     [Test]
     procedure Subscriber()
@@ -158,6 +542,38 @@ codeunit 77172 "NB CIA Tests"
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
 
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77185 "NB CIA CardPage"
+{
+    Subtype = Test;
+
     [Test]
     procedure CardPage()
     var
@@ -169,6 +585,38 @@ codeunit 77172 "NB CIA Tests"
         Page1.Walk.Invoke();
         Error('OBS %1 stored=%2', Log.Take(), Stored());
     end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77186 "NB CIA PartOfCard"
+{
+    Subtype = Test;
 
     [Test]
     procedure PartOfCard()

@@ -1,0 +1,7 @@
+# key	entry
+NB CIA Walk_Plain::Walk_Plain	ASSUMED close-in-action-restores-row (corpus PR 2589 Page_CloseInAction_Agr_Walk)
+NB CIA Unsaved::Unsaved	ASSUMED close-in-action-restores-row (corpus PR 2589, unsaved change)
+NB CIA FilterWalk::FilterWalk	ASSUMED close-in-action-restores-row (corpus PR 2589, move by filter)
+NB CIA CloseThenError::CloseThenError	ASSUMED close-in-action-restores-row (corpus PR 2589, then the action raises)
+NB CIA CloseTwice::CloseTwice	REFUSED CurrPage.Close() in an action that left another row in Rec
+NB CIA Veto::Veto	REFUSED a CurrPage.Close() that OnQueryClosePage refused

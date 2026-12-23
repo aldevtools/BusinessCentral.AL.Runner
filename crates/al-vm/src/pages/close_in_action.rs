@@ -26,13 +26,15 @@ impl Session {
 
     /// The facts the cells of corpus-pr2589:"TPG CAM Tests" vary or keep fixed: a top-level List or Worksheet, also with a temporary source,
     /// with any of OnAfterGetRecord, OnAfterGetCurrRecord, OnQueryClosePage and OnClosePage, no OnFindRecord or OnNextRecord,
-    /// no page extension, subscriber, part or tree, no `SetAscending`, and a shown row that is still in the table.
+    /// no page extension, subscriber, part or tree, no `SetAscending`, the first close of the action, and a shown row that is still in the table.
     fn close_in_action_measured(&mut self, st: &St, rec: &Rec, shown: &ShownRow) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
         let page_type = &self.engine.object_facts[object].page_type;
         if !matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
+            // A second close in the same action is not measured.
+            || st.borrow().close_rereads_row
             || !self.unextended_unsubscribed(st)
             || !st.borrow().parts.is_empty()
             || self.tree_indentation(st).is_some()
