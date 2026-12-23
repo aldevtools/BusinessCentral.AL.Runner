@@ -129,12 +129,10 @@ impl Session {
         let views = &self.tx.batch_views;
         views.iter().any(|x| {
             (x.table, &x.company, x.version) == (r.table, &r.company, v)
-                && self
-                    .row_version_and_key(r.table)
-                    .is_some_and(|(_, key)| {
-                        let now: Vec<_> = key.iter().filter_map(|&k| r.fields.get(k).cloned()).collect();
-                        same_key(&now, &x.key)
-                    })
+                && self.row_version_and_key(r.table).is_some_and(|(_, key)| {
+                    let now: Vec<_> = key.iter().filter_map(|&k| r.fields.get(k).cloned()).collect();
+                    same_key(&now, &x.key)
+                })
         })
     }
 
@@ -232,9 +230,12 @@ impl Session {
         else {
             return;
         };
-        let modified = self.tx.open.writes.iter().any(|w| {
-            (w.table, &w.company, w.kind) == (object, &company, crate::state::TxWriteKind::Modify)
-        });
+        let modified = self
+            .tx
+            .open
+            .writes
+            .iter()
+            .any(|w| (w.table, &w.company, w.kind) == (object, &company, crate::state::TxWriteKind::Modify));
         if !own || modified || !self.batch_keeps_versions(at) || self.insert_buffer_size(object).is_none() {
             return;
         }
