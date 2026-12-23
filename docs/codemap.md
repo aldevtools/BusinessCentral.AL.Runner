@@ -474,7 +474,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters TestPages read. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Insert. `running_ops.rs`: what runs. `insert_buffer.rs`: inserts queued. `stale.rs`: row versions. `system_id_unique.rs`: SystemId uniqueness.
+- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters TestPages read. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Insert. `running_ops.rs`: what runs. `insert_buffer.rs`: queued inserts. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -508,7 +508,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
-- `install_rows.rs`: Install rows' system fields. Entry: `install_row_order`.
+- `install_rows.rs`: Install row system fields. Entry: `install_row_order`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
