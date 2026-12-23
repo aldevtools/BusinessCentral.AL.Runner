@@ -2124,18 +2124,8 @@ impl Session {
             self.finish_validate_refresh(st, without_curr, without_parts)?;
             return Ok(true);
         }
-        if !on_row {
-            // From the blank row: the first row of the view (RZ_PlainWs_B_Empty_ThenCleared `R:A;...;R:F;R:A;R:A;C:A`).
-            self.ret_used = true;
-            if !matches!(
-                self.record_op(RecordOp::Find, &rec, &mut [Value::Text("-".into())])?,
-                Value::Boolean(true)
-            ) {
-                return Ok(false);
-            }
-            let mut s = st.borrow_mut();
-            s.cursor = Cursor::Row;
-            s.window.from_start = true;
+        if !on_row && !self.row_from_blank_row(st, &rec)? {
+            return Ok(false);
         }
         self.reread_view_after_filter(st, without_curr, without_parts)?;
         Ok(true)

@@ -133,4 +133,37 @@ impl Session {
         };
         Ok(refill && self.get_record_only_rereads(st)?)
     }
+
+    /// Whether the refresh after the header OnValidate, from the blank row of a view left without rows to a view with rows
+    /// again, stands on the last row of the view and reads the rows upwards from it: on the page of `get_record_only_cell`
+    /// (WrTests.al, variant W: WR_W_Lookup_OrdNoneBlank `ord:=ok:B5:[ ] B5 B4 B3 B2 B1 A5 A4 A3 A2 A1`, then
+    /// `next=No:B5:`; the same in variant X). A page with both row triggers stands on the first row (`row_from_blank_row`).
+    pub(super) fn get_record_only_from_blank_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let blank = {
+            let s = st.borrow();
+            s.cursor == Cursor::None && s.window.is_empty() && !s.dirty && !s.draft
+        };
+        Ok(blank && self.get_record_only_rereads(st)?)
+    }
+
+    /// Whether SetValue of control `idx` ends with TestRowNotFound after the control's OnValidate ran with the entry: a control
+    /// in the repeater bound to a page variable, on the page of `get_record_only_cell` while it shows the blank row of a view
+    /// without rows (corpus pull request 2571, the TrySelect step after two Next calls that answered No:
+    /// WR_W_NoLookup_OrdNone, WR_L_Lookup_OrdNone and WR_LX_Lookup_OrdNone `sel=TestRowNotFound::v:`, then `got=,`: the
+    /// OnValidate logged and stored the blank row). A control bound to a field of Rec raises before its validation:
+    /// `shows_no_row`.
+    pub(super) fn get_record_only_no_row(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let var_in_repeater = {
+            let engine = self.engine();
+            matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Var(_)) && self.in_repeater(st, idx)
+        };
+        let blank = {
+            let s = st.borrow();
+            s.cursor == Cursor::None && s.window.is_empty() && !s.dirty && !s.draft && !s.gone_blank_shows_line
+        };
+        if !var_in_repeater || !blank || !self.has_source(st) || self.view_row_count(st)? != 0 {
+            return Ok(false);
+        }
+        Ok(self.get_record_only_rereads(st)?)
+    }
 }

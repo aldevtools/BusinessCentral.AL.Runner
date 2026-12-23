@@ -42,11 +42,13 @@ impl Session {
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
+        let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
             self.control_set_value_now(st, idx, args),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (Ok(_), None) if no_row => Err(row_not_found()),
             (r, _) => r,
         };
         if let (Ok(_), Some(held)) = (&r, refill_held) {

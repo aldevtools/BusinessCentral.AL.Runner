@@ -277,6 +277,25 @@ impl Session {
         Ok(())
     }
 
+    /// From the blank row of a view left without rows, to a view with rows again (`refresh_after_validate_filter`): the page
+    /// stands on the first row of the view (corpus testpage/RzUpdateFromValidate.al RZ_PlainWs_B_Empty_ThenCleared
+    /// `R:A;...;R:F;R:A;R:A;C:A`, a page with both row triggers); the page of `get_record_only_from_blank_row` stands on the
+    /// last row. `false` when the view holds no row to stand on.
+    pub(super) fn row_from_blank_row(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let which = if self.get_record_only_from_blank_row(st)? { "+" } else { "-" };
+        self.ret_used = true;
+        if !matches!(
+            self.record_op(RecordOp::Find, rec, &mut [Value::Text(which.into())])?,
+            Value::Boolean(true)
+        ) {
+            return Ok(false);
+        }
+        let mut s = st.borrow_mut();
+        s.cursor = Cursor::Row;
+        s.window.from_start = true;
+        Ok(true)
+    }
+
     /// `reread_view_from_row` for `refresh_after_validate_filter`: the row is read again only on a page that declares
     /// OnAfterGetCurrRecord (corpus testpage/RzUpdateFromValidate.al RZ_PlainList_* `R:C;R:E;R:C;R:A;R:C;R:C;C:C`); without it
     /// the reads end with the rows of the view (assumption `list-validate-filter-get-record-only`, corpus pull request 2571,
