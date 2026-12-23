@@ -17,3 +17,6 @@ IC Clock Tests::PlainInsertOfAnEventSubscriber_CreatedAt	ASSUMED install-row-cre
 IC Clock Tests::PlainInsert_CreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
 IC Clock Tests::QueryMaxOfCreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
 IC Clock Tests::WrittenAtCompanyOpen_CreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
+IC Clock Tests::TwoSubscribersOfOneCodeunit_First_CreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
+IC Clock Tests::TwoSubscribersOfOneCodeunit_Second_CreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
+IC Clean Tests::OneRoutineTable_SortOnCreatedAt	ASSUMED install-row-created-at (corpus PR 2614)
