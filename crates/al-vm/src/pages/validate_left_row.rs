@@ -232,9 +232,10 @@ impl Session {
         // BC drops the group 0 filter OnInit set before the page shows its rows, the runner keeps it (corpus pull request 2568,
         // SqoTests.al:1889 SQ_B_OnInit0_none_first_Edit): while that filter still stands, the page keeps main's answer.
         let init_filter_stands = st.borrow().init_group_0_filters.iter().any(|i| {
-            start.filters.iter().any(|f| {
-                crate::records::same_filters(std::slice::from_ref(i), std::slice::from_ref(f))
-            })
+            start
+                .filters
+                .iter()
+                .any(|f| crate::records::same_filters(std::slice::from_ref(i), std::slice::from_ref(f)))
         });
         if init_filter_stands {
             return Ok(None);
@@ -628,9 +629,7 @@ impl Session {
             return Ok(None);
         }
         // No merged corpus test reads the rows of a row that stays, for the pinned cells either.
-        al_builtins::assumptions::assume(
-            al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView,
-        );
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView);
         cell.assume(false);
         Ok(Some(first))
     }
@@ -701,9 +700,7 @@ impl Session {
                 let shows = decimal();
                 if shows {
                     // No merged corpus test reads this value, for the pinned cells either (RP_DateEmpty, RD_DateEmpty).
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView,
-                    );
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView);
                 }
                 Ok(shows)
             }
