@@ -1664,7 +1664,7 @@ impl Lowerer<'_> {
                 let id = match id.as_str() {
                     "FieldRef.Value#1" => {
                         let recv = member.then(|| kids[0].children().next()).flatten();
-                        self.fieldref_value_written_id(recv.as_ref(), Some(&kids[1]))
+                        self.fieldref_written_id(&id, recv.as_ref(), Some(&kids[1]))
                             .map_or(id, str::to_string)
                     }
                     _ => id,
@@ -2554,7 +2554,7 @@ fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {
         if let ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) = s
-            && id.written_base() == FIELDREF_VALUE_1
+            && *id == al_builtins::builtin_id::ids::FIELDREF_VALUEINTEGER_1
         {
             *id = FIELDREF_VALUE_1;
         }
