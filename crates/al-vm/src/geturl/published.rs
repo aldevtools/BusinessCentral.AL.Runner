@@ -62,7 +62,8 @@ fn url_name(name: &str) -> Option<String> {
 }
 
 impl Session {
-    /// The Api route of the page or query `id` (GetUrlPublishedOwnObject `ApiPage_*`, `ApiQuery_*`): PageType or QueryType
+    /// The Api route of the page or query `id` (GetUrlPublishedShapes `ApiPages_PublishedAddress`,
+    /// `Queries_PublishedAddress`): PageType or QueryType
     /// API; no APIVersion reads `beta`, of several versions the one [`api_version`] picks answers. The declared case of
     /// publisher, group and EntitySetName stays.
     fn api_route(&self, kind: ObjKind, id: i32) -> ApiRoute {
@@ -291,7 +292,7 @@ impl Session {
 
 /// The version of the address from the APIVersion column (versions joined by `,`): the only one, or of several the
 /// `v<major>.<minor>` with the highest major number, compared as numbers, `beta` below every one of them
-/// (GetUrlPublishedOwnObject `ApiVersions_*`). `None` for two versions that share the highest major, which is not measured.
+/// (GetUrlPublishedShapes `ApiPages_PublishedAddress`). `None` for two versions that share the highest major, which is not measured.
 fn api_version(joined: &str) -> Option<&str> {
     if !joined.contains(',') {
         return Some(joined);
