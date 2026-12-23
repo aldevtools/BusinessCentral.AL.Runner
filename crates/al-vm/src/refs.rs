@@ -30,6 +30,7 @@ use std::sync::OnceLock;
 
 type Rec = Rc<RefCell<RecordState>>;
 mod fieldref_arg;
+mod key_index;
 mod open_target;
 
 type Lib = Rc<RefCell<LibraryValue>>;
@@ -1201,6 +1202,9 @@ impl Session {
 
     fn recordref_op_gated(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
+        if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+            self.mark_key_order(rec.borrow().table, method == "CurrentKeyIndex");
+        }
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -1254,7 +1258,7 @@ impl Session {
                 crate::records::MEDIA_KEY
             )));
         }
-        self.handover_connection_check(src)
+        self.copied_crm_record_check(src)
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
@@ -1455,15 +1459,7 @@ impl Session {
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)
             }
-            "Duplicate" => {
-                // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
-                // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
-                let copy = rec.borrow().clone();
-                Ok(handle(
-                    "RecordRef",
-                    LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
-                ))
-            }
+            "Duplicate" => self.rr_duplicate(&rec),
             "SystemIdNo" | "SystemCreatedAtNo" | "SystemCreatedByNo" | "SystemModifiedAtNo" | "SystemModifiedByNo" => {
                 let field = method.trim_end_matches("No").replace("SystemIdNo", "SystemId");
                 match t.fields.iter().find(|f| f.name == field) {
@@ -1629,38 +1625,24 @@ impl Session {
                     _ => -1,
                 }))
             }
-            "KeyIndex" => {
-                let i = int_arg(args, 0)?;
-                match usize::try_from(i - 1)
-                    .ok()
-                    .filter(|k| *k < key_count(&self.base_table(&t)))
-                {
-                    Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
-                    // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
-                    // assumption `last-error-flag-runtime-errors`. A table with a `Removed` key (its own or an
-                    // extension's, which are not in `keys`) raises the array error instead.
-                    None => {
-                        assume(Assumption::LastErrorFlagRuntimeErrors);
-                        let removed = self.engine.program.objects[t.object as usize]
-                            .table
-                            .as_ref()
-                            .is_some_and(|d| !d.removed_key_declared_in.is_empty());
-                        let e = if removed {
-                            let (message, code) = al_ir::INDEX_OUTSIDE_ARRAY;
-                            crate::transactions::al_error_code(message, code)
-                        } else {
-                            index_out_of_bounds()
-                        };
-                        Err(al_builtins::native::flag_same_text(e))
-                    }
-                }
-            }
+            "KeyIndex" => self.recordref_key_index(rec, &t, args),
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
             // ref (corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_FieldRef_ReturnsDefault_WithoutFind, corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_SetRangeFindFirst_LoadsData).
             "SetTable" => self.rr_set_table_counted(&rec, lib, args),
             other => unsupported(format!("RecordRef.{other}")),
         }
+    }
+
+    /// `RecordRef.Duplicate`. A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
+    /// corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
+    fn rr_duplicate(&self, rec: &Rec) -> Result<Value, Signal> {
+        self.copied_crm_record_check(rec)?;
+        let copy = rec.borrow().clone();
+        Ok(handle(
+            "RecordRef",
+            LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
+        ))
     }
 
     /// `RecordRef.SetTable`: the record variable took the ref's filters, a write of its filters (the page's filter reading counts
@@ -1761,6 +1743,7 @@ impl Session {
         // SetTable_TempIntoPermanent_State, _Insert, _ModifyDelete, _FilteredSource, SetTable_PermanentIntoTemporary_State).
         // The record keeps its own SecurityFiltering, also one a SecurityFiltering(x) call set (al-language/reports/runtime/
         // SFSecurityFilteringFlow.al:236-250, :261-265); ReadIsolation passes, below.
+        self.open_crm_record(dst)?;
         if !Rc::ptr_eq(rec, dst) {
             let s = rec.borrow();
             // SetTable does not move the target either (:123-127); GetTable takes the company.
