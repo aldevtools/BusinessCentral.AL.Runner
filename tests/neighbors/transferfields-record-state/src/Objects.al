@@ -231,3 +231,12 @@ page 50516 "TRS Contact Action Card"
         }
     }
 }
+
+// The removed and the live field on the pairs of further primary key shapes.
+tableextension 50516 "TRS Text Cust Ext" extends "TRS Text Cust" { fields { field(50000; "Group No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } } }
+tableextension 50517 "TRS Text Cont Ext" extends "TRS Text Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }
+tableextension 50518 "TRS Two Cust Ext" extends "TRS Two Cust" { fields { field(50000; "Group No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } } }
+tableextension 50519 "TRS Two Cont Ext" extends "TRS Two Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }
+tableextension 50520 "TRS Wide Cust Ext" extends "TRS Wide Cust" { fields { field(50000; "Group No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } } }
+tableextension 50521 "TRS Wide Cont Ext" extends "TRS Wide Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }
+tableextension 50522 "TRS Num Cont Ext" extends "TRS Num Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }

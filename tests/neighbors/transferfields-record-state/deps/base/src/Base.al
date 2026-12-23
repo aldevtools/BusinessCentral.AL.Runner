@@ -112,3 +112,13 @@ table 50547 "TRS Own Tgt"
 // Pair G: a removed Code[10] field into a FlowField of the same number (a FlowField is no stored field).
 table 50550 "TRS Left G" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
 table 50551 "TRS Right G" { fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+
+// Pairs of further primary key shapes (the neighbor app adds the two fields): Text[30], two fields, a Code[30] key no probe
+// ran, and a target whose key field has another number than the source's.
+table 50552 "TRS Text Cust" { fields { field(1; "No."; Text[30]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50553 "TRS Text Cont" { fields { field(1; "No."; Text[30]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50554 "TRS Two Cust" { fields { field(1; "No."; Code[20]) { } field(3; "Line No."; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.", "Line No.") { } } }
+table 50555 "TRS Two Cont" { fields { field(1; "No."; Code[20]) { } field(3; "Line No."; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.", "Line No.") { } } }
+table 50556 "TRS Wide Cust" { fields { field(1; "No."; Code[30]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50557 "TRS Wide Cont" { fields { field(1; "No."; Code[30]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+table 50558 "TRS Num Cont" { fields { field(3; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }

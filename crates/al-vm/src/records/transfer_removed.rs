@@ -2,16 +2,17 @@
 //! value and nothing raises. `recmeta.rs` `transfer_field` asks [`removed_pair_measured`] for the assumption entry of one
 //! field move: `transferfields-removed-field` (corpus PR 1486), `transferfields-removed-source` (corpus PR 1743),
 //! `transferfields-removed-source-other-app` (corpus PR 1796, al-runner issue 6924) or `transferfields-removed-source-types`
-//! (corpus PR 2026) or `transferfields-removed-text-code` (corpus PR 2067) or `transferfields-removed-state` (corpus PR 2309, `state.rs`: the
-//! cells that no history of a record decides). A cell is the removed side, the type pair, the two
+//! (corpus PR 2026) or `transferfields-removed-text-code` (corpus PR 2067) or `transferfields-removed-state` (corpus PR 2309 and PR 2629,
+//! `state.rs`: the cells that no history of a record decides). A cell is the removed side, the type pair, the two
 //! arguments, the [`Layout`] of the apps of the tables and of the fields and, for the last, the [`MoveState`] of the records.
 //! Entry points: [`removed_pair_measured`], [`enum_facts`].
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::{MethodTrail, RecordOp};
-use al_builtins::value::{ReadBy, RecordState, RowOrigin, RtType};
+use al_builtins::value::{ReadBy, RecordState, RowOrigin, RtType, Value};
 
 use crate::state::{TxState, TxWrite, TxWriteKind};
+use al_data::TableDef;
 use al_data::memory::MemStore;
 
 mod state;
@@ -92,6 +93,26 @@ pub(crate) struct MoveState {
     pub(crate) rows: Rows,
     /// The target field is declared ObsoleteState = Pending.
     pub(crate) target_pending: bool,
+    /// The two primary keys, and the key of a partly loaded target, are of a shape of corpus PR 2309 or PR 2629.
+    pub(crate) keys_measured: bool,
+}
+
+impl MoveState {
+    /// The state of one field move: `source` and `target` are each side's table and record, `copied` the values
+    /// TransferFields copies from.
+    pub(crate) fn of(
+        (from, source): (&TableDef, &RecordState),
+        (to, target): (&TableDef, &RecordState),
+        copied: &[Value],
+        (tx, store): (&TxState, &MemStore),
+        target_pending: bool,
+    ) -> MoveState {
+        MoveState {
+            rows: Rows::of(source, target, tx, store),
+            target_pending,
+            keys_measured: state::keys_measured((from, copied), (to, target)),
+        }
+    }
 }
 
 /// The records of one field move, the target built in memory (no row origin, no record method ever called on it) in each but

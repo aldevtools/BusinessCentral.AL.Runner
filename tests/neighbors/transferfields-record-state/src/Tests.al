@@ -1,7 +1,8 @@
 // What TransferFields of a removed Customer field into a live Contact field does for each state of the two records, and the
 // whole chain of a customer inserted with its OnInsert trigger (Contact.Init, Contact.TransferFields(Customer), Contact.Insert).
-// The answer BC gives is the one of the cells already measured (corpus PR 2067): the contact field keeps its value, the live
-// fields are copied. Each test names the state of the target or the source that is not the one of a measured cell.
+// The expected answers are those of corpus PR 2309 (TransferFieldsRemovedState.al) and, for the further primary keys and
+// histories, of corpus PR 2629 (TransferFieldsRemovedStateMore.al): the contact field keeps its value, the live fields are
+// copied. The line numbers in the comments are those of 2309 unless they name 2629.
 codeunit 50510 "TRS Tests"
 {
     Subtype = Test;
@@ -488,7 +489,7 @@ codeunit 50510 "TRS Tests"
     end;
 
     // The shape of a base application's customer modify: the OnModify trigger passes Rec by var to a codeunit that gets the contact
-    // (a row) and copies the customer (a row) into it. A row on both sides has no cell.
+    // (a row) and copies the customer (a row) into it (:3619).
     [Test]
     procedure Chain_ModifyWithTrigger_RowIntoRow()
     var Cust: Record "TRS Customer"; Cont: Record "TRS Contact"; Del: Record "TRS Customer"; DelCont: Record "TRS Contact";
@@ -602,6 +603,91 @@ codeunit 50510 "TRS Tests"
         Cont.Get('X1');
         Cont.TransferFields(Cust);
         Check(Result(Cont), 'C1/Adam/OLD');
+    end;
+    // Further primary keys and histories (2629).
+
+    [Test]
+    procedure Key_Text30_SourceAfterGet_TargetAfterInit()
+    var Cust: Record "TRS Text Cust"; Cont: Record "TRS Text Cont";
+    begin
+        Cust.DeleteAll(false);
+        Cust."No." := 'Key one'; Cust.Name := 'Adam'; Cust.Insert(false);
+        Clear(Cust); Cust.Get('Key one');
+        Cont.Init();
+        Cont."Prior No." := 'KEEP';
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + '/' + Cont.Name + '/' + Cont."Prior No.", 'Key one/Adam/KEEP');
+    end;
+
+    [Test]
+    procedure Key_TwoFields_SourceBuilt_TargetAfterGet()
+    var Cust: Record "TRS Two Cust"; Cont: Record "TRS Two Cont";
+    begin
+        Cont.DeleteAll(false);
+        Cont."No." := 'K2'; Cont."Line No." := 20000; Cont."Prior No." := 'KEEP'; Cont.Insert(false);
+        Clear(Cont); Cont.Get('K2', 20000);
+        Cust."No." := 'K1'; Cust."Line No." := 10000; Cust.Name := 'Adam';
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + '/' + Format(Cont."Line No.", 0, 9) + '/' + Cont.Name + '/' + Cont."Prior No.", 'K1/10000/Adam/KEEP');
+    end;
+
+    local procedure StoreContact(No: Code[20]; Prior: Code[20])
+    var Cont: Record "TRS Contact";
+    begin
+        Cont."No." := No; Cont.Name := 'Stored'; Cont."Prior No." := Prior; Cont.Insert(false);
+    end;
+
+    [Test]
+    procedure Target_AfterFindFirst_SourceInMemory()
+    var Cust: Record "TRS Customer"; Cont: Record "TRS Contact";
+    begin
+        Cleanup();
+        StoreContact('X1', 'KEEP');
+        StoreContact('X2', 'KEEP2');
+        Cont.FindFirst();
+        FillSource(Cust);
+        Cont.TransferFields(Cust);
+        Check(Result(Cont), 'C1/Adam/KEEP');
+    end;
+
+    [Test]
+    procedure Target_AfterModify_SourceInMemory()
+    var Cust: Record "TRS Customer"; Cont: Record "TRS Contact";
+    begin
+        Cleanup();
+        StoreContact('X1', 'OLD');
+        Cont.Get('X1');
+        Cont."Prior No." := 'KEEP';
+        Cont.Modify(false);
+        FillSource(Cust);
+        Cont.TransferFields(Cust);
+        Check(Result(Cont), 'C1/Adam/KEEP');
+    end;
+
+    [Test]
+    procedure Target_PartiallyLoadedWithTheSourceKey()
+    var Cust: Record "TRS Customer"; Cont: Record "TRS Contact";
+    begin
+        Cleanup();
+        StoreContact('C1', 'KEEP');
+        Cont.SetLoadFields(Name);
+        Cont.Get('C1');
+        FillSource(Cust);
+        Cont.TransferFields(Cust);
+        Check(Result(Cont), 'C1/Adam/KEEP');
+    end;
+
+    [Test]
+    procedure Source_AfterGetBySystemId_TargetAfterInit()
+    var Cust: Record "TRS Customer"; Other: Record "TRS Customer"; Cont: Record "TRS Contact";
+    begin
+        StoreSource();
+        Other.Get('C1');
+        Cust.GetBySystemId(Other.SystemId);
+        Cont.Init();
+        Cont."Prior No." := 'KEEP';
+        Cont.TransferFields(Cust);
+        Check(Result(Cont), 'C1/Adam/KEEP');
     end;
 }
 
@@ -816,6 +902,42 @@ codeunit 50512 "TRS Neighbors"
         R.Init();
         R.TransferFields(L);
         Check(R."No." + '/' + R.Name, 'L1/Adam');
+    end;
+    // A primary key no probe ran, a target key field of another number (the copy would leave the key) and a partly loaded
+    // target whose key is not the source's.
+
+    [Test]
+    procedure Key_Code30_SourceBuilt_TargetAfterInit()
+    var Cust: Record "TRS Wide Cust"; Cont: Record "TRS Wide Cont";
+    begin
+        Cust."No." := 'C1'; Cust.Name := 'Adam';
+        Cont.Init();
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + '/' + Cont.Name + '/' + Cont."Prior No.", 'C1/Adam/');
+    end;
+
+    [Test]
+    procedure Key_AnotherFieldNumber_SourceBuilt_TargetAfterInit()
+    var Cust: Record "TRS Customer"; Cont: Record "TRS Num Cont";
+    begin
+        Cust."No." := 'C1'; Cust.Name := 'Adam';
+        Cont.Init();
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + '/' + Cont.Name + '/' + Cont."Prior No.", '/Adam/');
+    end;
+
+    [Test]
+    procedure Target_PartiallyLoadedWithAnotherKey()
+    var Cust: Record "TRS Customer"; Cont: Record "TRS Contact";
+    begin
+        Cont.DeleteAll(false);
+        Cont."No." := 'X1'; Cont."Prior No." := 'KEEP'; Cont.Insert(false);
+        Clear(Cont);
+        Cont.SetLoadFields(Name);
+        Cont.Get('X1');
+        Cust."No." := 'C1'; Cust.Name := 'Adam';
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + '/' + Cont.Name, 'C1/Adam');
     end;
 }
 
