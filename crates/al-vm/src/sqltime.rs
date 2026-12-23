@@ -347,9 +347,10 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
                 insert: InsertEvidence::Pinned,
             }));
         }
-        (d, 43_200_000) if d == jan1752() => {
+        // Local BC of the 30 series (al-runner issue 10437): midnight and noon.
+        (d, 0 | 43_200_000) if d == jan1752() => {
             return Ok(Some(Shown {
-                value: "01/01/1752 12:00 PM".into(),
+                value: format!("01/01/1752 12:00 {}", if in_day == 0 { "AM" } else { "PM" }),
                 kind: BadKind::DateTimeJan1752,
                 insert: InsertEvidence::ModifyAllOnly,
             }));
