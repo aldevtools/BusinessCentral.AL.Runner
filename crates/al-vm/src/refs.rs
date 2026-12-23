@@ -30,6 +30,7 @@ use std::sync::OnceLock;
 
 type Rec = Rc<RefCell<RecordState>>;
 mod fieldref_arg;
+mod key_index;
 mod open_target;
 
 type Lib = Rc<RefCell<LibraryValue>>;
@@ -1598,34 +1599,7 @@ impl Session {
             }
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
             "CurrentKeyIndex" => self.recordref_current_key_index(&rec, &t, args),
-            "KeyIndex" => {
-                let i = int_arg(args, 0)?;
-                if self.key_order_assumed(&self.base_table(&t)) {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableExtensionKeyOrder);
-                }
-                let bt = self.base_table(&t);
-                self.mark_no_system_key(&bt, i);
-                match usize::try_from(i - 1).ok().filter(|k| *k < self.key_count(&bt)) {
-                    Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
-                    // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
-                    // assumption `last-error-flag-runtime-errors`. A table with a `Removed` key (its own or an
-                    // extension's, which are not in `keys`) raises the array error instead.
-                    None => {
-                        assume(Assumption::LastErrorFlagRuntimeErrors);
-                        let removed = self.engine.program.objects[t.object as usize]
-                            .table
-                            .as_ref()
-                            .is_some_and(|d| !d.removed_key_declared_in.is_empty());
-                        let e = if removed {
-                            let (message, code) = al_ir::INDEX_OUTSIDE_ARRAY;
-                            crate::transactions::al_error_code(message, code)
-                        } else {
-                            index_out_of_bounds()
-                        };
-                        Err(al_builtins::native::flag_same_text(e))
-                    }
-                }
-            }
+            "KeyIndex" => self.recordref_key_index(rec, &t, args),
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
             // ref (corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_FieldRef_ReturnsDefault_WithoutFind, corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_SetRangeFindFirst_LoadsData).
