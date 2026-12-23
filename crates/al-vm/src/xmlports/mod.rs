@@ -686,6 +686,10 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 /// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
 const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 
+/// The filter group of a measured root-with-lines port's link (`xp_link_filter`): BC's Link group, apart from the view's group and
+/// the caller's.
+const XP_LINK_GROUP: i32 = 4;
+
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;
 

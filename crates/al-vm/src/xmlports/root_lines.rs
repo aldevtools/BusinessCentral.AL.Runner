@@ -597,6 +597,11 @@ impl Session {
                     );
                 };
                 if matches!(kind, TriggerError::Raised | TriggerError::Unhandled) {
+                    // An empty text (`Error('')`, also from a variable or a format) is named by the platform's exception text
+                    // (XpRtEmpty.al), in both triggers, whether the result is used or not.
+                    if kind == TriggerError::Raised && e.message.is_empty() {
+                        e.message = "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.".into();
+                    }
                     e.message = format!(
                         "Could not process node {}. The following error occurred: {}",
                         n.xml_name, e.message

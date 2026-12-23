@@ -483,17 +483,16 @@ impl Session {
         let Some(link) = n.link_node else { return Ok(()) };
         let rec = self.xp_record(inst, n)?;
         let parent = self.xp_record(inst, schema.node(link))?;
-        // The passed record of the line table with a filter on a link field (corpus PR 2361, XpRtFilters.al:33 Filter_*_LineRecord, "line
-        // filter Head No. H03": the head H01 written with one empty line): the link is ANDed with that filter, in a filter group of its
-        // own, instead of replacing it. Every other port keeps the replacing SetRange.
+        // A measured root-with-lines port: the link is ANDed with the passed record's filter on a link field (corpus PR 2361,
+        // XpRtFilters.al:33 Filter_*_LineRecord) and with the line's SourceTableView filter on it (XpRtLink.al), so it has a filter
+        // group of its own. Every other port keeps the replacing SetRange.
         let anded = shape::zero_once_root_with_lines(schema, link);
         for &(own, other) in &n.link_fields {
             let v = parent.borrow().fields[other].clone();
             self.ret_used = false;
-            let own_filter = anded && rec.borrow().filters.iter().any(|f| f.group == 0 && f.field == own);
             let group = rec.borrow().filter_group;
-            if own_filter {
-                rec.borrow_mut().filter_group = XP_VIEW_GROUP;
+            if anded {
+                rec.borrow_mut().filter_group = XP_LINK_GROUP;
             }
             let set = self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v]);
             rec.borrow_mut().filter_group = group;
