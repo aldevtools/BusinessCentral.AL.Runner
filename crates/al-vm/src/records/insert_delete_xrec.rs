@@ -51,6 +51,7 @@ use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
     XrecReaders,
 };
+use super::xrec_view_to_rec::{View, ViewTouch};
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -65,7 +66,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
-pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: a copy from it, a method that writes its view other than Clear and a Modify that BC answers with DB:RecordChanged are not served";
+pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only the record methods that a cell runs are served (insert_delete_xrec_op), and Clear and Modify not in every call";
 
 /// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id and publisher "Microsoft" (main's
 /// match; that a table of these ids in another Microsoft-published app also matches is runner issue 10027): Customer
@@ -385,10 +386,17 @@ pub(crate) struct LiveCall {
     after_whole_write: bool,
     /// A record method other than the measured ones ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`).
     touched: Rc<Cell<bool>>,
+    /// A method that reads or writes only the view ran on Rec since the call, or a trigger wrote the view of the xRec it
+    /// got (`xrec_view_to_rec.rs` `one_view_method`): the xRec of a later extension trigger of a single statement has the
+    /// fields at the call and Rec's view, read under `xrec-rec-one-view`.
+    view_touched: Rc<ViewTouch>,
     /// A trigger changed the view of the xRec it got, or the fields of an xRec that is not the call's (main's xRec of the
     /// table's own trigger): which xRec a later trigger sees is not measured. The fields and the load state of the call's
     /// xRec are handed on (`write_call_xrec.rs` `XrecBuffer`).
     changed: Cell<bool>,
+    /// The view a trigger of this single statement left the xRec with after a `Clear` of it
+    /// ([`LiveCall::xrec_view_as_bc`]): the xRec of every later trigger has it (cells `V_*_FK_CLR`, `V_*_K_CLR`).
+    view_after_clear: RefCell<Option<XrecView>>,
     /// A row of a `DeleteAll` that runs through the live cursor (`RowOf::Cursor`).
     cursor_row: bool,
     /// On this version a `Clear(xRec)` in a trigger of such a row lets the statement go on (`al_version::
@@ -404,6 +412,46 @@ pub(crate) struct LiveCall {
 }
 
 impl LiveCall {
+    /// The call's [`ViewTouch`], for a single statement (no row of a `DeleteAll`).
+    pub(super) fn statement_view_touch(&self) -> Option<Rc<ViewTouch>> {
+        self.statement.then(|| self.view_touched.clone())
+    }
+
+    /// Whether the trigger that just returned left its xRec `x` with the view BC gives it: a single statement's trigger
+    /// that cleared it (`xrec_view_to_rec.rs` `Session::clear_of_call_xrec`: the view it has now is the call's from
+    /// here on, [`LiveCall::view_after_clear`]), the cleared cursor row ([`LiveCall::row_view_cleared`]), or the view
+    /// `before` ([`view_held`]).
+    fn xrec_view_as_bc(&self, rec: &Rec, x: &RecordState, before: &XrecView) -> bool {
+        if self.view_touched.cleared_in_trigger() {
+            self.view_after_clear.replace(Some(XrecView::of(x)));
+            return true;
+        }
+        let after_clear = self.view_after_clear.borrow();
+        after_clear.as_ref().is_some_and(|v| view_held(self, x, v))
+            || self.row_view_cleared(rec, x, before)
+            || view_held(self, x, before)
+    }
+
+    /// Whether Rec `r` has the view of the call, its filters aside: the view at the call, or the one view a `Clear` of
+    /// the xRec left ([`LiveCall::view_after_clear`]; cells `V_BI_FK_CLR`, `V_BD_K_CLR`: the table's own trigger after
+    /// it gets the call's xRec).
+    fn rec_has_call_view(&self, r: &RecordState) -> bool {
+        let view = XrecView::of(r);
+        let after_clear = self.view_after_clear.borrow();
+        view.same_beside_filters(&self.view) || after_clear.as_ref().is_some_and(|v| view.same_beside_filters(v))
+    }
+
+    /// A trigger changed the xRec `x` it got with `fields`: in a single statement a change of its view only leaves the
+    /// call measured ([`LiveCall::view_touched`]); a change of its fields, and any change in a row of a `DeleteAll`,
+    /// ends the measured shape.
+    fn note_xrec_change(&self, x: &RecordState, fields: &[Value], handed: Option<&View>) {
+        if self.statement && fields_identical(&x.fields, fields) {
+            self.view_touched.xrec_view_after(x, handed);
+        } else {
+            self.changed.set(true);
+        }
+    }
+
     /// Records that the call serves an unmarked xRec that may differ from main's: a test that can read it passes flagged
     /// (`xrec-insert-delete-call`). A marked xRec flags on its reads instead ([`served_xrec_read`]).
     fn serve(&self) {
@@ -512,7 +560,7 @@ impl CallXRec {
     /// record methods of `insert_delete_cells.rs` `CellReads::measured` that trigger runs on Rec leave the call measured.
     fn watch_own_trigger(&self, on: bool) {
         for (_, touched, by) in self.watch.borrow_mut().iter_mut() {
-            if let WatchedBy::InsertDeleteCall(cell) = by
+            if let WatchedBy::InsertDeleteCall(cell, _) = by
                 && Rc::ptr_eq(touched, &self.live.touched)
             {
                 cell.own_trigger = on;
@@ -803,14 +851,17 @@ impl Session {
         let xrec_named = self.table_code_names_xrec(table);
         let placement_pinned = xrec_named && self.placement_pinned(t);
         let touched = Rc::new(Cell::new(false));
+        let view_touched = Rc::new(ViewTouch::of_call(delete_all.is_some()));
         let handle = Rc::as_ptr(rec) as usize;
         let cell = CellReads {
             kind,
             own_trigger: false,
         };
-        self.ext_before_watch
-            .borrow_mut()
-            .push((handle, touched.clone(), WatchedBy::InsertDeleteCall(cell)));
+        self.ext_before_watch.borrow_mut().push((
+            handle,
+            touched.clone(),
+            WatchedBy::InsertDeleteCall(cell, view_touched.clone()),
+        ));
         let xfilters = caller.borrow().filters.clone();
         let xview = {
             let mut x = rec.borrow().clone();
@@ -828,7 +879,9 @@ impl Session {
             app_table: !microsoft,
             after_whole_write: rec.borrow().fields_from_other,
             touched,
+            view_touched,
             changed: Cell::new(false),
+            view_after_clear: RefCell::new(None),
             cursor_row: matches!(delete_all, Some(RowOf::Cursor(_))),
             clear_goes_on: al_version::xrec_clear_in_cursor_row_goes_on(self.engine.target.as_ref()),
             view_cleared: Cell::new(false),
@@ -980,10 +1033,7 @@ impl Session {
         first_miss([
             (!live.touched.get(), ExtXrecMiss::RecTouched),
             (!live.changed.get(), ExtXrecMiss::XrecChanged),
-            (
-                XrecView::of(&rec.borrow()).same_beside_filters(&live.view),
-                ExtXrecMiss::ViewChanged,
-            ),
+            (live.rec_has_call_view(&rec.borrow()), ExtXrecMiss::ViewChanged),
         ])
     }
 
@@ -1289,7 +1339,8 @@ impl Session {
         // runs as on main.
         let order_on_read = live.xrec_named && !live.placement_pinned && self.same_app_code_order_assumed(t, name);
         for (o, r) in self.ext_triggers_in_order(t, name) {
-            let miss = Self::call_miss_now(live, rec);
+            let at_rest = self.shared_views.at_rest();
+            let miss = Self::call_miss_now(live, rec).or_else(|miss| Self::one_view_call(live, miss, at_rest));
             let measured = miss.is_ok();
             let x = if measured {
                 call.xrec(rec)
@@ -1300,6 +1351,12 @@ impl Session {
             if measured && order_on_read {
                 x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById);
             }
+            let handed = if measured {
+                live.view_touched.flag_handed_xrec(&mut x.borrow_mut());
+                live.view_touched.handed_view(&x.borrow())
+            } else {
+                None
+            };
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();
             }
@@ -1316,12 +1373,25 @@ impl Session {
             if measured {
                 call.write.call().trigger_returned(&x);
                 let x = x.borrow();
-                if !(live.row_view_cleared(rec, &x, &live.xview) || view_held(live, &x, &live.xview)) {
-                    live.changed.set(true);
+                if !live.xrec_view_as_bc(rec, &x, &live.xview) {
+                    live.note_xrec_change(&x, &live.fields, handed.as_ref());
                 }
             }
         }
         Ok(())
+    }
+
+    /// A single statement's call whose only miss is `ViewChanged`: Rec's view changed since the call and nothing else
+    /// did. The extension trigger's xRec is the call's, with Rec's view now (`xrec-rec-one-view`: the cells of every
+    /// extension trigger after a write of the view through Rec or xRec in an earlier one). A row of a `DeleteAll` keeps
+    /// the miss, and so does a statement that runs while the views are not `at_rest` (`SharedViews::at_rest`).
+    fn one_view_call(live: &LiveCall, miss: ExtXrecMiss, at_rest: bool) -> Result<(), ExtXrecMiss> {
+        if at_rest && live.statement && miss == ExtXrecMiss::ViewChanged {
+            live.view_touched.view_changed();
+            Ok(())
+        } else {
+            Err(miss)
+        }
     }
 
     /// A record method on an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs` `unpinned_buffer_op`). The call's xRec is
@@ -1333,6 +1403,7 @@ impl Session {
     /// - `Modify()`, `Modify(false)` and `Modify(true)` of the xRec of the innermost call of its table, there and in a
     ///   procedure that got the xRec (acts 13 and 14, and review round 3, cells `N_S1_EBD_7` to `N_S1_EBD_9`, corpus PR
     ///   2478: its modify triggers run, then the `Delete` raises DB:RecordChanged;
+    ///   review round 4, cells `N_S4_*` and `N_S1_ED_*`, `N_S1_EAD_*`, `N_S2_ED_*`, `N_S2_EAD_*`: the other triggers;
     ///   [`Session::xrec_modify_before_version_compare`]);
     /// - the reads of XRecInsDelObjects.al:112-137 `LogTrigger` in code of a table extension (`GetFilters`, `MarkedOnly`,
     ///   `CurrentKey`, `Count`), and the table's metadata (`metadata`: it reads neither its buffer nor its view), as on main.
@@ -1358,13 +1429,10 @@ impl Session {
                 true
             }
             // Where the statement ends after the row whose trigger cleared its xRec (`LiveCall::cursor_row_clear`), the
-            // extension's triggers keep main's refusal of the `Clear`, the one after the row's last event included
-            // (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`: no later trigger reads `LiveCall::changed`).
-            RecordOp::Clear
-                if in_extension && self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) =>
-            {
-                false
-            }
+            // extension's triggers and the table's procedures keep main's refusal of the `Clear`, the one after the row's
+            // last event included (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`, `N_S2_EAD_16`: no later
+            // trigger reads `LiveCall::changed`).
+            RecordOp::Clear if self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) => false,
             RecordOp::Get
             | RecordOp::Init
             | RecordOp::Clear
@@ -1378,7 +1446,7 @@ impl Session {
             }
             _ => metadata,
         };
-        if !measured {
+        if !measured && !self.shared_views.method_served(XREC_OF_INSERT_DELETE_CALL, method) {
             return Err(Signal::unsupported(format!(
                 "Record.{}(): {XREC_OF_INSERT_DELETE_CALL}",
                 method.name()
@@ -1398,13 +1466,15 @@ impl Session {
     }
 
     /// A `Modify` through the call's xRec `x` (or a copy of it) that keeps main's refusal:
-    /// - in an `Insert(true)` statement whose xRec holds another row version than the inserted row: BC raises
+    /// - in an `Insert(true)` statement whose xRec was read at another row version than the inserted row has: BC raises
     ///   DB:RecordChanged at the Modify (al-runner PR 11106 review round 2, cells `C_S3_EAI_13`, `_14`; with the row's own
     ///   version it writes, `C_S4_EAI_13`; corpus PR 2478). That compare is not built (al-runner issue 11109);
     /// - in a row of a `DeleteAll(true)` whose row is gone (`C_S5_EAD_13`, `_14`);
     /// - in a `Delete(true)` statement with the answer used or inside a TryFunction (no cell).
     ///
-    /// Every other one runs: in a `Delete(true)` statement it writes the row and the delete raises DB:RecordChanged; where
+    /// Every other one runs. An xRec that was never read holds no row version and writes the inserted row, also with a
+    /// load list (`C_S4_EAI_13`, `_14`, corpus PR 2478; `Modify(true)` and the load list: corpus PR 2545, `N_S4_EAI_7`,
+    /// `L_*`). In a `Delete(true)` statement it writes the row and the delete raises DB:RecordChanged; where
     /// no row is stored it raises DB:RecordNotFound (`C_S1_EAD_13`, `C_S3_EBI_13`).
     fn xrec_modify_before_version_compare(&mut self, x: &Rec) -> Result<bool, Signal> {
         let table = x.borrow().table as usize;
@@ -1432,8 +1502,11 @@ impl Session {
             return Ok(false);
         }
         let version = (t.fields.iter()).position(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION);
-        let same_version = version.is_some_and(|i| x.borrow().fields[i].identical(&stored[i]));
-        Ok(!same_version)
+        let read_at_another = version.is_none_or(|i| {
+            let mine = &x.borrow().fields[i];
+            !matches!(mine, Value::BigInteger(0)) && !mine.identical(&stored[i])
+        });
+        Ok(read_at_another)
     }
 
     /// The routine running now is a trigger `OnBeforeInsert` or `OnBeforeDelete` (of a table extension, at the caller).
@@ -1514,9 +1587,10 @@ impl Session {
             let taken = call.is_some() && by.write().is_some_and(|w| w.trigger_returned(x));
             if let (Some(c), Some((fields, view))) = (call, before) {
                 let xs = x.borrow();
-                let view_as_bc = c.live.row_view_cleared(rec, &xs, &view) || view_held(&c.live, &xs, &view);
+                let view_as_bc = c.live.xrec_view_as_bc(rec, &xs, &view);
                 if !((taken || fields_identical(&xs.fields, &fields)) && view_as_bc) {
-                    c.live.changed.set(true);
+                    // The trigger's own xRec takes an act on Rec and a write through xRec alike: not told apart here.
+                    c.live.note_xrec_change(&xs, &fields, None);
                 }
             }
         }

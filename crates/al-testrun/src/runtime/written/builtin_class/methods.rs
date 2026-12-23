@@ -57,7 +57,7 @@ const METHODS: &[(&str, &str)] = &[
     ),
     (
         "FieldRef",
-        "Active CalcField CalcSum Caption Class EnumValueCount FieldError GetEnumValueCaption \
+        "Active CalcField CalcSum Caption Class EnumValueCount FieldError FieldErrorLiteral GetEnumValueCaption \
          GetEnumValueCaptionFromOrdinalValue GetEnumValueName GetEnumValueNameFromOrdinalValue \
          GetEnumValueOrdinal GetFilter GetRangeMax GetRangeMin IsEnum IsOptimizedForTextSearch Length Name \
          Number OptionCaption OptionMembers OptionString Record Relation SetFilter SetFilterFieldRefValue SetFilterLabel \

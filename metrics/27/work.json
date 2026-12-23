@@ -67,7 +67,7 @@
       "objects_loaded": 34080,
       "objects_lowered": 5355,
       "routines_lowered": 418,
-      "tests_run": 87
+      "tests_run": 99
     },
     "main": {
       "baseline_rows": 5452,
@@ -84,7 +84,7 @@
       "objects_loaded": 34200,
       "objects_lowered": 24479,
       "routines_lowered": 135701,
-      "tests_run": 43853
+      "tests_run": 44095
     },
     "server settings: DisableWriteInsideTryFunctions=false": {
       "baseline_rows": 4955,
@@ -118,7 +118,7 @@
       "objects_loaded": 203324,
       "objects_lowered": 29955,
       "routines_lowered": 136520,
-      "tests_run": 44000
+      "tests_run": 44254
     }
   }
 }

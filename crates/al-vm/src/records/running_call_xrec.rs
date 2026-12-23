@@ -239,6 +239,10 @@ impl Session {
         if let Some((call, place)) = self.write_call_proc_xrec(object, rc, f) {
             return ProcXrec::OfWriteCall(call, place);
         }
+        // The chain from an extension's OnAfterInsert or OnAfterDelete through a codeunit (`write_call_xrec/ext_trigger_chain.rs`).
+        if let Some(x) = self.ext_trigger_chain_xrec(object, rc, f) {
+            return x;
+        }
         // A table extension's insert or delete trigger runs on the record: its xRec is not measured, nor is the procedure's.
         if let Some(mark) = ext_trigger {
             return ProcXrec::PlainUnpinned(mark);
