@@ -666,10 +666,10 @@ pub(crate) struct PageClients {
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
-    /// The single instances of the measured self-filled part's log codeunit that an open of the part on a host with no row
-    /// wrote into without being served: their entries lack what BC read there for as long as they live
-    /// (`pages/open/self_filled_part.rs`). They move with the instances to a later session (`take_single_instances`).
-    pub(crate) self_filled_unserved: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
+    /// The single instances of the measured unlinked parts' log codeunits that an open of such a part on a host with no row
+    /// wrote into without being served: their entries may lack what BC read there for as long as they live
+    /// (`pages/open/unlinked_part.rs`). They move with the instances to a later session (`take_single_instances`).
+    pub(crate) unlinked_part_unserved: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// A page background task worker is running: its parameters and the result it set.
     pub(crate) bg_worker: Option<pages::BgWorker>,
     /// The test session's last error as a worker's end gave it back, when the worker had set one of its own: until the first
@@ -833,6 +833,8 @@ pub(crate) struct EventState {
     /// the shapes whose event recursion error text is pinned, `None` for another (the call-depth error names event
     /// recursion when any is on the stack).
     pub(crate) subscriber_stack: Vec<Option<(usize, usize, usize)>>,
+    /// The isolated event subscribers that run, innermost last, with what an error of each puts back (`isolated_commit.rs`).
+    pub(crate) isolated_subscribers: Vec<crate::isolated_commit::IsolatedFrame>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_lens`).
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
@@ -866,9 +868,10 @@ pub(crate) struct EventState {
     pub(crate) skip_dependency_subscribers: bool,
     /// Apps whose subscribers do not run, because they are not installed yet (`Session::set_apps_not_installed`).
     pub(crate) not_installed_apps: Option<std::collections::BTreeSet<u32>>,
-    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
-    /// they make under a restricted set (permission_trigger_setup.rs).
-    pub(crate) db_setup_table: Option<usize>,
+    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: the number of `Session::frames` below
+    /// the ask, so that the frames from there on are the ask's own (`Session::note_dotnet`). Also marks the read the
+    /// subscribers make under a restricted set (permission_trigger_setup.rs).
+    pub(crate) db_setup_ask: Option<usize>,
     /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
     /// (single_unmeasured.rs). `None`: none runs.
     pub(crate) marked_uses: Option<crate::MarkedUses>,
@@ -1142,9 +1145,24 @@ pub(crate) struct RunningReport {
     /// one page trigger above them belong to this run (`running_page_answer`).
     pub(crate) depth: usize,
     pub(crate) page_triggers: usize,
-    /// The run entered a transaction world of a TransactionType = Update report: its writes run in that world's
-    /// transaction, whatever the session's type (record/TxTypeUpdateReport.al TxU13 to TxU15 of corpus pull request 1488).
-    pub(crate) update_world: bool,
+    /// The transaction world the run entered for its TransactionType Update or Snapshot: the type decides whether a write is
+    /// allowed there, whatever the session's type (`Session::gate_read_only_type`). With it `TxState::tx_world` in the report's own
+    /// code: a higher one is a Codeunit.Run, an import or a report it runs.
+    pub(crate) typed_world: Option<(i32, usize)>,
+    /// Who has control while this run's request page is open.
+    pub(crate) request_page: RequestPagePhase,
+}
+
+/// [`RunningReport::request_page`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum RequestPagePhase {
+    /// The page is not open: before it, after it, or a run without it.
+    #[default]
+    Closed,
+    /// The page runs its own triggers.
+    Page,
+    /// The `[RequestPageHandler]` runs; the call stack's length before its frame.
+    Handler(usize),
 }
 
 /// The error a failed report column source left in the run of a SaveAs (`ReportState::column_error`).

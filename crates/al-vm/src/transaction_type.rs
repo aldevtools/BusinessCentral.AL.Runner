@@ -7,6 +7,7 @@
 //! (`TypeOrigin`). Entry points: `current_transaction_type` (from `sessionops.rs`),
 //! `transaction_type_seen` (every reader of the type).
 
+use crate::globaltriggers::GlobalOp;
 use crate::transactions::{TxPhase, al_error_code};
 use crate::{Session, Signal};
 use al_builtins::assumptions::Assumption;
@@ -227,9 +228,36 @@ impl Session {
         args: &[Value],
         cx: &al_data::AccessContext,
     ) -> Result<(), Signal> {
-        // A report that entered the world of its TransactionType = Update writes there.
-        if self.report.report_running.last().is_some_and(|r| r.update_world) {
-            return Ok(());
+        let run = self.report.report_running.last();
+        let page = run.is_some_and(|r| r.request_page != crate::state::RequestPagePhase::Closed);
+        match run.and_then(|r| r.typed_world) {
+            // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
+            // TxU15 of corpus pull request 1488).
+            Some((UPDATE, _)) => return Ok(()),
+            // One of TransactionType = Snapshot does not: an Insert as a condition (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites;
+            // its app subscribes to the global triggers, which are off for the table), and as statements an Insert, a Modify and a
+            // Delete (corpus PR 2466, IsolatedSubscriberMoreCommits.al Q1, Q5 and Q6). Any other write, and one in a Codeunit.Run the report
+            // does, keeps the answer from before: no cell is measured. While its request page is open the type does not count yet: a
+            // write in OnOpenPage stays, also when the report's own code is refused later (corpus PR 2472,
+            // ReportSnapshotWritePlaces.al: Snapshot_RequestPageOpen_*, Snapshot_OpenPageThenDataItem_*).
+            Some((SNAPSHOT, world))
+                if world == self.tx.tx_world
+                    && !page
+                    && match method {
+                        RecordOp::Insert => true,
+                        RecordOp::Modify | RecordOp::Delete => !self.ret_used,
+                        _ => false,
+                    }
+                    && self.plain_write(method, t, rec, args)?
+                    && !self.global_enabled(t, global_op(method))?
+                    && self.write_changes_a_row(method, t, rec, cx)? =>
+            {
+                if !self.ret_used {
+                    al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
+                }
+                return Err(type_is_read_only());
+            }
+            _ => {}
         }
         if !matches!(self.tx.transaction_type, SNAPSHOT | BROWSE | REPORT) {
             return Ok(());
@@ -261,10 +289,37 @@ impl Session {
             ));
         }
         al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
-        Err(al_error_code(
-            "Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.",
-            "DB:TransActionIsReadOnly",
-        ))
+        Err(type_is_read_only())
+    }
+
+    /// Whether no AL code runs for the write before it reaches the database: no RunTrigger and no subscriber of the table's
+    /// database events. The global database triggers are the caller's to check.
+    fn no_code_before_write(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        let events: &[&str] = match method {
+            RecordOp::Insert => &["onbeforeinsertevent", "onafterinsertevent"],
+            RecordOp::Modify | RecordOp::ModifyAll => &["onbeforemodifyevent", "onaftermodifyevent"],
+            RecordOp::Delete | RecordOp::DeleteAll => &["onbeforedeleteevent", "onafterdeleteevent"],
+            _ => return Ok(false),
+        };
+        let run_at = if method == RecordOp::ModifyAll { 2 } else { 0 };
+        let run = match args.get(run_at) {
+            Some(v) => crate::ops::truthy(v)?,
+            None => false,
+        };
+        if run {
+            return Ok(false);
+        }
+        for e in events {
+            if self.listened(t, e, None)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Whether a write at a type that does not write has the shape the cells measure (TxTypeSetAfterCall.al TxS16 to TxS34): a
@@ -281,41 +336,47 @@ impl Session {
         args: &[Value],
         cx: &al_data::AccessContext,
     ) -> Result<bool, Signal> {
+        Ok(self.report.report_running.is_empty()
+            && self.tx.tx_world == 0
+            && !self.no_transaction()
+            && !self.ret_used
+            && !self.engine.events.has_global_triggers
+            && self.plain_write(method, t, rec, args)?
+            && self.write_changes_a_row(method, t, rec, cx)?)
+    }
+
+    /// Whether the write is one on a record variable of an application table with no AutoIncrement field, outside a TryFunction, with
+    /// no AL code before it ([`Session::no_code_before_write`]).
+    fn plain_write(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
         let obj = &self.engine.program.objects[t.object as usize];
         let auto_increment = obj
             .table
             .as_ref()
             .is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
-        let events: &[&str] = match method {
-            RecordOp::Insert => &["onbeforeinsertevent", "onafterinsertevent"],
-            RecordOp::Modify | RecordOp::ModifyAll => &["onbeforemodifyevent", "onaftermodifyevent"],
-            RecordOp::Delete | RecordOp::DeleteAll => &["onbeforedeleteevent", "onafterdeleteevent"],
-            _ => return Ok(false),
-        };
-        let run_at = if method == RecordOp::ModifyAll { 2 } else { 0 };
-        let run = match args.get(run_at) {
-            Some(v) => crate::ops::truthy(v)?,
-            None => false,
-        };
-        if !(self.report.report_running.is_empty()
-            && self.tx.tx_world == 0
-            && self.tx.try_depth == 0
-            && !self.no_transaction()
+        Ok(self.tx.try_depth == 0
             && !rec.borrow().crm
             && !self.through_recordref
-            && !self.ret_used
             && obj.id.is_none_or(|id| id < 2_000_000_000)
             && !auto_increment
-            && !run
-            && !self.engine.events.has_global_triggers)
-        {
-            return Ok(false);
-        }
-        for e in events {
-            if self.listened(t, e, None)? {
-                return Ok(false);
-            }
-        }
+            && self.no_code_before_write(method, t, args)?)
+    }
+
+    /// Whether the write would change the table: an Insert of a key that is not stored, a Modify that changes a field of a fully
+    /// loaded row that is stored, a Delete of a stored row, a DeleteAll (also of no row) and a ModifyAll of at least one row, with no
+    /// FlowField filter.
+    fn write_changes_a_row(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        cx: &al_data::AccessContext,
+    ) -> Result<bool, Signal> {
         let mut stored = || -> Result<Option<Vec<Value>>, Signal> {
             let pk: Vec<Value> = {
                 let r = rec.borrow();
@@ -415,5 +476,22 @@ impl Session {
     /// the type it left.
     pub fn test_method_ended(&mut self) {
         self.tx.test_ended = true;
+    }
+}
+
+/// The error of a write at a type that does not write (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites).
+fn type_is_read_only() -> Signal {
+    al_error_code(
+        "Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.",
+        "DB:TransActionIsReadOnly",
+    )
+}
+
+/// The database trigger of a row write.
+fn global_op(method: RecordOp) -> GlobalOp {
+    match method {
+        RecordOp::Modify => GlobalOp::Modify,
+        RecordOp::Delete => GlobalOp::Delete,
+        _ => GlobalOp::Insert,
     }
 }
