@@ -1,8 +1,8 @@
 //! The SQL `decimal(38,20)` column behind a Decimal field of a database table cuts a value toward zero after 20 decimals,
 //! while the record that was written keeps its own value. Assumption `decimal-column-cuts-twenty-places` (open corpus pull request
-//! 1427, RcAGetFind.al:749-842 there, measured not pinned): only the measured field shape (a field with one secondary key of its own), the
-//! measured writers (Record.Insert(), Record.Modify()) and the measured filter reads (Record.Count() after Record.SetRange or
-//! Record.SetFilter('<%1' or '>%1')). Other writers and readers of such a field refuse; other field shapes keep the values.
+//! 1427, RcAGetFind.al:749-842 there, measured not pinned): every Decimal field a key of the table holds, for every writer and every filter
+//! read of AL code (the cells named at each test are those of the standalone app the corpus probe is generated from; `Nk` is the shape of
+//! "DS Row", `Pk` that of "DS Decimal Key"). A field no key holds keeps its values.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
@@ -79,12 +79,25 @@ codeunit 69962 C
         exit(s);
     end;
 
-    procedure FindThroughCutFilter()
-    var R: Record "DS Row";
+    procedure FindThroughCutFilter(): Text
+    var R: Record "DS Row"; s: Text;
     begin
         R.Id := 1; R.Amount := 1000 / 3600000; R.Insert();
         R.SetRange(Amount, 1000 / 3600000);
-        R.FindSet();
+        s := Format(R.FindSet()) + Format(R.FindLast()) + Format(R.IsEmpty());
+        R.DeleteAll();
+        R.Reset();
+        exit(s + Format(R.IsEmpty()));
+    end;
+
+    procedure DecimalKeyFilter(): Text
+    var R: Record "DS Decimal Key"; s: Text;
+    begin
+        R.Amount := 1000 / 3600000; R.Insert();
+        R.SetRange(Amount, 1000 / 3600000);
+        s := Format(R.Count()) + Format(R.IsEmpty()) + Format(R.FindFirst()) + Format(R.FindSet());
+        R.SetFilter(Amount, '>=%1', 1000 / 3600000);
+        exit(s + Format(R.FindFirst()));
     end;
 
     procedure FindFirstThroughCutFilter(): Text
@@ -93,29 +106,6 @@ codeunit 69962 C
         R.Id := 1; R.Amount := 1000 / 3600000; R.Insert();
         R.SetRange(Amount, 1000 / 3600000);
         exit(Format(R.FindFirst()));
-    end;
-
-    procedure FieldRefSetRangeCount()
-    var R: Record "DS Row"; RR: RecordRef; FR: FieldRef; n: Integer;
-    begin
-        RR.Open(69960);
-        FR := RR.Field(2);
-        FR.SetRange(1000 / 3600000);
-        RR.SetTable(R);
-        n := R.Count();
-    end;
-
-    procedure InsertWithTrigger()
-    var R: Record "DS Row";
-    begin
-        R.Id := 1; R.Amount := 1000 / 3600000; R.Insert(true);
-    end;
-
-    procedure ModifyAllCut()
-    var R: Record "DS Row";
-    begin
-        R.Id := 1; R.Insert();
-        R.ModifyAll(Amount, 1000 / 3600000);
     end;
 
     procedure PlainFieldKeepsValue(): Text
@@ -137,11 +127,6 @@ codeunit 69962 C
 
 fn run(routine: &str) -> Result<al_builtins::value::Value, Signal> {
     al_testkit::run_in(SRC, "C", routine)
-}
-
-fn refused(routine: &str) {
-    let got = run(routine);
-    assert!(matches!(got, Err(Signal::Unsupported(_))), "{routine}: {got:?}");
 }
 
 // RcAGetFind.al:749-778 (open corpus PR 1427): 1000/3600000 reads back as 0.00027777777777777777, -1000/3600000 as -0.00027777777777777777,
@@ -168,12 +153,22 @@ fn count_compares_filter_values_cut() {
     assert_eq!(text(run("FilterCounts")), "11001");
 }
 
+// Cells `Nk:R_eq_28` `walk_set` 2, `walk_last` 2, `isempty` No and `Nk:W_eq_28` `deleteall` 13: every statement compares the filter value cut
+// and sees the row.
 #[test]
-fn unmeasured_readers_writers_and_setters_of_the_field_are_refused() {
-    refused("FindThroughCutFilter");
-    refused("FieldRefSetRangeCount");
-    refused("InsertWithTrigger");
-    refused("ModifyAllCut");
+fn a_plain_key_field_compares_the_filter_cut_in_every_statement() {
+    clear_hits();
+    assert_eq!(text(run("FindThroughCutFilter")), "YesYesNoYes");
+    assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
+}
+
+// Cells `Pk:R_eq_28` `count` 1, `isempty` No, `findfirst` none, `walk_set` none: one value on the whole primary key is compared cut by a set
+// statement and as given by a statement that fetches rows. `Pk:R_ge_28` `findfirst` 2: every other filter form is compared cut.
+#[test]
+fn one_value_on_the_whole_primary_key_fetches_nothing() {
+    clear_hits();
+    assert_eq!(text(run("DecimalKeyFilter")), "1NoNoNoYes");
+    assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
 }
 
 // RcAGetFind.al Record_SetFilter_HighScaleDecimal_UsesStoredPrecision: FindFirst reads the filter value cut as Count does.

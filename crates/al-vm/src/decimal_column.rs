@@ -1,12 +1,13 @@
 //! What the SQL `decimal(38,20)` column behind a Decimal field of a database table does to its values: it holds 20
 //! decimals and cuts the rest toward zero. Not pinned yet: every cut runs through the assumption entry
-//! `decimal-column-cuts-twenty-places` (measured in open corpus pull request 1427, RcAGetFind.al:749-842 there), and only for a
+//! `decimal-column-cuts-twenty-places` (corpus pull request 1427, RcAGetFind.al:749-842 there; the cells: open corpus pull request 2547), and only for a
 //! Decimal field that a key of the table holds ([`key_field`]): one rule for what every writer stores and what every lookup, scan position and
 //! filter compares. A temporary table, and a Decimal field no key holds, keep the values as they are.
 
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::{RtType, Value};
+use al_builtins::native::Signal;
 use al_data::TableDef;
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -26,13 +27,16 @@ fn cuts(v: &Value) -> bool {
     matches!(v, Value::Decimal(d) if cut(d).is_some())
 }
 
-/// Whether field `i` is a Decimal column the cells measure: a stored Decimal field of the table's own number range that a key of the table
-/// holds. Measured for the primary key, a unique key, a composite primary key, a composite unique key, a primary key field a second key also
+/// Whether field `i` is a Decimal column the cells measure: a stored Decimal field the table itself declares that a key of the table holds. Measured for the primary key, a unique key, a composite primary key, a composite unique key, a primary key field a second key also
 /// holds, and a plain key (cells `Dup_28`, `Pos_*` `row_is_hit` on the shapes Pk, Uq, Cpk, Cuq, Pk2 and Nk). A Decimal field no key holds keeps
 /// its value, as on main.
 fn key_field(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
     let f = &t.fields[i];
-    f.ty == RtType::Decimal && f.stored && f.id < 2_000_000_000 && schema.keys.iter().any(|key| key.contains(&i))
+    f.ty == RtType::Decimal
+        && f.stored
+        && f.id < 2_000_000_000
+        && schema.fields.get(i).is_some_and(|s| s.declared_in == Some(t.object))
+        && schema.keys.iter().any(|key| key.contains(&i))
 }
 
 /// Whether field `i` is alone in exactly one key, a secondary key the table declares whose one property is `Unique = true`
@@ -182,17 +186,51 @@ fn set_statement(op: al_builtins::record_op::RecordOp) -> bool {
 /// IsEmpty, CalcSums, ModifyAll, DeleteAll) compares it cut and sees the row; every statement that fetches rows compares the value as given and
 /// finds nothing (cells `R_eq_28`, `R_eqf_28`, `R_fg2_28` on Pk and Pk2: `count` 1, `isempty` No, `calcsums` 10, `walk_first`, `walk_last`,
 /// `walk_set` none; DecimalKeyCutPk.al `range_findlast`, `range_findset`), and so do the row-by-row passes of ModifyAll and DeleteAll, which
-/// read through a cursor (cells `W_eq_28` on PkT and PkS: log 0).
-pub(crate) fn read_filters(t: &TableDef, schema: &al_ir::Table, filters: &mut [FieldFilter], set: bool) {
+/// read through a cursor (cells `W_eq_28` on PkT and PkS: log 0). `statement` is whether a record statement of AL code runs, and then whether
+/// it is a set statement on the record ([`crate::Session::decimal_statement`]); without one the read is the runtime's own ([`own_read`]).
+pub(crate) fn read_filters(
+    t: &TableDef,
+    schema: &al_ir::Table,
+    filters: &mut [FieldFilter],
+    statement: Option<bool>,
+) -> Result<(), Signal> {
     for f in filters {
         if !expr_cuts(&f.expr) || !key_field(t, schema, f.field) {
             continue;
         }
+        let Some(set) = statement else {
+            own_read(t, schema, f)?;
+            continue;
+        };
         assume(Assumption::DecimalColumnCutsTwentyPlaces);
         if set || !whole_key_value(t, f) {
             cut_expr(&mut f.expr);
         }
     }
+    Ok(())
+}
+
+/// A read the runtime makes itself, outside a record statement of AL code (`statement` of [`read_filters`] is `None`), such as a page's read
+/// of its rows: it keeps main's result, because BC's page compares the filter value in a third way that no cell explains (cells `ListPage`
+/// `page_ge` none and `page_lt` 123 on every shape, where the rows hold a value below, at and above the cut value: issue 11218). Main compared
+/// the value as given, and refused the field that is alone in its one key, a plain secondary key the table declares.
+fn own_read(t: &TableDef, schema: &al_ir::Table, f: &FieldFilter) -> Result<(), Signal> {
+    let mut holding = schema.keys.iter().enumerate().filter(|(_, key)| key.contains(&f.field));
+    let (Some((key, fields)), None) = (holding.next(), holding.next()) else {
+        return Ok(());
+    };
+    let plain_alone = key > 0
+        && fields.as_slice() == [f.field]
+        && schema.fields.get(f.field).is_some_and(|s| s.declared_in == Some(t.object))
+        && schema.key_declared_in.get(key) == Some(&Some(t.object))
+        && schema.key_props.get(key).is_some_and(Vec::is_empty);
+    if plain_alone {
+        return Err(Signal::unsupported(format!(
+            "a read of a page, a report or the runtime itself through a filter on field {} of table {} with a Decimal value of more than 20 decimals (how it compares the value is not measured)",
+            t.fields[f.field].name, t.name
+        )));
+    }
+    Ok(())
 }
 
 /// Whether `f` is one value on the field that is the whole primary key (the exception of [`read_filters`]).
@@ -201,8 +239,8 @@ fn whole_key_value(t: &TableDef, f: &FieldFilter) -> bool {
 }
 
 impl crate::Session {
-    /// Notes that `method` runs on `rec`, until the returned value is put back with [`Session::end_decimal_read`]: the statement the filters of
-    /// `rec` are compared for ([`Session::decimal_set_read`]).
+    /// Notes that AL code runs `method` on `rec` (a Record or a RecordRef), until the returned value is put back with
+    /// [`Session::end_decimal_read`]: the statement the filters of `rec` are compared for ([`Session::decimal_statement`]).
     pub(crate) fn begin_decimal_read(
         &mut self,
         method: al_builtins::record_op::RecordOp,
@@ -217,9 +255,8 @@ impl crate::Session {
         self.decimal_read_op = before;
     }
 
-    /// Whether a record statement runs, and then whether it is a set statement on `rec` ([`read_filters`]). `None` is a read no record
-    /// statement started, such as a page's own read of its rows: it keeps main's compare, because the page cells (`ListPage`) do not measure
-    /// a filter result.
+    /// Whether a record statement of AL code runs, and then whether it is a set statement on `rec` ([`read_filters`]). `None` is a read no
+    /// record statement started, such as a page's own read of its rows ([`own_read`]).
     pub(crate) fn decimal_statement(&self, rec: &crate::records::Rec) -> Option<bool> {
         let (ptr, op) = self.decimal_read_op?;
         Some(ptr == std::rc::Rc::as_ptr(rec) as usize && set_statement(op))

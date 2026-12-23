@@ -27,7 +27,6 @@ pub(crate) struct RecordNode {
     filters: Vec<PlainFilter>,
     /// The (field, group) of the filters under a note (`FilterSet::note_unread_writer`).
     unread_writers: Vec<(usize, i32)>,
-    decimal_cut_filters: Vec<PlainFilter>,
     filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
     marks: Vec<Vec<Frozen>>,
@@ -221,7 +220,6 @@ impl Walker<'_> {
             fields,
             filters,
             filter_generation,
-            decimal_cut_filters,
             filter_group,
             marks,
             marked_only,
@@ -303,10 +301,6 @@ impl Walker<'_> {
         for f in filters {
             plain_filters.push(PlainFilter::of(f).ok_or_else(|| super::freeze::no_form(path, "record filter"))?);
         }
-        let mut plain_cut_filters = Vec::with_capacity(decimal_cut_filters.len());
-        for f in decimal_cut_filters {
-            plain_cut_filters.push(PlainFilter::of(f).ok_or_else(|| super::freeze::no_form(path, "record filter"))?);
-        }
         let mut frozen_marks = Vec::with_capacity(marks.len());
         for m in marks {
             frozen_marks.push(self.field_values(m, &format!("{path} mark"))?);
@@ -342,7 +336,6 @@ impl Walker<'_> {
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
             unread_writers: filters.unread_writers().to_vec(),
-            decimal_cut_filters: plain_cut_filters,
             filter_generation: *filter_generation,
             filter_group: *filter_group,
             marks: frozen_marks,
@@ -531,7 +524,6 @@ impl Maker<'_> {
             fields,
             filters,
             unread_writers,
-            decimal_cut_filters,
             filter_generation,
             filter_group,
             marks,
@@ -587,7 +579,6 @@ impl Maker<'_> {
                 set.note_unread_writer(|f| unread_writers.contains(&(f.field, f.group)));
                 set
             },
-            decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,
             filter_group: *filter_group,
             marks: marks.iter().map(|m| self.field_values(m)).collect(),

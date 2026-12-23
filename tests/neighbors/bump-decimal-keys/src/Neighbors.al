@@ -334,7 +334,7 @@ codeunit 97983 "NB DKY Main Tests"
     begin
         SeedPk();
         R.SetFilter(Dc, '>%1', L28());
-        Is('No', Format(R.IsEmpty()));
+        Is('Yes', Format(R.IsEmpty()));
     end;
 
     // The primary key shape read by FindSet after a filter operator
@@ -357,14 +357,14 @@ codeunit 97983 "NB DKY Main Tests"
         Is('No', Format(R.FindLast()));
     end;
 
-    // SetRange with two different values on the primary key: a range of two values, only one filter value of one value is measured
+    // SetRange with two different values on the primary key: both ends are compared cut (cells `R_rngto_28`, `R_rngfrom_28`)
     [Test]
     procedure Pk_SetRangeTwoValues_Count()
     var R: Record "NB DKY Pk";
     begin
         SeedPk();
         R.SetRange(Dc, L21(), L28());
-        Is('0', Format(R.Count()));
+        Is('1', Format(R.Count()));
     end;
 
     // SetRange with the same value twice is the filter SetRange with one value sets (From and To default to the same value)
@@ -377,7 +377,7 @@ codeunit 97983 "NB DKY Main Tests"
         Is('1', Format(R.Count()));
     end;
 
-    // A filter in a filter group other than 0
+    // A filter in a filter group other than 0 (cell `R_fg2_28` `count` 1)
     [Test]
     procedure Pk_FilterGroupTwo_Count()
     var R: Record "NB DKY Pk";
@@ -386,7 +386,7 @@ codeunit 97983 "NB DKY Main Tests"
         R.FilterGroup(2);
         R.SetRange(Dc, L28());
         R.FilterGroup(0);
-        Is('0', Format(R.Count()));
+        Is('1', Format(R.Count()));
     end;
 
     // Modify with the trigger of a key value of 28 decimals

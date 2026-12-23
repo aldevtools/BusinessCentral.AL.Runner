@@ -2473,13 +2473,11 @@ impl Session {
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
         let recorded = self.cap_write_open(method, rec, args);
-        let read_before = self.begin_decimal_read(method, rec);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
-        self.end_decimal_read(read_before);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());
         }

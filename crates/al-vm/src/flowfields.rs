@@ -1053,7 +1053,7 @@ impl Session {
             self.engine.tables[calc.table].as_ref(),
             self.engine.program.objects[calc.table].table.as_ref(),
         ) {
-            crate::decimal_column::read_filters(t, schema, &mut filters, true);
+            crate::decimal_column::read_filters(t, schema, &mut filters, Some(true))?;
         }
         Ok(filters)
     }
@@ -1441,9 +1441,7 @@ impl Session {
                 self.engine.program.objects[r.table as usize].table.as_ref(),
             ) {
                 crate::sqltime::round_filters(t, schema, &mut stored);
-                if let Some(set) = statement {
-                    crate::decimal_column::read_filters(t, schema, &mut stored, set);
-                }
+                crate::decimal_column::read_filters(t, schema, &mut stored, statement)?;
             }
         }
         Ok((stored, flow_fields))

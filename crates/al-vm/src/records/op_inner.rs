@@ -65,7 +65,6 @@ impl Session {
             && r.company.is_none()
             && !r.change_company_called
             && r.filters.is_empty()
-            && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
             && !r.marked_only
             && r.view_assumption.is_none()
@@ -1405,7 +1404,6 @@ impl Session {
                 r.position = None;
                 let group = r.filter_group;
                 r.filters.remove_key(pos, group);
-                r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // A FlowField filter in the OR group is dropped: GetFilters does not show it and no row is filtered by it
                 // (corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ, `getFilters`, `flowFieldOnly`, `nameOrFlowField`).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
@@ -1593,7 +1591,6 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
                 r.filters.remove_key(pos, group);
-                r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ (`nameOrFlowField`: SetFilter too).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
                     return Ok(Value::Null);
@@ -1611,7 +1608,6 @@ impl Session {
                 // SetAutoCalcFields_SurvivesResetAndClear).
                 let mut r = rec.borrow_mut();
                 r.filters.clear();
-                r.decimal_cut_filters.clear();
                 // The filter group goes back to 0 (corpus:"LT PnE Record Misc"/RecordRef_FilterGroup `afterReset`).
                 r.filter_group = 0;
                 // Reset drops the marks too (corpus:"LT RcA CountMark"/ClearMarks_And_Reset `markAfterReset`).

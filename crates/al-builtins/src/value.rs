@@ -700,10 +700,6 @@ pub struct RecordState {
     /// `CopyFilters`, `FilterGroup`, `Copy`), bumped by al-vm `record_op`. A page compares it around code it does not measure to
     /// tell a filter write from none, also when the new filter equals the old one (`pages.rs` `page_call`).
     pub filter_generation: FilterGeneration,
-    /// Copies of the filters in `filters` that a measured setter set on a Decimal field whose SQL column cuts their values
-    /// (al-vm `decimal_column::measured_setter`): a read compares such a filter cut only while the identical filter is here.
-    /// `SetRange` and `SetFilter` drop the entry of their field and group; every copy of the record copies it with `filters`.
-    pub decimal_cut_filters: Vec<crate::filter::FieldFilter>,
     /// The filter group `SetRange` and `SetFilter` write to and `GetFilter` reads.
     pub filter_group: i32,
     /// Primary keys marked with `Mark(true)`, and whether `MarkedOnly` restricts the set to them.
