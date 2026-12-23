@@ -1,15 +1,14 @@
 {
-  "id": "6d1f3c20-1a2b-4c3d-9e8f-933480000001",
-  "name": "Neighbors tableext-relation-rename",
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-b0a2e0000073",
+  "name": "Neighbors numseq-hub-reach-codeunit",
   "publisher": "AL Runner",
   "version": "1.0.0.0",
   "platform": "27.0.0.0",
   "runtime": "16.0",
-  "target": "OnPrem",
   "idRanges": [
     {
       "from": 50100,
-      "to": 50199
+      "to": 50149
     }
   ],
   "dependencies": []
