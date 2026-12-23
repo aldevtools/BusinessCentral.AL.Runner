@@ -499,7 +499,10 @@ impl Session {
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
-        if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
+        // A value read on a part moves nothing (corpus LastOnLongListAfterLastMatrix.al `Shape_PartFn_25Rows_View_LL`: the part's
+        // Id is read before `Last`, and the walk is the one of a page without that read).
+        let acts_on_part = part.is_some() && call != TestCall::Read;
+        if nested || acts_on_part || r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.tree_calls_eventful = true;
         }
         let written = r.tree_calls_mark.is_some_and(|m| m != mark);
@@ -765,8 +768,8 @@ impl Session {
         (!s.test_calls_overflow).then(|| s.test_calls.clone())
     }
 
-    /// Whether every call the test client made on `st` since it opened is one of `kinds`, made on the page itself, answered
-    /// Yes or nothing (the running one is not ended yet), with no write by the test between two calls. Unlike `tree_calls` it
+    /// Whether every call the test client made on `st` since it opened is one of `kinds`, made on the page itself (a value
+    /// read also on one of its parts), answered Yes or nothing (the running one is not ended yet), with no write by the test between two calls. Unlike `tree_calls` it
     /// holds for any number of calls: a count of calls is no shape (CLAUDE.md rule 3).
     pub(super) fn test_calls_since_open_only(st: &St, kinds: &[TestCall]) -> bool {
         let s = st.borrow();

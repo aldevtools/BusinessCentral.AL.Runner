@@ -258,8 +258,7 @@ impl Session {
     ///   (`plain_order`), a filter being part of the view; with OnFindRecord and OnNextRecord or without them
     ///   (`read_block_past_the_window` asks OnNextRecord(1) per row, `last_past_the_window` asks OnFindRecord('=') once);
     /// - the blank line: a list that offers it with OnNewRecord keeps main's answer (the cells have no OnNewRecord);
-    /// - function columns: with a part, without OnAfterGetRecord, or on a page that has neither OnAfterGetCurrRecord nor the
-    ///   blank line, main's answer stays (the cells have none of these);
+    /// - function columns: without OnAfterGetRecord, or with a part and without OnAfterGetCurrRecord, main's answer stays;
     /// - the calls the test made since the open: those of `CALLS`; with a function column or a part those of `CALLS_FN`;
     /// - the open: a control with StyleExpr, or a first window whose rows a row trigger changed, keeps main's answer (the open of
     ///   those pages differs from BC's);
@@ -305,12 +304,11 @@ impl Session {
                     CALLS_FN
                 },
             );
-        // A page with a function column that the cells do not have keeps main's answer: those have OnAfterGetRecord and
-        // OnAfterGetCurrRecord (with or without a part), or the blank line and no part.
+        // A page with a function column that the cells do not have keeps main's answer: those have OnAfterGetRecord, and
+        // OnAfterGetCurrRecord or no part.
         let columns_measured = columns.is_empty()
             || (self.declares(st, "onaftergetrecord")
-                && (self.declares(st, "onaftergetcurrrecord")
-                    || (st.borrow().parts.is_empty() && st.borrow().new_line)));
+                && (self.declares(st, "onaftergetcurrrecord") || st.borrow().parts.is_empty()));
         // Two pages keep main's answer, whose open differs from what BC shows (cells StyleExpr P_Style_OpenView_40 `open` reads two windows
         // and goes back to row 1; RowChanges T3_Asg_OpenView_41 `row1` is `N1x`, the open runs the trigger again on the row it changed):
         // a control with StyleExpr, and a first window whose rows a row trigger changed. Follow-up: the open of those pages.

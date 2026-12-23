@@ -30,8 +30,13 @@ impl Session {
         r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only && !r.temporary
     }
 
-    /// The function columns a step onto a held row runs: those the `Last` of this page walked.
-    pub(super) fn walk_columns(st: &St) -> Vec<usize> {
+    /// The function columns a step onto a held row runs: those the `Last` of this page walked. A page without
+    /// OnAfterGetCurrRecord reads nothing there and shows the value the walk noted (corpus LastOnLongListAfterLastMatrix.al
+    /// `Shape_NoCurrFn_41Rows_View_LGk5` `s2Log` = `0:`).
+    pub(super) fn walk_columns(&mut self, st: &St) -> Vec<usize> {
+        if !self.declares(st, "onaftergetcurrrecord") {
+            return Vec::new();
+        }
         st.borrow()
             .last_walk
             .as_ref()

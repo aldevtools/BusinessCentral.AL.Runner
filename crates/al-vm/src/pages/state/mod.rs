@@ -908,7 +908,7 @@ pub struct PageState {
     pub tree_gap: crate::pages::tree_gap::TreeGap,
     /// Each distinct call the test client made since the open, for any number of calls (`state/tree_call_set.rs`).
     pub tree_call_set: TreeCallSet,
-    /// Whether since then a call answered No or raised, a call was made on a part,
+    /// Whether since then a call answered No or raised, a call other than a value read was made on a part,
     /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
     pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values

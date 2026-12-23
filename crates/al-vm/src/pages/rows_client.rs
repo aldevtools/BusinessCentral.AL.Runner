@@ -77,7 +77,7 @@ impl Session {
         }
         // The function columns of a list whose `Last` walked them run after the row's last read and after the current-record
         // trigger, on every step onto a held row (`held_view_steps.rs`: `R<p>;R<p>;F<p>;C<p>;F<p>`).
-        let columns = Self::walk_columns(st);
+        let columns = self.walk_columns(st);
         self.reread_held_row(st, target)?;
         self.populate_current_pair_first(st)?;
         if self.declares(st, "onfindrecord") {

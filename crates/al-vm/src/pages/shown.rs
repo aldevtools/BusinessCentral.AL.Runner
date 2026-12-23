@@ -139,12 +139,7 @@ impl Session {
                 (Err(_), _) => Effect::Doubt,
             };
             if p.borrow().row_exprs_live
-                && !row_exprs_kept(
-                    method,
-                    target,
-                    r.is_ok() && notes.is_empty(),
-                    p.borrow().last_walk.is_some(),
-                )
+                && !(notes.is_empty() && row_exprs_kept(method, target, &r, p.borrow().last_walk.is_some()))
             {
                 p.borrow_mut().row_exprs_live = false;
             }
@@ -847,13 +842,20 @@ fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir
     }
 }
 
-/// A TestPage call (`ok`: it succeeded and the page's code called no `CurrPage` method) pinned to leave the values a list
-/// noted per row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
+/// A TestPage call with result `r`, whose page code called no `CurrPage` method, pinned to leave the values a list noted per
+/// row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
 /// rows again and a close ends the page. On a list whose `Last` left a walk (`walked`: `PageState::last_walk`) the moves after it
-/// note the row they go to and keep the rest, and `Editable` reads nothing (`held_view_steps.rs`).
-fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, walked: bool) -> bool {
+/// note the row they go to and keep the rest, and `Editable` reads nothing (`held_view_steps.rs`); a move there that found no row
+/// and raises TestRowNotFound reads what one that answers No reads (corpus LastOnLongListStepsAfterLast.al
+/// `Fn_21Rows_AfterLast_GoToRecord_Missing`).
+fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, r: &Result<Value, Signal>, walked: bool) -> bool {
     let on_control = matches!(target, Some(ControlTarget::Control(_)));
     let client_move = target.is_none() && method.recv() == PageRecv::TestPage;
+    let ok = match r {
+        Ok(_) => true,
+        Err(Signal::Error(e)) => walked && client_move && e.code == "TestRowNotFound",
+        Err(_) => false,
+    };
     ok && match method.method() {
         PageMethod::Value => on_control,
         PageMethod::FindFirstField | PageMethod::FindNextField => method.recv() == PageRecv::TestPage,
