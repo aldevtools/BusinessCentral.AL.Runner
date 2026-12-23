@@ -150,7 +150,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
-- `record_fields.rs`: `Fields`, a record's field buffer, with the one value mark al-vm `platform/relation_field_no_readers/marks.rs` owns. Entry: `Fields`.
+- `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088). Entry: `Marks`.
 - `load_list.rs`: The SetLoadFields list; its one reader marks a list SetTable handed on. Entry: `LoadList::request`.
 - `value.rs`: Runtime values (ADR-010). Entry: `Value`.
@@ -387,18 +387,14 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
-- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor. Entry: `module_dependencies`.
+- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable. Entry: `clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called tree. Entry: `uncalled_tree_pair`.
-- `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree. Entry: `self_tree`.
-- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temp rows. Entry: `bound_temp_stores`, `temp_rows_refusal`.
-- `clear_shared_codeunit/tableno_temp_store.rs`: ClearAll of a TableNo store with temp rows. Entry: `tableno_temp_store`.
-- `clear_shared_codeunit/walk.rs`: ClearAll over the instances a global reaches (NP 9512). Entry: `clear_all_walk_in_place`.
+- `clear_shared_codeunit/` (5 files): its parts, by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
@@ -411,7 +407,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
-- `faultsite.rs`: Where a refusal or a failure was raised; forgets the diagnostics of a stopped routine. Entry: `FaultFrame`, `Session::forget_refusal`, `Session::forget_uncaught_raise`.
+- `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`, `Session::forget_refusal`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
 - `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
@@ -433,7 +429,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
-- `isolated_commit.rs`: What an isolated subscriber's error puts back: the save of the last Commit while it ran. Entry: `Session::isolated_subscriber_restore`.
+- `isolated_commit.rs`: What an isolated subscriber's error puts back. Entry: `Session::isolated_subscriber_restore`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
