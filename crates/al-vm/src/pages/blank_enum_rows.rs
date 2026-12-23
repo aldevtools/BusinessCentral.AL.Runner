@@ -240,12 +240,12 @@ impl Session {
     /// - the host and the link: `code_key_linked`. The value typed into the key is not a fact: a blank key and a typed one
     ///   give the same cells (the empty one through `blank-enum-new-line-empty-values`);
     /// - no stored row holds the key of a host still unsaved (`unsaved_host_key_free`);
-    /// - the lines stored under the link: one on the existing row under OpenEdit (:161-:170 `Seed`), any number on the new-row
-    ///   line, but none under OpenNew with an empty key; the control holds the Replace member on the existing row
+    /// - the lines stored under the link: none under OpenNew, one on the existing row under OpenEdit (:161-:170 `Seed`), any
+    ///   number on the new-row line under OpenEdit; the control holds the Replace member on the existing row
     ///   (:324 `before=[Replace]`) and the blank member on the new-row line (:313).
     ///
-    /// The new-row line's pinned cells are OpenNew with a key and no stored line, and OpenEdit on a stored head with one
-    /// stored line; every other count, an OpenEdit card with no stored head and an empty key are
+    /// The new-row line's pinned cells are OpenNew with a key, and OpenEdit on a stored head with one stored line; every
+    /// other count under OpenEdit, an OpenEdit card with no stored head and an empty key are
     /// `blank-enum-new-line-empty-values`.
     #[allow(clippy::too_many_arguments)]
     fn new_cell_steps(
@@ -311,12 +311,12 @@ impl Session {
         let stored = self.stored_rows_passing(&rec, filters.to_vec())?;
         let cell = held_ok
             && match (open, line) {
-                (HostOpen::NewHeader, _) => stored == 0 || !self.blank_code_key(host, key),
+                (HostOpen::NewHeader, _) => stored == 0,
                 (HostOpen::Edit, LinePosition::Existing) => stored == 1,
                 (HostOpen::Edit, _) => true,
             };
         let pinned_cell = match (open, line) {
-            (HostOpen::NewHeader, _) => stored == 0 && !self.blank_code_key(host, key),
+            (HostOpen::NewHeader, _) => !self.blank_code_key(host, key),
             (HostOpen::Edit, LinePosition::Existing) => true,
             (HostOpen::Edit, _) => stored == 1 && self.stored_row(&self.page_rec(host))?.is_some(),
         };
@@ -377,8 +377,7 @@ impl Session {
     /// with AutoSplitKey and DelayedInsert on a Card the test opened with OpenEdit, or with OpenNew after it typed the
     /// header's key, no stored row holding that key (`unsaved_host_key_free`); the calls of `new_line_writes`, none failed, the running write last (how many writes came before
     /// is no fact: the line is clean); the control is a Text field control of the line (`blank_enum_control_pinned`) over an
-    /// empty value; neither table runs code; under OpenNew with an empty key no row is stored under the link. A text from a
-    /// Variant too.
+    /// empty value; neither table runs code; under OpenNew no row is stored under the link. A text from a Variant too.
     pub(super) fn blank_text_leaves_new_line(&mut self, st: &St, idx: usize, arg: &Value) -> Result<bool, Signal> {
         if !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean {
             return Ok(false);
@@ -423,8 +422,7 @@ impl Session {
             && self.table_code_is(host_table, &[])
             && self.table_runs_no_code_for(table, field)
             && (open == HostOpen::Edit
-                || (self.unsaved_host_key_free(&host)?
-                    && (!self.blank_code_key(&host, key) || self.stored_rows_passing(&rec, filters.to_vec())? == 0)));
+                || (self.unsaved_host_key_free(&host)? && self.stored_rows_passing(&rec, filters.to_vec())? == 0));
         if cell {
             assume(Assumption::BlankEnumNewLineEmptyValues);
         }
