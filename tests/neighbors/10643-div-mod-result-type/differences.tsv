@@ -114,7 +114,6 @@ NB10643 Format Field Matrix::Negative_Length	ASSUMED decimal-in-integer-paramete
 NB10643 Format Field Matrix::Open_KeepsDigits	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Matrix::Open_Maximum	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Matrix::Unit_NoExpr_PadsToTwo	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
-NB10643 Format Field Matrix::Unit_NoExpr_PinnedPlaces	PINNED corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
 NB10643 Format Field Matrix::Unit_NoExpr_UnpinnedPlaces	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Matrix::Unit_NoExpr_WithDP	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Places::Fld_Unit2_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)

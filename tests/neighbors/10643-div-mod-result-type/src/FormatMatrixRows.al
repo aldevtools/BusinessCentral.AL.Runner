@@ -28,6 +28,17 @@ codeunit 73010 "NB10643 Format Field Matrix"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
+    // First in the codeunit: no refused test of main precedes it.
+    [Test]
+    procedure Unit_NoExpr_PinnedPlaces()
+    var
+        Rec: Record "NB10643 Field Matrix";
+    begin
+        Rec.U2 := 0.125;
+        Expect('[0.125]', '[' + Format(Rec.U2, 0, 0) + ']');
+        Expect('[0.125]', '[' + Format(Rec.U2, 0, 9) + ']');
+    end;
+
     [Test]
     procedure Amt1_Format9_Whole()
     var
@@ -48,16 +59,6 @@ codeunit 73010 "NB10643 Format Field Matrix"
         Expect('[5.00]', '[' + Format(Rec.U2, 0, 0) + ']');
         Expect('[5.0]', '[' + Format(Rec.U2, 3, 0) + ']');
         Expect('[  5.00]', '[' + Format(Rec.U2, 6, 9) + ']');
-    end;
-
-    [Test]
-    procedure Unit_NoExpr_PinnedPlaces()
-    var
-        Rec: Record "NB10643 Field Matrix";
-    begin
-        Rec.U2 := 0.125;
-        Expect('[0.125]', '[' + Format(Rec.U2, 0, 0) + ']');
-        Expect('[0.125]', '[' + Format(Rec.U2, 0, 9) + ']');
     end;
 
     [Test]
