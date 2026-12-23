@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::pages::pinned_shape::{PinnedCode, TestCall};
+use crate::pages::state::row_block::is_a_load;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -99,7 +100,7 @@ impl Session {
             if !self.nav_next(st, 1)? {
                 break;
             }
-            if below.len() == Self::WINDOW {
+            if is_a_load(below.len()) {
                 return unsupported(
                     "a temporary Worksheet whose row was set before it opened, with more rows than a window holds (not pinned)",
                 );
@@ -112,7 +113,7 @@ impl Session {
         rec.borrow_mut().fields = start.clone();
         let mut above = Vec::new();
         while self.nav_next(st, -1)? {
-            if above.len() + below.len() == Self::WINDOW {
+            if is_a_load(above.len() + below.len()) {
                 return unsupported(
                     "a temporary Worksheet whose row was set before it opened, with more rows than a window holds (not pinned)",
                 );
@@ -125,10 +126,10 @@ impl Session {
         self.set_xrec_fields(st, start.into_vec());
         {
             let mut s = st.borrow_mut();
-            s.window = above;
-            s.window_from_start = true;
-            s.window_eof = true;
-            s.window_whole = true;
+            s.window.set_rows(above);
+            s.window.from_start = true;
+            s.window.eof = true;
+            s.window.whole = true;
             s.cursor = Cursor::Row;
             s.draft = false;
             s.temp_ws_preloaded = true;
@@ -235,7 +236,7 @@ impl Session {
             if !self.nav_next(st, 1)? {
                 break;
             }
-            if rows.len() == Self::WINDOW {
+            if is_a_load(rows.len()) {
                 return unsupported(
                     "a temporary Worksheet whose row was set before it opened, with more rows than a window holds (not pinned)",
                 );
@@ -247,7 +248,7 @@ impl Session {
         self.set_xrec_fields(st, start.into_vec());
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window.set_rows(rows);
             s.refresh.cancel();
         }
         self.current_record_trigger(st, None)?;

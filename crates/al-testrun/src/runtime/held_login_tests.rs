@@ -1,9 +1,9 @@
 //! The refusals around the run's one login a Disabled codeunit on the hub holds (held_login.rs `login_once_on_hub`,
 //! assumption `hub-disabled-login-once`): which later codeunits are not measured, the carry refusal a session that
 //! starts from what another codeunit left keeps, and what a test of a held session may not read (`held_reads`), and how each session logs in (`login_plan`). The
-//! neighbor apps `tests/neighbors/disabled-login-writes*` run the same shapes end to end.
+//! neighbor apps `disabled-login-writes*` of runner PR 9334 run the same shapes end to end.
 use super::held_login::{
-    HeldOpened, LoginPlan, carried_company_open, first_login, held_reads, login_plan, login_rows_as_held,
+    HeldOpened, LoginPlan, carried_company_open, first_login, held_reads, login_changed_tables, login_plan,
     own_session_id, runner_login_data, runs_own_login,
 };
 use super::*;
@@ -51,17 +51,24 @@ fn held_in(l: &al_sema::lower::Lowered, session: &mut Session) -> al_vm::HeldLog
 
 /// A session of `engine` whose committed data holds one row of `Login Row`, as the login left it.
 fn with_login_row(l: &al_sema::lower::Lowered, engine: &std::sync::Arc<al_vm::Engine>) -> Session {
+    with_rows(l, engine, &["Login Row"])
+}
+
+/// A session of `engine` whose committed data holds one row of each of the tables `names`.
+fn with_rows(l: &al_sema::lower::Lowered, engine: &std::sync::Arc<al_vm::Engine>, names: &[&str]) -> Session {
     use al_data::Store;
     let mut session = Session::new(engine.clone());
-    let table = engine.tables[object(l, "Login Row")].clone().expect("a table");
-    let cx = al_data::AccessContext {
-        company: session.access_company().into(),
-        user: session.user_id().into(),
-    };
-    let row: Vec<al_builtins::value::Value> = (table.fields.iter())
-        .map(|f| al_builtins::value::Value::default_for(&f.ty))
-        .collect();
-    assert!(session.store_mut().insert(&cx, &table, row).is_ok());
+    for name in names {
+        let table = engine.tables[object(l, name)].clone().expect("a table");
+        let cx = al_data::AccessContext {
+            company: session.access_company().into(),
+            user: session.user_id().into(),
+        };
+        let row: Vec<al_builtins::value::Value> = (table.fields.iter())
+            .map(|f| al_builtins::value::Value::default_for(&f.ty))
+            .collect();
+        assert!(session.store_mut().insert(&cx, &table, row).is_ok());
+    }
     session.commit_transaction();
     session
 }
@@ -151,11 +158,13 @@ fn a_later_runner_130450_codeunit_refuses_no_reader_of_its_login() {
     let mut session = with_login_row(&l, &engine);
     let data = session.capture_baseline();
     let mut runner = held_in(&l, &mut session);
-    for (thawed, rows_as_held) in [(true, true), (false, true), (true, false), (false, false)] {
+    for (thawed, changed) in [(true, false), (false, false), (true, true), (false, true)] {
+        let changed: std::collections::BTreeSet<u32> =
+            changed.then(|| object(&l, "Login Row") as u32).into_iter().collect();
         for kept in [false, true] {
             runner.ran_on = kept.then(|| data.freeze().expect("plain rows"));
             let wrote = CompanyOpenWrites {
-                held: held_reads(&runner, true, thawed, rows_as_held),
+                held: held_reads(&runner, true, thawed, &changed),
                 ..Default::default()
             };
             let r = refusals(&l, &engine, &wrote);
@@ -224,13 +233,13 @@ fn each_session_takes_the_login_plan_of_its_place_in_the_run() {
 fn a_hub_codeunit_without_the_held_image_refuses_only_the_single_instance_reader() {
     let (l, engine) = super::tests::engine_for(SRC);
     let wrote = CompanyOpenWrites {
-        held: held_reads(&held(&l), false, false, true),
+        held: held_reads(&held(&l), false, false, &Default::default()),
         ..Default::default()
     };
     let r = refusals(&l, &engine, &wrote);
     assert_eq!((&r[0], &r[1]), (&None, &None));
     assert!(r[2].as_ref().is_some_and(|w| w.contains("could not be kept")), "{r:?}");
-    assert!(held_reads(&held(&l), false, true, true).is_none());
+    assert!(held_reads(&held(&l), false, true, &Default::default()).is_none());
 }
 
 // On the hub a Codeunit or Function codeunit whose login rows are as the held login left them is measured
@@ -248,18 +257,22 @@ fn a_hub_codeunit_after_a_disabled_codeunit_changed_the_login_rows_refuses_their
         TestIsolation::Disabled,
     ] {
         assert!(
-            login_rows_as_held(&held, isolation, &mut left),
+            login_changed_tables(&held, isolation, &mut left).is_empty(),
             "{isolation:?}: rows as left"
         );
     }
     let mut deleted = Session::new(engine.clone());
-    assert!(!login_rows_as_held(&held, TestIsolation::Codeunit, &mut deleted));
-    assert!(!login_rows_as_held(&held, TestIsolation::Function, &mut deleted));
-    assert!(login_rows_as_held(&held, TestIsolation::Disabled, &mut deleted));
+    let changed = login_changed_tables(&held, TestIsolation::Codeunit, &mut deleted);
+    assert_eq!(changed, [object(&l, "Login Row") as u32].into());
+    assert_eq!(
+        login_changed_tables(&held, TestIsolation::Function, &mut deleted),
+        changed
+    );
+    assert!(login_changed_tables(&held, TestIsolation::Disabled, &mut deleted).is_empty());
     let mut wrote = CompanyOpenWrites::default();
-    assert!(held_reads(&held, false, true, true).is_none());
+    assert!(held_reads(&held, false, true, &Default::default()).is_none());
     for thawed in [true, false] {
-        wrote.held = held_reads(&held, false, thawed, false);
+        wrote.held = held_reads(&held, false, thawed, &changed);
         let r = refusals(&l, &engine, &wrote);
         let login_row = r[0].as_deref().unwrap_or_default();
         assert!(
@@ -416,6 +429,25 @@ fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
     );
 }
 
+// The session runner 130450 runs its codeunits in ran its login itself (`LoginPlan::HoldRunner`): its SingleInstance
+// codeunits hold what a login of its own leaves, so a read of one carries no mark; a session that did not take the held
+// login from its image and did not run its own (`NotCompared`) marks every one.
+#[test]
+fn a_session_that_ran_its_own_login_marks_no_single_and_one_not_compared_marks_every_one() {
+    use super::held_login::AgainstFresh::{NotCompared, OwnLogin};
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let held = held_in(&l, &mut Session::new(engine));
+    let hits = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
+    let singles = |against| {
+        let mut wrote = CompanyOpenWrites::default();
+        super::held_login::held_marks(Some(&held), true, hits, &mut wrote, against);
+        wrote.held_marks.expect("held marks").singles
+    };
+    assert_eq!(singles(OwnLogin), Some(Default::default()));
+    assert_eq!(singles(NotCompared), None);
+}
+
 // A session whose held login the runner noted nothing of, or that holds no login, keeps its marks as they are.
 #[test]
 fn without_a_noted_held_login_the_session_keeps_its_marks() {
@@ -542,4 +574,33 @@ fn a_single_only_one_side_holds_compares_with_a_new_instance() {
     assert_eq!(differing_singles(&kept, &left, new), Some([2, 3, 4].into()));
     let left: SingleStates = [(5, st("N = 7"))].into();
     assert_eq!(differing_singles(&kept, &left, new), None);
+}
+
+// A table of the held login whose committed rows equal what the login left is read as left under Codeunit isolation, whatever
+// an earlier Disabled codeunit did to another table of that login (LgnDisabledLoginWrites.al:546: the login's rows stay; the
+// probe's own tables change meanwhile); only the changed table keeps main's refusal. Found by the nightly run of the whole
+// corpus in BC's order: Guided Experience Item readers refused after LgnDisabledLoginWrites.al:612's delete of another table.
+#[test]
+fn a_hub_codeunit_refuses_only_the_readers_of_the_login_tables_a_disabled_codeunit_changed() {
+    let (l, engine) = super::tests::engine_for(SRC);
+    let mut wrote = login_wrote(&l);
+    wrote.login_tables.insert(object(&l, "Other") as u32);
+    let mut left = with_rows(&l, &engine, &["Login Row", "Other"]);
+    let opened = HeldOpened::of(&mut left, wrote, al_builtins::assumptions::HitBits::default());
+    let mut held = held(&l);
+    held.opened = Box::new(opened);
+    assert!(login_changed_tables(&held, TestIsolation::Codeunit, &mut left).is_empty());
+    let mut later = with_rows(&l, &engine, &["Other"]);
+    let changed = login_changed_tables(&held, TestIsolation::Codeunit, &mut later);
+    assert_eq!(changed, [object(&l, "Login Row") as u32].into());
+    let r = refusals(
+        &l,
+        &engine,
+        &CompanyOpenWrites {
+            held: held_reads(&held, false, true, &changed),
+            ..Default::default()
+        },
+    );
+    assert!(r[0].as_deref().is_some_and(|w| w.ends_with("Login Row")), "{r:?}");
+    assert_eq!((&r[1], &r[2]), (&None, &None), "{r:?}");
 }

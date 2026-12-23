@@ -1,14 +1,14 @@
 //! Al-runner issue 8832: `TestPage.GetField` and `TestPart.GetField` take the id the compiler gives a page control (al-vm
 //! pages/get_field.rs, assumption testpage-getfield-control-id). The reporter's repro, the cells of corpus pull request 1538
-//! (testpage/GetFieldByControlId.al) and the neighbors past them, as the neighbor app tests/neighbors/8832-getfield-control-id
+//! (testpage/GetFieldByControlId.al) and the neighbors past them, as the neighbor app 8832-getfield-control-id of runner PR 8837
 //! holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::TestPageGetFieldControlId;
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/Neighbors.al");
+const PROBE: &str = include_str!("../fixtures/8832-getfield-control-id/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8832-getfield-control-id/Neighbors.al");
 
 /// The reporter's test passes: GetField with the Name control's id reads the row's name. Main answered "The field with ID =
 /// 356257777 is not found on the page."
@@ -16,8 +16,8 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8832-getfield-
 fn issue_8832_repro_passes() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/ReproTests.al")
+        include_str!("../fixtures/8832-getfield-control-id/Repro.al"),
+        include_str!("../fixtures/8832-getfield-control-id/ReproTests.al")
     );
     let o = outcomes(&src, "Repro GetField Tests");
     assert!(
@@ -142,8 +142,8 @@ fn an_id_no_control_has_is_not_found_on_every_page_kind_measured() {
 fn an_extension_field_with_an_area_is_found_by_the_extensions_id() {
     let repro = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/ReproTests.al")
+        include_str!("../fixtures/8944-getfield-extension-field/Repro.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/ReproTests.al")
     );
     let o = outcomes(&repro, "Repro ExtField Tests");
     assert!(
@@ -177,9 +177,9 @@ const EXT_OTHER_AREA: &str =
 fn extension_field_neighbors_refuse() {
     let src = format!(
         "{}\n{}\n{}",
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Neighbors.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/AreaNeighbors.al")
+        include_str!("../fixtures/8944-getfield-extension-field/Repro.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/Neighbors.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/AreaNeighbors.al")
     );
     let mut o = outcomes(&src, "Repro ExtField Neighbors");
     o.extend(outcomes(&src, "Repro ExtField Area Neighbors"));
@@ -203,8 +203,8 @@ fn extension_field_neighbors_refuse() {
 fn an_extension_field_with_an_area_takes_the_nearest_measured_answer_on_an_unmeasured_version() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/ReproTests.al")
+        include_str!("../fixtures/8944-getfield-extension-field/Repro.al"),
+        include_str!("../fixtures/8944-getfield-extension-field/ReproTests.al")
     );
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("30.0").unwrap());
     let o = al_testkit::outcomes_in_with(&src, "Repro ExtField Tests", |e| e.target = Some(target));

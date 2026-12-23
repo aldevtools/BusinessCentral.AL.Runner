@@ -1,0 +1,2 @@
+{"id":"5a0c2f9e-1111-4a1e-9c1b-000000000001","name":"AffectedRepro","publisher":"t","version":"1.0.0.0",
+ "platform":"29.0.0.0","application":"29.0.0.0","dependencies":[],"idRanges":[{"from":50500,"to":50510}],"runtime":"15.0"}

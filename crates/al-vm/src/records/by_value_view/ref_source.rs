@@ -100,7 +100,7 @@ impl Session {
 
     /// Whether the by-value copy of argument `index` of `call`, made of a record without a mark, is a source corpus PR
     /// 2040 measures. Each fact by equality: the Record parameter of an event subscriber of a codeunit's event
-    /// ([`EventArg::Measured`] and [`EventArg::PublisherByValue`]), of an interface procedure, or of a procedure of a
+    /// (`EventArg::codeunit_publisher_by_value`), of an interface procedure, or of a procedure of a
     /// callee of [`SERVED_CALLEES`] called by name; the interface call and the call by name from a codeunit (the cells'
     /// test codeunit) with an argument that is neither a page's `Rec` or local or global record nor a table's own local
     /// ([`ArgOrigin::Other`]).
@@ -108,7 +108,7 @@ impl Session {
         let objects = &self.engine.program.objects;
         let from_codeunit = self.caller_kind() == Some(ObjKind::Codeunit);
         match call.dispatch {
-            Dispatch::Subscriber => matches!(call.event_arg(index), EventArg::Measured | EventArg::PublisherByValue),
+            Dispatch::Subscriber => call.event_arg(index).codeunit_publisher_by_value(),
             Dispatch::Interface => from_codeunit && call.origin(index) == ArgOrigin::Other,
             Dispatch::Direct => {
                 from_codeunit

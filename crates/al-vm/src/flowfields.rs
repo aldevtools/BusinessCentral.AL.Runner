@@ -10,13 +10,14 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::Session;
+use crate::platform::relation_field_no_readers::relation_field_no_database_row_read;
+use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
     FieldFilter, FilterExpr, OtherSourceAtSign, OtherSourceAtSignMethod, calc_formula_at_sign_other_source,
     parse_filter_both_at_signs_measured,
 };
-use al_builtins::native::{AlError, Signal, text_of, unsupported};
+use al_builtins::native::{AlError, ErrorOrigin, NOT_CLASSIFIED, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
@@ -68,10 +69,11 @@ struct Tally {
 
 impl Tally {
     /// Counts `row` in, for the method of `calc`.
-    fn add(&mut self, calc: &ir::CalcFormula, row: &[Value]) -> Result<(), Signal> {
+    fn add(&mut self, engine: &Engine, calc: &ir::CalcFormula, row: &[Value]) -> Result<(), Signal> {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
+            relation_field_no_database_row_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {
@@ -231,6 +233,20 @@ impl Session {
     /// Whether this run has the newer behaviour of `gate` (ADR-015 3.4).
     pub(crate) fn has(&self, gate: al_version::Gate) -> bool {
         al_version::gate_on(self.engine.target.as_ref(), gate)
+    }
+
+    /// Whether `FieldRef.CalcField` of a normal field has a pinned error: Integer
+    /// (corpus:"LT RfT Field Filters"/CalcField_Errors_NonFlowField) or Decimal (corpus-pr2462:"LT EXS Raise Sites"
+    /// CalcFieldsNormal_AssertError `fieldref_calcfield`).
+    pub(crate) fn field_ref_calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer)
+    }
+
+    /// Whether `CalcFields` of the field is the call corpus PR 2462 measured: a normal Decimal, Integer or Text field.
+    pub(crate) fn calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer | RtType::Text(_))
     }
 
     /// Why a field cannot be handed to `CalcFields`, or `Ok` when it is a
@@ -415,7 +431,15 @@ impl Session {
         let (blobs, positions): (Vec<usize>, Vec<usize>) = all.iter().partition(|p| is_blob(**p));
         let positions = &positions[..];
         for &p in positions {
-            self.check_calc_field(table, p)?;
+            // The flag answers the not-classified text for a normal field (corpus PR 2462,
+            // LTExRaiseSitesExcludeFlag.al `CalcFieldsNormal_AssertError`).
+            if let Err(e) = self.check_calc_field(table, p) {
+                return Err(if self.calc_field_of_normal_measured(table, p) {
+                    al_builtins::native::flag_measured(e, ErrorOrigin::Redacted(NOT_CLASSIFIED.into()))
+                } else {
+                    e
+                });
+            }
         }
         self.load_blobs(rec, &blobs)?;
         if !blobs.is_empty() {
@@ -810,6 +834,7 @@ impl Session {
                 .map_err(store_err)
         };
         let mut tally = Tally::default();
+        let engine = self.engine.clone();
         match calc.method {
             M::Count => tally.n = self.store.count(cx, src_t, filters).map_err(store_err)? as i64,
             M::Exist => tally.n = i64::from(first(self, true)?.is_some()),
@@ -820,15 +845,17 @@ impl Session {
             // (corpus:"Test Date Virtual Table FF"/FlowField_ExistOverDate_AnswersPerPeriodTypeNotPerDay, corpus:"Test Date Virtual Table FF"/FlowField_CountOverInteger_RangeOpenAtTheHighEnd_StopsAtThePlatformClamp).
             M::Lookup => {
                 if let Some(row) = first(self, true)? {
-                    tally.add(calc, &row)?;
+                    tally.add(&engine, calc, &row)?;
                 }
             }
             M::Min | M::Max if key_ordered_by(src_t, filters, calc.field.expect("field")) => {
                 if let Some(row) = first(self, calc.method != M::Max)? {
-                    tally.add(calc, &row)?;
+                    tally.add(&engine, calc, &row)?;
                 }
             }
-            M::Sum | M::Average | M::Min | M::Max => self.each_row(cx, src_t, filters, |row| tally.add(calc, row))?,
+            M::Sum | M::Average | M::Min | M::Max => {
+                self.each_row(cx, src_t, filters, |row| tally.add(&engine, calc, row))?
+            }
         }
         Ok(tally)
     }
@@ -862,6 +889,7 @@ impl Session {
             Ok(())
         })?;
         let mut tally = Tally::default();
+        let engine = self.engine.clone();
         for row in rows {
             let Value::Record(probe) = self.default_value(&RtType::Record(calc.table as u32, false)) else {
                 return unsupported("a source record of a FlowField");
@@ -881,7 +909,7 @@ impl Session {
                 }
             }
             if pass {
-                tally.add(calc, &row)?;
+                tally.add(&engine, calc, &row)?;
                 if matches!(calc.method, M::Exist | M::Lookup) {
                     break;
                 }
@@ -1326,9 +1354,12 @@ impl Session {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
+        // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
+        let stored = self.relation_field_no_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
+                stored.read(&t, row, p);
                 *s += number(&row[p]).ok_or_else(|| non_number(&row[p]))?;
             }
             Ok(())
@@ -1358,7 +1389,7 @@ impl Session {
         let out = self.cached_calc_sums(rec, &cx, &t, positions, fresh)?;
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
-            r.fields[p] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }
         Ok(())
     }

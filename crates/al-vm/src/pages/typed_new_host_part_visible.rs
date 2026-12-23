@@ -5,7 +5,7 @@
 //! table's OnModify runs, the stored host holds the typed value right after the call, and Close saves nothing more (corpus
 //! PR 2053, pages/parts/TypedHostPartReadSaves.al:195 TypedHost_ListPlus_PartVisible_SavesTheEdit and :215
 //! TypedHost_Document_PartVisible_SavesTheEdit: `read_log = [H.OnModify:/N1;]`, `read_rows = 1|/N1`, `close_log = []`,
-//! :181-192). It runs through assumption `typed-new-host-unlinked-part-visible-saves` until a corpus bump pins the probe.
+//! :181-192). Pinned by corpus:"LT HPS Tests" (:195, :215).
 //!
 //! Only the probe's shape is served (`typed_new_host_part_visible_measured`). Every other page, call or step keeps main's
 //! behavior: nothing is saved at the part call, and the next step that saves (Close, an action) saves the edit. A save at
@@ -20,7 +20,7 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The first call `m` on part `child` of `host` (on the part itself when `on_part`), while `host` holds an unsaved edit of
-    /// its stored row: on the measured shape it saves the edit through assumption `typed-new-host-unlinked-part-visible-saves`
+    /// its stored row: on the measured shape it saves the edit
     /// and answers `Ok(true)`; otherwise `Ok(false)` and nothing happens. A failed save is refused (the probe measures none).
     pub(super) fn save_typed_new_host_at_part_visible(
         &mut self,
@@ -32,7 +32,6 @@ impl Session {
         if m != PageMethod::Visible || !on_part || !self.typed_new_host_part_visible_measured(host, child)? {
             return Ok(false);
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TypedNewHostUnlinkedPartVisibleSaves);
         let used = self.ret_used;
         let r = self.save_row(host);
         self.ret_used = used;
@@ -89,8 +88,12 @@ impl Session {
             part_field_validate_update: false,
             part_expression_controls: false,
             unlinked: true,
+            card_part: false,
+            view_filter: false,
             sibling_parts: false,
             user_filter: false,
+            host_temporary: false,
+            part_temporary: false,
         };
         if !self.part_pages_are(child, &pin)? {
             return Ok(false);

@@ -109,26 +109,30 @@ impl Session {
                         self.last_error = al_builtins::native::unpinned_error();
                         Ok(Value::Null)
                     }
-                    (r, _) => r.map(|_| Value::Null),
+                    (r, _) => {
+                        r?;
+                        st.borrow_mut().draft_from_new = true;
+                        Ok(Value::Null)
+                    }
                 }
             }
         }
     }
 
-    /// The error of a `New()` the page denies: the text names the page and its id, the code is DB:ClientInsertDenied (corpus
-    /// corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4).
-    pub(super) fn new_denied_error(&self, st: &St) -> Result<Signal, Signal> {
-        let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
-        let id = if self.is_request_page(st) { Some(0) } else { o.id };
+    /// The error of a `New()` the page denies: the text names the page (`new_denied_page_name`) and its id, the code is
+    /// DB:ClientInsertDenied (corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4).
+    pub(super) fn new_denied_error(&mut self, st: &St) -> Result<Signal, Signal> {
+        let id = {
+            let engine = self.engine();
+            let o = &engine.program.objects[st.borrow().object as usize];
+            if self.is_request_page(st) { Some(0) } else { o.id }
+        };
         let Some(id) = id else {
             return unsupported("New() on a page without an id denied by InsertAllowed (the text is not pinned)");
         };
+        let page = self.new_denied_page_name(st)?;
         Ok(error_code(
-            format!(
-                "New method failed because Insert is not allowed. Page = {}, Id = {id}.",
-                o.name
-            ),
+            format!("New method failed because Insert is not allowed. Page = {page}, Id = {id}."),
             "DB:ClientInsertDenied",
         ))
     }
@@ -491,6 +495,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.blank_after_empty_last = false;
             s.draft_from_open = false;
+            s.draft_from_new = false;
         }
         let rec = self.page_rec(st);
         let part_xrec = if keep_focus { self.part_new_xrec(st)? } else { None };
@@ -501,13 +506,7 @@ impl Session {
         // A list longer than its window first reads on to the end of the view (the new line goes after the last row).
         let reads_on = {
             let s = st.borrow();
-            keep_focus
-                && s.host.is_none()
-                && s.cursor == Cursor::Row
-                && !s.draft
-                && s.window_from_start
-                && s.window.len() == Self::WINDOW
-                && !s.window_eof
+            keep_focus && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && s.window.one_load_from_start()
         } && self.is_list(st)
             && self.declares(st, "onaftergetrecord")
             && self.declares(st, "onaftergetcurrrecord")
@@ -523,10 +522,10 @@ impl Session {
                 && self.is_list(st)
                 && s.cursor == Cursor::Row
                 && !s.draft
-                && s.window_from_start
-                && (s.window.len() < Self::WINDOW || s.window_whole))
-                .then(|| s.window.last().map(|w| w.stored.clone()))
-                .flatten()
+                && s.window.from_start
+                && s.window.short_or_whole())
+            .then(|| s.window.last().map(|w| w.stored.clone()))
+            .flatten()
         };
         // New() from the untouched placeholder line the cursor moved onto keeps the row above it as the lower neighbour and
         // burns one interval on the placeholder (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine:
@@ -783,7 +782,7 @@ impl Session {
         self.ret_used = false;
         // The page saves the row on fresh table globals: what an action set in them is gone (corpus
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
-        self.reset_table_globals(&rec);
+        self.reset_table_globals(&rec)?;
         self.pages.page_xrec = Some(self.page_xrec_fields(st));
         let changes_before = self.store.change_counter();
         let modified = self.record_op(RecordOp::Modify, &rec, &mut [Value::Boolean(true)]);
@@ -806,7 +805,10 @@ impl Session {
             if e.code == "DB:RecordNotFound" && !vetoed && self.typed_key_dropped_on_currpage_run(st)? {
                 return Ok(None);
             }
-            if e.code == "DB:RecordNotFound" && !vetoed {
+            // In the save at the first call on a part without a link, a row still stored means a trigger raised it (a Get of
+            // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound).
+            let from_trigger = st.borrow().part_call_saving && self.stored_row(&rec)?.is_some();
+            if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
                 );
@@ -1015,6 +1017,9 @@ impl Session {
     /// OnInsertRecord decides whether the typed record is inserted at all (corpus
     /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
     pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
+        // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
+        // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
+        let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
         self.refuse_delayed_blank_not_blank_key(st)?;
         let rec = self.page_rec(st);
         // A part line whose host is a new, unsaved record with a blank link key: BC saves the host first (its OnInsert numbers it)
@@ -1143,7 +1148,7 @@ impl Session {
         }
         self.ret_used = false;
         self.tx.immediate_errors = true;
-        let inserted = self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)]);
+        let inserted = self.insert_typed_card_row(st, &rec);
         self.tx.immediate_errors = false;
         inserted?;
         {
@@ -1182,7 +1187,10 @@ impl Session {
         // gave it (corpus:"ONPL Tests").
         // That refill is a link change: a part that then has no row runs no CaptionClass expression (corpus:"LT QD CaptionClass Areas":
         // 1068-1100 QO_Doc_OpenNew `close = empty>0=No ... rest=`).
-        if !st.borrow().parts.is_empty() || st.borrow().hidden_parts.iter().any(|(_, c)| c.borrow().open) {
+        // The insert the first call on a part without a link makes refills nothing (`keeps_parts`).
+        if !keeps_parts
+            && (!st.borrow().parts.is_empty() || st.borrow().hidden_parts.iter().any(|(_, c)| c.borrow().open))
+        {
             let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
             for c in &parts {
                 c.borrow_mut().field_captions_link_refill = true;

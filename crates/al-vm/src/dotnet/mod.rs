@@ -15,10 +15,13 @@ mod exception_frames;
 mod generic_dictionary;
 mod generic_dictionary_more;
 mod gettype;
+mod graph_mock;
+mod graph_query;
 mod gzip_inflate;
 pub(crate) mod instream_arg;
 mod invoke_exception;
 mod last_error;
+pub(crate) mod mock_param;
 mod not_created;
 mod null_value_type;
 mod one_accessor;
@@ -196,6 +199,16 @@ pub struct DotNetState {
     /// Bit `i` set: argument `i` of the call `dotnet_apply` is about to make is a DateTime parameter (`zone_rules.rs`
     /// `al_datetime_args`; taken at its start).
     pub(crate) al_datetime_args: u64,
+    /// Set by `finish_call` just before a call, taken by the callee's frame (`mock_param.rs`, `Frame::direct_dotnet`).
+    pub(crate) next_direct_params: mock_param::DirectParams,
+    /// How many assignments to a by-value `MockGraphQuery` parameter ran. Only two readings around one call are compared
+    /// (`mock_param.rs`, `mock_assigned_then_failed`).
+    pub(crate) mock_param_assigns: u64,
+    /// How many MockGraphQuery objects the session built. While it is 0 the watch of a mock parameter's global does nothing
+    /// (`interp.rs` `alias_access`): every such variable is empty, as on main, which builds none.
+    pub(crate) mocks_made: u64,
+    /// How many running event raises were handed a shared mock parameter (`mock_param.rs`, `refuse_shared`).
+    pub(crate) shared_in_event: u32,
     /// The last .NET result was a null `string` (ADR-024). Set by the reply of a host call and
     /// cleared at the start of every `DotNet` member, so a settle step that runs right after
     /// the member reads the declared type of the null it got.
@@ -236,6 +249,10 @@ impl DotNetState {
             entry_streams,
             result_ty,
             al_datetime_args,
+            next_direct_params,
+            mock_param_assigns: _,
+            mocks_made: _,
+            shared_in_event: _,
             null_string,
             password_rng,
             host_calls,
@@ -256,6 +273,7 @@ impl DotNetState {
             && entry_streams.is_empty()
             && result_ty.is_none()
             && *al_datetime_args == 0
+            && next_direct_params.is_none()
             && !null_string
             && password_rng.is_none()
             && *host_calls == 0
@@ -283,6 +301,10 @@ impl DotNetState {
             entry_streams,
             result_ty: _,
             al_datetime_args: _,
+            next_direct_params: _,
+            mock_param_assigns: _,
+            mocks_made: _,
+            shared_in_event: _,
             null_string: _,
             password_rng,
             host_calls,
@@ -538,7 +560,9 @@ impl Session {
         // `[RunOnClient]` bookkeeping, not a .NET call: it leaves the null-string flag of the value it passes on.
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
-            ir::DotNetOp::ClientAssign => return self.run_on_client_assign(recv, &values),
+            ir::DotNetOp::ClientAssign | ir::DotNetOp::MockParamAssign => {
+                return self.assign_reference(op, recv, &values, &places, f);
+            }
             ir::DotNetOp::ClientCall(why) => return unsupported(why.clone()),
             _ => {}
         }
@@ -557,7 +581,10 @@ impl Session {
         let decl = ty.map(declared);
         let result_decl = result_ty.map(declared);
         let (kind, member) = match op {
-            ir::DotNetOp::ClientNull | ir::DotNetOp::ClientAssign | ir::DotNetOp::ClientCall(_) => {
+            ir::DotNetOp::ClientNull
+            | ir::DotNetOp::ClientAssign
+            | ir::DotNetOp::MockParamAssign
+            | ir::DotNetOp::ClientCall(_) => {
                 unreachable!("answered above")
             }
             ir::DotNetOp::Construct => (
@@ -1120,6 +1147,9 @@ impl Session {
                     if let Some(en) = generic_dictionary::foreach_start(o) {
                         return Ok(en);
                     }
+                    if let Some(en) = graph_mock::foreach_start(o) {
+                        return en;
+                    }
                     return unsupported(format!("foreach over a runtime-provided {type_name} (not pinned)"));
                 }
             },
@@ -1179,13 +1209,20 @@ impl Session {
         let Value::DotNet(en) = enumerator else {
             return unsupported("a foreach loop over a .NET collection that is not set up");
         };
-        if let Some(next) = generic_dictionary::foreach_next(en) {
+        let walk = match generic_dictionary::foreach_next(en) {
+            Some(next) => Some(next),
+            None => graph_mock::foreach_next(en).transpose()?,
+        };
+        if let Some(next) = walk {
             let Some(pair) = next else { return Ok(None) };
             return match self.dotnet_coerce(pair, &var_ty) {
                 Ok(v) => Ok(Some(v)),
                 Err(_) => unsupported(format!(
-                    "foreach over a runtime-made {} into a variable that is not a KeyValuePair (not pinned)",
-                    al_builtins::dotnet_sigs::GENERIC_DICTIONARY
+                    "foreach over a runtime-made {} into a variable of another type (not pinned)",
+                    match &en.kind {
+                        DotNetKind::Internal { type_name, .. } => type_name,
+                        _ => "collection",
+                    }
                 )),
             };
         }

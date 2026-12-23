@@ -1,10 +1,10 @@
 //! The objects of the cells that measured a part's calls after the test's own filter read its refilled rows (al-runner issue
 //! 8537, `part_update_left_view.rs`), line for line as `pinned_body.rs` renders them: the probe's (pages/parts/
-//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, merged, not pinned yet, and the styled part of corpus PR 1534, merged) and
+//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, pinned, and the styled part of corpus PR 1534, pinned) and
 //! the reporters' repros in issues 8537 and 8704; and the Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al,
 //! corpus PR 1918, merged, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
 //! opened itself; and the routes and header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR
-//! 2008, merged, not pinned yet): the Card and the Select Card opened by a trapped Page variable Run() or static Page.Run
+//! 2008, pinned): the Card and the Select Card opened by a trapped Page variable Run() or static Page.Run
 //! (`Route`), and a Card whose header fields' OnValidate and actions fill the part; each route with the host steps measured
 //! asking the part's Update (`AskedBy`; pages/parts/PartRefillHostStep.al, corpus PR 2031, merged). Name slots: `«T»` the
 //! host's table, `«P»` the part page, `«L»` the part's table, `«C»` the codeunit that calculates the rows, `«B»` the table it reads, `«K»` the id of the
@@ -18,7 +18,7 @@
 //! `part_update_left_view.rs` `measured_reread`).
 
 use super::part_update_left_view::HostStep;
-use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, routine_text, table_is};
+use super::pinned_body::{Callees, Names, callees_with_calls_are, object_named, page_is, routine_text, table_is};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -394,7 +394,7 @@ const TYPED_PART_CALLEES: &[&str] = &[
      CurrPage.Update(false); end",
 ];
 
-/// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open): a Card host whose
+/// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, pinned): a Card host whose
 /// OnAfterGetRecord and whose action call the part's `Refill`, which resets the part's Rec, deletes its rows, inserts two through
 /// `AddLine`, filters Rec on the host's item and ends with `CurrPage.Update(false)`. :160 "LT PFU Card" and the reporter's
 /// repro `Repro Filter Upd Card` read the same.
@@ -514,7 +514,7 @@ const ROUND_CARD_CALLEES: &[&str] = &[
      ComponentNo; Rec.\"Round\" := NewRound; Rec.Insert(); end",
 ];
 
-/// The header cells of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, merged, not pinned yet):
+/// The header cells of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, pinned):
 /// :156 "LT PFT Card", whose part is empty at the open and fills itself only from the host: the Demand field's OnValidate calls `SetDemand`, the
 /// Demand Date field's `SetDemandDate` and `ShowData`; Propose calls `SetDemand` and `ShowData` and the host's Update of the
 /// part, Propose Host Update `SetDemand` and only the host's Update. Its part :72 "LT PFT Lines" reads as `SELECT_CARD_PART`
@@ -886,9 +886,4 @@ fn task_is(engine: &crate::Engine, want: &str, callees: &mut Callees, names: &mu
         && o.properties.is_empty()
         && !engine.events.any_subscriber_of(task)
         && routine_text(&engine.program, task, 0, callees).is_some_and(|text| names.line_is(&text, want))
-}
-
-/// The object of kind `kind` named `name`.
-fn object_named(program: &ir::Program, name: &str, kind: ir::ObjKind) -> Option<usize> {
-    program.objects.iter().position(|o| o.kind == kind && o.name == name)
 }
