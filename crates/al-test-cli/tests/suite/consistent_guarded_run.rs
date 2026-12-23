@@ -129,16 +129,15 @@ fn guarded_run_with_consistent_marks() {
     // A guarded run by id that starts while the caller holds one mark raises before OnRun runs, a clean failure
     // (errors/ConsistentGuardedRunRecArg.al: NoRec_CallerMarks_Fails :3393, NoRec_CallerMarksReleasedByB_Fails :3438,
     // RecZ_CallerMarksReleasedByB_Fails :2052): with no argument, also when OnRun would fail, mark another table or be
-    // refused, and with a database record of another table without a filter.
+    // refused, and with a database record of another table that read a row, without a filter.
+    // The record argument read no row, which no pinned cell has (corpus PR 2622, A_norow): flagged.
+    let (_, _, hits) = o.iter().find(|(n, _, _)| n == "WithRecordOfOtherTable").unwrap();
+    assert!(hits.contains(&Assumption::GuardedRunConsistentStart), "{hits:?}");
     let start = |name: &str| {
         let (_, _, hits) = o.iter().find(|(n, _, _)| n == name).unwrap();
         assert!(hits.is_empty(), "{name}: {hits:?}");
     };
-    for name in [
-        "CallerMarksGetFails",
-        "CallerMarksOtherInnerMarksFails",
-        "WithRecordOfOtherTable",
-    ] {
+    for name in ["CallerMarksGetFails", "CallerMarksOtherInnerMarksFails"] {
         assert_eq!(
             get(name),
             (Outcome::Fail("DB:TableInConsistent".into()), false),
