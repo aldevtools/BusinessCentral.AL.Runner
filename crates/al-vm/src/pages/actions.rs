@@ -614,16 +614,13 @@ impl Session {
     /// nothing (:168).
     pub(super) fn field_lookup(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let Some(field) = self.control_field(st, idx) else {
-            return unsupported("TestField.Lookup on a control that is not bound to a table field");
+            return self.variable_relation_lookup(st, idx);
         };
         let (ctl_relation, ctl_page, ctl_name) = {
             let engine = self.engine();
             let c = &page_of(&engine, st).controls[idx];
-            let lit = |p: &str| match c.prop(p) {
-                Some(ir::PropVal::Lit(v)) => Some(v.trim().to_string()),
-                _ => None,
-            };
-            (lit("tablerelation"), lit("lookuppageid"), c.name.clone())
+            let (relation, page) = super::relation_lookup::own_relation_props(c);
+            (relation, page, c.name.clone())
         };
         if let Some(text) = ctl_relation {
             return self.control_relation_lookup(st, idx, &field, &text, ctl_page.as_deref());
@@ -692,12 +689,17 @@ impl Session {
             }
             return Err(error("Unhandled UI: ModalPage"));
         };
-        if !wheres.is_empty() {
-            return unsupported(
-                "Lookup over a TableRelation with a where() clause (the lookup page's filter is not pinned)",
-            );
-        }
-        self.lookup_through_page(st, idx, &field, page_object, arm.field)
+        let filter = if wheres.is_empty() {
+            None
+        } else {
+            let Some(filter) = self.field_where_filter(st, idx, &field, &arm, table, page_object)? else {
+                return unsupported(
+                    "Lookup over a TableRelation with a where() clause (the lookup page's filter is not pinned)",
+                );
+            };
+            Some(filter)
+        };
+        self.lookup_through_page(st, idx, Some(&field), page_object, arm.field, filter)
     }
 
     /// `TestField.DrillDown` on a control with a `DrillDownPageId` and no OnDrillDown trigger: that page opens non-modally

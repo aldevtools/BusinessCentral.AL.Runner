@@ -1,0 +1,8 @@
+# key	entry
+# Every other test of the app keeps main's refusal, so it has no row.
+LWN Tests::FieldOfTheRecord	ASSUMED lookup-list-where-relation (corpus PR 2625)
+LWN Tests::OneConstant	ASSUMED lookup-list-where-relation (corpus PR 2625)
+LWN Tests::ValidateTriggerOfTheField	ASSUMED lookup-list-where-relation (corpus PR 2625)
+LWN Tests::ValueOrBlank	ASSUMED lookup-list-where-relation (corpus PR 2625)
+LWN Tests::VariableOfThePage	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
+LWN Tests::OnOpenPageSetsAFilter	REFUSED Lookup over a TableRelation with a where() clause onto a page whose OnOpenPage changes the filters

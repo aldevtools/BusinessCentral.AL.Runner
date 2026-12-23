@@ -3,8 +3,12 @@
 //!
 //! TableRelation lookups: the conditional relation arm, a control's own relation, the lookup page
 //! (`LookupKind::Relation`; refused onto a list with OnFindRecord) and the write-back of the pick.
+//! A relation with a where() clause opens its list filtered in the shapes `where_lookup_filter` lists.
 
+use super::pinned_shape::PinnedCode;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 
 impl Session {
     /// The closed state of the lookup page a relation opens, in lookup mode, of the kind `LookupKind::Relation`. What is pinned
@@ -84,8 +88,9 @@ impl Session {
     /// writes the relation's field. The page is the control's `LookupPageId` (pages/controls/
     /// corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK: the related table has none; a pick writes `Descr`, the
     /// relation's field) or else the related table's `LookupPageId` (corpus:"LT P113 Lookups"/P113_LK_LookupWithPageRelation
-    /// P113_LK_LookupWithPageRelation). Not pinned, so refused: a where() or conditional relation, a control relation over
-    /// a field with its own relation or OnLookup, two different pages, a table with only a DrillDownPageId or no page.
+    /// P113_LK_LookupWithPageRelation). Not pinned, so refused: a conditional relation, a where()
+    /// relation outside the shapes of `where_lookup_filter`, a control relation over a field with its own relation or OnLookup,
+    /// two different pages, a table with only a DrillDownPageId or no page.
     pub(super) fn control_relation_lookup(
         &mut self,
         st: &St,
@@ -98,6 +103,9 @@ impl Session {
             return unsupported(
                 "Lookup on a control with its own TableRelation over a field with a TableRelation or an OnLookup of its own (which one wins is not pinned)",
             );
+        }
+        if self.where_control_lookup(st, idx, Some(field), text, ctl_page)? {
+            return Ok(Value::Null);
         }
         let Some((table_name, field_name)) = simple_relation(text) else {
             return unsupported(format!(
@@ -172,7 +180,255 @@ impl Session {
                 "Lookup through page {wanted}, whose source table is not the related table {table_name} (not pinned)"
             ));
         }
-        self.lookup_through_page(st, idx, field, page_object, pos)
+        self.lookup_through_page(st, idx, Some(field), page_object, pos, None)
+    }
+
+    /// `Lookup()` on a control bound to a page variable: only a control's own where() relation in the shape
+    /// `where_lookup_filter` lists opens a page; every other one is refused.
+    pub(super) fn variable_relation_lookup(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+        let (text, ctl_page, own_variable) = {
+            let engine = self.engine();
+            let c = &page_of(&engine, st).controls[idx];
+            let (relation, page) = own_relation_props(c);
+            (
+                relation,
+                page,
+                matches!(c.binding, ir::Binding::Var(_)) && c.owner.is_none(),
+            )
+        };
+        if let (Some(text), true) = (text, own_variable)
+            && self.where_control_lookup(st, idx, None, &text, ctl_page.as_deref())?
+        {
+            return Ok(Value::Null);
+        }
+        unsupported("TestField.Lookup on a control that is not bound to a table field")
+    }
+
+    /// A control's own `Table.Field where(...)` relation: whether it is the measured shape, in which the lookup has run.
+    /// `false` leaves the caller's refusal. `field`: the source field of the control, `None` for a page variable.
+    fn where_control_lookup(
+        &mut self,
+        st: &St,
+        idx: usize,
+        field: Option<&ir::Field>,
+        text: &str,
+        ctl_page: Option<&str>,
+    ) -> Result<bool, Signal> {
+        if ctl_page.is_some() {
+            return Ok(false);
+        }
+        let Some(((table_name, Some(target_name)), conditions)) = relation_with_conditions(text) else {
+            return Ok(false);
+        };
+        let engine = self.engine();
+        let [table] = tables_named(&engine, &table_name)[..] else {
+            return Ok(false);
+        };
+        let Some(related) = engine.tables[table].clone() else {
+            return Ok(false);
+        };
+        let position = |t: &al_data::TableDef, n: &str| t.fields.iter().position(|d| d.name.eq_ignore_ascii_case(n));
+        let Some(target) = position(&related, &target_name) else {
+            return Ok(false);
+        };
+        let source = if self.has_source(st) {
+            Some(self.table(&self.page_rec(st))?)
+        } else {
+            None
+        };
+        let wheres: Option<Vec<ir::RelationWhere>> = conditions
+            .iter()
+            .map(|(name, kind, value)| {
+                let related = position(&related, name)?;
+                match kind.as_str() {
+                    "const" | "filter" => Some(ir::RelationWhere::Value {
+                        related,
+                        text: value.clone(),
+                        filter: kind == "filter",
+                    }),
+                    "field" => Some(ir::RelationWhere::Field {
+                        related,
+                        own: position(source.as_deref()?, value)?,
+                    }),
+                    _ => None,
+                }
+            })
+            .collect();
+        let page = engine.program.objects[table]
+            .properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("LookupPageId"))
+            .and_then(|(_, v)| {
+                let name = v.trim().trim_matches('"');
+                engine
+                    .program
+                    .objects
+                    .iter()
+                    .position(|o| o.is_kind(al_ir::ObjKind::Page) && named(o, name))
+            });
+        let (Some(wheres), Some(page_object)) = (wheres, page) else {
+            return Ok(false);
+        };
+        let Some(filter) = self.where_lookup_filter(st, idx, table, target, &wheres, page_object)? else {
+            return Ok(false);
+        };
+        self.lookup_through_page(st, idx, field, page_object, Some(target), Some(filter))?;
+        Ok(true)
+    }
+
+    /// The where() filter of a table field's relation, for its one arm without a condition; `None`: not measured.
+    pub(super) fn field_where_filter(
+        &mut self,
+        st: &St,
+        idx: usize,
+        field: &ir::Field,
+        arm: &ir::RelationArm,
+        table: usize,
+        page_object: usize,
+    ) -> Result<Option<FieldFilter>, Signal> {
+        let one_plain_arm = field.relation_arms.len() == 1 && arm.conditions.is_empty() && arm.assumes.is_empty();
+        let (true, Some(target), Some(wheres)) = (one_plain_arm, arm.field, &arm.wheres) else {
+            return Ok(None);
+        };
+        self.where_lookup_filter(st, idx, table, target, wheres, page_object)
+    }
+
+    /// The filter, in filter group 0, under which the lookup list of a TableRelation with a where() clause opens: `None` for
+    /// every shape that is not measured, which the caller refuses. Assumption `lookup-list-where-relation` (corpus PR 2625,
+    /// pages/lookups/LookupRelationWhere.al, codeunit "LKW Lookup Where Relation"):
+    /// - one condition on a relation that names its field, on a table field or on a page control: `field()` with a value
+    ///   (:336, :351, :366, :475, :505, :520, :535) or blank (:382, :457, :549), `const()` of one value (:397, :492, :583,
+    ///   :598, :628) or `filter()` of one value or the blank one (:412, :507, :643); the fields are Code;
+    /// - the looked-up control is blank (:44);
+    /// - the page is a StandardDialog over a temporary or a stored table (:336-:507), a Card over a stored table (:536-:628)
+    ///   or, for `const()` and `filter()` on a control, a StandardDialog over page variables (:613, :628), opened by the test;
+    /// - the lookup page is the related table's LookupPageId: a List with `Editable = false` that runs no code but an
+    ///   OnOpenPage, which leaves the filter as it is (:47-:80; `lookup_through_page` checks that).
+    fn where_lookup_filter(
+        &mut self,
+        st: &St,
+        idx: usize,
+        table: usize,
+        target: usize,
+        wheres: &[ir::RelationWhere],
+        page_object: usize,
+    ) -> Result<Option<FieldFilter>, Signal> {
+        let [condition] = wheres else {
+            return Ok(None);
+        };
+        let engine = self.engine();
+        let Some(related) = engine.tables[table].clone() else {
+            return Ok(None);
+        };
+        let control = &page_of(&engine, st).controls[idx];
+        let has_source = self.has_source(st);
+        let bound_as_measured = match control.binding {
+            ir::Binding::Field(_) => has_source,
+            ir::Binding::Var(_) => !has_source,
+            _ => false,
+        };
+        let host_type = &engine.object_facts[st.borrow().object as usize].page_type;
+        let host_measured = match host_type {
+            Some(ir::PageType::StandardDialog) => true,
+            Some(ir::PageType::Card) => has_source,
+            _ => false,
+        };
+        let opened_by_test = {
+            let s = st.borrow();
+            s.host.is_none() && s.opened_by_test && !s.modal && !s.lookup && s.mode != PageMode::View
+        };
+        let page = page_of(&engine, st);
+        let plain_host = page.extensions.is_empty()
+            && page.ext_triggers.is_empty()
+            && control.owner.is_none()
+            && !engine.events.any_subscriber_of(st.borrow().object as usize);
+        if !(bound_as_measured && host_measured && opened_by_test && plain_host) {
+            return Ok(None);
+        }
+        if !matches!(self.control_value(st, idx)?, Value::Code(v) if v.to_string().is_empty()) {
+            return Ok(None);
+        }
+        let code = |t: &al_data::TableDef, pos: usize| {
+            let f = &t.fields[pos];
+            f.stored && matches!(f.ty, al_builtins::value::RtType::Code(_))
+        };
+        let (ir::RelationWhere::Value { related: filtered, .. } | ir::RelationWhere::Field { related: filtered, .. }) =
+            condition;
+        let filtered = *filtered;
+        if filtered == target || !code(&related, filtered) || !code(&related, target) {
+            return Ok(None);
+        }
+        if !self.where_list_page_measured(page_object, &related) {
+            return Ok(None);
+        }
+        let blank = |v: &Value| matches!(v, Value::Code(c) if c.to_string().is_empty());
+        let one_value = |e: &FilterExpr| matches!(e, FilterExpr::Eq(v @ Value::Code(_)) if !blank(v));
+        let expr = match condition {
+            ir::RelationWhere::Value { text, filter, .. } => {
+                let Ok(expr) = self.parse_filter_text(text, &related.fields[filtered].ty) else {
+                    return Ok(None);
+                };
+                let measured = if *filter {
+                    matches!(&expr, FilterExpr::Or(xs) if matches!(&xs[..],
+                        [a, FilterExpr::Eq(b)] if one_value(a) && blank(b)))
+                } else {
+                    one_value(&expr)
+                };
+                if !measured {
+                    return Ok(None);
+                }
+                expr
+            }
+            ir::RelationWhere::Field { own, .. } => {
+                let rec = self.page_rec(st);
+                let source = self.table(&rec)?;
+                let own_control_field = matches!(control.binding, ir::Binding::Field(p) if p == *own);
+                if own_control_field || !code(&source, *own) {
+                    return Ok(None);
+                }
+                let value = rec.borrow().fields[*own].clone();
+                FilterExpr::Eq(ops::convert(value, &related.fields[filtered].ty)?)
+            }
+        };
+        assume(Assumption::LookupListWhereRelation);
+        Ok(Some(FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: filtered,
+            expr,
+            group: 0,
+        }))
+    }
+
+    /// Whether page `page_object` is a lookup list as `where_lookup_filter` has it (LookupRelationWhere.al:47-:80).
+    fn where_list_page_measured(&self, page_object: usize, related: &al_data::TableDef) -> bool {
+        let page = Self::relation_lookup_page(page_object);
+        let engine = self.engine();
+        let property = |name: &str| {
+            engine.program.objects[page_object]
+                .properties
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.trim().trim_matches('"'))
+        };
+        let code_is = |triggers: &'static [&'static str]| {
+            self.page_own_code_is(
+                &page,
+                &PinnedCode {
+                    triggers,
+                    control_triggers: &[],
+                    properties: &["editable"],
+                    action_props: None,
+                    part_props: None,
+                    table_triggers: &[],
+                    action_groups: false,
+                },
+            )
+        };
+        engine.object_facts[page_object].page_type == Some(ir::PageType::List)
+            && property("editable").is_some_and(|v| v.eq_ignore_ascii_case("false"))
+            && property("sourcetable").is_some_and(|t| named(&engine.program.objects[related.object as usize], t))
+            && (code_is(&["onopenpage"]) || code_is(&[]))
     }
 
     /// The lookup page of a relation opens modally on a blank field and a confirmed pick is written back through the
@@ -183,17 +439,24 @@ impl Session {
         &mut self,
         st: &St,
         idx: usize,
-        field: &ir::Field,
+        field: Option<&ir::Field>,
         page_object: usize,
         pos: Option<usize>,
+        where_filter: Option<FieldFilter>,
     ) -> Result<Value, Signal> {
         let current = self.control_value(st, idx)?;
-        let holds_value = !Self::same_values(
-            std::slice::from_ref(&current),
-            std::slice::from_ref(&Value::default_for(&field.ty)),
-        );
+        // `None`: a page variable, served only blank (`where_lookup_filter`).
+        let holds_value = field.is_some_and(|f| {
+            !Self::same_values(
+                std::slice::from_ref(&current),
+                std::slice::from_ref(&Value::default_for(&f.ty)),
+            )
+        });
         let related = Self::relation_lookup_page(page_object);
         self.page_instance(&related)?;
+        if let Some(filter) = &where_filter {
+            self.page_rec(&related).borrow_mut().filters.push(filter.clone());
+        }
         self.refuse_relation_lookup_onto_find_list(&related)?;
         // A field that holds a value: the lookup page opens on the related row that holds it, a value that is no row opens on the
         // first row like a blank field (corpus:"LT Y80 LK Tests" Y80_LK_Card_HoldsMiddle, _HoldsNoRow,
@@ -206,7 +469,19 @@ impl Session {
         };
         let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
         self.lookup_pre_open(&related, &blank, start)?;
-        let origin = self.relation_origin(st, idx, field, &related)?;
+        // An OnOpenPage that sets or removes a filter: what the list shows then is not measured.
+        if let Some(filter) = &where_filter
+            && !matches!(&self.page_rec(&related).borrow().filters[..],
+                [f] if f.field == filter.field && f.group == filter.group && f.expr.identical(&filter.expr))
+        {
+            return unsupported(
+                "Lookup over a TableRelation with a where() clause onto a page whose OnOpenPage changes the filters (not pinned)",
+            );
+        }
+        let origin = match field {
+            Some(f) => self.relation_origin(st, idx, f, &related)?,
+            None => None,
+        };
         related.borrow_mut().relation_origin = origin;
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
             Ok(v) => v,
@@ -277,6 +552,15 @@ impl TableIndex {
         }
         index
     }
+}
+
+/// The literal `TableRelation` and `LookupPageId` of a control.
+pub(super) fn own_relation_props(c: &ir::Control) -> (Option<String>, Option<String>) {
+    let lit = |p: &str| match c.prop(p) {
+        Some(ir::PropVal::Lit(v)) => Some(v.trim().to_string()),
+        _ => None,
+    };
+    (lit("tablerelation"), lit("lookuppageid"))
 }
 
 /// The tables of the workspace a control's own TableRelation names as `name` (its name or its id), in program order.

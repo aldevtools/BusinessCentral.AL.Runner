@@ -1,0 +1,14 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-261223000101",
+  "name": "Neighbors lookup relation where",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 51200,
+      "to": 51249
+    }
+  ]
+}
