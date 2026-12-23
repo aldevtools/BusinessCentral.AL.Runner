@@ -40,9 +40,7 @@ impl Session {
     /// request page's `SaveAsXml` (its two cells disagree on whether the limit applies).
     pub(crate) fn dataset_limit_refuses_output(&self, schema: &Schema) -> Result<(), Signal> {
         match schema.report().dataset_limit {
-            Some(limit) if limit > 0 => {
-                Err(Signal::unsupported(format!("Report \"{}\": {REFUSED}", schema.name())))
-            }
+            Some(limit) if limit > 0 => Err(Signal::unsupported(format!("Report \"{}\": {REFUSED}", schema.name()))),
             _ => Ok(()),
         }
     }
