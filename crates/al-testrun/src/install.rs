@@ -142,8 +142,8 @@ pub(crate) fn plan(
         };
         routines.push((*so, *sr, part));
     }
-    // The run order of [`order_of`]: ascending codeunit id across the 65536 boundary, then the names of the routines.
-    routines.sort_by_cached_key(|&(o, r, part)| (object_id(lowered, o), o, order_name(lowered, (o, r), part)));
+    // Amendment 3: ascending codeunit id across the 65536 boundary ([`order_of`]).
+    routines.sort_by_key(|&(o, r, _)| (object_id(lowered, o), o, r));
     for (o, r, part) in routines {
         let app = objs[o].app as usize;
         let e = by_app.entry(app).or_insert_with(|| AppInstall {
@@ -230,47 +230,58 @@ fn object_id(lowered: &Lowered, o: usize) -> u32 {
 /// the file header of corpus:"LT UR Block Order Tests").
 const HIGHEST_PROBED_ID: u32 = 99_999;
 
-/// The name an install routine has in the order of its codeunit: an install trigger sorts under the trigger's own name
-/// (assumption `install-order-in-one-codeunit`).
-fn order_name(lowered: &Lowered, (o, r): (usize, usize), part: Part) -> String {
-    match &lowered.program.objects[o].routines[r] {
-        trigger if trigger.is_trigger => part.event().to_string(),
-        subscriber => subscriber.name.clone(),
-    }
-}
-
-/// The assumption BC's order of the install routines `a` and `b` of one app and part rests on (ADR-046 amendment 3), or
-/// `None` where the corpus pins the order.
+/// What is known of BC's order of the install routines `a` and `b` of one app and part (ADR-046 amendment 3).
 ///
 /// Install codeunit triggers and Extension Triggers subscribers of one app run as one sequence in ascending codeunit id,
 /// in each company and in the per-database part, across the 65536 id boundary (install-upgrade/install-order/
 /// UrBlockOrderTests.al:59-81, 50300 50301 50302 before 90511 90512 90515, corpus PR 810, writer UR, branch
 /// al-runtime-rs-staging-ur 1ac158e1; inside one block corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart, corpus PR
 /// 807). Both are in the pinned corpus. Ids above 99999 could not be published there: the same integer comparison is an
-/// assumption. The routines of one codeunit run by the character codes of their names: pinned for subscribers whose names
-/// sort the same without case (corpus:"LT SBI Subscriber By Id Tests"/ById_ExtensionTriggers_OnInstallApp), an assumption
-/// for other names and for the install trigger. The earlier contradiction,
+/// assumption. Two subscribers of one codeunit are not
+/// pinned (every pin has one routine per codeunit and event). The earlier contradiction,
 /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, is SystemRowVersion of buffered plain Inserts (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts),
 /// not the run order.
-fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Option<Assumption> {
+fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
     if a.0 == b.0 {
-        let routine = |(o, r): (usize, usize)| &lowered.program.objects[o].routines[r];
-        let (a, b) = (routine(a), routine(b));
-        let without_case = a.name.to_lowercase().cmp(&b.name.to_lowercase());
-        let pinned = !a.is_trigger && !b.is_trigger && a.name.cmp(&b.name) == without_case;
-        return (!pinned).then_some(Assumption::InstallOrderInOneCodeunit);
+        return Order::Unknown;
     }
-    (object_id(lowered, a.0).max(object_id(lowered, b.0)) > HIGHEST_PROBED_ID)
-        .then_some(Assumption::InstallOrderIdsAboveProbedRange)
+    if object_id(lowered, a.0).max(object_id(lowered, b.0)) > HIGHEST_PROBED_ID {
+        Order::Assumed(al_builtins::assumptions::Assumption::InstallOrderIdsAboveProbedRange)
+    } else {
+        Order::Pinned
+    }
 }
 
-/// The assumptions the order of routine `i` of one part to every other one rests on. BC stamps a row at the call that adds
-/// it, in every insert form (corpus PR 2614), so SystemCreatedAt of the rows the routine adds follows the run order.
-fn created_order(lowered: &Lowered, routines: &[(usize, usize)], i: usize) -> BTreeSet<Assumption> {
-    let others = (0..routines.len()).filter(|&j| j != i);
-    others
-        .filter_map(|j| order_of(lowered, routines[i], routines[j]))
-        .collect()
+/// The assumptions the order of routine `i` of one part to every other one rests on, `None` where one of these orders is not
+/// known. BC stamps a row at the call that adds it, in every insert form (corpus PR 2614), so SystemCreatedAt of the rows the
+/// routine adds follows the run order.
+fn created_order(
+    lowered: &Lowered,
+    routines: &[(usize, usize)],
+    i: usize,
+) -> Option<BTreeSet<al_builtins::assumptions::Assumption>> {
+    let mut assumed = BTreeSet::new();
+    for j in (0..routines.len()).filter(|&j| j != i) {
+        match order_of(lowered, routines[i], routines[j]) {
+            Order::Pinned => {}
+            Order::Assumed(a) => {
+                assumed.insert(a);
+            }
+            Order::Unknown => return None,
+        }
+    }
+    Some(assumed)
+}
+
+/// What is known of the order of two install routines.
+#[derive(Clone, Copy)]
+enum Order {
+    /// The corpus pins it.
+    Pinned,
+    /// It rests on an unprobed assumption.
+    Assumed(al_builtins::assumptions::Assumption),
+    /// Not pinned: what depends on it is refused.
+    Unknown,
 }
 
 /// The tables whose install rows a test may not read (ADR-046 amendment 1, A2 items a to d), from the
@@ -319,6 +330,17 @@ pub fn facts_of(
                 if routines.len() < 2 {
                     continue;
                 }
+                // Amendment 3: the routines run in ascending codeunit id ([`order_of`]); only two subscribers of one
+                // codeunit have no known order. A table the order shows is refused only through such a pair; through
+                // any other pair it is a flagged pass.
+                let order = |i: usize, j: usize| {
+                    format!(
+                        "{} and {} of {name} are install subscribers of one codeunit in the {} part, and the order BC runs them in is not pinned (ADR-046 amendment 3)",
+                        label(lowered, routines[i].0, routines[i].1),
+                        label(lowered, routines[j].0, routines[j].1),
+                        part.label()
+                    )
+                };
                 // A2 d, kept by amendment 3: BC gives a row a plain Insert wrote its SystemRowVersion only when it writes
                 // its insert buffer, later than rows of routines that ran after it
                 // (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts, the cause of corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder); this
@@ -334,34 +356,60 @@ pub fn facts_of(
                         let known = out.row_order.entry(t as usize);
                         let known = known.or_insert_with(|| al_vm::InstallRowOrder {
                             why: rows.clone(),
-                            created_at: BTreeSet::new(),
+                            created_at: Some(BTreeSet::new()),
                         });
-                        known.created_at.extend(&created);
+                        match (&mut known.created_at, &created) {
+                            (Some(ids), Some(more)) => ids.extend(more),
+                            _ => known.created_at = None,
+                        }
                     }
                 }
-                // Amendment 3: a table that shows an order which rests on an assumption is a flagged pass.
                 for (i, c) in closures.iter().enumerate() {
                     for (j, d) in closures.iter().enumerate() {
-                        let assumed = if i == j {
-                            None
-                        } else {
-                            order_of(lowered, routines[i], routines[j])
-                        };
-                        let Some(assumption) = assumed else {
+                        if i == j {
                             continue;
+                        }
+                        let known = order_of(lowered, routines[i], routines[j]);
+                        let hit = |map: &mut InstallFacts, t: u32, why: String| match known {
+                            Order::Pinned => {}
+                            Order::Assumed(assumption) => {
+                                map.assumed.entry(t as usize).or_default().insert(assumption);
+                            }
+                            Order::Unknown => {
+                                map.unknown.entry(t as usize).or_insert(why);
+                            }
                         };
                         // A2 a: two routines write one table.
-                        let mut shown: BTreeSet<u32> = c.written.intersection(&d.written).copied().collect();
+                        for t in c.written.intersection(&d.written) {
+                            hit(
+                                &mut out,
+                                *t,
+                                format!("two of its install routines write this table: {}", order(i, j)),
+                            );
+                        }
                         // A2 b: one reads what another writes; what the reader writes depends on the order.
                         if c.read.intersection(&d.written).next().is_some() {
-                            shown.extend(&c.written);
+                            for &t in &c.written {
+                                hit(
+                                    &mut out,
+                                    t,
+                                    format!("it reads a table another install routine writes: {}", order(i, j)),
+                                );
+                            }
                         }
                         // A2 c: a SingleInstance codeunit carries state from one routine to the next.
-                        if c.singles.intersection(&d.singles).next().is_some() {
-                            shown.extend(c.written.iter().chain(&d.written));
-                        }
-                        for t in shown {
-                            out.assumed.entry(t as usize).or_default().insert(assumption);
+                        if let Some(&shared) = c.singles.intersection(&d.singles).next() {
+                            for &t in c.written.iter().chain(&d.written) {
+                                hit(
+                                    &mut out,
+                                    t,
+                                    format!(
+                                        "two of its install routines share the SingleInstance codeunit \"{}\": {}",
+                                        objs[shared].name,
+                                        order(i, j)
+                                    ),
+                                );
+                            }
                         }
                     }
                 }
@@ -563,10 +611,16 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: Metho
     let objs = &lowered.program.objects;
     let name = |t: usize| objs.get(t).map_or_else(String::new, |o| o.name.clone());
     let d = facts_of(lowered, events, true, order);
-    for (what, facts) in [("row order", f), ("dependency apps, not applied: row order", &d)] {
-        let mut rows: Vec<(String, &str)> = (facts.row_order.iter())
-            .map(|(t, order)| (name(*t), order.why.as_str()))
-            .collect();
+    let orders =
+        |f: &InstallFacts| -> Vec<(usize, String)> { f.row_order.iter().map(|(t, o)| (*t, o.why.clone())).collect() };
+    let unknown = |f: &InstallFacts| -> Vec<(usize, String)> { f.unknown.clone().into_iter().collect() };
+    for (what, map) in [
+        ("unknown", unknown(f)),
+        ("row order", orders(f)),
+        ("dependency apps, not applied: unknown", unknown(&d)),
+        ("dependency apps, not applied: row order", orders(&d)),
+    ] {
+        let mut rows: Vec<(String, String)> = map.into_iter().map(|(t, w)| (name(t), w)).collect();
         rows.sort();
         eprintln!("install facts: {} tables {what}", rows.len());
         for (t, w) in rows {
@@ -1400,7 +1454,10 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
 /// The login events of the installed apps under test, as raised in a company where the dependency apps' Company Triggers
 /// subscribers do not run: each event with the subscribers of the apps installed so far, in the order BC raises them.
 fn installed_login_events(lowered: &Lowered, session: &Session) -> Vec<crate::login::OwnEvent> {
-    let mut events = crate::login::install_events(lowered, &session.engine.events);
+    let mut events = crate::login::own_events(lowered, &session.engine.events);
+    // The two events the pin measures in the install session; the registration events are Microsoft's checklist code's
+    // (`login::RAISE_ONLY`, assisted setup) and are not raised here.
+    events.retain(|e| matches!(e.event, crate::login::INITIALIZATION | "onafterlogin"));
     for e in &mut events {
         e.subscribers.retain(|&(o, _)| installed_now(lowered, session, o));
     }

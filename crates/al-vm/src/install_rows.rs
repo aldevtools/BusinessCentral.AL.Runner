@@ -17,8 +17,9 @@ use std::collections::BTreeSet;
 pub struct InstallRowOrder {
     /// Why SystemRowVersion and SystemModifiedAt are refused.
     pub why: String,
-    /// The assumptions the order of the SystemCreatedAt values rests on besides `install-row-created-at`.
-    pub created_at: BTreeSet<Assumption>,
+    /// The assumptions the order of the SystemCreatedAt values rests on besides `install-row-created-at`; `None` where the
+    /// order is not known: SystemCreatedAt is then refused too (`Session::install_row_order`).
+    pub created_at: Option<BTreeSet<Assumption>>,
 }
 
 fn is_created_at(t: &TableDef, pos: usize) -> bool {
@@ -75,7 +76,11 @@ impl Session {
         self.carry_install_mark(Assumption::InstallRowCreatedAt);
         let facts = self.engine.install_facts.get();
         if let Some(order) = facts.and_then(|f| f.row_order.get(&(table as usize))) {
-            order.created_at.iter().for_each(|&a| self.carry_install_mark(a));
+            order
+                .created_at
+                .iter()
+                .flatten()
+                .for_each(|&a| self.carry_install_mark(a));
         }
     }
 
@@ -128,10 +133,13 @@ impl Session {
         }
     }
 
-    /// A read of field `pos` of a row of table `table` (`fields`, the record's values): marks SystemCreatedAt of a row install
-    /// code wrote, and gives the refusal of `SystemRowVersion` and `SystemModifiedAt` of such a row where the order of the
-    /// install rows of the table is not known (ADR-046 amendment 1, A2 item d; the row version orders rows across
-    /// tables: the file header of corpus:"LT BF Install Tests", corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder).
+    /// A read of field `pos` of a row of table `table` (`fields`, the record's values): gives the refusal of a system field
+    /// of a row install code wrote where the order of the install rows of the table is not known, and else marks
+    /// SystemCreatedAt with a stamp of install code. Refused: `SystemRowVersion` and `SystemModifiedAt` (ADR-046 amendment 1,
+    /// A2 item d; the row version orders rows across tables: the file header of corpus:"LT BF Install Tests",
+    /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder), and `SystemCreatedAt` of a row
+    /// `NavApp.LoadPackageData` added (its stamp is not one of install code) or of a table whose order is not known
+    /// ([`InstallRowOrder::created_at`]).
     pub(crate) fn install_row_order(
         &self,
         table: u32,
@@ -140,36 +148,36 @@ impl Session {
         fields: &[Value],
     ) -> Option<String> {
         let def = || self.engine.tables.get(table as usize)?.as_ref();
-        if let Some(Value::DateTime(at)) = fields.get(pos)
-            && def().is_some_and(|t| is_created_at(t, pos))
-            && self
-                .marked_stamps(table)
-                .iter()
-                .any(|(from, to)| (from..=to).contains(&at))
+        let created = matches!(fields.get(pos), Some(Value::DateTime(at))
+            if def().is_some_and(|t| is_created_at(t, pos))
+                && self.marked_stamps(table).iter().any(|(from, to)| (from..=to).contains(&at)));
+        let facts = self.engine.install_facts.get().filter(|_| !temporary && !self.install_scope);
+        if let Some(order) = facts.and_then(|f| f.row_order.get(&(table as usize)))
+            && !(created && order.created_at.is_some())
         {
-            self.carry_created(table);
-            return None;
-        }
-        if temporary || self.install_scope {
-            return None;
-        }
-        let order = self.engine.install_facts.get()?.row_order.get(&(table as usize))?;
-        let def = def()?;
-        let name = match def.fields.get(pos)?.id {
-            2_000_000_003 => "SystemModifiedAt",
-            2_000_000_005 => "SystemRowVersion",
-            _ => return None,
-        };
-        let version = def.fields.iter().position(|f| f.id == 2_000_000_005)?;
-        match fields.get(version) {
-            Some(Value::BigInteger(v)) if *v > self.restored_row_version && *v <= self.install_row_version => {
+            let def = def()?;
+            let name = match def.fields.get(pos)?.id {
+                SYSTEM_CREATED_AT => Some("SystemCreatedAt"),
+                2_000_000_003 => Some("SystemModifiedAt"),
+                2_000_000_005 => Some("SystemRowVersion"),
+                _ => None,
+            };
+            let version = def.fields.iter().position(|f| f.id == 2_000_000_005)?;
+            if let Some(name) = name
+                && let Some(Value::BigInteger(v)) = fields.get(version)
+                && *v > self.restored_row_version
+                && *v <= self.install_row_version
+            {
                 let why = &order.why;
-                Some(format!(
+                return Some(format!(
                     "{name} of a row of {} that install code wrote: {why}",
                     def.name
-                ))
+                ));
             }
-            _ => None,
         }
+        if created {
+            self.carry_created(table);
+        }
+        None
     }
 }

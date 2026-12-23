@@ -259,14 +259,6 @@ pub(crate) fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> 
     out
 }
 
-/// The two of [`own_events`] the pin measures in an install session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode);
-/// the registration events are Microsoft's checklist code's (`RAISE_ONLY`, assisted setup) and are not raised there.
-pub(crate) fn install_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> {
-    let mut own = own_events(lowered, events);
-    own.retain(|e| matches!(e.event, INITIALIZATION | "onafterlogin"));
-    own
-}
-
 /// The automatic subscribers, of any app, to "System Initialization".`OnAfterLogin` ([`LOGIN_EVENTS`]): the routines whose
 /// body sets a group 1 filter that ends with the install session (al-vm `group1_sessions.rs`, `Group1InstallShape::Login`).
 pub(crate) fn after_login_subscribers(lowered: &Lowered, events: &Registry) -> std::rc::Rc<[(usize, usize)]> {

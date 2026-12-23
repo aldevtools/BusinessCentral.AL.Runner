@@ -629,6 +629,26 @@ fn install_routines_with_ids_above_99999_run_in_ascending_id_as_an_assumption() 
     assert!(hits[0].1.contains(&"install-order-ids-above-probed-range"), "{hits:?}");
 }
 
+// ADR-046 amendment 3: the order of two subscribers of one codeunit to one install event is not pinned (every pin has
+// one subscriber per codeunit), so a table both write stays refused (A2 a).
+#[test]
+fn a_table_two_install_subscribers_of_one_codeunit_write_is_not_known() {
+    let o = outcomes(
+        "table 60900 Both { fields { field(1; K; Code[10]) { } } }
+            codeunit 70905 Subs {
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", 'OnInstallAppPerCompany', '', false, false)]
+                local procedure One() var B: Record Both; begin B.K := 'A'; B.Insert(); end;
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", 'OnInstallAppPerCompany', '', false, false)]
+                local procedure Two() var B: Record Both; begin B.K := 'B'; B.Insert(); end; }
+            codeunit 60102 T { Subtype = Test;
+                [Test] procedure ReadsBoth() var R: Record Both; begin if R.Count() <> 2 then Error('rows'); end; }",
+    );
+    assert!(
+        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("subscribers of one codeunit") && r.contains("not pinned")),
+        "{o:?}"
+    );
+}
+
 // ADR-046 amendment 1, A2 d (kept by amendment 3 where the order is not pinned): SystemRowVersion orders rows across tables
 // (the file header of corpus:"LT BF Install Tests"), so in an app with two install routines in one part in different
 // blocks of 65536 ids, the row version of a row install code wrote shows their order. A row

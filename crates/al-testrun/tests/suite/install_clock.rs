@@ -135,9 +135,9 @@ fn created_at_is_served_for_every_insert_form() {
     }
 }
 
-/// Two subscribers of one codeunit run by name (install_order_names.rs).
+/// The order of two subscribers of one codeunit is not pinned, so SystemCreatedAt of the rows they add stays refused.
 #[test]
-fn created_at_is_served_for_two_install_subscribers_of_one_codeunit() {
+fn created_at_stays_refused_for_two_install_subscribers_of_one_codeunit() {
     let pair = r#"
 table 50303 "Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 codeunit 50304 "Pair"
@@ -148,25 +148,12 @@ codeunit 50304 "Pair"
     local procedure Two() var O: Record "Other"; begin O.Id := 1; if O.Insert() then; end;
 }
 "#;
-    passes_marked(&with(CHECKED, CHECKED, pair, "RunOrder"));
-}
-
-/// Their order rests on assumption `install-order-in-one-codeunit` (install_order_names.rs).
-#[test]
-fn created_at_is_served_for_an_install_trigger_and_a_subscriber_of_one_codeunit() {
-    let both = r#"
-codeunit 50304 "Both"
-{
-    Subtype = Install;
-    trigger OnInstallAppPerCompany() var R: Record "Row"; begin R.Id := 3; if R.Insert() then; end;
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Extension Triggers", 'OnInstallAppPerCompany', '', false, false)]
-    local procedure One() var R: Record "Row"; begin R.Id := 4; if R.Insert() then; end;
-}
-"#;
-    let r = with(CHECKED, CHECKED, both, "RunOrder");
-    assert_eq!(r.outcome, Outcome::Pass);
-    let marks: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
-    assert_eq!(marks, ["install-order-in-one-codeunit", "install-row-created-at"]);
+    let r = with(CHECKED, CHECKED, pair, "RunOrder");
+    assert!(
+        matches!(&r.outcome, Outcome::NotRun(why) if why.contains("SystemCreatedAt of a row of Row")),
+        "{:?}",
+        r.outcome
+    );
 }
 
 /// The per-database part has one routine, so its own rows have a known order, but it adds its row with a plain Insert.
