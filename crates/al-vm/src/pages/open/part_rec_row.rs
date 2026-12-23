@@ -174,14 +174,16 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.part_order_set_before_view = set && !reset;
-            s.part_order_reset = host_order.filter(|_| reset);
+            s.part_order_reset = None;
         }
-        if reset {
+        if let (true, Some((key, ascending))) = (reset, host_order) {
             assume(Assumption::PlainPartGetLaterRow);
             let rec = self.page_rec(st);
             let mut r = rec.borrow_mut();
             r.key = 0;
             r.ascending = true;
+            let written = r.filter_generation.order();
+            st.borrow_mut().part_order_reset = Some((key, ascending, written));
         }
         Ok(())
     }
@@ -199,17 +201,21 @@ impl Session {
     }
 
     /// Part `st` gets back the order the host's code set, which its open reset (`note_part_order_before_view`), when
-    /// the OnOpenPage left Rec in the reset order and the reset does not stay (`part_order_reset_stays`).
+    /// the reset does not stay (`part_order_reset_stays`), the part has no SourceTableView (its order replaces the
+    /// host's) and the OnOpenPage wrote no key or direction on Rec.
     fn restore_part_order(&self, st: &St) {
-        let Some((key, ascending)) = st.borrow_mut().part_order_reset.take() else {
+        let Some((key, ascending, written)) = st.borrow_mut().part_order_reset.take() else {
             return;
         };
-        if self.part_order_reset_stays(st, (key, ascending)) {
+        let object = st.borrow().object as usize;
+        if self.part_order_reset_stays(st, (key, ascending))
+            || self.object_property(object, "SourceTableView").is_some()
+        {
             return;
         }
         let rec = self.page_rec(st);
         let mut r = rec.borrow_mut();
-        if Self::in_primary_key_ascending(&r) {
+        if Self::in_primary_key_ascending(&r) && r.filter_generation.order() == written {
             r.key = key;
             r.ascending = ascending;
         }
@@ -349,7 +355,7 @@ impl Session {
         // An order the host's code set that the open did not reset (`part_order_reset_measured`) keeps main's path,
         // whatever order the part's own view gives Rec after it.
         let reset = st.borrow().part_order_reset;
-        let stays = reset.is_some_and(|order| self.part_order_reset_stays(st, order));
+        let stays = reset.is_some_and(|(key, ascending, _)| self.part_order_reset_stays(st, (key, ascending)));
         if stays && moved {
             self.move_part_rec_back_into_view(st)?;
         }

@@ -8,11 +8,14 @@ use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
-    /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver, and for
-    /// `CopyFilter` its target argument.
+    /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
+    /// and for `CopyFilter` its target argument. One that writes the receiver's key or direction moves its order counter.
     pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
         if method.writes_filters() {
             rec.borrow_mut().filter_generation.bump();
+        }
+        if method.writes_order(args.len()) {
+            rec.borrow_mut().filter_generation.bump_order();
         }
         if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
             target.borrow_mut().filter_generation.bump();

@@ -601,9 +601,9 @@ pub struct PageState {
     /// primary key ascending: the host's code set it (`open/part_rec_row.rs` `note_part_order_before_view`, read by
     /// `own_order_before`).
     pub part_order_set_before_view: bool,
-    /// The key and direction the host's code set on the part's Rec, which the open reset (`open/part_rec_row.rs`
+    /// The key and direction the host's code set on the part's Rec (and Rec's order counter at the reset), which the open reset (`open/part_rec_row.rs`
     /// `note_part_order_before_view`), until the open read gives it back or lets it go (`restore_part_order`).
-    pub part_order_reset: Option<(usize, bool)>,
+    pub part_order_reset: Option<(usize, bool, u32)>,
     /// The host's read of the move running now asked this moved-Rec part's `Update`: it reads again once the move's
     /// reads of the host's linked parts ended (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
     pub moved_reread_pending: bool,
