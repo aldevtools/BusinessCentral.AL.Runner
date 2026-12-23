@@ -1,6 +1,6 @@
 //! The object grant of a permission decision, and the accesses that reach it besides a record method (al-runner issue 8066).
 //! Entry points: `Session::object_grant_of`, `Session::permission_gate_fieldref_calc_sum`, `Session::truncates_empty_table`,
-//! `Session::truncate_denial`, `Session::row_state_write_denial`.
+//! `Session::row_state_write_denial`.
 //!
 //! Corpus PR 2487 (open; assumption `inherent-permissions-lower-case-letters`) measures: the grant is the `Permissions` property
 //! of the object whose code makes the access; for extension code, of the table or page it extends; for a query, of the query or
@@ -68,8 +68,8 @@ impl Session {
         }
     }
 
-    /// Whether a denied `Truncate` of `rec` raises nothing: the table holds no row (corpus PR 2487). The cells truncate a
-    /// Record variable; a RecordRef keeps the same answer unflagged, as before the RecordRef was checked.
+    /// Whether a denied `Truncate` of `rec` raises nothing: the table holds no row (corpus PR 2487). A
+    /// RecordRef answers the same and stays unflagged, as before the RecordRef was checked.
     pub(crate) fn truncates_empty_table(
         &mut self,
         rec: &crate::records::Rec,
@@ -80,22 +80,6 @@ impl Session {
             assume(Assumption::InherentPermissionsLowerCaseLetters);
         }
         Ok(empty)
-    }
-
-    /// A denied `Truncate` of a table with rows raises the text of a denied Delete, whether its filters select a row or not
-    /// (corpus PR 2487).
-    pub(crate) fn truncate_denial(
-        &mut self,
-        rec: &crate::records::Rec,
-        access: Access,
-        caller: RecordCaller,
-    ) -> Result<(), Signal> {
-        let filters = rec.borrow().filters.clone();
-        if self.permission_row_count(rec, &filters)? == 0 {
-            return self.row_state_write_denial(access, caller, false);
-        }
-        assume(Assumption::InherentPermissionsLowerCaseLetters);
-        Ok(())
     }
 
     fn permission_row_count(

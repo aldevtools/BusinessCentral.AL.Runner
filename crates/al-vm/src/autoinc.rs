@@ -243,10 +243,11 @@ impl Session {
         Ok(Value::Boolean(true))
     }
 
-    /// `Truncate` inside a try function raises its own error (corpus:"Test Record Truncate Try"), also before a permission
-    /// denial (corpus PR 2487).
+    /// `Truncate` inside a TryFunction whose result is used raises its own error (corpus:"Test Record Truncate Try"), also
+    /// before a permission denial (corpus PR 2487). A TryFunction whose result is not used is an ordinary call
+    /// (corpus:"LT CU Try Tests"/TryInsertThenError_StatementForm), so Truncate runs there.
     pub(crate) fn gate_truncate_try_function(&self) -> Result<(), Signal> {
-        if self.tx.try_depth == 0 {
+        if !self.used_try_running() {
             return Ok(());
         }
         Err(Signal::Error(Box::new(AlError {

@@ -1706,7 +1706,9 @@ impl Session {
             }
             // Truncate of an empty table raises nothing (corpus PR 2487).
             R::Truncate if self.truncates_empty_table(rec, caller)? => return Ok(()),
-            R::Truncate => self.truncate_denial(rec, access, caller)?,
+            // A denied Truncate of a table with rows raises the text of a denied Delete, through a Record or a RecordRef,
+            // whether its filters select a row or not (corpus PR 2487).
+            R::Truncate => assume(Assumption::InherentPermissionsLowerCaseLetters),
             _ => return refuse("ADR-062 section 2"),
         }
         // A write in a TryFunction whose result is used raises TryFunctionWrite before the permission check; a Truncate
