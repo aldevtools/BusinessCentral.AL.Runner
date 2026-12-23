@@ -559,7 +559,6 @@ impl TriggerError {
             _ => None,
         }
     }
-
 }
 
 impl Session {
