@@ -226,7 +226,7 @@ codeunit 50975 "RPO Tests"
         Tmp.Data := Blank.Data;
         exit(Signs(I));
     end;
-    // The first copy took every byte and left the stream at its end: the second copy is empty.
+    // The first copy took every byte and left the stream at its end: the second copy is empty and no output.
     procedure LengthOfASecondCopy(): Text
     var Tmp: Record "RPO Row" temporary; Second: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream; P: OutStream;
     begin
@@ -236,7 +236,41 @@ codeunit 50975 "RPO Tests"
         Second.Other.CreateOutStream(P);
         CopyStream(P, I);
         Second.Other.CreateInStream(J);
+        exit(Format(Second.Other.Length() > 0) + '|' + Format(Second.Other.HasValue()) + '|' + Signs(J));
+    end;
+    procedure LengthOfADrainedCopyInAFile(): Text
+    var Tmp: Record "RPO Row" temporary; F: File; I: InStream; J: InStream; O: OutStream; OutF: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        F.Create('out/drained.bin');
+        F.CreateOutStream(OutF);
+        CopyStream(OutF, I);
+        F.Close();
+        F.Open('out/drained.bin');
+        F.CreateInStream(J);
         exit(Signs(J));
+    end;
+    // A file of an earlier session, copied into a Blob: the Blob holds its mark.
+    procedure LengthOfACopyOfAnEarlierSessionsFile(): Text
+    var Tmp: Record "RPO Row" temporary; F: File; FromFile: InStream; I: InStream; O: OutStream;
+    begin
+        F.Open('outside.html');
+        F.CreateInStream(FromFile);
+        Tmp.Data.CreateOutStream(O);
+        CopyStream(O, FromFile);
+        Tmp.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamMadeBeforeTheSave(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Tmp.Data.CreateInStream(I);
+        Tmp.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        exit(Signs(I));
     end;
     local procedure StreamOfALocalRecord(var I: InStream)
     var Tmp: Record "RPO Row" temporary;
@@ -724,7 +758,7 @@ fn report_placeholder_the_size_answers_only_against_0() {
 fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_something() {
     for p in [
         "LengthAfterTheBlobIsReplaced",
-        "LengthOfASecondCopy",
+        "LengthOfAStreamOnAFile",
         "LengthOfAnUnloadedBlob",
         "LengthAfterTheRecordIsGone",
     ] {
@@ -733,7 +767,7 @@ fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_some
     for (p, expected) in [
         ("StreamLength", "Yes|No"),
         ("LengthOfAStreamOnACopy", "Yes|No|Yes|No"),
-        ("LengthOfAStreamOnAFile", "Yes|No"),
+        ("LengthOfAStreamMadeBeforeTheSave", "Yes|No"),
         ("LengthOfAStreamWrittenOver", "Yes|No"),
     ] {
         assumptions::clear_hits();
@@ -743,6 +777,38 @@ fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_some
             "{p}"
         );
     }
+}
+
+#[test]
+fn report_placeholder_a_copy_that_took_no_bytes_is_no_output() {
+    for (p, expected) in [
+        ("LengthOfASecondCopy", "No|No|No|Yes"),
+        ("LengthOfADrainedCopyInAFile", "No|Yes"),
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(text(p), expected, "{p}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::ReportOutputStreamLength),
+            "{p}"
+        );
+    }
+}
+
+#[test]
+fn report_placeholder_the_length_of_a_stream_on_an_earlier_sessions_output_is_refused() {
+    let mut b = Built::from_source(SRC);
+    let mut host = al_host::Host::default();
+    host.files
+        .write(
+            "outside.html",
+            b"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title></title></head>",
+        )
+        .expect("written");
+    b.session = al_vm::Session::with_host(b.session.engine.clone(), host);
+    refused(
+        b.run_in("RPO Tests", "LengthOfACopyOfAnEarlierSessionsFile"),
+        "written outside this session",
+    );
 }
 
 // Email Message Impl. stores the attachment's Content.Length in a field: the field keeps the size, which answers only against 0

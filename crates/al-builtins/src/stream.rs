@@ -1184,6 +1184,14 @@ impl InState {
         rest
     }
 
+    /// Whether the read position is at or past the end of a live buffer that holds bytes: there is nothing left to copy.
+    pub(crate) fn drained(&self) -> bool {
+        self.live_blob().is_some_and(|b| {
+            let len = b.borrow().bytes.len();
+            len > 0 && self.pos >= len
+        })
+    }
+
     /// Takes the bytes from the read position on and moves to the end.
     pub fn drain(&mut self) -> Vec<u8> {
         let rest = self.rest();
@@ -1746,8 +1754,7 @@ fn with_in_core<T>(
                 if let Some(report) = &buf.render_pending {
                     return Err(render_pending_error(report));
                 }
-                buf.line_breaks.in_uses += 1;
-                crate::file_streams::in_use_check(&mut buf)?;
+                count_buffer_use(&mut buf)?;
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
@@ -1755,6 +1762,12 @@ fn with_in_core<T>(
         }
         _ => unsupported("use of an InStream that was never created"),
     }
+}
+
+/// The buffer's part of a use of an `InStream` on it (`with_in_core`, [`placeholder_length`]).
+fn count_buffer_use(buf: &mut BlobBuf) -> Result<(), Signal> {
+    buf.line_breaks.in_uses += 1;
+    crate::file_streams::in_use_check(buf)
 }
 
 /// The refusals of a use of the stream, after its use counts went up (`with_in_core`, [`read_fixed`]).
@@ -1939,26 +1952,36 @@ fn in_length(ctx: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> N
 /// `InStream.Length` of a stream that reads the bytes of a placeholder report output (assumption `report-output-stream-length`,
 /// corpus PR 2600, RPTStreamLength.Codeunit.al): [`crate::placeholder_output::stream_size`]. Asked of the buffer the stream
 /// reads now (`in_state` follows a replaced Blob where `instream-live-view` measures it) and only while it reads bytes there
-/// (an unloaded Blob and a copy that took nothing read none) and that buffer is still its field's (BC's stream of a replaced
-/// Blob reads the new content, InStreamBeforeBlobWrite.al:511; the runner does not follow from a placeholder). `None`
-/// otherwise: the general path answers, which refuses every placeholder.
+/// (an unloaded Blob reads none) and that buffer is still its field's (BC's stream of a replaced Blob reads the new content,
+/// InStreamBeforeBlobWrite.al:511; the runner does not follow from a placeholder). Not a File's content, and not the output of
+/// a file written outside this session: no cell measures them. `None` otherwise: the general path answers, which refuses every
+/// placeholder.
 fn placeholder_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
-    let g = in_state(r)?;
-    let LibraryValue::InStream(s) = &*g else {
+    let mut g = in_state(r)?;
+    let LibraryValue::InStream(s) = &mut *g else {
         return Ok(None);
     };
-    let Some(blob) = s.live_blob() else {
+    let Some(blob) = s.live_blob().cloned() else {
         return Ok(None);
     };
-    let buf = blob.borrow();
-    let Some(mark) =
-        crate::placeholder_output::of(&buf).filter(|_| !buf.visible().is_empty() && s.view.still_holds(blob))
-    else {
-        return Ok(None);
+    let mark = {
+        let mut buf = blob.borrow_mut();
+        let asked = crate::placeholder_output::of(&buf).filter(|mark| {
+            !buf.file
+                && !crate::placeholder_output::is_outside(mark)
+                && !buf.visible().is_empty()
+                && s.view.still_holds(&blob)
+        });
+        let Some(mark) = asked.cloned() else {
+            return Ok(None);
+        };
+        count_buffer_use(&mut buf)?;
+        mark
     };
+    s.uses += 1;
     refuse_use(s, true, false, true)?;
     crate::assumptions::assume(crate::assumptions::Assumption::ReportOutputStreamLength);
-    Ok(Some(crate::placeholder_output::stream_size(mark)))
+    Ok(Some(crate::placeholder_output::stream_size(&mark)))
 }
 
 /// `Position` is 1-based: 1 at the start, the length plus one after the last byte (corpus:"PA Stream Contracts":

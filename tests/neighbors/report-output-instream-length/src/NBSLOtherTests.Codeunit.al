@@ -105,6 +105,29 @@ codeunit 77204 "NB SL Other Tests"
         Check('No|No', Format(Second.Other.Length() > 0) + '|' + Format(Second.Other.HasValue()));
     end;
 
+    [Test]
+    procedure Other_DrainedCopyInAFile()
+    var
+        Row: Record "NB SL Row" temporary;
+        F: File;
+        InS: InStream;
+        Copied: InStream;
+        OutS: OutStream;
+        OutF: OutStream;
+    begin
+        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
+        Row.Data.CreateInStream(InS);
+        Row.Other.CreateOutStream(OutS);
+        CopyStream(OutS, InS);
+        F.Create('nb-sl-drained.bin');
+        F.CreateOutStream(OutF);
+        CopyStream(OutF, InS);
+        F.Close();
+        F.Open('nb-sl-drained.bin');
+        F.CreateInStream(Copied);
+        Check('Yes|No|No', Signs(Copied));
+    end;
+
     local procedure Seed()
     var
         Row: Record "NB SL Row";

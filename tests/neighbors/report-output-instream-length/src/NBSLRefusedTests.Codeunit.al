@@ -83,6 +83,37 @@ codeunit 77205 "NB SL Refused Tests"
         Check('x', Head);
     end;
 
+    [Test]
+    procedure Refused_FileStream()
+    var
+        F: File;
+        InS: InStream;
+    begin
+        Seed();
+        Report.SaveAsPdf(Report::"NB SL Word", 'nb-sl.pdf');
+        F.Open('nb-sl.pdf');
+        F.CreateInStream(InS);
+        Check('x', Signs(InS));
+    end;
+
+    // The file is written by "NB SL Earlier", a test codeunit of an earlier session of the run.
+    [Test]
+    procedure Refused_CopyOfAnEarlierSessionsFile()
+    var
+        Row: Record "NB SL Row" temporary;
+        F: File;
+        FromFile: InStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        F.Open('nb-sl-earlier.pdf');
+        F.CreateInStream(FromFile);
+        Row.Data.CreateOutStream(OutS);
+        CopyStream(OutS, FromFile);
+        Row.Data.CreateInStream(InS);
+        Check('x', Signs(InS));
+    end;
+
     local procedure Seed()
     var
         Row: Record "NB SL Row";

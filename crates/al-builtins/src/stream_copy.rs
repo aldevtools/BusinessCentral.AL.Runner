@@ -65,11 +65,17 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     // A placeholder report output is copied byte for byte and the copy carries its mark (ADR-040 amendment 2026-11-11).
     if let Some(mark) = crate::placeholder_output::of_in(&a[1]) {
         let (out, _) = out_buf(Some(&mut a[0]))?;
-        let bytes = match &mut *in_state(Some(&mut a[1]))? {
-            LibraryValue::InStream(s) => s.drain_placeholder(),
+        let (drained, bytes) = match &mut *in_state(Some(&mut a[1]))? {
+            LibraryValue::InStream(s) => (s.drained(), s.drain_placeholder()),
             _ => unreachable!("of_in found an InStream"),
         };
         let appended = write_bytes_at(&out, &bytes);
+        // A drained source gives nothing (a copy takes the bytes from the source's position, corpus:"LT StT CopyStream"/
+        // CopyFromMidPosition), so the target is no output and takes no mark: a marked empty buffer would say its size is
+        // greater than 0.
+        if drained {
+            return Ok(Value::Boolean(true));
+        }
         // Another mark the target holds refuses more than this one and stays.
         let mut buf = out.borrow_mut();
         if crate::rendered_text::is_written(&mark) {
