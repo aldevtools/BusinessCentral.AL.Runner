@@ -30,6 +30,29 @@ use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart}
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
+/// Properties of a page or a control that hold a text for the user, or that only the compiler reads: none decides which rows or
+/// lines the list has, so none is a fact of the cell. The probe's cells with some of them give the result of the page without
+/// them (C12_About and C13_SearchTerms; the pages Sales Prices and Sales Line Discounts declare ObsoleteState, ObsoleteReason and
+/// ObsoleteTag). `PLAIN_PROPERTIES` and `SHOWS_TEXT` hold the ones the pinned pages declare, which add no assumption.
+const TEXT_OR_COMPILER_ONLY: [&str; 16] = [
+    "abouttitle",
+    "abouttitleml",
+    "abouttext",
+    "abouttextml",
+    "additionalsearchterms",
+    "additionalsearchtermsml",
+    "captionml",
+    "tooltipml",
+    "instructionaltext",
+    "instructionaltextml",
+    "description",
+    "contextsensitivehelppage",
+    "extensible",
+    "obsoletestate",
+    "obsoletereason",
+    "obsoletetag",
+];
+
 /// Which assumption measured a page property (`LeftRow::assumed` or `LeftRow::any_view`).
 enum Measure {
     Widened,
@@ -47,7 +70,8 @@ fn measured_page_property(name: &str, value: &str, table: &al_data::TableDef) ->
         "datacaptionexpression" => Some(Measure::Widened),
         "savevalues" if is("true") => Some(Measure::Widened),
         "savevalues" if is("false") => Some(Measure::AnyView),
-        "odatakeyfields" | "abouttitle" | "abouttext" | "additionalsearchterms" => Some(Measure::AnyView),
+        "odatakeyfields" => Some(Measure::AnyView),
+        _ if TEXT_OR_COMPILER_ONLY.contains(&name) => Some(Measure::AnyView),
         "showfilter" if is("true") || is("false") => Some(Measure::AnyView),
         "linksallowed" | "modifyallowed" | "deleteallowed" | "insertallowed" | "editable" if is("false") => {
             Some(Measure::AnyView)
@@ -434,7 +458,7 @@ impl Session {
                 }
                 if WIDENED_CONTROL.contains(&k.as_str()) {
                     assumed = true;
-                } else if ANY_VIEW_CONTROL.contains(&k.as_str()) {
+                } else if ANY_VIEW_CONTROL.contains(&k.as_str()) || TEXT_OR_COMPILER_ONLY.contains(&k.as_str()) {
                     any_view = true;
                 } else {
                     return None;
