@@ -88,13 +88,10 @@ pub(crate) struct TransferApps<'a> {
 
 /// What the two records and the target field of one field move were in the cells of corpus PR 2067.
 #[derive(Clone, Copy)]
-pub(crate) struct MoveState<'a> {
+pub(crate) struct MoveState {
     pub(crate) rows: Rows,
     /// The target field is declared ObsoleteState = Pending.
     pub(crate) target_pending: bool,
-    /// Whether the cells of corpus PR 2309 are measured on the run's major (`al_version::transferfields_removed_state_measured`;
-    /// a later major inherits the answer with the flag, so it is asked only by a cell that reads it).
-    pub(crate) state_cells: &'a dyn Fn() -> bool,
 }
 
 /// The records of one field move, the target built in memory (no row origin, no record method ever called on it) in each but
@@ -238,7 +235,7 @@ pub(crate) fn removed_pair_measured(
     (from, to): (&RtType, &RtType),
     args: (bool, bool),
     apps: TransferApps<'_>,
-    state: MoveState<'_>,
+    state: MoveState,
     enums: impl Fn(u32, u32) -> EnumFacts,
 ) -> Option<Assumption> {
     if apps.one && removed_pair_pr1486(removed, from, to, args) {
@@ -335,13 +332,7 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
 /// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 2f22132d17, assumption
 /// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number. The
 /// arguments are not read except where the cell says so. `Rows` and Pending are read as each cell had them.
-fn removed_text_code(
-    from: &RtType,
-    to: &RtType,
-    args: (bool, bool),
-    state: MoveState<'_>,
-    apps: TransferApps<'_>,
-) -> bool {
+fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
     use RtType as T;
     use layouts::{ONE_APP, ONE_APP_EXT_FIELDS};
     let default = args == (false, true);

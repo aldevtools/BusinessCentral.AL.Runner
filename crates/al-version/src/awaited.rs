@@ -287,20 +287,6 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
     (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
 }
 
-/// Whether the cells of open corpus PR 2309 (tests/al-language/record/transferfields-cross-app/TransferFieldsRemovedState.al,
-/// codeunit "REC TRS State Tests", assumption `transferfields-removed-state`) are measured on the target's major: TransferFields
-/// from a removed Code[10] source field into a live Code[20] field, whatever was done to either record before. Measured on a local BC 29.0
-/// (no cell raises, no result depends on the history of a record); the corpus CI measures 27.5 and 28.5, so `false` on 27 and 28:
-/// main's rule stays there until they are. A later major inherits 29 ([`resolve_for`]); no target is the newest.
-pub fn transferfields_removed_state_measured(target: Option<&Target>) -> Resolved<bool> {
-    const TABLE: &[(Span, bool)] = &[
-        (Span::major(27), false),
-        (Span::major(28), false),
-        (Span::major(29), true),
-    ];
-    resolve_for(TABLE, target, 0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,19 +306,6 @@ mod tests {
         assert_eq!((none.value, none.source), (true, Source::Measured));
         let r = at("30.0");
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
-    }
-
-    #[test]
-    fn the_removed_field_state_cells_are_measured_on_the_newest_major_only() {
-        let at = |v: &str| transferfields_removed_state_measured(Some(&target(v)));
-        assert_eq!((at("27.5").value, at("27.5").source), (false, Source::Measured));
-        assert_eq!((at("28.5").value, at("28.5").source), (false, Source::Measured));
-        assert_eq!((at("29.0").value, at("29.0").source), (true, Source::Measured));
-        assert_eq!((at("29.1").value, at("29.1").source), (true, Source::Measured));
-        let r = at("30.0");
-        assert_eq!((r.value, r.source.is_inherited()), (true, true));
-        let none = transferfields_removed_state_measured(None);
-        assert_eq!((none.value, none.source), (true, Source::Measured));
     }
 
     #[test]

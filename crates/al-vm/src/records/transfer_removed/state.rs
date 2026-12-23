@@ -2,8 +2,8 @@
 //! State Tests", assumption transferfields-removed-state): TransferFields of a removed Code[10] source field into the live
 //! Code[20] field of the same number, whatever was done to either record. No cell raised and no result depended on the history of a
 //! record, so the rule reads the types, the call form, the layout and Pending, never the method trail, how a row was read or
-//! whether a Commit followed (`Rows`, which the cells of corpus PR 2067 needed). Measured on one major only: the answer waits for
-//! `state_cells` (`al_version::transferfields_removed_state_measured`). Entry point: [`measured`].
+//! whether a Commit followed (`Rows`, which the cells of corpus PR 2067 needed). The corpus CI measured the same answers on BC 27.5,
+//! 28.5 and 29.0. Entry point: [`measured`].
 
 use super::{MoveState, TransferApps, layouts};
 use al_builtins::value::RtType;
@@ -12,24 +12,24 @@ use al_builtins::value::RtType;
 /// cell: the field stays as it was and nothing raises. Layout: two tables of one app, both fields table extension fields of
 /// another app on them. Every pair of kinds of record on the two sides (a buffer, a stored row, a temporary record) has a cell,
 /// so no kind is read. The cells:
-/// - each side against a buffer on the other :525-:1549, the Rec of the triggers :1573-:1638, the chain of an inserted source
-///   :1834-:2163, the real Customer and Contact :2688-:2754;
-/// - a stored row on both sides :3333 seeded, :4549 unseeded; stored and temporary :3362, :3393, both temporary :3422; unseeded :5401-:5459;
-/// - the chains of a Modify trigger :4577-:4658 and the real Customer.Modify(true) :4685-:4794;
+/// - each side against a buffer on the other :523-:1335, the Rec of the triggers :1355-:1402, the chain of an inserted source
+///   :1548-:1795, the real Customer and Contact :2170-:2218;
+/// - a stored row on both sides :2791 seeded, :3600 unseeded; stored and temporary :2811, :2833, both temporary :2853; unseeded :4175-:4215;
+/// - the chains of a Modify trigger :3619-:3664 and the real Customer.Modify(true) :3679-:3758;
 /// - frames: the Rec or xRec of a trigger as the source or the target, a page's Rec, the Rec of a codeunit with TableNo,
-///   a by-value parameter (:3511-:3993, :4831-:5374).
+///   a by-value parameter (:2915-:3253, :3785-:4160).
 ///
 /// Only stored fields are asked: a FlowField or FlowFilter field of either side is no stored field and never reaches this rule
 /// (`transfer_fields` has its own rule for them).
 ///
 /// Not served, left to a follow-up that measures the histories of a stored source for them: the forms `(Src, false)` and
-/// `(Src, true, true)`, the grid of other type pairs, the same-type pairs and the own tables (cells :1658-:1813, :2190-:2667,
-/// :3453-:3481, :4023-:4548).
+/// `(Src, true, true)`, the grid of other type pairs, the same-type pairs and the own tables (cells :1416-:1533, :1816-:2155,
+/// :2875-:2894, :3274-:3599).
 pub(super) fn measured(
     removed: (bool, bool),
     (from, to): (&RtType, &RtType),
     args: (bool, bool),
-    state: MoveState<'_>,
+    state: MoveState,
     apps: TransferApps<'_>,
 ) -> bool {
     use RtType as T;
@@ -38,7 +38,6 @@ pub(super) fn measured(
         && matches!((from, to), (T::Code(Some(10)), T::Code(Some(20))))
         && args == (false, true)
         && (apps.layout)() == layouts::ONE_APP_EXT_FIELDS
-        && (state.state_cells)()
 }
 
 #[cfg(test)]
@@ -107,19 +106,17 @@ mod tests {
         out
     }
 
-    /// `measured` for one combination, with the version's cells on or off.
-    fn served(c: &Combo, state_cells: bool) -> bool {
+    /// `measured` for one combination.
+    fn served(c: &Combo) -> bool {
         let layout = || c.layout;
         let apps = TransferApps {
             one: false,
             table_apps: (1, 1),
             layout: &layout,
         };
-        let on = || state_cells;
         let state = MoveState {
             rows: Rows::Other,
             target_pending: c.pending,
-            state_cells: &on,
         };
         measured(c.removed, (&c.types.0, &c.types.1), c.args, state, apps)
     }
@@ -134,16 +131,12 @@ mod tests {
             && !c.pending
     }
 
-    /// Nothing is served without a cell, the cell is served, and nothing is served while the version's cells are off.
+    /// Nothing is served without a cell, and the cell is served.
     #[test]
     fn the_served_combinations_are_the_cells() {
         let mut served_combos = 0;
         for c in combos() {
-            assert_eq!(served(&c, true), is_a_cell(&c), "{c:?}");
-            assert!(
-                !served(&c, false),
-                "served on a major the probe has not measured: {c:?}"
-            );
+            assert_eq!(served(&c), is_a_cell(&c), "{c:?}");
             served_combos += usize::from(is_a_cell(&c));
         }
         assert_eq!(served_combos, 1);

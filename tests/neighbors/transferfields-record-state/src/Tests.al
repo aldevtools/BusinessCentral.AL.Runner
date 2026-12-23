@@ -502,7 +502,7 @@ codeunit 50510 "TRS Tests"
         Check(Cont."No." + '/' + Cont.Name + '/' + Cont."Prior No.", 'C1/Eve/');
     end;
 
-    // The source as a by-value parameter of a codeunit (:3511-:3668): the copy of the parameter is the source.
+    // The source as a by-value parameter of a codeunit (:2915-:3027): the copy of the parameter is the source.
 
     [Test]
     procedure Frame_SourceByValue_TargetAfterInit()
@@ -515,8 +515,8 @@ codeunit 50510 "TRS Tests"
         Check(Result(Cont), 'C1/Adam/KEEP');
     end;
 
-    // The Rec of a table procedure as the source (:4975-:5056) and the Rec of a codeunit with TableNo as the source and as the
-    // target (:5083-:5267).
+    // The Rec of a table procedure as the source (:3909-:3963) and the Rec of a codeunit with TableNo as the source and as the
+    // target (:3981-:4099).
 
     [Test]
     procedure Frame_SourceIsRecOfTableProcedure()
@@ -550,7 +550,7 @@ codeunit 50510 "TRS Tests"
         Check(Result(Cont), 'C1/Adam/KEEP');
     end;
 
-    // A page's Rec as the target in OnAfterGetRecord (:5293, :5320): the page opens the stored contact and copies the customer
+    // A page's Rec as the target in OnAfterGetRecord (:4115, :4130): the page opens the stored contact and copies the customer
     // into it; the live field keeps its value.
 
     [Test]
@@ -564,7 +564,7 @@ codeunit 50510 "TRS Tests"
         Check(Log.Get(), 'C1/Adam/KEEP');
     end;
 
-    // The three pairs of kinds that ran seeded first, now unseeded (:5401, :5431, :5459): the target keeps the value its row holds.
+    // The three pairs of kinds that ran seeded first, now unseeded (:4175, :4196, :4215): the target keeps the value its row holds.
 
     [Test]
     procedure Unseeded_RowSource_TemporaryTarget()
@@ -713,7 +713,7 @@ codeunit 50512 "TRS Neighbors"
     end;
 
     // A closed enum (`Extensible = false`) of the tables' app: main answers it through transferfields-removed-source (a pass on
-    // both), the cells :4023-:4101 measured it too.
+    // both), the cells :3274-:3322 measured it too.
 
     [Test]
     procedure PairE_ClosedEnum_TargetAfterInit()
@@ -726,7 +726,7 @@ codeunit 50512 "TRS Neighbors"
         Check(R."No." + '/' + R.Name + '/' + Format(R.Kind), 'L1/Adam/Two');
     end;
 
-    // The own tables of one app with both fields in it: the cells :4129-:4548 ran four states of a source; the state of a stored
+    // The own tables of one app with both fields in it: the cells :3340-:3599 ran four states of a source; the state of a stored
     // source decided answers in this layout in corpus PR 2067, so the layout keeps main's answer.
 
     [Test]
@@ -754,7 +754,7 @@ codeunit 50512 "TRS Neighbors"
     end;
 
     // Cells that wait for the follow-up: the call form with InitPrimaryKeyFields false, the
-    // six removed types into four target types (:2190-:2501) and the same-type pairs (:2522-:2667) ran a few states of a stored source only.
+    // six removed types into four target types (:1816-:2037) and the same-type pairs (:2052-:2155) ran a few states of a stored source only.
 
     // The arguments of the call.
 
@@ -836,7 +836,7 @@ codeunit 50518 "TRS Neighbors Flow"
     end;
 }
 
-// A page's Rec as the target in an invoked action (:5347, :5374): the page engine refuses the action after the copy, which moves
+// A page's Rec as the target in an invoked action (:4145, :4160): the page engine refuses the action after the copy, which moves
 // the primary key of the row in Rec. Main refuses one step earlier, at TransferFields.
 codeunit 50519 "TRS Neighbors Action"
 {
