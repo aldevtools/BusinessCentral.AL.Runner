@@ -6,20 +6,18 @@ G1R Tests::Reader_OwnFilterThenResetThenCount	ASSUMED group-one-filter-forms-oth
 G1R Tests::SubscribedTable_ReaderCount	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2446)
 G1R Tests::SetterStillInScope_ReaderCount	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2446)
 G1R Tests::TakeBackOfOtherField_LeavesFilter	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583)
-G1R Tests::Reader_AddsSecondFilterInGroup1	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
-G1R Tests::Reader_CountInGroup1	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
-G1R Tests::Reader_DeleteAllRunTrigger	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
-G1R Tests::Reader_DeleteOneRow	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Reader_AddsSecondFilterInGroup1	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Reader_CountInGroup1	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Reader_DeleteAllRunTrigger	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Reader_DeleteOneRow	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
 G1R Tests::Reader_FindMinus	REFUSED Find on a record of a table with a filter in filter group 1
 G1R Tests::Reader_FindSetForUpdate	REFUSED FindSet on a record of a table with a filter in filter group 1
-G1R Tests::Reader_InsertRunTrigger	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
-G1R Tests::Reader_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Reader_InsertRunTrigger	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Reader_ModifyAll	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
 G1R Tests::Reader_NextTwoSteps	REFUSED Next on a record of a table with a filter in filter group 1
 G1R Tests::Reader_OwnFilterInGroup2ThenCount	REFUSED SetRange on a record of a table with a filter in filter group 1
-G1R Tests::Reader_Rename	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
-G1R Tests::Reader_SetCurrentKeyThenCount	REFUSED SetCurrentKey on a record of a table with a filter in filter group 1
-G1R Tests::RecordRefReader_FindSet	REFUSED RecordRef.FindSet on a record of a table with a filter in filter group 1
-G1R Tests::SubscribedTable_ReaderInsert	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Reader_Rename	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::SubscribedTable_ReaderInsert	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
 G1R Tests::TemporaryReader_FindFirst	REFUSED FindFirst on a record of a table with a filter in filter group 1
 G1R Tests::TemporaryReader_IsEmpty	REFUSED IsEmpty on a record of a table with a filter in filter group 1
-G1R Tests::Setter_KeyField_ReaderFindFirst	ASSUMED group-one-filter-forms-other-variable (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
+G1R Tests::Setter_KeyField_ReaderFindFirst	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1GroupForms.Codeunit.al)
