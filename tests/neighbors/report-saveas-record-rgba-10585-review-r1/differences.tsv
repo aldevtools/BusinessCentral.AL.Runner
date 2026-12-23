@@ -78,3 +78,5 @@ N85 Split Tests::RenderExtraExcel_SelectionsForm	ASSUMED email-body-rgba-replace
 N85 Split Tests::RenderExtraExcel_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328): GetBody after the save; BC 28.5 replaces the body (standalone observation)
 N85 Split Tests::RenderExtraCustom_SelectionsForm	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328): GetBody after the save; BC 28.5 replaces the body (standalone observation)
 N85 Split Tests::RenderExtraCustom_UsedPlain	ASSUMED email-body-rgba-replace-keeps-content (corpus pull request 2328): GetBody after the save; BC 28.5 replaces the body (standalone observation)
+N85 Tests::Decl_UsedRecord_ChildFiltered	PINNED corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem
+N85 Tests::Decl_UsedRecord_ChildUnfiltered	PINNED corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem
