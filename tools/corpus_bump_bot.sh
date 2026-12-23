@@ -9,7 +9,7 @@
 #       stderr how to start one; it never starts one (owner, 2026-12-02, "Cron plus a run per bump").
 #   tools/corpus_bump_bot.sh bump RUN OUT
 #       In the checkout this script belongs to: the corpus outcomes on the old pin, then tools/corpus_bump.sh RUN
-#       without the not-passing lists (pin, oracle, harness counts, citations, and the tables derived from corpus files,
+#       without the not-passing lists (pin, oracle, citations, and the tables derived from corpus files,
 #       tools/corpus_tables.sh, so the diff run measures with the new pin's tables), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
@@ -21,7 +21,7 @@
 #       body lists it. It exits nonzero only when the bump itself or the commit is refused,
 #       and the commit is refused on any blocking pass loss of the diff run (after the report is written).
 #   tools/corpus_bump_bot.sh commit REPO SHA RUN
-#       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/, the harness counts and the not-passing
+#       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/ and the not-passing
 #       lists metrics/*/not-passing*.txt (and the strict-order lists, whose renamed lines a bump moves), and files of
 #       crates/, docs/ and metrics/strict-order-codeunits.txt whose every changed line holds a citation token (the
 #       citations the bump rewrote to the new pin, ADR-065 amendment 2), and the files of an assumption the awaiting
@@ -236,7 +236,7 @@ commit_bump() { # repository, commit, run
   git -C "$r" -c user.name="${CORPUS_BUMP_BOT_NAME:-github-actions[bot]}" \
     -c user.email="${CORPUS_BUMP_BOT_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}" \
     commit -q -m "Corpus bump to master ${sha:0:12} (bump bot)" \
-    -m "Pin, oracle, harness counts and not-passing lists from corpus run $run, made by tools/corpus_bump_bot.sh. The lists gained lines only for cases new in the oracle and lost the lines of stale cases (ADR-065)."
+    -m "Pin, oracle and not-passing lists from corpus run $run, made by tools/corpus_bump_bot.sh. The lists gained lines only for cases new in the oracle and lost the lines of stale cases (ADR-065)."
   echo "committed $(git -C "$r" rev-parse --short HEAD)"
 }
 
