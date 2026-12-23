@@ -46,7 +46,7 @@
 //! filters, and from a test codeunit its ad hoc key (`temporary_into_stored_param`, assumption
 //! `by-value-temporary-adhoc-key`, al-runner issue 9662). The others are pinned by
 //! corpus:"BVV By Value View Tests" (`Evidence::Pinned`); a copy of `by-value-table-proc-other-
-//! table` holds that assumption in `RecordState::view_assumption`, marked on a read of its view. An
+//! table` holds that assumption in `RecordState::view_assumptions`, marked on a read of its view. An
 //! event subscriber's parameter gets what `subscriber_view` says for its `EventArg`;
 //! `dispatch.rs` `raise_to_subscribers` hands the answers to the subscriber's frame
 //! (`EventState::next_event_args`). An interface call, or a procedure of a page, report, table or table extension, in a
@@ -75,6 +75,7 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_ir::{self as ir, ObjKind};
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 mod fresh_call;
@@ -97,7 +98,7 @@ fn serve_event_reads(rec: &Rec) {
     let mut r = rec.borrow_mut();
     if r.unpinned_buffer == Some(BY_VALUE_EVENT_READS) {
         r.unpinned_buffer = None;
-        r.view_assumption = Some(Assumption::ByValueSubscriberView);
+        r.view_assumptions = [Assumption::ByValueSubscriberView].into();
     }
 }
 
@@ -537,7 +538,7 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
     } else {
         Assumption::ByValueSubscriberView
     };
-    c.view_assumption = Some(assumption);
+    c.view_assumptions = [assumption].into();
     // A Get or a write of the copy reads no view, yet runs in the session company where the caller's record did not, and
     // without the caller's SetAutoCalcFields and ReadIsolation, which `Reset` is not what drops.
     if s.company.is_some() || !plain_state(s) {
@@ -1481,7 +1482,7 @@ impl Session {
     ///   `amount loaded=Yes`). So is a SetLoadFields of a caller that holds the row a read left ([`fetched_row`]), handed from
     ///   any caller to a codeunit's procedure with the view [`group0_declared_view`] names, the copy keeping the fields the row loaded (assumption
     ///   `by-value-load-fields-after-read`, corpus PR 1543); with no filter this replaces the first case. Under
-    ///   [`Evidence::Assumed`] or that assumption the copy is marked (`RecordState::view_assumption`) so that a read of its
+    ///   [`Evidence::Assumed`] or that assumption the copy is marked (`RecordState::view_assumptions`) so that a read of its
     ///   view marks the assumption (`by_value_view_read`, `by_value_view_handed`).
     /// - Another callee that is not a report's procedure, or the callee of `by-value-table-proc-other-table` with a view
     ///   [`measured_view`] does not name, no filter and no mark on `source`, the caller in filter group 0, ascending, with no
@@ -1605,7 +1606,7 @@ impl Session {
             // default view, whatever view facts the caller set (corpus PR 1578 and PR 1638, issue 8596).
             None if measured == Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy)) => {
                 primary_view(&mut c);
-                c.view_assumption = Some(Assumption::ByValueOwnTableLocalCopy);
+                c.view_assumptions = [Assumption::ByValueOwnTableLocalCopy].into();
             }
             Some(FLOWFIELD_KEY) if plain_view && no_filter && pinned_key && !load_pending => {
                 c.key = 0;
@@ -1617,16 +1618,19 @@ impl Session {
                 c.adhoc = None;
                 c.unpinned_buffer = None;
                 c.load.list.replace(None);
-                c.view_assumption = Some(Assumption::ByValueReportProcedure);
+                c.view_assumptions = [Assumption::ByValueReportProcedure].into();
             }
             None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
                 primary_view(&mut c);
                 if load_dropped {
                     c.load.list.replace(None);
                 }
-                c.view_assumption = load_read
+                // Every step of the chain: the view's and, with a load request, the loaded state's.
+                c.view_assumptions = load_read
                     .then_some(Assumption::ByValueLoadFieldsAfterRead)
-                    .or(measured.and_then(Evidence::assumption));
+                    .into_iter()
+                    .chain(measured.and_then(Evidence::assumption))
+                    .collect();
             }
             // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
             // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
@@ -1755,7 +1759,7 @@ impl Session {
             && unmarked;
         if call.dispatch == Dispatch::Direct && unmarked && self.temporary_adhoc_key_cell(&st, call) {
             primary_view(&mut st);
-            st.view_assumption = Some(Assumption::ByValueTemporaryAdhocKey);
+            st.view_assumptions = [Assumption::ByValueTemporaryAdhocKey].into();
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         // Rec handed on from an OnValidate a Validate statement started, by `Proc(Rec)` or `Proc(xRec)` (`Rec.Proc(Rec)` has no
@@ -1773,7 +1777,7 @@ impl Session {
         {
             let differs = !fresh_view(&st);
             primary_view(&mut st);
-            st.view_assumption = differs.then_some(Assumption::ByValueValidateHandOn);
+            st.view_assumptions = differs.then_some(Assumption::ByValueValidateHandOn).into_iter().collect();
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         match (shape, call.dispatch) {
@@ -1846,21 +1850,21 @@ impl Session {
             && st.run_page_link.is_none()
     }
 
-    /// A record method `method` on `rec`, which holds `RecordState::view_assumption` `assumed`: a method that reads the view
+    /// A record method `method` on `rec`, which holds `RecordState::view_assumptions` `assumed`: a method that reads the view
     /// marks `assumed` (every method but [`reads_no_view`]); `Reset`, `SetView` and `Clear` give it a view of its own, which
     /// ends the mark.
-    fn by_value_view_read(&self, method: RecordOp, rec: &Rec, assumed: Assumption) {
+    fn by_value_view_read(&self, method: RecordOp, rec: &Rec, assumed: &BTreeSet<Assumption>) {
         if matches!(method, RecordOp::Reset | RecordOp::SetView | RecordOp::Clear) {
-            rec.borrow_mut().view_assumption = None;
+            rec.borrow_mut().view_assumptions.clear();
             return;
         }
         if !reads_no_view(method) {
-            self.mark_hand_on_view_read(assumed);
+            self.mark_view_assumptions(assumed);
         }
     }
 
     /// The view marks `record_op_inner` checks before `method` runs on `rec` with `args`. Copy and CopyFilters give `rec` the
-    /// view of their source, and with it the source's `view_assumption` (marked now) or [`BY_VALUE_VIEW`] mark, so a later read
+    /// view of their source, and with it the source's `view_assumptions` (marked now) or [`BY_VALUE_VIEW`] mark, so a later read
     /// of `rec`'s view marks or refuses; `rec` holds no other mark here (`record_op_inner` sent it to `unpinned_buffer_op`).
     /// Another method with a record as its first argument is handed it (`by_value_view_handed`), except TransferFields, which
     /// reads its fields only. Else a read of `rec`'s own view marks the assumption (`by_value_view_read`).
@@ -1871,13 +1875,11 @@ impl Session {
                 serve_event_reads(src);
                 let (assumed, unpinned) = {
                     let s = src.borrow();
-                    (s.view_assumption, s.unpinned_buffer == Some(BY_VALUE_VIEW))
+                    (s.view_assumptions.clone(), s.unpinned_buffer == Some(BY_VALUE_VIEW))
                 };
-                if let Some(a) = assumed {
-                    self.mark_hand_on_view_read(a);
-                }
+                self.mark_view_assumptions(&assumed);
                 let mut r = rec.borrow_mut();
-                r.view_assumption = assumed;
+                r.view_assumptions = assumed;
                 if unpinned {
                     r.unpinned_buffer = Some(BY_VALUE_VIEW);
                 }
@@ -1889,14 +1891,14 @@ impl Session {
             }
             _ => {}
         }
-        let assumed = rec.borrow().view_assumption;
-        if let Some(a) = assumed {
-            self.by_value_view_read(method, rec, a);
+        let assumed = rec.borrow().view_assumptions.clone();
+        if !assumed.is_empty() {
+            self.by_value_view_read(method, rec, &assumed);
         }
         Ok(())
     }
 
-    /// `rec` handed to code that reads its view (`to` names it): a copy that holds `RecordState::view_assumption` marks the
+    /// `rec` handed to code that reads its view (`to` names it): a copy that holds `RecordState::view_assumptions` marks the
     /// assumption, one marked [`BY_VALUE_VIEW`] refuses. Callers: `by_value_view_marks` (the source of a record method other
     /// than Copy, CopyFilters and TransferFields), the record a page opens on (`pages/open/record_refusals.rs`
     /// `page_record_refusal`: Page.Run, RunModal, SetRecord or SetTableView), the view of a report (`reports.rs`
@@ -1919,9 +1921,7 @@ impl Session {
     pub(crate) fn by_value_view_into_ref(&self, rec: &Rec) {
         self.pull_xrec_view(rec);
         serve_event_reads(rec);
-        if let Some(a) = rec.borrow().view_assumption {
-            self.mark_hand_on_view_read(a);
-        }
+        self.mark_view_assumptions(&rec.borrow().view_assumptions);
     }
 
     /// RecordRef or FieldRef method `method` (`kind`) on a RecordRef whose record `rec` holds the mark of a by-value copy whose
