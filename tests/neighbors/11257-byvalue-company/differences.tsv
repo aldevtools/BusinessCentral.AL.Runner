@@ -1,4 +1,5 @@
 # BC readings: observe.sh standalone on the 27 series, minor 5, 28.5 and 29.0, identical on the three.
+# The Use_* and Platform_* tests have no BC reading of their own: the entry text covers the Use_* shapes, Platform_* keeps what main answers.
 # key	entry
 Obs Company Tests::Route_LocalProcedure	ASSUMED by-value-session-company (corpus PR 2591)
 Obs Company Tests::Route_CodeunitProcedure	ASSUMED by-value-session-company (corpus PR 2591)
@@ -25,3 +26,4 @@ Obs Company Tests::State_LoadFieldsText	ASSUMED by-value-session-company (corpus
 Obs Company Tests::Use_CopyOfTheCopy	ASSUMED by-value-session-company (corpus PR 2591)
 Obs Company Tests::Use_HandedOnThenRead	ASSUMED by-value-session-company (corpus PR 2591)
 Obs Company Tests::Use_RecordRefGetTableOfTheCopy	ASSUMED by-value-session-company (corpus PR 2591)
+Obs Company Tests::Use_PageRunModalOfTheCopy	ASSUMED by-value-session-company (corpus PR 2591)

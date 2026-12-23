@@ -631,7 +631,7 @@ codeunit 50110 "Obs Company Tests"
         Check(Log.Take(), '[S1]');
     end;
 
-    // The platform placed the record in the other company, no AL ChangeCompany: as main.
+    // A RecordRef opened in the other company, then SetTable, with no AL ChangeCompany: what main answers (no BC reading).
     [Test]
     procedure Platform_PlacedByRecordRefOpen()
     var
@@ -642,8 +642,8 @@ codeunit 50110 "Obs Company Tests"
         RecRef.Open(Database::"Obs Row", false, OtherCompany());
         RecRef.FindFirst();
         RecRef.SetTable(Row);
-        Check(Log.Describe(Row), 'O O1');
-        Check(LocalCopy(Row), 'O O1');
+        Check(Log.Describe(Row), 'S S1');
+        Check(LocalCopy(Row), 'S S1');
     end;
 
     local procedure FieldsOnly(Copy: Record "Obs Row"): Text
