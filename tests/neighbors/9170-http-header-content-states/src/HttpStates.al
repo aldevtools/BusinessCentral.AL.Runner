@@ -75,6 +75,41 @@ codeunit 78620 "Neighbors Http States Tests"
         Expect(Body, Expected);
     end;
 
+    // ---- the Content-Type a test handler leaves (first, so that no refused test ran before them on main) ----
+
+    [Test]
+    [HandlerFunctions('ModeHandler')]
+    procedure Handler_WroteNothing_Type()
+    var
+        C: HttpContent;
+    begin
+        Get(0, C);
+        Expect(TypeOf(C), 'none');
+        ExpectBody(C, '');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModeHandler')]
+    procedure Handler_WroteText_Type()
+    var
+        C: HttpContent;
+    begin
+        Get(1, C);
+        Expect(TypeOf(C), 'text/plain; charset=utf-8');
+        ExpectBody(C, 'x');
+    end;
+
+    [Test]
+    [HandlerFunctions('ModeHandler')]
+    procedure Handler_WroteStream_Type()
+    var
+        C: HttpContent;
+    begin
+        Get(2, C);
+        Expect(TypeOf(C), 'none');
+        ExpectBody(C, 'stream body');
+    end;
+
     // ---- Contains('') after measured steps ----
 
     [Test]
@@ -305,39 +340,6 @@ codeunit 78620 "Neighbors Http States Tests"
         Mode := NewMode;
         Client.Get('https://neighbor.invalid/', R);
         C := R.Content;
-    end;
-
-    [Test]
-    [HandlerFunctions('ModeHandler')]
-    procedure Handler_WroteNothing_Type()
-    var
-        C: HttpContent;
-    begin
-        Get(0, C);
-        Expect(TypeOf(C), 'none');
-        ExpectBody(C, '');
-    end;
-
-    [Test]
-    [HandlerFunctions('ModeHandler')]
-    procedure Handler_WroteText_Type()
-    var
-        C: HttpContent;
-    begin
-        Get(1, C);
-        Expect(TypeOf(C), 'text/plain; charset=utf-8');
-        ExpectBody(C, 'x');
-    end;
-
-    [Test]
-    [HandlerFunctions('ModeHandler')]
-    procedure Handler_WroteStream_Type()
-    var
-        C: HttpContent;
-    begin
-        Get(2, C);
-        Expect(TypeOf(C), 'none');
-        ExpectBody(C, 'stream body');
     end;
 
     [Test]

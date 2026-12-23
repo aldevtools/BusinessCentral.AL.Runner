@@ -233,6 +233,10 @@ pub trait Ctx: FormatCtx {
     fn supported_major(&self) -> bool {
         true
     }
+    /// `al_version::http_handler_response_measured` for the run's target.
+    fn http_handler_response_measured(&self) -> bool {
+        true
+    }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
     fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {

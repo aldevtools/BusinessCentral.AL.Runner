@@ -52,6 +52,15 @@ pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether the pinned cases of what an `[HttpClientHandler]` leaves on the response assert their values on the target's major:
+/// the Content-Type of a content it did not touch, `HttpHeaders.Contains('')` on its headers and content
+/// (corpus:"LT HtT Handler Response Shapes", under `#if BC29PLUS`). On 27 and 28 the cases discard what they observe, because
+/// the Linux images of those majors never call the handler, so they keep the default Content-Type and the refusals the
+/// runner had before the cases were pinned. No target runs as the newest major.
+pub fn http_handler_response_measured(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major >= 29)
+}
+
 /// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
 /// (code `Evaluate:Argument`): `false` on 27, which raises `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` with
 /// code `Argument`, `true` on 28 and 29 (open corpus PR 2531,

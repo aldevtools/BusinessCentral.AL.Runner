@@ -136,8 +136,12 @@ enum StreamType {
 /// corpus:"LT HtT Content WriteStream Sh", S1, S4, S5, S7 and its cells 10 and 13). The content of a response a test handler
 /// filled arrives with the headers the handler left, none or the default (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing,
 /// corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content), and is written like any other. Several values and a value
-/// that is no media type (TryAddWithoutValidation) are not measured and refuse, before the stream is read.
+/// that is no media type (TryAddWithoutValidation) are not measured and refuse, before the stream is read; so does the content of a
+/// handler's response on a major the handler cases do not assert (`HttpContentState::handler_unmeasured`).
 fn stream_write_type(s: &HttpContentState) -> Result<StreamType, Signal> {
+    if s.handler_unmeasured {
+        return unmeasured_stream_write();
+    }
     let headers = s.headers.borrow();
     let values = match find(&headers.items, "Content-Type") {
         Some(h) if h.secret => return Ok(StreamType::Secret),
@@ -361,6 +365,7 @@ impl HttpContentState {
             uninitialized: self.uninitialized,
             stream_taken: self.stream_taken,
             copied: true,
+            handler_unmeasured: self.handler_unmeasured,
             from_stream: self.from_stream,
             secret: self.secret,
             secret_read,
@@ -378,7 +383,11 @@ impl HttpContentState {
     /// corpus:"LT P87 Content Headers"/ClearAfterAdd, ClearBeforeWrite, ClearFresh).
     fn clear_body(&mut self) {
         let headers = new_header_list(HeaderKind::Content);
-        headers.borrow_mut().items.push(Header::default_content_type());
+        {
+            let mut bag = headers.borrow_mut();
+            bag.items.push(Header::default_content_type());
+            bag.contains_empty_unmeasured = self.handler_unmeasured;
+        }
         self.data = Vec::new();
         self.headers = headers;
         self.uninitialized = false;

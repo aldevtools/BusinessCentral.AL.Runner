@@ -1175,6 +1175,7 @@ fn set_cookie_max_age_past_the_integer_range_is_refused() {
 // The content of a response a handler filled takes a stream like one the test made: its Content-Type stays what the handler
 // left (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing, corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content),
 // and after a Clear it is the default (corpus:"LT P87 Content Headers"/ClearAfterAdd).
+// BC 27 and 28 do not assert what a handler leaves: there an untouched content keeps the default type and the write refuses.
 #[test]
 fn a_stream_write_on_a_handler_filled_response_content_leaves_its_content_type() {
     let tests = r#"
@@ -1227,6 +1228,20 @@ fn a_stream_write_on_a_handler_filled_response_content_leaves_its_content_type()
 
         [Test]
         [HandlerFunctions('Plain')]
+        procedure TypeOfAnUntouchedContent()
+        var
+            Client: HttpClient;
+            Resp: HttpResponseMessage;
+            H: HttpHeaders;
+        begin
+            Client.Get('http://localhost/a', Resp);
+            Resp.Content.GetHeaders(H);
+            if H.Contains('Content-Type') then
+                Error('a type');
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
         procedure WrittenByTheHandler()
         begin
             Check('body', false, 'text/plain; charset=utf-8');
@@ -1240,12 +1255,15 @@ fn a_stream_write_on_a_handler_filled_response_content_leaves_its_content_type()
         end;
     "#;
     let table = "table 69401 B { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }";
-    for (name, outcome) in run_on_with(
-        "29.0",
-        "TestHttpRequestPolicy = AllowOutboundFromHandler;",
-        tests,
-        table,
-    ) {
-        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+    for bc in ["27.5", "28.5", "29.0"] {
+        for (name, outcome) in run_on_with(bc, "TestHttpRequestPolicy = AllowOutboundFromHandler;", tests, table) {
+            let expected = match (bc, name.as_str()) {
+                ("29.0", _) => matches!(outcome, Outcome::Pass),
+                (_, "TypeOfAnUntouchedContent") => !matches!(outcome, Outcome::Pass | Outcome::NotRun(_)),
+                _ => matches!(&outcome, Outcome::NotRun(why)
+                    if why.contains("HttpContent.WriteFrom(InStream) with a changed Content-Type")),
+            };
+            assert!(expected, "{bc} {name}: {outcome:?}");
+        }
     }
 }

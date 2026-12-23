@@ -1604,7 +1604,9 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
 /// `Length`, `Position`, `ReadText` and `ResetPosition` answer from where it stands, also after the content was read
 /// (corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_Fresh, corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead,
 /// corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_ContentRead), and another content takes the same bytes
-/// (corpus:"LT HtT Content WriteStream Sh"/S8_StreamAlreadyGivenToAnotherContent). Of any other stream only `EOS` and `Length` are served.
+/// (corpus:"LT HtT Content WriteStream Sh"/S8_StreamAlreadyGivenToAnotherContent). Every
+/// other reader follows as a chain: the write leaves the place and the bytes, and the read is the one any Blob stream at that place
+/// gets. Of any other stream only `EOS` and `Length` are served.
 pub fn hand_to_content(v: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(v), |s| {
         let pos = s.pos;

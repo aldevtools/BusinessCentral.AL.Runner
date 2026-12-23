@@ -203,6 +203,14 @@ pub(super) fn send(
     // A handler that set IsSuccessfulRequest to false makes the call answer false with the response it filled; as a statement
     // the call raises nothing (corpus:"LT DA Http Handler Odd"/Handler_UnsuccessfulRequest, corpus:"LT DA Http Handler Odd"/Handler_BlockedAndUnsuccessful).
     let success = state.success;
+    if !c.http_handler_response_measured() {
+        // What the handler leaves is asserted on some majors alone: `Contains('')` and a stream write refuse on the others.
+        state.headers.borrow_mut().contains_empty_unmeasured = true;
+        with_content(Some(&mut state.content.clone()), |s| {
+            s.headers.borrow_mut().contains_empty_unmeasured = true;
+            s.handler_unmeasured = true;
+        })?;
+    }
     *cell.borrow_mut() = LibraryValue::HttpResponse(HttpResponseState {
         status: state.status,
         reason: state.reason,

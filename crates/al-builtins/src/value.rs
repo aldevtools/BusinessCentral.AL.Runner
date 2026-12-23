@@ -1969,6 +1969,9 @@ pub struct HttpContentState {
     /// The calls made on the content so far, as far as the evidence for `ReadAs(SecretText)` follows them
     /// (`http::SecretReadShape`).
     pub secret_read: crate::http::SecretReadShape,
+    /// The content of a response a test handler filled, on a major whose handler cases assert nothing
+    /// (`Ctx::http_handler_response_measured`). It stays on the content, also after `Clear`.
+    pub handler_unmeasured: bool,
     /// No method was called on this content yet; it was only assigned, passed by value or handed on otherwise
     /// (`http::content_handed_on`). It stands for the variable main keeps as `LibraryValue::Empty` (`http::content_unused`).
     pub untouched: bool,
@@ -1988,6 +1991,7 @@ impl Default for HttpContentState {
             secret: false,
             secret_read: crate::http::SecretReadShape::Other,
             untouched: false,
+            handler_unmeasured: false,
         }
     }
 }

@@ -115,9 +115,7 @@ fn new_content() -> Value {
 }
 
 /// The content of a response nobody wrote to. It has no Content-Type yet (corpus:"LT P87 Content Headers"/ResponseContentHeaders,
-/// `freshKeys` is `0:`); the first `WriteFrom(Text)` gives it one. The same for the response a test handler is given: its
-/// content arrives without a Content-Type when the handler wrote none
-/// (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing).
+/// `freshKeys` is `0:`); the first `WriteFrom(Text)` gives it one.
 fn new_response_content() -> Value {
     let content = HttpContentState {
         headers: new_header_list(HeaderKind::Content),
@@ -150,8 +148,10 @@ fn with_response<R>(r: Option<&mut Value>, f: impl FnOnce(&mut HttpResponseState
 }
 
 /// What a handler is given to fill: 200 OK, successful, nothing blocked, an empty body
-/// (corpus:"LT HtT Test Messages"/FreshTestResponse).
-pub fn fresh_test_response() -> TestHttpResponseState {
+/// (corpus:"LT HtT Test Messages"/FreshTestResponse). The content has no Content-Type, as in any new response
+/// (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing). A major that case does not assert (`measured` false,
+/// `Ctx::http_handler_response_measured`) keeps the default Content-Type of a new content.
+pub fn fresh_test_response(measured: bool) -> TestHttpResponseState {
     TestHttpResponseState {
         failed: None,
         status: 200,
@@ -160,16 +160,24 @@ pub fn fresh_test_response() -> TestHttpResponseState {
         reason_unpinned: false,
         success: true,
         blocked: false,
-        content: new_response_content(),
+        content: if measured {
+            new_response_content()
+        } else {
+            new_content()
+        },
         headers: new_header_list(HeaderKind::Response),
     }
 }
 
-fn with_test_response<R>(r: Option<&mut Value>, f: impl FnOnce(&mut TestHttpResponseState) -> R) -> Result<R, Signal> {
+fn with_test_response<R>(
+    c: &dyn Ctx,
+    r: Option<&mut Value>,
+    f: impl FnOnce(&mut TestHttpResponseState) -> R,
+) -> Result<R, Signal> {
     let cell = receiver_cell(r, "TestHttpResponseMessage")?;
     let mut lib = cell.borrow_mut();
     if matches!(&*lib, LibraryValue::Empty) {
-        *lib = LibraryValue::TestHttpResponse(fresh_test_response());
+        *lib = LibraryValue::TestHttpResponse(fresh_test_response(c.http_handler_response_measured()));
     }
     match &mut *lib {
         LibraryValue::TestHttpResponse(s) => Ok(f(s)),
