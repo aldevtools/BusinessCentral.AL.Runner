@@ -1256,6 +1256,8 @@ impl Session {
         }
         if from_record {
             self.move_blobs(copy.table as usize, &mut copy.fields, None, BlobMove::GetTable, holder)?;
+        } else {
+            al_builtins::stream::held_by_second_record(&copy.fields);
         }
         Ok(copy)
     }

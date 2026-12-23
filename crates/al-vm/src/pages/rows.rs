@@ -2719,7 +2719,7 @@ impl Session {
             if let (Some(inst), Some(slot)) = (instance, slot) {
                 let global = inst.borrow().globals[slot].clone();
                 if let Value::Record(src) = global {
-                    let mut copy = src.borrow().clone();
+                    let mut copy = al_builtins::stream::second_record(&src.borrow());
                     copy.filters.clear();
                     st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
                 }

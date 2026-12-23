@@ -1079,10 +1079,10 @@ impl Session {
                     }
                     let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
                     if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
-                        view.borrow_mut().fields = r.borrow().fields.clone();
+                        view.borrow_mut().fields = al_builtins::stream::second_record(&r.borrow()).fields;
                         return Ok(Value::Null);
                     }
-                    let copy = Rc::new(RefCell::new(r.borrow().clone()));
+                    let copy = Rc::new(RefCell::new(al_builtins::stream::second_record(&r.borrow())));
                     // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
                     // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
                     copy.borrow_mut().temporary = false;

@@ -3,6 +3,7 @@
 
 use crate::assumptions::{Assumption, assume};
 use crate::stream::{BlobBuf, BlobCell, BlobRef, new_blob};
+use crate::value::{RecordState, Value};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -53,6 +54,27 @@ pub fn own_save_state(b: &mut BlobRef) {
     if b.borrow().in_two_records && Arc::strong_count(b) > 1 {
         *b = linked_copy(b);
     }
+}
+
+/// A second record takes over the buffers in `fields` without a move of each Blob (`blob_transfer::moved`): each buffer
+/// another holder has is in two records from here (`BlobBuf::in_two_records`), so a save or `CalcFields` of one record
+/// leaves the other's saved state (corpus, Y49BlobSaveMoves.al: `SetTable(Rec, false)`, `GetTable` of a Variant that
+/// holds a RecordRef, `Duplicate`). What is shared stays shared.
+pub fn held_by_second_record(fields: &[Value]) {
+    for v in fields {
+        if let Value::Blob(b) = v
+            && Arc::strong_count(b) > 1
+        {
+            b.borrow_mut().in_two_records = true;
+        }
+    }
+}
+
+/// The clone of a record that a second record variable or page holds ([`held_by_second_record`]).
+pub fn second_record(rec: &RecordState) -> RecordState {
+    let copy = rec.clone();
+    held_by_second_record(&copy.fields);
+    copy
 }
 
 fn linked_copy(b: &BlobRef) -> BlobRef {
