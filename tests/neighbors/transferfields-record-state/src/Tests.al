@@ -689,6 +689,34 @@ codeunit 50510 "TRS Tests"
         Cont.TransferFields(Cust);
         Check(Result(Cont), 'C1/Adam/KEEP');
     end;
+    [Test]
+    procedure Key_FourFields_SourceAfterGet_TargetAfterInit()
+    var Cust: Record "TRS Long Cust"; Cont: Record "TRS Long Cont"; Id: Guid;
+    begin
+        Cust.DeleteAll(false);
+        Id := '{11111111-2222-3333-4444-555555555555}';
+        Cust."No." := 'K1'; Cust."Name Part" := 'Part'; Cust."Ref Id" := Id; Cust."Line No." := 10000;
+        Cust.Name := 'Adam'; Cust.Insert(false);
+        Clear(Cust); Cust.Get('K1', 'Part', Id, 10000);
+        Cont.Init();
+        Cont."Prior No." := 'KEEP';
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + '/' + Cont."Name Part" + '/' + Format(Cont."Line No.", 0, 9) + '/' + Cont.Name + '/' + Cont."Prior No.", 'K1/Part/10000/Adam/KEEP');
+        if Cont."Ref Id" <> Id then
+            Error('got another Ref Id');
+    end;
+
+    [Test]
+    procedure Key_IntegerThenCode20_SourceBuilt_TargetAfterGet()
+    var Cust: Record "TRS Rev Cust"; Cont: Record "TRS Rev Cont";
+    begin
+        Cont.DeleteAll(false);
+        Cont."Line No." := 20000; Cont."No." := 'K2'; Cont."Prior No." := 'KEEP'; Cont.Insert(false);
+        Clear(Cont); Cont.Get(20000, 'K2');
+        Cust."Line No." := 10000; Cust."No." := 'K1'; Cust.Name := 'Adam';
+        Cont.TransferFields(Cust);
+        Check(Format(Cont."Line No.", 0, 9) + '/' + Cont."No." + '/' + Cont.Name + '/' + Cont."Prior No.", '10000/K1/Adam/KEEP');
+    end;
 }
 
 // What the cells do not measure keeps main's answer.
@@ -903,7 +931,7 @@ codeunit 50512 "TRS Neighbors"
         R.TransferFields(L);
         Check(R."No." + '/' + R.Name, 'L1/Adam');
     end;
-    // A primary key no probe ran, a target key field of another number (the copy would leave the key) and a partly loaded
+    // A primary key with a field of a type no probe ran, a target key field of another number (the copy would leave the key) and a partly loaded
     // target whose key is not the source's.
 
     [Test]
@@ -938,6 +966,15 @@ codeunit 50512 "TRS Neighbors"
         Cust."No." := 'C1'; Cust.Name := 'Adam';
         Cont.TransferFields(Cust);
         Check(Cont."No." + '/' + Cont.Name, 'C1/Adam');
+    end;
+    [Test]
+    procedure Key_FourFieldsWithABigInteger_SourceBuilt_TargetAfterInit()
+    var Cust: Record "TRS Big Cust"; Cont: Record "TRS Big Cont";
+    begin
+        Cust."No." := 'C1'; Cust."Line No." := 1; Cust."Big No." := 2; Cust.Name := 'Adam';
+        Cont.Init();
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + '/' + Cont.Name + '/' + Cont."Prior No.", 'C1/Adam/');
     end;
 }
 

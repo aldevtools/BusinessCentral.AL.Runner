@@ -122,3 +122,11 @@ table 50555 "TRS Two Cont" { fields { field(1; "No."; Code[20]) { } field(3; "Li
 table 50556 "TRS Wide Cust" { fields { field(1; "No."; Code[30]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
 table 50557 "TRS Wide Cont" { fields { field(1; "No."; Code[30]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
 table 50558 "TRS Num Cont" { fields { field(3; "No."; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.") { } } }
+
+// Long keys and another order of the types (2629), and a long key with a field of a type no probe ran.
+table 50559 "TRS Long Cust" { fields { field(1; "No."; Code[50]) { } field(3; "Name Part"; Text[30]) { } field(4; "Ref Id"; Guid) { } field(5; "Line No."; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.", "Name Part", "Ref Id", "Line No.") { } } }
+table 50560 "TRS Long Cont" { fields { field(1; "No."; Code[50]) { } field(3; "Name Part"; Text[30]) { } field(4; "Ref Id"; Guid) { } field(5; "Line No."; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.", "Name Part", "Ref Id", "Line No.") { } } }
+table 50561 "TRS Rev Cust" { fields { field(1; "No."; Code[20]) { } field(3; "Line No."; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; "Line No.", "No.") { } } }
+table 50562 "TRS Rev Cont" { fields { field(1; "No."; Code[20]) { } field(3; "Line No."; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; "Line No.", "No.") { } } }
+table 50563 "TRS Big Cust" { fields { field(1; "No."; Code[20]) { } field(3; "Line No."; Integer) { } field(4; "Posting Date"; Date) { } field(5; "Big No."; BigInteger) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.", "Line No.", "Posting Date", "Big No.") { } } }
+table 50564 "TRS Big Cont" { fields { field(1; "No."; Code[20]) { } field(3; "Line No."; Integer) { } field(4; "Posting Date"; Date) { } field(5; "Big No."; BigInteger) { } field(2; Name; Text[30]) { } } keys { key(PK; "No.", "Line No.", "Posting Date", "Big No.") { } } }

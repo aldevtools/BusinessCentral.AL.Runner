@@ -240,3 +240,9 @@ tableextension 50519 "TRS Two Cont Ext" extends "TRS Two Cont" { fields { field(
 tableextension 50520 "TRS Wide Cust Ext" extends "TRS Wide Cust" { fields { field(50000; "Group No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } } }
 tableextension 50521 "TRS Wide Cont Ext" extends "TRS Wide Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }
 tableextension 50522 "TRS Num Cont Ext" extends "TRS Num Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }
+tableextension 50523 "TRS Long Cust Ext" extends "TRS Long Cust" { fields { field(50000; "Group No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } } }
+tableextension 50524 "TRS Long Cont Ext" extends "TRS Long Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }
+tableextension 50525 "TRS Rev Cust Ext" extends "TRS Rev Cust" { fields { field(50000; "Group No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } } }
+tableextension 50526 "TRS Rev Cont Ext" extends "TRS Rev Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }
+tableextension 50527 "TRS Big Cust Ext" extends "TRS Big Cust" { fields { field(50000; "Group No."; Code[10]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; } } }
+tableextension 50528 "TRS Big Cont Ext" extends "TRS Big Cont" { fields { field(50000; "Prior No."; Code[20]) { } } }

@@ -11,10 +11,10 @@ use super::{MoveState, TransferApps, layouts};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
 
-/// Whether the primary keys of the two records are of a measured shape. The key types of both tables are a pair the cells ran
-/// ([`key_types`]), the key fields have the same numbers in the same order (every cell copies the whole key), and a partly loaded
-/// target already holds the source's key (2629 `Target_PartiallyLoaded_LiveFieldKept` :240; one with another key is not
-/// measured). `source` is the values TransferFields copies from, `target` the record before the call.
+/// Whether the primary keys of the two records are of a measured shape. Both tables' keys have as many fields, each pair of
+/// fields is of measured types ([`key_field`]) and of the same field number (every cell copies the whole key), and a partly
+/// loaded target already holds the source's key (2629 `Target_PartiallyLoaded_LiveFieldKept` :240; one with another key is not
+/// measured; the long keys' cells are 2629 :992, :1090, :1180, :1262). `source` is the values TransferFields copies from, `target` the record before the call.
 pub(super) fn keys_measured((from, source): (&TableDef, &[Value]), (to, target): (&TableDef, &RecordState)) -> bool {
     let types = |t: &TableDef| t.keys[0].iter().map(|&f| t.fields[f].ty.clone()).collect::<Vec<_>>();
     let numbers = |t: &TableDef| t.keys[0].iter().map(|&f| t.fields[f].id).collect::<Vec<_>>();
@@ -23,23 +23,28 @@ pub(super) fn keys_measured((from, source): (&TableDef, &[Value]), (to, target):
     key_types(&types(from), &types(to)) && numbers(from) == numbers(to) && (!target.load.partial || same_key())
 }
 
-/// The types of the primary key fields of the source and of the target table that a cell ran.
+/// Whether the two keys have as many fields and every field of the source's goes into one of the target's that a cell ran. The
+/// number of fields and the order of the types are not read: the cells ran keys of one, two, three, four and six fields, two of
+/// them with the types of another in the other order.
 fn key_types(source: &[RtType], target: &[RtType]) -> bool {
+    source.len() == target.len() && source.iter().zip(target).all(|(s, t)| key_field(s, t))
+}
+
+/// The types of one key field of the source and of the target that a cell ran.
+fn key_field(source: &RtType, target: &RtType) -> bool {
     use RtType as T;
     match (source, target) {
-        // 2309: every table but the Integer ones; :4519.
-        ([T::Code(Some(20))], [T::Code(Some(20))]) | ([T::Integer], [T::Integer]) => true,
-        // 2629 :464-:592, a Code[10] key also into a Code[20] one; :617-:643 Text, :668-:694 Guid, :770-:796 Date.
-        ([T::Code(Some(10))], [T::Code(Some(10 | 20))])
-        | ([T::Code(Some(50))], [T::Code(Some(50))])
-        | ([T::Text(Some(30))], [T::Text(Some(30))])
-        | ([T::Guid], [T::Guid])
-        | ([T::Date], [T::Date]) => true,
-        // 2629 :719-:745, both Option fields with the same members.
-        ([T::Option(a)], [T::Option(b)]) => a == b,
-        // 2629 :821-:848 two fields, :875-:903 three.
-        ([T::Code(Some(20)), T::Integer], [T::Code(Some(20)), T::Integer])
-        | ([T::Code(Some(10)), T::Integer, T::Date], [T::Code(Some(10)), T::Integer, T::Date]) => true,
+        // 2309: the Code[20] key of its tables and the Integer one (:4519). 2629 :464-:903 the others as single keys, a Code[10]
+        // also into a Code[20], and keys of two and three fields; :932-:1262 keys of four and six fields and two more orders.
+        (T::Code(Some(10)), T::Code(Some(10 | 20)))
+        | (T::Code(Some(20)), T::Code(Some(20)))
+        | (T::Code(Some(50)), T::Code(Some(50)))
+        | (T::Text(Some(30)), T::Text(Some(30)))
+        | (T::Integer, T::Integer)
+        | (T::Guid, T::Guid)
+        | (T::Date, T::Date) => true,
+        // 2629, both Option fields with the same members.
+        (T::Option(a), T::Option(b)) => a == b,
         _ => false,
     }
 }
@@ -189,8 +194,8 @@ mod tests {
         assert_eq!(served_combos, 1);
     }
 
-    /// Every pair of primary keys of up to two fields over the types of the cells and their neighbors, and the three-field
-    /// pair: served are the shapes of the probes' tables, written here as their AL types.
+    /// Every pair of primary keys of one and two fields over the types of the cells and their neighbors, and long keys: served
+    /// when both keys have as many fields and each pair of fields is one the probes ran, written here as their AL types.
     #[test]
     fn the_served_keys_are_the_cells() {
         let option = |m: &str| T::Option(std::sync::Arc::from(vec![String::from(m)]));
@@ -211,12 +216,7 @@ mod tests {
             option("A"),
             option("B"),
         ];
-        let mut keys: Vec<Vec<RtType>> = singles.iter().map(|t| vec![t.clone()]).collect();
-        for a in &singles {
-            keys.extend(singles.iter().map(|b| vec![a.clone(), b.clone()]));
-        }
-        keys.push(vec![code(10), T::Integer, T::Date]);
-        let mut cells: Vec<(Vec<RtType>, Vec<RtType>)> = [
+        let measured: Vec<(RtType, RtType)> = [
             code(20),
             T::Integer,
             code(10),
@@ -228,20 +228,41 @@ mod tests {
             option("B"),
         ]
         .into_iter()
-        .map(|t| (vec![t.clone()], vec![t]))
+        .map(|t| (t.clone(), t))
+        .chain([(code(10), code(20))])
         .collect();
-        cells.push((vec![code(10)], vec![code(20)]));
-        for key in [vec![code(20), T::Integer], vec![code(10), T::Integer, T::Date]] {
-            cells.push((key.clone(), key));
+        let served = |source: &[RtType], target: &[RtType]| {
+            source.len() == target.len()
+                && source
+                    .iter()
+                    .zip(target)
+                    .all(|(s, t)| measured.contains(&(s.clone(), t.clone())))
+        };
+        let mut keys: Vec<Vec<RtType>> = singles.iter().map(|t| vec![t.clone()]).collect();
+        for a in &singles {
+            keys.extend(singles.iter().map(|b| vec![a.clone(), b.clone()]));
         }
-        let mut served_pairs = 0;
+        // Long keys: every measured type, sixteen fields, and each with one field of a type no cell ran, at either end.
+        let all: Vec<RtType> = measured.iter().map(|(s, _)| s.clone()).collect();
+        let sixteen: Vec<RtType> = all.iter().cycle().take(16).cloned().collect();
+        for long in [all[..4].to_vec(), all[..6].to_vec(), all, sixteen] {
+            for unmeasured in [code(30), T::BigInteger] {
+                for at in [0, long.len() - 1] {
+                    let mut other = long.clone();
+                    other[at] = unmeasured.clone();
+                    keys.push(other);
+                }
+            }
+            keys.push(long);
+        }
         for source in &keys {
             for target in &keys {
-                let cell = cells.contains(&(source.clone(), target.clone()));
-                assert_eq!(key_types(source, target), cell, "{source:?} {target:?}");
-                served_pairs += usize::from(cell);
+                assert_eq!(
+                    key_types(source, target),
+                    served(source, target),
+                    "{source:?} {target:?}"
+                );
             }
         }
-        assert_eq!(served_pairs, cells.len());
     }
 }
