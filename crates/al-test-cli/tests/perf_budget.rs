@@ -220,17 +220,19 @@ fn run_source_bytes() -> u64 {
 /// Owner decision 2026-10-20: in this fallback mode an excess only warns (a GitHub Actions warning line); it does not fail.
 const WITH_APPS_LIMIT_CPU_NS: u64 = 45_000_000_000;
 const WITH_APPS_RUNS: usize = 3;
-/// No single test codeunit may take longer: one codeunit that walked 2.9 million computed Date
-/// rows took 5 s of the run before. The time of a codeunit is its lowest over the samples of the run (a shared runner
-/// slows one sample by 1.3 to 1.4x, so the lowest is the one that measures the code).
+/// No single test codeunit may take longer: one codeunit that walked 2.9 million computed Date rows took 5 s of the run
+/// before. The time of a codeunit is its wall time without the sidecar start, the lowest over the samples of the run (a
+/// shared runner slows one sample by 1.3 to 1.4x, so the lowest is the one that measures the code). A codeunit over the
+/// limit there is measured again alone (`--codeunit`, at most `WITH_APPS_RUNS` runs, the lowest counts), where no other
+/// codeunit runs beside it, and it fails only when it is over the same limit there too. In the parallel run the time is
+/// that of the machine and its load: codeunit 75953 measured 4.08, 5.99, 6.33 and 8.43 s on different CI machines over
+/// one commit range. It stays wall time: `Meter` counts the whole child process, loading and compile included, and has no
+/// number for one codeunit.
 ///
-/// Raised from 2 s to 6 s on 2026-11-22, confirmed by an independent review (Fable, 2026-11-22) because codeunit 75290
-/// "GZZ GZip Trailer" is new work, not a regression: CI measured 2.16 s for it (nightly 2026-11-22 17:22), its test
-/// `GZipDecompress_Noise1MB_TrailerAndMiddle` stops at the trailer mismatch that is not supported yet, and the work
-/// still to come (two more `SamePrefix` runs: 6.3M stream calls instead of 3.2M, 3.67M loop rounds instead of 2.1M)
-/// is x1.85. 2.16 x 1.85 = 4.0 s, times 1.5 for the wall noise of a parallel run = 6.0 s. A 6 s cap would still have
-/// failed this codeunit's two slow states (8.54 s and 11.80 s). The check that catches finer regressions of this path
-/// is the `StreamByteLoop` case of `perf_vm.rs`, in instructions per iteration.
+/// The value (2026-11-22, confirmed by an independent review) is from codeunit 75290 "GZZ GZip Trailer": 2.16 s in CI,
+/// times 1.85 for the stream work still to come there, times 1.5 for the wall noise of a parallel run = 6.0 s. The check
+/// that catches finer regressions of that path is the `StreamByteLoop` case of `perf_vm.rs`, in instructions per
+/// iteration.
 const SLOWEST_CODEUNIT_SECS: f64 = 6.0;
 /// The longest start of one .NET sidecar process (ADR-014), reported by `--timings` apart from the
 /// codeunit times. A start is about 0.05 s on a dev box and 1 s on a cold CI runner; one that
@@ -359,6 +361,97 @@ fn the_slowest_line_is_read_with_and_without_a_sidecar_start() {
     );
 }
 
+/// The codeunits (name, lowest runtime, sidecar start) of the parallel runs that are measured again alone: each one
+/// over `SLOWEST_CODEUNIT_SECS`.
+fn over_the_codeunit_limit(lowest: Vec<(String, f64, f64)>) -> Vec<(String, f64, f64)> {
+    lowest.into_iter().filter(|c| c.1 > SLOWEST_CODEUNIT_SECS).collect()
+}
+
+/// The lowest runtime of `run`, the runtime of one run of a codeunit alone. It runs at most `WITH_APPS_RUNS` times and
+/// stops at the first one within the limit.
+fn lowest_alone(mut run: impl FnMut() -> f64) -> f64 {
+    let mut lowest = f64::INFINITY;
+    for _ in 0..WITH_APPS_RUNS {
+        lowest = lowest.min(run());
+        if lowest <= SLOWEST_CODEUNIT_SECS {
+            break;
+        }
+    }
+    lowest
+}
+
+/// The failure text of a codeunit that was over the limit in the parallel runs; `None` when it is within it alone.
+fn over_the_limit_alone(name: &str, parallel: f64, alone: f64) -> Option<String> {
+    (alone > SLOWEST_CODEUNIT_SECS).then(|| {
+        format!(
+            "test codeunit {name} took {parallel:.2} s in the parallel run and {alone:.2} s alone, both without the \
+             sidecar start, over {SLOWEST_CODEUNIT_SECS} s"
+        )
+    })
+}
+
+/// The `al-test-cli` run of the budget: the corpus with the Microsoft apps, plus `extra` arguments.
+fn corpus_run(extra: &[&str]) -> std::process::Command {
+    let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
+    run.arg("--root")
+        .arg(root())
+        .args(["--bc-version", WITH_APPS_MAJOR, "--no-ratchet", "--timings"])
+        .args(extra);
+    run
+}
+
+/// The `slowest test codeunits:` line of the `--timings` output, without its label.
+fn slowest_line(err: &str) -> &str {
+    err.lines()
+        .find_map(|l| l.strip_prefix("slowest test codeunits: "))
+        .expect("a slowest codeunit in --timings")
+}
+
+/// The runtime of the codeunit `name` ("75953 RFR Relation Readers Tests") in one run of that codeunit alone.
+fn codeunit_alone_secs(name: &str) -> f64 {
+    let id = name.split(' ').next().unwrap();
+    let out = corpus_run(&["--codeunit", id]).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let (_, secs, _) = lowest_per_codeunit(&[slowest_line(&err)])
+        .into_iter()
+        .find(|c| c.0 == name)
+        .unwrap_or_else(|| panic!("no time of {name} in its run alone:\n{err}"));
+    eprintln!("alone: {name} took {secs:.2} s without its sidecar start");
+    secs
+}
+
+#[test]
+fn every_codeunit_over_the_limit_is_measured_again() {
+    let line = |name: &str, secs: f64| (name.to_string(), secs, 0.0);
+    let again = over_the_codeunit_limit(vec![line("1 A", 8.43), line("2 B", 6.0), line("3 C", 6.33)]);
+    assert_eq!(again, vec![line("1 A", 8.43), line("3 C", 6.33)]);
+}
+
+#[test]
+fn the_runs_alone_stop_at_the_first_one_within_the_limit() {
+    let alone = |samples: &[f64]| {
+        let (mut left, mut runs) = (samples.iter(), 0);
+        let lowest = lowest_alone(|| {
+            runs += 1;
+            *left.next().unwrap()
+        });
+        (lowest, runs)
+    };
+    assert_eq!(alone(&[4.1]), (4.1, 1));
+    assert_eq!(alone(&[6.4, 5.9]), (5.9, 2));
+    assert_eq!(alone(&[7.0, 6.5, 6.8, 1.0]), (6.5, 3));
+}
+
+#[test]
+fn a_codeunit_fails_only_when_it_is_over_the_limit_alone_too() {
+    assert_eq!(over_the_limit_alone("75953 R", 6.33, 6.0), None);
+    let text = over_the_limit_alone("75953 R", 8.43, 6.5).expect("over alone");
+    for part in ["75953 R", "8.43 s", "6.50 s", "6 s"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+}
+
 #[test]
 #[ignore = "perf budget: run with `cargo test --release -p al-test-cli --test perf_budget -- --ignored`"]
 fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
@@ -375,14 +468,7 @@ fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
     for _ in 0..WITH_APPS_RUNS {
         let started = Instant::now();
         let children_before = meter::children_cpu_ns();
-        let (out, instructions) = meter.measure(|| {
-            std::process::Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
-                .arg("--root")
-                .arg(root())
-                .args(["--bc-version", WITH_APPS_MAJOR, "--no-ratchet", "--timings"])
-                .output()
-                .unwrap()
-        });
+        let (out, instructions) = meter.measure(|| corpus_run(&[]).output().unwrap());
         // With the counter: instructions. Without it: the CPU time of the child.
         let cost = if counting {
             instructions
@@ -442,23 +528,17 @@ fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
     // The limit is on the runtime. Starting a .NET helper process is not the runtime and varies
     // with the machine (a cold runner took 1 to 7 s for it), so it is taken off a codeunit's time
     // and checked on its own.
-    let lines: Vec<&str> = runs
+    let lines: Vec<&str> = runs.iter().map(|(_, _, e)| slowest_line(e)).collect();
+    let failures: Vec<String> = over_the_codeunit_limit(lowest_per_codeunit(&lines))
         .iter()
-        .map(|(_, _, e)| {
-            e.lines()
-                .find_map(|l| l.strip_prefix("slowest test codeunits: "))
-                .expect("a slowest codeunit in --timings")
+        .filter_map(|(name, parallel, _)| {
+            eprintln!(
+                "{name} took {parallel:.2} s in the parallel run, over {SLOWEST_CODEUNIT_SECS} s: measuring it alone"
+            );
+            over_the_limit_alone(name, *parallel, lowest_alone(|| codeunit_alone_secs(name)))
         })
         .collect();
-    let (name, runtime_secs, start_secs) = lowest_per_codeunit(&lines)
-        .into_iter()
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .expect("a codeunit time in the slowest line");
-    assert!(
-        runtime_secs <= SLOWEST_CODEUNIT_SECS,
-        "test codeunit {name} took {runtime_secs:.1} s without its sidecar start ({start_secs:.1} s), \
-         over {SLOWEST_CODEUNIT_SECS} s:\n{err}"
-    );
+    assert!(failures.is_empty(), "{}\n{err}", failures.join("\n"));
     if let Some(d) = err.lines().find_map(|l| l.strip_prefix("dotnet: ")) {
         let max = number_before(d, " s at most").expect("the longest sidecar start in the dotnet line");
         assert!(

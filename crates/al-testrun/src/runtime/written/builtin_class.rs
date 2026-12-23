@@ -592,6 +592,8 @@ mod tests {
     fn every_builtin_has_a_class() {
         let mut unlisted: Vec<&str> = al_builtins::builtin_id::BuiltinId::all()
             .filter(|id| {
+                // As `written.rs` `builtin` asks.
+                let id = id.written_base();
                 let name = id.name();
                 let kind = name.split('.').next().unwrap_or("");
                 let method = id.method();
