@@ -508,10 +508,15 @@ impl Session {
         // insert sees the row the cursor was on (corpus:"W2 Below Tests"/NewInTheMiddle_CursorOnFirstRow_KeyBetween,
         // NewInTheMiddle_CursorOnMiddleRow_KeyBefore, NewTwice_InTheMiddle: xRec=30 at OnNewRecord, 10 at OnInsertRecord).
         // A list longer than its window first reads on to the end of the view (the new line goes after the last row).
-        let reads_on = {
-            let s = st.borrow();
-            keep_focus && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && s.window.one_load_from_start()
-        } && self.is_list(st)
+        let block = keep_focus && self.grows_one_block(st)?;
+        st.borrow_mut().window.by_last = false;
+        let block_last = if block { self.grow_block_at_new(st)? } else { None };
+        let reads_on = !block
+            && {
+                let s = st.borrow();
+                keep_focus && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && s.window.one_load_from_start()
+            }
+            && self.is_list(st)
             && self.declares(st, "onaftergetrecord")
             && self.declares(st, "onaftergetcurrrecord")
             && !self.declares(st, "onfindrecord")
@@ -519,7 +524,7 @@ impl Session {
         if reads_on {
             self.read_block_past_the_window(st, None)?;
         }
-        let last_held = {
+        let last_held = block_last.or_else(|| {
             let s = st.borrow();
             (keep_focus
                 && s.host.is_none()
@@ -530,7 +535,7 @@ impl Session {
                 && s.window.short_or_whole())
             .then(|| s.window.last().map(|w| w.stored.clone()))
             .flatten()
-        };
+        });
         // New() from the untouched placeholder line the cursor moved onto keeps the row above it as the lower neighbour and
         // burns one interval on the placeholder (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine:
         // Next() onto the blank line below 10000, New(), the typed line is 30000), as an empty grid does (see `auto_split_key`).
