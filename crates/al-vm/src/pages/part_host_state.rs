@@ -33,7 +33,8 @@
 //!   Enabled = false around each of its part controls); the other links and hosts `group_over_other_link_measured` names,
 //!   whatever rows they show (PartUnderGroupRowState.al, corpus PR 2588);
 //! - the CardPart on no row: unlinked, linked by `field(..)` entries, also with a `SubPageView`
-//!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; any part control
+//!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; unlinked or linked
+//!   by `const(..)` also behind the literal true (PartUnderGroupRowState.al `PlainCCstN`, `CardTrue`, corpus PR 2588); any part control
 //!   on a Card with a source table and a CardPart linked by `field(..)` entries opened with OpenEdit (PartEditableFlips.al
 //!   `CardLnkCP_Base_EmptyPart`, each of its part controls); on a new host row
 //!   PartUnderGroupNeighbours.al Card_OpenNew `EnOffCardPart N...` measures it (a part page with OnNewRecord is refused as it
@@ -42,7 +43,8 @@
 //!   Editable or Enabled on the part control and without a host group whose Editable is false; any part control unlinked on
 //!   a Card or a Document (PartEditableMatrix.al `CardNoSrcLP_View` and the other hosts without a source table opened with
 //!   OpenView) without such a group; an unlinked ListPart behind `Editable = true` on a ListPlus (PartUnderGroupNeighbours.al
-//!   `CtlP_OpenView`, corpus PR 2513);
+//!   `CtlP_OpenView`, corpus PR 2513); on a Card an unlinked ListPart behind `Enabled = true`, or one a page extension adds
+//!   (PartUnderGroupRowState.al `Ctl_OpenView`, corpus PR 2588);
 //! - the page `Editable = false` clause: as `sourceless_says_editable_false` names them (CardEdFalse_OpenView,
 //!   PartUnderGroupNeighbours.al `EdF*`).
 //!
