@@ -22,6 +22,17 @@ codeunit 50116 "X Tests"
             Run(Setup, '', 0);
     end;
 
+    local procedure Ae(Setup: Integer; K: Code[10]; U: Code[10]; Id: Code[10]; Act: Integer)
+    var
+        Mode: Codeunit "X Mode";
+    begin
+        Mode.ArmUni(K, U, Id, false);
+        if Act = 0 then
+            Run(Setup, '', 0)
+        else
+            Run(Setup, 'U.I', Act);
+    end;
+
     local procedure Run(Setup: Integer; Site: Text; Act: Integer)
     var
         T: Record "X Row";
@@ -694,5 +705,53 @@ codeunit 50116 "X Tests"
     procedure U_Trig_K9_U2_IdK2_G()
     begin
         Uni(31, 'K9', 'U2', 'K2', true);
+    end;
+
+    [Test]
+    procedure A_S_Key()
+    begin
+        Ae(32, 'K1', 'U9', '', 0);
+    end;
+
+    [Test]
+    procedure A_S_Id_Set()
+    begin
+        Ae(32, 'K9', 'U9', 'K2', 1);
+    end;
+
+    [Test]
+    procedure A_S_KeyId_Set()
+    begin
+        Ae(32, 'K1', 'U9', 'K1', 1);
+    end;
+
+    [Test]
+    procedure A_S_KeyId_GetMod()
+    begin
+        Ae(32, 'K9', 'U9', 'K1', 2);
+    end;
+
+    [Test]
+    procedure A_R_Key()
+    begin
+        Ae(33, 'K1', 'U9', '', 0);
+    end;
+
+    [Test]
+    procedure A_R_Id_Set()
+    begin
+        Ae(33, 'K9', 'U9', 'K2', 1);
+    end;
+
+    [Test]
+    procedure A_R_KeyId_Set()
+    begin
+        Ae(33, 'K1', 'U9', 'K1', 1);
+    end;
+
+    [Test]
+    procedure A_R_KeyId_GetMod()
+    begin
+        Ae(33, 'K9', 'U9', 'K1', 2);
     end;
 }

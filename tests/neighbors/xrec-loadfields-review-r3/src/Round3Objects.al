@@ -180,9 +180,18 @@ table 50112 "X Uni"
         Mode: Codeunit "X Mode";
         O: Record "X Uni";
     begin
-        if Mode.At('U.I') <> 0 then begin
-            O.Get(Mode.IdOf());
-            Rec.SystemId := O.SystemId;
+        case Mode.At('U.I') of
+            1:
+                begin
+                    O.Get(Mode.IdOf());
+                    Rec.SystemId := O.SystemId;
+                end;
+            // Rec becomes a stored row: its primary key and its SystemId are both taken (al-runner issue 11188).
+            2:
+                begin
+                    Rec.Get(Mode.IdOf());
+                    Rec.Modify();
+                end;
         end;
     end;
 }
@@ -289,6 +298,7 @@ codeunit 50115 "X Worker"
         U: Record "X Uni";
         S: Record "X Uni";
         G: Guid;
+        Ok: Boolean;
     begin
         case Mode.GetSetup() of
             1:
@@ -344,6 +354,18 @@ codeunit 50115 "X Worker"
                     Mode.Put(' same1=' + Format(U.SystemId = S.SystemId));
                     S.Get('K2');
                     Mode.Put(' same2=' + Format(U.SystemId = S.SystemId));
+                end;
+            // An Insert as the last statement of an asserterror, in its statement form and with its answer used.
+            32, 33:
+                begin
+                    U.K := Mode.K();
+                    U.U := Mode.U();
+                    U.A := 'new';
+                    if Mode.GetSetup() = 32 then
+                        asserterror U.Insert(true)
+                    else
+                        asserterror Ok := U.Insert(true);
+                    Mode.Put(' after ok=' + Format(Ok));
                 end;
         end;
     end;
