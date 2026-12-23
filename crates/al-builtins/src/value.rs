@@ -693,6 +693,9 @@ pub struct RecordState {
     /// The table is `TableType = CRM`: any use needs a registered table connection
     /// (corpus:"Probe Crm No Connection").
     pub crm: bool,
+    /// The record of a CRM table was used with its connection, or is a copy of one that was: moving it and writing its fields need no
+    /// connection any more (al-vm `crm.rs`).
+    pub crm_opened: bool,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
     pub filters: crate::filter_set::FilterSet,
