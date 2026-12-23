@@ -16,13 +16,14 @@ use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::catalog::Catalog;
+use al_builtins::conv::option_field_variant;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
-use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
+use al_builtins::value::{CaptionedOption, LibraryValue, OptionSource, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1905,17 +1906,46 @@ impl Session {
         if rec.borrow().load.partial {
             rec.borrow_mut().load.touch(pos);
         }
-        if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(t, pos)) {
-            let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
-            return Ok(Value::Option(*o, captions));
+        let v = match (v, self.members_of_field(t, pos)) {
+            (Value::Option(o, _), Ok(Some((false, members)))) => {
+                Value::Option(o, members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into())
+            }
+            (v, _) => v,
+        };
+        self.fieldref_option_value(v, t, pos)
+    }
+
+    /// `v`, what `FieldRef.Value` reads from the field at `pos` of `t`: an Option whose caption a translation file may change
+    /// carries its field, so that a reader shows the caption in the language in force at the read
+    /// (`al_builtins::conv::option_field_variant`).
+    fn fieldref_option_value(&self, v: Value, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
+        let table = self.engine.program.objects[t.object as usize].id;
+        let numbers = table.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
+        match (v, numbers) {
+            (Value::Option(ordinal, members), Some((table, field))) if self.option_caption_may_change(t, pos) => {
+                Ok(Value::CaptionedOption(Box::new(CaptionedOption {
+                    ordinal,
+                    members,
+                    table,
+                    field,
+                    source: OptionSource::FieldRef {
+                        language: al_builtins::format::FormatCtx::language(self),
+                    },
+                })))
+            }
+            (v, _) => Ok(v),
         }
-        Ok(v)
     }
 
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         // How this call's value was written. Taken here, before any trigger runs, so that a write a trigger makes does not
         // read it.
         let written = self.written_arg.take();
+        if !matches!(&*lib.borrow(), LibraryValue::FieldRef(..) | LibraryValue::KeyFieldRef(..)) {
+            for a in args.iter_mut() {
+                *a = option_field_variant::read(std::mem::replace(a, Value::Null), false);
+            }
+        }
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
@@ -1958,6 +1988,11 @@ impl Session {
                 // `after_opt` = Erste, recordref/lt-refs/RfTValue*.al:Value_Get_Defaults).
                 None => self.fieldref_value_get(&rec, &t, pos),
                 Some(v) => {
+                    // A Text or Code field takes the caption of a held Option, any other field its ordinal.
+                    let v = &match &field.ty {
+                        RtType::Text(_) | RtType::Code(_) => option_field_variant::read_text(self, v.clone()),
+                        _ => option_field_variant::read(v.clone(), false),
+                    };
                     // Assigning Value does not run OnValidate (that is `Validate`). An Enum value goes into a Text or Code field as its caption
                     // (Code in upper case): corpus:"LT Enum To Text FieldRef"/FieldRefValue_EnumToTextField_PerMember,
                     // FieldRefValue_EnumToCodeField. A number goes in as its Format text; one longer than the field raises and leaves

@@ -208,6 +208,9 @@ impl al_builtins::native::Ctx for Session {
     fn source_option_captions_in_force(&self, table: i32) -> bool {
         Session::source_option_captions_in_force(self, table)
     }
+    fn option_captions_in_force(&self, table: i32, field: i32) -> Option<std::sync::Arc<[String]>> {
+        Session::option_captions_in_force(self, table, field)
+    }
 
     fn http_send(
         &mut self,

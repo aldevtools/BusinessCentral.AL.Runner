@@ -1042,6 +1042,35 @@ impl Session {
         al_builtins::format::FormatCtx::language(self) == 1033 && !self.app_translates_into(t.object as usize, 1033)
     }
 
+    /// `Ctx::option_captions_in_force`: the captions of a unit of the language in force, or the source captions where
+    /// [`Self::source_option_captions_in_force`] says so. Not known, so `None`: a caption without a unit, a language without
+    /// a file, and every read `members_of_field_in` refuses.
+    pub(crate) fn option_captions_in_force(&self, table: i32, field: i32) -> Option<std::sync::Arc<[String]>> {
+        let known = matches!(self.translated_option_caption(table, field), Ok(Some(_)))
+            || self.source_option_captions_in_force(table);
+        let t = self.table_def(u32::try_from(table).ok().filter(|_| known)?)?;
+        let pos = t.fields.iter().position(|f| i64::from(f.id) == i64::from(field))?;
+        match self.members_of_field_in(&t, pos, true) {
+            Ok(Some((false, members))) => Some(members.into_iter().map(|m| m.2).collect::<Vec<_>>().into()),
+            _ => None,
+        }
+    }
+
+    /// Whether the value `FieldRef.Value` reads from the Option field at `pos` of `t` can show another caption later
+    /// (`conv::option_field_variant`): the field has an OptionCaption, no OptionCaptionML, and the table's app ships a
+    /// translation file.
+    pub(crate) fn option_caption_may_change(&self, t: &al_data::TableDef, pos: usize) -> bool {
+        let p = &self.engine.program;
+        let translated = p
+            .objects
+            .get(t.object as usize)
+            .and_then(|o| p.apps.get(o.app as usize))
+            .is_some_and(|a| a.translations);
+        translated
+            && self.field_property(t, pos, "OptionCaption").is_some()
+            && self.field_property(t, pos, "OptionCaptionML").is_none()
+    }
+
     /// A Label of app `app` whose XLIFF unit is `xliff`, in the language in force (`System.TranslatedText#1` with an id).
     pub(crate) fn translated_app_text(&self, app: &str, what: &str, xliff: &str) -> Result<Option<String>, Signal> {
         let Some(index) = self

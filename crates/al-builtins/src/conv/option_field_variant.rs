@@ -1,8 +1,12 @@
 //! An Option field with an OptionCaption that a Variant holds (`Value::CaptionedOption`, made by
-//! `Variant.FromOptionField#1` where the lowering says: al-sema `lower/option_field_variant.rs`): what a reader of the
-//! Variant gets. The one owner of that rule (assumption `variant-of-option-field-caption`, corpus PR 1861,
-//! format-evaluate/OptionEnumTextConversion.al:55-75, :147-205, :330-370).
+//! `Variant.FromOptionField#1` where the lowering says: al-sema `lower/option_field_variant.rs`, and by `FieldRef.Value` of
+//! a field whose app ships a translation file: al-vm `refs.rs`): what a reader of the Variant gets. The one owner of that
+//! rule (assumption `variant-of-option-field-caption`, corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:55-75,
+//! :147-205, :330-370; corpus:"LT DK Tests"/OptionFieldFormats; assumption `translated-option-fieldref-value-text`, corpus
+//! PR 2594, localization/app-xliff/TranslatedOptionValueReadersDa.al).
 //!
+//! - The captions are those in force when the Variant is read, not when it was filled (`Ctx::option_captions_in_force`).
+//! - `StrSubstNo`, `Error`, `Message` and a Text or Code target read the caption of a `FieldRef.Value`: [`read_text`].
 //! - `Format` of the Variant (`System.Format#1`, `System.Format#2`, `System.FormatVariant#1`) reads the captions in the
 //!   forms the probe measured, under the language it measured: [`format`]. Where that gives another result than the member
 //!   names give, the run marks the assumption. Every other form and language gets main's result.
@@ -15,26 +19,53 @@
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
-use crate::value::{CaptionedOption, Value};
+use crate::value::{CaptionedOption, OptionSource, Value};
 
 /// `Variant.FromOptionField#1`: the Option with the source captions (the field's value converted by the lowering), the
-/// field's value as main put it into the Variant (the Option with the member names) and the number of the field's table.
+/// field's value as main put it into the Variant (the Option with the member names) and the numbers of the field's table and
+/// of the field.
 pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
     match a {
         [
             Value::Option(ordinal, captions),
             Value::Option(o, members),
             Value::Integer(table),
+            Value::Integer(field),
         ] if o == ordinal => Ok(Value::CaptionedOption(Box::new(CaptionedOption {
             ordinal: *ordinal,
             members: members.clone(),
-            captions: captions.clone(),
             table: *table,
+            field: *field,
+            source: OptionSource::Field {
+                captions: captions.clone(),
+            },
         }))),
         _ => unsupported(
-            "Variant.FromOptionField without the field's Option value with captions, with members and its table",
+            "Variant.FromOptionField without the field's Option value with captions, with members, its table and its field",
         ),
     }
+}
+
+/// `c` as the Option with the captions in the language in force; `None` where they are not known
+/// (`Ctx::option_captions_in_force`) or give the same text as the names `c` was read with.
+fn in_force(ctx: &dyn Ctx, c: &CaptionedOption) -> Option<Value> {
+    let captions = ctx.option_captions_in_force(c.table, c.field)?;
+    let i = usize::try_from(c.ordinal).ok()?;
+    (captions.get(i)? != c.members.get(i)?).then(|| Value::Option(c.ordinal, captions.clone()))
+}
+
+/// `v` as a reader measured to show the caption of a `FieldRef.Value` gets it
+/// (localization/app-xliff/TranslatedOptionValueReadersDa.al `ReadersDanish`, `MessageAndError`, `StoredRowAndWrites`):
+/// the Option with the captions in force. A field named in the code (`V := Row.Opt`) keeps its member names: not measured.
+pub fn read_text(ctx: &dyn Ctx, v: Value) -> Value {
+    if let Value::CaptionedOption(c) = &v
+        && matches!(c.source, OptionSource::FieldRef { .. })
+        && let Some(captioned) = in_force(ctx, c)
+    {
+        assume(Assumption::TranslatedOptionFieldrefValueText);
+        return captioned;
+    }
+    read(v, false)
 }
 
 /// `v` as a reader that is no `Format` gets it: the Option with the member names, unless the reader is a Variant
@@ -66,14 +97,36 @@ pub fn call_on_receiver(
 
 /// Whether builtin `name` reads argument `i` itself when it is a `CaptionedOption`: the three `Format` builtins read their
 /// first argument (`format`), `Clear(V)` empties the Variant whatever it holds, and `Variant.Into#1` is the lowering's read
-/// into a typed slot (`variant_into`, which calls [`read`]).
+/// into a typed slot (`variant_into`, which calls [`read`]). `FieldRef.Value :=` reads its value by the field's type
+/// (al-vm `refs.rs`).
 pub(super) fn reads_itself(name: &str, i: usize) -> bool {
     matches!(
         (name, i),
         (
             "System.Format#1" | "System.Format#2" | "System.FormatVariant#1" | "System.Clear#1",
             0
-        ) | ("Variant.Into#1", _)
+        ) | (
+            "Variant.Into#1"
+                | "FieldRef.Value#1"
+                | "FieldRef.ValueVariant#1"
+                | "FieldRef.ValueFieldRefValue#1",
+            _
+        )
+    )
+}
+
+/// Whether builtin `name` reads its arguments as [`read_text`] gives them: `StrSubstNo`, `Error` and `Message`, which put
+/// them into a text.
+pub(super) fn reads_text(name: &str) -> bool {
+    matches!(
+        name,
+        "Text.StrSubstNo#1"
+            | "Dialog.Message#1"
+            | "Dialog.Error#1"
+            | "Dialog.ErrorNotLiteral#1"
+            | "Dialog.ErrorComputed#1"
+            | "Dialog.ErrorGlobalText#1"
+            | "Dialog.ErrorGlobalTextPinned#1"
     )
 }
 
@@ -109,6 +162,65 @@ fn measured_form(args: &[Value], string: bool) -> bool {
     }
 }
 
+/// How far the captions of a language other than the source's are measured for `Format` with `args[1..]` (`string`: a
+/// format string).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Translated {
+    /// No length, with no format or format number 0, 2 or 9, of either source (corpus:"LT DK Tests"/OptionFieldFormats
+    /// `variant_of_fieldref`, `variant_of_field`), and format number 1 of a `FieldRef.Value` (`fieldref_f1`).
+    Pinned,
+    /// A length with no format, `<Text>`, `<Number>` or `<Standard Format,0>` of a `FieldRef.Value`
+    /// (localization/app-xliff/TranslatedOptionValueReadersDa.al:88-91).
+    Assumed,
+}
+
+impl Translated {
+    /// `None`: no cell; the result with the names the value was read with stays.
+    fn of(args: &[Value], string: bool, fieldref: bool) -> Option<Self> {
+        let int = |i: usize| match args.get(i) {
+            None => Some(0),
+            Some(Value::Integer(n)) => Some(*n),
+            _ => None,
+        };
+        let length = int(1)?;
+        if string {
+            let Some(Value::Text(s)) = args.get(2) else {
+                return None;
+            };
+            let measured = ["<Text>", "<Number>", "<Standard Format,0>"].iter().any(|m| s == m);
+            return (fieldref && length == 0 && measured).then_some(Self::Assumed);
+        }
+        match (length, int(2)?) {
+            (0, 0 | 2 | 9) => Some(Self::Pinned),
+            (0, 1) if fieldref => Some(Self::Pinned),
+            (1.., 0) if fieldref => Some(Self::Assumed),
+            _ => None,
+        }
+    }
+}
+
+/// What `Format` of `c` shows instead of the names it was read with, and the assumption that covers it (`None`: pinned).
+fn formatted(ctx: &dyn Ctx, c: &CaptionedOption, args: &[Value], string: bool) -> Option<(Value, Option<Assumption>)> {
+    match &c.source {
+        OptionSource::Field { captions } if ctx.source_option_captions_in_force(c.table) => measured_form(args, string)
+            .then(|| {
+                let captioned = Value::Option(c.ordinal, captions.clone());
+                (captioned, Some(Assumption::VariantOfOptionFieldCaption))
+            }),
+        OptionSource::Field { .. } => {
+            Translated::of(args, string, false)?;
+            Some((in_force(ctx, c)?, None))
+        }
+        // The pinned case reads and formats in one language; a language set between the two is measured by the probe only
+        // (TranslatedOptionValueReadersDa.al `LanguageSwitchAfterRead`).
+        OptionSource::FieldRef { language } => {
+            let pinned = Translated::of(args, string, true)? == Translated::Pinned && *language == ctx.language();
+            let assumed = (!pinned).then_some(Assumption::TranslatedOptionFieldrefValueText);
+            Some((in_force(ctx, c)?, assumed))
+        }
+    }
+}
+
 /// Whether two results of `Format` are the same: the same text, or an error with the same text and code.
 fn same(main: &Result<Value, Signal>, head: &Result<Value, Signal>) -> bool {
     match (main, head) {
@@ -119,9 +231,8 @@ fn same(main: &Result<Value, Signal>, head: &Result<Value, Signal>) -> bool {
 }
 
 /// `Format` builtin `inner` on `args` (`string`: a format string, `System.Format#2`). A `CaptionedOption` first argument
-/// is formatted with its captions in a [`measured_form`], when the source captions are in force
-/// (`Ctx::source_option_captions_in_force`: language 1033, no translation file of it); where the member names give the
-/// same result, the result is main's and nothing is marked. Every other form, language and value is main's result.
+/// is formatted as [`formatted`] says; where the names it was read with give the same result, nothing is marked. Every other
+/// form, language and value gives the result of those names.
 pub fn format(
     ctx: &mut dyn Ctx,
     mut r: Option<&mut Value>,
@@ -135,17 +246,19 @@ pub fn format(
     let c = c.clone();
     args[0] = c.members_value();
     let main = inner(ctx, r.as_deref_mut(), args);
-    if !(measured_form(args, string) && ctx.source_option_captions_in_force(c.table)) {
+    let Some((captioned, assumed)) = formatted(ctx, &c, args, string) else {
         args[0] = Value::CaptionedOption(c);
         return main;
-    }
-    args[0] = Value::Option(c.ordinal, c.captions.clone());
+    };
+    args[0] = captioned;
     let head = inner(ctx, r, args);
     args[0] = Value::CaptionedOption(c);
     if same(&main, &head) {
         return main;
     }
-    assume(Assumption::VariantOfOptionFieldCaption);
+    if let Some(a) = assumed {
+        assume(a);
+    }
     head
 }
 
@@ -159,8 +272,11 @@ mod tests {
         Value::CaptionedOption(Box::new(CaptionedOption {
             ordinal: 2,
             members: Arc::from(vec![" ".to_string(), "Open".into(), "Closed".into()]),
-            captions: Arc::from(vec![" ".to_string(), "Open Cap".into(), "Closed Cap".into()]),
             table: 50100,
+            field: 3,
+            source: OptionSource::Field {
+                captions: Arc::from(vec![" ".to_string(), "Open Cap".into(), "Closed Cap".into()]),
+            },
         }))
     }
 
@@ -216,6 +332,23 @@ mod tests {
         assert!(!measured_form(&[v.clone(), i(0), text("<Text,3>")], true));
         assert!(!measured_form(&[v.clone(), i(5), text("<Text>")], true));
         assert!(!measured_form(&[v, i(0), text("<Standard Format,0>")], true));
+    }
+
+    #[test]
+    fn a_translated_caption_is_read_in_the_measured_forms_only() {
+        let (v, i) = (held(), Value::Integer);
+        let of = |args: &[Value], string, fieldref| Translated::of(args, string, fieldref);
+        for n in [0, 2, 9] {
+            assert!(of(&[v.clone(), i(0), i(n)], false, false) == Some(Translated::Pinned));
+        }
+        assert!(of(&[v.clone(), i(0), i(1)], false, true) == Some(Translated::Pinned));
+        assert!(of(&[v.clone(), i(0), i(1)], false, false).is_none());
+        assert!(of(&[v.clone(), i(10)], false, true) == Some(Translated::Assumed));
+        assert!(of(&[v.clone(), i(10)], false, false).is_none());
+        assert!(of(&[v.clone(), i(-10)], false, true).is_none());
+        assert!(of(&[v.clone(), i(0), text("<Text>")], true, true) == Some(Translated::Assumed));
+        assert!(of(&[v.clone(), i(0), text("<Text>")], true, false).is_none());
+        assert!(of(&[v, i(0), text("<Text,3>")], true, true).is_none());
     }
 
     #[test]

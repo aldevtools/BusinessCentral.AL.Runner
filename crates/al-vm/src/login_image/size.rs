@@ -11,6 +11,7 @@ use super::library::LibraryNode;
 use super::plain::Plain;
 use super::temps::TempImage;
 use super::{ImageSize, LoginImage};
+use al_builtins::value::OptionSource;
 use std::mem::size_of;
 
 impl LoginImage {
@@ -79,7 +80,10 @@ fn plain_heap(p: &Plain) -> usize {
         Plain::CaptionedOption(c) => c
             .members
             .iter()
-            .chain(c.captions.iter())
+            .chain(match &c.source {
+                OptionSource::Field { captions } => captions.iter(),
+                OptionSource::FieldRef { .. } => [].iter(),
+            })
             .map(|n| size_of::<String>() + n.len())
             .sum(),
         Plain::Unknown(s) => s.len(),

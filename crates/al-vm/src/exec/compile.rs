@@ -145,7 +145,7 @@ struct Compiler<'a> {
     /// The object of the routine compiled.
     object: usize,
     /// The `FieldRef.Value()` conversions that sit in a place the probes measured (`FieldValueSite::Measured`).
-    measured: Vec<&'a ir::Expr>,
+    measured: Vec<(&'a ir::Expr, FieldValueSite)>,
 }
 
 type R<T> = Result<T, ()>;
@@ -1295,7 +1295,7 @@ impl<'a> Compiler<'a> {
                 self.field_value_exit(t, inner)?;
             }
             S::Exit(Some(e)) => {
-                self.mark_measured(e);
+                self.mark_measured(e, FieldValueSite::Measured);
                 let a = self.expr_any(e)?;
                 self.emit(Op::RetVal { a });
             }
@@ -1402,7 +1402,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn assign(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
-        self.mark_measured(e);
+        self.mark_measured(e, FieldValueSite::Measured);
         // `S += x` and `S := S + x` on a text variable append in place: the append routine does it.
         if let (ir::Place::Local(_) | ir::Place::Global(_), ir::Expr::Convert(RtType::Text(_), inner)) = (p, e) {
             if let ir::Expr::Binary(ir::BinOp::Add, l, _) = &**inner {
@@ -1754,11 +1754,8 @@ impl<'a> Compiler<'a> {
         self.chunk.types.push(t.clone());
         let t = (self.chunk.types.len() - 1) as u32;
         if field_value {
-            let site = if self.measured.iter().any(|m| std::ptr::eq(*m, e)) {
-                FieldValueSite::Measured
-            } else {
-                FieldValueSite::Other
-            };
+            let marked = self.measured.iter().find(|(m, _)| std::ptr::eq(*m, e));
+            let site = marked.map_or(FieldValueSite::Other, |(_, site)| *site);
             self.emit(Op::convert_field_value(d, a, t, site));
         } else {
             self.emit(Op::Convert { d, a, t });
@@ -1769,9 +1766,9 @@ impl<'a> Compiler<'a> {
     /// `e` sits in a place the probes measured for a `FieldRef.Value()` of a Date, Time or DateTime into a number: the
     /// value of an assignment or of `exit` (recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al
     /// `<Source>_Places`, corpus PR 1629; issue 9265).
-    fn mark_measured(&mut self, e: &'a ir::Expr) {
+    fn mark_measured(&mut self, e: &'a ir::Expr, site: FieldValueSite) {
         if matches!(e, ir::Expr::Convert(_, inner) if is_fieldref_value(inner)) {
-            self.measured.push(e);
+            self.measured.push((e, site));
         }
     }
 
@@ -1801,14 +1798,16 @@ impl<'a> Compiler<'a> {
     /// variable's, a global one, a publisher, a TryFunction), other builtins, an interface method and every other place
     /// are not measured.
     fn mark_measured_args(&mut self, e: &'a ir::Expr) {
-        let args = match e {
-            ir::Expr::Call { args, .. } if self.calls_own_local_procedure(e) => args.as_slice(),
-            ir::Expr::Builtin { id, args, .. } if *id == al_builtins::builtin_id::ids::LIST_ADD_1 => args.as_slice(),
+        let (args, site) = match e {
+            ir::Expr::Call { args, .. } if self.calls_own_local_procedure(e) => (args, FieldValueSite::Argument),
+            ir::Expr::Builtin { id, args, .. } if *id == al_builtins::builtin_id::ids::LIST_ADD_1 => {
+                (args, FieldValueSite::Measured)
+            }
             _ => return,
         };
         for a in args {
             if let ir::Arg::Value(v) = a {
-                self.mark_measured(v);
+                self.mark_measured(v, site);
             }
         }
     }

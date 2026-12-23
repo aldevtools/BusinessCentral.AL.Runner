@@ -1219,7 +1219,7 @@ impl Session {
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);
-        text_constant_arguments(site, values)
+        text_constant_arguments(self, site, values)
     }
 
     /// The guards every builtin call takes after the temp Blob step: SQL count, placeholder sizes, rendered text and the
@@ -1282,6 +1282,13 @@ impl Session {
         slot: Option<al_builtins::fieldref_value_temporal::TemporalSlot>,
         site: super::FieldValueSite,
     ) -> Result<Value, Signal> {
+        // A by-value Text parameter without a length shows the caption in force of a held Option
+        // (localization/app-xliff/TranslatedOptionValueReadersDa.al:108); every other target gets what was read.
+        let v = if site == super::FieldValueSite::Argument && matches!(ty, RtType::Text(None)) {
+            al_builtins::conv::option_field_variant::read_text(self, v)
+        } else {
+            al_builtins::conv::option_field_variant::read(v, false)
+        };
         if site == super::FieldValueSite::TextExit {
             return self.convert_field_value_at_exit(v, ty);
         }
@@ -1295,7 +1302,7 @@ impl Session {
         match al_builtins::fieldref_value_text::fieldref_value_into_text(&v, ty, self)
             .or_else(|| al_builtins::fieldref_value_text::fieldref_value_into_blob(&v, ty, self, from28))
             .or_else(|| {
-                let measured = site == super::FieldValueSite::Measured;
+                let measured = site != super::FieldValueSite::Other;
                 let unmeasured =
                     al_builtins::fieldref_value_temporal::unmeasured(measured, self.supported_major(), self);
                 al_builtins::fieldref_value_temporal::temporal_into_number(&v, ty, from28, self, unmeasured)
@@ -1689,14 +1696,14 @@ fn holds_stream(v: &Value) -> bool {
 /// The arguments of a builtin as it gets them when one is a TextConstant or a captioned Option field a Variant held
 /// (`al_builtins::conv::text_constant`).
 #[inline]
-fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
+fn text_constant_arguments(s: &Session, site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
     if !values
         .iter()
         .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
     {
         return Ok(());
     }
-    al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {
+    al_builtins::conv::text_constant::read_arguments(s, site.id.name(), values, |i| {
         matches!(site.args.get(i), Some(ir::Arg::Ref(_)))
     })
 }

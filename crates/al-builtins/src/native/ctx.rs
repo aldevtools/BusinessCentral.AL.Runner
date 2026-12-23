@@ -205,6 +205,14 @@ pub trait Ctx: FormatCtx {
         false
     }
 
+    /// The OptionCaption entries of field `field` of table `table` a reader sees in the language in force, where they are
+    /// known: a unit of a translation file, or the source captions under 1033 (`conv::option_field_variant`). `None` keeps
+    /// what the value was read with. A context without a program has none.
+    fn option_captions_in_force(&self, table: i32, field: i32) -> Option<std::sync::Arc<[String]>> {
+        let _ = (table, field);
+        None
+    }
+
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass
     /// run of a page). A context without pages lets it raise.
     fn error_text_raise(&self) -> Result<(), Signal> {
