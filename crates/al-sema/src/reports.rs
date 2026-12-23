@@ -137,7 +137,7 @@ pub struct Layout {
     pub format_region: Option<String>,
     /// `ExcelLayoutMultipleDataSheets = true` (al-vm `reports/excel_sheets.rs` says what it changes).
     pub excel_multiple_data_sheets: bool,
-    /// `MaximumDatasetSize` above 0.
+    /// `MaximumDatasetSize`; 0 is no limit.
     pub dataset_limit: Option<u32>,
     /// The report declares a global variable.
     pub declares_globals: bool,
@@ -477,9 +477,8 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                     .push(format!("FormatRegion = {} is not a text literal", value.trim())),
             },
             "excellayoutmultipledatasheets" if bool_prop(&value) == Some(true) => out.excel_multiple_data_sheets = true,
-            // 0 is no limit (al-vm `reports/dataset_limit.rs`).
             "maximumdatasetsize" => match value.trim().parse::<u32>() {
-                Ok(n) => out.dataset_limit = (n > 0).then_some(n),
+                Ok(n) => out.dataset_limit = Some(n),
                 Err(_) => out.reasons.push(unsupported_property("maximumdatasetsize")),
             },
             n if INERT_OBJECT_PROPERTIES.contains(&n) => {}

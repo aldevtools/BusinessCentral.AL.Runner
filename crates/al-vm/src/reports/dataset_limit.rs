@@ -1,6 +1,6 @@
 //! `MaximumDatasetSize`: the dataset rows of a report run are counted over all data items, and the row over the limit cancels
 //! the run (corpus-pr2582:"LT MDS Tests"). A record of a data item with columns gives one row unless rows of its child items
-//! carry it; skipped records and items without columns give none; 0 is no limit. Every run of a report with a limit runs
+//! carry it; skipped records and items without columns give none; 0 is no limit. Every run of a report with the property runs
 //! through [`Assumption::ReportMaximumDatasetSize`].
 
 use al_builtins::assumptions::{self, Assumption, inherited_in};
@@ -56,7 +56,7 @@ impl Session {
             return Ok(());
         };
         run.rows.set(run.rows.get() + 1);
-        if run.rows.get() > u64::from(limit) {
+        if limit > 0 && run.rows.get() > u64::from(limit) {
             self.report.limit_canceled = true;
             return cancel(limit);
         }

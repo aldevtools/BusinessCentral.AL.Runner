@@ -1791,6 +1791,8 @@ impl Session {
     pub fn start_test_method(&mut self) {
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        // Whether a pending cancel of `MaximumDatasetSize` reaches the next test method is not measured: it starts with none.
+        self.report.pending_dataset_cancel = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this
