@@ -1,0 +1,171 @@
+// A record of a table with TableType = CRM moved by value, with no table connection (corpus PR 2527, CrmRecordToVariant.al: the cell of each
+// test is in its name). "Filled": a Variant that took the record while a test connection was the default one, which is gone since.
+table 50900 "NBC Row"
+{
+    TableType = CRM;
+    fields
+    {
+        field(1; K; Guid) { }
+        field(2; A; Integer) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+interface "NBC ITake"
+{
+    procedure Take(Value: Variant);
+}
+codeunit 50901 "NBC Log"
+{
+    SingleInstance = true;
+    var
+        Ran: Boolean;
+
+    procedure Set(NewRan: Boolean) begin Ran := NewRan; end;
+    procedure Get(): Boolean begin exit(Ran); end;
+}
+codeunit 50902 "NBC Callee" implements "NBC ITake"
+{
+    procedure Take(Value: Variant) var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
+
+    [InternalEvent(false)]
+    internal procedure OnTake(Value: Variant) begin end;
+}
+codeunit 50903 "NBC Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBC Callee", 'OnTake', '', false, false)]
+    local procedure OnTake(Value: Variant) var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
+}
+codeunit 50904 "NBC Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NBC Log";
+        GlobalRow: Record "NBC Row";
+        GlobalHolder: Variant;
+        Source: Variant;
+
+    [Test] procedure V1_FilledToLocalVariant() begin Raises('V1', false); end;
+    [Test] procedure V2_FilledToGlobalVariant() begin Raises('V2', false); end;
+    [Test] procedure V3_FilledToVarParameter() begin Runs('V3', true); end;
+    [Test] procedure V4_FilledCopiedInCallee() begin Raises('V4', true); end;
+    [Test] procedure V5_FilledToValueParameter() begin Raises('V5', false); end;
+    [Test] procedure V6_RecordToValueParameterVariable() begin Raises('V6', true); end;
+    [Test] procedure V7_GlobalRecordToLocalVariant() begin Raises('V7', false); end;
+    [Test] procedure V8_VarRecordParameterToLocalVariant() begin Raises('V8', true); end;
+    [Test] procedure V9_RecordToOtherCodeunit() begin Raises('V9', false); end;
+    [Test] procedure V10_RecordToPublisher() begin Raises('V10', false); end;
+    [Test] procedure V11_FilledLocalToLocalVariant() begin Raises('V11', false); end;
+    [Test] procedure V12_FilledLocalToValueParameter() begin Raises('V12', false); end;
+    [Test] procedure V13_RecordToValueRecordParameter() begin Raises('V13', false); end;
+    [Test] procedure V14_ValueParameterToLocalVariant() begin Raises('V14', true); end;
+    [Test] procedure V15_ExitRecordIntoLocalVariant() begin Raises('V15', true); end;
+    [Test] procedure V16_ExitFilledIntoLocalVariant() begin Raises('V16', true); end;
+    [Test] procedure V17_RecordToArrayElement() begin Raises('V17', false); end;
+    [Test] procedure V18_RecordToInterface() begin Raises('V18', false); end;
+    [Test] procedure V20_TemporaryRecord() begin Runs('V20', false); end;
+
+    [Test]
+    procedure V19_RecordToUsedTryFunction()
+    var
+        Row: Record "NBC Row";
+    begin
+        Start();
+        if TryTake(Row) then
+            Error('the TryFunction returned true');
+        Check(false);
+    end;
+
+    // The controls: a default test connection, so every move runs.
+    [Test] procedure Connected_ToLocalVariant() begin Start(); Connect(); Act('V7'); end;
+    [Test] procedure Connected_ToOtherCodeunit() begin Start(); Connect(); Act('V9'); if not Log.Get() then Error('it did not run'); end;
+
+    local procedure Raises(Cell: Text; Ran: Boolean)
+    begin
+        Start();
+        Fill(Source);
+        asserterror begin
+            Act(Cell);
+            Error('it did not raise');
+        end;
+        Check(Ran);
+    end;
+
+    local procedure Runs(Cell: Text; Ran: Boolean)
+    begin
+        Start();
+        Fill(Source);
+        Act(Cell);
+        if Log.Get() <> Ran then
+            Error('ran: %1', Log.Get());
+    end;
+
+    local procedure Check(Ran: Boolean)
+    begin
+        if GetLastErrorCode() <> 'Argument' then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+        if Log.Get() <> Ran then
+            Error('ran: %1', Log.Get());
+    end;
+
+    local procedure Act(Cell: Text)
+    var
+        Row: Record "NBC Row";
+        TemporaryRow: Record "NBC Row" temporary;
+        Callee: Codeunit "NBC Callee";
+        Taker: Interface "NBC ITake";
+        Dest: Variant;
+        Held: Variant;
+        Holders: array[2] of Variant;
+        Number: Integer;
+    begin
+        case Cell of
+            'V1': Dest := Source;
+            'V2': GlobalHolder := Source;
+            'V3': Ignore(Source);
+            'V4': CopyInside(Source);
+            'V5': IgnoreValue(Source);
+            'V6': AssignToParameter(Number);
+            'V7': Dest := GlobalRow;
+            'V8': AssignFromParameter(Row);
+            'V9': Callee.Take(Row);
+            'V10': Callee.OnTake(Row);
+            'V11': begin Fill(Held); Dest := Held; end;
+            'V12': begin Fill(Held); IgnoreValue(Held); end;
+            'V13': IgnoreRecord(Row);
+            'V14': begin Connect(); Held := Row; DisconnectThenCopy(Held); end;
+            'V15': Dest := ReturnRow();
+            'V16': Dest := ReturnSource();
+            'V17': Holders[1] := Row;
+            'V18': begin Taker := Callee; Taker.Take(Row); end;
+            'V20': begin Dest := TemporaryRow; Held := Dest; end;
+        end;
+    end;
+
+    local procedure Ignore(var Value: Variant) begin Log.Set(true); end;
+    local procedure IgnoreValue(Value: Variant) begin Log.Set(true); end;
+    local procedure IgnoreRecord(Row: Record "NBC Row") begin Log.Set(true); end;
+    local procedure CopyInside(var Value: Variant) var Copied: Variant; begin Log.Set(true); Copied := Value; end;
+    local procedure AssignToParameter(Value: Variant) var Row: Record "NBC Row"; begin Log.Set(true); Value := Row; end;
+    local procedure AssignFromParameter(var Row: Record "NBC Row") var Dest: Variant; begin Log.Set(true); Dest := Row; end;
+    local procedure DisconnectThenCopy(Value: Variant) var Copied: Variant; begin Log.Set(true); Disconnect(); Copied := Value; end;
+    local procedure ReturnRow(): Variant var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
+    local procedure ReturnSource(): Variant begin Log.Set(true); exit(Source); end;
+    [TryFunction] local procedure TryTake(Value: Variant) begin Log.Set(true); end;
+
+    local procedure Start() begin Disconnect(); Clear(GlobalHolder); Clear(Source); Log.Set(false); ClearLastError(); end;
+
+    local procedure Fill(var Value: Variant) var Row: Record "NBC Row"; begin Connect(); Value := Row; Disconnect(); end;
+
+    local procedure Connect()
+    begin
+        RegisterTableConnection(TableConnectionType::CRM, 'NBC', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NBC');
+    end;
+
+    local procedure Disconnect()
+    begin
+        if HasTableConnection(TableConnectionType::CRM, 'NBC') then
+            UnregisterTableConnection(TableConnectionType::CRM, 'NBC');
+    end;
+}
