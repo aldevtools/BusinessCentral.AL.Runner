@@ -1,4 +1,4 @@
-# main refuses or answers these differently; head runs them under the assumption entries (corpus PR 2412).
+# main refuses or answers these differently; head runs them under the assumption entry (corpus PR 2634 and 2412), or refuses.
 CRD Close Tests 64700::Dialog_Run_CloseVetoed_HandlerNone	ASSUMED dialog-close-refused (corpus PR 2412)
 CRD Close Tests 64701::Dialog_Run_CloseVetoed_HandlerOk	ASSUMED dialog-close-refused (corpus PR 2412)
 CRD Close Tests 64702::Dialog_Run_CloseVetoed_HandlerCancel	ASSUMED dialog-close-refused (corpus PR 2412)
@@ -6,6 +6,26 @@ CRD Close Tests 64715::Dialog_RunModal_CloseAllowed_HandlerClose	ASSUMED dialog-
 CRD Close Tests 64716::Dialog_Run_CloseVetoed_HandlerNone_Plain	ASSUMED dialog-close-refused (corpus PR 2412)
 CRD Close Tests 64718::Card_Run_CloseVetoed_HandlerNone	ASSUMED dialog-close-refused (corpus PR 2412)
 CRD Close Tests 64721::Dialog_Run_Vetoed_SecondRunAfterHandlerReturned	ASSUMED dialog-close-refused (corpus PR 2412)
-NB Close Tests 64756::Dialog_CallAfterRefusedRun	REFUSED a call on a Page variable after OnQueryClosePage refused the close of its Run
-NB Close Tests 64757::Dialog_RunModalAfterRefusedRun	REFUSED a Page variable run modal after a non-modal run, or the other way round
 CRD Close Tests 64722::Dialog_RunModal_Vetoed_SecondRunAfterHandlerReturned	ASSUMED dialog-close-refused (corpus PR 2412)
+NB Close Shapes 64760::Clear_WithHeldHandle_AsksOnceMore	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Close_WithHeldHandle_AsksOnce_HandleStays	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::GetRecord_AfterRefusedRun	REFUSED Page.GetRecord after a Run whose close was refused
+NB Close Shapes 64760::ListRunModal_TestPageClose_Action	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::RunModal_ExtAllows_HandlerClose	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::RunModal_ExtRefuses_HandlerClose	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::RunModal_Refused_GlobalsKept	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::RunModal_SubscriberRefuses_HandlerClose	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_AfterRefusedRunModal_HandleError	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_Allowed_GlobalsBlankAfter_OlderErrorStays	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_ExtRefuses_PlatformClose	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_HandlerSetsValueAndReturns_Refused	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_LookupMode_PlatformCloseAction	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_Refused_GlobalsBlankAfter	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_Refused_HandlerTestPageClose	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::Run_SubscriberRefuses_PlatformClose	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::SecondRunModal_AfterLookupMode_HandleError	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::ThirdRunModal_AfterHandleError_Opens	ASSUMED dialog-close-refused,modal-handler-error-close-outside-lookup (corpus PR 2634)
+NB Close Tests 64756::Dialog_CallAfterRefusedRun	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Tests 64757::Dialog_RunModalAfterRefusedRun	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Tests 64758::Card_Run_Vetoed_HandlerOk	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Tests 64759::Card_SecondRunModalAfterVeto	ASSUMED dialog-close-refused (corpus PR 2634)

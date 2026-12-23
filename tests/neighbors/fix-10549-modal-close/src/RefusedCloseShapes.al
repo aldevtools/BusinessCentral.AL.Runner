@@ -229,6 +229,22 @@ codeunit 64760 "NB Close Shapes 64760"
     end;
 
     [Test]
+    [HandlerFunctions('HCard')]
+    procedure GetRecord_AfterAllowedRun()
+    var
+        Row: Record "CRS Row";
+        Card: Page "CRS Card";
+    begin
+        Start('');
+        Row.No := 1;
+        Row.Insert();
+        Card.Run();
+        Clear(Row);
+        Card.GetRecord(Row);
+        Show(Format(Row.No));
+    end;
+
+    [Test]
     [HandlerFunctions('HNone')]
     procedure Run_Refused_GlobalsBlankAfter()
     var
@@ -441,22 +457,6 @@ codeunit 64760 "NB Close Shapes 64760"
         Card: Page "CRS Card";
     begin
         Start('page');
-        Row.No := 1;
-        Row.Insert();
-        Card.Run();
-        Clear(Row);
-        Card.GetRecord(Row);
-        Show(Format(Row.No));
-    end;
-
-    [Test]
-    [HandlerFunctions('HCard')]
-    procedure GetRecord_AfterAllowedRun()
-    var
-        Row: Record "CRS Row";
-        Card: Page "CRS Card";
-    begin
-        Start('');
         Row.No := 1;
         Row.Insert();
         Card.Run();
