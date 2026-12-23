@@ -45,7 +45,6 @@ decimal-var-field-range
 delete-all-row-code-scan-order
 dotnet-datetime-tostring-plain-space
 dotnet-datetime-utc-zone-conversions
-dotnet-null-value-type-argument
 dotnet-one-accessor-override
 email-body-rgba-replace-keeps-content
 empty-view-header-validate-update
@@ -70,7 +69,6 @@ fieldref-value-exit-into-text
 fieldref-value-integer-into-date
 fieldref-value-temporal-error
 fieldref-value-temporal-into-number
-filter-placeholder-wildcard-edges
 first-test-rollback-ends-runner-transaction
 for-char-literal-bounds
 format-comma-point
