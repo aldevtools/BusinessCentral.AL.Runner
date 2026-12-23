@@ -1254,7 +1254,7 @@ impl Session {
                 crate::records::MEDIA_KEY
             )));
         }
-        self.handover_connection_check(src)
+        self.copied_crm_record_check(src)
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {

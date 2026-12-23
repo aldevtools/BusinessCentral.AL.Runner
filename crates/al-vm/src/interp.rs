@@ -1789,7 +1789,7 @@ impl Session {
         how: Store,
     ) -> Result<(), Signal> {
         let assign = how.assigns();
-        self.connection_check(rc)?;
+        self.buffer_connection_check(rc)?;
         let write = match how {
             Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
             _ => crate::consistent_marks::BufferWrite::Other,
@@ -1944,8 +1944,8 @@ impl Session {
             ));
         }
         if how == Store::Assign {
-            self.handover_connection_check(src)?;
-            self.handover_connection_check(dst)?;
+            self.open_crm_record(src)?;
+            self.open_crm_record(dst)?;
         }
         Ok(())
     }
@@ -1995,7 +1995,7 @@ impl Session {
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
             let into_variant = matches!(self.place_type(p, f), RtType::Variant);
             if into_variant && how == Store::Assign {
-                self.handover_connection_check(src)?;
+                self.copied_crm_record_check(src)?;
             }
             let replaces_variant = into_variant
                 && match self.read(p, f) {

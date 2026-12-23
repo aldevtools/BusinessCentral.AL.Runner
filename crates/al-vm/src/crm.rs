@@ -57,6 +57,12 @@ impl Default for CrmStore {
 
 const MUST_REGISTER: &str = "Table connection  for table type CRM must be registered using RegisterTableConnection or cmdlet New-NAVTableConnection before it can be used.";
 
+/// Whether `rec` is a record of a CRM table that is not temporary: only such a record needs a connection.
+fn is_stored_crm(rec: &Rec) -> bool {
+    let r = rec.borrow();
+    r.crm && !r.temporary
+}
+
 impl Session {
     /// The lower-case name of the default CRM table connection, if one is set.
     fn crm_default(&self) -> Option<String> {
@@ -139,41 +145,89 @@ impl Session {
                 "a TableType = CRM table after a rollback that came after a write to its table connection (whether the \
                  rollback takes the write back is not pinned)",
             ),
-            Some(_) => Ok(()),
+            Some(_) => {
+                rec.borrow_mut().crm_opened = true;
+                Ok(())
+            }
             None => Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument")),
         }
     }
 
-    /// A record that moves by value is a use of it: into a RecordRef (`GetTable`), into a Variant or another record (`:=`), into a
-    /// by-value parameter, also as an element of an array (a procedure, an event publisher or subscriber, an interface method), as the
-    /// value of an `exit`, or as the source of `Copy` or `TransferFields`. With no default connection it raises
-    /// [`Session::connection_check`]'s error (corpus PR 2479, FieldIndexKeyOrder.al, corpus PR 2527, CrmRecordToVariant.al, and corpus
-    /// PR 2562, CrmRecordMoves.al; assumption `recordref-gettable-crm-connection`). The record that takes the value of a `:=` is used
-    /// too (W24), so this also runs for it. None of them reads a row, so rows after a rollback do not matter to them.
-    pub(crate) fn handover_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
-        if !rec.borrow().crm || rec.borrow().temporary {
+    /// The first use of a stored record of a CRM table opens it, which needs the default connection; an open one is moved, and its fields
+    /// are written, without a connection (corpus PR 2581, CrmRecordMoveOrder.al: B1, B4, B6, B11, B12, B26 and the Copy cells of a bound
+    /// record). This is that check for a record that `:=`, `Copy` or `TransferFields` reads, or that `:=` fills: with neither it raises
+    /// [`Session::connection_check`]'s error (corpus PR 2527, CrmRecordToVariant.al, and corpus PR 2562, CrmRecordMoves.al; assumption
+    /// `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
+    pub(crate) fn open_crm_record(&self, rec: &Rec) -> Result<(), Signal> {
+        if !is_stored_crm(rec) || self.open_without_connection(rec) {
             return Ok(());
         }
-        self.handover_needs_connection()
+        self.new_crm_record_check()?;
+        rec.borrow_mut().crm_opened = true;
+        Ok(())
     }
 
-    /// [`Session::handover_connection_check`] for a record of a CRM table that is not temporary.
-    fn handover_needs_connection(&self) -> Result<(), Signal> {
-        if self.crm_default().is_some_and(|n| self.crm_stores.contains_key(&n)) {
+    /// [`Session::connection_check`] for the uses an open record has without a connection: a write of a field (B26), and the target of
+    /// `Copy` and `TransferFields`.
+    pub(crate) fn buffer_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+        if self.open_without_connection(rec) {
+            return Ok(());
+        }
+        self.connection_check(rec)
+    }
+
+    /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581).
+    pub(crate) fn clear_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+        let opened = rec.borrow().crm_opened;
+        self.buffer_connection_check(rec)?;
+        rec.borrow_mut().crm_opened = opened;
+        Ok(())
+    }
+
+    /// Whether `rec` is open and there is no default connection.
+    fn open_without_connection(&self, rec: &Rec) -> bool {
+        let open = rec.borrow().crm_opened && !self.crm_connected();
+        if open {
+            assume(Assumption::RecordRefGetTableCrmConnection);
+        }
+        open
+    }
+
+    /// Whether the default table connection for CRM is registered.
+    fn crm_connected(&self) -> bool {
+        self.crm_default().is_some_and(|n| self.crm_stores.contains_key(&n))
+    }
+
+    /// A move that makes a new stored record of a CRM table always needs the default connection, whether its source is open or not
+    /// (B5, B7, B9, B10, B13, B14 and B15 of corpus PR 2581).
+    fn new_crm_record_check(&self) -> Result<(), Signal> {
+        if self.crm_connected() {
             return Ok(());
         }
         assume(Assumption::RecordRefGetTableCrmConnection);
         Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument"))
     }
 
-    /// [`Session::handover_connection_check`] for the record `rec` that goes into a new value of type `into`, a by-value parameter or a
-    /// result: a Record of a CRM table that is not declared temporary is used by the value it takes, a temporary record included (W26 and
-    /// W35 of corpus PR 2562; W10 and W34 for a declared temporary one).
+    /// The connection check for the record `rec` that goes into a Variant or a RecordRef, which get a record of their own.
+    pub(crate) fn copied_crm_record_check(&self, rec: &Rec) -> Result<(), Signal> {
+        if !is_stored_crm(rec) {
+            return Ok(());
+        }
+        self.new_crm_record_check()?;
+        self.open_crm_record(rec)
+    }
+
+    /// The connection check for the record `rec` that goes into a new value of type `into`, a by-value parameter or a result. A Record
+    /// that is not declared temporary is a new stored record, also for a temporary source (W26 and W35 of corpus PR 2562); one that is
+    /// declared temporary only needs its source to be open (W9, W10 and W34, and B8 of corpus PR 2581).
     fn move_connection_check(&self, rec: &Rec, into: &RtType) -> Result<(), Signal> {
-        self.handover_connection_check(rec)?;
         match into {
-            RtType::Record(t, false) if self.engine.object_facts[*t as usize].crm() => self.handover_needs_connection(),
-            _ => Ok(()),
+            RtType::Record(_, true) => self.open_crm_record(rec),
+            RtType::Record(t, false) if self.engine.object_facts[*t as usize].crm() => {
+                self.new_crm_record_check()?;
+                self.open_crm_record(rec)
+            }
+            _ => self.copied_crm_record_check(rec),
         }
     }
 

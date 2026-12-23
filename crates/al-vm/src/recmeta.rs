@@ -1089,7 +1089,10 @@ impl Session {
 
     /// The checks every record meta method makes first (`record_meta_op`, `record_ref_copy`).
     fn meta_op_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
-        self.connection_check(rec)?;
+        match method {
+            RecordOp::Copy | RecordOp::TransferFields => self.buffer_connection_check(rec)?,
+            _ => self.connection_check(rec)?,
+        }
         self.crm_method_check(t, rec, method, args)
     }
 
@@ -1112,6 +1115,10 @@ impl Session {
             Some(v) => ops::truthy(v)?,
             None => false,
         };
+        // Before the ShareTable error (Copy_RecTemp_SrcFresh_NoConn_ShareTrue of corpus PR 2581).
+        if by_record {
+            self.open_crm_record(src)?;
+        }
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
         }
@@ -1133,9 +1140,6 @@ impl Session {
                 "The COPY function can only be used with the shareTable argument set to true if both records are temporary.".into(),
                 "Argument",
             ));
-        }
-        if by_record {
-            self.handover_connection_check(src)?;
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
@@ -1602,7 +1606,7 @@ impl Session {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("TransferFields from {}", args.first().describe()));
         };
-        self.handover_connection_check(src)?;
+        self.open_crm_record(src)?;
         let init_pk = match args.get(1) {
             Some(v) => ops::truthy(v)?,
             None => true,
