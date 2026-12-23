@@ -5,7 +5,7 @@
 //! test method uses it itself, so the root scope of the runner is (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3:
 //! 'RunTests' under the classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0); the OnRun of a
 //! guarded `Codeunit.Run` ([`Session::guarded_run_caller`]). Every deeper caller goes through assumption
-//! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9; corpus PR 2532, ReportHandlerEventTryNames.al, D1 to D7 and C1). Any other caller has no name: the error is
+//! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9; corpus PR 2532, ReportHandlerEventTryNames.al, D1 to D10 and C1). Any other caller has no name: the error is
 //! raised with an unpinned text.
 
 use crate::{AlError, Session, events};
@@ -13,11 +13,11 @@ use al_builtins::assumptions::{Assumption, HitBits, inherited_in};
 use al_ir::ObjKind;
 
 /// The caller of a subscriber of a database event, which no AL procedure publishes: BC's own scope, whoever wrote or validated (corpus PR
-/// 2532, D1 to D7).
+/// 2532, D1 to D10).
 const DATABASE_EVENT_SCOPE: &str = "InjectedEventMethodScope";
 
-/// Whether subscriber `routine` handles a database event the cells have: OnBeforeInsertEvent, OnAfterInsertEvent and OnAfterValidateEvent
-/// of a table.
+/// Whether subscriber `routine` handles a database event the cells have, all of a table. For the OnOpenPageEvent of a page BC raises
+/// another error (corpus PR 2532, D11), so a page event has no name here.
 fn measured_database_event(routine: &al_ir::Routine) -> bool {
     routine.attributes.iter().any(|a| {
         let args = events::split_args(&a.text);
@@ -25,7 +25,12 @@ fn measured_database_event(routine: &al_ir::Routine) -> bool {
             && args.get(2).is_some_and(|event| {
                 matches!(
                     events::unquote(event).to_ascii_lowercase().as_str(),
-                    "onbeforeinsertevent" | "onafterinsertevent" | "onaftervalidateevent"
+                    "onbeforeinsertevent"
+                        | "onafterinsertevent"
+                        | "onaftervalidateevent"
+                        | "onaftermodifyevent"
+                        | "onafterdeleteevent"
+                        | "onafterrenameevent"
                 )
             })
     })
