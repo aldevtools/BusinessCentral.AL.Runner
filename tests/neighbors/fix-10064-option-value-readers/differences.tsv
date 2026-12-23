@@ -159,3 +159,4 @@ OVR Next::VariantCopy_Format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the 
 OVR Next::VariantParameter_Format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Next::VariantReturn_Format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Next::Variant_Of_RowField	ASSUMED ran-after-refused-step corpus PR 2594
+OVR Conversion Refusal::UnmeasuredTextRead	REFUSED the text of a held Option field's TypeConversion in this language and place

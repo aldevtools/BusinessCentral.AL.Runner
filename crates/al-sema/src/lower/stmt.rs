@@ -2509,11 +2509,10 @@ fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<ir::Expr>
     } else {
         // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text variable`), a Boolean as well
         // (types/variant/Y67VariantNumeric.al:288-317 Variant_Numbers_B `boolean true`).
-        let cond = or(
+        or(
             or(or(is("Variant.IsInteger#1")?, is("Variant.IsBoolean#1")?), dates),
             is("Variant.IsOption#1")?,
-        );
-        cond
+        )
     })
 }
 

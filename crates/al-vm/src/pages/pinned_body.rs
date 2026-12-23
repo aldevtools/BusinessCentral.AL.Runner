@@ -1055,7 +1055,7 @@ impl Writer<'_> {
                 // The raising `Variant.Into#1` of a guard reads as the `fail(..)` it is.
                 if let [_, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(c)))] = args.as_slice()
                     && id.written_base().method() == "Into"
-                    && let Some(code) = al_builtins::conv::raises_into(*c as i32)
+                    && let Some(code) = al_builtins::conv::raises_into(*c)
                     && let Some(message) = al_builtins::conv::text_conversion_text(1033, code)
                 {
                     return Some(format!("fail('{message}', 'TypeConversion')"));
