@@ -47,6 +47,13 @@ pub(super) enum ModifyCaller {
     Other,
 }
 
+impl ModifyCaller {
+    /// The Modify statement of AL code without the trigger: the form the unique check of a disabled key measures (`key_enabled.rs`).
+    pub(super) fn direct(self, run: bool) -> bool {
+        self == ModifyCaller::Statement && !run
+    }
+}
+
 /// The tables of corpus:"LT SD Floor 1753" by the code a write runs and the fields they have: the write cells name these.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum TableCode {

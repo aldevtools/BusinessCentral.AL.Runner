@@ -137,9 +137,17 @@ enum Dir {
 struct Schema {
     engine: Arc<crate::Engine>,
     object: usize,
+    /// Whether `Session::xp_import_prefixed` walked and accepted the document of this import: only then are the elements of a
+    /// measured prefixed layout read by their namespace (`Schema::resolves`). Any other document keeps the rules of `import_xml.rs`.
+    walked: std::cell::Cell<bool>,
 }
 
 impl Schema {
+    /// Whether the elements below the root are read by their resolved namespace (`Sequence::accept_resolved`): a document
+    /// `Session::xp_import_prefixed` walked.
+    fn resolves(&self) -> bool {
+        self.walked.get()
+    }
     fn xp(&self) -> &ir::XmlPort {
         self.engine.program.objects[self.object]
             .xmlport
@@ -288,6 +296,7 @@ impl Session {
         let schema = Schema {
             engine: self.engine.clone(),
             object,
+            walked: std::cell::Cell::new(false),
         };
         match &schema.engine.program.objects[object].xmlport {
             Some(xp) => match xp.unsupported.first() {
@@ -409,7 +418,7 @@ impl Session {
             self.tx.tx_world -= 1;
             return r;
         }
-        self.xp_run_body(inst, dir, ret_used, static_form)
+        self.outside_request_handler(false, |s| s.xp_run_body(inst, dir, ret_used, static_form))
     }
 
     fn xp_run_body(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {

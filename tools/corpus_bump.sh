@@ -3,12 +3,12 @@
 # ones oracle/README.md describes ("To bump"):
 #   1. check the run: completed and green (or the nightly exception of ADR-077), its results manifest (ADR-077,
 #      tools/corpus_bump_provenance.py), and its head commit on the corpus branch master (the default
-#      branch; it moves only through a pull request from al-runtime-rs-staging, merged with a merge commit);
+#      branch; it moves only through a pull request);
 #      when a merge commit brought the commit into master, that merge must hold exactly the commit's files;
 #   2. find the artifacts, download them and check their provenance (ADR-077): per leg (27.5, 28.5, 29.0) two or more
 #      named junit-test-results-<leg>, each holding one JUnit file of tools/corpus_bump_suites.py: the oracle
 #      (junit-al-language.xml), the OnPrem file and one per other corpus CI job (OnPrem DotNet, TestLibraries,
-#      Isolation Disabled, TryWrites, Install Session);
+#      Isolation Disabled, TryWrites, Install Session, GetUrl, ...);
 #   3. move the corpus submodule to the run's commit;
 #   4. copy the XML of each artifact downloaded in step 2 unchanged to oracle/<major>/<oracle file of its row>
 #      (junit.xml, junit-onprem.xml, ...);
@@ -27,26 +27,30 @@
 #      the same file (as a pending-removal row), with an area issue of its own, and the script prints its count and how it
 #      moved, tools/pending_removal_step.sh). The last list pass also prints the pass-loss table (ADR-081: the passes of the
 #      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
-#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
-#   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
+#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD).
 # It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
 # of an awaited assumption (awaiting_check): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
 # running it can strike the rows the new probes settle.
 #
-#   tools/corpus_bump.sh [--dry-run] RUN_ID
+#   tools/corpus_bump.sh [--dry-run] [--windows-run N] RUN_ID
 #   tools/corpus_bump.sh [--dry-run] [--body FILE] --from-pr N[,N...]
 #
 # --dry-run checks the run and prints what it would do, changing nothing.
+# --windows-run N records the BC 28 isolation oracle from the corpus Windows nightly run N
+# (tools/record_windows_oracle.sh) right after the pin moved. Needed when the new pin changes the isolation probe app:
+# the old pin's pass-rate report reads the old isolation oracle, the list passes the new one. In a dry run the
+# recording is a dry run against the run's commit.
 # --from-pr (owner decision 2026-11-05) does not wait for the corpus master run: the pin moves to the merge commit of
 # the given corpus pull requests, and the oracle is the current oracle with the codeunits each pull request's own CI
-# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Steps 6 and 7 are the same.
+# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Step 6 is the same.
 # --body FILE writes the bump pull request body (which corpus runs the oracle came from) to FILE.
 # A bump from a run (not --from-pr) also passes the provenance checks of ADR-077 (tools/corpus_bump_provenance.py): the
 # run is green or the nightly exception, its results manifest is of its latest attempt, and its JUnit files pass the
 # checks of decision 5. They run in a dry run too, on the downloaded files.
 # For tests: CORPUS_BUMP_GH (the gh to call), CORPUS_BUMP_CORPUS (the corpus repository),
 # CORPUS_BUMP_NO_FETCH=1 (do not fetch the corpus branch), CORPUS_BUMP_LISTS=0 (do not update the not-passing lists),
+# CORPUS_BUMP_RECORD_WINDOWS (the script --windows-run calls),
 # CORPUS_BUMP_PIN (the old pin, default the corpus commit HEAD pins) and CORPUS_BUMP_ORACLE (the oracle folder the
 # provenance checks compare with, default oracle/).
 set -euo pipefail
@@ -58,7 +62,7 @@ repo="aldevtools/BusinessCentral.AL.Language.Tests"
 branch="master"
 legs="27.5 28.5 29.0"
 
-usage() { echo "usage: tools/corpus_bump.sh [--dry-run] RUN_ID | [--dry-run] [--body FILE] --from-pr N[,N...]" >&2; exit 2; }
+usage() { echo "usage: tools/corpus_bump.sh [--dry-run] [--windows-run N] RUN_ID | [--dry-run] [--body FILE] --from-pr N[,N...]" >&2; exit 2; }
 die() { echo "corpus_bump: refused: $*" >&2; exit 1; }
 # A setup error of al-test-cli (its output in $1) that is a suite oracle recorded for an older corpus commit whose app
 # the pin changed (src/pin.rs): the isolation probe's oracle comes from the corpus Windows nightly, which this script
@@ -77,12 +81,14 @@ dry=0
 run=""
 prs=""
 body=""
+wrun=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
     --from-pr) [ $# -ge 2 ] || usage; prs="$2"; shift ;;
     --from-pr=*) prs="${1#--from-pr=}" ;;
     --body) [ $# -ge 2 ] || usage; body="$2"; shift ;;
+    --windows-run) [ $# -ge 2 ] || usage; wrun="$2"; shift ;;
     -*) usage ;;
     *) [ -z "$run" ] || usage; run="$1" ;;
   esac
@@ -90,12 +96,21 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "$prs" ]; then
   [ -z "$run" ] || usage
+  [ -z "$wrun" ] || usage
   [[ "$prs" =~ ^[0-9]+(,[0-9]+)*$ ]] || usage
 else
   [ -z "$body" ] || usage
   [ -n "$run" ] || usage
   [[ "$run" =~ ^[0-9]+$ ]] || usage
+  [ -z "$wrun" ] || [[ "$wrun" =~ ^[0-9]+$ ]] || usage
 fi
+# The isolation oracle of --windows-run. Arguments: those of tools/record_windows_oracle.sh before the run id.
+record_windows() {
+  [ -n "$wrun" ] || return 0
+  RECORD_WINDOWS_ORACLE_GH="${RECORD_WINDOWS_ORACLE_GH:-$gh}" \
+    bash "${CORPUS_BUMP_RECORD_WINDOWS:-$here/record_windows_oracle.sh}" "$@" "$wrun" \
+    || die "recording the isolation oracle from Windows run $wrun failed (above)"
+}
 
 probe_rows() { grep -c '^| ' "$root/docs/probes-needed.md" || true; }
 # ADR-081: the pass-rate report of the old pin, written before the pin moves. Its flagged passes tell the true passes
@@ -119,16 +134,7 @@ old_pin_report() {
   done
   before="$dir/pass-rate.json"
 }
-# The runtime's harness totals leave out the cases real BC skipped (BC 27 lists O_Database_CopyCompany as <skipped/>):
-# 14975 JUnit cases were 14974 runtime cases in bump 27. The oracle README keeps the JUnit count (cases()).
-run_cases() { python3 - "$1" <<'PY'
-import sys, xml.etree.ElementTree as ET
-n = sum(1 for c in ET.parse(sys.argv[1]).iter("testcase")
-        if c.get("name") != "OnRun" and c.find("skipped") is None)
-print(n)
-PY
-}
-# Steps 6 and 7, the same for both modes. Argument: where the oracle came from (for the last line).
+# Step 6, the same for both modes. Argument: where the oracle came from (for the last line).
 finish() {
 # 6. The not-passing lists (ADR-065). The base is HEAD, the commit before the bump: a line is added only for a case its
 # oracle did not have, and a case it had that does not pass is a regression (exit 1).
@@ -320,16 +326,6 @@ if [ -n "$body" ] && [ -f "$body" ]; then
 fi
 rm -f "$loss_file" "$pending_file"
 
-# 7. The harness counts: totals per major and the BC 29 area totals the harness asserts.
-dir="$(mktemp -d)"
-./target/release/al-test-cli --root . --all-versions --no-deps --json "$dir/pass-rate.json" >/dev/null 2>&1 || true
-hargs=()
-for leg in $legs; do
-  major="${leg%%.*}"
-  hargs+=("$major" 0 0 "$(run_cases "$root/oracle/$major/junit.xml")" "$(run_cases "$root/oracle/$major/junit-onprem.xml")")
-done
-python3 -I "$here/corpus_bump_harness.py" "$root" "$dir" "$old" "$sha" "${hargs[@]}"
-rm -rf "$dir"
 echo "docs/probes-needed.md table rows after: $(probe_rows) (strike the rows the new probes settle by hand)"
 echo "bumped to $sha from $1; review git diff and open the pull request (its CI is the gate)"
 if [ "${#todo[@]}" -gt 0 ]; then
@@ -339,7 +335,7 @@ if [ "${#todo[@]}" -gt 0 ]; then
 fi
 }
 
-# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then steps 6 and 7.
+# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then step 6.
 if [ -n "$prs" ]; then
   echo "docs/probes-needed.md table rows before: $(probe_rows)"
   pargs=(--root "$root" --prs "$prs")
@@ -498,8 +494,9 @@ fi
 echo "docs/probes-needed.md table rows before: $(probe_rows)"
 
 if [ "$dry" = 1 ]; then
+  record_windows --dry-run --pin "$sha"
   echo "would move corpus to $sha, copy the artifacts above into oracle/27, 28, 29,"
-  echo "update oracle/oracle.toml and oracle/README.md, the not-passing lists and the harness counts"
+  echo "update oracle/oracle.toml and oracle/README.md, and the not-passing lists"
   echo "suite artifacts for oracle.toml:${suite_ids:- none}"
   echo "dry run: nothing changed"
   exit 0
@@ -521,6 +518,7 @@ done
 # 3. The submodule, after the old pin's pass-rate report (ADR-081).
 old_pin_report
 git -C "$corpus" checkout -q "$sha"
+record_windows
 
 # 4. The oracle files, copied unchanged.
 for leg in $legs; do

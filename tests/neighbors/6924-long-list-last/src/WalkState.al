@@ -211,8 +211,7 @@ codeunit 63545 "NB LL Walk"
         Check('Outside', 'o21', P.Outside.Value());
     end;
 
-    // The second Last of the cells (LastOnLongListStepsAfterLast.al) follows the walk's Last, and the control reads between them. A call
-    // that is not a Last or a control's Value moves or may change the page: the step after it is main's answer.
+    // A second Last after a walk of 21 to 39 rows runs main's code: no function column of its own.
     [Test]
     procedure FnC_OpenView_21Rows_Last_Editable_Last()
     var
@@ -284,5 +283,71 @@ codeunit 63545 "NB LL Walk"
         Moved := P.Last();
         Moved := P.FindFirstField(P.Id, '999');
         Check('shown', '21', P.Id.Value());
+    end;
+
+    // A second Last, GoToKey and GoToRecord after a walk past main's block (41 rows; main refuses the first Last): refused, no cell
+    // of corpus PR 2357 measures the function's calls of the step.
+    [Test]
+    procedure FnC_OpenView_41Rows_Last_Last()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Moved := P.Last();
+        Moved := P.Last();
+    end;
+
+    [Test]
+    procedure FnC_OpenView_41Rows_Last_GoToKey()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Moved := P.Last();
+        Moved := P.GoToKey(30);
+    end;
+
+    [Test]
+    procedure FnC_OpenView_41Rows_Last_GoToRecord()
+    var
+        P: TestPage "NB LL FnOut";
+        Row: Record "NB LL Row";
+    begin
+        Initialize(41);
+        Row.Get(30);
+        P.OpenView();
+        Moved := P.Last();
+        Moved := P.GoToRecord(Row);
+    end;
+
+    // The same steps after a walk of 39 rows run main's code: no function column.
+    [Test]
+    procedure FnC_OpenView_39Rows_Last_Last()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(39);
+        P.OpenView();
+        Moved := P.Last();
+        Log.Take();
+        Moved := P.Last();
+        CheckNoFunctionColumn('second Last');
+        Check('shown', '39', P.Id.Value());
+    end;
+
+    [Test]
+    procedure FnC_OpenView_39Rows_Last_GoToKey()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(39);
+        P.OpenView();
+        Moved := P.Last();
+        Log.Take();
+        Moved := P.GoToKey(30);
+        CheckNoFunctionColumn('GoToKey');
+        Check('shown', '30', P.Id.Value());
     end;
 }

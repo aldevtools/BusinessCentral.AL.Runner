@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="DEFAULT" tests="4" failures="0" errors="0" skipped="0" time="9.000" timestamp="2026-12-10T15:09:10Z"><testsuite name="Codeunit 75433" tests="4" failures="0" errors="0" skipped="0" time="0.381" timestamp="2026-12-10T15:09:09Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="27.5.54899.59592" /><property name="app" value="full" /></properties><testcase classname="Codeunit 75433" name="InstallSession_LogSequence_EventsAndInstallCode" time="0.320" />
+    <testcase classname="Codeunit 75433" name="InstallPerCompany_WhatTheInstallCodeSaw" time="0.027" />
+    <testcase classname="Codeunit 75433" name="InstallPerDatabase_WhatTheInstallCodeSaw" time="0.020" />
+    <testcase classname="Codeunit 75433" name="TestSession_Control_CallsAndUserLogin" time="0.014" />
+  </testsuite>
+</testsuites>

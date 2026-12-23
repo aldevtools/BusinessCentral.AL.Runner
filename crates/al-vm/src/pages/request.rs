@@ -379,12 +379,9 @@ impl Session {
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
-        // The handler of a `RunRequestPage` finds no transaction, while the page's own triggers write as ever
-        // (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler; corpus:"Test Report Inst RunReqPage"
-        // writes a log row from OnOpenPage).
-        let outer = std::mem::replace(&mut self.report.request_only_page, want_parameters);
-        let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
-        self.report.request_only_page = outer;
+        let handled = self.in_request_handler_call(object, want_parameters, |s| {
+            s.call(hobject, hroutine, hinst, vec![page_value(&st)])
+        });
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let open = st.borrow().open;

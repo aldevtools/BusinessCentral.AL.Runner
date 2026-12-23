@@ -1102,7 +1102,7 @@ impl Session {
 
     /// What AL code's `CalcFields` of `positions` on `rec`, which calculated `fresh`, answers: through the cache when
     /// `calc_key` keys it and no table its formulas read is virtual (its entry ends only with commits of stored tables; the
-    /// neighbor app 8677-bg-cache-calcfields, Platform.al). A worker's repeated call answers its first answer (:6147-:6189,
+    /// neighbor app 8677-bg-cache-calcfields of runner PR 8682, Platform.al). A worker's repeated call answers its first answer (:6147-:6189,
     /// :6219, :6249, :6255), also after SetLoadFields and Get (:7255), of a temporary record (BgTaskCalcCache.al:474, open corpus
     /// PR 1533) and with its sort fields descending, with one entry for both directions (:522, :540); the test session's call
     /// fills the entry before it writes (:6237, :6243).

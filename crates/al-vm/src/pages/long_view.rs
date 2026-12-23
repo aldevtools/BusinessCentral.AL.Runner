@@ -31,7 +31,7 @@ impl Session {
         // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
         // move.
-        if (st.borrow().new_line && whole.is_none()) || st.borrow().window_eof || (find_page && !rec.borrow().ascending)
+        if (st.borrow().new_line && whole.is_none()) || st.borrow().window.eof || (find_page && !rec.borrow().ascending)
         {
             return Ok(None);
         }
@@ -47,8 +47,8 @@ impl Session {
         if blank_end && walked == Some(0) {
             self.blank_line_read(st, &columns)?;
             let mut s = st.borrow_mut();
-            s.window_eof = true;
-            s.window_whole = true;
+            s.window.eof = true;
+            s.window.whole = true;
         } else {
             self.read_block_past_the_window(st, whole, walked.is_some())?;
             if blank_end {
@@ -59,7 +59,7 @@ impl Session {
         if walked == Some(0) && find_page && !blank_end {
             self.populate_current(st)?;
         }
-        let new_rows = st.borrow().window.len().saturating_sub(Self::WINDOW);
+        let new_rows = st.borrow().window.len().saturating_sub(load_size());
         if walked.is_some() {
             // A view of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
             // the block read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
@@ -70,22 +70,19 @@ impl Session {
                 .window
                 .last()
                 .is_some_and(|w| Self::same_values(&w.shown, &w.stored));
-            if !columns.is_empty() || blank_end || !(1..Self::WINDOW).contains(&new_rows) || !unchanged {
+            if !columns.is_empty() || blank_end || !(1..load_size()).contains(&new_rows) || !unchanged {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
         }
-        let steps_measured = walked.is_some() && self.steps_after_last_measured(st, &columns);
         {
             let mut s = st.borrow_mut();
             s.last_walk = (!columns.is_empty()).then(|| LastWalk {
                 columns: columns.clone(),
-                past_main_block: new_rows >= Self::WINDOW,
-                steps_measured,
+                past_main_block: new_rows >= load_size(),
                 on_move: false,
             });
             // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
             s.row_exprs_live |= !columns.is_empty();
-            s.on_walked_last = steps_measured;
         }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`; probe cells FnColumnCounts topic 8).
@@ -116,15 +113,6 @@ impl Session {
         self.current_record_trigger(st, before)?;
         self.note_current_row_exprs(st, &columns)?;
         Ok(Some(true))
-    }
-
-    /// The page of the cells of the steps after a walk (LastOnLongListStepsAfterLast.al): opened for view, `Editable = false`, every
-    /// function column its own (no page extension's). A second `Last` and GoToKey and GoToRecord are served on it; on every other
-    /// page they keep main's answer (no cell measures them).
-    fn steps_after_last_measured(&mut self, st: &St, columns: &[usize]) -> bool {
-        st.borrow().mode == PageMode::View
-            && self.says_editable_false(st)
-            && columns == self.expression_columns(st, false)
     }
 
     /// What the client does when the walk of an editable list reaches the blank line: the function columns on the empty record,
@@ -181,7 +169,7 @@ impl Session {
         guarded: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let last_stored = st.borrow().window[Self::WINDOW - 1].stored.clone();
+        let last_stored = st.borrow().window.last_of_first_load().stored.clone();
         rec.borrow_mut().fields = last_stored.clone().into();
         // The walk's rows run the function columns after each row's OnAfterGetRecord, but the first one, the row read again
         // (`read_row_into_window`; probe cells walk steps 1a). The 21 to 39 rows of main's path keep main's answer: they run none.
@@ -201,7 +189,7 @@ impl Session {
             st.borrow_mut().window.push(row);
             new_rows += 1;
             match pinned_rows {
-                None if new_rows == Self::WINDOW => {
+                None if is_a_load(new_rows) => {
                     return unsupported(
                         "a list with a second full block of rows past the window (the reads are not pinned)",
                     );
@@ -212,8 +200,8 @@ impl Session {
                 _ => {}
             }
         }
-        st.borrow_mut().window_eof = true;
-        st.borrow_mut().window_whole = true;
+        st.borrow_mut().window.eof = true;
+        st.borrow_mut().window.whole = true;
         if new_rows == 0 && !guarded {
             return unsupported("a list of exactly one window (the reads past it are not pinned)");
         }
@@ -285,7 +273,7 @@ impl Session {
             return Ok(None);
         }
         let n = self.view_row_count(st)?;
-        Ok(rows.contains(&n).then(|| n as usize - Self::WINDOW))
+        Ok(rows.contains(&n).then(|| n as usize - load_size()))
     }
 
     /// The one rule of `Last` on a list whose first window of 20 rows is full, for any number of rows (assumption
@@ -369,7 +357,7 @@ impl Session {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
-        Ok((n >= Self::WINDOW).then(|| n - Self::WINDOW))
+        Ok((n >= load_size()).then(|| n - load_size()))
     }
 
     /// Whether a control of page `st`, of the page or of one of its extensions, declares property `name` (lower case).
@@ -394,7 +382,7 @@ impl Session {
 
     fn stands_on_first_row(&self, st: &St) -> bool {
         let s = st.borrow();
-        s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start
+        s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window.from_start
     }
 
     /// Whether the window is the first 20 rows of the view, each as it is stored now, with rows left to read, and Rec is on the
@@ -409,7 +397,7 @@ impl Session {
         let rec = self.page_rec(st);
         let on_first = {
             let s = st.borrow();
-            !s.window_eof && s.window.len() == Self::WINDOW && {
+            !s.window.eof && s.window.holds_one_load() && {
                 let key = self.row_key(&rec)?;
                 let held = if cursor_anywhere { &s.window[..] } else { &s.window[..1] };
                 held.iter().any(|w| Self::same_key(&w.key, &key))
@@ -424,7 +412,7 @@ impl Session {
             self.record_op(RecordOp::FindSet, &probe, &mut [])?,
             Value::Boolean(true)
         );
-        for i in 0..Self::WINDOW {
+        for i in 0..load_size() {
             let same = more && {
                 let s = st.borrow();
                 Self::same_key(&s.window[i].key, &self.row_key(&probe)?)
@@ -500,18 +488,29 @@ impl Session {
         };
         let rows = self.tree_rows(&rec, level)?;
         let levels = rows.len() == ROWS && rows.iter().enumerate().all(|(i, (_, l))| *l == i32::from(i % 5 != 0));
-        Ok((levels && self.window_is_start_of_unread_view(st)?).then_some(ROWS - Self::WINDOW))
+        Ok((levels && self.window_is_start_of_unread_view(st)?).then_some(ROWS - load_size()))
     }
 }
 
-/// The steps after the walk of a `Last` (assumption `last-long-list-code`): a second `Last`, GoToKey and GoToRecord, and the
-/// calls that keep main's answer there.
+/// The steps after the walk of a `Last` (assumption `last-long-list-code`).
 impl Session {
-    /// GoToKey and GoToRecord of a TestPage: after the walk of a `Last` on the page of the cells, the scan runs the walk's function
-    /// columns on every row it reads (LastOnLongListStepsAfterLast.al: `R<j>;R<j>;F<j>;C<j>;F<j>`, also at 21 to 39 rows).
-    pub(super) fn page_go_to_key_walking(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
-        let runs = st.borrow().last_walk.as_ref().is_some_and(|w| w.steps_measured);
-        self.with_walk_columns(st, runs, |s| s.page_go_to_key(st, key))
+    /// The one read of a row the client takes into its window, for the open (`rows.rs`) and for the walk past the
+    /// window: the row's key and stored fields, then OnAfterGetRecord, then the expression columns `controls`
+    /// (`row_expr_controls`) and what the row shows.
+    pub(super) fn read_row_into_window(
+        &mut self,
+        st: &St,
+        controls: Option<&[usize]>,
+    ) -> Result<crate::pages::WindowRow, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let stored = rec.borrow().fields.to_vec();
+        self.populate_window_row(st)?;
+        if let Some(controls) = controls {
+            self.note_row_exprs(st, key.clone(), controls)?;
+        }
+        let shown = rec.borrow().fields.to_vec();
+        Ok(crate::pages::WindowRow { key, stored, shown })
     }
 
     /// Runs `f` with the function columns of the page's `Last` walk running on every row it reads (`runs`), or none.
@@ -526,35 +525,20 @@ impl Session {
         r
     }
 
-    /// A second `Last` on the row a `Last` of a long list ended on: Yes, the same row and column, nothing read (probe cells
-    /// LastOnLongListStepsAfterLast.al: 21, 30, 39, 40 and 41 rows, with and without function columns).
-    pub(super) fn second_last_on_walked_row(&self, st: &St, how: PageMethod) -> bool {
-        let second = how == PageMethod::Last && st.borrow().on_walked_last;
-        if second {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
-        }
-        second
-    }
-
-    /// A walk past main's block (main refuses that `Last`) on a page the cells of the steps do not measure (a page extension's
-    /// column, an editable page): the GoToKey and GoToRecord calls of the step are not pinned.
-    pub(super) fn refuse_go_to_after_unmeasured_walk(&self, st: &St) -> Result<(), Signal> {
-        if st
-            .borrow()
-            .last_walk
-            .as_ref()
-            .is_some_and(|w| w.past_main_block && !w.steps_measured)
-        {
+    /// A second `Last`, a GoToKey or a GoToRecord after a walk past main's block (main refuses that first `Last`, so it has no
+    /// answer for the step): the function's calls of the step are not pinned. After a walk of 21 to 39 rows these steps run
+    /// main's code, with no function column.
+    pub(super) fn refuse_step_after_long_walk(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
             return unsupported(
-                "GoToKey or GoToRecord after Last walked a list with a function column of an editable page or of a page extension (not pinned)",
+                "Last, GoToKey or GoToRecord after Last walked a list with a function column (the function's calls of that step are not pinned)",
             );
         }
         Ok(())
     }
 
     /// The way back to the row a FindFirstField, FindNextField or FindPreviousField started on, of a list whose `Last` walked past
-    /// main's block: no cell measures the calls of that step (the GoToKey cells of LastOnLongListStepsAfterLast.al are the test's
-    /// own steps).
+    /// main's block: no cell measures the calls of that step.
     pub(super) fn refuse_way_back_after_long_walk(&self, st: &St) -> Result<(), Signal> {
         if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
             return unsupported(
