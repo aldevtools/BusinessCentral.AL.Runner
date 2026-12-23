@@ -50,3 +50,23 @@ tableextension 130444 "NB LEF Removed Ext" extends "NB LEF Removed By Ext"
         key(Old; "Old Field") { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
     }
 }
+
+table 130446 "NB LEF No Keys"
+{
+    fields
+    {
+        field(1; "Code"; Code[20]) { }
+    }
+}
+
+tableextension 130447 "NB LEF No Keys Ext" extends "NB LEF No Keys"
+{
+    fields
+    {
+        field(130447; "Old Field"; Integer) { }
+    }
+    keys
+    {
+        key(Old; "Old Field") { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
+    }
+}

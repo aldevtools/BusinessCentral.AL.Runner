@@ -7,3 +7,5 @@ NB LEF Tests::KeyIndex_RemovedKeyOnlyInExtension	ASSUMED last-error-flag-runtime
 NB LEF Tests::FieldIndex_Negative	ASSUMED last-error-flag-runtime-errors (corpus PR 2462)
 NB LEF Tests::Record_Rename_TooLongForCodeKey	ASSUMED last-error-flag-runtime-errors (corpus PR 2462)
 NB LEF Tests::FieldError_BlankOption_EmptyMessage	ASSUMED last-error-flag-runtime-errors (corpus PR 2462)
+NB LEF Tests::KeyIndex_RemovedKeyOfOtherApp	ASSUMED last-error-flag-runtime-errors (corpus PR 2462)
+NB LEF Tests::KeyIndex_RemovedKeyExtOfTableWithoutKeys	ASSUMED last-error-flag-runtime-errors (corpus PR 2462)

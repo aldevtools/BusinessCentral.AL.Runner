@@ -1595,7 +1595,7 @@ impl Session {
                         let removed = self.engine.program.objects[t.object as usize]
                             .table
                             .as_ref()
-                            .is_some_and(|d| !d.removed_keys.is_empty());
+                            .is_some_and(|d| !d.removed_key_declared_in.is_empty());
                         let e = if removed {
                             let (message, code) = al_ir::INDEX_OUTSIDE_ARRAY;
                             crate::transactions::al_error_code(message, code)

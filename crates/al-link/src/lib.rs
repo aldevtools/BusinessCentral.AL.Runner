@@ -1211,6 +1211,9 @@ impl Merges {
                     table.key_props.push(k.props.clone());
                     table.key_declared_in.push(Some(*e as u32));
                 }
+                if c.declares_removed_key {
+                    table.removed_key_declared_in.push(*e as u32);
+                }
             }
         }
     }
@@ -1818,7 +1821,7 @@ mod tests {
                     unique_keys: vec![true],
                     key_props: vec![vec![]],
                     key_declared_in: vec![None],
-                    removed_keys: vec![],
+                    removed_key_declared_in: vec![],
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],
@@ -1853,6 +1856,7 @@ mod tests {
             };
             s.contribution.table = Some(TableContribution {
                 fields: vec![field(field_id, name)],
+                declares_removed_key: field_id == 30,
                 keys: key_of
                     .map(|_| KeyDecl {
                         fields: vec![0, 1],
@@ -1879,6 +1883,8 @@ mod tests {
         assert_eq!(t.fields[0].properties, [("Caption".to_string(), "'New'".to_string())]);
         assert_eq!(t.keys, [vec![0], vec![2, 0]]);
         assert_eq!(t.unique_keys, [true, false]);
+        // Only the second extension declares a `Removed` key.
+        assert_eq!(t.removed_key_declared_in, [2]);
     }
 
     fn control(name: &str) -> al_ir::Control {

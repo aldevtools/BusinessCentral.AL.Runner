@@ -134,6 +134,28 @@ codeunit 130441 "NB LEF Tests"
     end;
 
     [Test]
+    procedure KeyIndex_RemovedKeyOfOtherApp()
+    var
+        Ref: RecordRef;
+        Key1: KeyRef;
+    begin
+        Ref.Open(Database::"NB LEF Dep Row");
+        asserterror Key1 := Ref.KeyIndex(3);
+        Report();
+    end;
+
+    [Test]
+    procedure KeyIndex_RemovedKeyExtOfTableWithoutKeys()
+    var
+        Ref: RecordRef;
+        Key1: KeyRef;
+    begin
+        Ref.Open(Database::"NB LEF No Keys");
+        asserterror Key1 := Ref.KeyIndex(3);
+        Report();
+    end;
+
+    [Test]
     procedure FieldIndex_Negative()
     var
         Ref: RecordRef;

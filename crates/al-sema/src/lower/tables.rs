@@ -991,14 +991,7 @@ impl Lowerer<'_> {
         let mut keys = Vec::new();
         let mut unique_keys = Vec::new();
         let mut key_props: Vec<Vec<(String, String)>> = Vec::new();
-        let mut removed_keys: Vec<ir::RemovedKey> = Vec::new();
-        // The table types whose Removed key rows are measured: the default, Normal and Temporary.
-        let has_removed_key_rows = obj.properties().all(|p| {
-            !p.name().eq_ignore_ascii_case("TableType")
-                || ["Normal", "Temporary"]
-                    .iter()
-                    .any(|t| p.value_text().trim().eq_ignore_ascii_case(t))
-        });
+        let mut removed_key_declared_in: Vec<u32> = Vec::new();
         // The object that declares each key (the table or one of its extensions).
         let mut key_owners: Vec<usize> = Vec::new();
         for o in std::iter::once(oi).chain(extensions.iter().copied()) {
@@ -1011,41 +1004,30 @@ impl Lowerer<'_> {
                 for k in sec.sections().filter(|k| k.name().eq_ignore_ascii_case("key")) {
                     // A Removed key is gone: it takes no index position
                     // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
-                    let args = k.args();
-                    let names: Vec<&str> = args
+                    if k.properties().any(|p| {
+                        p.name().eq_ignore_ascii_case("ObsoleteState")
+                            && p.value_text().trim().eq_ignore_ascii_case("Removed")
+                    }) {
+                        removed_key_declared_in.push(o as u32);
+                        continue;
+                    }
+                    let names: Vec<String> = k
+                        .args()
                         .get(1)
-                        .map(|a| a.split(',').map(|n| n.trim().trim_matches('"')).collect())
+                        .map(|a| a.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect())
                         .unwrap_or_default();
                     let pos: Vec<usize> = names
                         .iter()
                         .filter_map(|n| m.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n)))
                         .collect();
-                    let resolved = pos.len() == names.len() && !pos.is_empty();
-                    let props = || k.properties().map(|p| (p.name(), p.value_text())).collect::<Vec<_>>();
-                    let unique = k.properties().any(|p| {
-                        p.name().eq_ignore_ascii_case("Unique") && p.value_text().trim().eq_ignore_ascii_case("true")
-                    });
-                    if k.properties().any(|p| {
-                        p.name().eq_ignore_ascii_case("ObsoleteState")
-                            && p.value_text().trim().eq_ignore_ascii_case("Removed")
-                    }) {
-                        // It keeps a row of the Key virtual table at its declared place (assumption
-                        // key-table-removed-key-row). Before the first key: BC's compiler rejects it (AL0691).
-                        if resolved && has_removed_key_rows && !keys.is_empty() {
-                            removed_keys.push(ir::RemovedKey {
-                                before: keys.len() as u32,
-                                fields: pos,
-                                props: props(),
-                                unique,
-                            });
-                        }
-                        continue;
-                    }
-                    if resolved {
+                    if pos.len() == names.len() && !pos.is_empty() {
                         keys.push(pos);
                         key_owners.push(o);
-                        key_props.push(props());
-                        unique_keys.push(unique);
+                        key_props.push(k.properties().map(|p| (p.name(), p.value_text())).collect());
+                        unique_keys.push(k.properties().any(|p| {
+                            p.name().eq_ignore_ascii_case("Unique")
+                                && p.value_text().trim().eq_ignore_ascii_case("true")
+                        }));
                     }
                 }
             }
@@ -1079,7 +1061,7 @@ impl Lowerer<'_> {
                 unique_keys,
                 key_props,
                 key_declared_in,
-                removed_keys,
+                removed_key_declared_in,
                 per_company,
                 extensions,
                 unsupported: super::shared::over_max_length_of(self.ws, oi),

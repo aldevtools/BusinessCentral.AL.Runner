@@ -269,7 +269,7 @@ mod tests {
                 unique_keys: vec![],
                 key_props: vec![],
                 key_declared_in: vec![],
-                removed_keys: vec![],
+                removed_key_declared_in: vec![],
                 per_company: true,
                 extensions: vec![],
                 unsupported: vec![],
