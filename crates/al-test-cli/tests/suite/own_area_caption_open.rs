@@ -324,9 +324,10 @@ fn own_area_literal_read_after_other_calls_shows_the_text_of_the_open() {
     }
 }
 
-/// An own-area expression shows the text its open gave on pages and after calls outside the pins too: a Card opened with OpenView, a
-/// Card with a group, a table trigger, a page Caption, a Next before the read; a List with two rows or opened with OpenEdit (local
-/// probe of runner PR 11326 on BC 28.5, cells Expr_*).
+/// An own-area expression shows the text its open gave on pages and after calls outside the pins too: a List with two rows or
+/// opened with OpenEdit (local probe of runner PR 11326 on BC 28.5, cells Expr_ListTwoRows and Expr_ListOpenEdit).
+/// NOT MEASURED YET: the Card shapes. Their expectation is the runner's own answer until the cells Expr_* of the second probe
+/// app are read; do not merge before that.
 #[test]
 fn own_area_expression_caption_on_other_pages_shows_the_text_of_the_open() {
     let list_second_row = "        Row.Id := 2;\n        Row.Insert();\n";
