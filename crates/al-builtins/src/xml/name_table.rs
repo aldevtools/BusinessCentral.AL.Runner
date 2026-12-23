@@ -57,6 +57,12 @@ impl NameTable {
         }
     }
 
+    fn add(&mut self, name: &str) {
+        if !self.added.iter().any(|n| n == name) {
+            self.added.push(name.to_string());
+        }
+    }
+
     /// The bytes of the names it holds (a size estimate).
     pub fn heap_bytes(&self) -> usize {
         self.added.iter().map(String::len).sum()
@@ -100,7 +106,10 @@ pub(super) fn take(v: &Value) -> Result<(Handle, bool), Signal> {
 
 /// `AddNamespace` adds its prefix and its namespace to the manager's table.
 pub(super) fn add_declared(table: &Handle, prefix: &str, uri: &str) -> Result<(), Signal> {
-    with_table(table, |t| t.added.extend([prefix.to_string(), uri.to_string()]))
+    with_table(table, |t| {
+        t.add(prefix);
+        t.add(uri);
+    })
 }
 
 /// The manager changed its declarations in a way no test reads the table after: its names are not known any more.
@@ -131,7 +140,7 @@ pub(super) fn table_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
     let known = with_table(&handle_of(r.as_deref())?, |t| {
         let known = t.source == Source::Variable && !t.managed;
         if known {
-            t.added.push(name.clone());
+            t.add(&name);
         }
         known
     })?;
