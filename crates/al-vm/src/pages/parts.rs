@@ -1322,6 +1322,9 @@ impl Session {
             s.draft = false;
             s.dirty = false;
             s.window = Default::default();
+            // The blank line the part stood on goes with its rows: a row the refill lands on is no placeholder line.
+            // (testpage/parts/corpus:"LT PV Provider Matrix"/Provider_BothHidden_OpenEditNextPreviousGoToRecord#'previous' `previous`).
+            s.placeholder_line = false;
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
