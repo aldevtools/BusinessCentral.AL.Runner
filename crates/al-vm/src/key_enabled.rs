@@ -126,7 +126,12 @@ impl Session {
     /// picks or numbers a key (`picks_key`), and every use when the compiler added the primary key: that key decides `Get`, the
     /// duplicate of an `Insert` and the default order.
     pub(crate) fn mark_key_order(&self, object: u32, picks_key: bool) {
-        let table = self.engine.program.objects.get(object as usize).and_then(|o| o.table.as_ref());
+        let table = self
+            .engine
+            .program
+            .objects
+            .get(object as usize)
+            .and_then(|o| o.table.as_ref());
         if table.is_some_and(|t| t.key_order_assumed && (picks_key || t.key_declared_in.first() == Some(&None))) {
             assume(Assumption::TableExtensionKeyOrder);
         }
