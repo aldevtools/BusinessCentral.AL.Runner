@@ -323,57 +323,6 @@ codeunit 50860 "NFI Tests"
         CheckMustRegister();
     end;
 
-    // Not measured: a Variant that holds the record already is handed on as on main.
-    [Test]
-    procedure Pass_CrmVariantAfterUnregister()
-    var
-        Row: Record "NFI Table Type CRM";
-        Holder: Variant;
-    begin
-        DropConnection();
-        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
-        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
-        Holder := Row;
-        DropConnection();
-        CalleeRan := false;
-        TakeByValue(Holder);
-        if not CalleeRan then
-            Error('the procedure did not run');
-    end;
-
-    // Not measured either: the same Variant assigned on, or handed to a `var` parameter, and a by-value parameter as the target.
-    [Test]
-    procedure Assign_CrmVariantAfterUnregister()
-    var
-        Holder: Variant;
-        Second: Variant;
-    begin
-        FillThenUnregister(Holder);
-        Second := Holder;
-        GlobalHolder := Holder;
-        if not (Second.IsRecord() and GlobalHolder.IsRecord()) then
-            Error('a Variant is empty');
-    end;
-
-    [Test]
-    procedure Pass_CrmVariantToVarParameter()
-    var
-        Holder: Variant;
-    begin
-        FillThenUnregister(Holder);
-        CalleeRan := false;
-        TakeByVar(Holder);
-        if not CalleeRan then
-            Error('the procedure did not run');
-    end;
-
-    [Test]
-    procedure Assign_CrmNoConnectionByValueParameter()
-    begin
-        DropConnection();
-        AssignToParameter(1);
-    end;
-
     [Test]
     procedure GetTable_CrmConnectionNotDefault()
     begin
@@ -404,31 +353,6 @@ codeunit 50860 "NFI Tests"
         DropConnection();
         RR.GetTable(Row);
         CheckOrder(RR, '2,3,1');
-    end;
-
-    local procedure FillThenUnregister(var Holder: Variant)
-    var
-        Row: Record "NFI Table Type CRM";
-    begin
-        DropConnection();
-        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
-        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
-        Holder := Row;
-        DropConnection();
-    end;
-
-    local procedure TakeByVar(var Holder: Variant)
-    begin
-        CalleeRan := true;
-    end;
-
-    local procedure AssignToParameter(Holder: Variant)
-    var
-        Row: Record "NFI Table Type CRM";
-    begin
-        Holder := Row;
-        if not Holder.IsRecord() then
-            Error('the parameter is empty');
     end;
 
     local procedure TakeByValue(Holder: Variant)

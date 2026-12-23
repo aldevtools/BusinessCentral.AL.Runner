@@ -2110,6 +2110,9 @@ impl Session {
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
         let v = match &v {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
+                if how == Store::Assign {
+                    self.handover_connection_check(rc)?;
+                }
                 let copy = self.record_by_value_unmeasured(rc);
                 crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
                 if assign {

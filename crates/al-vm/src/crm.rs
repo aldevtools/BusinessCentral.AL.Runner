@@ -144,25 +144,16 @@ impl Session {
         }
     }
 
-    /// A record handed to a RecordRef by `GetTable`, assigned to a Variant variable or passed to a by-value Variant parameter
-    /// (`Op::CrmIntoVariant`, `CallSite::crm_into_variant`): a use of the record, so [`Session::connection_check`]'s error with no default connection (corpus PR 2479, FieldIndexKeyOrder.al, assumption
-    /// `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
+    /// A record that moves by value, into a RecordRef (`GetTable`), a Variant (`:=`) or a by-value parameter (a procedure, an event
+    /// publisher, an interface method), is a use of it: [`Session::connection_check`]'s error with no default connection (corpus PR
+    /// 2479, FieldIndexKeyOrder.al, and corpus PR 2527, CrmRecordToVariant.al; assumption `recordref-gettable-crm-connection`). None of
+    /// them reads a row, so rows after a rollback do not matter to them.
     pub(crate) fn handover_connection_check(&self, src: &Rec) -> Result<(), Signal> {
         match self.connection_check(src) {
             Err(e @ Signal::Error(_)) => {
                 assume(Assumption::RecordRefGetTableCrmConnection);
                 Err(e)
             }
-            _ => Ok(()),
-        }
-    }
-
-    /// `Op::CrmIntoVariant`: [`Session::handover_connection_check`] of the record variable `v`.
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn crm_into_variant_op(&self, v: &Value) -> Result<(), Signal> {
-        match v {
-            Value::Record(rec) => self.handover_connection_check(rec),
             _ => Ok(()),
         }
     }

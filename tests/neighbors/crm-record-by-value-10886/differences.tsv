@@ -1,0 +1,21 @@
+# key	entry
+# main moves the record and never looks at the connection. The two moves to a `var` parameter and of a temporary record, and the two controls
+# with a connection, answer as main.
+NBC Tests::V1_FilledToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V1)
+NBC Tests::V2_FilledToGlobalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V2)
+NBC Tests::V4_FilledCopiedInCallee	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V4)
+NBC Tests::V5_FilledToValueParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V5)
+NBC Tests::V6_RecordToValueParameterVariable	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V6)
+NBC Tests::V7_GlobalRecordToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V7)
+NBC Tests::V8_VarRecordParameterToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V8)
+NBC Tests::V9_RecordToOtherCodeunit	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V9)
+NBC Tests::V10_RecordToPublisher	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V10)
+NBC Tests::V11_FilledLocalToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V11)
+NBC Tests::V12_FilledLocalToValueParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V12)
+NBC Tests::V13_RecordToValueRecordParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V13)
+NBC Tests::V14_ValueParameterToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V14)
+NBC Tests::V15_ExitRecordIntoLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V15)
+NBC Tests::V16_ExitFilledIntoLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V16)
+NBC Tests::V17_RecordToArrayElement	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V17)
+NBC Tests::V18_RecordToInterface	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V18)
+NBC Tests::V19_RecordToUsedTryFunction	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V19)
