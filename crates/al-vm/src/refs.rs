@@ -294,7 +294,10 @@ fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
 ///
 /// In a table of an app each of these groups keeps the order its fields are declared in (Order_DeclaredOrder and Order_FlowDeclared of
 /// corpus PR 2321), and the fields of its table extension follow those of the table (Order_ExtensionDeclared), also when the extension is
-/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). With two or more extensions all stay by number.
+/// of another app or adds Flow fields (Order_ExtensionOfOtherApp and Order_ExtensionFlow). Several extensions of one app go by their file
+/// and then by their place in it (Order_ThreeExtensions and Order_ThreeFiles; Order_Folders and Order_FileCase of corpus PR 2336):
+/// `Program::table_extension_order`. Where no cell measures the shape of the extensions (several apps, a table of another app, a path
+/// with another character) all stay by number, as on main.
 fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     let mut fields: Vec<usize> = (0..t.fields.len())
         .filter(|&i| t.fields[i].id < SYSTEM_FIELD_BASE && s.field_enabled(t, i) && !s.field_removed(t, i))
@@ -320,31 +323,57 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     // The table extension that declares a field.
     let extension = |i: usize| {
         let owner = schema.and_then(|s| s.fields.get(i)).and_then(|f| f.declared_in);
-        (owner.filter(|&o| o != t.object)).map(|o| &s.engine.program.objects[o as usize])
+        owner.filter(|&o| o != t.object)
     };
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    // Two or more extensions add fields: BC lists those of one file by their place in it, not by their ids (Order_ThreeExtensions of
-    // corpus PR 2321), and several files by file (Order_ThreeFiles, served in pull request 10899). No cell has them of several apps.
-    let mut extensions = fields.iter().filter_map(|&i| extension(i)).map(|e| (e.app, e.id));
-    let first = extensions.next();
-    // The cells read tables of the normal type. A table of another TableType (Temporary: Order_TableTypeTemporary of corpus PR 2415,
-    // open; CRM) has none yet, so main's order. The other types are refused before.
-    let normal_type = matches!(
-        s.engine.object_facts[t.object as usize].table_type,
-        None | Some(al_ir::TableType::Normal)
-    );
-    if !normal_type || extensions.any(|e| Some(e) != first) {
+    let Some(by_file) = extension_places(s, t.object, fields.iter().filter_map(|&i| extension(i))) else {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),
         };
-    }
+    };
+    let place = |i: usize| extension(i).map(|e| place_in(by_file, e));
     let by_number = fields.clone();
-    fields.sort_by_key(|&i| (in_key(i), class(i), extension(i).is_some(), i));
+    fields.sort_by_key(|&i| (in_key(i), class(i), place(i), i));
     FieldOrder {
         assumed: fields.iter().zip(&by_number).map(|(f, n)| f != n).collect(),
         fields: fields.into(),
     }
+}
+
+/// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), or empty when at most one of
+/// them declares a field (`declaring`: the extension of each such field). `None` keeps the order by number: no cell measures the shape of
+/// two or more, or the program has no entry for them (a dependency's table that the compile did not reach). Of the other TableTypes that
+/// are not refused before, Temporary and CRM, the cells read a table without an extension (Order_TableTypeTemporary and
+/// Order_TableTypeCRM of corpus PR 2415) and with one that adds no field (Order_ProcedureExtensionTemporary_KeyFirst, Order_KeyExtensionTemporary_KeyFirst
+/// and Order_ProcedureExtensionCRM_KeyFirst of corpus PR 2479), so a field of an extension of such a table, also a disabled or a removed one,
+/// keeps the order by number.
+fn extension_places(s: &Session, table: u32, declaring: impl Iterator<Item = u32>) -> Option<&[u32]> {
+    use al_ir::TableType::{Crm, Normal, Temporary};
+    let mut declaring: Vec<u32> = declaring.collect();
+    declaring.sort_unstable();
+    declaring.dedup();
+    let field_added = || {
+        let t = s.engine.program.objects[table as usize].table.as_ref();
+        t.is_some_and(|t| t.fields.iter().any(|f| f.declared_in.is_some_and(|o| o != table)))
+    };
+    match &s.engine.object_facts[table as usize].table_type {
+        None | Some(Normal) => {}
+        Some(Temporary | Crm) if !field_added() => {}
+        Some(_) => return None,
+    }
+    if declaring.len() < 2 {
+        return Some(&[]);
+    }
+    let orders = &s.engine.program.table_extension_order;
+    let at = orders.binary_search_by_key(&table, |(t, _)| *t).ok()?;
+    let by_file = orders[at].1.as_deref()?;
+    declaring.iter().all(|e| by_file.contains(e)).then_some(by_file)
+}
+
+/// The place of table extension `ext` in `by_file` ([`extension_places`]); 0 for the one extension of a table.
+fn place_in(by_file: &[u32], ext: u32) -> usize {
+    by_file.iter().position(|&x| x == ext).unwrap_or(0)
 }
 
 impl Session {
@@ -1239,6 +1268,9 @@ impl Session {
                 let from_variant = std::mem::take(&mut self.variant_refs.get_table);
                 if matches!(args.first(), Some(Value::Record(src)) if crate::records::media_key_marked(src)) {
                     return unsupported(format!("RecordRef.GetTable of a record {}", crate::records::MEDIA_KEY));
+                }
+                if let Some(Value::Record(src)) = args.first() {
+                    self.handover_connection_check(src)?;
                 }
                 let src = match args.first() {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany

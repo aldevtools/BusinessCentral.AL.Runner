@@ -61,6 +61,11 @@ pub struct Program {
     /// `app_graph.rs`).
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
+    /// Every table (index into `objects`, ascending) with two or more table extensions, with them (index into `objects`) in the order BC
+    /// compiles their files where a cell measures the shape, the order RecordRef.FieldIndex lists their fields in;
+    /// `None` where no cell does, so main's order (al-sema `lower/ext_order.rs`, `table_extension_order`).
+    #[serde(default)]
+    pub table_extension_order: Vec<(u32, Option<Vec<u32>>)>,
     /// The enums (index into `objects`, ascending) whose `enum_values` do not stand in the order BC lists them in, each with its ordinals
     /// in BC's order (al-sema `lower/ext_order.rs`, `enum_value_order`). A reader that shows the list asks al-vm `enum_list_order.rs`.
     #[serde(default)]
@@ -2780,6 +2785,7 @@ mod tests {
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
             implied_compile_apps: vec![1],
+            table_extension_order: vec![(0, Some(vec![2, 1])), (3, None)],
             enum_value_order: vec![(0, vec![0, 2, 1])],
             sources: vec![],
             positions: Default::default(),
