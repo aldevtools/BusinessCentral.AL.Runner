@@ -272,6 +272,73 @@ codeunit 50975 "RPO Tests"
         Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
         exit(Signs(I));
     end;
+    // A Blob read without CalcFields shows nothing: BC's copy of it is empty (corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
+    procedure LengthOfACopyOfAnUnloadedBlob(): Text
+    var Row: Record "RPO Row"; Tmp: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream; P: OutStream;
+    begin
+        Seed();
+        Row.Init();
+        Row.Id := 78;
+        Row.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        Row.Insert();
+        Clear(Row);
+        Row.Get(78);
+        Row.Data.CreateInStream(I);
+        Tmp.Other.CreateOutStream(P);
+        CopyStream(P, I);
+        Tmp.Other.CreateInStream(J);
+        exit(Format(Tmp.Other.Length() > 0) + '|' + Format(Tmp.Other.HasValue()) + '|' + Signs(J));
+    end;
+    // The stream's field holds another buffer by now; the copy takes the old output.
+    procedure LengthOfACopyOfAReplacedStream(): Text
+    var Tmp: Record "RPO Row" temporary; Blank: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Data := Blank.Data;
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        Tmp.Other.CreateInStream(J);
+        exit(Signs(J));
+    end;
+    // A record assignment copies the Blob field with what the save wrote.
+    procedure LengthOfAStreamOnAnAssignedBlob(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        Tmp.Other := Tmp.Data;
+        Tmp.Other.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamOnAStoredRow(): Text
+    var Row: Record "RPO Row"; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Row.Init();
+        Row.Id := 79;
+        Row.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        Row.Insert();
+        Commit();
+        Clear(Row);
+        Row.Get(79);
+        Row.CalcFields(Data);
+        Row.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    // A copy appended to the saved content: a CopyStream filled the Blob.
+    procedure LengthAfterACopyIntoTheSavedBlob(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        O.WriteText('x');
+        Tmp.Other.CreateInStream(J);
+        Tmp.Data.CreateOutStream(O);
+        CopyStream(O, J);
+        Tmp.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
     local procedure StreamOfALocalRecord(var I: InStream)
     var Tmp: Record "RPO Row" temporary;
     begin
@@ -759,6 +826,9 @@ fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_some
     for p in [
         "LengthAfterTheBlobIsReplaced",
         "LengthOfAStreamOnAFile",
+        "LengthOfAStreamOnACopy",
+        "LengthOfACopyOfAReplacedStream",
+        "LengthAfterACopyIntoTheSavedBlob",
         "LengthOfAnUnloadedBlob",
         "LengthAfterTheRecordIsGone",
     ] {
@@ -766,7 +836,8 @@ fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_some
     }
     for (p, expected) in [
         ("StreamLength", "Yes|No"),
-        ("LengthOfAStreamOnACopy", "Yes|No|Yes|No"),
+        ("LengthOfAStreamOnAnAssignedBlob", "Yes|No"),
+        ("LengthOfAStreamOnAStoredRow", "Yes|No"),
         ("LengthOfAStreamMadeBeforeTheSave", "Yes|No"),
         ("LengthOfAStreamWrittenOver", "Yes|No"),
     ] {
@@ -784,6 +855,7 @@ fn report_placeholder_a_copy_that_took_no_bytes_is_no_output() {
     for (p, expected) in [
         ("LengthOfASecondCopy", "No|No|No|Yes"),
         ("LengthOfADrainedCopyInAFile", "No|Yes"),
+        ("LengthOfACopyOfAnUnloadedBlob", "No|No|No|Yes"),
     ] {
         assumptions::clear_hits();
         assert_eq!(text(p), expected, "{p}");

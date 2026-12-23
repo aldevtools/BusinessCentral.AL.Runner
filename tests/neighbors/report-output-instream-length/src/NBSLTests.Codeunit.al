@@ -145,22 +145,6 @@ codeunit 77206 "NB SL Tests"
     end;
 
     [Test]
-    procedure Served_StreamOnACopy()
-    var
-        Row: Record "NB SL Row" temporary;
-        InS: InStream;
-        Copied: InStream;
-        OutS: OutStream;
-    begin
-        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
-        Row.Data.CreateInStream(InS);
-        Row.Other.CreateOutStream(OutS);
-        CopyStream(OutS, InS);
-        Row.Other.CreateInStream(Copied);
-        Check('No|Yes|Yes|No|Yes|Yes', Signs(Copied) + '|' + Signs(InS));
-    end;
-
-    [Test]
     procedure Served_WrittenOver()
     var
         Row: Record "NB SL Row" temporary;
@@ -185,25 +169,6 @@ codeunit 77206 "NB SL Tests"
         Row.Data.CreateInStream(InS);
         Row.Data.CreateOutStream(OutS);
         Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
-        Check('No|Yes|Yes', Signs(InS));
-    end;
-
-    [Test]
-    procedure Served_CopyOfAFileStream()
-    var
-        Row: Record "NB SL Row" temporary;
-        F: File;
-        FromFile: InStream;
-        InS: InStream;
-        OutS: OutStream;
-    begin
-        Seed();
-        Report.SaveAsPdf(Report::"NB SL Word", 'nb-sl-copy.pdf');
-        F.Open('nb-sl-copy.pdf');
-        F.CreateInStream(FromFile);
-        Row.Data.CreateOutStream(OutS);
-        CopyStream(OutS, FromFile);
-        Row.Data.CreateInStream(InS);
         Check('No|Yes|Yes', Signs(InS));
     end;
 

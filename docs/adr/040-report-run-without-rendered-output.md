@@ -1332,15 +1332,22 @@ a document is not run, though nothing in that path looks at the content.
 
 ### Proposal
 
-`InStream.Length` of a stream on a Blob that reads the bytes of a placeholder saved in this session is the same
-`Value::PlaceholderSize` as `Blob.Length`, with the type BigInteger. It answers where `Blob.Length`'s size does and nowhere
-else (the uses of the amendments of 2026-11-12b and issue 10446). It rests on two pins: BC's output is not empty
-(corpus:"LT AM Report Output Tests"/Probe), and the length of a stream is that of its whole content, wherever the stream
-stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end).
+`InStream.Length` of a stream on the content a report save itself wrote into a Blob is the same `Value::PlaceholderSize` as
+`Blob.Length`, with the type BigInteger. It answers where `Blob.Length`'s size does and nowhere else (the uses of the
+amendments of 2026-11-12b and issue 10446). It rests on two pins: BC's output is not empty (corpus:"LT AM Report Output
+Tests"/Probe), and the length of a stream is that of its whole content, wherever the stream stands (corpus:"YFN Yaml
+Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end).
 
-Refused: a File stream, the output of a file written outside this session, a stream that reads no bytes of a marked buffer (a
-record read without CalcFields), and a stream whose record's Blob field holds another buffer by now or whose record is gone.
-After `Clear` of a `Temp Blob` the stream reads the empty content, and its length is 0 (`instream-live-view`). A `CopyStream`
-from a stream already at its end copies nothing and leaves no mark on the target, so the target's `Blob.Length` is 0 and
-`HasValue` is No; before this amendment the empty target carried the mark and its `Blob.Length` answered greater than 0.
-Every read of the bytes stays refused. It runs through assumption `report-output-stream-length` (open corpus PR 2600).
+The buffer carries that fact as `BlobBuf::saved_output`, set by the save and dropped by every `CopyStream` into the buffer;
+copies of the whole buffer (a record assignment, `Insert` and `CalcFields`) keep it.
+
+Refused: a Blob that a `CopyStream` filled, a File stream and a Blob that holds a file's content, a stream that shows no bytes
+(a record read without CalcFields), and a stream whose record's Blob field holds another buffer by now or whose record is
+gone. After `Clear` of a `Temp Blob` the stream reads the empty content, and its length is 0 (`instream-live-view`).
+
+A `CopyStream` from a source that shows nothing from its position on (at its end, not read with CalcFields, cleared) copies
+nothing and leaves no mark on the target, so the target's `Blob.Length` is 0 and `HasValue` is No; before this amendment the
+empty target carried the mark and its `Blob.Length` answered greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
+corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
+
+Every read of the bytes stays refused. It runs through assumption `report-output-stream-length` (corpus PR 2600).

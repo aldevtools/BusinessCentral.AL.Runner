@@ -76,6 +76,9 @@ pub struct BlobBuf {
     /// the name of the report. Any look at the buffer is refused (`observe`); a copy of the buffer carries the mark
     /// (`copy_blob`, a record assignment, `CalcFields`); creating the stream again clears it.
     pub render_pending: Option<std::sync::Arc<str>>,
+    /// The placeholder mark of the report save that wrote this content, `None` once a `CopyStream` filled the buffer. The
+    /// content is the save's own while this is the very mark in `render_pending` ([`BlobBuf::saved_mark`]).
+    pub saved_output: Option<std::sync::Arc<str>>,
     /// The content is what an `Insert` stored, and no `Modify` or stream write came after. `Media.ImportStream` from a stream on
     /// such a Blob of the same record is refused (corpus:"LT PnE Media Import"/ImportStream_ThreeArguments_ForComparison against streams/
     /// corpus:"LT P102 Media"/P102_MediaImportStreamPng, see `refuse_media_import_from_own_blob` in al-vm).
@@ -405,6 +408,15 @@ impl BlobBuf {
     }
 
     /// The bytes a stream on the buffer sees when no render is pending: none while the content was not loaded.
+    /// The mark of the report save that wrote the content, if the buffer still holds what it wrote and no `CopyStream`
+    /// filled it: the only content `InStream.Length` answers for (assumption `report-output-stream-length`).
+    pub(crate) fn saved_mark(&self) -> Option<&std::sync::Arc<str>> {
+        let pending = self.render_pending.as_ref()?;
+        self.saved_output
+            .as_ref()
+            .filter(|saved| std::sync::Arc::ptr_eq(saved, pending))
+    }
+
     pub(crate) fn visible(&self) -> &[u8] {
         if self.loaded { &self.bytes } else { &[] }
     }
@@ -499,6 +511,7 @@ pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
         loaded,
         fetched: loaded,
         render_pending: b.render_pending.clone(),
+        saved_output: b.saved_output.clone(),
         call_stack_text: b.call_stack_text,
         inserted: b.inserted,
         utf16_binary: b.utf16_binary,
@@ -1186,12 +1199,9 @@ impl InState {
         rest
     }
 
-    /// Whether the read position is at or past the end of a live buffer that holds bytes: there is nothing left to copy.
-    pub(crate) fn drained(&self) -> bool {
-        self.live_blob().is_some_and(|b| {
-            let len = b.borrow().bytes.len();
-            len > 0 && self.pos >= len
-        })
+    /// Whether a live buffer shows nothing from the read position on: drained, never loaded or cleared.
+    pub(crate) fn nothing_left(&self) -> bool {
+        self.live_blob().is_some_and(|b| b.borrow().visible().len() <= self.pos)
     }
 
     /// Takes the bytes from the read position on and moves to the end.
@@ -1953,13 +1963,12 @@ fn in_length(ctx: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> N
     })
 }
 
-/// `InStream.Length` of a stream that reads the bytes of a placeholder report output (assumption `report-output-stream-length`,
-/// corpus PR 2600, RPTStreamLength.Codeunit.al): [`crate::placeholder_output::stream_size`]. Asked of the buffer the stream
-/// reads now (`in_state` follows a replaced Blob where `instream-live-view` measures it) and only while it reads bytes there
-/// (an unloaded Blob reads none) and that buffer is still its field's (BC's stream of a replaced Blob reads the new content,
-/// InStreamBeforeBlobWrite.al:511; the runner does not follow from a placeholder). Not a File's content, and not the output of
-/// a file written outside this session: no cell measures them. `None` otherwise: the general path answers, which refuses every
-/// placeholder.
+/// `InStream.Length` of a stream on the content a report save wrote (assumption `report-output-stream-length`, corpus PR 2600,
+/// RPTStreamLength.Codeunit.al): [`crate::placeholder_output::stream_size`]. Asked of the buffer the stream reads now
+/// (`in_state` follows a replaced Blob where `instream-live-view` measures it), and only while that buffer holds what the save
+/// wrote ([`BlobBuf::saved_mark`]: not a `CopyStream` target, not a file's content), shows bytes (an unloaded Blob shows none)
+/// and is still its field's (BC's stream of a replaced Blob reads the new content, InStreamBeforeBlobWrite.al:511; the runner
+/// does not follow from a placeholder). `None` otherwise: the general path answers, which refuses every placeholder.
 fn placeholder_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
     let mut g = in_state(r)?;
     let LibraryValue::InStream(s) = &mut *g else {
@@ -1970,12 +1979,9 @@ fn placeholder_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
     };
     let mark = {
         let mut buf = blob.borrow_mut();
-        let asked = crate::placeholder_output::of(&buf).filter(|mark| {
-            !buf.file
-                && !crate::placeholder_output::is_outside(mark)
-                && !buf.visible().is_empty()
-                && s.view.still_holds(&blob)
-        });
+        let asked = buf
+            .saved_mark()
+            .filter(|_| !buf.visible().is_empty() && s.view.still_holds(&blob));
         let Some(mark) = asked.cloned() else {
             return Ok(None);
         };

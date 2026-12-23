@@ -1982,21 +1982,27 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, pending, saved, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone())
+            {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, (false, false))
+                    (Vec::new(), None, None, (false, false))
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
                     let marks = (src.inserted, src.call_stack_text);
-                    (src.bytes.clone(), src.render_pending.clone(), marks)
+                    (
+                        src.bytes.clone(),
+                        src.render_pending.clone(),
+                        src.saved_output.clone(),
+                        marks,
+                    )
                 }
-                _ => (Vec::new(), None, (false, false)),
+                _ => (Vec::new(), None, None, (false, false)),
             };
             let mut b = buf.borrow_mut();
             (b.inserted, b.call_stack_text) = (inserted, call_stack_text);
@@ -2009,6 +2015,7 @@ impl Session {
             b.fetched = true;
             // ADR-040: the stored row carries the mark of an output that was never produced.
             b.render_pending = pending;
+            b.saved_output = saved;
             b.loaded = true;
             b.refetch = false;
             drop(b);

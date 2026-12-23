@@ -96,7 +96,9 @@ impl Session {
                 match target {
                     SaveTarget::Stream(blob) => {
                         al_builtins::stream::write_bytes(&blob, &format.bytes());
-                        blob.borrow_mut().render_pending = Some(mark);
+                        let mut buf = blob.borrow_mut();
+                        buf.saved_output = (!buf.file).then(|| mark.clone());
+                        buf.render_pending = Some(mark);
                     }
                     SaveTarget::File(name) => {
                         al_builtins::native::Ctx::fs_write_placeholder(self, &name, &format.bytes(), mark)

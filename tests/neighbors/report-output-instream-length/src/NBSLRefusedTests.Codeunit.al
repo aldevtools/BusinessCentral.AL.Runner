@@ -114,6 +114,59 @@ codeunit 77205 "NB SL Refused Tests"
         Check('x', Signs(InS));
     end;
 
+    [Test]
+    procedure Refused_StreamOnACopy()
+    var
+        Row: Record "NB SL Row" temporary;
+        InS: InStream;
+        Copied: InStream;
+        OutS: OutStream;
+    begin
+        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
+        Row.Data.CreateInStream(InS);
+        Row.Other.CreateOutStream(OutS);
+        CopyStream(OutS, InS);
+        Row.Other.CreateInStream(Copied);
+        Check('x', Signs(Copied));
+    end;
+
+    [Test]
+    procedure Refused_CopyOfAFileStream()
+    var
+        Row: Record "NB SL Row" temporary;
+        F: File;
+        FromFile: InStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Seed();
+        Report.SaveAsPdf(Report::"NB SL Word", 'nb-sl-copy.pdf');
+        F.Open('nb-sl-copy.pdf');
+        F.CreateInStream(FromFile);
+        Row.Data.CreateOutStream(OutS);
+        CopyStream(OutS, FromFile);
+        Row.Data.CreateInStream(InS);
+        Check('x', Signs(InS));
+    end;
+
+    [Test]
+    procedure Refused_CopyOfAReplacedStream()
+    var
+        Row: Record "NB SL Row" temporary;
+        Blank: Record "NB SL Row" temporary;
+        InS: InStream;
+        Copied: InStream;
+        OutS: OutStream;
+    begin
+        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
+        Row.Data.CreateInStream(InS);
+        Row.Data := Blank.Data;
+        Row.Other.CreateOutStream(OutS);
+        CopyStream(OutS, InS);
+        Row.Other.CreateInStream(Copied);
+        Check('x', Signs(Copied));
+    end;
+
     local procedure Seed()
     var
         Row: Record "NB SL Row";

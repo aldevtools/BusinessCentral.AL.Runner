@@ -10,9 +10,7 @@ NB SL Tests::Served_TempBlob	ASSUMED report-pdf-placeholder,report-output-stream
 NB SL Tests::Served_AfterReadText	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_HandedOn	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_LengthThenMediaImportStream	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
-NB SL Tests::Served_StreamOnACopy	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_StreamMadeBeforeTheSave	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
-NB SL Tests::Served_CopyOfAFileStream	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_WrittenOver	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Refused Tests::Refused_Format	REFUSED System.Format#1 given the value of the byte size
 NB SL Refused Tests::Refused_OverAThousand	REFUSED a comparison other than with 0 of the byte size
@@ -24,3 +22,5 @@ NB SL Refused Tests::Refused_ReadAfterTheLength	REFUSED a read of the content of
 NB SL Drained Tests::Other_SecondCopy	ASSUMED report-pdf-placeholder correction of main: corpus:"LT StT CopyStream"/CopyFromMidPosition a drained source gives nothing
 NB SL Drained Tests::Main_SecondCopy_BlobLength	ASSUMED report-pdf-placeholder correction of main: corpus:"LT StT CopyStream"/CopyFromEmpty an empty copy has no value and length 0
 NB SL Drained Tests::Other_DrainedCopyInAFile	ASSUMED report-pdf-placeholder correction of main: corpus:"LT StT CopyStream"/CopyFromMidPosition a drained source gives nothing
+NB SL Drained Tests::Other_CopyOfAnUnloadedBlob	ASSUMED report-pdf-placeholder correction of main: corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty
+NB SL Drained Tests::Other_CopyOfAClearedTempBlobThroughAFile	ASSUMED report-pdf-placeholder correction of main: corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty

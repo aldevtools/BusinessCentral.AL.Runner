@@ -65,6 +65,56 @@ codeunit 77208 "NB SL Drained Tests"
         Check('Yes|No|No', Signs(Copied));
     end;
 
+    [Test]
+    procedure Other_CopyOfAnUnloadedBlob()
+    var
+        Row: Record "NB SL Row";
+        Target: Record "NB SL Row" temporary;
+        InS: InStream;
+        Copied: InStream;
+        OutS: OutStream;
+    begin
+        Row.Id := 4;
+        Out(Row);
+        Row.Insert();
+        Commit();
+        Clear(Row);
+        Row.Get(4);
+        Row.Data.CreateInStream(InS);
+        Target.Other.CreateOutStream(OutS);
+        CopyStream(OutS, InS);
+        Target.Other.CreateInStream(Copied);
+        Check('No|No|Yes|No|No', Format(Target.Other.Length() > 0) + '|' + Format(Target.Other.HasValue()) + '|' + Signs(Copied));
+    end;
+
+    [Test]
+    procedure Other_CopyOfAClearedTempBlobThroughAFile()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Target: Record "NB SL Row" temporary;
+        F: File;
+        OutS: OutStream;
+        OutF: OutStream;
+        InS: InStream;
+        FromFile: InStream;
+        Copied: InStream;
+    begin
+        TempBlob.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        TempBlob.CreateInStream(InS);
+        Clear(TempBlob);
+        F.Create('nb-sl-cleared.bin');
+        F.CreateOutStream(OutF);
+        CopyStream(OutF, InS);
+        F.Close();
+        F.Open('nb-sl-cleared.bin');
+        F.CreateInStream(FromFile);
+        Target.Other.CreateOutStream(OutS);
+        CopyStream(OutS, FromFile);
+        Target.Other.CreateInStream(Copied);
+        Check('Yes|No|No', Signs(Copied));
+    end;
+
     local procedure Seed()
     var
         Row: Record "NB SL Row";
