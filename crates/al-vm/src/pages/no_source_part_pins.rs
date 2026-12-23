@@ -2,7 +2,7 @@
 //! top-level host runs: a procedure the host's action, its control's OnValidate or a row trigger rerun after the action calls
 //! (al-runner issues 10340 and 10372). The part has no Rec, so `keep_part_view` keeps no view for it and sends it here. On
 //! BC the Update runs no trigger of the part or the host, and the part shows the globals its procedure set; a part's
-//! OnAfterGetCurrRecord runs once after the action, as after any action (corpus testpage/parts/NoSrcPartOwnUpdate.al:535
+//! OnAfterGetCurrRecord runs once after the action, as after any action (corpus testpage/parts/NoSrcPartOwnUpdate.al
 //! PartWithAGCR_ActionPartUpdateFalse_AGCROnceAfterAction). An ask during the open or a host move never reaches this gate.
 //!
 //! Served under assumption `sourceless-part-own-update` (`no_source_part_own_update`), from the values of corpus PR 1980,
@@ -12,11 +12,12 @@
 //! - the host's page type, whether it has a source table, and the route it opened on are a measured pair (`routes`); a
 //!   StandardDialog is refused (BC's TestPage does not find its actions), and so is a host with OnFindRecord or
 //!   OnNextRecord (BC reruns them after the action, which this runner does not);
-//! - a control's OnValidate is measured on a List over a table after OpenEdit only (:222);
-//! - a part with its own OnAfterGetCurrRecord, OnAfterGetRecord or an event subscriber is served only on the pages of its
+//! - a control's OnValidate is measured on a List over a table after OpenEdit only, on a control over a page variable
+//!   (ListHost_FieldValidatePartUpdateFalse_PartShowsTypedNote); a host with an OnValidate on a field of its Rec is refused;
+//! - a part with its own row or find trigger or an event subscriber is served only on the pages of its
 //!   measured cell, line for line (`triggered_part_cell`): a later `Next` reruns the part's trigger here, which BC does not.
 //!
-//! The probe's hidden part (cell 13, :481) never reaches this gate: `keep_part_view` returns before it. Entry point:
+//! The probe's hidden part (cell 13) never reaches this gate: `keep_part_view` returns before it. Entry point:
 //! `Session::no_source_part_own_update` (by `keep_part_view`).
 
 use super::page_run_close::PageRunCall::{self, StaticWithRecord, StaticWithoutRecord, VariableRunOnly};
@@ -40,7 +41,7 @@ const ROWS: [&str; 2] = [
 /// The code of a page that logs.
 const LOG: &[&str] = &["var Log: Codeunit \"TP NSU Log\""];
 
-/// The one procedure of codeunit 62468 "TP NSU Log" a page calls (NoSrcPartOwnUpdatePages.al:1268).
+/// The one procedure of codeunit 62468 "TP NSU Log" a page calls (NoSrcPartOwnUpdatePages.al).
 const LOG_ADD: &str = "\"TP NSU Log\".Add: begin Entries := (Entries + (Entry + ';')); end";
 
 /// The host's one action, which hands the row's text to the part.
@@ -75,7 +76,7 @@ const LOGGED_PART_CODE: &[&str] = &[
 /// The part's OnAfterGetCurrRecord, logged.
 const PART_AGCR: &str = "trigger onaftergetcurrrecord: begin Log.Add('PartAGCR'); end";
 
-/// The body of a subscriber to OnAfterGetCurrRecordEvent of a part (NoSrcPartOwnUpdatePages.al:1296 codeunit 62469 "TP NSU
+/// The body of a subscriber to OnAfterGetCurrRecordEvent of a part (NoSrcPartOwnUpdatePages.al codeunit 62469 "TP NSU
 /// Part Subs").
 const PART_SUBSCRIBER: &str = "var Log: Codeunit \"TP NSU Log\"; begin Log.Add('SubAGCR'); end";
 
@@ -106,7 +107,7 @@ enum Asked {
 fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
     use Route::{Edit, Modal, New, Trapped, View};
     match (page_type, has_source) {
-        // :112 (View), :200 (Edit), :973 (New), :815 :839 :1060 (trapped runs), :995 (modal).
+        // ListHost (View), ListHostOpenEdit, ListHostOpenNew, the Trapped*ListHost cells, ModalListHost.
         ("list", true) => &[
             View,
             Edit,
@@ -116,9 +117,8 @@ fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
             Trapped(VariableRunOnly),
             Modal,
         ],
-        // :395 (View) and the Card_* and Doc_* route cells of PR 2512; the NST_* cells of PR 2427 add OpenNew on the
-        // Document.
-        ("card" | "document", true) => &[
+        // CardHostNoTrigger (View), the Card_* cells (Edit, New, the trapped runs, RunModal).
+        ("card", true) => &[
             View,
             Edit,
             New,
@@ -126,9 +126,11 @@ fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
             Trapped(VariableRunOnly),
             Modal,
         ],
-        // :771, :793, :933, and NavigateHost_ActionPartUpdate_NextKeepsText of PR 2512.
+        // DocHost (View) and the Doc_* cells. OpenNew is not measured on a Document with an action.
+        ("document", true) => &[View, Edit, Trapped(StaticWithRecord), Trapped(VariableRunOnly), Modal],
+        // ListPlusHost, WorksheetHost, NoPageTypeHost, NavigateHost_ActionPartUpdate_NextKeepsText.
         ("listplus" | "worksheet" | "navigatepage" | "", true) => &[View],
-        // :639, :890, :955.
+        // NoSrcCardHost, NoSrcListHost, NoSrcNoPageTypeHost.
         ("card" | "list" | "", false) => &[View],
         _ => &[],
     }
@@ -141,7 +143,7 @@ struct Cell {
     subscriber: Option<&'static str>,
 }
 
-/// :535 (OnAfterGetCurrRecord), :561 (OnAfterGetRecord), :587 (subscriber), :613 (both).
+/// PartWithAGCR, PartWithAGR, PartWithAGCRSubscriber and PartWithAGCRAndSubscriber.
 const TRIGGERED_PARTS: [Cell; 4] = [
     Cell {
         part_name: "TP NSU AGCR Part",
@@ -208,7 +210,9 @@ impl Session {
         let host_type = engine.object_facts[host.borrow().object as usize].page_type_lower();
         let has_source = self.has_source(host);
         if !routes(host_type, has_source).contains(&route)
-            || (asked == Asked::Validate && (host_type, has_source, route) != ("list", true, Route::Edit))
+            || (asked == Asked::Validate
+                && ((host_type, has_source, route) != ("list", true, Route::Edit)
+                    || validates_a_rec_field(&engine, host)))
             || self.declares_or_ext_declares(host, "onfindrecord")
             || self.declares_or_ext_declares(host, "onnextrecord")
         {
@@ -216,8 +220,18 @@ impl Session {
         }
         let triggered = self.declares_or_ext_declares(part, "onaftergetcurrrecord")
             || self.declares_or_ext_declares(part, "onaftergetrecord")
+            || self.declares_or_ext_declares(part, "onfindrecord")
+            || self.declares_or_ext_declares(part, "onnextrecord")
             || engine.events.any_subscriber_of(part_object);
-        !triggered || (route == Route::View && asked == Asked::Action && triggered_part_cell(&engine, host, part))
+        if !triggered {
+            return true;
+        }
+        if route != Route::View || asked != Asked::Action || !has_source || !triggered_part_cell(&engine, host, part) {
+            return false;
+        }
+        drop(engine);
+        let table = self.page_rec(host).borrow().table as usize;
+        self.universal_fixture_code(table)
     }
 
     /// The route `host` opened on, when a cell measures it.
@@ -240,6 +254,14 @@ impl Session {
         }
         (h.static_modal_without_record() && h.host.is_none()).then_some(Route::Modal)
     }
+}
+
+/// Whether a control of `host` over a field of its Rec has an OnValidate, its own or a page extension's.
+fn validates_a_rec_field(engine: &crate::Engine, host: &St) -> bool {
+    page_of(engine, host).controls.iter().any(|c| {
+        matches!(c.binding, ir::Binding::Field(_))
+            && (c.triggers.iter().any(|(n, _)| n == "onvalidate") || !c.ext_triggers.is_empty())
+    })
 }
 
 /// Whether `host` and its one part `part` read as a `TRIGGERED_PARTS` cell, line for line: the logged List host, the part,
