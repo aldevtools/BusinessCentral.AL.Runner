@@ -46,7 +46,6 @@ const SOURCELESS_PART: &[&str] = &[
     "UsageCategory = None",
     "field PartNote in - = var PartNote: Text {applicationarea=All}",
     "trigger onopenpage: begin PartNote := 'note'; end",
-    "var PartNote: Text",
 ];
 
 /// `Add` of codeunit 53001 "SH Trace", the one procedure the cells' host trigger calls.
