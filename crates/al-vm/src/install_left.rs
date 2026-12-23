@@ -81,6 +81,9 @@ impl Session {
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            // Scratch of one StartSession call.
+            background_unmeasured: _,
+            background_measured_at: _,
             xrec_operation: _,
             xp_pass_views: _,
             frames: _,
@@ -188,6 +191,7 @@ impl Session {
             validate_events: _,
             validate_site: _,
             validate_sites: _,
+            shared_views: _,
             write_trigger_runs: _,
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
@@ -220,6 +224,7 @@ impl Session {
             blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
+            test_method_permissions: _,
             runner_host: _,
             // Set from the run's session flags before any code runs.
             ignore_permission_mock: _,

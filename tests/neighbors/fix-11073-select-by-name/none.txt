@@ -1,1 +1,0 @@
-Tooling only: how test discovery reads object headers for --filter, --test-exact and listTests; no AL code sees a difference. Covered by the tests of crates/al-testrun/src/discover.rs

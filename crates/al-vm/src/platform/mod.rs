@@ -13,6 +13,7 @@
 
 mod application_row;
 mod apps;
+mod company_row;
 
 /// The platform table Media Resources (`al_builtins::platform::REGISTRY`).
 pub(crate) const MEDIA_RESOURCES: u32 = 2_000_000_182;
@@ -54,8 +55,10 @@ pub(crate) mod seed;
 mod tenant_compose;
 mod tenant_media_row;
 mod windows_language_rows;
+pub(crate) use company_row::CompanyRow;
 pub(crate) use permissions::{
-    RawSet, inherent_attribute, object_grants, parse_guard, raw_sets, system_entry_level, table_inherent,
+    RawSet, first_inherent_property, inherent_attribute, inherent_text, object_grants, parse_guard, raw_sets,
+    system_entry_level, table_inherent,
 };
 pub(crate) use seed::SESSION_USER_FULL_NAME;
 
@@ -751,6 +754,7 @@ impl Providers {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
         if let Some(m) = self.listed.borrow().get(&kind) {
+            m.replay_build_marks();
             return Ok(m.clone());
         }
         // Refused before anything is built.
@@ -778,7 +782,7 @@ impl Providers {
             Virtual::TenantMedia => return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.tenant_media_rows(t))))),
             _ => {}
         }
-        let build = || mat::Mat::new(t, self.list_rows(t, kind));
+        let build = || mat::Mat::listed(t, || self.list_rows(t, kind));
         // A listing that holds a handle is the session's own; it is built once (Published Application's descriptions are
         // Blobs).
         let m = if Self::shares(kind) {
@@ -797,6 +801,7 @@ impl Providers {
                 Err(m) => Listed::Own(Rc::new(*m)),
             }
         };
+        m.replay_build_marks();
         self.listed.borrow_mut().insert(kind, m.clone());
         Ok(m)
     }

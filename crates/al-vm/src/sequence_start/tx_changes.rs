@@ -242,6 +242,7 @@ impl Session {
         self.access_notes.deletes_undone.clear();
         self.access_notes.tx_changes.clear();
         self.access_notes.held.clear();
+        self.access_notes.inserts_open.clear();
         self.access_notes.rollback_by = None;
         self.end_body_refusals();
     }

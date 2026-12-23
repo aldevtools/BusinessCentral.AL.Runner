@@ -146,10 +146,10 @@ same list and the same count (`seq`) as the writes. Capability `recordTransactio
 - **The place.** The statement that ended the transaction; of an asserterror, the `asserterror` statement and no loop of
   its body: `op_assert` closes the statements and the loops the error left open (the loops as `Unfinished`) before it
   rolls back (`Session::cap_close_to`).
-- **Not covered.** An isolated subscriber that commits and then raises: the restore puts back the store as it was before
-  the subscriber, as on main, so the committed row is gone while its write is not in `undone`. No pinned corpus test measures
-  what Business Central keeps there yet; corpus PR 2400 measures that it keeps the committed row, and issue 10987 tracks
-  the fix.
+- **An isolated subscriber that commits and then raises.** The restore puts back the store as it was at the subscriber's last
+  Commit (`al-vm isolated_commit.rs`, issue 10987, corpus PRs 2400 and 2405), so the committed row stays and is not in
+  `undone`. When a demo table was written while the subscriber ran, the restore goes back to the subscriber's start instead: the
+  committed rows are gone too, and `undone` does not list them (a known gap).
 - **The bound.** The ends have a bound of their own, equal to that of the writes (`MAX_RECORD_EVENTS`), so an end after
   the writes' bound is still kept (proposal (a), accepted by the maintainer on al-runner issue 10894). One rule serves both
   lists (`room` in `capture/events.rs`): past its bound an event is dropped, its list's flag is set

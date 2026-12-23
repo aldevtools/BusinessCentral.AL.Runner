@@ -1,0 +1,14 @@
+# key	entry
+# Every other test gives main's result: the action rows (the client reads the rows right after the action) and the rows where First answers No.
+NBL Tests::Ws_Validate_1Row	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_Validate_3Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_Validate_5Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_Validate_60Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_ExtensionField_3Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::List_Validate_3Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::ListPlus_Validate_3Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::FindPage_Validate_3Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_TestInserts_ThenPlainField	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_TestInserts_ThenNopValidate	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_ValidateFills_TestDeletes_TestInserts	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
+NBL Tests::Ws_PageRun_Validate_3Rows	ASSUMED blank-record-first-after-page-code (corpus PR 2526)
