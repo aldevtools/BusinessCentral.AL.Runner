@@ -333,9 +333,9 @@ impl Session {
         self.app_translation_from(app, xliff, what, PINNED_FALLBACKS)
     }
 
-    /// [`Self::app_translation`] of a field's caption: the de-DE file also serves de-CH and de-AT (assumption
+    /// [`Self::app_translation`] of a field's caption or a Label: the de-DE file also serves de-CH and de-AT (assumption
     /// `caption-class-field-language`).
-    fn field_caption_unit_text(
+    fn german_sibling_unit_text(
         &self,
         app: usize,
         xliff: &str,
@@ -625,7 +625,7 @@ impl Session {
                     al_ir::xliff_part("Change", written),
                     al_ir::xliff_part("Property", "Caption")
                 );
-                let Some(text) = self.field_caption_unit_text(ext.app as usize, &xliff, &what)? else {
+                let Some(text) = self.german_sibling_unit_text(ext.app as usize, &xliff, &what)? else {
                     return Err(why);
                 };
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
@@ -639,7 +639,7 @@ impl Session {
                 false => Err(why),
             };
         }
-        self.field_caption_unit_text(o.app as usize, &field_caption_unit(o, t, pos), &what)
+        self.german_sibling_unit_text(o.app as usize, &field_caption_unit(o, t, pos), &what)
     }
 
     /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the field and enum caption paths
@@ -856,7 +856,7 @@ impl Session {
             let unmodified = (base.table.as_ref())
                 .and_then(|tb| tb.fields.get(pos))
                 .is_none_or(|f| f.caption_modifies.is_empty());
-            return match self.field_caption_unit_text(e.app as usize, &table_unit, &what)? {
+            return match self.german_sibling_unit_text(e.app as usize, &table_unit, &what)? {
                 Some(text) if unmodified => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
                     Ok(Some(text))
@@ -871,7 +871,7 @@ impl Session {
             al_ir::xliff_part("Field", &t.fields[pos].name),
             al_ir::xliff_part("Property", "Caption")
         );
-        let unit = self.field_caption_unit_text(e.app as usize, &xliff, &|| {
+        let unit = self.german_sibling_unit_text(e.app as usize, &xliff, &|| {
             format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
         })?;
         // Another extension of an app that translates into the language could `modify` the caption (not pinned for a
@@ -1117,7 +1117,7 @@ impl Session {
         else {
             return Ok(None);
         };
-        self.app_translation(index, xliff, &|| what.to_string())
+        self.german_sibling_unit_text(index, xliff, &|| what.to_string())
             .map_err(Signal::unsupported)
     }
 }

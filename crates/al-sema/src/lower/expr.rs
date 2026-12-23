@@ -590,19 +590,22 @@ impl Lowerer<'_> {
     /// with no XLIFF name. Such a Label keeps the step 1 refusal.
     pub(crate) fn label_xliff_id(&self, routine: Option<&ast::Routine>, name: &str) -> Option<String> {
         let o = &self.ws.objects[self.oi];
-        // The unit of a Label an extension of a table, page or report declares starts with the word and the hash of the name of
-        // the object it extends (its note names `TableExtension <extension> - NamedType <label>`): corpus
-        // Translations/AL Language Coverage Tests.da-DK.xlf:246-250 (`Table 2805606060` is the hash of `LOC LabelGen Row`),
-        // LabelMaxLengthGeneralDa.al:104 (LabelGen_TableExtensionGlobal).
+        // The compiler writes the unit of a Label an extension of a table, page or report declares under the object it
+        // extends when that is of the same app (`Table <hash> - NamedType <hash>`, note `TableExtension <name> - ...`:
+        // corpus Translations/AL Language Coverage Tests.da-DK.xlf:246-250), and under the extension itself when the object
+        // is of another app (`TableExtension <hash> - ...`, as the AL compiler writes it into the generated .g.xlf).
         let (kind, owner) = match o.kind {
             ObjKind::TableExtension | ObjKind::PageExtension | ObjKind::ReportExtension => {
                 let target = self.ws.extension_target(self.oi)?;
-                let word = match o.kind {
-                    ObjKind::TableExtension => "Table",
-                    ObjKind::PageExtension => "Page",
-                    _ => "Report",
+                let [own, extended] = match o.kind {
+                    ObjKind::TableExtension => ["TableExtension", "Table"],
+                    ObjKind::PageExtension => ["PageExtension", "Page"],
+                    _ => ["ReportExtension", "Report"],
                 };
-                (word, &self.ws.objects[target].name)
+                match self.ws.objects[target].app == o.app {
+                    true => (extended, &self.ws.objects[target].name),
+                    false => (own, &o.name),
+                }
             }
             other => (al_ir::xliff_object_kind(other)?, &o.name),
         };
