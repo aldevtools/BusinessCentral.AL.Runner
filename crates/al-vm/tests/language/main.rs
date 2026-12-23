@@ -159,6 +159,7 @@ mod http_clear_evaluate_json;
 mod http_secret_values_uri;
 mod impact_trace;
 mod implied_dependency_order;
+mod implied_dependency_table_ext_order;
 mod in_case_matrix;
 mod in_precedence;
 mod integer_char_literal;

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="Table Caption Own Probe Base">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 1216221941 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Foreign Base</source>
+          <target>DE Foreign Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Foreign Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3870699404 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Mixed Base</source>
+          <target>DE Mixed Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Mixed Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3446473649 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Two Foreign Base</source>
+          <target>DE Two Foreign Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Two Foreign Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3686743448 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Mixed Own First Base</source>
+          <target>DE TCO Mixed Own First Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Mixed Own First Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2308362710 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Own And Two Foreign Base</source>
+          <target>DE TCO Own And Two Foreign Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Own And Two Foreign Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1540434160 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Three Own Ext Base</source>
+          <target>DE TCO Three Own Ext Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Three Own Ext Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 700754586 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Three Foreign Two Apps</source>
+          <target>DE TCO Three Foreign Two Apps</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Three Foreign Two Apps - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3604681053 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Four Foreign Two Apps Base</source>
+          <target>DE TCO Four Foreign Two Apps Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Four Foreign Two Apps Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2611024116 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Three Foreign One App Base</source>
+          <target>DE TCO Three Foreign One App Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Three Foreign One App Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2840455126 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Two Apps Foreign First</source>
+          <target>DE TCO Two Apps Foreign First</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Two Apps Foreign First - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1909000983 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Two Apps Foreign Swap</source>
+          <target>DE TCO Two Apps Foreign Swap</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Two Apps Foreign Swap - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 49715582 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Mixed Two Foreign Base</source>
+          <target>DE TCO Mixed Two Foreign Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Mixed Two Foreign Base - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

@@ -1394,7 +1394,7 @@ impl Session {
                 self.engine.program.objects[t.object as usize].id,
             )? as i32)),
             "Name" => Ok(Value::Text(t.name.clone().into())),
-            "Caption" => self.caption_checked(&t).map(|c| Value::Text(c.into())),
+            "Caption" => self.recordref_caption(&t),
             // corpus:"Test RecordRef GetSet"/RecordRef_CurrentCompany_ReturnsNonEmpty, corpus:"Test RecordRef GetSet"/RecordRef_RecordId_InsertedRecord_NonEmpty pins only that it is not empty.
             "CurrentCompany" => Ok(Value::Text(self.current_company_of(&rec).into())),
             "ChangeCompany" => self.change_company(&rec, args),
@@ -1913,6 +1913,9 @@ impl Session {
     }
 
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        // How this call's value was written. Taken here, before any trigger runs, so that a write a trigger makes does not
+        // read it.
+        let written = self.written_arg.take();
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
@@ -1993,7 +1996,7 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v, written)?;
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }
@@ -2141,7 +2144,7 @@ impl Session {
                 self.calc_sums(&rec, &[pos])?;
                 Ok(Value::Boolean(true))
             }
-            "Validate" => self.fieldref_validate(&rec, &t, pos, args),
+            "Validate" => self.fieldref_validate(&rec, &t, pos, args, written),
             "TestField" | "FieldError" => {
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
@@ -2205,6 +2208,14 @@ fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
         ("SetRange", [Value::Text(t)]) | ("SetFilter", [Value::Text(t)]) => !t.is_empty(),
         ("Value", [v]) => unassigned_setter_measured(v),
         _ => false,
+    }
+}
+
+impl Session {
+    /// RecordRef.Caption: the measured own-app extension readers.
+    fn recordref_caption(&self, t: &TableDef) -> Result<Value, Signal> {
+        self.caption_checked(t, crate::translations::CaptionReader::RecordRefCaption)
+            .map(|c| Value::Text(c.into()))
     }
 }
 

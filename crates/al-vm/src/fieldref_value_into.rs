@@ -19,11 +19,12 @@ impl Session {
         pos: usize,
         fty: &RtType,
         v: &Value,
+        written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
     ) -> Result<Value, Signal> {
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // The facts are read only for the one pair `integer_into_date_field` answers.
         if let (Value::Integer(_), RtType::Date) = (v, fty) {
-            let write = self.integer_into_date_write(rec, t, pos);
+            let write = self.integer_into_date_write(rec, t, pos, written);
             let cell = al_builtins::fieldref_variant_cells::integer_into_date_field(
                 v,
                 fty,
@@ -36,7 +37,7 @@ impl Session {
                 return Err(e);
             }
         }
-        if let Some(r) = self.variant_into_field_cells(t, pos, v, false)? {
+        if let Some(r) = self.variant_into_field_cells(t, pos, v, false, written)? {
             return r;
         }
         // A text that is no number into an Integer, BigInteger, Decimal or Boolean field raises the Evaluate error from BC 28 and
@@ -109,7 +110,7 @@ impl Session {
 
 impl Session {
     /// The facts of a `FieldRef.Value` write into the field at `pos` of `rec` that
-    /// `fieldref_variant_cells::integer_into_date_field` reads: how lowering saw the value (`Session::written_arg`); whether
+    /// `fieldref_variant_cells::integer_into_date_field` reads: how lowering saw the value (`written`); whether
     /// the field is Normal (`stored`: al-sema `lower/tables.rs` stores no FlowField or FlowFilter), of a
     /// non-temporary record of the session's company, as the Date field of every cell is
     /// (FvcIntegerIntoDateRecordStates.al:59-121, FvcIntegerIntoDateAssertError.al:34-48, FvcIntegerIntoSecondaryKeyDate.al:40-56,
@@ -121,6 +122,7 @@ impl Session {
         rec: &crate::records::Rec,
         t: &TableDef,
         pos: usize,
+        written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
     ) -> al_builtins::fieldref_variant_cells::FieldWrite {
         use al_builtins::fieldref_variant_cells::{FieldWrite, WriteFrame};
         let r = rec.borrow();
@@ -147,7 +149,7 @@ impl Session {
             _ => None,
         };
         FieldWrite {
-            written: self.written_arg,
+            written,
             measured_field: key && field,
             frame,
         }

@@ -203,6 +203,12 @@ pub enum WrittenArg {
     /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` a local variable or by-value parameter of static type Integer
     /// (`FieldRef.ValueInteger#1`).
     FieldRefValueInteger,
+    /// `FieldRef.Value` or `FieldRef.Validate` of a value of static type Text, Code or Label.
+    FieldRefText,
+    /// The same of a value of static type Variant that is no `FieldRef.Value()` call.
+    FieldRefVariant,
+    /// The same of a `FieldRef.Value()` call.
+    FieldRefFieldValue,
 }
 
 /// The error trap a `FieldRef.Value` write runs directly in, as al-vm `fieldref_value_into` sees it.
