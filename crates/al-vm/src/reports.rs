@@ -1703,16 +1703,7 @@ impl Session {
                 return Ok(false);
             }
         }
-        // OnPreRendering runs once the data items are done and before OnPostReport, with an empty payload, in a run that writes the dataset
-        // (corpus:"LT RptPreRender Xml": P195_SaveAsXml_PreRenderingOrder `OnPreRendering keys=0`). A
-        // run that renders is refused above or stops on its missing layout; the trigger of such a run is not pinned.
-        if let Some(r) = report.on_pre_rendering {
-            let payload = Value::Library(
-                "JsonObject".into(),
-                std::rc::Rc::new(std::cell::RefCell::new(al_builtins::value::LibraryValue::Empty)),
-            );
-            self.call(run.object, r, run.base.clone(), vec![payload])?;
-        }
+        self.report_pre_rendering(run, report.on_pre_rendering)?;
         if let Some(r) = report.on_post {
             self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
         }
@@ -3645,6 +3636,7 @@ mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
 mod permission_gates;
+mod pre_rendering;
 mod property_gates;
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;

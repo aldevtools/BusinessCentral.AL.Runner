@@ -674,6 +674,18 @@ impl Session {
             self.clear_trigger_origin();
         }
         let report = schema.report();
+        if al_builtins::json::is_rendering_payload_unreadable(&e) {
+            // The statement form raises it, whatever the layout and the extensions
+            // (corpus:"LT AB Tests"/RenderSaveAsPdf, RenderSaveAsWord, RenderSaveAsXml).
+            if !call.result_used {
+                return Err(Signal::Error(e));
+            }
+            if report.layout == ir::ReportLayout::None {
+                assumptions::assume(Assumption::ReportRenderingPayload);
+                self.hold_error(*e)?;
+                return Ok(Value::Boolean(false));
+            }
+        }
         match (report.layout, !report.extensions.is_empty()) {
             // With no layout the error reaches the caller
             // (corpus:"RXT Report Extension Tests"/SaveAsXml_ExtPreReportError_FailsTheSave).

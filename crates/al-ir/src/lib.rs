@@ -1002,6 +1002,9 @@ pub struct ReportExt {
     /// `OnPreReport` and `OnPostReport` of the extension, as routine indices.
     pub on_pre: Option<usize>,
     pub on_post: Option<usize>,
+    /// `OnPreRendering` of the extension.
+    #[serde(default)]
+    pub on_pre_rendering: Option<usize>,
     /// (item, global slot of the extension that names that item's record).
     pub aliases: Vec<(ItemAnchor, usize)>,
     /// `modify(Item)` blocks.
