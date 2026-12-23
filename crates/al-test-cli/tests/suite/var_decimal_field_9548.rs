@@ -4,7 +4,7 @@
 //! measures keep main's store, unflagged: a negative literal, `-=`, a caller or callee with an attribute no cell has, a
 //! by-value Record parameter, the field that already held a value past the range, a TryFunction callee whose result is
 //! used, `L.Get` at another index, and a write past the range after an earlier write changed the parameter (in the callee,
-//! the caller that passes it on, or an earlier subscriber). The neighbor apps `tests/neighbors/fix-decimal-var-range-9548*` run every cell on a main and a head binary.
+//! the caller that passes it on, or an earlier subscriber). The neighbor apps `fix-decimal-var-range-9548*` of runner PR 9564 run every cell on a main and a head binary.
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
@@ -335,7 +335,7 @@ fn a_caller_or_callee_attribute_or_record_origin_no_cell_has_keeps_main() {
 
 /// A DotNet member writes the parameter by reference (`System.Decimal.TryParse` through the sidecar), leaving the field's
 /// value, before a `:=` past the range (round-6 review): no cell writes the parameter before the raising write, so it keeps
-/// main's store. Neighbor app `tests/neighbors/fix-decimal-var-range-9548-review-r6`.
+/// main's store. Neighbor app `fix-decimal-var-range-9548-review-r6` of runner PR 9564.
 const DOTNET_SRC: &str = r#"
 dotnet { assembly("mscorlib") { type("System.Decimal"; VdDnDecimal) { } } }
 

@@ -21,6 +21,7 @@
 //! `test_control_op`).
 
 use super::*;
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The page of the shape: a Worksheet (ContractRenewalSelection.Page.al:10) that the test's own OpenEdit opened
@@ -49,7 +50,7 @@ impl Session {
         idx: usize,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        self.refresh_host_before_set_value(st)?;
+        self.refresh_host_before_set_value(st, idx, PageMethod::SetValue)?;
         // Taken, so only the first SetValue after the `Next` can read.
         let noted = st.borrow_mut().next_held_row.take();
         if let Some((reached, writes)) = noted

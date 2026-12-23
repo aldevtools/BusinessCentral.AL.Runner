@@ -1,7 +1,6 @@
 //! `First` on a list or part with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open read
-//! stepped back from a full first window over 20 rows above it and stopped there (al-runner issue 9957; open corpus PR,
-//! corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of the newest supported major; assumptions
-//! list-first-above-held-rows and list-open-full-window-rows-before). The fixture is the probe's: rows on every day 1 to N,
+//! stepped back from a full first window over 20 rows above it and stopped there (al-runner issue 9957; corpus:"LT PnF Find List Moves"
+//! writer WD; assumption list-first-above-held-rows). The fixture is the probe's: rows on every day 1 to N,
 //! the first read on a given day.
 //!
 //! The open read asks OnNextRecord(-1) no more once it holds 20 rows above. First reads the row the cursor stands on, reads the
@@ -661,15 +660,13 @@ fn moves_over_held_rows(step: char, count: u32) -> String {
         .collect()
 }
 
-// Pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav PageRun_RecordOnThirtiethOfSixty_Nav); a part marks the assumption.
+// Pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav), for a part by
+// testpage/PnF06FindListMoves.al:2217.
 #[test]
 fn the_open_read_asks_nothing_after_the_twentieth_row_above() {
     let mut b = Built::from_source(SRC);
-    assumptions::clear_hits();
     assert_eq!(text(b.run_in("T", "ListOpen")), OPEN);
-    assert!(!assumptions::take_hits().contains(&Assumption::ListOpenFullWindowRowsBefore));
     assert_eq!(text(b.run_in("T", "PartOpen")), format!("30|U(A):0;{}", &OPEN[3..]));
-    assert!(assumptions::take_hits().contains(&Assumption::ListOpenFullWindowRowsBefore));
 }
 
 #[test]

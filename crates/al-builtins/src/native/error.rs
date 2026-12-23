@@ -45,6 +45,80 @@ pub struct AlError {
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
     pub frames: ErrorFrames,
+    /// The builtin call that raised the error itself ([`AlError::note_raised_by`]). AL code cannot read it; al-vm
+    /// `pages/part_refill_from_host.rs` `measured_error` serves an error at a refilled part's close read only from a call the
+    /// cells measure.
+    pub raised_by: RaisedBy,
+}
+
+/// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:
+/// `call` and `record` stay `None` for an error AL code raised other than by a builtin call (it left a routine first). Like
+/// [`ErrorFrames`] it takes no part in the error's equality.
+#[derive(Clone, Copy, Default)]
+pub struct RaisedBy {
+    /// The builtin call that raised it (al-vm `exec/run.rs` `op_builtin`).
+    pub call: Option<crate::builtin_id::BuiltinId>,
+    /// The record the raising record method ran on (al-vm `records.rs` `record_op`).
+    pub record: Option<RaisedOnRecord>,
+    /// The shape of the TableRelation whose check raised it (al-vm `relations.rs`).
+    pub relation: Option<RelationShape>,
+    /// How the error relates to the error collection (al-vm `errorcollect.rs`).
+    pub collection: Collection,
+    /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
+    /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
+    pub handler: bool,
+}
+
+/// [`RaisedBy::collection`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Collection {
+    /// Neither of the others.
+    #[default]
+    None,
+    /// Left a procedure with `[ErrorBehavior(ErrorBehavior::Collect)]`, or was rethrown by the end of its scope.
+    Scope,
+}
+
+/// The state of the record a record method that raised an error ran on ([`RaisedBy::record`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RaisedOnRecord {
+    pub temporary: bool,
+    /// Moved to another company by `ChangeCompany`.
+    pub other_company: bool,
+}
+
+/// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
+/// condition unless `Other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelationShape {
+    /// No where(): the related field is the related table's one-field primary key.
+    ToOneFieldKey,
+    /// To the Field table, with one const() where().
+    ToFieldTableByOneConst,
+    /// One const() where() on the related table's one-field primary key, the related field outside the key.
+    ByOneConstOnOneFieldKey,
+    Other,
+}
+
+impl PartialEq for RaisedBy {
+    fn eq(&self, _: &RaisedBy) -> bool {
+        true
+    }
+}
+
+impl Eq for RaisedBy {}
+
+impl std::fmt::Debug for RaisedBy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let call = self.call.map_or("none", |id| id.name());
+        f.debug_struct("RaisedBy")
+            .field("call", &call)
+            .field("record", &self.record)
+            .field("relation", &self.relation)
+            .field("collection", &self.collection)
+            .field("handler", &self.handler)
+            .finish()
+    }
 }
 
 /// The frames of an error ([`AlError::frames`]), innermost first: boxed, and nothing until the first frame, so an error
@@ -91,6 +165,37 @@ impl AlError {
     /// Adds the next frame, outward, of the error's call stack.
     pub fn push_frame(&mut self, frame: ErrorFrame) {
         self.frames.0.get_or_insert_with(Default::default).push(frame);
+    }
+
+    /// Notes `id` as the call that raised the error, as builtin call `id` returns it (al-vm `exec/run.rs` `op_builtin`): only
+    /// the first builtin, and only while the error has no frame, so a builtin that ran AL code (a trigger, a codeunit) keeps
+    /// the call inside it that raised the error, and an error AL code raised otherwise keeps `None`.
+    #[cold]
+    pub fn note_raised_by(&mut self, id: crate::builtin_id::BuiltinId) {
+        if self.raised_by.call.is_none() && self.frames().is_empty() {
+            self.raised_by.call = Some(id);
+        }
+    }
+
+    /// Notes the state of `rec`, as a record method on it returns the error (al-vm `records.rs` `record_op`), on the same terms
+    /// as [`AlError::note_raised_by`].
+    #[cold]
+    pub fn note_raised_on(&mut self, rec: &crate::value::RecordState) {
+        if self.raised_by.record.is_none() && self.frames().is_empty() {
+            self.raised_by.record = Some(RaisedOnRecord {
+                temporary: rec.temporary,
+                other_company: rec.company.is_some(),
+            });
+        }
+    }
+
+    /// The error with the assumption marks of `inner` added, for a fresh error that stands for it (`read_hits`, `code_read_hit`,
+    /// `text_read_hit`): a reader of the new error marks what a reader of `inner` would.
+    pub fn with_marks_of(mut self, inner: &AlError) -> AlError {
+        self.read_hits = self.read_hits | inner.read_hits;
+        self.code_read_hit = self.code_read_hit.or(inner.code_read_hit);
+        self.text_read_hit = self.text_read_hit.or(inner.text_read_hit);
+        self
     }
 
     /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
@@ -231,6 +336,22 @@ pub fn with_origin<T>(r: Result<T, Signal>, origin: ErrorOrigin) -> Result<T, Si
     })
 }
 
+/// `s` as the error of a raise site whose `GetLastErrorText(true)` text corpus PR 2462 measured: the flag answers `origin`
+/// through assumption `last-error-flag-runtime-errors`. Only that reader marks it. Each caller cites its cell; a signal
+/// that is no AL error is unchanged.
+pub fn flag_measured(mut s: Signal, origin: ErrorOrigin) -> Signal {
+    if let Signal::Error(e) = &mut s {
+        e.origin = origin;
+        e.text_read_hit = Some(crate::assumptions::Assumption::LastErrorFlagRuntimeErrors);
+    }
+    s
+}
+
+/// [`flag_measured`] where the flag leaves the text as it is.
+pub fn flag_same_text(s: Signal) -> Signal {
+    flag_measured(s, ErrorOrigin::SameText)
+}
+
 /// Refuses what the runtime does not implement (ADR-071 decision 4: the one helper; do not add a private copy). Takes
 /// free text (key `legacy`) or a keyed refusal: `unsupported(refuse!(keys::NAME, "text {}", value))`.
 pub fn unsupported<T>(what: impl Into<Refusal>) -> Result<T, Signal> {
@@ -276,6 +397,15 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
     })))
 }
 
+/// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).
+pub fn mark_collection<T>(r: Result<T, Signal>, how: Collection) -> Result<T, Signal> {
+    if let Err(Signal::Error(mut e)) = r {
+        e.raised_by.collection = how;
+        return Err(Signal::Error(e));
+    }
+    r
+}
+
 /// Non-local control flow (ADR-002, ADR-011).
 #[derive(Debug, Clone)]
 pub enum Signal {
@@ -319,17 +449,19 @@ const MARK_KEPT_BY: &[&str] = &[
     "TestPage.OpenView",
 ];
 
-/// `r`, the result of builtin `id`, as the error leaves it: an error of a global Text or Code variable keeps its answer only
-/// through the builtins of [`MARK_KEPT_BY`] (`AlError::at_unmeasured_boundary` drops it).
+/// `r`, the result of builtin `id`, as the error leaves it: the error notes `id` as the call that raised it
+/// ([`AlError::note_raised_by`]), and an error of a global Text or Code variable keeps its answer only through the builtins of
+/// [`MARK_KEPT_BY`] (`AlError::at_unmeasured_boundary` drops it).
 pub fn leave_builtin<T>(id: crate::builtin_id::BuiltinId, r: Result<T, Signal>) -> Result<T, Signal> {
     match r {
-        Err(Signal::Error(e)) if e.global_text => {
+        Err(Signal::Error(mut e)) => {
+            e.note_raised_by(id);
             let name = id.name().split('#').next().unwrap_or_default();
-            Err(Signal::Error(Box::new(if MARK_KEPT_BY.contains(&name) {
-                *e
+            if e.global_text && !MARK_KEPT_BY.contains(&name) {
+                Err(Signal::Error(Box::new(e.at_unmeasured_boundary())))
             } else {
-                e.at_unmeasured_boundary()
-            })))
+                Err(Signal::Error(e))
+            }
         }
         r => r,
     }
@@ -338,6 +470,22 @@ pub fn leave_builtin<T>(id: crate::builtin_id::BuiltinId, r: Result<T, Signal>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fresh error that stands for another one (a report column's wrapped error) carries its assumption marks.
+    #[test]
+    fn an_error_standing_for_another_keeps_its_marks() {
+        use crate::assumptions::Assumption;
+        let inner = AlError {
+            read_hits: crate::assumptions::HitBits::EMPTY.with(Assumption::EvaluateRecordIdKeyValues),
+            code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+            text_read_hit: Some(Assumption::ErrorGlobalTextForms),
+            ..Default::default()
+        };
+        let e = AlError::default().with_marks_of(&inner);
+        assert!(e.read_hits.has(Assumption::EvaluateRecordIdKeyValues));
+        assert_eq!(e.code_read_hit, Some(Assumption::AutorollbackCommitErrorCode));
+        assert_eq!(e.text_read_hit, Some(Assumption::ErrorGlobalTextForms));
+    }
 
     /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
     /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes

@@ -2,8 +2,9 @@
 //! what the login replay check compares (`Session::state_lines`), plus direct asserts where the render cannot see.
 //!
 //! Conditions of the maintainer (al-runner issue 8211), kept in al-testrun `login_replay.rs`, not here: the key holds
-//! content or SHA-256, never a 64-bit digest; the test codeunit stays in the key. The image holds `Session::test_object`
-//! by value, so an image is only ever thawed into a session of the same test codeunit.
+//! content or SHA-256, never a 64-bit digest. The image does not hold `Session::test_object` (a target keeps its own);
+//! the start's key holds the codeunit only when the login read it (ADR-073 amendment 2026-12-19), so an image is thawed
+//! into a session of another test codeunit when the login never read it.
 
 use super::*;
 use crate::{Engine, Instance, Session};
@@ -449,6 +450,20 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(ours.ascending, theirs.ascending);
 }
 
+/// The note on a filter a writer without a reading cell put there (`records/filter_writer.rs`) comes back with the filter.
+#[test]
+fn a_record_keeps_the_note_on_its_filters_writer() {
+    let mut f = fx();
+    f.run("FillTemps");
+    f.run("FilterTemps");
+    record_of(f.get("T1")).borrow_mut().filters.note_unread_writer(|_| true);
+    let mut twin = round_trip(&mut f.session);
+    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
+    let theirs = theirs.borrow();
+    assert!(!theirs.filters.is_empty());
+    assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
+}
+
 fn ref_array(v: Value) -> Rc<RefCell<Vec<Value>>> {
     match v {
         Value::Array(a) => a,
@@ -563,6 +578,18 @@ fn media_object() -> al_builtins::media::MediaObject {
         stream_call: None,
         logo_icon: None,
     }
+}
+
+/// A followed row whose new version is in doubt stays so, and the rows of the batch stay certain (al-runner issue 10598).
+#[test]
+fn a_rewritten_row_of_an_insert_batch_is_kept() {
+    let mut f = fx();
+    f.session.tx.followed = crate::records::FollowedRows::with_a_rewritten_row();
+    let image = image(&mut f.session);
+    let twin = thaw(&f.session, &image);
+    let doubt = |version| twin.tx.followed.of(7, &None, version).map(|b| b.doubt);
+    assert_eq!(doubt(12), Some(true));
+    assert_eq!((doubt(6), doubt(8), doubt(9)), (Some(false), Some(false), None));
 }
 
 #[test]
@@ -818,6 +845,19 @@ fn the_render_takes_every_value_the_image_takes() {
         f.run("ReadCollections"),
         outcome(&mut twin, f.keeper, "ReadCollections")
     );
+}
+
+// The starts' caps ask every kept image for its bytes on each session (`login_start.rs` `State::bytes`), so the walk over
+// the nodes is made once: a node added after the first answer does not change it (an image is never changed after it is
+// made; the test plants the node to show the answer is kept).
+#[test]
+fn the_kept_bytes_are_measured_once() {
+    let mut f = fx();
+    f.run("FillTemps");
+    let mut image = image(&mut f.session);
+    let first = image.kept_bytes();
+    image.arena.nodes.push(arena::Node::Array(Vec::new()));
+    assert_eq!(image.kept_bytes(), first);
 }
 
 #[test]
@@ -1100,6 +1140,11 @@ fn thaw_target_why_names_what_keeps_a_session_from_a_start() {
     let mut s = new_session(&f.session);
     s.enable_coverage();
     assert_eq!(s.thaw_target_why(), Some("coverage"));
+    // The impact trace (`--affected`): a held login is not thawed, so the login runs in the session and its trace
+    // lands in the record of the session's codeunit.
+    let mut s = new_session(&f.session);
+    s.enable_impact_trace();
+    assert_eq!(s.thaw_target_why(), Some("coverage"));
     let mut s = new_session(&f.session);
     s.trace_faults(true);
     assert_eq!(s.thaw_target_why(), Some("fault_trace"));
@@ -1253,6 +1298,194 @@ fn a_thaw_onto_a_store_without_the_tables_the_login_changed_refuses() {
     assert_eq!((lines_without_sql(&mut target), table_rows(&mut target, f.row)), before);
 }
 
+/// The image's own data, broken one way per entry: an xRec chain that is a cycle, a set that is the xRec set of two
+/// sets, a singleton that names a node of another kind, and one that names no node.
+fn broken_images(f: &mut Fx) -> Vec<(LoginImage, &'static str)> {
+    use arena::{Node, NodeId};
+    let kinds: [&'static str; 4] = ["xRec cycle", "xRec of two", "kind", "range"];
+    (kinds.into_iter())
+        .map(|how| {
+            let mut image = image(&mut f.session);
+            assert!(
+                !image.singletons.is_empty(),
+                "the image holds a SingleInstance codeunit"
+            );
+            let nodes = &mut image.arena.nodes;
+            let next = |nodes: &Vec<Node>, k: u32| NodeId(nodes.len() as u32 + k);
+            match how {
+                "xRec cycle" => {
+                    let (a, b) = (next(nodes, 0), next(nodes, 1));
+                    nodes.push(Node::Globals {
+                        instances: Vec::new(),
+                        xrec: Some(b),
+                    });
+                    nodes.push(Node::Globals {
+                        instances: Vec::new(),
+                        xrec: Some(a),
+                    });
+                }
+                "xRec of two" => {
+                    let child = next(nodes, 0);
+                    nodes.push(Node::Globals {
+                        instances: Vec::new(),
+                        xrec: None,
+                    });
+                    nodes.push(Node::Globals {
+                        instances: Vec::new(),
+                        xrec: Some(child),
+                    });
+                    nodes.push(Node::Globals {
+                        instances: Vec::new(),
+                        xrec: Some(child),
+                    });
+                }
+                "kind" => {
+                    let array = next(nodes, 0);
+                    nodes.push(Node::Array(Vec::new()));
+                    image.singletons[0].1 = array;
+                }
+                _ => image.singletons[0].1 = next(nodes, 5),
+            }
+            (image, how)
+        })
+        .collect()
+}
+
+// An image whose own data is broken (its arena, issue 9016) is not thawn: the thaw answers `NotThawed::Image` before it
+// changes anything, so the replay's target runs its login instead of a test thread panicking; the same target then takes
+// an image that is whole.
+#[test]
+fn a_thaw_of_an_image_with_broken_data_refuses_and_leaves_the_target_as_it_was() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    for (broken, how) in broken_images(&mut f) {
+        let mut target = new_session(&f.session);
+        let rows = |s: &mut Session| format!("{:?}", s.store_mut().export_committed());
+        let before = (lines_without_sql(&mut target), rows(&mut target), target.temps.len());
+        assert!(
+            matches!(target.thaw_login_image(&broken), Err(NotThawed::Image(_))),
+            "{how}"
+        );
+        assert_eq!(
+            (lines_without_sql(&mut target), rows(&mut target), target.temps.len()),
+            before,
+            "{how}"
+        );
+        let whole = image(&mut f.session);
+        target
+            .thaw_login_image(&whole)
+            .unwrap_or_else(|why| panic!("{how}: {}", why.reason()));
+        assert_eq!(
+            lines_without_sql(&mut target),
+            lines_without_sql(&mut f.session),
+            "{how}"
+        );
+    }
+}
+
+/// The image of Keeper's run with a node of `kind` named in a field value place (`place`), where the freezer writes only
+/// plain values, Blobs and RecordIds (`Walker::field_values`).
+fn image_with_field_node(f: &mut Fx, place: &str, blob: bool) -> LoginImage {
+    use arena::{Frozen, Node, NodeId};
+    let mut image = image(&mut f.session);
+    let at = NodeId(image.arena.nodes.len() as u32);
+    image.arena.nodes.push(if blob {
+        Node::Blob(Default::default())
+    } else {
+        Node::Array(Vec::new())
+    });
+    let named = Frozen::Node(at);
+    match place {
+        "fetched row" => image.arena.nodes.push(Node::Row(vec![named])),
+        "temporary row" => image.arena.nodes.push(Node::TempTable(temps::TempImage {
+            tables: vec![temps::TempTableRows {
+                company: String::new(),
+                object: 0,
+                pk_storage: Default::default(),
+                rows: vec![(Vec::new(), vec![named])],
+            }],
+            empty_blob_insert: None,
+            copy_targets: Vec::new(),
+        })),
+        _ => {
+            let record = (image.arena.nodes.iter_mut())
+                .find_map(|n| match n {
+                    Node::Record(r) => Some(r),
+                    _ => None,
+                })
+                .expect("the image holds a record");
+            record.plant(place, named);
+        }
+    }
+    image
+}
+
+// A field value place of the image names only what the freezer writes there (a Blob, a RecordId, plain values): a node
+// of another kind refuses the thaw (`NotThawed::Image`) in each place, and a Blob is taken in each (reviewer bot, PR
+// 9497, round 1).
+#[test]
+fn a_node_of_the_wrong_kind_in_a_field_value_place_refuses_the_thaw() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    for place in [
+        "field",
+        "mark",
+        "position",
+        "saved system id",
+        "fetched row",
+        "temporary row",
+    ] {
+        let mut target = new_session(&f.session);
+        let wrong = image_with_field_node(&mut f, place, false);
+        assert!(
+            matches!(target.thaw_login_image(&wrong), Err(NotThawed::Image(_))),
+            "an array in a {place}"
+        );
+        let mut target = new_session(&f.session);
+        let blob = image_with_field_node(&mut f, place, true);
+        target
+            .thaw_login_image(&blob)
+            .unwrap_or_else(|why| panic!("a Blob in a {place}: {}", why.reason()));
+    }
+}
+
+// A refused thaw leaves the SQL counters as they were: the rows go on a copy of the store, and its rollback and commit
+// are store operations of this thread that the counters compare (`sqlcount.rs`, `left_inactive`). A target at rest after
+// a Commit stays at rest (reviewer bot, PR 9497, round 1).
+#[test]
+fn a_refused_thaw_leaves_the_sql_counters_of_a_committed_target_at_rest() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    for (broken, how) in broken_images(&mut f) {
+        let mut target = new_session(&f.session);
+        target.commit_transaction();
+        let before = target.state_lines();
+        assert!(!before.lines.iter().all(|l| !l.starts_with("sql ")), "{how}: at rest");
+        assert!(matches!(target.thaw_login_image(&broken), Err(NotThawed::Image(_))));
+        let after = target.state_lines();
+        assert_eq!(after.lines, before.lines, "{how}");
+        assert_eq!(after.opaque.len(), before.opaque.len(), "{how}");
+    }
+}
+
+// An image that marks emptied a table the target holds no entry for (its own rows broken, issue 9016) is not thawn: the
+// thaw answers `NotThawed::Rows` before it changes anything.
+#[test]
+fn a_thaw_of_an_image_that_marks_emptied_a_table_with_no_entry_refuses() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    let mut broken = image(&mut f.session);
+    broken.rows.plant_emptied(("No such company".into(), 50199));
+    let mut target = new_session(&f.session);
+    let rows = |s: &mut Session| format!("{:?}", s.store_mut().export_committed());
+    let before = (lines_without_sql(&mut target), rows(&mut target));
+    assert_eq!(target.thaw_login_image(&broken), Err(NotThawed::Rows));
+    assert_eq!((lines_without_sql(&mut target), rows(&mut target)), before);
+}
+
 // A Commit at a type other than Update keeps the type and marks it `commit-keeps-transaction-type`
 // (`Session::keep_type_at_commit`). Code that reads CurrentTransactionType before the first test method starts is flagged
 // through that mark, so the twin must carry it.
@@ -1380,4 +1613,266 @@ fn an_emptied_xml_node_keeps_its_mark_through_the_image() {
         lines.iter().any(|l| l.contains("XmlNode (empty) NotFound")),
         "{lines:?}"
     );
+}
+
+// A saved SystemId of a record's read is a field value: the image's own read names a node of another kind there and the
+// thaw refuses (`NotThawed::Image`); a saved Guid is taken (reviewer bot, PR 9497, round 3).
+#[test]
+fn a_saved_system_id_of_the_wrong_kind_refuses_the_thaw_and_a_guid_is_taken() {
+    use arena::Frozen;
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    fn record(image: &mut LoginImage) -> &mut record::RecordNode {
+        (image.arena.nodes.iter_mut())
+            .find_map(|n| match n {
+                arena::Node::Record(r) => Some(&mut **r),
+                _ => None,
+            })
+            .expect("the image holds a record")
+    }
+    let mut wrong = image(&mut f.session);
+    let at = arena::NodeId(wrong.arena.nodes.len() as u32);
+    wrong.arena.nodes.push(arena::Node::Array(Vec::new()));
+    record(&mut wrong).plant("saved system id", Frozen::Node(at));
+    let mut target = new_session(&f.session);
+    assert!(matches!(target.thaw_login_image(&wrong), Err(NotThawed::Image(_))));
+    let mut guid = image(&mut f.session);
+    record(&mut guid).plant("saved system id", Frozen::Plain(plain::Plain::Guid([7; 16])));
+    let mut taken = new_session(&f.session);
+    taken
+        .thaw_login_image(&guid)
+        .unwrap_or_else(|why| panic!("a saved Guid: {}", why.reason()));
+    // The installed record's own read kept the Guid the image saved, not a Null in its place.
+    let kept = taken.codeunit_instance(f.keeper).borrow().globals.iter().any(|g| {
+        matches!(g, Value::Record(r) if matches!(
+            &r.borrow().own_read.0, Some(m) if matches!(m.system_id, Value::Guid(id) if id == [7; 16])))
+    });
+    assert!(kept, "a record of the keeper holds the saved Guid in its own read");
+}
+
+/// The image of Keeper's run with a JSON tree planted in its arena: a JsonObject cell under which `child` is the one
+/// child (an `"object"` or an `"array"` entry), or whose parent is `child` (`"parent"`). `child` is a JsonToken cell
+/// whose payload is a RecordId when `payload_is_json` is false.
+fn image_with_json_link(f: &mut Fx, place: &str, payload_is_json: bool) -> LoginImage {
+    use arena::{Node, NodeId};
+    use library::LibraryNode;
+    let mut image = image(&mut f.session);
+    let tree = NodeId(image.arena.nodes.len() as u32);
+    let child = NodeId(tree.0 + 1);
+    let (kids, parent, how) = match place {
+        "parent" => (Vec::new(), Some(child), "object"),
+        "array" => (vec![child], None, "array"),
+        _ => (vec![child], None, "object"),
+    };
+    let json = |kids, parent, how| LibraryNode::Json(Box::new(json::JsonFrozen::plant(how, kids, parent)));
+    image
+        .arena
+        .nodes
+        .push(Node::Library(LibraryKind::JsonObject, json(kids, parent, how)));
+    image.arena.nodes.push(Node::Library(
+        LibraryKind::JsonToken,
+        if payload_is_json {
+            json(Vec::new(), None, "array")
+        } else {
+            LibraryNode::RecordId {
+                table: 0,
+                table_no: 0,
+                name: String::new(),
+                key: Vec::new(),
+            }
+        },
+    ));
+    image
+}
+
+// A JSON child link or parent link that leads back to its own node is a broken image, in each direction: a self-link and
+// a two-cell cycle are refused (`NotThawed::Image`) before the thaw builds a cell, where the JSON writer and `Path()` would
+// recurse without end; a tree whose child names its parent weakly thaws (reviewer bot, PR 9497, round 5).
+#[test]
+fn json_links_that_lead_back_to_their_own_node_refuse_the_thaw() {
+    use arena::{Node, NodeId};
+    use library::LibraryNode;
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    type Cell = (Vec<usize>, Option<usize>);
+    let cases: [(&str, [Cell; 2]); 5] = [
+        ("a tree with a weak parent", [(vec![1], None), (vec![], Some(0))]),
+        ("a child that is its own cell", [(vec![0], None), (vec![], None)]),
+        ("two cells that hold each other", [(vec![1], None), (vec![0], None)]),
+        ("a parent that is its own cell", [(vec![], Some(0)), (vec![], None)]),
+        (
+            "two cells that are each other's parent",
+            [(vec![], Some(1)), (vec![], Some(0))],
+        ),
+    ];
+    for (name, cells) in cases {
+        let mut image = image(&mut f.session);
+        let first = image.arena.nodes.len();
+        for (kids, parent) in cells {
+            let plant = |i: usize| NodeId((first + i) as u32);
+            image.arena.nodes.push(Node::Library(
+                LibraryKind::JsonToken,
+                LibraryNode::Json(Box::new(json::JsonFrozen::plant(
+                    "array",
+                    kids.into_iter().map(plant).collect(),
+                    parent.map(plant),
+                ))),
+            ));
+        }
+        let refused = new_session(&f.session).thaw_login_image(&image);
+        assert_eq!(
+            refused.is_ok(),
+            name == "a tree with a weak parent",
+            "{name}: {refused:?}"
+        );
+        if let Err(why) = refused {
+            assert!(matches!(why, NotThawed::Image(_)), "{name}: {why:?}");
+        }
+    }
+}
+
+// A JSON tree names its children and its parent by node: the thaw takes a cell that is a JSON one by its tag and by its
+// payload, and refuses (`NotThawed::Image`) a JSON-tagged cell filled from another payload, where the JSON writer would
+// panic on it later (reviewer bot, PR 9497, round 3).
+#[test]
+fn a_json_link_to_a_cell_with_another_payload_refuses_the_thaw() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    for place in ["object", "array", "parent"] {
+        let wrong = image_with_json_link(&mut f, place, false);
+        assert!(
+            matches!(
+                new_session(&f.session).thaw_login_image(&wrong),
+                Err(NotThawed::Image(_))
+            ),
+            "a {place} link to a JSON-tagged cell with a RecordId payload"
+        );
+        let whole = image_with_json_link(&mut f, place, true);
+        new_session(&f.session)
+            .thaw_login_image(&whole)
+            .unwrap_or_else(|why| panic!("a {place} link to a JSON cell: {}", why.reason()));
+    }
+}
+
+// The check's twin starts from the bytes of the session's data before its login (`LoginBase::portable`), which do not hold
+// the flag "the data is what a test codeunit left": the twin of such a session lacked it, and the check named
+// `field.codeunit_left` as a difference of the round trip and of the replay against the run (BC 29 testlibraries pass).
+#[test]
+fn the_twin_of_a_session_that_starts_from_what_a_codeunit_left_starts_from_it_too() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.codeunit_left = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(twin.starts_from_what_a_codeunit_left());
+}
+
+// The session's data before its login says "a codeunit left it" also while the session runs inside its test codeunit
+// (`Session::data_now`); the twin starts as the session did, with the session's own flag: a session that did not start
+// from what a codeunit left has a twin that did not either (every round trip of the BC 27, 28 and 29 main passes named
+// `field.codeunit_left`).
+#[test]
+fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.in_test_codeunit = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(!twin.starts_from_what_a_codeunit_left());
+}
+
+// A login-created SingleInstance codeunit that holds a declared TestPage no call touched (corpus
+// FailedInsertDatabaseHookEffects.al:89, :98; corpus:"LGN RF Hub"/RF_Hub_Rows, LgnRunnerSessionsFill.al:392-393): the image
+// holds a closed page of the same object. A page a call opened, trapped, shared or changed stays refused.
+const PAGE_SRC: &str = r#"
+table 50100 Row
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+page 50110 CardPg
+{
+    PageType = Card;
+    SourceTable = Row;
+    layout { area(content) { field(Id; Rec.Id) { } } }
+}
+codeunit 50111 Holder
+{
+    SingleInstance = true;
+    var
+        Tp: TestPage CardPg; Tp2: TestPage CardPg; Pg: Page CardPg; R: Record Row;
+    procedure OpenIt() begin Tp.OpenView(); end;
+    procedure OpenAndClose() begin Tp.OpenView(); Tp.Close(); end;
+    procedure TrapIt() begin Tp.Trap(); end;
+    procedure LookupIt() begin Pg.LookupMode(true); end;
+    procedure SetRecordIt() begin Pg.SetRecord(R); end;
+    procedure SetViewIt() begin Pg.SetTableView(R); end;
+}
+"#;
+
+fn page_session() -> (Session, usize, usize) {
+    let l = al_testkit::compile(PAGE_SRC);
+    let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let at = |name: &str| engine.program.objects.iter().position(|o| o.name == name).expect(name);
+    let (holder, page) = (at("Holder"), at("CardPg"));
+    let mut s = Session::new(engine);
+    s.codeunit_instance(holder);
+    (s, holder, page)
+}
+
+#[test]
+fn a_declared_test_page_a_login_single_holds_is_imaged_as_a_closed_page() {
+    let (mut s, holder, page) = page_session();
+    let image = image(&mut s);
+    let mut twin = thaw(&s, &image);
+    // Read in place: a clone of the handle is a second holder.
+    let single = twin.codeunit_instance(holder);
+    let mut pages = Vec::new();
+    for global in ["Tp", "Tp2", "Pg"] {
+        let at = slot(&twin, holder, global);
+        let Value::TestPage(h) = &single.borrow().globals[at] else {
+            panic!("{global} holds no TestPage")
+        };
+        assert_eq!(crate::pages::state::never_opened(h), Some(page as u32), "{global}");
+        pages.push(h.get::<Rc<RefCell<crate::pages::state::PageState>>>().unwrap().clone());
+    }
+    drop(single);
+    // Each global holds its own page.
+    assert!(!Rc::ptr_eq(&pages[0], &pages[1]));
+    drop(pages);
+    // The thawed page opens as a declared one does.
+    answer(&mut twin, holder, "OpenIt");
+}
+
+#[test]
+fn a_test_page_a_call_touched_or_another_value_shares_is_refused_as_before() {
+    // The page client's own state (`field pages`, `events.pages_with_instance`) refuses the session first when a page was opened,
+    // trapped or given a record; the page value refuses the others.
+    let page = "TestPage (outside the session)";
+    for (routine, reason) in [
+        ("OpenIt", "field pages"),
+        ("OpenAndClose", "field pages"),
+        ("TrapIt", "field pages"),
+        ("LookupIt", page),
+        ("SetRecordIt", "field events.pages_with_instance"),
+        ("SetViewIt", page),
+        ("share", page),
+    ] {
+        let (mut s, holder, _) = page_session();
+        if routine == "share" {
+            let tp = get(&mut s, holder, "Tp");
+            let at = slot(&s, holder, "Tp2");
+            s.codeunit_instance(holder).borrow_mut().globals[at] = tp;
+        } else {
+            answer(&mut s, holder, routine);
+        }
+        s.commit_transaction();
+        let why = s.login_image(&crate::LoginBase::before_everything()).map(|_| ());
+        assert_eq!(why.map_err(|w| w.reason()), Err(reason.to_string()), "{routine}");
+    }
 }
