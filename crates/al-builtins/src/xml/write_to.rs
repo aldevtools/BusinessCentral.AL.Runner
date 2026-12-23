@@ -72,12 +72,11 @@ pub(super) fn node_write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>,
 /// Whether `WriteTo` with XmlWriteOptions raises where the check stopped at `bad`, as pinned by
 /// corpus:"Xml Invalid Chars Paths" and corpus:"Xml Invalid Chars Elem Paths" (observations `DocOptText`, `DocOptStream`):
 /// a document through its own type, without a declaration, its only child the root element, with `PreserveWhitespace(true)`;
-/// the character
+/// the root holds nothing but the value ([`holds_one_thing`]); the character
 /// - one of [`MEASURED_IN_TEXT`] in a text of the root;
 /// - U+0001 in a comment, CDATA or processing instruction of the root, or in the root's first attribute or namespace.
 ///
-/// The root's other children are written before it as in a valid document. Every other shape keeps main's result,
-/// the text written whole without an error.
+/// Every other shape keeps main's result, the text written whole without an error.
 fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwritable) -> bool {
     let Some((_, place)) = &bad.value_start else {
         return false;
@@ -92,7 +91,8 @@ fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwrit
     // With options, `AddUtf8` is a document without a declaration, one root element and `PreserveWhitespace(true)`.
     let measured_document = recv == Receiver::Own
         && kind(h) == "XmlDocument"
-        && matches!(outstream_declaration(h, Some(options)), Some(OutDecl::AddUtf8));
+        && matches!(outstream_declaration(h, Some(options)), Some(OutDecl::AddUtf8))
+        && children_of(h).iter().all(holds_one_thing);
     measured_value && measured_document
 }
 

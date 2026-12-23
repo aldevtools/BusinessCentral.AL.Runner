@@ -149,31 +149,6 @@ codeunit 78622 "NB XI Pinned"
         L.Same('x&#x1;y', E.InnerXml());
     end;
 
-    // The value's place is the same as in the measured cells; the other children are written as always.
-    [Test]
-    procedure InnerXml_TextBesideComment()
-    var
-        E: XmlElement;
-    begin
-        E := XmlElement.Create('a', '', L.Bad(1));
-        E.Add(XmlComment.Create('c'));
-        L.Same('x&#x1;y<!--c-->', E.InnerXml());
-    end;
-
-    [Test]
-    procedure Options_CommentAfterElement()
-    var
-        E: XmlElement;
-        Doc: XmlDocument;
-    begin
-        E := XmlElement.Create('a');
-        E.Add(XmlElement.Create('b'));
-        E.Add(XmlComment.Create(L.Bad(1)));
-        Doc := L.InDoc(E);
-        L.Same('Argument before', L.OptText(Doc));
-        L.Same('Argument ' + Head8 + '<a><b /><!--', L.OptStream(Doc));
-    end;
-
     [Test]
     procedure InnerXml_CodeFFFF()
     begin
@@ -301,6 +276,62 @@ codeunit 78623 "NB XI Kept"
         L: Codeunit "NB XI Lib";
         Head: Label '<?xml version="1.0" encoding="utf-16"?>', Locked = true;
         Head8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>', Locked = true;
+
+    [Test]
+    procedure InnerXml_TextBesideComment()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a', '', L.Bad(1));
+        E.Add(XmlComment.Create('c'));
+        L.Same('x#1;y<!--c-->', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_TextOfElementWithAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a', '', L.Bad(1));
+        E.SetAttribute('b', '1');
+        L.Same('x#1;y', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure Options_CommentAfterElement()
+    var
+        E: XmlElement;
+        Doc: XmlDocument;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlElement.Create('b'));
+        E.Add(XmlComment.Create(L.Bad(1)));
+        Doc := L.InDoc(E);
+        L.Same('ok ' + Head + '<a><b /><!--x#1;y--></a>', L.OptText(Doc));
+        L.Same('ok ' + Head8 + '<a><b /><!--x#1;y--></a>', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_AttributeOfElementWithText()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a', '', 't');
+        E.SetAttribute('b', L.Bad(1));
+        L.Same('ok ' + Head + '<a b="x#1;y">t</a>', L.OptText(L.InDoc(E)));
+    end;
+
+    [Test]
+    procedure Namespace_WithText_StreamWithoutOptions()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1), 't')), OutS);
+        L.Same('ok ' + Head8 + '#13;#10;<a xmlns="x#1;y">t</a>', L.Answer(Ok, Row));
+    end;
 
     [Test]
     procedure InnerXml_TextOfChildElement()

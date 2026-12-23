@@ -33,6 +33,21 @@ pub(super) fn escape_dom_text(s: &str, out: &mut String) {
 /// (corpus:"Xml Invalid Chars Elem Paths"). Half of a surrogate pair is refused when the element is made.
 pub(super) const MEASURED_IN_TEXT: &[char] = &['\u{1}', '\u{8}', '\u{B}', '\u{C}', '\u{1F}', '\u{FFFE}', '\u{FFFF}'];
 
+/// Whether `el` is an element as corpus:"Xml Invalid Chars Paths" and corpus:"Xml Invalid Chars Elem Paths" wrote it: without a
+/// prefix, and with one thing only, a namespace, an attribute or a child.
+pub(super) fn holds_one_thing(el: &Handle) -> bool {
+    with(el, |d| match d {
+        XData::Element {
+            prefix,
+            ns,
+            attrs,
+            children,
+            ..
+        } => prefix.is_empty() && usize::from(!ns.is_empty()) + attrs.len() + children.len() == 1,
+        _ => false,
+    })
+}
+
 /// `s` with each character of [`MEASURED_IN_TEXT`] as a character reference in capital hex digits, `&#x1;`, `&#x1F;`
 /// (corpus:"Xml Invalid Chars Elem Paths"/ElemText_InnerXml_Disallowed).
 fn with_char_refs(s: &str) -> String {
@@ -111,7 +126,7 @@ pub(super) struct Unwritable {
     /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction on its own,
     /// beside the root or one level down with no text before it, of the first attribute of an element, or of the second
     /// attribute of the element written on its own, where the element and the attributes have no namespace or prefix
-    /// ([`Lead`]); and up to the namespace of the element written or of the root, where it has no prefix and no attributes
+    /// ([`Lead`]); and up to the namespace of the element written or of the root, where it has no prefix, attributes or children
     /// (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths). `None` in every other place.
     pub(super) value_start: Option<(String, Place)>,
 }
@@ -151,7 +166,7 @@ enum Lead<'a> {
         name: &'a str,
         earlier: Option<(&'a str, &'a str)>,
     },
-    /// The namespace of the element `local`, which has no prefix and no attributes.
+    /// The namespace of the element `local`, which has no prefix, attributes or children.
     Namespace { local: &'a str },
 }
 
@@ -462,7 +477,7 @@ impl Writer {
                 })
             })
             .collect();
-        let own_namespace = (self.level, prefix, attrs.is_empty()) == (0, "", true);
+        let own_namespace = (self.level, prefix, attrs.len(), children.len()) == (0, "", 0, 0);
         self.guard(ns, false, &[], own_namespace.then_some(Lead::Namespace { local }))?;
         let alone = (self.level, self.out.is_empty()) == (0, true);
         for (i, (_, al, ans, av)) in items.iter().enumerate() {
@@ -791,10 +806,11 @@ pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     let mut w = Writer::new(false);
     // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
-    // A text child writes a character XML 1.0 does not allow as a character reference; a comment, CDATA or processing
+    // An only child that is a text writes a character XML 1.0 does not allow as a character reference; a comment, CDATA or processing
     // instruction keeps it (corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths, /TextNode_u0001_AllPaths,
     // /Comment_u0001_AllPaths, /CData_u0001_AllPaths, /PIData_u0001_AllPaths, observation `InnerXml`).
-    w.char_refs = true;
+    // Other shapes are not measured and keep the character raw.
+    w.char_refs = holds_one_thing(h);
     for c in children_of(h) {
         w.node(&c)?;
     }
