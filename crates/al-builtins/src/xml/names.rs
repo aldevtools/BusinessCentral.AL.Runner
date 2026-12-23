@@ -80,9 +80,12 @@ pub(super) fn namespace_prefix(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [
         .map(Ok)
         .unwrap_or_else(|| match parent_of(&h) {
             // A detached attribute made with a namespace has the prefix `p0` (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering
-            // `detached_prefix`); an attached one is not pinned.
+            // `detached_prefix`).
             None => Ok("p0".to_string()),
-            Some(_) => unsupported("NamespacePrefix of an attached attribute made with a namespace (not pinned)"),
+            Some(_) => match attached_prefix(&h) {
+                Some(p) => Ok(p),
+                None => unsupported("NamespacePrefix of an attached attribute made with a namespace (not pinned)"),
+            },
         })?
         .into(),
     ))

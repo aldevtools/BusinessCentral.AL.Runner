@@ -13,13 +13,22 @@ pub struct NsDecl {
 
 /// The declarations of an `XmlNamespaceManager` and its scope depth (0 before any PushScope). The behavior is pinned by
 /// corpus:"LT P104 NsManager" (BC 27, 28, 29); each method cites its tests.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct NsScopes {
     decls: Vec<NsDecl>,
     scope: u32,
+    /// Whether PushScope ever ran.
+    scoped: bool,
+    /// The XmlNameTable it was given, shared with the variables that hold it.
+    table: Option<Handle>,
 }
 
 impl NsScopes {
+    /// No test reads the name table after PushScope or RemoveNamespace ([`forget_names`]).
+    fn forget_table_names(&self) -> Result<(), Signal> {
+        self.table.as_ref().map_or(Ok(()), forget_names)
+    }
+
     /// The newest declaration of `prefix`, if any, and whether an older live one stands behind a removed newest one.
     fn newest(&self, prefix: &str) -> Result<Option<&NsDecl>, Signal> {
         let mut it = self.decls.iter().rev().filter(|d| d.prefix == prefix);
@@ -99,15 +108,26 @@ pub(super) fn with_manager<R>(
     }
 }
 
-/// `NameTable(NewValue)` is accepted and has no effect (names are compared as text);
-/// reading it back is not pinned.
-/// (corpus:"Probe Xml Contracts"/XmlDocument_SelectNodes_DefaultNamespace_NeedsAPrefixedName)
+/// `NameTable(Table)` and `NameTable := Table`: the manager shares the table from now on, and `NameTable()` gives it back
+/// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`). A manager with declarations
+/// that had no table yet and never opened a scope loses them when it takes the table of a document
+/// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_AfterAddNamespace); in any other state that is not measured, and
+/// it keeps them. Reading the table of a manager that was given none is not pinned.
 pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    manager_cell(r)?;
-    if a.is_empty() {
-        return unsupported("XmlNamespaceManager.NameTable read back (not pinned)");
-    }
-    Ok(Value::Null)
+    let Some(new) = a.first() else {
+        return match with_manager(r, |m| Ok(m.table.clone()))? {
+            Some(table) => Ok(tagged("XmlNameTable", table)),
+            None => unsupported("XmlNamespaceManager.NameTable read back (not pinned)"),
+        };
+    };
+    let (table, unused_document_table) = take(new)?;
+    with_manager(r, |m| {
+        if unused_document_table && m.table.is_none() && !m.scoped {
+            m.decls.clear();
+        }
+        m.table = Some(table);
+        Ok(Value::Null)
+    })
 }
 
 /// `AddNamespace(Prefix, Uri)`: a prefix the current scope already declares gets the new namespace in place, so a lookup of
@@ -118,6 +138,12 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     with_manager(r, |m| {
         let scope = m.scope;
+        // Measured without a scope only (`Y29_NameTable_AssignForm_*`).
+        if let Some(table) = &m.table {
+            if !m.scoped {
+                add_declared(table, &prefix, &uri)?;
+            }
+        }
         match m
             .decls
             .iter_mut()
@@ -180,6 +206,8 @@ pub(super) fn manager_has_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 pub(super) fn manager_push_scope(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     with_manager(r, |m| {
         m.scope += 1;
+        m.scoped = true;
+        m.forget_table_names()?;
         Ok(Value::Null)
     })
 }
@@ -205,6 +233,7 @@ pub(super) fn manager_remove_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     with_manager(r, |m| {
         let scope = m.scope;
+        m.forget_table_names()?;
         for d in m.decls.iter_mut().rev().take_while(|d| d.scope == scope) {
             if d.prefix == prefix && d.uri.as_deref() == Some(uri.as_str()) {
                 d.uri = None;

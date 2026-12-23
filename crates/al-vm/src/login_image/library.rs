@@ -24,7 +24,7 @@ pub(crate) enum LibraryNode {
     XmlNodeOfUnassignedElement,
     ClosedRecordRef,
     HandedContext,
-    XmlNameTable,
+    XmlNameTable(al_builtins::xml::NameTable),
     /// A TextBuilder's or BigText's text as the cell holds it: a `Txt` keeps a lone surrogate half, a `String` would
     /// hold U+FFFD in its place (issue 9202).
     Text(Txt),
@@ -119,7 +119,7 @@ impl Walker<'_> {
             L::XmlNodeOfUnassignedElement => N::XmlNodeOfUnassignedElement,
             L::ClosedRecordRef => N::ClosedRecordRef,
             L::HandedContext => N::HandedContext,
-            L::XmlNameTable => N::XmlNameTable,
+            L::XmlNameTable(t) => N::XmlNameTable(t.clone()),
             L::Text(_) if *kind == LibraryKind::SecretText => return Err(never(path, "SecretText")),
             L::Text(t) => N::Text(t.clone()),
             L::TextCap(t, n) => N::TextCap(t.clone(), *n),
@@ -248,7 +248,7 @@ impl Maker<'_> {
             N::XmlNodeOfUnassignedElement => L::XmlNodeOfUnassignedElement,
             N::ClosedRecordRef => L::ClosedRecordRef,
             N::HandedContext => L::HandedContext,
-            N::XmlNameTable => L::XmlNameTable,
+            N::XmlNameTable(t) => L::XmlNameTable(t.clone()),
             N::Text(t) => L::Text(t.clone()),
             N::TextCap(t, n) => L::TextCap(t.clone(), *n),
             N::SystemTable(n) => L::SystemTable(*n),

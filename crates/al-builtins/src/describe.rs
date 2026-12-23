@@ -193,7 +193,7 @@ impl Describe for LibraryValue {
             LibraryValue::Xml(_) => "an XML node".into(),
             LibraryValue::XmlList(..) => "XmlNodeList".into(),
             LibraryValue::XmlAttrs(_) => "XmlAttributeCollection".into(),
-            LibraryValue::XmlNameTable => "XmlNameTable".into(),
+            LibraryValue::XmlNameTable(_) => "XmlNameTable".into(),
             LibraryValue::XmlReadOptions { .. } => "XmlReadOptions".into(),
             LibraryValue::XmlWriteOptions { .. } => "XmlWriteOptions".into(),
             LibraryValue::File(_) => "File".into(),

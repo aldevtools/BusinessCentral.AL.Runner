@@ -172,12 +172,12 @@ fn library_heap(l: &LibraryNode) -> usize {
         LibraryNode::RecordId { name, key, .. } => name.len() + all(key),
         LibraryNode::UserNameFieldRef { value, .. } => value.as_ref().map_or(0, String::len),
         LibraryNode::Json(j) => j.heap_bytes(),
+        LibraryNode::XmlNameTable(t) => t.heap_bytes(),
         LibraryNode::Empty(_)
         | LibraryNode::ClearedStream
         | LibraryNode::XmlNodeOfUnassignedElement
         | LibraryNode::ClosedRecordRef
         | LibraryNode::HandedContext
-        | LibraryNode::XmlNameTable
         | LibraryNode::SystemTable(_)
         | LibraryNode::RecordIdNoTable(_)
         | LibraryNode::Version(_)

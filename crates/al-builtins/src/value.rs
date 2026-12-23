@@ -2401,8 +2401,8 @@ pub enum LibraryValue {
     XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
-    /// An XmlNameTable (opaque).
-    XmlNameTable,
+    /// An XmlNameTable that was used or came from a document (an untouched one is `Empty`).
+    XmlNameTable(crate::xml::NameTable),
     /// An `XmlWriteOptions` that has been set: `PreserveWhitespace`.
     /// An `XmlReadOptions` that has been set: `PreserveWhitespace` (what is read does not depend on it).
     XmlReadOptions { preserve_whitespace: bool },

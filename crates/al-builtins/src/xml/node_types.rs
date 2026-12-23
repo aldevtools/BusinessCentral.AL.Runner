@@ -257,15 +257,14 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         return unsupported("XmlAttribute.Create with a namespace and a colon in the name (not pinned)");
     }
     check_name(&local)?;
-    Ok(tagged(
-        "XmlAttribute",
-        new_node(XData::Attribute {
-            prefix: String::new(),
-            local,
-            ns,
-            value,
-        }),
-    ))
+    let attr = new_node(XData::Attribute {
+        prefix: String::new(),
+        local,
+        ns,
+        value,
+    });
+    set_attr_origin(&attr, AttrOrigin::Create);
+    Ok(tagged("XmlAttribute", attr))
 }
 
 pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {

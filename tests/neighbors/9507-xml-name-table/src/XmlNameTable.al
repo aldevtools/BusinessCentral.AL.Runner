@@ -1,0 +1,839 @@
+// Neighbors of the XmlNameTable, Format and NamespacePrefix cells of issue 9507. The first codeunit holds the pinned shapes and
+// the ones that keep main's answer; every test of the second one is refused by main and by the head: no test measures its shape.
+
+codeunit 50100 "XNT Served"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure VariableTable_AddThenGet()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Got := Format(NT.Get('abc', Txt)) + '|' + Txt;
+        if Got <> 'Yes|abc' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure VariableTable_GetFromNeverUsed()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Got := Format(NT.Get('abc', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_GetForeignName()
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Format(Doc.NameTable().Get('urn:x', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagerTable_SharedWithVariable()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        NT := Doc.NameTable();
+        Mgr.NameTable := NT;
+        Mgr.AddNamespace('p', 'urn:p');
+        Got := Format(NT.Get('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagerTable_ReadBack()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('p', 'urn:p');
+        NT := Mgr.NameTable();
+        Got := Format(NT.Get('urn:p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManagerWithNamespace_Lookup()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure VariableTable_IntoManagerWithNamespace_Lookup()
+    // keeps main's answer
+    var
+        NT: XmlNameTable;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(NT);
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManagerWithScope_Lookup()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.PushScope();
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManagerWithTable_Lookup()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagersTable_IntoManagerWithNamespace_Lookup()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        NT := Doc.NameTable();
+        Mgr.NameTable(NT);
+        MgrB.AddNamespace('p', 'urn:p');
+        MgrB.NameTable(NT);
+        Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_ReadDocument()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+        CrLf: Text[2];
+    begin
+        CrLf[1] := 13;
+        CrLf[2] := 10;
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Format(Doc);
+        if Got <> '<?xml version="1.0" encoding="utf-16"?>' + CrLf + '<a />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_RootElement()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Doc.GetRoot(E);
+        Got := Format(E);
+        if Got <> '<a />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_CreatedAttribute()
+    var
+        Got: Text;
+    begin
+        Got := Format(XmlAttribute.Create('k', 'v'));
+        if Got <> 'k="v"' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_CreatedText()
+    var
+        Got: Text;
+    begin
+        Got := Format(XmlText.Create('t'));
+        if Got <> 't' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_UnassignedDocument()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        asserterror Got := Format(Doc);
+        Got := GetLastErrorCode();
+        if Got <> 'InvalidOperation' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_UnassignedElement()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        asserterror Got := Format(E);
+        Got := GetLastErrorCode();
+        if Got <> 'NotInitialized' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_UnassignedNode()
+    var
+        N: XmlNode;
+        Got: Text;
+    begin
+        asserterror Got := Format(N);
+        Got := GetLastErrorCode();
+        if Got <> 'NotInitialized' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentType_KeepsMain()
+    // keeps main's answer
+    var
+        Dt: XmlDocumentType;
+        Got: Text;
+    begin
+        Dt := XmlDocumentType.Create('a', '', '', '');
+        Got := Format(Dt);
+        if Got <> '<!DOCTYPE a PUBLIC "" ""[]>' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_AttachedUndeclared()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        E.Add(A);
+        Got := '[' + A.NamespacePrefix() + ']';
+        if Got <> '[]' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_AttachedDeclared()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.Add(A);
+        Got := A.Name() + '|' + A.NamespacePrefix();
+        if Got <> 'n:k|n' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Name_AttachedUndeclaredInTree_KeepsMain()
+    // keeps main's answer
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        P: XmlElement;
+        N: XmlNode;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        P := XmlElement.Create('p');
+        P.Add(E);
+        P.GetChildElements().Get(1, N);
+        N.AsXmlElement().Add(A);
+        Got := A.Name();
+        if Got <> ':k' then
+            Error('got [%1]', Got);
+    end;
+}
+
+codeunit 50101 "XNT Refused"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure VariableTable_Cleared()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Clear(NT);
+        Got := Format(NT.Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure VariableTable_GetOtherNameAfterAdd()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Got := Format(NT.Get('xyz', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure VariableTable_GetEmptyName()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Got := Format(NT.Get('', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure VariableTable_GetMissingIntoFilledText()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Txt := 'before';
+        Got := Format(NT.Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure VariableTable_GetResultUnused()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        NT.Get('abc', Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure VariableTable_GivenToManager()
+    var
+        NT: XmlNameTable;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        Mgr.NameTable(NT);
+        Mgr.AddNamespace('p', 'urn:p');
+        Got := Format(NT.Get('p', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_Add()
+    var
+        Doc: XmlDocument;
+        NT: XmlNameTable;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        NT := Doc.NameTable();
+        Got := NT.Add('x');
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_GetNameOfDocument()
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Format(Doc.NameTable().Get('a', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_GetReservedPrefix()
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Format(Doc.NameTable().Get('xmlns', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_OfDocumentWithContent()
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a><b/></a>', Doc);
+        Got := Format(Doc.NameTable().Get('urn:x', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagerTable_GetMissing()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        NT := Doc.NameTable();
+        Mgr.NameTable(NT);
+        Got := Format(NT.Get('urn:x', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagerTable_AfterPushScope()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        NT := Doc.NameTable();
+        Mgr.NameTable(NT);
+        Mgr.PushScope();
+        Mgr.AddNamespace('p', 'urn:p');
+        Got := Format(NT.Get('p', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagerTable_AfterRemoveNamespace()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        NT := Doc.NameTable();
+        Mgr.NameTable(NT);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.RemoveNamespace('p', 'urn:p');
+        Got := Format(NT.Get('p', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure ManagerWithoutTable_ReadBack()
+    var
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Mgr.AddNamespace('p', 'urn:p');
+        NT := Mgr.NameTable();
+        Got := Format(NT.Get('p', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentThroughVariant()
+    var
+        Doc: XmlDocument;
+        V: Variant;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        V := Doc;
+        Got := Format(V);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure StrSubstNo_Document()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := StrSubstNo('%1', Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentStandard9()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Format(Doc, 0, 9);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentWithLength()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Format(Doc, 5);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentWithChild()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a><b/></a>', Doc);
+        Got := Format(Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentWithEndTag()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a></a>', Doc);
+        Got := Format(Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentWithDeclaration()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<?xml version="1.0" encoding="utf-8"?><a/>', Doc);
+        Got := Format(Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentUsedButEmpty()
+    var
+        Doc: XmlDocument;
+        L: XmlNodeList;
+        Got: Text;
+    begin
+        Doc.SelectNodes('/a', L);
+        Got := Format(Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DetachedElement()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        Got := Format(E);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_AssignedNode()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        Got := Format(E.AsXmlNode());
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_ClearedNode()
+    var
+        E: XmlElement;
+        N: XmlNode;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        N := E.AsXmlNode();
+        Clear(N);
+        asserterror Got := Format(N);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_AttachedAttribute()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'v');
+        E := XmlElement.Create('e');
+        E.Add(A);
+        Got := Format(A);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NamespacedAttribute()
+    var
+        Got: Text;
+    begin
+        Got := Format(XmlAttribute.Create('k', 'urn:x', 'v'));
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_AttributeEscaped()
+    var
+        Got: Text;
+    begin
+        Got := Format(XmlAttribute.Create('k', 'a&b'));
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_AttachedText()
+    var
+        E: XmlElement;
+        T: XmlText;
+        Got: Text;
+    begin
+        T := XmlText.Create('t');
+        E := XmlElement.Create('e');
+        E.Add(T);
+        Got := Format(T);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_TextEscaped()
+    var
+        Got: Text;
+    begin
+        Got := Format(XmlText.Create('a&b'));
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_Comment()
+    var
+        Got: Text;
+    begin
+        Got := Format(XmlComment.Create('c'));
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_UnassignedAttribute()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        asserterror Got := Format(A);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_UnassignedText()
+    var
+        T: XmlText;
+        Got: Text;
+    begin
+        asserterror Got := Format(T);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_SetAttribute()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.SetAttribute('k', 'urn:x', 'v');
+        E.Attributes().Get('k', 'urn:x', A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_DeclaredAfterTheAttribute()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        E.Add(A);
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_DeclaredTwice()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('m', 'urn:x'));
+        E.Add(A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_OtherNamespaceDeclared()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('m', 'urn:y'));
+        E.Add(A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_ElementInTheNamespace()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e', 'urn:x');
+        E.Add(A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_DeclaredOnTheParent()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        N: XmlNode;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('r');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.Add(XmlElement.Create('c'));
+        E.GetChildElements().Get(1, N);
+        N.AsXmlElement().Add(A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Name_DeclaredOnTheParent()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        N: XmlNode;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('r');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.Add(XmlElement.Create('c'));
+        E.GetChildElements().Get(1, N);
+        N.AsXmlElement().Add(A);
+        Got := A.Name();
+        Error('no measured answer, got [%1]', Got);
+    end;
+}

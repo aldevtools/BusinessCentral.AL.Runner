@@ -13,9 +13,25 @@ pub struct XmlCell {
     /// Set the first time the node gets a parent and never cleared: a node taken off its parent is not a new one
     /// (`never_attached`).
     pub had_parent: bool,
-    /// An attribute that `XmlElement.SetAttribute(Name, NamespaceUri, Value)` made (`attrs::set_attribute_ns`); a copy does not
-    /// keep it.
-    pub set_with_namespace: bool,
+    /// What made the attribute, where a measured rule asks for it; a copy does not keep it.
+    pub attr_origin: AttrOrigin,
+}
+
+/// The call that made an attribute with a namespace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttrOrigin {
+    /// Read from text, copied, or made by any call the other values do not name.
+    Other,
+    /// `XmlAttribute.Create(Name, NamespaceUri, Value)` (`prefixes::attached_prefix`).
+    Create,
+    /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)` (`attrs::set_by_set_attribute`).
+    SetAttribute,
+}
+
+pub(super) fn set_attr_origin(h: &Handle, origin: AttrOrigin) {
+    if let LibraryValue::Xml(c) = &mut *h.borrow_mut() {
+        c.attr_origin = origin;
+    }
 }
 
 #[derive(Debug)]
@@ -170,7 +186,7 @@ pub(super) fn new_node(data: XData) -> Handle {
         data,
         parent: None,
         had_parent: false,
-        set_with_namespace: false,
+        attr_origin: AttrOrigin::Other,
     })));
     adopt_children(&h);
     h
@@ -201,7 +217,7 @@ pub(super) fn node_of(v: &Value) -> Result<Handle, Signal> {
                         },
                         parent: None,
                         had_parent: false,
-                        set_with_namespace: false,
+                        attr_origin: AttrOrigin::Other,
                     });
                     Ok(h.clone())
                 } else {

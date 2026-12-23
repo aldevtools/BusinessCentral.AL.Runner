@@ -2,14 +2,6 @@
 
 use super::*;
 
-pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    recv(r)?;
-    Ok(Value::Library(
-        "XmlNameTable".into(),
-        Rc::new(RefCell::new(LibraryValue::XmlNameTable)),
-    ))
-}
-
 // ----- attributes
 
 pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -267,8 +259,8 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         ns,
         value,
     });
-    if let LibraryValue::Xml(cell) = &mut *attr.borrow_mut() {
-        cell.set_with_namespace = by_set_attribute;
+    if by_set_attribute {
+        set_attr_origin(&attr, AttrOrigin::SetAttribute);
     }
     insert(&owner, None, vec![attr])?;
     Ok(Value::Null)
@@ -373,7 +365,7 @@ fn namespaced_local(owner: &Handle, name: &str) -> bool {
 fn set_by_set_attribute(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => {
-            c.set_with_namespace
+            c.attr_origin == AttrOrigin::SetAttribute
                 && matches!(&c.data, XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI)
         }
         _ => false,
