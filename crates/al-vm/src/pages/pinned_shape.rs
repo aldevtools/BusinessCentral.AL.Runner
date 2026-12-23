@@ -177,6 +177,16 @@ pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
 }
 
+/// Whether object `object` declares no property but PageType, SourceTable, ApplicationArea, UsageCategory and Caption (which
+/// run nothing and change no read) and those of `extra` (lower case).
+pub(super) fn properties_within(engine: &Engine, object: usize, extra: &[&str]) -> bool {
+    const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
+    engine.program.objects[object].properties.iter().all(|(k, _)| {
+        let k = k.to_ascii_lowercase();
+        PLAIN.contains(&k.as_str()) || extra.contains(&k.as_str())
+    })
+}
+
 /// Whether every property of `props` is one of `allowed` (by name): the allow-list a pinned shape checks the controls, tables
 /// or fields it covers with.
 pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
@@ -816,7 +826,6 @@ impl Session {
 
     /// The page half of `page_code_is`: its first two points, the source table not read (`pin.table_triggers` unused).
     pub(super) fn page_own_code_is(&self, st: &St, pin: &PinnedCode) -> bool {
-        const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -831,10 +840,7 @@ impl Session {
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object);
-        let properties = engine.program.objects[object].properties.iter().all(|(k, _)| {
-            let k = k.to_ascii_lowercase();
-            PLAIN.contains(&k.as_str()) || pin.properties.contains(&k.as_str())
-        });
+        let properties = properties_within(&engine, object, pin.properties);
         let controls = page.controls.iter().all(|c| {
             let kind = match c.kind {
                 ir::ControlKind::Repeater | ir::ControlKind::Group => c.binding == ir::Binding::None,

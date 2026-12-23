@@ -257,6 +257,7 @@ mod read_backwards;
 mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
+mod relation_lookup_close_only;
 mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
