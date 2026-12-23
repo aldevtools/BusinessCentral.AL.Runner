@@ -76,7 +76,8 @@ impl Session {
     }
 
     /// The relation is the one the field's declaration writes, with one arm, no condition and no where(): the only kind the
-    /// cells have (corpus PR 2349, LookupCloseOnlyObjects.al at b46cb9f5bf, `LKC Host` field "Ref", :4318 HL_NewUntouched_Ref).
+    /// cells have (corpus PR 2349, LookupCloseOnlyObjects.al at b46cb9f5bf, `LKC Host` field "R_b0", :4106
+    /// S_B0_Rows1_Blank_Existing).
     /// A control's own TableRelation (its field has none), an `if`/`else` relation and one a `modify(..)` set are not measured.
     fn plain_field_relation(field: &ir::Field) -> bool {
         field.relation
