@@ -407,6 +407,8 @@ fn fetched_row(s: &RecordState) -> bool {
     };
     let as_fetched = |p: usize| {
         b.have.contains(p)
+            // A FlowField SetAutoCalcFields calculated after the read (cells `AutoCalc_Loaded`, `AutoCalc_Loaded_UpdLock`).
+            || s.auto_calc.contains(&p)
             || b.fetched
                 .0
                 .as_deref()
@@ -421,7 +423,15 @@ fn fetched_row(s: &RecordState) -> bool {
 /// record/filters/ByValueLoadFieldsAfterRead.al (corpus PR 1543): no filter, `SetRange(Status, Posted)`, and the
 /// secondary key (Status, Doc) with `SetRange(Doc, ..)` after the read (`ByValueLoad_SecondaryKeyNarrowedThenFindSet`, :283).
 fn group0_declared_view(s: &RecordState) -> bool {
-    s.filters.iter().all(|f| f.group == 0)
+    declared_view(s, false)
+}
+
+/// [`group0_declared_view`]; `item_view`: a filter in group [`ITEM_VIEW_GROUP`] is the data item's own `DataItemTableView`
+/// (`Session::own_item_view_handed`; cells `DataItem_Loaded_Key` and `DataItem_Loaded_UpdLock_Key`).
+fn declared_view(s: &RecordState, item_view: bool) -> bool {
+    s.filters
+        .iter()
+        .all(|f| f.group == 0 || (item_view && f.group == ITEM_VIEW_GROUP))
         && s.filter_group == 0
         && s.adhoc.is_none()
         && s.ascending
@@ -1518,7 +1528,8 @@ impl Session {
         } else {
             measured
         };
-        let pinned_codeunit = measured == Some(Evidence::Pinned) && callee_kind == ObjKind::Codeunit;
+        // `measured_callee` pins every codeunit's procedure called by name; a data item view turns that into an assumption.
+        let pinned_codeunit = measured.is_some() && callee_kind == ObjKind::Codeunit;
         // Where no rule above names the callee, the caller or the source (`fresh_call`).
         let fresh_call = self.fresh_call(call, source, &s);
         let measured = measured.or(fresh_call.then_some(Evidence::Assumed(Assumption::ByValueCalleeView)));
@@ -1545,7 +1556,7 @@ impl Session {
         // amount loaded=No` after SetLoadFields(Name) and a read (:187) and every field after a read first (:241); after the
         // copy's own FindSet every field is loaded in every cell) or in a call `fresh_call` names.
         let load_row =
-            s.unpinned_buffer.is_none() && load_after_read(&s) && fetched_row(&s) && group0_declared_view(&s);
+            s.unpinned_buffer.is_none() && load_after_read(&s) && fetched_row(&s) && declared_view(&s, item_view);
         let auto_calc_caller = from_codeunit
             || (measured == Some(Evidence::Assumed(Assumption::ByValueTableProcOtherTable)) && from_third_table_insert);
         // No cell hands the record to a report's procedure, and the cells with a SetLoadFields hand it to a codeunit's.
@@ -1555,8 +1566,7 @@ impl Session {
             && s.unpinned_buffer.is_none()
             && (s.load.list.request().is_none() || (load_row && pinned_codeunit))
             && self.measured_auto_calc(&s);
-        let load_read =
-            load_row && (pinned_codeunit || fresh_call) && (s.auto_calc.is_empty() || auto_calc_dropped);
+        let load_read = load_row && (pinned_codeunit || fresh_call) && (s.auto_calc.is_empty() || auto_calc_dropped);
         let load_dropped = (measured.is_some() && load_pending) || load_read;
         // A FlowField key with a SetLoadFields before any read: measured handed from a codeunit to a codeunit's and a report's
         // procedure only (corpus PR 1450, record/filters/ByValueRecordView.al:1586

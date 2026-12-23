@@ -13,7 +13,7 @@ impl Session {
     /// SetLoadFields and a read, `by-value-load-fields-after-read` measure, each fact by equality:
     /// - The callee is a procedure of a codeunit, page or report, called by name or through an interface (`Interface_*`,
     ///   `PageCallee_*`, `ReportCallee_*`), or a procedure of a table or table extension called from a procedure (no
-    ///   trigger) with any record but xRec (`TableCallee_*`, `TableExtCallee_*`, `OwnTableLocal_ToOwn_*`,
+    ///   trigger), both without an attribute ([`Session::hand_on_routines_plain`]), with any record but xRec (`TableCallee_*`, `TableExtCallee_*`, `OwnTableLocal_ToOwn_*`,
     ///   `OwnTableRec_ToOwn_UpdLock`). A page extension, report extension, XmlPort or query as the callee has no cell.
     /// - The caller's view has one or more filters, each on a Normal field, and is one [`group0_declared_view`] names. A
     ///   record without a filter keeps main's answer.
@@ -25,7 +25,9 @@ impl Session {
         let callee_measured = match callee.kind {
             ObjKind::Codeunit | ObjKind::Page | ObjKind::Report => true,
             ObjKind::Table | ObjKind::TableExtension => {
-                self.frame_back(0).is_some_and(|(_, r, _)| !r.is_trigger) && !call.rec_is(callee.xrec_slot, source)
+                self.frame_back(0).is_some_and(|(_, r, _)| !r.is_trigger)
+                    && self.hand_on_routines_plain(call)
+                    && !call.rec_is(callee.xrec_slot, source)
             }
             _ => false,
         };
