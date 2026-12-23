@@ -185,7 +185,10 @@ fn not_moved(st: &St, shape: Shape) -> bool {
         let new = calls.iter().rposition(|c| *c == TestCall::Page(PageMethod::New));
         return new.is_some_and(|n| {
             calls[n + 1..].iter().all(|c| {
-                matches!(c, TestCall::Read | TestCall::Write(_) | TestCall::Page(PageMethod::Caption))
+                matches!(
+                    c,
+                    TestCall::Read | TestCall::Write(_) | TestCall::Page(PageMethod::Caption)
+                )
             })
         });
     }
