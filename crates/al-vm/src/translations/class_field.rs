@@ -15,6 +15,13 @@ impl Session {
         self.field_property(t, pos, "CaptionClass").is_some() && self.field_property(t, pos, "CaptionML").is_none()
     }
 
+    /// Whether a translated caption refuses the read of CaptionClass field `pos` without this module: only then is the
+    /// CaptionClass result a new answer that carries the assumption. A table whose own app ships no file of the language
+    /// and that only other apps' extensions translate is read without it (corpus:"LT R7187 Page Caption"/R7187_SalesLineCaptionClassField_Dutch).
+    pub(crate) fn class_caption_was_refused(&self, t: &al_data::TableDef, pos: usize) -> bool {
+        self.field_caption_translation(t, pos, false).is_err()
+    }
+
     /// The Caption of CaptionClass field `pos` in the session's language.
     pub(crate) fn field_fallback_caption(&self, t: &al_data::TableDef, pos: usize) -> Result<String, Signal> {
         match self.field_caption_translation_of(t, pos, true, UNDER_CLASS) {
@@ -36,12 +43,12 @@ impl Session {
             return self.field_caption_resolved(t, pos, rec);
         }
         let caption = self.in_current_language_cache(|s| s.field_caption_resolved(t, pos, rec))?;
-        let translated = self.field_caption_translated(t, pos).is_some();
+        let new_answer = self.class_caption_was_refused(t, pos);
         let caption = match caption.is_empty() {
             true => self.field_fallback_caption(t, pos)?,
             false => caption,
         };
-        if translated {
+        if new_answer {
             assume(Assumption::CaptionClassFieldLanguage);
         }
         Ok(caption)

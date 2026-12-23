@@ -71,7 +71,7 @@ impl Session {
         if self.caption_class_field(&def, pos) {
             // Where a translation could have changed the Caption, the class read gets the same flag FieldCaption gets. An
             // empty CaptionClass property leaves the translated Caption; any other class decides the caption itself.
-            if self.field_caption_translated(&def, pos).is_some() {
+            if self.class_caption_was_refused(&def, pos) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
                 let class = self.field_property(&def, pos, "CaptionClass");
                 if class
