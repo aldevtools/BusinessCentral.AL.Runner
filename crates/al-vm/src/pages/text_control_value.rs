@@ -4,6 +4,7 @@
 //! What a Text or Code control makes of a SetValue of a value that is not a Text. Entry points:
 //! `text_control_value`.
 
+use super::overlong_entry::length_message;
 use super::*;
 
 /// What a Text or Code control makes of a value that is not a Text.
@@ -28,10 +29,7 @@ fn bounded_text_len(ty: &RtType) -> Option<usize> {
 impl Session {
     /// Notes a SetValue whose text is longer than the field (see `PageState::deferred_overlong`).
     fn defer_overlong(&mut self, st: &St, idx: usize, max: usize, full: &str) -> TextConv {
-        let len = Value::text_len(full);
-        let message = format!(
-            "The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {full}"
-        );
+        let message = length_message(full, max);
         st.borrow_mut().deferred_overlong = Some(PendingEntry {
             idx,
             text: full.to_string(),

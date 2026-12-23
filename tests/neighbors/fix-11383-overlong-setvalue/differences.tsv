@@ -9,3 +9,5 @@ NB OVL Tests::Served_PageVarCode_UpperCased	ASSUMED overlong-entry-held-for-save
 NB OVL Tests::Served_NumericTableField_Letters	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVL Tests::Served_Part_HostSetValue_Fails	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVL Tests::Served_NoSource_GlobalRecCode_Lower	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Kept_SecondHeldControl_Fails	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Refused_PageLeftOpen_WithEntry	REFUSED an error while an open TestPage closes at the end of the test

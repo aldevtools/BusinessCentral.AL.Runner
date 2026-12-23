@@ -18,6 +18,12 @@ pub struct PendingEntry {
     pub typed: bool,
 }
 
+/// The message of a text longer than the `max` characters of its field.
+pub(super) fn length_message(text: &str, max: usize) -> String {
+    let len = Value::text_len(text);
+    format!("The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {text}")
+}
+
 impl Session {
     /// The validation message of an entry longer than the control's Text or Code field allows, with the entry as the field
     /// would hold it, if it is one: a Text variable given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError),
@@ -43,18 +49,18 @@ impl Session {
             {
                 assume(Assumption::OverlongEntryHeldForSave);
             }
-            let message = format!(
-                "The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {t}"
-            );
-            (message, t)
+            (length_message(&t, max), t)
         })
     }
 
-    /// A Code control of a global record on a page with no source table (corpus:"TP NoSource GlobalRec SetValue").
+    /// A control bound to a field of a global record, on a page with no source table.
+    pub(super) fn global_record_control(&self, st: &St, idx: usize) -> bool {
+        page_of(&self.engine(), st).controls[idx].var_field.is_some() && !self.has_source(st)
+    }
+
+    /// A Code control of one (corpus:"TP NoSource GlobalRec SetValue").
     fn global_record_code(&self, st: &St, idx: usize, ty: &RtType) -> bool {
-        matches!(ty, RtType::Code(_))
-            && page_of(&self.engine(), st).controls[idx].var_field.is_some()
-            && !self.has_source(st)
+        matches!(ty, RtType::Code(_)) && self.global_record_control(st, idx)
     }
 
     /// A shape corpus:"LT OVL Tests" does not measure: a request page, or a field of the primary key.
@@ -308,15 +314,6 @@ impl Session {
             return Some(Err(refuse(msg)));
         }
         let (message, text) = self.overlong_entry(st, idx, ty, parsed)?;
-        // How a request page shows a lower-case entry in the message is not pinned.
-        if self.is_request_page(st)
-            && self.global_record_code(st, idx, ty)
-            && matches!(parsed, Value::Text(t) | Value::Code(t) if t.chars().any(char::is_lowercase))
-        {
-            return Some(unsupported(
-                "SetValue of an overlong lower-case text on a Code control (the message is not pinned)",
-            ));
-        }
         let kept = !self.entry_is_validated(st, idx)
             && !self.overlong_unmeasured(st, idx)
             && self.keep_pending_entry(st, idx, text, message.clone());

@@ -148,7 +148,7 @@ impl Session {
     /// shows `10:30:00 AM` (corpus:"TP NoSource GlobalRec SetValue" SetValue_EveryKind_TextArgs_ValueReadBack
     /// corpus:"TP NoSource GlobalRec SetValue"/SetValue_EveryKind_TextArgs_ValueReadBack `tm`). Measured for an hour below 12 only; other entries read as before.
     fn time_entry(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> String {
-        let global_rec = page_of(&self.engine(), st).controls[idx].var_field.is_some() && !self.has_source(st);
+        let global_rec = self.global_record_control(st, idx);
         let parts: Vec<&str> = text.split(':').collect();
         let small_hour = parts
             .first()

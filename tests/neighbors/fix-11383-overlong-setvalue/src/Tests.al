@@ -2,6 +2,9 @@ codeunit 78620 "NB OVL Tests"
 {
     Subtype = Test;
 
+    var
+        Seen: Text;
+
     local procedure Seed()
     var
         Row: Record "NB OVL Row";
@@ -34,6 +37,110 @@ codeunit 78620 "NB OVL Tests"
     end;
 
     [Test]
+    procedure Main_NoSource_GlobalRecCode_Upper()
+    var
+        P: TestPage "NB OVL No Source";
+    begin
+        P.OpenEdit();
+        asserterror P.GCode.SetValue('ABCDEFGHIJKL');
+        LastIs('TestValidation', 'Value: ABCDEFGHIJKL');
+    end;
+
+    [Test]
+    procedure Main_Validated_FailsAtSetValue()
+    var
+        P: TestPage "NB OVL Card";
+    begin
+        Open(P);
+        asserterror P.Trig.SetValue('abcdefghijkl');
+        LastIs('TestValidation', 'less than or equal to 10');
+    end;
+
+    [Test]
+    procedure Main_KeyFieldCode()
+    var
+        P: TestPage "NB OVL Card";
+    begin
+        Seed();
+        P.OpenNew();
+        asserterror P."No.".SetValue('abcdefghijkl');
+        Is(GetLastErrorCode(), 'StringLengthExceeded');
+    end;
+
+    [Test]
+    procedure Main_NonTextArg_CloseFails()
+    var
+        P: TestPage "NB OVL Card";
+    begin
+        Open(P);
+        P.Tiny.SetValue(12345);
+        asserterror P.Close();
+        LastIs('TestWrapped', 'less than or equal to 2');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestText')]
+    procedure Main_RequestPage_VarText()
+    begin
+        Report.Run(Report::"NB OVL Report");
+    end;
+
+    [RequestPageHandler]
+    procedure RequestText(var P: TestRequestPage "NB OVL Report")
+    begin
+        asserterror P.VarText.SetValue('abcdefghijkl');
+        LastIs('TestValidation', 'less than or equal to 10');
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestCode')]
+    procedure Main_RequestPage_VarCode()
+    begin
+        Report.Run(Report::"NB OVL Report");
+    end;
+
+    [RequestPageHandler]
+    procedure RequestCode(var P: TestRequestPage "NB OVL Report")
+    begin
+        asserterror P.VarCode.SetValue('abcdefghijkl');
+        Is(GetLastErrorCode(), 'StringLengthExceeded');
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestGlobalUpper')]
+    procedure Main_RequestPage_GlobalRecCode_Upper()
+    begin
+        Report.Run(Report::"NB OVL Report");
+    end;
+
+    [RequestPageHandler]
+    procedure RequestGlobalUpper(var P: TestRequestPage "NB OVL Report")
+    begin
+        asserterror P.GCode.SetValue('ABCDEFGHIJKL');
+        LastIs('TestValidation', 'Value: ABCDEFGHIJKL');
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestGlobalLower')]
+    procedure Main_RequestPage_GlobalRecCode_Lower()
+    begin
+        Report.Run(Report::"NB OVL Report");
+        Is(Seen, 'TestValidation');
+    end;
+
+    [RequestPageHandler]
+    procedure RequestGlobalLower(var P: TestRequestPage "NB OVL Report")
+    begin
+        asserterror P.GCode.SetValue('abcdefghijkl');
+        Seen := GetLastErrorCode();
+        LastIs('TestValidation', 'Value: ABCDEFGHIJKL');
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
     procedure Served_Plain_Close()
     var
         P: TestPage "NB OVL Card";
@@ -53,6 +160,8 @@ codeunit 78620 "NB OVL Tests"
         Open(P);
         P.Plain.SetValue('abcdefghijkl');
         Is(P.Plain.Value(), 'abcdefghijkl');
+        asserterror P.Close();
+        P.Close();
     end;
 
     [Test]
@@ -156,49 +265,7 @@ codeunit 78620 "NB OVL Tests"
     end;
 
     [Test]
-    procedure Main_NoSource_GlobalRecCode_Upper()
-    var
-        P: TestPage "NB OVL No Source";
-    begin
-        P.OpenEdit();
-        asserterror P.GCode.SetValue('ABCDEFGHIJKL');
-        LastIs('TestValidation', 'Value: ABCDEFGHIJKL');
-    end;
-
-    [Test]
-    procedure Main_Validated_FailsAtSetValue()
-    var
-        P: TestPage "NB OVL Card";
-    begin
-        Open(P);
-        asserterror P.Trig.SetValue('abcdefghijkl');
-        LastIs('TestValidation', 'less than or equal to 10');
-    end;
-
-    [Test]
-    procedure Main_KeyFieldCode()
-    var
-        P: TestPage "NB OVL Card";
-    begin
-        Seed();
-        P.OpenNew();
-        asserterror P."No.".SetValue('abcdefghijkl');
-        Is(GetLastErrorCode(), 'StringLengthExceeded');
-    end;
-
-    [Test]
-    procedure Main_NonTextArg_CloseFails()
-    var
-        P: TestPage "NB OVL Card";
-    begin
-        Open(P);
-        P.Tiny.SetValue(12345);
-        asserterror P.Close();
-        LastIs('TestWrapped', 'less than or equal to 2');
-    end;
-
-    [Test]
-    procedure Main_SecondHeldControl_Fails()
+    procedure Kept_SecondHeldControl_Fails()
     var
         P: TestPage "NB OVL Card";
     begin
@@ -209,57 +276,11 @@ codeunit 78620 "NB OVL Tests"
     end;
 
     [Test]
-    [HandlerFunctions('RequestText')]
-    procedure Main_RequestPage_VarText()
+    procedure Refused_PageLeftOpen_WithEntry()
+    var
+        P: TestPage "NB OVL Card";
     begin
-        Report.Run(Report::"NB OVL Report");
-    end;
-
-    [RequestPageHandler]
-    procedure RequestText(var P: TestRequestPage "NB OVL Report")
-    begin
-        asserterror P.VarText.SetValue('abcdefghijkl');
-        LastIs('TestValidation', 'less than or equal to 10');
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestCode')]
-    procedure Main_RequestPage_VarCode()
-    begin
-        Report.Run(Report::"NB OVL Report");
-    end;
-
-    [RequestPageHandler]
-    procedure RequestCode(var P: TestRequestPage "NB OVL Report")
-    begin
-        asserterror P.VarCode.SetValue('abcdefghijkl');
-        Is(GetLastErrorCode(), 'StringLengthExceeded');
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestGlobalUpper')]
-    procedure Main_RequestPage_GlobalRecCode_Upper()
-    begin
-        Report.Run(Report::"NB OVL Report");
-    end;
-
-    [RequestPageHandler]
-    procedure RequestGlobalUpper(var P: TestRequestPage "NB OVL Report")
-    begin
-        asserterror P.GCode.SetValue('ABCDEFGHIJKL');
-        LastIs('TestValidation', 'Value: ABCDEFGHIJKL');
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestGlobalLower')]
-    procedure Refused_RequestPage_GlobalRecCode_Lower()
-    begin
-        Report.Run(Report::"NB OVL Report");
-    end;
-
-    [RequestPageHandler]
-    procedure RequestGlobalLower(var P: TestRequestPage "NB OVL Report")
-    begin
-        asserterror P.GCode.SetValue('abcdefghijkl');
+        Open(P);
+        P.Plain.SetValue('abcdefghijkl');
     end;
 }
