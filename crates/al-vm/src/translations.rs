@@ -606,7 +606,8 @@ impl Session {
         }
         // An extension that does not `modify` the caption leaves the table's unit in force
         // (corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch, corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_English: "LT R7144 Row"."No." is read as `Rijnummer`
-        // while an extension of the same app adds a field); one that does is not pinned.
+        // while an extension of the same app adds a field). One `modify` of another app gives its own unit (below); any other
+        // `modify` of the caption is not pinned.
         let modifies = o
             .table
             .as_ref()
@@ -817,8 +818,8 @@ impl Session {
     /// the unit `TableExtension <ext> - Field <field> - Property Caption`, as for a field of the app's own table
     /// (corpus:"LT R7144 Ext Field Caption", corpus PR 1156, al-runner issue 7144: a table extension of
     /// Base Application's Sales Invoice Header, read with FieldCaption and FieldRef.Caption under 1043; the source caption
-    /// under 1031, which has no file, and 1033). An extension of a table of its own app keeps the source caption (below).
-    /// Refused (`why`): a field with `CaptionML` or `CaptionClass`, and a table another extension in an app that translates
+    /// under 1031, which has no file, and 1033). An extension of a table of its own app reads the table's unit (below).
+    /// Refused (`why`): a field with `CaptionML`, or `CaptionClass` outside its fallback read (`under_class`), and a table another extension in an app that translates
     /// into the language extends, when that extension is in the same app or a `modify` sets the field's caption (not pinned).
     fn extension_field_caption_translation(
         &self,
@@ -842,9 +843,8 @@ impl Session {
         {
             return Err(why);
         }
-        // An extension of a table of its own app keeps the source caption although its TableExtension unit is in the file
-        // (corpus:"LT R7144 Ext Field Caption"/R7144_FieldCaption_Dutch, corpus:"LT R7144 Ext Field Caption"/R7144_FieldRefCaption_Dutch: 'Extension code' under 1043). A unit under the table's own id for the field
-        // (`Table <table> - Field <field>`, which the compiler does not write for it) is not pinned: refused.
+        // An extension of a table of its own app: a unit under the extension's own id is not read, the source caption
+        // stays (corpus:"LT R7144 Ext Field Caption"/R7144_FieldCaption_Dutch, corpus:"LT R7144 Ext Field Caption"/R7144_FieldRefCaption_Dutch: 'Extension code' under 1043).
         if let Some(base) = p.objects.get(t.object as usize).filter(|b| b.app == e.app) {
             let table_unit = format!(
                 "{} - {} - {}",
@@ -853,8 +853,8 @@ impl Session {
                 al_ir::xliff_part("Property", "Caption")
             );
             let what = || format!("the caption of field {} of table {}", t.fields[pos].name, t.name);
-            // The compiler writes a same-app extension field's unit under the table's id, and BC shows it, also beside
-            // another app's extension that leaves the field alone.
+            // The compiler writes the unit under the table's id (`Table <table> - Field <field>`), and BC shows it, also
+            // beside another app's extension that leaves the field alone (assumption `caption-class-field-language`).
             let unmodified = (base.table.as_ref())
                 .and_then(|tb| tb.fields.get(pos))
                 .is_none_or(|f| f.caption_modifies.is_empty());

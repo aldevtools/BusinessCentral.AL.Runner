@@ -42,7 +42,7 @@ impl Session {
             false => caption,
         };
         if translated {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+            assume(Assumption::CaptionClassFieldLanguage);
         }
         Ok(caption)
     }

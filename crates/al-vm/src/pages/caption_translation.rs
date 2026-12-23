@@ -69,19 +69,17 @@ impl Session {
             return Ok(ControlCaption::Legacy);
         };
         if self.caption_class_field(&def, pos) {
-            // An empty CaptionClass property leaves the translated Caption; any other class decides the caption itself.
-            let class = self.field_property(&def, pos, "CaptionClass");
-            if class
-                .and_then(|v| crate::recmeta::string_literal(&v))
-                .is_some_and(|c| c.is_empty())
-                && self.field_caption_translated(&def, pos).is_some()
-            {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-                return self.field_fallback_caption(&def, pos).map(ControlCaption::Text);
-            }
-            // The class decides where a translation could have changed the Caption: the same flag FieldCaption gets.
+            // Where a translation could have changed the Caption, the class read gets the same flag FieldCaption gets. An
+            // empty CaptionClass property leaves the translated Caption; any other class decides the caption itself.
             if self.field_caption_translated(&def, pos).is_some() {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+                let class = self.field_property(&def, pos, "CaptionClass");
+                if class
+                    .and_then(|v| crate::recmeta::string_literal(&v))
+                    .is_some_and(|c| c.is_empty())
+                {
+                    return self.field_fallback_caption(&def, pos).map(ControlCaption::Text);
+                }
             }
             return Ok(ControlCaption::Source);
         }
