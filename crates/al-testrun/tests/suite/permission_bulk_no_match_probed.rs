@@ -621,37 +621,44 @@ fn measured_no_match_shapes_are_denied_unmarked() {
     }
 }
 
+// BC 28.5 gives each of these a denial (the fixture run as a standalone app); corpus PR 2487 measures the axes (row count,
+// key type, caller, Commit, Record and RecordRef). Assumption inherent-permissions-lower-case-letters.
 #[test]
-fn neighbors_the_probe_did_not_measure_keep_the_refusal() {
-    let mut wrong = Vec::new();
-    for test in [
-        "ThreeRows",
-        "WrittenValueNotMeasured",
-        "FilterFieldCode30",
-        "OnModifyTrigger",
-        "OnAfterDeleteSubscriber",
-        "AppCodeunitWithAProperty",
-        "SetsGrantReadAndDelete",
-        "PinnedShapeInTryFunction",
-        "MeasuredShapeInTryFunction",
-        "PinnedShapeInMessageHandler",
-        "MeasuredShapeInMessageHandler",
-        "PinnedShapeInOwnSubscriber",
-        "MeasuredShapeInOwnSubscriber",
-        "OwnBoundSubscriber",
-        "ReporterSetsInTrigger",
-        "ReporterSetsInTest",
-        "SetOfAnotherApp",
-        "TriggerWithoutTestPermissionsDisabled",
-        "FlowFilterFilter",
-        "TableSharedByCompanies",
-        "IntegerFilterValueNotMeasured",
-        "IntegerWrittenValueNotMeasured",
+fn neighbors_of_the_repro_are_denied_as_bc_denies_them() {
+    for (test, denied) in [
+        ("ThreeRows", "NP Target Modify"),
+        ("WrittenValueNotMeasured", "NP Target Modify"),
+        ("FilterFieldCode30", "NP Target Modify"),
+        ("OnModifyTrigger", "NP Target Modify"),
+        ("OnAfterDeleteSubscriber", "NP Target Modify"),
+        ("AppCodeunitWithAProperty", "NP Target Modify"),
+        ("SetsGrantReadAndDelete", "NP Target Modify"),
+        (
+            "PinnedShapeInTryFunction",
+            "Call to the function 'MODIFYALL' is not allowed",
+        ),
+        (
+            "MeasuredShapeInTryFunction",
+            "Call to the function 'MODIFYALL' is not allowed",
+        ),
+        ("PinnedShapeInMessageHandler", "NP Target Modify"),
+        ("MeasuredShapeInMessageHandler", "NP Target Modify"),
+        ("PinnedShapeInOwnSubscriber", "NP Target Modify"),
+        ("MeasuredShapeInOwnSubscriber", "NP Target Modify"),
+        ("OwnBoundSubscriber", "NP Target Modify"),
+        ("ReporterSetsInTrigger", "NP Target Modify"),
+        ("ReporterSetsInTest", "NP Target Delete"),
+        ("SetOfAnotherApp", "NP Target Delete"),
+        ("TriggerWithoutTestPermissionsDisabled", "NP Target Modify"),
+        ("FlowFilterFilter", "NP Target Modify"),
+        ("TableSharedByCompanies", "NP Shared Target Delete"),
+        ("IntegerFilterValueNotMeasured", "NP Target Modify"),
+        ("IntegerWrittenValueNotMeasured", "NP Target Modify"),
     ] {
-        match &result(test).outcome {
-            Outcome::NotRun(why) if why.contains("a filter that matches no row") => {}
-            other => wrong.push(format!("{test}: {other:?}")),
-        }
+        let outcome = &result(test).outcome;
+        assert!(
+            matches!(outcome, Outcome::Fail(why) if why.contains(denied)),
+            "{test}: {outcome:?}"
+        );
     }
-    assert!(wrong.is_empty(), "{wrong:#?}");
 }
