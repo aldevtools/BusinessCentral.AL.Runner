@@ -556,6 +556,90 @@ codeunit 70330 "NB LF Tests"
         Check(P.Caption(), 'NB LF Var Lines');
     end;
 
+    [Test]
+    procedure NewThenSetLineNoZero_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.New();
+        P."Line No.".SetValue(0);
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure NewThenSetDocNoBlank_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.New();
+        P."Doc No.".SetValue('');
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_First_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        if P.First() then;
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_Last_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        if P.Last() then;
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_Next_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        if P.Next() then;
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_Previous_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        if P.Previous() then;
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_GoToKey_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        if P.GoToKey('R1', 10000) then;
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
     local procedure EmptyLines()
     var
         Line: Record "NB LF Line";

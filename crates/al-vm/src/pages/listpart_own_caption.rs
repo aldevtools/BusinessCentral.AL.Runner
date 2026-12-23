@@ -31,6 +31,7 @@
 //!   - a write on the new line, also a refused one, on a page variable, a key field or Description
 //!     (OpenEdit_New_Set..._Caption): still `- 0`;
 //!   - OpenEdit over no row, before New() or a write: `- 0` too (the first Caption of OpenEdit_EmptyTable_New_Caption and _NoMatch_);
+//!     (no cell moves on that line);
 //!   - SetValue and CurrPage.Caption with a filter on the key, the page's DataCaptionFields or both, SetValue after a move
 //!     and twice, CurrPage.Caption then Next(): the caption, then the key (the _SetValue_ and _CurrPageCaption_ cells);
 //!   - a blank CurrPage.Caption literal is not replaced: ` - R1 ∙ 10000` (OpenView_BlankCurrPageCaption_Caption, _Space).
@@ -44,8 +45,8 @@
 //!   variable's run, lookup mode, a mode switched by an action, a RunModal whose result is used);
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
-//! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a value the test saved on
-//!   the key of a new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
+//! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a write of a key field on a
+//!   new line; a write or a move on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
 //!   on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's
 //!   DataCaptionFields and a filter the List rule adds the filter value, which no cell measures; without, both rules read
 //!   the caption alone, as main does);
@@ -65,7 +66,8 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
-use pinned_shape::code_stmts;
+use al_builtins::page_op::PageMethod;
+use pinned_shape::{TestCall, code_stmts};
 
 /// What the page stands on, one variant per measured way to it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -126,6 +128,12 @@ impl Session {
         if shape == Shape::Typed && !self.typed_outside_the_key(st)? {
             return Ok(None);
         }
+        if shape == Shape::NewAfterOpenEdit && !self.no_key_field_written(st)? {
+            return Ok(None);
+        }
+        if shape == Shape::OpenEditOverNoRow && !not_moved(st) {
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let caption_trigger = shape == Shape::CaptionFromOnOpenPage;
@@ -141,6 +149,18 @@ impl Session {
         Ok(printed_fields_measured(&engine, &table, &values, shape).then_some(shape))
     }
 
+    /// Whether the test wrote no control that shows a field of the primary key (what a key write on a new line leaves in the
+    /// caption is not measured: the one cell's write is refused).
+    fn no_key_field_written(&self, st: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let table = self.table(&self.page_rec(st))?;
+        let page = page_of(&engine, st);
+        let key = table.keys.first();
+        Ok(!st.borrow().set_controls.iter().any(
+            |&idx| matches!(page.controls[idx].binding, ir::Binding::Field(i) if key.is_some_and(|k| k.contains(&i))),
+        ))
+    }
+
     /// Whether every control the test wrote on `st` shows a table field outside the primary key (the measured one is
     /// Description; what a written key field shows is not measured).
     fn typed_outside_the_key(&self, st: &St) -> Result<bool, Signal> {
@@ -152,6 +172,21 @@ impl Session {
             |&idx| matches!(page.controls[idx].binding, ir::Binding::Field(i) if key.is_some_and(|k| !k.contains(&i))),
         ))
     }
+}
+
+/// Whether the test's calls on page `st` since it opened are only the ones the no-row cells make: the open, a filter,
+/// value reads and Caption reads. No cell moves on the empty view.
+fn not_moved(st: &St) -> bool {
+    Session::test_calls(st).is_some_and(|calls| {
+        calls.iter().all(|c| {
+            matches!(
+                c,
+                TestCall::Read
+                    | TestCall::Page(PageMethod::OpenEdit | PageMethod::Caption | PageMethod::SetFilter)
+                    | TestCall::Other(PageMethod::SetFilter)
+            )
+        })
+    })
 }
 
 /// The shape the state of page `s` puts it in, whatever its objects declare.
