@@ -38,6 +38,8 @@ fn issue_11124_the_try_write_text_names_the_caller_of_the_procedure_that_uses_th
         ("Test_TwoDeep", vec![name]),
         ("Test_CodeunitRun", vec![name]),
         ("Test_FieldTrigger", vec![name]),
+        ("Unread_TwoDeep", vec![]),
+        ("Unread_GuardedRun", vec![name]),
         ("Handler_FilterPage", vec![handler]),
         ("Handler_SessionSettings", vec![handler]),
         ("Handler_ReportHandler", vec![handler]),

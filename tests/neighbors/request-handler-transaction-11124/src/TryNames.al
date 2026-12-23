@@ -73,6 +73,15 @@ codeunit 50821 "RN Writer"
     begin
     end;
 }
+codeunit 50827 "RN Guarded"
+{
+    trigger OnRun()
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        Writer.LevelOne();
+    end;
+}
 codeunit 50822 "RN Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"RN Writer", 'OnPlain', '', false, false)]
@@ -214,6 +223,27 @@ codeunit 50826 "RN Tests"
     procedure Handler_ReportHandler()
     begin
         RunReportNoTransaction('report');
+    end;
+
+    // Nothing reads the text or the code: a pass as on main, without a flag.
+    [Test]
+    procedure Unread_TwoDeep()
+    var
+        Row: Record "RN Row";
+    begin
+        Start('');
+        asserterror LevelOne(false);
+        if Row.Get(2) then
+            Error('the row is there');
+    end;
+
+    // A used Codeunit.Run traps the error, which main does only where it knows the name.
+    [Test]
+    procedure Unread_GuardedRun()
+    begin
+        Start('');
+        if Codeunit.Run(Codeunit::"RN Guarded") then
+            Error('the run succeeded');
     end;
 
     // Not measured: another trigger as the caller. The text is refused, as on main.
