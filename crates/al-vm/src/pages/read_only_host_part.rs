@@ -49,6 +49,7 @@
 
 use super::page_run_close::PageRunCall;
 use super::pinned_shape::TestCall;
+use super::state::ModalRun;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -174,20 +175,35 @@ impl Session {
             && !self.page_extended(s.object as usize)
     }
 
-    /// The host stands as the cells had it: a host over a table on a row (the test's OpenNew: its new record), and the
-    /// test moved it by no call (each cell's calls on the host are reads of its controls).
+    /// The host stands as the cells had it: a host over a table on a row (the test's OpenNew: its new record; its
+    /// OpenEdit: also on no row, `NoRowRoSrc`). The test's calls on it are reads of the page and its controls and, after
+    /// its OpenEdit, `Next`, `GoToKey` and a filter it sets (`NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`).
     fn host_record_measured(&self, host: &St) -> bool {
         let over_table = self.has_source(host);
         let h = host.borrow();
-        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row;
+        let moved = h.test_calls.iter().any(|c| moves_host(c));
+        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (h.test_open_edit() && !moved);
         stands
+            && (!moved || h.test_open_edit())
             && !h.test_calls_overflow
             && h.test_calls.iter().all(|c| {
-                matches!(
-                    c,
-                    TestCall::Read | TestCall::Other(PageMethod::Value | PageMethod::Editable)
-                )
+                moves_host(c)
+                    || takes_view_action(c)
+                    || matches!(
+                        c,
+                        TestCall::Read
+                            | TestCall::Page(PageMethod::Value | PageMethod::Editable | PageMethod::Filter)
+                            | TestCall::Other(
+                                PageMethod::Value
+                                    | PageMethod::Editable
+                                    | PageMethod::Visible
+                                    | PageMethod::Enabled
+                                    | PageMethod::Caption
+                            )
+                    )
             })
+            // The one action the cells invoke is the built-in View, which switches the mode.
+            && (!h.test_calls.iter().any(|c| takes_view_action(c)) || h.switched_from_edit_to_view())
             && (!h.test_open_new() || over_table)
     }
 
@@ -239,15 +255,52 @@ impl Session {
     }
 }
 
-/// The host is open on a route a cell has (see the module header), still as it opened.
+/// A call of the test that takes the built-in View action: `TestPage.View()` and its `Invoke`.
+fn takes_view_action(c: &TestCall) -> bool {
+    matches!(
+        c,
+        TestCall::Page(PageMethod::View) | TestCall::Other(PageMethod::Invoke)
+    )
+}
+
+/// A call of the test that moves the host's row, as the cells have them.
+fn moves_host(c: &TestCall) -> bool {
+    matches!(
+        c,
+        TestCall::Page(PageMethod::Next | PageMethod::GoToKey) | TestCall::Other(PageMethod::SetFilter)
+    )
+}
+
+/// The host is open on a route a cell has (see the module header): the test's own open, still as opened or switched
+/// from OpenEdit to view by the View action (`ViewActionRo`); AL's run caught by a Trap; AL's run answered by a handler.
+/// None of them in lookup mode.
 fn host_route_measured(h: &PageState) -> bool {
-    let trapped_run = h.caught_by_trap && !h.modal && h.trapped_run == Some(PageRunCall::StaticWithoutRecord);
-    h.still_as_opened()
-        && (h.test_open_edit()
-            || h.test_open_view()
-            || h.test_open_new()
-            || trapped_run
-            || h.static_modal_without_record())
+    use PageRunCall::{StaticWithRecord, StaticWithoutRecord, VariableAfterSetRecord, VariableRunOnly};
+    let test_open = h.still_as_opened() && (h.test_open_edit() || h.test_open_view() || h.test_open_new());
+    let trapped = h.still_as_opened()
+        && h.caught_by_trap
+        && !h.modal
+        && matches!(
+            h.trapped_run,
+            Some(StaticWithoutRecord | StaticWithRecord | VariableRunOnly | VariableAfterSetRecord)
+        );
+    // `Page.Run` and a Page variable's `Run` answered by a PageHandler, and both `RunModal`s with a ModalPageHandler.
+    let handled = h.still_as_opened()
+        && !h.caught_by_trap
+        && !h.static_run_record
+        && match h.page_run.as_ref() {
+            // A non-modal run keeps its `PageRun` while the PageHandler reads.
+            Some(run) => !h.modal && matches!(run.call(), StaticWithoutRecord | VariableRunOnly),
+            None => {
+                h.modal
+                    && match h.modal_run {
+                        ModalRun::Static => true,
+                        ModalRun::Variable => h.code_calls.as_slice() == [PageMethod::RunModal],
+                        ModalRun::Other => false,
+                    }
+            }
+        };
+    test_open || trapped || handled || h.switched_from_edit_to_view()
 }
 
 /// Page code assigned `CurrPage.Editable` only as the cells measured: never, or once, to true, in OnOpenPage (`CodeCells`,

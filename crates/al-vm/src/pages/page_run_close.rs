@@ -131,6 +131,11 @@ impl PageRunCall {
 }
 
 impl PageRun {
+    /// How AL code ran the page.
+    pub(crate) fn call(&self) -> PageRunCall {
+        self.call
+    }
+
     /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
     pub(crate) fn is_static_with_record(&self) -> bool {
         self.call == PageRunCall::StaticWithRecord

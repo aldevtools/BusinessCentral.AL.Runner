@@ -240,6 +240,21 @@ page 50796 "NHL Forms"
     var Flag: Boolean;
 }
 
+// Editable ListPlus without a source table, opened for view: the ListPart behind `Editable = true` is measured, the
+// CardPart behind it is not.
+page 50797 "NHL Ctl Plus"
+{
+    PageType = ListPlus;
+    layout
+    {
+        area(Content)
+        {
+            part(LinesTrue; "NHL Lines") { Editable = true; }
+            part(CardTrue; "NHL Line Card") { Editable = true; }
+        }
+    }
+}
+
 codeunit 50790 "NHL Tests"
 {
     Subtype = Test;
@@ -635,91 +650,91 @@ codeunit 50790 "NHL Tests"
     end;
 
     [Test]
-    procedure Keep_Off_ConstEdTrue()
+    procedure Served_Off_ConstEdTrue()
     var
         TP: TestPage "NHL Card";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.ConstEdTrue.Note.Editable()) <> 'Yes' then
-            Error('Keep_Off_ConstEdTrue: got %1, want Yes', Format(TP.ConstEdTrue.Note.Editable()));
+        if Format(TP.ConstEdTrue.Note.Editable()) <> 'No' then
+            Error('Served_Off_ConstEdTrue: got %1, want No', Format(TP.ConstEdTrue.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_Off_CardConst()
+    procedure Served_Off_CardConst()
     var
         TP: TestPage "NHL Card";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.CardConst.Note.Editable()) <> 'Yes' then
-            Error('Keep_Off_CardConst: got %1, want Yes', Format(TP.CardConst.Note.Editable()));
+        if Format(TP.CardConst.Note.Editable()) <> 'No' then
+            Error('Served_Off_CardConst: got %1, want No', Format(TP.CardConst.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_Off_CardEnTrue()
+    procedure Served_Off_CardEnTrue()
     var
         TP: TestPage "NHL Card";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.CardEnTrue.Note.Editable()) <> 'Yes' then
-            Error('Keep_Off_CardEnTrue: got %1, want Yes', Format(TP.CardEnTrue.Note.Editable()));
+        if Format(TP.CardEnTrue.Note.Editable()) <> 'No' then
+            Error('Served_Off_CardEnTrue: got %1, want No', Format(TP.CardEnTrue.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_En_ConstEnTrue()
+    procedure Served_En_ConstEnTrue()
     var
         TP: TestPage "NHL Card";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.ConstEnTrue.Quantity.Enabled()) <> 'Yes' then
-            Error('Keep_En_ConstEnTrue: got %1, want Yes', Format(TP.ConstEnTrue.Quantity.Enabled()));
+        if Format(TP.ConstEnTrue.Quantity.Enabled()) <> 'No' then
+            Error('Served_En_ConstEnTrue: got %1, want No', Format(TP.ConstEnTrue.Quantity.Enabled()));
     end;
 
     [Test]
-    procedure Keep_Doc_Const1()
+    procedure Served_Doc_Const1()
     var
         TP: TestPage "NHL Doc";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.Const1.Note.Editable()) <> 'Yes' then
-            Error('Keep_Doc_Const1: got %1, want Yes', Format(TP.Const1.Note.Editable()));
+        if Format(TP.Const1.Note.Editable()) <> 'No' then
+            Error('Served_Doc_Const1: got %1, want No', Format(TP.Const1.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_Doc_View1()
+    procedure Served_Doc_View1()
     var
         TP: TestPage "NHL Doc";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.View1.Note.Editable()) <> 'Yes' then
-            Error('Keep_Doc_View1: got %1, want Yes', Format(TP.View1.Note.Editable()));
+        if Format(TP.View1.Note.Editable()) <> 'No' then
+            Error('Served_Doc_View1: got %1, want No', Format(TP.View1.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_NoSrc_CardConst()
+    procedure Served_NoSrc_CardConst()
     var
         TP: TestPage "NHL NoSrc";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.CardConst.Note.Editable()) <> 'Yes' then
-            Error('Keep_NoSrc_CardConst: got %1, want Yes', Format(TP.CardConst.Note.Editable()));
+        if Format(TP.CardConst.Note.Editable()) <> 'No' then
+            Error('Served_NoSrc_CardConst: got %1, want No', Format(TP.CardConst.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_NoSrc_ExprLinked()
+    procedure Served_NoSrc_ExprLinked()
     var
         TP: TestPage "NHL NoSrc";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.ExprLinked.Note.Editable()) <> 'Yes' then
-            Error('Keep_NoSrc_ExprLinked: got %1, want Yes', Format(TP.ExprLinked.Note.Editable()));
+        if Format(TP.ExprLinked.Note.Editable()) <> 'No' then
+            Error('Served_NoSrc_ExprLinked: got %1, want No', Format(TP.ExprLinked.Note.Editable()));
     end;
 
     [Test]
@@ -734,47 +749,47 @@ codeunit 50790 "NHL Tests"
     end;
 
     [Test]
-    procedure Keep_NoSrc_Enabled()
+    procedure Served_NoSrc_Enabled()
     var
         TP: TestPage "NHL NoSrc";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.Const2.Quantity.Enabled()) <> 'Yes' then
-            Error('Keep_NoSrc_Enabled: got %1, want Yes', Format(TP.Const2.Quantity.Enabled()));
+        if Format(TP.Const2.Quantity.Enabled()) <> 'No' then
+            Error('Served_NoSrc_Enabled: got %1, want No', Format(TP.Const2.Quantity.Enabled()));
     end;
 
     [Test]
-    procedure Keep_EdF_CardTrue()
+    procedure Served_EdF_CardTrue()
     var
         TP: TestPage "NHL EdF Card";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.CardTrue.Note.Editable()) <> 'Yes' then
-            Error('Keep_EdF_CardTrue: got %1, want Yes', Format(TP.CardTrue.Note.Editable()));
+        if Format(TP.CardTrue.Note.Editable()) <> 'No' then
+            Error('Served_EdF_CardTrue: got %1, want No', Format(TP.CardTrue.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_EdF_Const()
+    procedure Served_EdF_Const()
     var
         TP: TestPage "NHL EdF Card";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.Const.Note.Editable()) <> 'Yes' then
-            Error('Keep_EdF_Const: got %1, want Yes', Format(TP.Const.Note.Editable()));
+        if Format(TP.Const.Note.Editable()) <> 'No' then
+            Error('Served_EdF_Const: got %1, want No', Format(TP.Const.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_EdF_LinesEn()
+    procedure Served_EdF_LinesEn()
     var
         TP: TestPage "NHL EdF Card";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.LinesEn.Note.Editable()) <> 'Yes' then
-            Error('Keep_EdF_LinesEn: got %1, want Yes', Format(TP.LinesEn.Note.Editable()));
+        if Format(TP.LinesEn.Note.Editable()) <> 'No' then
+            Error('Served_EdF_LinesEn: got %1, want No', Format(TP.LinesEn.Note.Editable()));
     end;
 
     [Test]
@@ -811,30 +826,30 @@ codeunit 50790 "NHL Tests"
     end;
 
     [Test]
-    procedure Keep_EdF_ExtensionPart()
+    procedure Served_EdF_ExtensionPart()
     var
         TP: TestPage "NHL EdF Ext";
     begin
         Init();
         TP.OpenEdit();
-        if Format(TP.Added.Note.Editable()) <> 'Yes' then
-            Error('Keep_EdF_ExtensionPart: got %1, want Yes', Format(TP.Added.Note.Editable()));
+        if Format(TP.Added.Note.Editable()) <> 'No' then
+            Error('Served_EdF_ExtensionPart: got %1, want No', Format(TP.Added.Note.Editable()));
     end;
 
     // OpenNew, Page.Run and a locked host: no cell opens a const or SubPageView part under a false group that way.
     [Test]
-    procedure Keep_Off_OpenNewConst()
+    procedure Served_Off_OpenNewConst()
     var
         TP: TestPage "NHL Card";
     begin
         Init();
         TP.OpenNew();
-        if Format(TP.Const1.Note.Editable()) <> 'Yes' then
-            Error('Keep_Off_OpenNewConst: got %1, want Yes', Format(TP.Const1.Note.Editable()));
+        if Format(TP.Const1.Note.Editable()) <> 'No' then
+            Error('Served_Off_OpenNewConst: got %1, want No', Format(TP.Const1.Note.Editable()));
     end;
 
     [Test]
-    procedure Keep_Off_PageRunConst()
+    procedure Served_Off_PageRunConst()
     var
         Card: Page "NHL Card";
         TP: TestPage "NHL Card";
@@ -842,8 +857,8 @@ codeunit 50790 "NHL Tests"
         Init();
         TP.Trap();
         Card.Run();
-        if Format(TP.Const1.Note.Editable()) <> 'Yes' then
-            Error('Keep_Off_PageRunConst: got %1, want Yes', Format(TP.Const1.Note.Editable()));
+        if Format(TP.Const1.Note.Editable()) <> 'No' then
+            Error('Served_Off_PageRunConst: got %1, want No', Format(TP.Const1.Note.Editable()));
     end;
 
     [Test]
@@ -888,5 +903,27 @@ codeunit 50790 "NHL Tests"
         TP.OpenEdit();
         if Format(TP.ExprGroup.Note.Editable()) <> 'No' then
             Error('Off_Forms_ExprGroup: got %1, want No', Format(TP.ExprGroup.Note.Editable()));
+    end;
+
+    [Test]
+    procedure View_Plus_LinesTrue()
+    var
+        TP: TestPage "NHL Ctl Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'Yes' then
+            Error('View_Plus_LinesTrue: got %1, want Yes', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_View_Plus_CardTrue()
+    var
+        TP: TestPage "NHL Ctl Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CardTrue.Note.Editable()) <> 'No' then
+            Error('Keep_View_Plus_CardTrue: got %1, want No', Format(TP.CardTrue.Note.Editable()));
     end;
 }
