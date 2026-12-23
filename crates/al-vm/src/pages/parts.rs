@@ -1198,7 +1198,10 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
-            let (fresh, fields) = self.link_filters(host, control, child, link)?;
+            let (mut fresh, fields) = self.link_filters(host, control, child, link)?;
+            if self.link_not_applied(child) {
+                fresh.clear();
+            }
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             if keeps_link.is_some() && !child.borrow().dirty {
@@ -1229,8 +1232,6 @@ impl Session {
             r.filters
                 .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
             r.filters.extend(fresh);
-            drop(r);
-            self.keep_no_row_on_recordless_host(child, fields.first().copied())?;
         }
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened on a
         // record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2 out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2`

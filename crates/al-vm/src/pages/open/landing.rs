@@ -294,7 +294,12 @@ impl Session {
         // The measured unlinked ListParts read their rows on such a host (`unlinked_part.rs`; corpus PR 2072
         // OpenFirstRowWhich.al:989, corpus PR 2107 NoRowHostNeighbors.al); opened for edit they are not served.
         let unlinked_reads = (view_host_no_row || edit_host_no_row) && self.unlinked_part_reads(st)?;
-        let host_shows_no_row = (view_host_no_row && !unlinked_reads) || edit_host_no_row;
+        // A `const(..)` link such a host does not apply (`part_host_state/no_row.rs`).
+        let link_left_out = self.link_not_applied(st);
+        if link_left_out {
+            self.assume_no_row_landing(st);
+        }
+        let host_shows_no_row = (view_host_no_row && !unlinked_reads) || edit_host_no_row || link_left_out;
         // It is asked at every landing, as an open that is not served (OpenEdit and OpenNew too) marks the part's log.
         if !unlinked_reads {
             self.note_unserved_open(st)?;

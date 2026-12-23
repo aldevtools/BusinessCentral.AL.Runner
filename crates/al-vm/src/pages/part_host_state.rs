@@ -58,6 +58,8 @@ enum Link {
     Field,
     FieldWithView,
     Const,
+    /// `const(..)` entries together with `filter(..)` entries.
+    ConstAndFilter,
     Other,
 }
 
@@ -272,11 +274,13 @@ fn link_of(control: &ir::Control) -> Link {
     }
     let fields = l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)));
     let consts = (0..l.entries.len()).all(|i| l.consts.contains(&i));
+    let fixed = l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..)));
     match (l.entries.is_empty(), l.view.is_some()) {
         (true, false) => Link::None,
         (false, false) if fields => Link::Field,
         (false, true) if fields => Link::FieldWithView,
         (false, false) if consts => Link::Const,
+        (false, false) if fixed && !l.consts.is_empty() => Link::ConstAndFilter,
         _ => Link::Other,
     }
 }
