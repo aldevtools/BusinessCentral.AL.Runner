@@ -48,6 +48,7 @@ fn ops() -> Vec<OpStat> {
     let mut b = Built::from_source(SRC);
     b.session
         .start_profiler(ProfileMode::Instrumentation { statement_times: true });
+    b.session.profile_filter_values();
     b.run_in("OpsLib", "Work").unwrap();
     b.session.take_profile().expect("a profile").ops
 }
@@ -97,7 +98,7 @@ fn a_filter_key_load_fields_and_lock_are_named() {
     assert_eq!(f.filters[0].field.name, "No.");
     assert_eq!(f.filters[0].field.id, 1);
     assert_eq!(f.filters[0].group, 0);
-    assert_eq!(f.filters[0].text.as_deref(), Some("1..2"));
+    assert_eq!(f.filters[0].text, Some(Some("1..2".into())));
     assert_eq!(f.key.iter().map(|k| k.name.as_str()).collect::<Vec<_>>(), ["Name"]);
     assert!(!f.ascending);
     assert_eq!(f.load_fields.as_ref().map(|l| l[0].name.as_str()), Some("Qty"));
@@ -128,7 +129,7 @@ fn write_arguments_calc_fields_and_temporary_are_named() {
     assert_eq!(m.modify_all_field.as_ref().map(|f| f.name.as_str()), Some("Qty"));
     assert_eq!(m.run_trigger, Some(true));
     assert_eq!(m.filters[0].field.name, "Name");
-    assert_eq!(m.filters[0].text.as_deref(), Some("<>x"));
+    assert_eq!(m.filters[0].text, Some(Some("<>x".into())));
     let c = of(&v, "CalcFields")[0];
     assert_eq!(
         c.calc_fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
@@ -142,4 +143,150 @@ fn off_collects_nothing() {
     let mut b = Built::from_source(SRC);
     b.run_in("OpsLib", "Work").unwrap();
     assert!(b.session.take_profile().is_none());
+}
+
+const MORE: &str = r#"
+enum 50712 "Ops Kind"
+{
+    value(0; A) { CaptionML = ENU = 'Alpha', DEU = 'Anfang'; }
+    value(1; B) { CaptionML = ENU = 'Beta', DEU = 'Ende'; }
+}
+table 50713 "Ops Row"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Kind; Enum "Ops Kind") { }
+    }
+    keys { key(PK; "No.") { } }
+    trigger OnModify()
+    var r: Record "Ops Row";
+    begin
+        if r.IsEmpty() then;
+    end;
+}
+codeunit 50714 "Ops Helper"
+{
+    procedure Seed()
+    var r: Record "Ops Row";
+    begin
+        r."No." := '1';
+        r.Insert();
+    end;
+}
+codeunit 50715 "Ops Tests"
+{
+    Subtype = Test;
+    [Test] procedure TestA() var h: Codeunit "Ops Helper"; begin h.Seed(); asserterror Error(''); end;
+    [Test] procedure TestB() var h: Codeunit "Ops Helper"; begin h.Seed(); asserterror Error(''); end;
+}
+codeunit 50716 "Ops Runner"
+{
+    procedure Run()
+    var t: Codeunit "Ops Tests";
+    begin
+        t.TestA();
+        t.TestB();
+    end;
+
+    procedure Rows()
+    var r: Record "Ops Row"; i: Integer;
+    begin
+        for i := 1 to 5 do begin
+            r."No." := Format(i);
+            r.Insert();
+        end;
+        r.FindSet();
+        repeat
+        until r.Next() = 0;
+        r.Next(-1);
+        for i := 1 to 1000 do begin
+            r.SetRange("No.", Format(i));
+            if r.FindFirst() then;
+        end;
+    end;
+
+    procedure AtSign()
+    var r: Record "Ops Row";
+    begin
+        r.SetFilter("No.", '@');
+        r."No." := '9';
+        r.Insert();
+    end;
+
+    procedure Kinds()
+    var r: Record "Ops Row"; i: Integer;
+    begin
+        for i := 1 to 2 do begin
+            if i = 1 then GlobalLanguage(1033) else GlobalLanguage(1031);
+            r.SetRange(Kind, r.Kind::A);
+            if r.FindFirst() then;
+        end;
+        GlobalLanguage(1033);
+    end;
+}
+"#;
+
+fn more(procedure: &str, filter_values: bool) -> Vec<OpStat> {
+    let mut b = Built::from_source(MORE);
+    b.session
+        .start_profiler(ProfileMode::Instrumentation { statement_times: false });
+    if filter_values {
+        b.session.profile_filter_values();
+    }
+    b.run_in("Ops Runner", procedure).unwrap();
+    b.session.take_profile().expect("a profile").ops
+}
+
+#[test]
+fn each_test_method_has_its_own_entry_under_a_runner() {
+    let v = more("Run", false);
+    let ins = of(&v, "Insert");
+    assert_eq!(ins.len(), 2, "one per test: {ins:#?}");
+    let tests: Vec<_> = ins.iter().map(|o| o.test.expect("a test method")).collect();
+    assert_ne!(tests[0].routine, tests[1].routine);
+}
+
+#[test]
+fn next_counts_a_row_when_it_moved() {
+    let v = more("Rows", false);
+    let next = of(&v, "Next");
+    assert_eq!(next.len(), 2, "{next:#?}");
+    assert_eq!((next[0].count, next[0].rows), (5, Some(4)));
+    assert_eq!((next[1].count, next[1].rows), (1, Some(1)));
+}
+
+#[test]
+fn filter_values_do_not_split_the_entries() {
+    let v = more("Rows", false);
+    let f = of(&v, "FindFirst");
+    assert_eq!(f.len(), 1, "one entry for 1000 values: {}", f.len());
+    assert_eq!((f[0].count, f[0].rows), (1000, Some(5)));
+    assert_eq!(f[0].filters[0].field.name, "No.");
+    assert_eq!(f[0].filters[0].text, None);
+    assert_eq!(of(&more("Rows", true), "FindFirst").len(), 1000);
+}
+
+#[test]
+fn a_filter_value_is_written_as_at_the_call() {
+    let v = more("Kinds", true);
+    let text: Vec<_> = of(&v, "FindFirst")
+        .iter()
+        .map(|o| o.filters[0].text.clone().flatten().expect("a text"))
+        .collect();
+    assert_eq!(text, ["Alpha", "Anfang"]);
+}
+
+/// Writing a filter's text can mark an assumption (`GetFilter` of `@` on a Code field does); doing it for the profile
+/// must not flag the test.
+#[test]
+fn writing_the_filter_values_marks_no_assumption() {
+    let marks = |filter_values| {
+        al_builtins::assumptions::clear_hits();
+        let ops = more("AtSign", filter_values);
+        (ops, al_builtins::assumptions::take_hits())
+    };
+    let (ops, with) = marks(true);
+    assert_eq!(of(&ops, "Insert")[0].filters[0].text, Some(Some("@".into())));
+    assert_eq!(with, marks(false).1);
 }

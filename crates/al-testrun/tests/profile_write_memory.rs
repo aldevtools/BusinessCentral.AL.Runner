@@ -64,6 +64,7 @@ fn a_merged_profile_is_written_without_a_copy_of_it_in_memory() {
                 mode,
                 interval_us: 1000,
                 statement_times: true,
+                filter_values: false,
             },
             // Chains of 1000 nodes: deep enough to be a real call tree, shallow enough for the writer's recursion.
             codeunits: (0..100).map(|k| profile(50_000 + k, 1000, mode)).collect(),

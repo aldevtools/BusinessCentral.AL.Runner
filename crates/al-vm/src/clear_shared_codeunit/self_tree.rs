@@ -198,9 +198,14 @@ impl Session {
 
     /// The instance the lowest `[Test]` method on the call stack runs on: the test codeunit that runs the test.
     fn running_test(&self) -> Option<*const RefCell<Instance>> {
+        self.running_test_method().map(|(_, f)| f.instance)
+    }
+
+    /// The object and the frame of the lowest `[Test]` method on the call stack.
+    pub(crate) fn running_test_method(&self) -> Option<(usize, &crate::CallFrame)> {
         (self.frames.iter().zip(&self.call_stack))
             .find(|(o, f)| self.is_test_method(**o, f.routine))
-            .map(|(_, f)| f.instance)
+            .map(|(o, f)| (*o, f))
     }
 
     /// Notes in `reached` each instance that is not SingleInstance a codeunit global of instance `rc` holds, with one more

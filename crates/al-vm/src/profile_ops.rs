@@ -4,16 +4,18 @@
 //! (ADR-009): it reads the record's state as it is and changes none of it. There is no SQL text: the database is in
 //! memory.
 //!
-//! Collected only while the profiler runs (`Session::record_op_profiled` -> [`Profiler::note_op`]); the profiler off
+//! Collected only while the profiler runs (`Session::record_op_profiled` -> `Session::note_op`); the profiler off
 //! costs nothing. [`Session::take_profile`] resolves the plain indexes to names (`Session::resolve_ops`) and puts
-//! the list in `ProfileTree::ops`. Field positions become field ids and names; a filter becomes its text as `GetFilter`
-//! writes it (`None` where that text is not measured: the profile then names the field and group only).
+//! the list in `ProfileTree::ops`; field positions become field ids and names there.
 //!
-//! Entry points: [`OpStat`], `Profiler::note_op`, `Session::resolve_ops`.
+//! A shape names the filtered fields and groups, not the filter values: a loop over many values is one entry. With
+//! [`Session::profile_filter_values`] the values are part of the shape, as the text `GetFilter` writes at the call
+//! (`None` where that text is not measured).
+//!
+//! Entry points: [`OpStat`], `Session::note_op`, `Session::resolve_ops`.
 
 use crate::Session;
-use crate::profile::{ProfFrame, Profiler};
-use al_builtins::filter::FieldFilter;
+use crate::profile::ProfFrame;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use std::collections::HashMap;
@@ -30,8 +32,9 @@ pub struct FieldName {
 pub struct OpFilter {
     pub field: FieldName,
     pub group: i32,
-    /// The filter as `GetFilter` writes it; `None` when that text is not available for this filter.
-    pub text: Option<String>,
+    /// `None` unless filter values were asked for; then the filter as `GetFilter` writes it at the call, or
+    /// `Some(None)` when that text is not available for this filter.
+    pub text: Option<Option<String>>,
 }
 
 /// One distinct shape of one record operation at one statement, with how often it ran.
@@ -41,7 +44,7 @@ pub struct OpStat {
     pub frame: ProfFrame,
     /// The statement position id (`Program::positions`) running in `frame`; `al_ir::NO_POS` when there is none.
     pub pos: u32,
-    /// The routine at depth one of the session's tree: the test procedure of a test codeunit.
+    /// The `[Test]` method the call ran under, whoever called it (a test runner or not).
     pub test: Option<ProfFrame>,
     pub op: RecordOp,
     /// Object index of the table (`Program::objects`) and its name.
@@ -51,8 +54,8 @@ pub struct OpStat {
     pub count: u64,
     /// The time of the calls: exact (instrumentation) or sampled.
     pub ns: u64,
-    /// Rows the calls returned or changed, where the call tells (a Get, Find*, Next, Insert, Modify, Delete that
-    /// answered true: one row; Count: its answer). `None` for the calls that do not (FindSet, ModifyAll, DeleteAll).
+    /// Rows the calls returned or changed, where the call tells (a Get, Find*, Insert, Modify, Delete that
+    /// answered true and a Next that moved: one row; Count: its answer). `None` for the calls that do not (FindSet, ModifyAll, DeleteAll).
     pub rows: Option<u64>,
     pub filters: Vec<OpFilter>,
     pub key: Vec<FieldName>,
@@ -74,8 +77,10 @@ pub struct OpStat {
 
 /// What distinguishes the shapes of one operation at one statement: the record's view and the call's arguments, as
 /// positions (names come when the profile is taken).
-struct RawShape {
-    filters: Vec<FieldFilter>,
+#[derive(PartialEq, Eq, Hash)]
+struct Shape {
+    /// Field position, filter group and, when asked for, the filter text; ordered by group and field.
+    filters: Vec<(usize, i32, Option<Option<String>>)>,
     key: usize,
     adhoc: Option<(usize, Vec<usize>)>,
     ascending: bool,
@@ -87,8 +92,96 @@ struct RawShape {
     modify_all_field: Option<usize>,
 }
 
-impl RawShape {
-    fn of(op: RecordOp, r: &RecordState, args: &[Value]) -> RawShape {
+/// Where a call came from and what it was: the routine, the statement, the test, the operation and the table.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Site {
+    pub frame: ProfFrame,
+    pub pos: u32,
+    pub test: Option<ProfFrame>,
+    pub op: RecordOp,
+    pub table: u32,
+    pub temporary: bool,
+}
+
+struct Agg {
+    /// The place of this shape among those of its site, in the order they first ran.
+    at: usize,
+    count: u64,
+    ns: u64,
+    rows: Option<u64>,
+}
+
+/// The collected operations of a session.
+#[derive(Default)]
+pub(crate) struct Ops {
+    /// Filter values are part of each shape ([`Session::profile_filter_values`]).
+    filter_values: bool,
+    by_site: HashMap<Site, HashMap<Shape, Agg>>,
+    /// The order the sites first ran, so the list is the same on every run.
+    order: Vec<Site>,
+}
+
+/// The rows a call returned or changed, where its answer tells.
+fn rows_of(op: RecordOp, answer: &Result<Value, al_builtins::native::Signal>) -> Option<u64> {
+    use RecordOp::*;
+    match (op, answer) {
+        (
+            Get | GetBySystemId | Find | FindFirst | FindLast | Insert | Modify | Delete | Rename,
+            Ok(Value::Boolean(b)),
+        ) => Some(u64::from(*b)),
+        // `Next` answers the steps it made; a move in either direction gives one row.
+        (Next, Ok(Value::Integer(n))) => Some(u64::from(*n != 0)),
+        // A statement form of Insert, Modify and Delete answers nothing; it ran without an error, so it changed one row.
+        (Insert | Modify | Delete | Rename, Ok(_)) => Some(1),
+        (Count | CountApprox, Ok(Value::Integer(n))) => Some((*n).max(0) as u64),
+        _ => None,
+    }
+}
+
+impl Session {
+    /// Makes the filter values part of the record operations of the running profile.
+    pub fn profile_filter_values(&mut self) {
+        if let Some(p) = self.coverage.profiler.as_deref_mut() {
+            p.ops.filter_values = true;
+        }
+    }
+
+    /// A record operation just ran at `site` and took `ns`.
+    pub(crate) fn note_op(
+        &mut self,
+        site: Site,
+        rec: &RecordState,
+        args: &[Value],
+        ns: u64,
+        answer: &Result<Value, al_builtins::native::Signal>,
+    ) {
+        let Some(filter_values) = self.coverage.profiler.as_deref().map(|p| p.ops.filter_values) else {
+            return;
+        };
+        let shape = self.op_shape(site.op, rec, args, filter_values);
+        let rows = rows_of(site.op, answer);
+        let Some(p) = self.coverage.profiler.as_deref_mut() else {
+            return;
+        };
+        let shapes = p.ops.by_site.entry(site).or_insert_with(|| {
+            p.ops.order.push(site);
+            HashMap::new()
+        });
+        let at = shapes.len();
+        let agg = shapes.entry(shape).or_insert(Agg {
+            at,
+            count: 0,
+            ns: 0,
+            rows: None,
+        });
+        agg.count += 1;
+        agg.ns += ns;
+        if let Some(n) = rows {
+            *agg.rows.get_or_insert(0) += n;
+        }
+    }
+
+    fn op_shape(&self, op: RecordOp, r: &RecordState, args: &[Value], filter_values: bool) -> Shape {
         let int = |v: &Value| match v {
             Value::Integer(p) => Some(*p as usize),
             _ => None,
@@ -97,8 +190,20 @@ impl RawShape {
             Some(Value::Boolean(b)) => Some(*b),
             _ => None,
         };
-        RawShape {
-            filters: r.filters.clone(),
+        // Writing a filter's text is not the test's own call: it must not mark the test as passed through an assumption.
+        let marks = filter_values.then(al_builtins::assumptions::take_hit_bits);
+        let mut filters: Vec<_> = r
+            .filters
+            .iter()
+            .map(|f| (f.field, f.group, filter_values.then(|| self.filter_text(&f.expr).ok())))
+            .collect();
+        if let Some(marks) = marks {
+            al_builtins::assumptions::take_hit_bits();
+            al_builtins::assumptions::add_hit_bits(marks);
+        }
+        filters.sort_by_key(|f| (f.1, f.0));
+        Shape {
+            filters,
             key: r.key,
             adhoc: r.adhoc.clone(),
             ascending: r.ascending && r.field_descending == 0,
@@ -123,99 +228,6 @@ impl RawShape {
         }
     }
 
-    fn same(&self, o: &RawShape) -> bool {
-        self.filters.len() == o.filters.len()
-            && self.filters.iter().zip(&o.filters).all(|(a, b)| a.identical(b))
-            && self.key == o.key
-            && self.adhoc == o.adhoc
-            && self.ascending == o.ascending
-            && self.load == o.load
-            && self.calc == o.calc
-            && self.for_update == o.for_update
-            && self.isolation == o.isolation
-            && self.run_trigger == o.run_trigger
-            && self.modify_all_field == o.modify_all_field
-    }
-}
-
-/// Where a call came from and what it was: the routine, the statement, the test, the operation and the table.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Site {
-    pub frame: ProfFrame,
-    pub pos: u32,
-    pub test: Option<ProfFrame>,
-    pub op: RecordOp,
-    pub table: u32,
-    pub temporary: bool,
-}
-
-struct Agg {
-    shape: RawShape,
-    count: u64,
-    ns: u64,
-    rows: Option<u64>,
-}
-
-/// The collected operations of a session.
-#[derive(Default)]
-pub(crate) struct Ops {
-    by_site: HashMap<Site, Vec<Agg>>,
-    /// The order the sites first ran, so the list is the same on every run.
-    order: Vec<Site>,
-}
-
-/// The rows a call returned or changed, where its answer tells.
-fn rows_of(op: RecordOp, answer: &Result<Value, al_builtins::native::Signal>) -> Option<u64> {
-    use RecordOp::*;
-    match (op, answer) {
-        (
-            Get | GetBySystemId | Find | FindFirst | FindLast | Next | Insert | Modify | Delete | Rename,
-            Ok(Value::Boolean(b)),
-        ) => Some(u64::from(*b)),
-        // A statement form of Insert, Modify and Delete answers nothing; it ran without an error, so it changed one row.
-        (Insert | Modify | Delete | Rename, Ok(_)) => Some(1),
-        (Count | CountApprox, Ok(Value::Integer(n))) => Some((*n).max(0) as u64),
-        _ => None,
-    }
-}
-
-impl Profiler {
-    /// A record operation just ran at `site` and took `ns`.
-    pub(crate) fn note_op(
-        &mut self,
-        site: Site,
-        rec: &RecordState,
-        args: &[Value],
-        ns: u64,
-        answer: &Result<Value, al_builtins::native::Signal>,
-    ) {
-        let shape = RawShape::of(site.op, rec, args);
-        let rows = rows_of(site.op, answer);
-        let aggs = self.ops.by_site.entry(site).or_insert_with(|| {
-            self.ops.order.push(site);
-            Vec::new()
-        });
-        let agg = match aggs.iter().position(|a| a.shape.same(&shape)) {
-            Some(i) => &mut aggs[i],
-            None => {
-                aggs.push(Agg {
-                    shape,
-                    count: 0,
-                    ns: 0,
-                    rows: None,
-                });
-                aggs.last_mut().expect("just pushed")
-            }
-        };
-        agg.count += 1;
-        agg.ns += ns;
-        if let Some(n) = rows {
-            *agg.rows.get_or_insert(0) += n;
-        }
-    }
-}
-
-impl Session {
     /// The collected operations with names, in the order their statements first ran.
     pub(crate) fn resolve_ops(&self, ops: Ops) -> Vec<OpStat> {
         let tables = &self.engine.tables;
@@ -227,11 +239,12 @@ impl Session {
                 .map_or_else(|| format!("field #{p}"), |f| f.name.clone()),
         };
         let mut out = Vec::new();
-        let Ops { mut by_site, order } = ops;
+        let Ops { mut by_site, order, .. } = ops;
         for site in order {
             let table = def(site.table).map_or_else(|| format!("table #{}", site.table), |d| d.name.clone());
-            for a in by_site.remove(&site).unwrap_or_default() {
-                let s = a.shape;
+            let mut shapes: Vec<(Shape, Agg)> = by_site.remove(&site).unwrap_or_default().into_iter().collect();
+            shapes.sort_by_key(|(_, a)| a.at);
+            for (s, a) in shapes {
                 let key_fields: Vec<usize> = match s.adhoc {
                     Some((i, fields)) if i == s.key => fields,
                     _ => def(site.table)
@@ -252,11 +265,11 @@ impl Session {
                     rows: a.rows,
                     filters: s
                         .filters
-                        .iter()
-                        .map(|f| OpFilter {
-                            field: field(site.table, f.field),
-                            group: f.group,
-                            text: self.filter_text(&f.expr).ok(),
+                        .into_iter()
+                        .map(|(at, group, text)| OpFilter {
+                            field: field(site.table, at),
+                            group,
+                            text,
                         })
                         .collect(),
                     key: key_fields.iter().map(|&p| field(site.table, p)).collect(),

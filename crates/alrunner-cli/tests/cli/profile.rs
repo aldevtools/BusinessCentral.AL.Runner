@@ -232,6 +232,11 @@ fn profile_lists_the_record_operations_with_the_statement_that_made_them() {
     assert_eq!(o["routine"], "Work");
     assert_eq!(o["objectType"], "CodeUnit");
     assert_eq!(o["objectId"], 50691);
+    assert_eq!(
+        o["declaringApplication"],
+        node(&v, "Work")["declaringApplication"],
+        "the app as the tree names it"
+    );
     assert_eq!(o["test"], "Work", "the name of `alRunner.codeunits[].tests`");
     assert_eq!(o["testCodeunit"], 50691);
     assert_eq!(o["operation"], "Insert");

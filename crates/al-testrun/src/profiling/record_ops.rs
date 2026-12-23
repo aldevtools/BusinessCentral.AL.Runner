@@ -29,12 +29,7 @@ pub struct RecordOperation {
 }
 
 /// The entries of one session's tree, in the order their statements first ran.
-pub(crate) fn resolve(
-    tree: &al_vm::ProfileTree,
-    program: &Program,
-    tests: &[(String, std::time::Duration)],
-    interner: &mut Interner,
-) -> Vec<RecordOperation> {
+pub(crate) fn resolve(tree: &al_vm::ProfileTree, program: &Program, interner: &mut Interner) -> Vec<RecordOperation> {
     let mut routines = std::collections::HashMap::new();
     let mut label = |f: al_vm::ProfFrame, interner: &mut Interner| {
         routines
@@ -46,10 +41,7 @@ pub(crate) fn resolve(
         .iter()
         .map(|s| {
             let r = label(s.frame, interner);
-            let test = s
-                .test
-                .map(|t| label(t, interner).function)
-                .filter(|f| tests.iter().any(|(n, _)| **n == **f));
+            let test = s.test.map(|t| label(t, interner).function);
             let at = program.pos(s.pos);
             let (file, line, column) = match at {
                 Some(p) => (
@@ -93,6 +85,15 @@ fn field(f: &al_vm::FieldName) -> Value {
     json!({"id": f.id, "name": f.name})
 }
 
+/// `filter` is there only when filter values were asked for.
+fn filter(f: &al_vm::OpFilter) -> Value {
+    let mut v = json!({"field": field(&f.field), "group": f.group});
+    if let Some(text) = &f.text {
+        v["filter"] = json!(text);
+    }
+    v
+}
+
 fn entry(codeunit: u32, o: &RecordOperation) -> Value {
     let s = &o.stat;
     json!({
@@ -105,13 +106,14 @@ fn entry(codeunit: u32, o: &RecordOperation) -> Value {
         "test": o.test.as_deref(),
         "testCodeunit": codeunit,
         "operation": s.op.name(),
+        "declaringApplication": super::alcpuprofile::application(&o.app),
         "tableId": o.table_id,
         "tableName": s.table,
         "temporary": s.temporary,
         "count": s.count,
         "totalUs": s.ns / 1000,
         "rows": s.rows,
-        "filters": s.filters.iter().map(|f| json!({"field": field(&f.field), "group": f.group, "filter": f.text})).collect::<Vec<_>>(),
+        "filters": s.filters.iter().map(filter).collect::<Vec<_>>(),
         "key": s.key.iter().map(field).collect::<Vec<_>>(),
         "ascending": s.ascending,
         "loadFields": s.load_fields.as_ref().map(|l| l.iter().map(field).collect::<Vec<_>>()),

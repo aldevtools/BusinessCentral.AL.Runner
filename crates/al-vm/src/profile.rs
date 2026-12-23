@@ -386,10 +386,9 @@ impl Profiler {
         own.unwrap_or(0) + sampled.unwrap_or(0)
     }
 
-    /// The frame of the node at call depth `depth` (1 = the routine under the root) and the one on top.
-    pub(crate) fn frames(&self, depth: usize) -> (Option<ProfFrame>, Option<ProfFrame>) {
-        let frame = |e: &Entry| self.nodes[e.node as usize].frame;
-        (self.stack.get(depth).and_then(frame), self.stack.last().and_then(frame))
+    /// The routine on top of the session's tree.
+    pub(crate) fn current_frame(&self) -> Option<ProfFrame> {
+        self.stack.last().and_then(|e| self.nodes[e.node as usize].frame)
     }
 
     fn into_tree(
@@ -571,10 +570,15 @@ impl Session {
         let r = self.record_op_unprofiled(method, rec, args);
         if let (Some(p), Some(mark)) = (self.coverage.profiler.as_deref_mut(), mark) {
             let ns = p.db_end(mark, method, table, temporary);
-            let (test, frame) = p.frames(1);
+            let frame = p.current_frame();
+            let test = self.running_test_method().map(|(object, call)| ProfFrame {
+                object,
+                routine: call.routine,
+                event: false,
+            });
             if let Some(frame) = frame {
                 let pos = self.call_stack.last().map_or(al_ir::NO_POS, |f| f.pos);
-                p.note_op(
+                self.note_op(
                     crate::profile_ops::Site {
                         frame,
                         pos,

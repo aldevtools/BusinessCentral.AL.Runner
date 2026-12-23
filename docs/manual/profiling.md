@@ -32,9 +32,10 @@ al-runner test ./MyApp ./MyApp.Test --profile run.alcpuprofile
 | `--profile PATH` | Turns the profiler on. A folder gets one file per test codeunit plus `summary.txt`. A path ending in `.alcpuprofile` gets one merged file. |
 | `--profile-mode MODE` | `instrumentation` (default) or `sampling`. |
 | `--profile-interval US` | Sampling only: microseconds between samples. Default 1000 (1 ms), at least 50. |
+| `--profile-filter-values` | Put the filter values into [`alRunner.recordOperations`](#record-operations-as-data-alrunnerrecordoperations). |
 
 In `al-runner serve`, the `runTests` request takes a `profile` field:
-`{"path": "out/", "mode": "sampling", "intervalUs": 1000}`. The summary line then has
+`{"path": "out/", "mode": "sampling", "intervalUs": 1000, "filterValues": true}`. The summary line then has
 `profile: {"files": [...]}`. See [Tool protocol](tool-protocol.md).
 
 With the profiler off, a run pays one branch per statement, call, builtin return and
@@ -148,22 +149,42 @@ from an entry without parsing the node names. There is no SQL text: the database
 memory, so none exists. `serve` names this list in its `capabilities` answer as
 `profileRecordOperations`.
 
-Each entry has: `file` (absolute, forward slashes; `null` for an app that is not on the
-command line), `line` and `column` (0-based, the statement that made the call),
-`routine`, `objectType`, `objectId`, `test` and `testCodeunit` (the test procedure as in
-`alRunner.codeunits[].tests`, and its codeunit), `operation`, `tableId`, `tableName`,
-`temporary`, `count`, `totalUs` (as the tree's time: exact in instrumentation, sampled in
-sampling mode), and the shape: `filters` (field id and name, the filter text as
-`GetFilter` writes it, filter group), `key` (the fields of the current key) with
-`ascending` (false when the record or a key field runs descending), `loadFields`
-(`SetLoadFields`; `null` means all fields), `calcFields` (CalcFields, CalcSums),
-`forUpdate` (`FindSet(true)`), `readIsolation`, `runTrigger` (Insert, Modify, Delete,
-ModifyAll; `false` when not given) and `modifyAllField`. `rows` adds up the rows the calls
-returned or changed where the call tells (Get, Find, FindFirst, FindLast, Next, Insert,
-Modify, Delete: one row when it answered true; Count: its answer); it is `null` for
-FindSet, ModifyAll and DeleteAll. Calls that differ in a filter, the key, the loaded
-fields or an argument are separate entries. The list holds every call in sampling mode
-too, with exact counts. Field values are not collected.
+Each entry has:
+
+- `file` (absolute, forward slashes), `line` and `column` (0-based): the statement that made
+  the call. `file` is `null` for an app that is not on the command line.
+- `declaringApplication`: the app of that code, as the tree names it. A dependency or the
+  test runner has `file: null` and its own app here.
+- `routine`, `objectType`, `objectId`.
+- `test`: the `[Test]` method the call ran under, as in `alRunner.codeunits[].tests`;
+  `null` when no test method was on the call stack. `testCodeunit`: the codeunit of the file.
+- `operation`, `tableId`, `tableName`, `temporary`, `count`.
+- `totalUs`: as the tree's time, exact in instrumentation and sampled in sampling mode.
+- The shape: `filters` (`field` id and name, `group`), `key` (the fields of the current
+  key) with `ascending` (false when the record or a key field runs descending),
+  `loadFields` (`SetLoadFields`; `null` means all fields), `calcFields` (CalcFields,
+  CalcSums), `forUpdate` (`FindSet(true)`), `readIsolation`, `runTrigger` (Insert, Modify,
+  Delete, ModifyAll; `false` when not given) and `modifyAllField`.
+- `rows`: the rows the calls returned or changed, where the call tells. Get, Find,
+  FindFirst, FindLast, Insert, Modify, Delete and Rename count one row when they answered
+  true, Next one row when it moved, Count its answer. `null` for FindSet, ModifyAll,
+  DeleteAll and the other operations.
+
+Calls of one statement that differ in a filtered field or group, the key, the loaded fields
+or an argument are separate entries. Calls that differ only in a filter value are one entry.
+With `--profile-filter-values` (in `serve`: `"filterValues": true` in `profile`) each filter
+also has `filter`, the text `GetFilter` writes at the call (`null` where the runner cannot
+write it), and each value is its own entry. The values are test data, and a loop over many
+values gives that many entries.
+
+The list holds every database operation the run made, the same ones the tree counts. That
+includes operations the runner makes for one statement: `ModifyAll` gives its `ModifyAll`
+entry and a `Modify` entry with one count per row, at the same statement. The line is that
+of the statement running, so the `Next` of `until Rec.Next() = 0` is listed at the `repeat`
+line.
+
+The list holds every call in sampling mode too, with exact counts. Field values are not
+collected.
 
 ## How representative are the times?
 
