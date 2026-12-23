@@ -10,9 +10,7 @@ use al_data::TableDef;
 impl Session {
     pub(super) fn recordref_key_index(&mut self, rec: Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let i = int_arg(args, 0)?;
-        if self.key_order_assumed(&self.base_table(t)) {
-            assume(Assumption::TableExtensionKeyOrder);
-        }
+        self.mark_key_order(t.object, true);
         match usize::try_from(i - 1)
             .ok()
             .filter(|k| *k < key_count(&self.base_table(t)))

@@ -121,10 +121,23 @@ impl Session {
         (k + 1 + before) as i64
     }
 
-    /// Whether the order of `bt`'s keys rests on assumption `table-extension-key-order` (`ir::Table::key_order_assumed`).
-    pub(crate) fn key_order_assumed(&self, bt: &TableDef) -> bool {
-        let object = &self.engine.program.objects[bt.object as usize];
-        object.table.as_ref().is_some_and(|t| t.key_order_assumed)
+    /// Marks `table-extension-key-order` for a use of the table `object` that rests on it, beside the rows of the Key table
+    /// (`platform/fields.rs`): where the order of the extensions' keys is assumed (`ir::Table::key_order_assumed`), a use that
+    /// picks or numbers a key (`picks_key`), and every use when the compiler added the primary key: that key decides `Get`, the
+    /// duplicate of an `Insert` and the default order.
+    pub(crate) fn mark_key_order(&self, object: u32, picks_key: bool) {
+        let table = self.engine.program.objects.get(object as usize).and_then(|o| o.table.as_ref());
+        if table.is_some_and(|t| t.key_order_assumed && (picks_key || t.key_declared_in.first() == Some(&None))) {
+            assume(Assumption::TableExtensionKeyOrder);
+        }
+    }
+
+    /// The first of `keys`, the keys of table `object`, that starts with the fields `wanted`: how a sorting picks its key
+    /// (`SetCurrentKey`, `SetView`, `TestFilter.SetCurrentKey`, a request page's view). The order of the keys decides among
+    /// several.
+    pub(crate) fn first_key_starting_with(&self, object: u32, keys: &[Vec<usize>], wanted: &[usize]) -> Option<usize> {
+        self.mark_key_order(object, true);
+        keys.iter().position(|k| k.starts_with(wanted))
     }
 
     fn removed_keys(&self, bt: &TableDef) -> &[al_ir::RemovedKey] {

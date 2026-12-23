@@ -822,6 +822,11 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             continue;
         };
         let measured_type = al_ir::key_rows_measured(prop(o, "TableType"));
+        // Where the order of the extensions' keys is assumed, so is each declared key's row.
+        let ordered = |row: Entry| match schema.key_order_assumed {
+            true => row.assuming(Assumption::TableExtensionKeyOrder),
+            false => row,
+        };
         // Every declared key in declaration order, the Removed ones at their place.
         let mut removed = schema.removed_keys.iter().peekable();
         let mut no = 0;
@@ -840,7 +845,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     rk.unique,
                     measured_type,
                 );
-                out.push(row.assuming(Assumption::KeyTableRemovedKeyRow));
+                out.push(ordered(row.assuming(Assumption::KeyTableRemovedKeyRow)));
             }
             let Some(key) = schema.keys.get(n) else {
                 break;
@@ -861,11 +866,10 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 measured_type,
             );
             // Its No. counts the Removed keys before it.
-            out.push(match no as usize > n + 1 {
+            out.push(ordered(match no as usize > n + 1 {
                 true => row.assuming(Assumption::KeyTableRemovedKeyRow),
-                false if schema.key_order_assumed => row.assuming(Assumption::TableExtensionKeyOrder),
                 false => row,
-            });
+            }));
         }
         // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
         let mut r = blank.row();

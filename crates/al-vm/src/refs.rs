@@ -1202,6 +1202,9 @@ impl Session {
 
     fn recordref_op_gated(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
+        if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+            self.mark_key_order(rec.borrow().table, method == "CurrentKeyIndex");
+        }
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()

@@ -467,6 +467,7 @@ impl Session {
     /// The store that holds the rows of `rec`'s table. Refused for a temporary table whose rows the corpus does not measure
     /// (`TempId::rows_unmeasured`, set in `variant_copy.rs`): every read of its rows and every write comes here.
     pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
+        self.mark_key_order(rec.borrow().table, false);
         match self.store_of(rec) {
             (_, true) => Err(crate::variant_copy::RowsUnmeasured),
             (store, false) => Ok(store),
@@ -2481,6 +2482,7 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
+        self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
