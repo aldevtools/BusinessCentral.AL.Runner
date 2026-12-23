@@ -181,6 +181,10 @@ pub(crate) struct WriteCall {
     /// [`Self::measured_source`] of its own `Insert`, or of a `Get` whose row Rec's primary key still names: the sources
     /// after which BC runs a `Delete` without `DB:RecordChanged` (XRecNestedMatrix*, `DelT_*`, corpus PR 2483).
     delete_source: bool,
+    /// At the call Rec held the version of no row (`RecordState::version_entry`: no read and no own write since its last
+    /// Clear), as in the cells where BC deletes a record whose fields were only assigned (assumption
+    /// `xrec-insert-delete-call`, corpus PR 2483, not yet pinned, XRecNestedMatrixDeleteFreshTests.Codeunit.al `DelT_Fresh_*`).
+    never_read: bool,
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
     insert_delete: Option<Rc<LiveCall>>,
@@ -1116,7 +1120,7 @@ impl Session {
                 shared: r.load.partial,
             }
         };
-        let (measured_source, delete_source) = {
+        let (measured_source, delete_source, never_read) = {
             let r = rec.borrow();
             let own = r.version_entry.0.as_ref().filter(|e| {
                 matches!(
@@ -1129,7 +1133,7 @@ impl Session {
                 e.source.how == VersionHow::OwnInsert
                     || table.is_some_and(|t| same_key(&e.source.key, &t.primary_key(&r.fields)))
             };
-            (own.is_some(), own.is_some_and(deletes))
+            (own.is_some(), own.is_some_and(deletes), r.version_entry.0.is_none())
         };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
@@ -1145,6 +1149,7 @@ impl Session {
             row_view: Cell::new(row_view),
             measured_source,
             delete_source,
+            never_read,
             insert_delete,
             after_whole_write: rec.borrow().fields_from_other,
             scope,
@@ -1476,7 +1481,8 @@ impl Session {
     /// there (assumption `xrec-insert-delete-call`, corpus PR 2483, not yet pinned, XRecNestedMatrix*: the cells with
     /// manually bound subscribers, on a table without extensions). Then: one `Insert` or `Delete` statement on a normal
     /// record of a table outside Microsoft's apps, no whole write into Rec, no method that ends the measured shape. A
-    /// `Delete` only with [`WriteCall::delete_source`], as in [`Self::integration_subscriber_runs`].
+    /// `Delete` only with [`WriteCall::delete_source`], as in [`Self::integration_subscriber_runs`], or with
+    /// [`WriteCall::never_read`].
     fn subscriber_call_measured(&self, call: &WriteCall, rc: &Rec) -> bool {
         match &call.insert_delete {
             Some(live) => self.subscriber_chain_measured(live, rc),
@@ -1486,7 +1492,7 @@ impl Session {
                     (r.table as usize, r.temporary)
                 };
                 call.single_insert_or_delete()
-                    && (call.kind != CallKind::Delete || call.delete_source)
+                    && (call.kind != CallKind::Delete || call.delete_source || call.never_read)
                     && !temporary
                     && !call.after_whole_write
                     && !call.touched.get()

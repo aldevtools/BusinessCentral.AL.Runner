@@ -102,6 +102,7 @@ XMA Tests::GetMissing_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
 XMA Tests::ManualBeforeSubscriber_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
 XMA Tests::ManualIntegrationSubscriber_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
 XMA Tests::DeleteMovedKeyAfterInsert	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMA Tests::DeleteNeverRead	ASSUMED xrec-insert-delete-call corpus PR 2483
 XMA Tests::KeyOnly_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
 XMA Tests::GetExSidNew_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
 XMA Tests::InitSidNew_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
