@@ -115,7 +115,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
-- `media_image_mime.rs`: picture check of 3-argument ImportStream (Media, MediaSet). Entry: `check`.
+- `media_image_mime.rs`: ImportStream picture check. Entry: `check`.
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
