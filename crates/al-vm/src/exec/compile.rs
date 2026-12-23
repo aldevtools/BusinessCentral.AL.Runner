@@ -1609,6 +1609,7 @@ impl<'a> Compiler<'a> {
         let ir::Expr::Convert(RtType::Variant, inner) = e else {
             return Ok(false);
         };
+        self.crm_assigned(p, inner);
         let Some(source) = crate::variant_copy::source_of(inner, &self.locals_ty, self.params, self.by_var) else {
             return Ok(false);
         };
@@ -1681,22 +1682,39 @@ impl<'a> Compiler<'a> {
             .collect()
     }
 
+    /// The slot of `e` when it is a plain local Record variable of a CRM table, not a parameter.
+    fn crm_local(&self, e: &ir::Expr) -> Option<u16> {
+        let ir::Expr::Load(ir::Place::Local(slot)) = e else {
+            return None;
+        };
+        let crm = matches!(self.locals_ty.get(*slot), Some(RtType::Record(t, _))
+            if ir::ObjectFacts::of(&self.program.objects[*t as usize]).crm());
+        (crm && *slot >= self.params).then(|| u16::try_from(*slot).ok())?
+    }
+
+    /// `p := e` where `e` goes into a Variant: `Op::CrmIntoVariant` for a [`Compiler::crm_local`], in the targets the cells have, a
+    /// local variable, a `var` parameter and a global. A by-value parameter is not measured.
+    fn crm_assigned(&mut self, p: &ir::Place, e: &ir::Expr) {
+        let measured = match p {
+            ir::Place::Local(i) => *i >= self.params || self.by_var.get(*i) == Some(&true),
+            ir::Place::Global(_) => true,
+            _ => false,
+        };
+        if let Some(i) = self.crm_local(e).filter(|_| measured) {
+            self.emit(Op::CrmIntoVariant { i });
+        }
+    }
+
     /// The arguments of `call` that hand a plain local Record variable of a CRM table, not a parameter, to a by-value Variant
     /// parameter (`CallSite::crm_into_variant`), in the measured call: a local procedure of the same object without attributes.
     fn crm_into_variant(&self, call: &'a ir::Expr, args: &'a [ir::Arg]) -> Box<[u16]> {
         if !self.calls_own_local_procedure(call) {
             return Box::default();
         }
-        let crm = |slot: usize| {
-            matches!(self.locals_ty.get(slot), Some(RtType::Record(t, _))
-                if ir::ObjectFacts::of(&self.program.objects[*t as usize]).crm())
-        };
         args.iter()
             .enumerate()
             .filter_map(|(i, a)| match a {
-                ir::Arg::Value(ir::Expr::Convert(RtType::Variant, e))
-                    if matches!(&**e, ir::Expr::Load(ir::Place::Local(slot)) if *slot >= self.params && crm(*slot)) =>
-                {
+                ir::Arg::Value(ir::Expr::Convert(RtType::Variant, e)) if self.crm_local(e).is_some() => {
                     u16::try_from(i).ok()
                 }
                 _ => None,

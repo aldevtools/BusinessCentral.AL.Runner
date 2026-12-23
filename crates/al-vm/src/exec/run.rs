@@ -468,6 +468,11 @@ impl Session {
                 }
                 Op::CharAt { d, a, b } => self.op_char_at(f, d, a, b, nl)?,
                 Op::BlobFieldRead { r, read } => self.op_blob_field_read(f, r, read)?,
+                Op::CrmIntoVariant { i } => {
+                    if let Value::Record(rec) = &f.locals[i as usize] {
+                        self.handover_connection_check(rec)?;
+                    }
+                }
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
                     if ops::compare(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Equal {

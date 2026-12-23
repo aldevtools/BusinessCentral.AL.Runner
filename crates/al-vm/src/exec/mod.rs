@@ -313,6 +313,10 @@ pub(crate) enum Op {
         r: u16,
         read: crate::blob_transfer::FieldRead,
     },
+    /// Local `i`, a record variable of a CRM table, is about to be assigned to a Variant (`Session::handover_connection_check`).
+    CrmIntoVariant {
+        i: u16,
+    },
     /// `S += x`: `old` holds the value `S` had before `x` was evaluated, `a` holds `x`.
     AppendText {
         s: u32,
