@@ -231,7 +231,8 @@ codeunit 64760 "NB Marked Tests 64760"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -282,7 +283,8 @@ codeunit 64761 "NB Marked Tests 64761"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -333,7 +335,8 @@ codeunit 64762 "NB Marked Tests 64762"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -384,7 +387,8 @@ codeunit 64763 "NB Marked Tests 64763"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -435,7 +439,8 @@ codeunit 64764 "NB Marked Tests 64764"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -486,7 +491,8 @@ codeunit 64765 "NB Marked Tests 64765"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -537,7 +543,8 @@ codeunit 64766 "NB Marked Tests 64766"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -588,7 +595,8 @@ codeunit 64767 "NB Marked Tests 64767"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -639,7 +647,8 @@ codeunit 64768 "NB Marked Tests 64768"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -690,7 +699,8 @@ codeunit 64769 "NB Marked Tests 64769"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
 
@@ -741,6 +751,7 @@ codeunit 64770 "NB Marked Tests 64770"
             Log.Add('new ' + Selection.Number.Value());
         end;
         Log.Add('h2');
-        Selection.OK().Invoke();
+        if not (Shape in ['blank-first', 'blank-new']) then
+            Selection.OK().Invoke();
     end;
 }
