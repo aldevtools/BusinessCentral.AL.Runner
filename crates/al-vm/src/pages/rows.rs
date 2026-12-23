@@ -7,20 +7,6 @@ use al_builtins::record_op::RecordOp;
 
 const FIELD_ARGUMENT_WITH_HANDLER: &str = "Page.Run or Page.RunModal with a field argument and a handler for the page (what the handler sees and what the field takes is not pinned)";
 
-/// Forgets what the last read of the client's rows showed about the view, before the next one.
-fn forget_window_read(st: &St) {
-    let mut s = st.borrow_mut();
-    s.tree_hidden.clear();
-    s.window.from_start = false;
-    s.window.eof = false;
-    s.window.whole = false;
-    s.window.read_to_end = false;
-    s.window_top_unread = false;
-    s.moved_rec_open_partial = None;
-    s.read_up_from_last = ReadUpFromLast::Off;
-    s.opened_on_moved_rec = false;
-}
-
 impl Session {
     /// The expressions every row population evaluates, whatever the control's Visible (format-evaluate/autoformat/
     /// TestAutoFormatExpressionTiming.al:5-12): AutoFormatExpression, CaptionClass; after OnOpenPage, before OnAfterGetRecord.
@@ -459,7 +445,7 @@ impl Session {
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
         let tree_stood_on = self.var_tree_stood_on(st)?;
-        forget_window_read(st);
+        super::refill::forget_window_read(st);
         let rec = self.page_rec(st);
         // The rows of a page whose table holds a global filter (filter group 1) another record set: only a record that holds
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
