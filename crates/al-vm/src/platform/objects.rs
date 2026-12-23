@@ -64,7 +64,7 @@ fn carries_app_id(kind: al_ir::ObjKind) -> bool {
 }
 
 /// The value of property `name` as written in the object body.
-pub(super) fn prop<'a, O: ObjectInfo + ?Sized>(o: &'a O, name: &str) -> Option<&'a str> {
+pub(crate) fn prop<'a, O: ObjectInfo + ?Sized>(o: &'a O, name: &str) -> Option<&'a str> {
     o.properties()
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(name))
@@ -129,19 +129,11 @@ pub(super) fn split_top(body: &str) -> Option<Vec<&str>> {
 /// in declared order joined by `,` under assumption `api-version-list-comma-joined` (corpus PR 1602,
 /// pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not measured and are refused. A value that
 /// is not a list of literals keeps the first literal, as before.
-pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(
+pub(crate) fn api_version_column<O: ObjectInfo + ?Sized>(
     o: &O,
 ) -> Result<(String, Option<al_builtins::assumptions::Assumption>), String> {
-    let Some(v) = prop(o, "APIVersion") else {
-        return Ok(("beta".into(), None));
-    };
-    let is_lit = |p: &&str| p.len() >= 2 && p.starts_with('\'') && p.ends_with('\'');
-    let lits: Option<Vec<String>> = split_top(v)
-        .filter(|parts| parts.iter().all(is_lit))
-        .and_then(|parts| parts.into_iter().map(string_lit).collect());
-    let first = || truncate(&string_lit(v).unwrap_or_default(), 250);
-    match lits.as_deref() {
-        Some([_]) | None => Ok((first(), None)),
+    match api_versions(o).as_deref() {
+        Some([one]) => Ok((truncate(one, 250), None)),
         Some(several @ ([_, _] | [_, _, _] | [_, _, _, _])) => Ok((
             truncate(&several.join(","), 250),
             Some(al_builtins::assumptions::Assumption::ApiVersionListCommaJoined),
@@ -150,7 +142,23 @@ pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(
             "APIVersion declares {} versions (what the column holds is measured for two to four)",
             more.len()
         )),
+        None => {
+            let first = prop(o, "APIVersion").and_then(string_lit).unwrap_or_default();
+            Ok((truncate(&first, 250), None))
+        }
     }
+}
+
+/// The versions APIVersion declares, in declared order, any count: `beta` when undeclared, `None` for a value that is
+/// not a list of literals.
+pub(crate) fn api_versions<O: ObjectInfo + ?Sized>(o: &O) -> Option<Vec<String>> {
+    let Some(v) = prop(o, "APIVersion") else {
+        return Some(vec!["beta".into()]);
+    };
+    let is_lit = |p: &&str| p.len() >= 2 && p.starts_with('\'') && p.ends_with('\'');
+    split_top(v)
+        .filter(|parts| parts.iter().all(is_lit))
+        .and_then(|parts| parts.into_iter().map(string_lit).collect())
 }
 
 pub(super) fn truthy(v: &str) -> bool {

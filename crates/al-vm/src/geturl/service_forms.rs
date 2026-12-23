@@ -10,17 +10,15 @@
 //!   the runner has no such id for the session company or `My Company`;
 //! - an object (codeunit, query, table, page, report; any positive id, whether or not an object has it) with the session
 //!   company, or the empty company for a codeunit, with no record or a Record variable of a stored table (of any table, whatever
-//!   the object), UseFilters absent, false or true, gives the empty text; only OData and ODataV4 with a query of a fresh tenant's
-//!   Web Service rows (100 to 105 and 257) and no record give the service address with the row's service name (a query without
-//!   such a row gives the empty text) (corpus PR 2540, "GU7586 Record Cells" and "GU7586 Seeded Queries").
+//!   the object), UseFilters absent, false or true, gives the empty text (corpus PR 2540, "GU7586 Record Cells"). An object a
+//!   web service row names is `published.rs`.
 //!
 //! Entries: `Session::service_company_address`, `Session::service_object_form`.
 
 use super::base::Base;
 use super::no_client::object_kind;
-use super::{encode, member, service_address, service_row_type, stored_record_var};
+use super::{encode, member, service_address, stored_record_var};
 use crate::Session;
-use crate::platform::seed::{ServiceRow, ServiceTable};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -81,27 +79,22 @@ impl Session {
         Ok(address)
     }
 
-    /// The answer of a call with an object that the pinned cells of `get_url_service` do not serve, or `None` (refused).
-    /// `published`: a Web Service or Tenant Web Service row names the object; only the Web Service row of a fresh tenant for a query
-    /// is measured (queries 100 to 105 and 257: the empty text for SOAP and Api, the service address for OData and ODataV4, the empty
-    /// text with a record).
+    /// The answer of a call with an object that the pinned cells of `get_url_service` do not serve and that no web service
+    /// row names, or `None` (refused). A named object is `published.rs`.
     pub(super) fn service_object_form(
         &mut self,
         base: &Base,
-        kind: &str,
         args: &[Value],
         company: &str,
-        published: bool,
     ) -> Result<Option<Value>, Signal> {
         // Every cell was measured on the http tier.
         if base.public() {
             return Ok(None);
         }
         let object = member(args.get(2));
-        let id = match args.get(3) {
-            Some(Value::Integer(n)) if *n > 0 => *n,
-            _ => return Ok(None),
-        };
+        if !matches!(args.get(3), Some(Value::Integer(n)) if *n > 0) {
+            return Ok(None);
+        }
         if !matches!(
             object_kind(object.as_deref()),
             Some(ObjKind::Codeunit | ObjKind::Query | ObjKind::Table | ObjKind::Page | ObjKind::Report)
@@ -113,40 +106,16 @@ impl Session {
         if !measured_company {
             return Ok(None);
         }
-        let service_name = match (published, service_row_type(object.as_deref())) {
-            (false, _) => None,
-            (true, Some(ty @ 9)) => {
-                let web = self.service_table_row(ServiceTable::WebService, ty, id)?;
-                let tenant = self.service_table_row(ServiceTable::TenantWebService, ty, id)?;
-                match (web, tenant) {
-                    (ServiceRow::Plain { name, seeded: true }, ServiceRow::None)
-                        if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()) =>
-                    {
-                        Some(name)
-                    }
-                    _ => return Ok(None),
-                }
-            }
-            (true, _) => return Ok(None),
+        // Ids of the program's objects, 2147483647 and 59999 answer alike; zero and negative ids are not measured.
+        let empty = match args.len() {
+            4 => true,
+            5 | 6 => stored_record_var(args.get(4)) && matches!(args.get(5), None | Some(Value::Boolean(_))),
+            _ => false,
         };
-        let odata = matches!(kind, "OData" | "ODataV4");
-        let answer = match args.len() {
-            // OData and ODataV4 write the service address of a published query (a Web Service row of a fresh tenant);
-            // a query without a row, the app's own or one no object has, gives the empty text like the other types.
-            4 if odata && object.as_deref() == Some("Query") && service_name.is_some() => {
-                let name = service_name.unwrap_or_default();
-                let address = service_address(base, kind, &encode(&company.replace('\'', "''"))?, 4)?;
-                let Value::Text(address) = address else { return Ok(None) };
-                Value::Text(format!("{}/{name}", address.as_str()).into())
-            }
-            // Ids of the program's objects, 2147483647 and 59999 answer alike; zero and negative ids are not measured.
-            4 => Value::Text("".into()),
-            5 | 6 if stored_record_var(args.get(4)) && matches!(args.get(5), None | Some(Value::Boolean(_))) => {
-                Value::Text("".into())
-            }
-            _ => return Ok(None),
-        };
+        if !empty {
+            return Ok(None);
+        }
         assume(Assumption::GetUrlClientForms);
-        Ok(Some(answer))
+        Ok(Some(Value::Text("".into())))
     }
 }
