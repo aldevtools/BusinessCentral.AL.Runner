@@ -1183,6 +1183,9 @@ impl Session {
         // An empty property is no CaptionClass, and '3,' on the SOURCE FIELD shows the empty text on a control
         // (assumption `caption-class-field-language`).
         let source_class = field_prop("captionclass").filter(|c| !c.is_empty());
+        if own_caption.is_none() && field_prop("captionclass").is_some_and(|c| c.is_empty()) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        }
         if source_class.as_deref() == Some("3,") && own_caption.is_none() && field_prop("captionml").is_none() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
             return Ok(String::new());

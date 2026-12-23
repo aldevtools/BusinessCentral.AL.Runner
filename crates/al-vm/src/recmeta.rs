@@ -268,30 +268,7 @@ impl Session {
         Ok(parts.join("\t"))
     }
 
-    /// `FieldCaption` / `FieldRef.Caption`: refused for a system field whose caption the corpus does not pin. `rec` is the
-    /// record whose caption is read; without one (a query column) a CaptionClass expression is refused.
-    pub(crate) fn field_caption_checked(
-        &mut self,
-        t: &TableDef,
-        pos: usize,
-        rec: Option<&Rc<RefCell<RecordState>>>,
-    ) -> Result<String, Signal> {
-        if !self.caption_class_field(t, pos) {
-            return self.field_caption_resolved(t, pos, rec);
-        }
-        let caption = self.in_current_language_cache(|s| s.field_caption_resolved(t, pos, rec))?;
-        let translated = self.field_caption_translated(t, pos).is_some();
-        let caption = match caption.is_empty() {
-            true => self.field_fallback_caption(t, pos)?,
-            false => caption,
-        };
-        if translated {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-        }
-        Ok(caption)
-    }
-
-    fn field_caption_resolved(
+    pub(crate) fn field_caption_resolved(
         &mut self,
         t: &TableDef,
         pos: usize,
@@ -332,7 +309,16 @@ impl Session {
                 match expression_class(&class) {
                     ExprCaption::FieldCaption => Ok(String::new()),
                     ExprCaption::Text(c) => self.expression_text_caption(&class, c),
-                    ExprCaption::Translate => self.caption_class_translate(&class),
+                    // An empty answer of a subscriber leaves the Caption (`field_caption_checked`).
+                    ExprCaption::Translate => {
+                        let caption = self.caption_class_translate(&class)?;
+                        if caption.is_empty() && self.caption_class_field(t, pos) {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::CaptionClassFieldLanguage,
+                            );
+                        }
+                        Ok(caption)
+                    }
                     // A subscriber that resolves the text to the empty caption leaves the field's Caption on a table read
                     // (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms FieldCaption, corpus:"CCA Own Area Tests"/OwnArea_FieldRefCaption_TextForms FieldRef.Caption, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `fc` after the Card;
                     // a control shows the empty text, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `cap1`).
@@ -396,7 +382,11 @@ impl Session {
         if let Some(class) = declared.and_then(|v| string_literal(&v)) {
             return match class.split_once(',') {
                 // Empty: the caller reads the translated Caption.
-                _ if class_read && (class.is_empty() || class == "3,") => Ok(WrittenCaption::Text(String::new())),
+                _ if class_read && class.is_empty() => {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+                    Ok(WrittenCaption::Text(String::new()))
+                }
+                _ if class_read && class == "3," => Ok(WrittenCaption::Text(String::new())),
                 Some(("3", "")) => Ok(WrittenCaption::Text(self.field_caption(t, pos))),
                 Some(("3", rest)) => Ok(WrittenCaption::Text(rest.to_string())),
                 Some(_) => Ok(WrittenCaption::Class(class)),

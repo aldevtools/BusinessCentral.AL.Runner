@@ -24,6 +24,29 @@ impl Session {
         }
     }
 
+    /// `FieldCaption` / `FieldRef.Caption`: refused for a system field whose caption the corpus does not pin. `rec` is the
+    /// record whose caption is read; without one (a query column) a CaptionClass expression is refused.
+    pub(crate) fn field_caption_checked(
+        &mut self,
+        t: &al_data::TableDef,
+        pos: usize,
+        rec: Option<&Rc<RefCell<RecordState>>>,
+    ) -> Result<String, Signal> {
+        if !self.caption_class_field(t, pos) {
+            return self.field_caption_resolved(t, pos, rec);
+        }
+        let caption = self.in_current_language_cache(|s| s.field_caption_resolved(t, pos, rec))?;
+        let translated = self.field_caption_translated(t, pos).is_some();
+        let caption = match caption.is_empty() {
+            true => self.field_fallback_caption(t, pos)?,
+            false => caption,
+        };
+        if translated {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        }
+        Ok(caption)
+    }
+
     /// BC translates a field's CaptionClass anew under a new language: what the session kept for other languages is set
     /// aside for the read and put back after it.
     pub(crate) fn in_current_language_cache<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {

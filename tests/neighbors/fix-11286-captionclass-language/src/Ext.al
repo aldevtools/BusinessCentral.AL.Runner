@@ -1,8 +1,8 @@
-tableextension 50150 "LT11286N Other Ext" extends "LT11286N Row"
+tableextension 50200 "LT11286N Other Ext" extends "LT11286N Row"
 {
     fields
     {
-        field(50150; XPlain; Decimal) { Caption = 'XPlain cap'; }
+        field(50200; XPlain; Decimal) { Caption = 'XPlain cap'; }
         modify(TwoMod) { Caption = 'TwoMod modcap two'; }
         modify(OneMod) { Caption = 'OneMod modcap'; }
     }
@@ -18,7 +18,7 @@ tableextension 50150 "LT11286N Other Ext" extends "LT11286N Row"
     end;
 }
 
-pageextension 50150 "LT11286N Card Ext" extends "LT11286N Card Two"
+pageextension 50200 "LT11286N Card Ext" extends "LT11286N Card Two"
 {
     procedure PageExtLabel(): Text
     var
@@ -33,7 +33,7 @@ pageextension 50150 "LT11286N Card Ext" extends "LT11286N Card Two"
     end;
 }
 
-reportextension 50150 "LT11286N Rep Ext" extends "LT11286N Rep"
+reportextension 50200 "LT11286N Rep Ext" extends "LT11286N Rep"
 {
     var
         RepExtLbl: Label 'Report ext label';
