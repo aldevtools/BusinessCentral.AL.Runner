@@ -6,7 +6,7 @@
   "platform": "27.0.0.0",
   "application": "27.0.0.0",
   "dependencies": [],
-  "idRanges": [{"from": 66802, "to": 66819}],
+  "idRanges": [{"from": 66802, "to": 66829}],
   "runtime": "15.0",
   "target": "Cloud"
 }
