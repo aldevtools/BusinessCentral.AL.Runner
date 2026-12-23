@@ -1,0 +1,1 @@
+Only the order in which the runner publishes the corpus apps (corpus_source_dirs, corpus_apps_named) changes, not what an AL routine does; no AL app is run differently, and at the pinned corpus the order is the same as before.

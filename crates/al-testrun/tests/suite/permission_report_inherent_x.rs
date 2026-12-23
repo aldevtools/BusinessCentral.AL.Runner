@@ -1,0 +1,2476 @@
+//! Execute on a report that declares `InherentPermissions = X`, under lowered permissions (assumption
+//! `report-inherent-permissions-execute`, corpus PR 2075, `corpus-pr2075:"LT RI Report Execute"`): `Report.Run(Id)`,
+//! `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml, OutStream)` of a report with an RDLC layout and a dataset run under
+//! one assigned set that grants no Execute; every other start of such a report is refused, because BC's answer there is not
+//! measured. A report without the property keeps the denial (corpus:"LT Y24 Perm Execute" tdonly_report_run).
+
+use super::permission_writes::{BASE, run_main, run_main_on};
+use al_builtins::assumptions::Assumption;
+use al_testrun::Outcome;
+use al_testrun::runtime::{CorpusRuntime, RunOptions};
+
+const MAIN: &str = r#"
+table 51600 "RX Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 51601 "RX Log"
+{
+    fields { field(1; Name; Text[50]) { } }
+    keys { key(PK; Name) { Clustered = true; } }
+}
+
+permissionset 51600 "RX A" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, tabledata "RX Heard Log" = RIMD; }
+permissionset 51601 "RX A2" { Assignable = true; Permissions = tabledata "RX Row" = R; }
+permissionset 51602 "RX C" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, tabledata "RX Heard Log" = RIMD, report * = X, codeunit * = X; }
+
+report 51610 "RX Plain"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'plain'; Log.Insert(); end;
+}
+
+report 51611 "RX X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51612 "RX Entitlements"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'e'; Log.Insert(); end;
+}
+
+report 51630 "RX Curr X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := CopyStr(CurrReport.ObjectId(false), 1, 50); Log.Insert(); end;
+}
+
+report 51631 "RX Quit X"
+{
+    UseRequestPage = true;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() begin CurrReport.Quit(); end;
+}
+
+report 51632 "RX Proc X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    procedure ObjId(): Text begin exit(CurrReport.ObjectId(false)); end;
+    procedure View(var R: Record "RX Row") begin SetTableView(R); end;
+    procedure UseRp(): Boolean begin exit(CurrReport.UseRequestPage()); end;
+}
+
+report 51613 "RX Processing Only X"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51640 "RX PO X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { } }
+    requestpage { layout { area(Content) { field(ReqText; ReqText) { ApplicationArea = All; } } } }
+    var ReqText: Text;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51641 "RX PO E"
+{
+    ProcessingOnly = true;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { } }
+    requestpage { layout { area(Content) { field(ReqText; ReqText) { ApplicationArea = All; } } } }
+    var ReqText: Text;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51642 "RX PO B"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X; InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { } }
+    requestpage { layout { area(Content) { field(ReqText; ReqText) { ApplicationArea = All; } } } }
+    var ReqText: Text;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51643 "RX Pin E"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentEntitlements = X;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51789 "RX Request Page Ent"
+{
+    UseRequestPage = true;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'rp'; Log.Insert(); end;
+}
+report 51614 "RX Request Page X"
+{
+    UseRequestPage = true;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'rp'; Log.Insert(); end;
+}
+
+report 51615 "RX Lower X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = x;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'lx'; Log.Insert(); end;
+}
+
+report 51616 "RX RX"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = RX;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'rx'; Log.Insert(); end;
+}
+
+report 51617 "RX R"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = R;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'r'; Log.Insert(); end;
+}
+
+report 51790 "RX Init Log X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; Log.Insert(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+
+report 51801 "RX Permissions X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51802 "RX Use Temp X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { UseTemporary = true; column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51803 "RX Req Filter X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { RequestFilterFields = Id; column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51804 "RX Nested No Link X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } dataitem(Sub; "RX Row") { column(Id2; Id) { } } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51805 "RX Three Items X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(R1; "RX Row") { column(Id1; Id) { } } dataitem(R2; "RX Row") { column(Id2; Id) { } } dataitem(R3; "RX Row") { column(Id3; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51806 "RX No Item X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51807 "RX Local Proc X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    local procedure Hidden() begin end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51808 "RX Public Proc X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    procedure Visible() begin end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51809 "RX Caption Col X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { IncludeCaption = true; } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51810 "RX Labels X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    labels { Hello = 'Hello'; }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51811 "RX Default Layout X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/Rx.rdlc';
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51812 "RX Query Close X"
+{
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    requestpage { layout { area(Content) { field(A; A) { ApplicationArea = All; } field(B; B) { ApplicationArea = All; } } } trigger OnOpenPage() begin end; trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end; }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    var A: Text[10]; B: Text[10];
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51813 "RX Pin Init X"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    trigger OnInitReport() begin end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
+}
+
+report 51820 "RX R1 X"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/Rx.rdlc';
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51821 "RX R2 X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = rimd;
+    dataset
+    {
+        dataitem(Row; "RX Row")
+        {
+            RequestFilterFields = Id;
+            column(Id; Id) { }
+            dataitem(Tmp; "RX Row")
+            {
+                UseTemporary = true;
+                DataItemTableView = sorting(Id);
+                column(TmpId; Id) { }
+            }
+            trigger OnAfterGetRecord() begin Fill(Id); end;
+        }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    local procedure Fill(N: Integer) begin Tmp.DeleteAll(); Tmp.Id := N * 10; Tmp.Insert(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51822 "RX R3 X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { IncludeCaption = true; } column(Twice; Twice(Id)) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    labels { LblHello = 'Hello'; }
+    local procedure Twice(N: Integer): Integer begin exit(N * 2); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51826 "RX P1 X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Log" = rimd;
+    requestpage { layout { area(Content) { field(ReqNote; ReqNote) { ApplicationArea = All; } } } }
+    trigger OnPreReport() begin Prepare(); end;
+    trigger OnPostReport() begin Store(); end;
+    local procedure Prepare() begin ReqNote := 'p'; end;
+    local procedure Store() var Log: Record "RX Log"; begin Log.Name := 'store'; Log.Insert(); end;
+    var ReqNote: Text[30];
+}
+
+report 51827 "RX P2 X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := Gl; Log.Insert(); end;
+    procedure SetGlobal(NewValue: Text) begin Gl := NewValue; end;
+    var Gl: Text[30];
+}
+
+report 51830 "RX Grants A X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r, tabledata "RX Log" = rid;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51831 "RX Grants B X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = mi, tabledata "RX Log" = dr,
+        tabledata "RX Row" = rimd;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51832 "RX Grants Obj X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r, codeunit * = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51833 "RX Grants Up X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = RIMD;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51834 "RX Grants Let X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = rx;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51835 "RX Grants Empty X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r,;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51836 "RX C1 X"
+{
+    UsageCategory = Tasks;
+    ApplicationArea = All;
+    Caption = 'RX C1';
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    Permissions = tabledata "RX Row" = r, tabledata "RX Log" = rid, tabledata "RX Row" = r;
+    requestpage { layout { area(Content) { group(Options) { Caption = 'Options'; field(Verbose; Verbose) { ApplicationArea = All; Caption = 'Verbose'; ToolTip = 'More.'; } } } } }
+    trigger OnPreReport() begin Prepare(); end;
+    trigger OnPostReport() begin Finish(); end;
+    procedure SetGuard(NewValue: Boolean) begin Guard := NewValue; end;
+    local procedure Prepare() var Log: Record "RX Log"; begin if Guard then if not Confirm('Replace?') then CurrReport.Quit(); Log.Name := 'prepared'; Log.Insert(); end;
+    local procedure Finish() var Log: Record "RX Log"; begin Log.Name := 'finished'; Log.Insert(); Message('done'); end;
+    var Guard: Boolean; Verbose: Boolean;
+}
+
+report 51837 "RX C1 E"
+{
+    UsageCategory = Tasks;
+    ApplicationArea = All;
+    Caption = 'RX C1';
+    ProcessingOnly = true;
+    InherentEntitlements = X;
+    Permissions = tabledata "RX Row" = r, tabledata "RX Log" = rid, tabledata "RX Row" = r;
+    requestpage { layout { area(Content) { group(Options) { Caption = 'Options'; field(Verbose; Verbose) { ApplicationArea = All; Caption = 'Verbose'; ToolTip = 'More.'; } } } } }
+    trigger OnPreReport() begin Prepare(); end;
+    trigger OnPostReport() begin Finish(); end;
+    procedure SetGuard(NewValue: Boolean) begin Guard := NewValue; end;
+    local procedure Prepare() var Log: Record "RX Log"; begin if Guard then if not Confirm('Replace?') then CurrReport.Quit(); Log.Name := 'prepared'; Log.Insert(); end;
+    local procedure Finish() var Log: Record "RX Log"; begin Log.Name := 'finished'; Log.Insert(); Message('done'); end;
+    var Guard: Boolean; Verbose: Boolean;
+}
+
+report 51838 "RX C1 B"
+{
+    UsageCategory = Tasks;
+    ApplicationArea = All;
+    Caption = 'RX C1';
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    InherentEntitlements = X;
+    Permissions = tabledata "RX Row" = r, tabledata "RX Log" = rid, tabledata "RX Row" = r;
+    requestpage { layout { area(Content) { group(Options) { Caption = 'Options'; field(Verbose; Verbose) { ApplicationArea = All; Caption = 'Verbose'; ToolTip = 'More.'; } } } } }
+    trigger OnPreReport() begin Prepare(); end;
+    trigger OnPostReport() begin Finish(); end;
+    procedure SetGuard(NewValue: Boolean) begin Guard := NewValue; end;
+    local procedure Prepare() var Log: Record "RX Log"; begin if Guard then if not Confirm('Replace?') then CurrReport.Quit(); Log.Name := 'prepared'; Log.Insert(); end;
+    local procedure Finish() var Log: Record "RX Log"; begin Log.Name := 'finished'; Log.Insert(); Message('done'); end;
+    var Guard: Boolean; Verbose: Boolean;
+}
+
+report 51840 "RX C2 E"
+{
+    UsageCategory = Documents;
+    ApplicationArea = All;
+    Caption = 'RX C2';
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/Rx.rdlc';
+    InherentEntitlements = X;
+    Permissions = tabledata "RX Row" = r, tabledata "RX Log" = r, tabledata "RX Row" = r, tabledata "RX Log" = r, tabledata "RX Row" = r,
+                  tabledata "RX Log" = r, tabledata "RX Row" = r, tabledata "RX Log" = r, tabledata "RX Row" = r;
+    dataset
+    {
+        dataitem(Row; "RX Row")
+        {
+            DataItemTableView = sorting(Id) where(Id = filter(1 .. 9));
+            RequestFilterFields = Id;
+            column(Id; Id) { }
+            dataitem(Tmp; "RX Row")
+            {
+                UseTemporary = true;
+                DataItemTableView = sorting(Id);
+                column(TmpId; Id) { }
+            }
+            trigger OnAfterGetRecord() begin Fill(Id); end;
+        }
+    }
+    labels { Lbl1 = 'One'; Lbl2 = 'Two', Locked = true; }
+    local procedure Fill(N: Integer) begin Tmp.DeleteAll(); Tmp.Id := N * 10; Tmp.Insert(); end;
+}
+
+codeunit 51691 "RX Saver"
+{
+    procedure SaveDropped(ReportId: Integer; var Out: OutStream; RecVar: Variant)
+    var
+        Ref: RecordRef;
+    begin
+        Ref.GetTable(RecVar);
+        Report.SaveAs(ReportId, '', ReportFormat::Xml, Out, Ref);
+    end;
+
+    procedure SaveUsed(ReportId: Integer; var Out: OutStream; RecVar: Variant): Boolean
+    var
+        Ref: RecordRef;
+    begin
+        Ref.GetTable(RecVar);
+        exit(Report.SaveAs(ReportId, '', ReportFormat::Xml, Out, Ref));
+    end;
+}
+
+report 51798 "RX Init Err X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() begin Error('init boom'); end;
+}
+
+report 51791 "RX Init Quit E"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; Log.Insert(); CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+
+report 51792 "RX Init Quit B"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; Log.Insert(); CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+
+report 51618 "RX Bare X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+
+report 51619 "RX Empty X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'empty'; Log.Insert(); end;
+}
+
+report 51621 "RX Ext Base X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'ext'; Log.Insert(); end;
+}
+
+reportextension 51622 "RX Ext" extends "RX Ext Base X"
+{
+    dataset { add(Row) { column(IdAgain; Id) { } } }
+}
+
+report 51633 "RX Ext Curr X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'ec'; Log.Insert(); end;
+}
+
+reportextension 51634 "RX Ext Curr" extends "RX Ext Curr X"
+{
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := CopyStr(CurrReport.ObjectId(false), 1, 50); Log.Insert(); end;
+}
+
+table 51602 "RX Log Other"
+{
+    fields { field(1; Number; Integer) { } }
+    keys { key(PK; Number) { Clustered = true; } }
+}
+
+table 51603 "RX Row Other"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Note; Text[30]) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+codeunit 51669 "RX Calc"
+{
+    procedure Value(): Integer begin exit(7); end;
+}
+
+// The columns read a codeunit, the log record is another table, the data item is another table: none is the probe's body.
+report 51793 "RX Column Call X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } column(Calc; Calc.Value()) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    var Calc: Codeunit "RX Calc";
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51794 "RX Log Other X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log Other"; begin Log.Number := 1; Log.Insert(); end;
+}
+
+report 51795 "RX Row Other X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row Other") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51796 "RX Pre Rendering X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+    trigger OnPreRendering(var RenderingPayload: JsonObject) begin end;
+}
+
+report 51797 "RX Max Iteration X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { MaxIteration = 1; column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+// The probe's reports state no `Caption`: a report property outside the probe's list is not the measured shape.
+report 51636 "RX Report Caption X"
+{
+    Caption = 'RX caption';
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51635 "RX Other Body X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); CurrReport.Skip(); end;
+}
+
+report 52110 "RX With Body X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin with Recs[Src.Pick()] do begin Log.Name := 'x'; Log.Insert(); end; end;
+    var
+        Recs: array[2] of Record "RX Row";
+        Src: Codeunit "RX Pick";
+}
+
+table 52114 "RX Heard Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
+
+codeunit 52115 "RX Hears"
+{
+    [EventSubscriber(ObjectType::Table, Database::"RX Heard Log", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Heard(var Rec: Record "RX Heard Log"; RunTrigger: Boolean) begin Error('Heard ran'); end;
+}
+
+report 52116 "RX Heard X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Heard Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 52117 "RX Long Literal X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; Log.Insert(); end;
+}
+
+table 52122 "RX Row Temp"
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+report 52123 "RX Row Temp X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row Temp") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 52124 "RX Ext Page X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+reportextension 52125 "RX Ext Page" extends "RX Ext Page X"
+{
+    requestpage { layout { area(Content) { field(ExtF; ExtF) { ApplicationArea = All; } } } }
+    var
+        ExtF: Text;
+}
+
+codeunit 52111 "RX Pick" { procedure Pick(): Integer begin Error('Pick ran'); end; }
+
+report 51623 "RX Init X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() begin end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51624 "RX Ent Bare"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+
+report 51625 "RX X Ent Lower"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = x;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51626 "RX X Ent R"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = R;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51627 "RX X Ent X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 51628 "RX Post X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+    trigger OnPostReport() begin end;
+}
+
+report 51629 "RX Item Trigger X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } trigger OnAfterGetRecord() begin end; } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+codeunit 51620 "RX Cell"
+{
+    // Starts the cell's report from a codeunit of its own, as the probe does: the caller of the report is this code. The
+    // session stays lowered at the end: a test may end so.
+    var
+        Mock: Codeunit "Permissions Mock";
+        Row: Record "RX Row" temporary;
+        OutS: OutStream;
+        SaveResult: Boolean;
+
+    procedure Saved(): Boolean
+    begin
+        exit(SaveResult);
+    end;
+
+    procedure Lowered(Role: Code[20]; Other: Code[20]; Which: Integer)
+    var
+        Seeded: Record "RX Row";
+        Log: Record "RX Log";
+    begin
+        Seeded.DeleteAll();
+        Log.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        Mock.Start();
+        if Other = '' then
+            Mock.SetExactPermissionSet(Role)
+        else begin
+            Mock.SetExactPermissionSet(Role);
+            Mock.Assign(Other);
+        end;
+        Op(Which);
+    end;
+
+    procedure Unrestricted(Which: Integer)
+    var
+        Seeded: Record "RX Row";
+    begin
+        Seeded.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        Op(Which);
+    end;
+
+    procedure Rows(): Integer
+    var
+        Log: Record "RX Log";
+    begin
+        exit(Log.Count());
+    end;
+
+    local procedure Op(Which: Integer)
+    var
+        Result: Boolean;
+        RunReport: Report "RX X";
+        SaveReport: Report "RX X";
+        BareReport: Report "RX Bare X";
+        EntBare: Report "RX Ent Bare";
+        PageVar: Report "RX Request Page X";
+        XVar: Report "RX X";
+        InitQuitVar: Report "RX Init Quit E";
+        InitErrVar: Report "RX Init Err X";
+        RefR: RecordRef;
+        Saver: Codeunit "RX Saver";
+        C1Var: Report "RX C1 X";
+        P1Var: Report "RX P1 X";
+        P2Var: Report "RX P2 X";
+        InitLogVar: Report "RX Init Log X";
+        POVar: Report "RX PO X";
+        POBVar: Report "RX PO B";
+        EVar: Report "RX Entitlements";
+        BVar: Report "RX X Ent X";
+        Ref: RecordRef;
+        QuitVar: Report "RX Quit X";
+        Ins: InStream;
+        ProcVar: Report "RX Proc X";
+        Answer: Text;
+    begin
+        case Which of
+            50:
+                Answer := Report.RunRequestPage(Report::"RX Request Page X");
+            51:
+                Answer := PageVar.RunRequestPage();
+            52:
+                Answer := Report.RunRequestPage(Report::"RX Request Page Ent");
+            53:
+                Answer := PageVar.ObjectId(false);
+            77:
+                PageVar.UseRequestPage(false);
+            78:
+                Answer := QuitVar.RunRequestPage();
+            79:
+                Answer := ProcVar.ObjId();
+            80:
+                ProcVar.View(Row);
+            81:
+                Result := ProcVar.UseRp();
+            70:
+                PageVar.SetTableView(Row);
+            71:
+                Result := PageVar.UseRequestPage();
+            72:
+                PageVar.Print('');
+            73:
+                Answer := PageVar.WordXmlPart(false);
+            74:
+                Answer := Report.WordXmlPart(Report::"RX Request Page X");
+            75:
+                Report.Print(Report::"RX Request Page X", '');
+            76:
+                Report.Run(Report::"RX Curr X");
+            85:
+                Report.Run(Report::"RX Ext Curr X");
+            86:
+                Report.Run(Report::"RX Other Body X");
+            214:
+                Report.Run(Report::"RX Heard X");
+            215:
+                Report.Run(Report::"RX Long Literal X");
+            216:
+                Report.Run(Report::"RX Row Temp X");
+            217:
+                Report.Run(Report::"RX Ext Page X");
+            213:
+                Report.Run(Report::"RX With Body X");
+            210:
+                Report.Run(Report::"RX Report Caption X");
+            211:
+                Report.Run(Report::"RX Max Iteration X");
+            212:
+                Report.Run(Report::"RX Caption Col X");
+            135:
+                Report.Run(Report::"RX PO X");
+            136:
+                Report.RunModal(Report::"RX PO E");
+            138:
+                Report.Run(Report::"RX PO B");
+            149:
+                Report.Run(Report::"RX Column Call X");
+            150:
+                Report.Run(Report::"RX Log Other X");
+            151:
+                Report.Run(Report::"RX Row Other X");
+            160:
+                Report.Run(Report::"RX Permissions X");
+            161:
+                Report.Run(Report::"RX Use Temp X");
+            162:
+                Report.Run(Report::"RX Req Filter X");
+            163:
+                Report.Run(Report::"RX Nested No Link X");
+            164:
+                Report.Run(Report::"RX Three Items X");
+            165:
+                Report.Run(Report::"RX No Item X");
+            166:
+                Report.Run(Report::"RX Local Proc X");
+            167:
+                Report.Run(Report::"RX Public Proc X");
+            168:
+                Report.Run(Report::"RX Caption Col X");
+            169:
+                Report.Run(Report::"RX Labels X");
+            170:
+                Report.Run(Report::"RX Default Layout X");
+            171:
+                Report.Run(Report::"RX Query Close X", false);
+            174:
+                Result := Report.SaveAs(Report::"RX R1 X", '', ReportFormat::Xml, OutS);
+            175:
+                Result := Report.SaveAs(Report::"RX R2 X", '', ReportFormat::Xml, OutS);
+            176:
+                Result := Report.SaveAs(Report::"RX R3 X", '', ReportFormat::Xml, OutS);
+            190:
+                Result := Report.SaveAs(Report::"RX Grants A X", '', ReportFormat::Xml, OutS);
+            191:
+                Result := Report.SaveAs(Report::"RX Grants B X", '', ReportFormat::Xml, OutS);
+            192:
+                Result := Report.SaveAs(Report::"RX Grants Obj X", '', ReportFormat::Xml, OutS);
+            193:
+                Result := Report.SaveAs(Report::"RX Grants Up X", '', ReportFormat::Xml, OutS);
+            194:
+                Result := Report.SaveAs(Report::"RX Grants Let X", '', ReportFormat::Xml, OutS);
+            195:
+                Result := Report.SaveAs(Report::"RX Grants Empty X", '', ReportFormat::Xml, OutS);
+            196:
+                Report.Run(Report::"RX C1 X", false);
+            197:
+                Report.Run(Report::"RX C1 E", false);
+            198:
+                Report.Run(Report::"RX C1 B", false);
+            199:
+                begin C1Var.SetGuard(true); C1Var.UseRequestPage(false); C1Var.Run(); end;
+            172:
+                Report.Run(Report::"RX Pin Init X", false);
+            54:
+                Result := Report.RdlcLayout(Report::"RX Request Page X", Ins);
+            87:
+                Result := PageVar.RdlcLayout(Ins);
+            88:
+                Answer := Report.DefaultLayout(Report::"RX Request Page X");
+            89:
+                Answer := Format(Report.GetSubstituteReportId(Report::"RX Request Page X"));
+            90:
+                Answer := Format(PageVar.Language());
+            91:
+                Answer := PageVar.FormatRegion();
+            1:
+                Report.Run(Report::"RX X");
+            2:
+                Report.RunModal(Report::"RX X");
+            3:
+                begin
+                    Result := Report.SaveAs(Report::"RX X", '', ReportFormat::Xml, OutS);
+                    SaveResult := Result;
+                end;
+            4:
+                Report.Run(Report::"RX Plain");
+            5:
+                Report.Run(Report::"RX Entitlements");
+            6:
+                Report.Run(Report::"RX X", false);
+            7:
+                Report.Execute(Report::"RX X", '');
+            8:
+                begin
+                    RunReport.UseRequestPage(false);
+                    RunReport.Run();
+                end;
+            9:
+                Report.Run(Report::"RX Processing Only X");
+            10:
+                Report.Run(Report::"RX Request Page X");
+            11:
+                Report.SaveAs(Report::"RX X", '', ReportFormat::Xml, OutS);
+            13:
+                Result := SaveReport.SaveAs('', ReportFormat::Xml, OutS);
+            14:
+                Report.Run(Report::"RX Lower X");
+            15:
+                Report.Run(Report::"RX RX");
+            16:
+                Report.Run(Report::"RX R");
+            17:
+                Report.SaveAs(Report::"RX Bare X", '', ReportFormat::Xml, OutS);
+            18:
+                Result := BareReport.SaveAs('', ReportFormat::Xml, OutS);
+            19:
+                Result := Report.SaveAs(Report::"RX Bare X", '', ReportFormat::Html, OutS);
+            21:
+                Report.Run(Report::"RX Empty X");
+            22:
+                Report.Run(Report::"RX Ext Base X");
+            23:
+                Report.Run(Report::"RX Init X");
+            24:
+                Report.RunModal(Report::"RX Init X");
+            25:
+                Result := Report.SaveAs(Report::"RX Init X", '', ReportFormat::Xml, OutS);
+            26:
+                Result := Report.SaveAs(Report::"RX Ent Bare", '', ReportFormat::Xml, OutS);
+            27:
+                Report.SaveAs(Report::"RX Ent Bare", '', ReportFormat::Xml, OutS);
+            28:
+                Result := EntBare.SaveAs('', ReportFormat::Xml, OutS);
+            29:
+                Report.Run(Report::"RX Ent Bare");
+            30:
+                Report.Run(Report::"RX X Ent Lower");
+            31:
+                Report.Run(Report::"RX X Ent R");
+            32:
+                Report.Run(Report::"RX X Ent X");
+            33:
+                Result := Report.SaveAs(Report::"RX X Ent Lower", '', ReportFormat::Xml, OutS);
+            34:
+                Report.Run(Report::"RX Post X");
+            35:
+                Report.Run(Report::"RX Item Trigger X");
+            37:
+                begin
+                    Result := Report.SaveAs(Report::"RX Entitlements", '', ReportFormat::Xml, OutS);
+                    SaveResult := Result;
+                end;
+            38:
+                Report.RunModal(Report::"RX Ent Bare");
+            39:
+                Report.RunModal(Report::"RX Entitlements");
+            40:
+                begin
+                    Result := Report.SaveAs(Report::"RX X Ent X", '', ReportFormat::Xml, OutS);
+                    SaveResult := Result;
+                end;
+        end;
+        if Result then;
+    end;
+}
+
+codeunit 51630 "RX T01" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 1); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); end; }
+codeunit 51631 "RX T02" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 2); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); end; }
+codeunit 51632 "RX T03" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 3); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); if not Cell.Saved() then Error('SaveAs answered false'); end; }
+codeunit 51621 "RX T90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_EntX() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 32); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); end; }
+codeunit 51622 "RX T91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_X_EntX() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 40); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); if not Cell.Saved() then Error('false'); end; }
+codeunit 51623 "RX T93" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Entitlements_False() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 37); if Cell.Rows() <> 0 then Error('rows %1', Cell.Rows()); if Cell.Saved() then Error('true'); end; }
+codeunit 51633 "RX T04" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_Plain_Denied() var Cell: Codeunit "RX Cell"; begin asserterror Cell.Lowered('RX A', '', 4); Error(GetLastErrorText() + '|' + GetLastErrorCode()); end; }
+codeunit 51634 "RX T05" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_Entitlements_Denied() var Cell: Codeunit "RX Cell"; begin asserterror Cell.Lowered('RX A', '', 5); Error(GetLastErrorText() + '|' + GetLastErrorCode()); end; }
+codeunit 51635 "RX T06" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_TwoSets() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', 'RX A2', 1); end; }
+codeunit 51695 "RX T95" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_Ent_TwoSets() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', 'RX A2', 5); end; }
+codeunit 51696 "RX T96" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_Ent_TwoSets() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', 'RX A2', 39); end; }
+codeunit 51697 "RX T97" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Ent_TwoSets() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', 'RX A2', 37); end; }
+codeunit 51636 "RX T07" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_RequestWindow() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 6); end; }
+codeunit 51637 "RX T08" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 7); end; }
+codeunit 51638 "RX T09" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_Variable() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 8); end; }
+codeunit 51639 "RX T10" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_ProcessingOnly() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 9); end; }
+codeunit 51640 "RX T11" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_RequestPage() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 10); end; }
+codeunit 51641 "RX T12" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_X_ResultDropped() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 11); end; }
+codeunit 51643 "RX T14" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_X_Variable() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 13); end; }
+codeunit 51646 "RX T17" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_LowerCase() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 14); end; }
+codeunit 51647 "RX T18" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_RX() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 15); end; }
+codeunit 51648 "RX T19" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_R() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 16); end; }
+codeunit 51649 "RX T20" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Bare_ResultDropped() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 17); end; }
+codeunit 51650 "RX T21" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Bare_Variable() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 18); end; }
+codeunit 51651 "RX T22" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Bare_Html() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 19); end; }
+codeunit 51653 "RX T24" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_EmptyDataset() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 21); end; }
+codeunit 51654 "RX T25" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_WithReportExtension() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 22); end; }
+codeunit 51790 "RX T90b" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 7); end; }
+codeunit 51791 "RX T91b" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_RequestWindow_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 6); end; }
+codeunit 51792 "RX T92a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 50); end; }
+codeunit 51793 "RX T93a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_X_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 50); end; }
+codeunit 51794 "RX T94a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 51); end; }
+codeunit 51795 "RX T95a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 51); end; }
+codeunit 51796 "RX T96a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 52); end; }
+codeunit 51810 "RX R70" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SetTableView_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 70); end; }
+codeunit 51812 "RX R71" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseRequestPageGetter_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 71); end; }
+codeunit 51814 "RX R72" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PrintVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 72); end; }
+codeunit 51816 "RX R73" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WordXmlPartVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 73); end; }
+codeunit 51818 "RX R74" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WordXmlPartStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 74); end; }
+codeunit 51820 "RX R75" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PrintStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 75); end; }
+codeunit 51822 "RX R76" { Subtype = Test; TestPermissions = Disabled; [Test] procedure CurrReportObjectId_Running() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 76); end; }
+codeunit 51830 "RX V50" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPageStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 50); end; }
+codeunit 51832 "RX V51" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPageVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 51); end; }
+codeunit 51834 "RX V53" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
+codeunit 51836 "RX V77" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseRequestPageSetter_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 77); end; }
+codeunit 51838 "RX V78" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPageQuit_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 78); end; }
+codeunit 51840 "RX V79" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ProcObjectId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 79); end; }
+codeunit 51842 "RX V80" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ProcSetTableView_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 80); end; }
+codeunit 51844 "RX V81" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ProcUseRequestPage_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 81); end; }
+codeunit 51846 "RX W76" { Subtype = Test; TestPermissions = Disabled; [Test] procedure CurrReportObjectId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(76); end; }
+codeunit 51860 "RX V85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 85); end; }
+codeunit 51861 "RX W85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(85); end; }
+codeunit 51862 "RX V86" { Subtype = Test; TestPermissions = Disabled; [Test] procedure OtherBody_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 86); end; }
+codeunit 51870 "RX L54" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayoutStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
+codeunit 51871 "RX L87" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayoutVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 87); end; }
+codeunit 51872 "RX L88" { Subtype = Test; TestPermissions = Disabled; [Test] procedure DefaultLayoutStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 88); end; }
+codeunit 51873 "RX L89" { Subtype = Test; TestPermissions = Disabled; [Test] procedure GetSubstituteReportId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 89); end; }
+codeunit 51874 "RX L90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LanguageVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 90); end; }
+codeunit 51875 "RX L91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure FormatRegionVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 91); end; }
+codeunit 51880 "RX X54" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayoutStatic_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(54); end; }
+codeunit 51882 "RX X88" { Subtype = Test; TestPermissions = Disabled; [Test] procedure DefaultLayoutStatic_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(88); end; }
+codeunit 51883 "RX X89" { Subtype = Test; TestPermissions = Disabled; [Test] procedure GetSubstituteReportId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(89); end; }
+codeunit 51946 "RX P135" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('OkX')] procedure PoRequestPageOk_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(135); end; [RequestPageHandler] procedure OkX(var R: TestRequestPage "RX PO X") begin R.OK().Invoke(); end; }
+codeunit 51947 "RX P136" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('CancelE')] procedure PoRunModalRequestPageCancel_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(136); end; [RequestPageHandler] procedure CancelE(var R: TestRequestPage "RX PO E") begin R.Cancel().Invoke(); end; }
+codeunit 51948 "RX P138" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('PreviewB')] procedure PoRequestPagePreview_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(138); end; [RequestPageHandler] procedure PreviewB(var R: TestRequestPage "RX PO B") begin R.Preview().Invoke(); end; }
+codeunit 51971 "RX V149" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ColumnCall_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 149); end; }
+codeunit 51972 "RX V150" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LogOtherTable_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 150); end; }
+codeunit 52100 "RX V210" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ReportCaption_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 210); end; }
+codeunit 52101 "RX V211" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ItemProperty_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 211); end; }
+codeunit 52102 "RX V212" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ColumnProperty_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 212); end; }
+codeunit 52112 "RX V213" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WithBody_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 213); end; }
+codeunit 52113 "RX V214" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WithBody_X_Lowered() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 213); end; }
+codeunit 52118 "RX V215" { Subtype = Test; TestPermissions = Disabled; [Test] procedure HeardLog_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 214); end; }
+codeunit 52119 "RX V216" { Subtype = Test; TestPermissions = Disabled; [Test] procedure HeardLog_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 214); end; }
+codeunit 52120 "RX V217" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LongLiteral_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 215); end; }
+codeunit 52121 "RX V218" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LongLiteral_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 215); end; }
+codeunit 52126 "RX V219" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowTemp_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 216); end; }
+codeunit 52127 "RX V220" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowTemp_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 216); end; }
+codeunit 52128 "RX V221" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtPage_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 217); end; }
+codeunit 52129 "RX V222" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtPage_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 217); end; }
+codeunit 51973 "RX V151" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowOtherTable_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 151); end; }
+codeunit 51981 "RX V160" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Permissions_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(160); end; }
+codeunit 51982 "RX V161" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseTemporary_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(161); end; }
+codeunit 51983 "RX V162" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RequestFilterFields_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(162); end; }
+codeunit 51984 "RX V163" { Subtype = Test; TestPermissions = Disabled; [Test] procedure NestedWithoutLink_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(163); end; }
+codeunit 51985 "RX V164" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ThreeItems_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(164); end; }
+codeunit 51986 "RX V165" { Subtype = Test; TestPermissions = Disabled; [Test] procedure NoDataItem_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(165); end; }
+codeunit 51987 "RX V166" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LocalProcedure_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(166); end; }
+codeunit 51988 "RX V167" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PublicProcedure_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(167); end; }
+codeunit 51989 "RX V168" { Subtype = Test; TestPermissions = Disabled; [Test] procedure CaptionColumn_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(168); end; }
+codeunit 51990 "RX V169" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Labels_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(169); end; }
+codeunit 51991 "RX V170" { Subtype = Test; TestPermissions = Disabled; [Test] procedure DefaultLayout_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(170); end; }
+codeunit 51992 "RX V171" { Subtype = Test; TestPermissions = Disabled; [Test] procedure OnQueryClosePage_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(171); end; }
+codeunit 51994 "RX V174" { Subtype = Test; TestPermissions = Disabled; [Test] procedure R1_SaveXml_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(174); end; }
+codeunit 51995 "RX V175" { Subtype = Test; TestPermissions = Disabled; [Test] procedure R2_SaveXml_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(175); end; }
+codeunit 51996 "RX V176" { Subtype = Test; TestPermissions = Disabled; [Test] procedure R3_SaveXml_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(176); end; }
+codeunit 52010 "RX V190" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_Several_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(190); end; }
+codeunit 52011 "RX V191" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_LettersOutOfOrder_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(191); end; }
+codeunit 52012 "RX V192" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_ObjectGrant_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(192); end; }
+codeunit 52013 "RX V193" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_Uppercase_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(193); end; }
+codeunit 52014 "RX V194" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_OtherLetter_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(194); end; }
+codeunit 52015 "RX V195" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_EmptyEntry_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(195); end; }
+codeunit 52016 "RX V196" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('MsgH')] procedure C1_RunIdFalse_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(196); end; [MessageHandler] procedure MsgH(Msg: Text[1024]) begin end; }
+codeunit 52017 "RX V197" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('MsgH')] procedure C1_RunIdFalse_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(197); end; [MessageHandler] procedure MsgH(Msg: Text[1024]) begin end; }
+codeunit 52018 "RX V198" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('MsgH')] procedure C1_RunIdFalse_B_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(198); end; [MessageHandler] procedure MsgH(Msg: Text[1024]) begin end; }
+codeunit 52019 "RX V199" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('MsgH,CfYes')] procedure C1_Variable_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(199); end; [MessageHandler] procedure MsgH(Msg: Text[1024]) begin end; [ConfirmHandler] procedure CfYes(Question: Text[1024]; var Reply: Boolean) begin Reply := true; end; }
+codeunit 51993 "RX V172" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PinWithInit_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(172); end; }
+codeunit 51960 "RX P139" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('Returns')] procedure PoHandlerReturns_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(135); end; [RequestPageHandler] procedure Returns(var R: TestRequestPage "RX PO X") begin end; }
+codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
+codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
+codeunit 51645 "RX T16" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 1); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); end; }
+codeunit 51670 "RX T51670" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 23); end; }
+codeunit 51671 "RX T51671" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 24); end; }
+codeunit 51672 "RX T51672" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 25); end; }
+codeunit 51673 "RX T51673" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_EntBare() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 26); end; }
+codeunit 51674 "RX T51674" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_EntBare_Dropped() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 27); end; }
+codeunit 51675 "RX T51675" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_EntBare_Variable() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 28); end; }
+codeunit 51676 "RX T51676" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_EntBare() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 29); end; }
+codeunit 51677 "RX T51677" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_EntLower() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 30); end; }
+codeunit 51678 "RX T51678" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_EntR() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 31); end; }
+codeunit 51679 "RX T51679" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_X_EntLower() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 33); end; }
+codeunit 51680 "RX T51680" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_PostReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 34); end; }
+codeunit 51681 "RX T51681" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_ItemTrigger_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 35); end; }
+codeunit 51682 "RX T51682" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_EntBare() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 38); end; }
+codeunit 51694 "RX T94" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_Entitlements_Denied() var Cell: Codeunit "RX Cell"; begin asserterror Cell.Lowered('RX A', '', 39); Error(GetLastErrorText() + '|' + GetLastErrorCode()); end; }
+"#;
+
+static RUN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// One app run: the runs of this file lower the session's permissions and do not overlap.
+pub(super) fn run_app(app: &str) -> CorpusRuntime {
+    let _one_at_a_time = RUN_LOCK.lock();
+    run_main(app, &RunOptions::default())
+}
+
+fn results() -> &'static CorpusRuntime {
+    static RT: std::sync::OnceLock<CorpusRuntime> = std::sync::OnceLock::new();
+    RT.get_or_init(|| run_app(MAIN))
+}
+
+fn result(test: &str) -> &'static al_testrun::runtime::TestResult {
+    results()
+        .results()
+        .iter()
+        .find(|r| r.test == test)
+        .unwrap_or_else(|| panic!("{test} did not run"))
+}
+
+/// The test ran and passed through the assumption.
+fn served(test: &str) {
+    let r = result(test);
+    assert_eq!(r.outcome, Outcome::Pass, "{test}");
+    assert!(
+        r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
+        "{test}: {:?}",
+        r.assumptions
+    );
+}
+
+/// The test is refused with main's text: a form no probe measured, under a set that grants Execute (no denial happened).
+fn refused_granted(test: &str) {
+    match &result(test).outcome {
+        Outcome::NotRun(why) => assert!(
+            why.contains("report property") && why.contains("is not supported yet"),
+            "{test}: {why}"
+        ),
+        o => panic!("{test}: {o:?}"),
+    }
+}
+
+/// The test is refused for the report's property: with the lowered arm's text for a start, with main's text for a builtin on a variable.
+fn refused(test: &str) {
+    match &result(test).outcome {
+        Outcome::NotRun(why) => assert!(
+            why.contains("declares InherentPermissions or InherentEntitlements, outside the starts served")
+                || (why.contains("report property") && why.contains("is not supported yet")),
+            "{test}: {why}"
+        ),
+        o => panic!("{test}: {o:?}"),
+    }
+}
+
+/// A request page alone (`RunRequestPage`, static and variable) of a report that declares either property is refused as on main, under a set
+/// that grants Execute and under one that does not: no start gate decides it, and the page opens nothing.
+#[test]
+fn a_request_page_alone_of_a_declaring_report_is_refused_as_on_main() {
+    for (test, name, property) in [
+        ("RunRequestPage_X_Granted", "RX Request Page X", "inherentpermissions"),
+        ("RunRequestPage_X_Denied", "RX Request Page X", "inherentpermissions"),
+        (
+            "RunRequestPage_XVariable_Granted",
+            "RX Request Page X",
+            "inherentpermissions",
+        ),
+        (
+            "RunRequestPage_XVariable_Denied",
+            "RX Request Page X",
+            "inherentpermissions",
+        ),
+        (
+            "RunRequestPage_Ent_Granted",
+            "RX Request Page Ent",
+            "inherententitlements",
+        ),
+        (
+            "RunRequestPage_Ent_Denied",
+            "RX Request Page Ent",
+            "inherententitlements",
+        ),
+    ] {
+        match &result(test).outcome {
+            Outcome::NotRun(why) => {
+                assert_eq!(
+                    why,
+                    &format!("Report \"{name}\": report property {property} is not supported yet"),
+                    "{test}"
+                )
+            }
+            o => panic!("{test}: {o:?}"),
+        }
+    }
+}
+
+/// A use of a declaring report that is no start (`ObjectId` of a variable) is refused as on main, under a set that grants Execute; the
+/// layout getters read no schema, so they are not refused for the property, as on main.
+#[test]
+fn a_use_that_is_no_start_of_a_declaring_report_is_refused_as_on_main() {
+    match &result("ObjectId_XVariable_Granted").outcome {
+        Outcome::NotRun(why) => assert_eq!(
+            why,
+            "Report \"RX Request Page X\": report property inherentpermissions is not supported yet"
+        ),
+        o => panic!("{o:?}"),
+    }
+    // UseRequestPage(false) before the Run: the setter reads the schema, so it is where main refuses.
+    match &result("Run_X_Variable").outcome {
+        Outcome::NotRun(why) => assert_eq!(
+            why,
+            "Report \"RX X\": report property inherentpermissions is not supported yet"
+        ),
+        o => panic!("{o:?}"),
+    }
+}
+
+/// Restricted session: every use of a declaring report that is no start is refused with main's text (no pin or probe measured one
+/// under a set); a start of one whose code reads its own schema is refused at the start.
+#[test]
+fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_session() {
+    let page = "RX Request Page X";
+    for (w, report) in [
+        ("SetTableView", page),
+        ("UseRequestPageGetter", page),
+        ("UseRequestPageSetter", page),
+        ("ObjectId", page),
+        ("PrintVariable", page),
+        ("PrintStatic", page),
+        ("WordXmlPartVariable", page),
+        ("WordXmlPartStatic", page),
+        ("RdlcLayoutVariable", page),
+        ("LanguageVariable", page),
+        ("FormatRegionVariable", page),
+        ("RunRequestPageStatic", page),
+        ("RunRequestPageVariable", page),
+        ("RunRequestPageQuit", "RX Quit X"),
+        ("ProcObjectId", "RX Proc X"),
+        ("ProcSetTableView", "RX Proc X"),
+        ("ProcUseRequestPage", "RX Proc X"),
+    ] {
+        let text = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
+        let test = format!("{w}_Restricted");
+        match &result(&test).outcome {
+            Outcome::NotRun(why) => assert_eq!(why, &text, "{test}"),
+            o => panic!("{test}: {o:?}"),
+        }
+    }
+    // A report that reads CurrReport.ObjectId in its OnPreReport (or in a reportextension's) is refused with main's text, in either session.
+    let text = "Report \"RX Curr X\": report property inherentpermissions is not supported yet";
+    let ext = "Report \"RX Ext Curr X\": report property inherentpermissions is not supported yet";
+    for test in [
+        "CurrReportObjectId_Running",
+        "CurrReportObjectId_Unrestricted",
+        "ExtCurrReportObjectId_Restricted",
+        "ExtCurrReportObjectId_Unrestricted",
+    ] {
+        let text = if test.starts_with("Ext") { ext } else { text };
+        match &result(test).outcome {
+            Outcome::NotRun(why) => assert_eq!(why, text, "{test}"),
+            o => panic!("{test}: {o:?}"),
+        }
+        assert_eq!(result(test).assumptions.len(), 0, "{test}: nothing is assumed");
+    }
+}
+
+/// Receivers of a builtin on a variable of a declaring report (`refuse_declaring_variable_use`): a global variable, a `var` parameter of a
+/// procedure in another codeunit and an array element are refused as a local variable is (main refused each routine at lowering), for
+/// SaveAs, Execute, Print and one getter.
+const RECEIVERS: &str = r#"
+table 51900 "RV Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+report 51901 "RV X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RV Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+
+codeunit 51902 "RV Use"
+{
+    procedure ByParameter(var R: Report "RV X"; Form: Integer)
+    begin
+        Use(R, Form);
+    end;
+
+    procedure Use(var R: Report "RV X"; Form: Integer)
+    var
+        OutS: OutStream;
+        Tmp: Record "RV Row" temporary;
+        Res: Boolean;
+        Bl: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        case Form of
+            1: Res := R.SaveAs('', ReportFormat::Xml, OutS);
+            2: R.Execute('');
+            3: R.Print('');
+            4: Bl := R.UseRequestPage();
+        end;
+    end;
+}
+
+codeunit 51903 "RV Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Glob: Report "RV X";
+        Arr: array[2] of Report "RV X";
+
+    local procedure FromGlobal(Form: Integer)
+    var
+        UseCu: Codeunit "RV Use";
+    begin
+        UseCu.Use(Glob, Form);
+    end;
+
+    local procedure FromParameter(Form: Integer)
+    var
+        UseCu: Codeunit "RV Use";
+        Rep: Report "RV X";
+    begin
+        UseCu.ByParameter(Rep, Form);
+    end;
+
+    local procedure FromArray(Form: Integer)
+    var
+        UseCu: Codeunit "RV Use";
+    begin
+        UseCu.Use(Arr[2], Form);
+    end;
+
+    local procedure GlobalDirect(Form: Integer)
+    var
+        OutS: OutStream;
+        Tmp: Record "RV Row" temporary;
+        Res: Boolean;
+        Bl: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        case Form of
+            1: Res := Glob.SaveAs('', ReportFormat::Xml, OutS);
+            2: Glob.Execute('');
+            3: Glob.Print('');
+            4: Bl := Glob.UseRequestPage();
+        end;
+    end;
+
+    local procedure ArrayDirect(Form: Integer)
+    var
+        OutS: OutStream;
+        Tmp: Record "RV Row" temporary;
+        Res: Boolean;
+        Bl: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        case Form of
+            1: Res := Arr[1].SaveAs('', ReportFormat::Xml, OutS);
+            2: Arr[1].Execute('');
+            3: Arr[1].Print('');
+            4: Bl := Arr[1].UseRequestPage();
+        end;
+    end;
+
+    [Test] procedure Param_SaveAs() begin FromParameter(1); end;
+    [Test] procedure Param_Execute() begin FromParameter(2); end;
+    [Test] procedure Param_Print() begin FromParameter(3); end;
+    [Test] procedure Param_Getter() begin FromParameter(4); end;
+    [Test] procedure GlobalPassed_SaveAs() begin FromGlobal(1); end;
+    [Test] procedure GlobalPassed_Execute() begin FromGlobal(2); end;
+    [Test] procedure GlobalPassed_Print() begin FromGlobal(3); end;
+    [Test] procedure GlobalPassed_Getter() begin FromGlobal(4); end;
+    [Test] procedure ArrayPassed_SaveAs() begin FromArray(1); end;
+    [Test] procedure ArrayPassed_Execute() begin FromArray(2); end;
+    [Test] procedure ArrayPassed_Print() begin FromArray(3); end;
+    [Test] procedure ArrayPassed_Getter() begin FromArray(4); end;
+    [Test] procedure GlobalDirect_SaveAs() begin GlobalDirect(1); end;
+    [Test] procedure GlobalDirect_Execute() begin GlobalDirect(2); end;
+    [Test] procedure GlobalDirect_Print() begin GlobalDirect(3); end;
+    [Test] procedure GlobalDirect_Getter() begin GlobalDirect(4); end;
+    [Test] procedure ArrayDirect_SaveAs() begin ArrayDirect(1); end;
+    [Test] procedure ArrayDirect_Execute() begin ArrayDirect(2); end;
+    [Test] procedure ArrayDirect_Print() begin ArrayDirect(3); end;
+    [Test] procedure ArrayDirect_Getter() begin ArrayDirect(4); end;
+}
+"#;
+
+#[test]
+fn a_builtin_on_a_global_a_parameter_or_an_array_element_of_a_declaring_report_is_refused() {
+    let rt = run_app(RECEIVERS);
+    assert_eq!(rt.results().len(), 20);
+    for r in rt.results() {
+        match &r.outcome {
+            Outcome::NotRun(why) => assert!(
+                why.contains("report property inherentpermissions is not supported yet")
+                    || why.contains("declares InherentPermissions or InherentEntitlements, outside the starts served"),
+                "{}: {why}",
+                r.test
+            ),
+            o => panic!("{}: {o:?}", r.test),
+        }
+        assert_eq!(r.assumptions.len(), 0, "{}: nothing is assumed", r.test);
+    }
+}
+
+/// The static layout readers and `GetSubstituteReportId` read no schema on main: they answer for a declaring report as for any, in a
+/// restricted and an unrestricted session, with nothing refused and nothing assumed (corpus PR 2136 :3078-3148 measured them, but the
+/// answer is main's whatever the cells say).
+#[test]
+fn the_static_layout_readers_and_the_substitute_id_answer_as_main_in_every_session() {
+    for test in [
+        "RdlcLayoutStatic_Restricted",
+        "RdlcLayoutStatic_Unrestricted",
+        "DefaultLayoutStatic_Restricted",
+        "DefaultLayoutStatic_Unrestricted",
+        "GetSubstituteReportId_Restricted",
+        "GetSubstituteReportId_Unrestricted",
+    ] {
+        let r = result(test);
+        match &r.outcome {
+            // The test app holds no layout file: main's own refusals of the layout reader and of the cell's Option to Text
+            // conversion, not the declaring report's.
+            Outcome::NotRun(why) if test.starts_with("RdlcLayout") => {
+                assert!(
+                    why.starts_with("Report.RDLCLayout of a layout whose file"),
+                    "{test}: {why}"
+                )
+            }
+            Outcome::NotRun(why) if test.starts_with("DefaultLayout") => {
+                assert_eq!(why, "conversion of Option member 'RDLC' to Text", "{test}")
+            }
+            Outcome::Pass if test.starts_with("GetSubstituteReportId") => {}
+            o => panic!("{test}: {o:?}"),
+        }
+        assert!(
+            r.assumptions.is_empty(),
+            "{test}: nothing is assumed: {:?}",
+            r.assumptions
+        );
+    }
+}
+
+/// The facts of a report that no cell of corpus PR 2136 measured are read by the gate, each one: the report's `Permissions`,
+/// `UseTemporary`, `RequestFilterFields`, a nested data item without a link, a third data item, no data item, a local or a public
+/// procedure, a caption column, a labels section, `DefaultLayout` with `RDLCLayout`, and `OnQueryClosePage`. Each is main's refusal,
+/// before anything of the report runs, with no assumption.
+#[test]
+fn a_report_feature_without_a_cell_is_main_refusal_and_assumes_nothing() {
+    let mut bad = Vec::new();
+    for (test, report) in [
+        ("Permissions_X_Unr", "RX Permissions X"),
+        ("UseTemporary_X_Unr", "RX Use Temp X"),
+        ("RequestFilterFields_X_Unr", "RX Req Filter X"),
+        ("NestedWithoutLink_X_Unr", "RX Nested No Link X"),
+        ("ThreeItems_X_Unr", "RX Three Items X"),
+        ("NoDataItem_X_Unr", "RX No Item X"),
+        ("LocalProcedure_X_Unr", "RX Local Proc X"),
+        ("PublicProcedure_X_Unr", "RX Public Proc X"),
+        ("CaptionColumn_X_Unr", "RX Caption Col X"),
+        ("Labels_X_Unr", "RX Labels X"),
+        ("DefaultLayout_X_Unr", "RX Default Layout X"),
+        ("OnQueryClosePage_X_Unr", "RX Query Close X"),
+        ("PinWithInit_X_Unr", "RX Pin Init X"),
+    ] {
+        let r = result(test);
+        let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
+        if r.outcome != Outcome::NotRun(refused) || !r.assumptions.is_empty() {
+            bad.push(format!("{test}: {:?} {:?}", r.outcome, r.assumptions));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// The single-feature round 6 reports of RDLC (R1 DefaultLayout and RDLCLayout, R2 a nested temporary item, R3 a column from a local procedure)
+/// are served for the static SaveAs to Xml of their cells; R4, the combined cell, is the matrix kind K7, and P1, P2, P4, P5 are neighbor tests.
+#[test]
+fn the_single_feature_rdlc_reports_of_round_6_are_served() {
+    for test in ["R1_SaveXml_Unr", "R2_SaveXml_Unr", "R3_SaveXml_Unr"] {
+        served(test);
+    }
+}
+/// The `Permissions` property is read as a list of grants: several tabledata grants, in any order and with any letters out of `rimd`, do
+/// not decide the run (the cells' reports state one grant of rimd; the count is no shape). An object grant, an uppercase letter, a letter
+/// out of `rimd` and an empty entry refuse with main's text and assume nothing.
+#[test]
+fn permissions_is_read_as_a_list_of_tabledata_grants() {
+    for test in ["Grants_Several_Unr", "Grants_LettersOutOfOrder_Unr"] {
+        served(test);
+    }
+    for (test, report) in [
+        ("Grants_ObjectGrant_Unr", "RX Grants Obj X"),
+        ("Grants_Uppercase_Unr", "RX Grants Up X"),
+        ("Grants_OtherLetter_Unr", "RX Grants Let X"),
+        ("Grants_EmptyEntry_Unr", "RX Grants Empty X"),
+    ] {
+        let r = result(test);
+        let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
+        assert_eq!(r.outcome, Outcome::NotRun(refused), "{test}");
+        assert!(r.assumptions.is_empty(), "{test}: nothing is assumed");
+    }
+}
+
+/// The report body is part of the measured cell: an OnPreReport that is not the probe's log insert is not served.
+#[test]
+fn a_report_whose_body_differs_from_the_probes_is_not_served() {
+    refused_granted("OtherBody_X_Granted");
+    // The columns, the log record's table and the data item's table are compared with the probe's, not only the trigger's statements.
+    refused_granted("ColumnCall_X_Granted");
+    refused_granted("LogOtherTable_X_Granted");
+    refused_granted("RowOtherTable_X_Granted");
+    // A report property outside the probe's list, a property of the data item and a property of a column are not the probe's either.
+    refused_granted("ReportCaption_X_Granted");
+    refused_granted("ItemProperty_X_Granted");
+    refused_granted("ColumnProperty_X_Granted");
+    // A `with` around the log insert: the lowering keeps the two statements only, and `Pick` in its record expression would never run.
+    refused_granted("WithBody_X_Granted");
+    refused("WithBody_X_Lowered");
+    // The insert itself can run more: a subscriber to an event of the log table, or a length error of the literal.
+    refused_granted("HeardLog_X_Granted");
+    refused("HeardLog_X_Lowered");
+    refused_granted("LongLiteral_X_Granted");
+    refused("LongLiteral_X_Lowered");
+    // The probe's row table is a normal one, and its report has no reportextension, a request page alone included.
+    refused_granted("RowTemp_X_Granted");
+    refused("RowTemp_X_Lowered");
+    refused_granted("ExtPage_X_Granted");
+    refused("ExtPage_X_Lowered");
+}
+
+#[test]
+fn run_runmodal_and_saveas_of_the_measured_shape_run_under_the_assumption() {
+    served("Run_X");
+    served("RunModal_X");
+    served("SaveAs_X");
+}
+
+#[test]
+fn a_set_that_grants_execute_runs_the_report_under_the_assumption() {
+    let r = result("Run_X_ExecuteGranted");
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert!(
+        r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
+        "{:?}",
+        r.assumptions
+    );
+}
+
+#[test]
+fn a_report_without_the_property_or_with_entitlements_alone_raises_the_denial() {
+    for (test, report) in [
+        ("Run_Plain_Denied", "51610 RX Plain"),
+        ("Run_Entitlements_Denied", "51612 RX Entitlements"),
+    ] {
+        let r = result(test);
+        match &r.outcome {
+            Outcome::Fail(m) => assert!(
+                m.contains(&format!("(Report {report} Execute:")) && m.ends_with("|DB:ExecuteObjDenied"),
+                "{test}: {m}"
+            ),
+            o => panic!("{test}: {o:?}"),
+        }
+        // A report without the property is main's; with entitlements alone the denial is served under the entry (ae_ cells).
+        assert_eq!(
+            r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
+            test == "Run_Entitlements_Denied",
+            "{test}: {:?}",
+            r.assumptions
+        );
+    }
+}
+
+#[test]
+fn every_other_start_of_a_report_with_the_property_is_refused() {
+    for test in [
+        "Run_X_TwoSets",
+        "Run_X_RequestWindow",
+        "Execute_X",
+        "Run_X_ProcessingOnly",
+        "Run_X_RequestPage",
+        "SaveAs_X_ResultDropped",
+        "SaveAs_X_Variable",
+        "Run_X_LowerCase",
+        "Run_RX",
+        "Run_R",
+        "SaveAs_Bare_ResultDropped",
+        "SaveAs_Bare_Variable",
+        "SaveAs_Bare_Html",
+        "Run_X_EmptyDataset",
+        "Run_X_WithReportExtension",
+        // Round 4: the shapes the probe's reports do not have, and a start of the same report that the served ones leave out.
+        "Run_InitReport_X",
+        "RunModal_InitReport_X",
+        "SaveAs_InitReport_X",
+        "SaveAs_EntBare",
+        "SaveAs_EntBare_Dropped",
+        "SaveAs_EntBare_Variable",
+        "Run_EntBare",
+        "RunModal_EntBare",
+        "Run_X_EntLower",
+        "Run_X_EntR",
+        "SaveAs_X_EntLower",
+        "Run_PostReport_X",
+        "Run_ItemTrigger_X",
+        "Run_Ent_TwoSets",
+        "RunModal_Ent_TwoSets",
+        "SaveAs_Ent_TwoSets",
+    ] {
+        refused(test);
+    }
+    // Under a set that grants Execute only the starts group C measured are served (Run, RunModal, Xml SaveAs with the result used).
+    for test in ["Execute_X_ExecuteGranted", "Run_X_RequestWindow_ExecuteGranted"] {
+        refused_granted(test);
+    }
+}
+
+#[test]
+fn both_properties_with_x_are_served_and_entitlements_alone_keeps_the_denial_and_the_false_under_the_assumption() {
+    served("Run_X_EntX");
+    served("SaveAs_X_EntX");
+    let r = result("SaveAs_Entitlements_False");
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert!(r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
+    match &result("RunModal_Entitlements_Denied").outcome {
+        Outcome::Fail(m) => assert!(m.ends_with("|DB:ExecuteObjDenied"), "{m}"),
+        o => panic!("{o:?}"),
+    }
+}
+
+/// A start after a SubstituteReport that selected another report keeps main's answer (not served in this PR; corpus PR 2136 measured
+/// Run, RunModal and Execute for a follow-up): a report that declares either property is refused with the reason main gives for its
+/// schema, whichever start, under a lowered session or not. A SaveAs resolves the original first, so it is refused for the original too.
+const SUBSTITUTED: &str = r#"
+table 51600 "RX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+permissionset 51603 "RX D" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, codeunit * = X; }
+report 51661 "RX S OrigA"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51662 "RX S OrigB"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51663 "RX S OrigC"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51664 "RX S OrigX"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51665 "RX S ReplX"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() begin end;
+}
+report 51666 "RX S ReplEnt"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() begin end;
+}
+report 51667 "RX S ReplNoInit"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51670 "RX S OrigF"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51671 "RX S ReplBoth"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentEntitlements = X; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+codeunit 51672 "RX S Printers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
+    local procedure OnSetup(var Printers: Dictionary of [Text[250], JsonObject])
+    begin
+        Error('printers boom');
+    end;
+}
+report 51668 "RX S ReplPlain"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+codeunit 51669 "RX S Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
+    local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
+    begin
+        case ReportId of
+            51661: NewReportId := 51665;
+            51662: NewReportId := 51666;
+            51663: NewReportId := 51667;
+            51664: NewReportId := 51668;
+            51670: NewReportId := 51671;
+        end;
+    end;
+}
+codeunit 51620 "RX Cell"
+{
+    var
+        Mock: Codeunit "Permissions Mock";
+    procedure Start(Id: Integer; Mode: Integer)
+    var
+        Seeded: Record "RX Row";
+        Row: Record "RX Row" temporary;
+        OutS: OutStream;
+        Result: Boolean;
+        Answer: Text;
+    begin
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        Mock.Start();
+        Mock.SetExactPermissionSet('RX D');
+        case Mode of
+            1: Report.Run(Id);
+            2: Report.RunModal(Id);
+            3: Report.Execute(Id, '');
+            4: Result := Report.SaveAs(Id, '', ReportFormat::Xml, OutS);
+            5: Answer := Report.RunRequestPage(Id);
+        end;
+    end;
+}
+"#;
+
+/// (cell, the report main names when it refuses): A, B, C replaced by a declaring report, and the declaring original X by a plain one.
+const SUBSTITUTED_CELLS: &[(&str, u32, u32, &str, &str)] = &[
+    ("A", 51661, 1, "RX S ReplX", "inherentpermissions"),
+    ("A", 51661, 2, "RX S ReplX", "inherentpermissions"),
+    ("A", 51661, 3, "RX S ReplX", "inherentpermissions"),
+    ("A", 51661, 4, "RX S ReplX", "inherentpermissions"),
+    ("B", 51662, 1, "RX S ReplEnt", "inherententitlements"),
+    ("B", 51662, 3, "RX S ReplEnt", "inherententitlements"),
+    ("B", 51662, 4, "RX S ReplEnt", "inherententitlements"),
+    ("C", 51663, 1, "RX S ReplNoInit", "inherentpermissions"),
+    ("C", 51663, 2, "RX S ReplNoInit", "inherentpermissions"),
+    ("C", 51663, 3, "RX S ReplNoInit", "inherentpermissions"),
+    ("C", 51663, 4, "RX S ReplNoInit", "inherentpermissions"),
+    ("X", 51664, 4, "RX S OrigX", "inherentpermissions"),
+    ("F", 51670, 1, "RX S ReplBoth", "inherententitlements"),
+    ("F", 51670, 4, "RX S ReplBoth", "inherententitlements"),
+];
+
+/// RunRequestPage raises SetupPrinters before the replacement is looked up, and an error of a subscriber there comes out first, as on main.
+const PRINTERS_CELLS: &[(&str, u32)] = &[("A", 51661), ("B", 51662), ("C", 51663), ("F", 51670)];
+
+#[test]
+fn a_start_after_a_substitution_keeps_main_s_answer_for_a_declaring_report() {
+    let mut app = SUBSTITUTED.to_string();
+    for (n, (cell, id, mode, _, _)) in SUBSTITUTED_CELLS.iter().enumerate() {
+        app += &format!(
+            "codeunit {} \"RX T{n}\" {{ Subtype = Test; TestPermissions = Disabled; [Test] procedure Cell_{cell}_{mode}() var Cell: Codeunit \"RX Cell\"; begin Cell.Start({id}, {mode}); end; }}\n",
+            51700 + n
+        );
+    }
+    for (n, (cell, id)) in PRINTERS_CELLS.iter().enumerate() {
+        app += &format!(
+            "codeunit {} \"RX P{n}\" {{ Subtype = Test; TestPermissions = Disabled; [Test] procedure Printers_{cell}() var Cell: Codeunit \"RX Cell\"; begin Cell.Start({id}, 5); end; }}\n",
+            51800 + n
+        );
+    }
+    let rt = run_app(&app);
+    for (n, (cell, _)) in PRINTERS_CELLS.iter().enumerate() {
+        let test = format!("Printers_{cell}");
+        let r = rt
+            .results()
+            .iter()
+            .find(|r| r.test == test && r.codeunit == 51800 + n as u32)
+            .expect("ran");
+        match &r.outcome {
+            Outcome::Fail(msg) => assert!(msg.contains("printers boom"), "{test}: {msg}"),
+            o => panic!("{test}: {o:?}"),
+        }
+    }
+    for (n, (cell, _, mode, name, property)) in SUBSTITUTED_CELLS.iter().enumerate() {
+        let test = format!("Cell_{cell}_{mode}");
+        let r = rt
+            .results()
+            .iter()
+            .find(|r| r.test == test && r.codeunit == 51700 + n as u32)
+            .expect("ran");
+        match &r.outcome {
+            Outcome::NotRun(why) => {
+                assert_eq!(
+                    why,
+                    &format!("Report \"{name}\": report property {property} is not supported yet"),
+                    "{test}"
+                )
+            }
+            o => panic!("{test}: {o:?}"),
+        }
+    }
+}
+
+/// A bound SubstituteReport subscriber that leaves the id as it was changes nothing of a served start (corpus PR 2136 round 9: a
+/// subscriber of a test app that logs, and one that assigns the id it was given, leave the run as without one), whichever app holds it.
+/// The control and the subscriber in the app under test and in a dependency app run the same start (the Pin cells:
+/// `Report.Run(Id, false)` of a ProcessingOnly report with OnPreReport).
+#[test]
+fn a_bound_substitute_subscriber_that_leaves_the_id_does_not_change_a_served_start() {
+    let at = SUBSTITUTED.find("codeunit 51669 \"RX S Sub\"").expect("the subscriber");
+    let end = at + SUBSTITUTED[at..].find("codeunit 51620 \"RX Cell\"").expect("the cell");
+    let subscriber = "codeunit 51669 \"RX S Same\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Reporting Triggers\", 'SubstituteReport', '', false, false)] local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer) begin NewReportId := ReportId; end; }\n";
+    let mut app = format!("{}{}", &SUBSTITUTED[..at], &SUBSTITUTED[end..]);
+    app += "report 51680 \"RX S Pin\" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() begin end; }\n";
+    app += "codeunit 51910 \"RX TP\" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Pin_Run() begin Report.Run(Report::\"RX S Pin\", false); end; }\n";
+    let _one_at_a_time = RUN_LOCK.lock();
+    for (main, base) in [
+        (app.clone(), BASE.to_string()),
+        (format!("{app}{subscriber}"), BASE.to_string()),
+        (app.clone(), format!("{BASE}\n{subscriber}")),
+    ] {
+        let rt = run_main_on(&main, &base, &RunOptions::default());
+        let r = rt.results().iter().find(|r| r.test == "Pin_Run").expect("ran");
+        assert_eq!(r.outcome, Outcome::Pass);
+        assert!(r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
+    }
+}
+
+const SUBSCRIBER: &str = r#"
+table 51600 "RX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 51601 "RX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
+permissionset 51603 "RX D" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, codeunit * = X; }
+permissionset 51604 "RX F" { Assignable = true; IncludedPermissionSets = "RX No Such Set"; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, codeunit * = X; }
+permissionset 51605 "RX G" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, codeunit * = X, report * = X; }
+report 51611 "RX X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'X'; Log.Insert(); end;
+}
+report 51612 "RX Entitlements"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'Ent'; Log.Insert(); end;
+}
+report 51616 "RX Both"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'Both'; Log.Insert(); end;
+}
+report 51617 "RX InitQuit"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; Log.Insert(); CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+codeunit 51666 "RX Flag"
+{
+    SingleInstance = true;
+    var On: Boolean;
+    procedure SetQuit(Value: Boolean) begin On := Value; end;
+    procedure QuitNow(): Boolean begin exit(On); end;
+}
+report 51618 "RX SelfQuit"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    procedure Touch(Dummy: Boolean) begin end;
+    procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfQuit"); end;
+    trigger OnInitReport() var Log: Record "RX Log"; Flag: Codeunit "RX Flag"; begin Log.Name := 'init'; if Log.Insert() then; if Flag.QuitNow() then CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+report 51619 "RX SelfLog"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    procedure Touch(Dummy: Boolean) begin end;
+    procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfLog"); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+report 51621 "RX SelfTrig"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() begin Report.Run(Report::"RX SelfTrig"); end;
+}
+report 51622 "RX SelfViaHelper"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Back: Codeunit "RX SelfHelper"; begin Back.Go(1); end;
+}
+report 51623 "RX SelfProcHelper"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    procedure ViaHelper(Dummy: Boolean) var Back: Codeunit "RX SelfHelper"; begin Back.Go(2); end;
+    trigger OnPreReport() begin end;
+}
+codeunit 51680 "RX SelfHelper"
+{
+    procedure Go(Which: Integer)
+    begin
+        case Which of
+            1:
+                Report.Run(Report::"RX SelfViaHelper");
+            2:
+                Report.Run(Report::"RX SelfProcHelper");
+        end;
+    end;
+}
+report 51620 "RX SelfPlain"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    InherentPermissions = X;
+    procedure Touch(Dummy: Boolean) begin end;
+    procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfPlain"); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
+codeunit 51663 "RX Pub"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnGo(Which: Integer) begin end;
+}
+codeunit 51665 "RX Helper"
+{
+    procedure Start(Which: Integer; var OutS: OutStream)
+    var Result: Boolean;
+    begin
+        case Which of
+            11:
+                Report.Run(Report::"RX X");
+            23:
+                Result := Report.SaveAs(Report::"RX Entitlements", '', ReportFormat::Xml, OutS);
+        end;
+    end;
+}
+codeunit 51664 "RX Sub"
+{
+    var OutS: OutStream; Row: Record "RX Row" temporary; Helper: Codeunit "RX Helper";
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RX Pub", 'OnGo', '', false, false)]
+    local procedure Go(Which: Integer)
+    var Result: Boolean;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        if Which >= 100 then begin
+            Helper.Start(Which - 100, OutS);
+            exit;
+        end;
+        case Which of
+            41:
+                Report.Run(Report::"RX InitQuit");
+            42:
+                Report.RunModal(Report::"RX InitQuit");
+            11:
+                Report.Run(Report::"RX X");
+            12:
+                Report.RunModal(Report::"RX X");
+            13:
+                Result := Report.SaveAs(Report::"RX X", '', ReportFormat::Xml, OutS);
+            21:
+                Report.Run(Report::"RX Entitlements");
+            22:
+                Report.RunModal(Report::"RX Entitlements");
+            23:
+                Result := Report.SaveAs(Report::"RX Entitlements", '', ReportFormat::Xml, OutS);
+            31:
+                Report.Run(Report::"RX Both");
+            32:
+                Report.RunModal(Report::"RX Both");
+            33:
+                Result := Report.SaveAs(Report::"RX Both", '', ReportFormat::Xml, OutS);
+        end;
+    end;
+}
+codeunit 51620 "RX Cell"
+{
+    var Mock: Codeunit "Permissions Mock"; Pub: Codeunit "RX Pub"; SelfQuit: Report "RX SelfQuit"; SelfLog: Report "RX SelfLog"; SelfPlain: Report "RX SelfPlain"; ViaProc: Report "RX SelfProcHelper";
+    procedure Unlowered(Which: Integer)
+    var Seeded: Record "RX Row";
+    begin
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        case Which of
+            1:
+                SelfPlain.Again(true);
+            2:
+                Report.Run(Report::"RX X", false);
+            3:
+                Report.Run(Report::"RX SelfTrig", false);
+            4:
+                Report.Run(Report::"RX SelfViaHelper", false);
+            5:
+                ViaProc.ViaHelper(true);
+        end;
+    end;
+
+    procedure Lowered(Role: Code[20]; Which: Integer)
+    var Seeded: Record "RX Row"; Flag: Codeunit "RX Flag";
+    begin
+        if (Which = 107) or (Which = 108) then begin
+            SelfLog.Touch(true);
+            Flag.SetQuit(true);
+        end;
+        // The variable is made before the set is lowered.
+        if (Which >= 109) and (Which <= 112) then
+            SelfPlain.Touch(true);
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Mock.Start();
+        Mock.SetExactPermissionSet(Role);
+        if Which >= 200 then
+            Pub.OnGo(Which - 100)
+        else if Which >= 100 then
+            Direct(Which)
+        else
+            Pub.OnGo(Which);
+    end;
+
+    local procedure Direct(Which: Integer)
+    var
+        OutS: OutStream;
+        Row: Record "RX Row" temporary;
+        Result: Boolean;
+        Fresh: Report "RX SelfPlain";
+        Answer: Text;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        case Which of
+            109:
+                Answer := SelfPlain.ObjectId(false);
+            110:
+                Answer := Fresh.ObjectId(false);
+            111:
+                SelfPlain.Run();
+            112:
+                Fresh.Run();
+            101:
+                Report.Run(Report::"RX Entitlements");
+            102:
+                Result := Report.SaveAs(Report::"RX Entitlements", '', ReportFormat::Xml, OutS);
+            103:
+                Report.Run(Report::"RX X");
+            104:
+                Result := Report.SaveAs(Report::"RX X", '', ReportFormat::Xml, OutS);
+            107:
+                SelfQuit.Again(true);
+            108:
+                SelfLog.Again(true);
+            105:
+                Report.Run(Report::"RX InitQuit");
+            106:
+                Report.RunModal(Report::"RX InitQuit");
+        end;
+    end;
+}
+codeunit 51700 "RX S00" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_X_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 11); end; }
+codeunit 51701 "RX S01" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_X_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 12); end; }
+codeunit 51702 "RX S02" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_X_Save() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 13); end; }
+codeunit 51703 "RX S03" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Ent_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 21); end; }
+codeunit 51704 "RX S04" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Ent_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 22); end; }
+codeunit 51705 "RX S05" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Ent_Save() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 23); end; }
+codeunit 51706 "RX S06" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Both_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 31); end; }
+codeunit 51707 "RX S07" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Both_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 32); end; }
+codeunit 51708 "RX S08" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Both_Save() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 33); end; }
+codeunit 51709 "RX S09" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Ent_Save_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 23); end; }
+codeunit 51710 "RX S10" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_X_Run_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX G', 11); end; }
+codeunit 51720 "RX S20" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_Ent_Run_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 101); end; }
+codeunit 51721 "RX S21" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_Ent_Save_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 102); end; }
+codeunit 51722 "RX S22" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_X_Run_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 103); end; }
+codeunit 51723 "RX S23" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_X_Save_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 104); end; }
+codeunit 51730 "RX S30" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_X_Run_ViaHelper() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 211); end; }
+codeunit 51731 "RX S31" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Ent_Save_ViaHelper() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 223); end; }
+codeunit 51740 "RX S40" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_InitQuit_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 41); end; }
+codeunit 51741 "RX S41" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_InitQuit_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 42); end; }
+codeunit 51742 "RX S42" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_InitQuit_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 105); end; }
+codeunit 51743 "RX S43" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_InitQuit_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 106); end; }
+codeunit 51750 "RX S50" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Quit_Complete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 107); end; }
+codeunit 51751 "RX S51" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Log_Complete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 108); end; }
+codeunit 51752 "RX S52" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Quit_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 107); end; }
+codeunit 51761 "RX S61" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Trigger_Via_Helper_Unlowered() var Cell: Codeunit "RX Cell"; begin Cell.Unlowered(4); end; }
+codeunit 51762 "RX S62" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Proc_Via_Helper_Unlowered() var Cell: Codeunit "RX Cell"; begin Cell.Unlowered(5); end; }
+codeunit 51760 "RX S60" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Trigger_Self_Start_Unlowered() var Cell: Codeunit "RX Cell"; begin Cell.Unlowered(3); end; }
+codeunit 51754 "RX S54" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Start_Unlowered() var Cell: Codeunit "RX Cell"; begin Cell.Unlowered(1); end; }
+codeunit 51755 "RX S55" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_Start_Unlowered() var Cell: Codeunit "RX Cell"; begin Cell.Unlowered(2); end; }
+codeunit 51756 "RX S56" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Retained_ObjectId_Lowered() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 109); end; }
+codeunit 51757 "RX S57" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Fresh_ObjectId_Lowered() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 110); end; }
+codeunit 51758 "RX S58" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Retained_Run_Lowered() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 111); end; }
+codeunit 51759 "RX S59" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Fresh_Run_Lowered() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 112); end; }
+codeunit 51753 "RX S53" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Self_Log_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 108); end; }
+"#;
+
+/// A declaring report variable made before the lowering meets the same gate as a fresh one at the same lowered set (the state of the
+/// session decides, not the moment the variable was made).
+#[test]
+fn a_retained_variable_is_classified_as_a_fresh_one() {
+    let rt = run_app(SUBSCRIBER);
+    let get = |name: &str| rt.results().iter().find(|r| r.test == name).expect("ran");
+    for (retained, fresh) in [
+        ("Retained_ObjectId_Lowered", "Fresh_ObjectId_Lowered"),
+        ("Retained_Run_Lowered", "Fresh_Run_Lowered"),
+    ] {
+        let (a, b) = (get(retained), get(fresh));
+        assert!(matches!(a.outcome, Outcome::NotRun(_)), "{retained}: {:?}", a.outcome);
+        assert_eq!(a.outcome, b.outcome, "{retained} against {fresh}");
+        assert_eq!(a.assumptions, b.assumptions, "{retained} against {fresh}");
+    }
+}
+
+/// A start by the report's own code is refused in an unlowered session too, and a start from test code is the twin cell (Run, served
+/// under the assumption).
+#[test]
+fn an_own_start_is_refused_in_an_unlowered_session() {
+    let rt = run_app(SUBSCRIBER);
+    let get = |name: &str| rt.results().iter().find(|r| r.test == name).expect("ran");
+    // A start by a procedure of the report's own variable, and by one of its triggers, is the own-code start.
+    match &get("Self_Start_Unlowered").outcome {
+        Outcome::NotRun(why) => assert!(
+            why.starts_with("a start of report id 51620 RX SelfPlain that declares InherentPermissions")
+                && why.contains("made by the code of a report"),
+            "{why}"
+        ),
+        o => panic!("{o:?}"),
+    }
+    match &get("Trigger_Self_Start_Unlowered").outcome {
+        Outcome::NotRun(why) => assert!(
+            why.starts_with("a start of report id 51621 RX SelfTrig that declares InherentPermissions")
+                && why.contains("made by the code of a report"),
+            "{why}"
+        ),
+        o => panic!("{o:?}"),
+    }
+    // Through a helper codeunit the report's own code is still on the stack.
+    for (test, id, name) in [
+        ("Trigger_Via_Helper_Unlowered", 51622, "RX SelfViaHelper"),
+        ("Proc_Via_Helper_Unlowered", 51623, "RX SelfProcHelper"),
+    ] {
+        match &get(test).outcome {
+            Outcome::NotRun(why) => assert!(
+                why.starts_with(&format!(
+                    "a start of report id {id} {name} that declares InherentPermissions"
+                )) && why.contains("made by the code of a report"),
+                "{test}: {why}"
+            ),
+            o => panic!("{test}: {o:?}"),
+        }
+    }
+    let direct = get("Direct_Start_Unlowered");
+    assert_eq!(direct.outcome, Outcome::Pass);
+    assert!(
+        direct
+            .assumptions
+            .contains(&Assumption::ReportInherentPermissionsExecute)
+    );
+}
+
+/// Every start of a report that declares either property, called from an event subscriber, is refused: the probe measured direct
+/// starts only, and the routine check skips a subscriber's calls, so OnPreReport would run. Whatever the verdict (the set denies
+/// Execute, is not fully composed, or grants Execute).
+#[test]
+fn a_start_of_a_report_with_a_property_called_from_a_subscriber_is_refused() {
+    let rt = run_app(SUBSCRIBER);
+    let cells: &[(&str, usize)] = &[
+        ("Self_Quit_Complete", 51618),
+        ("Self_Log_Complete", 51619),
+        ("Self_Quit_Incomplete", 51618),
+        ("Self_Log_Incomplete", 51619),
+        ("Sub_InitQuit_Run", 51617),
+        ("Sub_InitQuit_Modal", 51617),
+        ("Direct_InitQuit_Run", 51617),
+        ("Direct_InitQuit_Modal", 51617),
+        ("Sub_X_Run_ViaHelper", 51611),
+        ("Sub_Ent_Save_ViaHelper", 51612),
+        ("Direct_Ent_Run_Incomplete", 51612),
+        ("Direct_Ent_Save_Incomplete", 51612),
+        ("Direct_X_Run_Incomplete", 51611),
+        ("Direct_X_Save_Incomplete", 51611),
+        ("Sub_X_Run", 51611),
+        ("Sub_X_Modal", 51611),
+        ("Sub_X_Save", 51611),
+        ("Sub_Ent_Run", 51612),
+        ("Sub_Ent_Modal", 51612),
+        ("Sub_Ent_Save", 51612),
+        ("Sub_Both_Run", 51616),
+        ("Sub_Both_Modal", 51616),
+        ("Sub_Both_Save", 51616),
+        ("Sub_Ent_Save_Incomplete", 51612),
+        ("Sub_X_Run_Granted", 51611),
+    ];
+    for (name, id) in cells {
+        let r = rt.results().iter().find(|r| r.test == *name).expect("ran");
+        match &r.outcome {
+            Outcome::NotRun(why) => assert!(why.contains(&format!("id {id}")), "{name}: {why}"),
+            o => panic!("{name}: {o:?}"),
+        }
+    }
+}

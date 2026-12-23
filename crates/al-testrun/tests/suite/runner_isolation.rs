@@ -654,6 +654,200 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
     assert_eq!(o, Outcome::Pass);
 }
 
+// A session that fails keeps what it committed and loses its writes since its last Commit (corpus PR 2399,
+// BgSessionRollback.al BR03 to BR06, corpus PR 2405 BgSessionBoundaries.al, corpus PR 2471
+// BgSessionMatrix.al; assumption failed-session-rolls-back): served on BC 28 and 29 for the measured shapes (here two kinds of
+// write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, SetTaskReady and CancelTask, an error raised by TestField,
+// a Timeout).
+const FAILED_SESSION: &str = r#"
+codeunit 50756 "Failing Row Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); Commit(); R.K := 'SESSION-B'; R.Insert(); Error('session fails'); end;
+}
+codeunit 50757 "Two Kinds Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; begin R.K := 'TWO-A'; R.Insert(); R.Modify(); Commit(); R.K := 'TWO-B'; R.Insert(); Commit(); R.K := 'TWO-C'; R.Insert(); R.Delete(); Error('session fails'); end;
+}
+codeunit 50759 "Number Sequence Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); if NumberSequence.Exists('NS') then; Error('session fails'); end;
+}
+codeunit 50760 "Test Field Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); R.TestField(K, 'OTHER'); end;
+}
+table 2000000175 "Scheduled Task"
+{
+    fields
+    {
+        field(1; ID; Guid) { }
+        field(5; "Run Codeunit"; Integer) { }
+        field(8; "Not Before"; DateTime) { }
+        field(9; "Is Ready"; Boolean) { }
+    }
+    keys { key(PK; ID) { } }
+}
+codeunit 50761 "Set Task Ready Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; ST: Record "Scheduled Task"; T: Guid; begin R.K := 'SESSION-A'; R.Insert(); T := TaskScheduler.CreateTask(Codeunit::"Failing Row Writer", 0, false); TaskScheduler.SetTaskReady(T); if ST.Count() < 0 then; Error('session fails'); end;
+}
+codeunit 50762 "Cancel Task Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; ST: Record "Scheduled Task"; T: Guid; begin R.K := 'SESSION-A'; R.Insert(); T := TaskScheduler.CreateTask(Codeunit::"Failing Row Writer", 0, false); TaskScheduler.CancelTask(T); if ST.Count() < 0 then; Error('session fails'); end;
+}
+codeunit 50758 "Failed Starter"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows";
+    [Test] procedure Insert_CommitInsert_Error()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Failing Row Writer", CompanyName(), R);
+        if not Rows.Has('SESSION-A') then Error('the committed row is gone');
+        if Rows.Has('SESSION-B') then Error('the open row stayed');
+    end;
+    [Test] procedure TwoKindsTwoCommits()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Two Kinds Writer", CompanyName(), R);
+        if not (Rows.Has('TWO-A') and Rows.Has('TWO-B')) then Error('a committed row is gone');
+        if Rows.Has('TWO-C') then Error('the open row stayed');
+    end;
+    [Test] procedure NumberSequenceCall()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Number Sequence Writer", CompanyName(), R);
+    end;
+    [Test] procedure SetTaskReadyCall()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Set Task Ready Writer", CompanyName(), R);
+    end;
+    [Test] procedure CancelTaskCall()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Cancel Task Writer", CompanyName(), R);
+    end;
+    [Test] procedure TestFieldError()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Test Field Writer", CompanyName(), R);
+    end;
+    [Test] procedure Timeout()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Failing Row Writer", CompanyName(), R, 30000);
+    end;
+}
+"#;
+
+#[test]
+fn a_failed_session_rolls_back_its_open_writes_on_bc_28_and_29() {
+    for major in [28, 29] {
+        let target = al_version::Target::for_bc(al_version::BcVersion::new(major, 5));
+        let o = results_on(FAILED_SESSION, TestIsolation::Disabled, Some(&target));
+        let t = |name: &str| o.iter().find(|(_, t, _, _)| t == name).unwrap();
+        let served = t("Insert_CommitInsert_Error");
+        assert_eq!(served.2, Outcome::Pass, "BC {major}: {o:?}");
+        assert!(served.3.contains(&"failed-session-rolls-back"), "BC {major}: {o:?}");
+        let two = t("TwoKindsTwoCommits");
+        assert_eq!(two.2, Outcome::Pass, "BC {major}: {o:?}");
+        for refused in [
+            "NumberSequenceCall",
+            "SetTaskReadyCall",
+            "CancelTaskCall",
+            "TestFieldError",
+            "Timeout",
+        ] {
+            assert!(
+                not_run(&t(refused).2, "an error in the new session"),
+                "BC {major} {refused}: {o:?}"
+            );
+        }
+    }
+    // BC 27 (corpus harness refuses StartSession in a test) inherits the nearest measured major, 28, and is flagged.
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(27, 5));
+    let o = results_on(FAILED_SESSION, TestIsolation::Disabled, Some(&target));
+    let served = o.iter().find(|(_, t, _, _)| t == "Insert_CommitInsert_Error").unwrap();
+    assert_eq!(served.2, Outcome::Pass, "BC 27: {o:?}");
+    assert!(served.3.contains(&"version-inherits-nearest-measured"), "BC 27: {o:?}");
+    // No BC version: no measured major to take the cells from.
+    let o = results_on(FAILED_SESSION, TestIsolation::Disabled, None);
+    assert!(
+        not_run(
+            &o.iter()
+                .find(|(_, t, _, _)| t == "Insert_CommitInsert_Error")
+                .unwrap()
+                .2,
+            "an error in the new session"
+        ),
+        "{o:?}"
+    );
+}
+
+// A Truncate or a Rename of a Record Link row in a failed session is not measured (the commit control of BC 28.5 shows no
+// effect of the statement), so main's refusal is kept. One run per statement: a refused session taints every later reader
+// of Record Link.
+#[test]
+fn a_failed_session_that_truncates_or_renames_record_links_is_not_served() {
+    let by_record = r#"L.SetRange("Record ID", R.RecordId()); L.FindFirst();"#;
+    let by_ref = r#"Ref.Open(Database::"Record Link"); Ref.Field(2).SetRange(R.RecordId()); Ref.FindFirst();"#;
+    for (find, statement) in [
+        (by_record, "L.Truncate();"),
+        (by_record, r#"L.Rename(L."Link ID" + 1000000);"#),
+        (by_ref, "Ref.Truncate();"),
+        (by_ref, "Id := Ref.Field(1).Value; Ref.Rename(Id + 1000000);"),
+    ] {
+        let src = format!(
+            r#"
+table 2000000068 "Record Link"
+{{
+    fields
+    {{
+        field(1; "Link ID"; Integer) {{ AutoIncrement = true; }}
+        field(2; "Record ID"; RecordId) {{ }}
+        field(3; URL1; Text[2048]) {{ }}
+        field(7; Description; Text[250]) {{ }}
+        field(10; Created; DateTime) {{ }}
+        field(11; "User ID"; Text[132]) {{ }}
+        field(12; Company; Text[30]) {{ }}
+    }}
+    keys {{ key(PK; "Link ID") {{ Clustered = true; }} }}
+}}
+codeunit 50756 "Link Writer"
+{{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; L: Record "Record Link"; Ref: RecordRef; Id: Integer;
+    begin R.K := 'START'; {find} {statement} Error('session fails'); end;
+}}
+codeunit 50758 "Link Starter"
+{{
+    Subtype = Test;
+    [Test] procedure Starts() var Id: Integer; R: Record "Row";
+    begin R.K := 'START'; R.Insert(); R.AddLink('https://starter.example/', 'starter'); Commit();
+        Session.StartSession(Id, Codeunit::"Link Writer", CompanyName(), R); end;
+}}
+"#
+        );
+        let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
+        let o = results_on(&src, TestIsolation::Disabled, Some(&target));
+        assert!(not_run(&o[0].2, "an error in the new session"), "{statement}: {o:?}");
+    }
+}
+
 // corpus:"LT SD Isol Req Function" / the file header of corpus:"LT SD Isol Req Disabled" (Q1, Q2 and the readers): under a runner the
 // codeunit's RequiredTestIsolation changes nothing.
 #[test]
@@ -876,6 +1070,44 @@ codeunit 50772 "Handler Reads Nothing"
     assert_eq!(
         outcome(&o, "ReadsNothingInHandler"),
         &Outcome::Fail("OBS ran".into()),
+        "{o:?}"
+    );
+}
+
+// Under a Disabled runner an earlier codeunit that only changed a number sequence (the shape of corpus
+// SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P") refuses a later codeunit only for a NumberSequence call: one that
+// calls only IsolatedStorage keeps its result. Runner bookkeeping of two separate stores (`al_vm::StorageKinds`).
+#[test]
+fn under_a_disabled_runner_a_sequence_only_carry_does_not_refuse_an_isolated_storage_only_codeunit() {
+    let src = r#"
+codeunit 50780 "Sequence Setter"
+{
+    Subtype = Test;
+    [Test] procedure MakesSequence() begin if not NumberSequence.Exists('SQ780') then NumberSequence.Insert('SQ780'); Commit(); end;
+}
+codeunit 50781 "Storage Only Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsStorageOnly() begin IsolatedStorage.Set('K', 'v', DataScope::Module); Error('OBS storage ran'); end;
+}
+codeunit 50782 "Sequence Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsSequence() begin if NumberSequence.Exists('SQ780') then; Error('OBS sequence ran'); end;
+}
+"#;
+    let o = run(src, TestIsolation::Disabled);
+    assert_eq!(outcome(&o, "MakesSequence"), &Outcome::Pass, "{o:?}");
+    assert_eq!(
+        outcome(&o, "ReadsStorageOnly"),
+        &Outcome::Fail("OBS storage ran".into()),
+        "{o:?}"
+    );
+    assert!(
+        not_run(
+            outcome(&o, "ReadsSequence"),
+            "Sequence Setter, changed isolated storage or a number sequence"
+        ),
         "{o:?}"
     );
 }

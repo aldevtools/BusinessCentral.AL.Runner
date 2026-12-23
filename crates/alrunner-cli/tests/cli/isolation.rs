@@ -399,6 +399,203 @@ fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
     );
 }
 
+/// No count and no order of the draws beside a trapped error changes what the later tests read: corpus PR 2379
+/// (SqBesideShapesFunction.al, "LT SQBS L1 C" to "L4 F": two Ranges, a Next first, two Nexts, a Range of 2) and corpus PR 2437
+/// (SqReportsAndDrawsFunction.al, "LT SQBR T1 C" to "T8 F", a Range alone among them; SqSendFormsFunction.al, "LT SQSF X1 C" to
+/// "X2 F": a Commit() before each of two Nexts, then an asserterror or a guarded run that fails). A trap beside a Next with no
+/// Commit() before it is read through `runner-function-next-kept`, without the trapped-error id (review of PR 10908, round 1, MED
+/// 1 and MED 2).
+#[test]
+fn a_trap_beside_any_draws_is_served() {
+    const APP: &str = r#"codeunit 50708 "TK Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'TK1|TK2|TK3|TK4|TK5|TK6'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50709 "TK Next Only"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Next('TK1') = 0 then; asserterror Error('on purpose'); end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK1') <> 101 then Error('current'); end;
+}
+codeunit 50710 "TK Range Only"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('TK2', 3) = 0 then; asserterror Error('on purpose'); end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK2') <> 103 then Error('current'); end;
+}
+codeunit 50711 "TK Both"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TK3', 3) = 0 then;
+        if NumberSequence.Next('TK3') = 0 then;
+        asserterror Error('on purpose');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK3') <> 104 then Error('current'); end;
+}
+codeunit 50728 "TK Range Of Two"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TK4', 2) = 0 then;
+        if NumberSequence.Next('TK4') = 0 then;
+        asserterror Error('on purpose');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK4') <> 103 then Error('current'); end;
+}
+codeunit 50729 "TK Commits And Nexts"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        Commit();
+        if NumberSequence.Next('TK5') = 0 then;
+        Commit();
+        if NumberSequence.Next('TK5') = 0 then;
+        asserterror Error('on purpose');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK5') <> 102 then Error('current'); end;
+}
+codeunit 50730 "TK Failing Run"
+{
+    trigger OnRun()
+    begin
+        Error('on purpose');
+    end;
+}
+codeunit 50731 "TK Commits And Failed Run"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        Commit();
+        if NumberSequence.Next('TK6') = 0 then;
+        Commit();
+        if NumberSequence.Next('TK6') = 0 then;
+        if Codeunit.Run(Codeunit::"TK Failing Run") then Error('the run did not fail');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK6') <> 102 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-kinds");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010909", "TrapKinds", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        let next_only = xml
+            .lines()
+            .find(|l| l.contains("<testcase classname=\"TK Next Only\" name=\"C_Reads\""))
+            .unwrap_or_default();
+        assert!(
+            next_only.contains("runner-function-next-kept") && !next_only.contains("trapped-error"),
+            "{bc}: {next_only}"
+        );
+        assert_eq!(row(&doc, "Codeunit50709.C_Reads")["status"], "pass", "{bc}: {doc}");
+        for codeunit in [50710, 50711, 50728, 50729, 50731] {
+            let read = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
+            assert_eq!(
+                (&read["status"], &read["flagged"]),
+                (&"pass".into(), &true.into()),
+                "{bc} {codeunit}: {doc}"
+            );
+        }
+    }
+}
+
+/// An asserterror inside a Codeunit.Run is no cell's trap (the cells trap directly in the test): the readers after it keep
+/// main's refusal, also with Range and Next beside it (review of PR 10908, round 1, LOW 1).
+#[test]
+fn an_asserterror_inside_a_run_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50712 "TR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('TR1', 100, 1);
+        if NumberSequence.Next('TR1') = 0 then;
+    end;
+}
+codeunit 50713 "TR Trapping Run"
+{
+    trigger OnRun()
+    begin
+        asserterror Error('on purpose');
+    end;
+}
+codeunit 50714 "TR Trap In Run"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TR1', 3) = 0 then;
+        if NumberSequence.Next('TR1') = 0 then;
+        if not Codeunit.Run(Codeunit::"TR Trapping Run") then Error('the run failed');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TR1') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-in-run");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010910", "TrapInRun", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50714.B_Draws")["status"], "pass", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50714.C_Reads")["status"], "error", "{bc}: {doc}");
+    }
+}
+
 /// Issue 9941 (review round 1): an excluded test does not run. Under `--isolation test` (a runner with TestIsolation =
 /// Function) the NumberSequence and IsolatedStorage log of a codeunit is kept only when the tests that run are its
 /// `[Test]` methods in declaration order from the first one, none left out between them (al-testrun `run.rs`
@@ -804,6 +1001,575 @@ codeunit 50675 "SF Next"
             let read = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
             assert_eq!(read["status"], "pass", "{bc} {codeunit}: {doc}");
         }
+    }
+}
+
+/// A first-test cell (E2 of corpus PR 1624: one `Commit()`, then `Next`) with a guarded Codeunit.Run in the same test: the cell has
+/// no run, so its reader in the next test carries `runner-function-codeunit-run` (corpus PR 2341) beside the cell's own
+/// assumption, and the test after it carries it alone (review of PR 10901, round 1).
+#[test]
+fn a_run_beside_a_first_test_cell_marks_the_next_reader_too() {
+    const APP: &str = r#"codeunit 50676 "SR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SR2', 100, 1);
+        if NumberSequence.Next('SR2') = 0 then;
+    end;
+}
+codeunit 50677 "SR Reader"
+{
+    trigger OnRun()
+    begin
+        if NumberSequence.Current('SR2') = 0 then;
+    end;
+}
+codeunit 50678 "SR Next Run"
+{
+    Subtype = Test;
+    local procedure Expect(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SR2') <> Expected then Error('current %1', NumberSequence.Current('SR2'));
+    end;
+    [Test] procedure A_Draws() begin Commit(); if NumberSequence.Next('SR2') = 0 then; if Codeunit.Run(Codeunit::"SR Reader") then; end;
+    [Test] procedure B_Reads() begin Expect(101); end;
+    [Test] procedure C_Reads() begin Expect(101); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("first-run");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010901", "FirstRun", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        let ids = |test: &str| {
+            let case = format!("<testcase classname=\"SR Next Run\" name=\"{test}\"");
+            xml.lines().find(|l| l.contains(&case)).unwrap_or_default()
+        };
+        let (next, after) = (ids("B_Reads"), ids("C_Reads"));
+        assert!(
+            next.contains("runner-function-storage") && next.contains("runner-function-codeunit-run"),
+            "{bc}: {next}"
+        );
+        assert!(
+            after.contains("runner-function-codeunit-run") && !after.contains("runner-function-storage"),
+            "{bc}: {after}"
+        );
+        for reader in ["B_Reads", "C_Reads"] {
+            let read = row(&doc, &format!("Codeunit50678.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
+/// A test between the draws and a read that only reads and then fails keeps what `runner-function-range-commit` serves
+/// (corpus PR 2379, SqBesideShapesFunction.al, "LT SQBS M1 C" and "M1 F"). One that runs a step no cell has (a page) ends it, and
+/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). So does one that fails without a read, or
+/// after it also inserted a row: no cell has either (review of PR 10949, round 4).
+#[test]
+fn a_failed_test_between_the_draws_and_a_read_keeps_them_and_a_page_test_ends_them() {
+    const APP: &str = r#"codeunit 50703 "MB Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MB1|MB2|MB3|MB4|MB5'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+page 50704 "MB Page"
+{
+    PageType = Card;
+}
+codeunit 50705 "MB Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB1', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MB1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB1') <> 103 then Error('current'); end;
+}
+codeunit 50706 "MB Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB2', 3) = 0 then; end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MB Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB2') <> 103 then Error('current'); end;
+}
+codeunit 50707 "MB Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB3', 3) = 0 then; end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
+}
+table 50708 "MB Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+}
+codeunit 50709 "MB Error Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB4', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB4') <> 103 then Error('current'); end;
+}
+codeunit 50710 "MB Row Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB5', 3) = 0 then; end;
+    [Test] procedure C_Fails()
+    var
+        Row: Record "MB Row";
+    begin
+        if NumberSequence.Current('MB5') = 0 then;
+        Row.Insert(false);
+        Error('on purpose');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB5') <> 103 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010908", "Between", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50705.C_Fails")["status"], "fail", "{bc}: {doc}");
+        let read = row(&doc, "Codeunit50705.D_Reads");
+        assert_eq!(
+            (&read["status"], &read["flagged"]),
+            (&"pass".into(), &true.into()),
+            "{bc}: {doc}"
+        );
+        assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
+        for ended in ["Codeunit50709", "Codeunit50710"] {
+            assert_eq!(
+                row(&doc, &format!("{ended}.C_Fails"))["status"],
+                "fail",
+                "{bc} {ended}: {doc}"
+            );
+            assert_eq!(
+                row(&doc, &format!("{ended}.D_Reads"))["status"],
+                "error",
+                "{bc} {ended}: {doc}"
+            );
+        }
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50707.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
+/// The same for a sequence that `runner-function-codeunit-run` serves (a Codeunit.Run beside the Range): the failed test keeps
+/// it (corpus PR 2379, "LT SQBS M1 C"), and no cell has a page there, so main's answer stays, a flagged pass.
+#[test]
+fn a_failed_or_page_test_after_a_run_beside_the_draws_keeps_mains_flagged_pass() {
+    const APP: &str = r#"codeunit 50713 "MR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MR1|MR2|MR3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50714 "MR Quiet Run"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+page 50715 "MR Page"
+{
+    PageType = Card;
+}
+codeunit 50716 "MR Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR1', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MR1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR1') <> 103 then Error('current'); end;
+}
+codeunit 50717 "MR Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR2', 3) = 0 then; end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MR Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR2') <> 103 then Error('current'); end;
+}
+codeunit 50718 "MR Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin Codeunit.Run(Codeunit::"MR Quiet Run"); if NumberSequence.Range('MR3', 3) = 0 then; end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MR3') <> 103 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MR3') <> 103 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("run-between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010913", "RunBetween", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50716.C_Fails")["status"], "fail", "{bc}: {doc}");
+        for reader in ["Codeunit50716.D_Reads", "Codeunit50717.D_Reads"] {
+            let read = row(&doc, reader);
+            assert_eq!(
+                (&read["status"], &read["flagged"]),
+                (&"pass".into(), &true.into()),
+                "{bc} {reader}: {doc}"
+            );
+        }
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50718.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
+/// A sequence that `runner-function-trapped-error` serves (Range(3), Next and an asserterror in the drawing test, as A2 of
+/// corpus PR 2342), with a test between the draws and the read that fails (corpus PR 2379, "LT SQBS M4 F") or opens a TestPage (no
+/// cell: a TestPage does not open in the session the probe runs in; main's answer, a flagged pass).
+#[test]
+fn a_failed_or_page_test_after_a_trap_beside_the_draws_keeps_mains_flagged_pass() {
+    const APP: &str = r#"codeunit 50719 "MT Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MT1|MT2|MT3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+page 50720 "MT Page"
+{
+    PageType = Card;
+}
+codeunit 50721 "MT Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT1', 3) = 0 then;
+        if NumberSequence.Next('MT1') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MT1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT1') <> 104 then Error('current'); end;
+}
+codeunit 50722 "MT Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT2', 3) = 0 then;
+        if NumberSequence.Next('MT2') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MT Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT2') <> 104 then Error('current'); end;
+}
+codeunit 50723 "MT Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT3', 3) = 0 then;
+        if NumberSequence.Next('MT3') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MT3') <> 104 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT3') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010949", "TrapBetween", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50721.C_Fails")["status"], "fail", "{bc}: {doc}");
+        for reader in ["Codeunit50721.D_Reads", "Codeunit50722.D_Reads"] {
+            let read = row(&doc, reader);
+            assert_eq!(
+                (&read["status"], &read["flagged"]),
+                (&"pass".into(), &true.into()),
+                "{bc} {reader}: {doc}"
+            );
+        }
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50723.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
+/// A test between the draws and a read that passed, drew nothing on the sequence and only trapped an error or ran a codeunit
+/// undoes no draw: corpus PR 2379, "LT SQBS M7 C" and "M8 F" (an asserterror), "M9 C" and "M10 F" (a guarded run that fails), "M11 C"
+/// and "M12 F" (one that ends well).
+#[test]
+fn a_test_between_that_traps_an_error_or_runs_a_codeunit_keeps_the_draws() {
+    const APP: &str = r#"codeunit 50742 "MT Install Between"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MT6|MT7|MT8'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+codeunit 50743 "MT Quiet"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+codeunit 50744 "MT Traps Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT6', 3) = 0 then;
+        if NumberSequence.Next('MT6') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Traps()
+    begin
+        if NumberSequence.Current('MT6') <> 104 then Error('current');
+        asserterror Error('trap');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT6') <> 104 then Error('current'); end;
+}
+codeunit 50745 "MT Runs Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT7', 3) = 0 then;
+        if NumberSequence.Next('MT7') = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Runs()
+    begin
+        if NumberSequence.Current('MT7') <> 104 then Error('current');
+        if not Codeunit.Run(Codeunit::"MT Quiet") then Error('run');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT7') <> 104 then Error('current'); end;
+}
+codeunit 50746 "MT Range Traps Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT8', 3) = 0 then;
+        if NumberSequence.Next('MT8') = 0 then;
+    end;
+    [Test] procedure C_Traps()
+    begin
+        if NumberSequence.Current('MT8') <> 104 then Error('current');
+        asserterror Error('trap');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MT8') <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-or-run-between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010952", "TrapOrRunBetween", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        for (codeunit, between) in [(50744, "C_Traps"), (50745, "C_Runs"), (50746, "C_Traps")] {
+            for passer in ["B_Draws", between] {
+                let test = row(&doc, &format!("Codeunit{codeunit}.{passer}"));
+                assert_eq!(test["status"], "pass", "{bc} {codeunit} {passer}: {doc}");
+            }
+            let read = row(&doc, &format!("Codeunit{codeunit}.D_Reads"));
+            assert_eq!(read["status"], "pass", "{bc} {codeunit}: {doc}");
+            assert_eq!(read["flagged"], true, "{bc} {codeunit}: {doc}");
+        }
+    }
+}
+
+/// CompanySpecific = true names the sequence the overload without it reaches: a sequence inserted with true is drawn by
+/// Next(Name) (codeunits/run-onrun/SeqOverloads.al:66-83, true_next 1arg/1), and Insert(Name, Seed, Increment) makes one that
+/// Exists(Name, true) sees (session-system/TestNumberSequence.al:21-26). So the C cells of corpus PR 2342
+/// (SqTrappedErrorFunction.al:8) measure a trap beside draws with CompanySpecific = true too, and the later read is served as
+/// theirs, a flagged pass (review of PR 10949).
+#[test]
+fn a_trap_beside_draws_with_company_specific_true_is_served_as_without_it() {
+    const APP: &str = r#"codeunit 50726 "MT Install True"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('MT5', 100, 1, true);
+        if NumberSequence.Next('MT5', true) = 0 then;
+    end;
+}
+codeunit 50727 "MT Range True"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('MT5', 3, true) = 0 then;
+        if NumberSequence.Next('MT5', true) = 0 then;
+        asserterror Error('trap');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MT5', true) <> 104 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("trap-range-true");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010951", "TrapRangeTrue", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50727.B_Draws")["status"], "pass", "{bc}: {doc}");
+        let read = row(&doc, "Codeunit50727.C_Reads");
+        assert_eq!(read["status"], "pass", "{bc}: {doc}");
+        assert_eq!(read["flagged"], true, "{bc}: {doc}");
     }
 }
 

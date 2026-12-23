@@ -330,7 +330,7 @@ impl Session {
             // The client's rows become the rows that show now, in the view's order, from the rows it read; the others wait.
             {
                 let mut s = st.borrow_mut();
-                let mut read: Vec<_> = std::mem::take(&mut s.window);
+                let mut read: Vec<_> = s.window.take();
                 read.append(&mut s.tree_hidden);
                 for (key, _) in &rows {
                     if let Some(i) = read.iter().position(|w| Self::same_key(&w.key, key)) {
@@ -351,7 +351,7 @@ impl Session {
             return Ok(());
         }
         // The client reads the rows again from the row it stands on.
-        st.borrow_mut().window = Vec::new();
+        st.borrow_mut().window.clear();
         self.arrive(st)
     }
 }

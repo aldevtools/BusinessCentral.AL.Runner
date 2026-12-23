@@ -26,6 +26,16 @@
 use super::*;
 use al_builtins::record_op::RecordOp;
 
+/// Where the row a list stands on is in the view Rec holds now (`Session::settled_row`).
+pub(super) enum SettledRow {
+    /// The view still holds the row.
+    InView,
+    /// The row left the view: the fields of the row the list settles on.
+    Moved(al_builtins::record_fields::Fields),
+    /// The view holds no row.
+    NoRow,
+}
+
 impl Session {
     /// Whether control `idx` reads blank: a control bound to the page's record on a page that shows no row (`shows_no_row`), and
     /// after an action left the view without rows any control in the repeater, a page variable too
@@ -55,7 +65,7 @@ impl Session {
         }
         let old = || -> Rec {
             let mut r = rec.borrow().clone();
-            r.filters = Vec::new();
+            r.filters = Default::default();
             r.key = key;
             r.ascending = ascending;
             Rc::new(RefCell::new(r))
@@ -73,7 +83,7 @@ impl Session {
                     break;
                 }
                 reads.push(probe.borrow().fields.clone());
-                if !every_row || reads.len() >= Self::WINDOW {
+                if !every_row || fills_a_load(reads.len()) {
                     break;
                 }
             }
@@ -81,17 +91,23 @@ impl Session {
                 break;
             }
         }
-        if reads.len() >= Self::WINDOW {
+        if fills_a_load(reads.len()) {
             return refuse("the view before the action held a full window of rows or more");
         }
         for fields in reads {
             rec.borrow_mut().fields = fields;
             self.populate_current(st)?;
         }
+        self.show_no_row(st, rec);
+        Ok(())
+    }
+
+    /// The page shows no row: no cursor, no rows held, Rec blank.
+    pub(super) fn show_no_row(&mut self, st: &St, rec: &Rec) {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
-            s.window = Vec::new();
+            s.window.clear();
             s.focus = None;
             s.focus_in_row = false;
             s.empty_after_action = true;
@@ -99,7 +115,29 @@ impl Session {
         let table = rec.borrow().table as usize;
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
-        Ok(())
+    }
+
+    /// Where the stored row Rec stands is, in the view Rec holds now (the one owner of the row a list settles on): in the view, the
+    /// next row of the view after it, else the one before it, or no row is left. A page that settles on a row asks this; what
+    /// it then reads is its own rule.
+    pub(super) fn settled_row(&mut self, rec: &Rec) -> Result<SettledRow, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if matches!(
+            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
+            Value::Boolean(true)
+        ) {
+            return Ok(SettledRow::InView);
+        }
+        for step in [1, -1] {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            self.ret_used = true;
+            if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
+            {
+                return Ok(SettledRow::Moved(probe.borrow().fields.clone()));
+            }
+        }
+        Ok(SettledRow::NoRow)
     }
 
     /// The row a list settles on when the action's filter left the stored row it stood on outside the view: the next row of the
@@ -107,25 +145,13 @@ impl Session {
     /// read R1003 first, corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_Plain and corpus:"LT AI List Update Order"/DropCurrent_NoRowsAfter_FindOnly _FindOnly read R1005 first). `None` when the row is in the
     /// view; a view left with no row is refused.
     pub(super) fn row_after_view_left(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if matches!(
-            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-            Value::Boolean(true)
-        ) {
-            return Ok(None);
+        match self.settled_row(rec)? {
+            SettledRow::InView => Ok(None),
+            SettledRow::Moved(fields) => Ok(Some(fields.to_vec())),
+            SettledRow::NoRow => unsupported(
+                "an action left the list's view without rows: the row it stood on left the view and no row is left (not pinned)",
+            ),
         }
-        for step in [1, -1] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
-            {
-                return Ok(Some(probe.borrow().fields.to_vec()));
-            }
-        }
-        unsupported(
-            "an action left the list's view without rows: the row it stood on left the view and no row is left (not pinned)",
-        )
     }
 
     /// Whether the list stands on the first row of a window read from the start of its view, and the action put no row before
@@ -134,9 +160,7 @@ impl Session {
     pub(super) fn stands_on_first_of_view(&mut self, st: &St, rec: &Rec, key: &[Value]) -> Result<bool, Signal> {
         let first = {
             let s = st.borrow();
-            s.window_from_start
-                && s.window.len() < Self::WINDOW
-                && s.window.first().is_some_and(|w| Self::same_key(&w.key, key))
+            s.window.short_from_start() && s.window.first().is_some_and(|w| Self::same_key(&w.key, key))
         };
         Ok(first && !(self.view_changed_by_action(st) && self.has_row_before(rec)?))
     }

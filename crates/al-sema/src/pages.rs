@@ -934,6 +934,8 @@ pub struct Layout {
     pub action_areas: Vec<al_ir::ActionArea>,
     /// The unprobed assumptions this layout rests on (an extension adding into an implicit category group).
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the tree holds as anchors and no control.
+    pub dropped_parts: usize,
 }
 
 /// A control in the tree the extensions are merged into.
@@ -1674,6 +1676,10 @@ impl Tree {
             ..
         } = self;
         assumes.dedup();
+        let dropped_parts = nodes
+            .iter()
+            .filter(|n| n.anchor_only && n.kind == al_ir::ControlKind::Part)
+            .count();
         let mut slots: Vec<Option<Node>> = nodes.into_iter().map(Some).collect();
         let mut controls = Vec::new();
         fn emit(slots: &mut [Option<Node>], idx: usize, parent: Option<usize>, out: &mut Vec<RawControl>) {
@@ -1726,6 +1732,7 @@ impl Tree {
             action_areas,
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
+            dropped_parts,
         }
     }
 }
@@ -1752,7 +1759,7 @@ pub enum LinkRhs {
 const NOT_BLANK_TERMS: [&str; 2] = ["<> ''", "<>''"];
 
 /// `"Enum Name"::Member` or `Enum::"Member"`: the enum and member names, unquoted; `None` for any other text.
-fn qualified_enum_value(inner: &str) -> Option<(String, String)> {
+pub(crate) fn qualified_enum_value(inner: &str) -> Option<(String, String)> {
     let mut quote = false;
     let at = inner.char_indices().find_map(|(i, c)| match c {
         '"' => {
@@ -1852,38 +1859,46 @@ pub fn parse_run_page_link_kinds(text: &str) -> Result<Vec<(String, LinkRhs, boo
     parse_sub_page_link_kinds(text).map_err(|e| e.replace("SubPageLink", "RunPageLink"))
 }
 
+/// One `SubPageLink` or `RunPageLink` entry `Field = kind(inner)`: the field unquoted, the lower-case kind and the text
+/// between the parentheses as written.
+pub(crate) fn split_link_entry(item: &str) -> Result<(String, String, &str), String> {
+    let eq = {
+        // The first `=` outside quotes separates the part's field from the rhs.
+        let mut quote: Option<char> = None;
+        item.char_indices().find_map(|(i, c)| match (quote, c) {
+            (Some(q), c) if c == q => {
+                quote = None;
+                None
+            }
+            (Some(_), _) => None,
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                None
+            }
+            (None, '=') => Some(i),
+            _ => None,
+        })
+    };
+    let Some(eq) = eq else {
+        return Err(format!("SubPageLink entry `{item}`"));
+    };
+    let rhs = item[eq + 1..].trim();
+    let open = rhs.find('(').ok_or_else(|| format!("SubPageLink entry `{item}`"))?;
+    if !rhs.ends_with(')') {
+        return Err(format!("SubPageLink entry `{item}`"));
+    }
+    Ok((
+        crate::scan::unquote_double(&item[..eq]),
+        rhs[..open].trim().to_ascii_lowercase(),
+        rhs[open + 1..rhs.len() - 1].trim(),
+    ))
+}
+
 /// `parse_sub_page_link` with, per entry, whether it is written `const(...)` (not `field(...)` or `filter(...)`).
 pub fn parse_sub_page_link_kinds(text: &str) -> Result<Vec<(String, LinkRhs, bool)>, String> {
     let mut out = Vec::new();
     for item in crate::scan::split_trimmed(text, ',') {
-        let eq = {
-            // The first `=` outside quotes separates the part's field from the rhs.
-            let mut quote: Option<char> = None;
-            item.char_indices().find_map(|(i, c)| match (quote, c) {
-                (Some(q), c) if c == q => {
-                    quote = None;
-                    None
-                }
-                (Some(_), _) => None,
-                (None, '\'' | '"') => {
-                    quote = Some(c);
-                    None
-                }
-                (None, '=') => Some(i),
-                _ => None,
-            })
-        };
-        let Some(eq) = eq else {
-            return Err(format!("SubPageLink entry `{item}`"));
-        };
-        let left = crate::scan::unquote_double(&item[..eq]);
-        let rhs = item[eq + 1..].trim();
-        let open = rhs.find('(').ok_or_else(|| format!("SubPageLink entry `{item}`"))?;
-        if !rhs.ends_with(')') {
-            return Err(format!("SubPageLink entry `{item}`"));
-        }
-        let kind = rhs[..open].trim().to_ascii_lowercase();
-        let inner = rhs[open + 1..rhs.len() - 1].trim();
+        let (left, kind, inner) = split_link_entry(&item)?;
         let parsed = match kind.as_str() {
             "field" => match inner.get(..7) {
                 Some(head) if head.eq_ignore_ascii_case("filter(") && inner.ends_with(')') => {

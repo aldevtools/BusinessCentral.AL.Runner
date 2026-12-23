@@ -1,0 +1,4 @@
+# key	entry
+# Probe cells M1 to M3 (al-runner issue 6924): main refuses these shapes, the head serves what the cells measured.
+N6924 GetUrl Refused::Default_Page_ClosedRecordRef_FiveArguments_Refused	ASSUMED geturl-closed-recordref,ran-after-refused-step (corpus PR 2402, the closed RecordRef cells)
+N6924 GetUrl Refused::Default_ClosedRecordRef_Report_FiveArguments_Refused	ASSUMED geturl-closed-recordref,ran-after-refused-step (corpus PR 2402, the closed RecordRef cells)
