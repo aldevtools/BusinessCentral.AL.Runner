@@ -941,7 +941,13 @@ fn denied_reads_raise_the_read_error() {
 
 #[test]
 fn denials_in_unpinned_shapes_are_refused() {
-    refused("DeniedReadIsRefused", "not pinned");
+    // BC 28.5 gives this denial (the fixture run as a standalone app), as corpus PR 2487 measures for CalcSums. Assumption
+    // inherent-permissions-lower-case-letters.
+    let outcome = outcome(results(), "DeniedReadIsRefused");
+    assert!(
+        matches!(&outcome, Outcome::Fail(why) if why.contains("PX Row IndirectRead")),
+        "{outcome:?}"
+    );
     refused("DenialUnderAnUnknownSetIsRefused", "not fully composed");
     refused("AssignOnTopOfTheRunnerSets", "P25");
 }
