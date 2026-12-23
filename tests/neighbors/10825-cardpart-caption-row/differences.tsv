@@ -1,0 +1,8 @@
+# key	entry
+# Every other test asserts the caption main reads on a shape the cells of corpus PRs 2240 and 2243 do not measure: it keeps
+# main's path on the head and differs only if the gate in pages/part_caption.rs stops sending it there.
+NB PCN Tests::Base_Measured	ASSUMED part-caption-alone (corpus PR 2243, merged: CardPartCaptionNeighbours.al:460)
+NB PCN Tests::SetCaptionInOnOpenPage_Measured	ASSUMED part-caption-alone (corpus PR 2243, merged: CardPartCaptionNeighbours.al:658)
+NB PCN Tests::ManyReads_Measured	ASSUMED part-caption-alone (corpus PR 2243, merged: CardPartCaptionNeighbours.al:460)
+NB PCN Tests::ManyReadsDce_Measured	ASSUMED part-caption-alone (corpus PR 2243, merged: CardPartCaptionNeighbours.al:460)
+NB PCN Tests::ManyCodeReads_Measured	ASSUMED part-caption-alone (corpus PR 2243, merged: CardPartCaptionNeighbours.al:460)

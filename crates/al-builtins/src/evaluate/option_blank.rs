@@ -92,8 +92,9 @@ fn one_kind(names: &[String], captions: &[&str], blank: &[usize]) -> bool {
 
 /// The options the error of a rejected blank text lists: each member's caption, and its name where the caption is `''`
 /// (OBC_Option_NamedEmptyCap: `None,A cap,B cap` for `None,A,B` with `',A cap,B cap'`); a member named `""` lists `""`, as
-/// the OptionCaption does. The one caller reaches it only when no caption is blank without being empty.
-fn error_options(names: &[String], captions: &[&str]) -> String {
+/// the OptionCaption does. [`blank_text`] reaches it only when no caption is blank without being empty; the error of a text that
+/// is not blank (`option_field`) lists the same (corpus:"LT OBC Evaluate More"/OBC_More_TextStatements, with a caption `' '` kept).
+pub(super) fn error_options(names: &[String], captions: &[&str]) -> String {
     let options: Vec<&str> = names
         .iter()
         .zip(captions)

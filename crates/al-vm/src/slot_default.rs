@@ -5,11 +5,56 @@
 //! The value a routine's local or an object's global starts with, and gets again from `ClearAll`: the
 //! default of its type, and for a record declared with `[SecurityFiltering(x)]` (al-ir
 //! `Slot::security_filtering`) that value, kept in `RecordState::declared_security_filtering` for
-//! `Clear`. Entry points: `slot_default`, `slot_defaults`.
+//! `Clear`. Entry points: `slot_default`, `slot_defaults`, `default_value` (the default of a type, with the elements of an
+//! array).
 
 use super::*;
 
 impl Session {
+    /// The initial value of a slot of type `t`.
+    pub fn default_value(&mut self, t: &RtType) -> Value {
+        match t {
+            RtType::Record(table, temporary) => {
+                // A table declared `TableType = Temporary` is temporary for every variable
+                // (corpus record 60198 TempOnly_IsTemporary_AlwaysTrue).
+                let temporary = *temporary || self.engine.object_facts[*table as usize].temporary();
+                Value::Record(Rc::new(RefCell::new(self.fresh_record(*table, temporary))))
+            }
+            // Each element of an array is a variable of its own: an array of records holds records, not
+            // nulls (Tests-ERM "Discount Setup Notifications": `A: array[2] of Record "General Posting Setup"`).
+            RtType::Array(dims, el) => {
+                let n = dims.iter().map(|d| *d as usize).product();
+                // An element that is a plain value (no shared state behind it) is built once and copied.
+                let cells: Vec<Value> = if plain_default(el) {
+                    vec![Value::default_for(el); n]
+                } else {
+                    (0..n).map(|_| self.default_value(el)).collect()
+                };
+                for c in &cells {
+                    if let Value::Record(rc) = c {
+                        rc.borrow_mut().array_element = true;
+                    }
+                }
+                // The elements of an array of temporary records share one temporary table: Inventory Profile
+                // Offsetting keeps demand and supply in `InventoryProfile: array[2] of Record "Inventory Profile"
+                // temporary`, fills element 1 and plans with element 2 (Base Application, Microsoft's Tests-SCM-Planning
+                // need it). Not pinned by a corpus test (assumption temporary-record-array-shares-table).
+                if let Some(Value::Record(first)) = cells.first() {
+                    if let Some(id) = first.borrow().temp_id.clone() {
+                        for c in cells.iter().skip(1) {
+                            if let Value::Record(rc) = c {
+                                rc.borrow_mut().temp_id = Some(id.clone());
+                            }
+                        }
+                        // corpus:"LT Rec Temp Array Elements"/P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
+                    }
+                }
+                Value::Array(Rc::new(RefCell::new(cells)))
+            }
+            other => Value::default_for(other),
+        }
+    }
+
     /// The initial value of slot `s`. A record declared with `[SecurityFiltering(x)]` starts with x
     /// (corpus:"LT AC Attributes"/AC_Attr_SecurityFiltering_Variable; a codeunit's global: corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_Global, corpus:"LT PX SecFilter Holder"/GlobalFiltering) and keeps x as the value
     /// `Clear` sets back (`clear_record`). A plain record starts Validated (`default_value`). ClearAll gives a codeunit's
@@ -60,4 +105,29 @@ fn for_each_record(v: &Value, mut f: impl FnMut(&mut RecordState)) {
         Value::Record(r) => f(&mut r.borrow_mut()),
         _ => {}
     }
+}
+
+/// Whether the default value of a variable of this type holds no state of its own, so copies of one default are as good as
+/// separate defaults.
+pub(crate) fn plain_default(t: &RtType) -> bool {
+    matches!(
+        t,
+        RtType::Boolean
+            | RtType::Integer
+            | RtType::BigInteger
+            | RtType::Decimal
+            | RtType::Byte
+            | RtType::Char
+            | RtType::Text(_)
+            | RtType::Code(_)
+            | RtType::Date
+            | RtType::Time
+            | RtType::DateTime
+            | RtType::Duration
+            | RtType::Guid
+            | RtType::DateFormula
+            | RtType::Option(_)
+            | RtType::Enum(_)
+            | RtType::Variant
+    )
 }

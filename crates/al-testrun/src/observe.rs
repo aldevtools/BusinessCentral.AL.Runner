@@ -677,7 +677,7 @@ impl Walk<'_> {
             // `[RunOnClient]` bookkeeping calls nothing (`DotNetOp::ClientNull`, `ClientAssign` on a value that is not the
             // client null passes it on).
             Expr::DotNet {
-                op: DotNetOp::ClientNull | DotNetOp::ClientAssign,
+                op: DotNetOp::ClientNull | DotNetOp::ClientAssign | DotNetOp::MockParamAssign,
                 receiver,
                 args,
                 ..

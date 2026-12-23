@@ -132,6 +132,13 @@ fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
     }
 }
 
+/// A method of List or Dictionary that reads the collection and changes nothing.
+fn collection_read(id: al_builtins::builtin_id::BuiltinId) -> bool {
+    let id = id.written_base();
+    matches!(id.name().split_once('.'), Some(("List", _)) | Some(("Dictionary", _)))
+        && matches!(id.method(), "Count" | "Get" | "Contains" | "ContainsKey" | "IndexOf")
+}
+
 struct Walk<'a> {
     engine: &'a Engine,
     /// (object, routine, instance) already entered: a call back into one of them adds nothing new.
@@ -141,6 +148,9 @@ struct Walk<'a> {
     /// The walk of [`Engine::caption_open_risk`]: what can raise an error counts too, and only locals may be written
     /// (`open_risk.rs`). False for [`Engine::lasting_effect`], whose walk it leaves as it is.
     strict: bool,
+    /// The reads of a List or a Dictionary (`Count`, `Get`, ...) leave nothing behind, whichever variable holds the
+    /// collection (`Engine::walk_reading_collections`). False for the CaptionClass walks.
+    reads_collections: bool,
     /// The routines on the current call path, kept by the strict walk only (a call back into one of them is a recursion).
     path: Vec<(usize, usize)>,
     /// The routine the walk starts from (the CaptionClass expression's own routine).
@@ -188,17 +198,43 @@ pub(crate) struct Walked {
     dialog: Option<String>,
 }
 
+impl Walked {
+    /// What the routine leaves behind that AL code may read later (`None`: nothing).
+    pub(crate) fn effect(&self) -> Option<&Effect> {
+        self.effect.as_ref()
+    }
+
+    /// The first Record write let through because a run of it is checked, when the routine leaves nothing refused behind.
+    pub(crate) fn checked_write(&self) -> Option<&str> {
+        match self.effect {
+            Some(Effect::Refused(_)) => None,
+            _ => self.checked_write.as_deref(),
+        }
+    }
+
+    /// The first dialog the walk let through because a run of it is checked.
+    pub(crate) fn dialog(&self) -> Option<&str> {
+        self.dialog.as_deref()
+    }
+}
+
 impl Engine {
     /// What a run of routine `routine` of object `object` on a transient instance (the empty record of a page open) can
     /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine.
     pub(crate) fn lasting_effect(&self, object: usize, routine: usize) -> Option<Effect> {
-        self.walked(object, routine).effect
+        self.walked(object, routine, false).effect
+    }
+
+    /// The one collection-reading walk of the routine: effect, checked write and dialog from the same walk, so a read of a
+    /// collection before a dialog hides none of them (`delete_all_media.rs` `on_delete_measured`).
+    pub(crate) fn walk_reading_collections(&self, object: usize, routine: usize) -> Walked {
+        self.walked(object, routine, true)
     }
 
     /// The first Record write of the routine that [`Engine::lasting_effect`] let through because a run of it is checked
     /// (`calls Record.<Method>`), when the routine leaves nothing refused behind.
     pub(crate) fn caption_checked_write(&self, object: usize, routine: usize) -> Option<String> {
-        let walked = self.walked(object, routine);
+        let walked = self.walked(object, routine, false);
         match walked.effect {
             Some(Effect::Refused(_)) => None,
             _ => walked.checked_write,
@@ -208,15 +244,15 @@ impl Engine {
     /// The first dialog (Message, Confirm, Error with a text) the walk of the routine and its callees, subscribers included,
     /// let through because a run of it is checked on the CaptionClass path; `None` when it meets none.
     pub(crate) fn walked_dialog(&self, object: usize, routine: usize) -> Option<String> {
-        self.walked(object, routine).dialog
+        self.walked(object, routine, false).dialog
     }
 
-    fn walked(&self, object: usize, routine: usize) -> Walked {
-        if let Some(known) = self
-            .lasting_effects
-            .lock()
-            .expect("lasting effects lock")
-            .get(&(object, routine))
+    fn walked(&self, object: usize, routine: usize, reads_collections: bool) -> Walked {
+        if let Some(known) =
+            self.lasting_effects
+                .lock()
+                .expect("lasting effects lock")
+                .get(&(object, routine, reads_collections))
         {
             return known.clone();
         }
@@ -225,6 +261,7 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: false,
+            reads_collections,
             path: Vec::new(),
             top: self.caption_expression_body(object, routine),
             rec_guarded: 0,
@@ -243,7 +280,7 @@ impl Engine {
         self.lasting_effects
             .lock()
             .expect("lasting effects lock")
-            .insert((object, routine), found.clone());
+            .insert((object, routine, reads_collections), found.clone());
         found
     }
 }
@@ -569,7 +606,7 @@ impl Walk<'_> {
             Expr::QueryColumn { query, .. } => self.expr(query, at, inst),
             // `[RunOnClient]` bookkeeping calls nothing (al_ir `DotNetOp::ClientNull`, `ClientAssign`).
             Expr::DotNet {
-                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign,
+                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign | al_ir::DotNetOp::MockParamAssign,
                 receiver,
                 args,
                 ..
@@ -592,6 +629,7 @@ impl Walk<'_> {
                 }
                 if !plain_builtin(*id)
                     && !self.on_confined_collection(*id, receiver.as_deref(), at)
+                    && !(self.reads_collections && collection_read(*id))
                     && !self.as_integer_in_table_or_codeunit(*id, at)
                     && !get_table_on_local(*id, receiver.as_deref())
                     && !dialog_checked_at_run_time(*id)

@@ -4,6 +4,9 @@ use super::*;
 
 // ------------------------------------------------------------ parsing
 
+/// What the message of an undeclared prefix says after the prefix (`is_undeclared_prefix` reads it back).
+pub(crate) const UNDECLARED_PREFIX: &str = "is an undeclared prefix.";
+
 #[derive(Debug)]
 pub(super) enum ParseError {
     Invalid,
@@ -379,7 +382,7 @@ impl Parser<'_> {
             "xmlns" => Ok(XMLNS_URI.to_string()),
             p => match declared(p) {
                 Some(u) => Ok(u),
-                None => self.fail_at(&format!("'{p}' is an undeclared prefix."), at),
+                None => self.fail_at(&format!("'{p}' {UNDECLARED_PREFIX}"), at),
             },
         }
     }
@@ -535,15 +538,18 @@ impl Parser<'_> {
         self.scope.truncate(scope_mark);
         self.open.pop();
         self.depth -= 1;
-        let open = !self_closed && children.is_empty();
+        let end_tag = if !self_closed && children.is_empty() {
+            EndTag::Parsed
+        } else {
+            EndTag::No
+        };
         Ok(new_node(XData::Element {
             prefix,
             local,
             ns,
             attrs,
             children,
-            open,
-            filled: false,
+            end_tag,
         }))
     }
 

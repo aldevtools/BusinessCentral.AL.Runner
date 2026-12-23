@@ -198,6 +198,26 @@ pub(super) fn field_key_rows(p: &Providers, t: &TableDef, pk: &[Value]) -> Optio
     Some(out)
 }
 
+/// The assumption RelationFieldNo of `row`, a row of the database Field table, rests on, if any: what [`table_entries`] marked
+/// the row with. Told by its key, since a row of the database table is the field it describes; a buffer or a temporary row
+/// carries its own mark (`relation_field_no_readers::marks`).
+pub(super) fn relation_field_no_assumption(
+    engine: &crate::Engine,
+    t: &TableDef,
+    row: &[Value],
+) -> Option<al_builtins::assumptions::Assumption> {
+    let (Value::Integer(table), Value::Integer(no)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
+        return None;
+    };
+    let c = Catalog::new(engine);
+    let o = c.table_by_id(u32::try_from(*table).ok()?)?;
+    let f = o.table.as_ref()?.fields.iter().find(|f| f.id as i32 == *no)?;
+    super::field_relation::relation_columns(&c, o, f, t, &mut row.to_vec())
+        .ok()
+        .flatten()
+        .map(|rest| rest.assumption)
+}
+
 /// The Field rows of table object `o` (none for another kind of object). With `only`, the rows of the declared fields
 /// whose No. is not `only` are left out (the rowversion and user-name rows are always made; they are cheap). The flags are
 /// the gates PlatformMetadataColumnsFrom29 (the user-name system fields have rows) and FieldRowSystemIdFrom28 (the rows have
@@ -261,11 +281,16 @@ fn table_entries(
         let row_packages = extension.as_deref().unwrap_or(&packages[..]);
         match field_row(c, o, f, t, blank, row_packages, &mut r) {
             // RelationTableNo and RelationFieldNo of a relation whose condition rests on an assumption carry its flag
-            // (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353), and
-            // so do those of a relation without a field of a shape `field_relation` assumes (issue 8592).
-            Ok(relation) => out.push(match f.relation_condition_assumption().or(relation) {
-                Some(a) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
-                None => Entry::ok(r),
+            // (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353). Of a
+            // relation without a field that `field_relation` assumes only RelationFieldNo does (issue 10396): a buffer that takes
+            // the row carries the mark with the value, and a read of it marks the assumption (`relation_field_no_readers::marks`).
+            Ok(relation) => out.push(match (f.relation_condition_assumption(), relation) {
+                (Some(a), _) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
+                (None, Some(rest)) if rest.table_too => {
+                    Entry::ok(r).assuming_in(rest.assumption, vec![pos(t, 21), pos(t, 22)])
+                }
+                (None, Some(rest)) => Entry::ok(r).assuming_only_in(rest.assumption, vec![pos(t, 22)]),
+                (None, None) => Entry::ok(r),
             }),
             Err(why) => {
                 let mut k = blank.row();
@@ -555,7 +580,7 @@ fn system_field_classification(id: u32) -> Option<i32> {
     }
 }
 
-/// Fills Field row `r` of field `f` of `table`; `Ok`: the assumption its RelationTableNo and RelationFieldNo rest on, if any.
+/// Fills Field row `r` of field `f` of `table`; `Ok`: what its RelationTableNo and RelationFieldNo rest on, if any.
 fn field_row(
     c: &Catalog,
     table: &Object,
@@ -564,7 +589,7 @@ fn field_row(
     blank: &Blank,
     packages: &[(usize, Value)],
     r: &mut al_data::Row,
-) -> Result<Option<al_builtins::assumptions::Assumption>, String> {
+) -> Result<Option<super::field_relation::Rest>, String> {
     let what = || format!("field '{}' of table '{}'", f.name, table.name);
     let fprop = |name: &str| {
         f.properties
@@ -599,13 +624,13 @@ fn field_row(
     // the table's name, `Enabled = false`, and the Caption (else the English CaptionML, else the name).
     r[pos(t, 3)] = Value::Text(table.name.chars().take(30).collect());
     r[pos(t, 8)] = Value::Boolean(fprop("Enabled").is_none_or(truthy));
-    r[pos(t, 20)] = Value::Text(
-        super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name)
-            .map_err(|e| format!("{}: {e}", what()))?
-            .chars()
-            .take(80)
-            .collect(),
-    );
+    // A caption that is no literal, or a CaptionML without an ENU entry, leaves this column refused: corpus
+    // TranslatedCaptionsDa.al:307-323 pins the name only for FieldCaption and Field(n).Caption of such a field, not the Field
+    // table's Caption column.
+    r[pos(t, 20)] = match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {
+        Ok(c) => Value::Text(c.chars().take(80).collect()),
+        Err(e) => super::unknown(t, 20, &format!("{}: {e}", what())),
+    };
     // Type Name: the type's name, with its length for a Text or Code (`Text30`, `Code20`), `Option` for an enum
     // (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField; metadata/platform-tables/
     // corpus:"LT BA Field Type Name"/BaFieldTypeName_Scalars, corpus:"LT BA Field Type Name"/BaFieldTypeName_Others, every type below; corpus:"W6 Field Key Rows"/Field_OtherColumns_Len_Class_TypeName_FieldCaption_Enabled).

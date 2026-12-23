@@ -44,7 +44,9 @@ impl Session {
     /// corpus pull request 1670, merged at 06dc758f, not pinned yet). Its Blobs carry `BlobBuf::temp_read`. Every other
     /// temporary read keeps main's answer there; before a Rename every read is measured ([`Session::renamed_blob`]).
     pub(crate) fn measured_temp_read(&self) -> bool {
-        self.get_load || self.sysid_load || (self.find_load && self.blob_saves.find == Some(RecordOp::FindFirst))
+        self.get_load
+            || self.sysid_load
+            || (self.find_load.is_some() && self.blob_saves.find == Some(RecordOp::FindFirst))
     }
 
     /// A Blob that holds stored content the record never loaded, and that no stream wrote since. A temporary row's Blob
@@ -221,6 +223,15 @@ impl Session {
             kept.borrow_mut().never_loaded_insert = true;
         }
         kept
+    }
+
+    /// The positions of the Blob fields of a database record's row `old` before a Rename (none for a temporary record):
+    /// the variable shows no value in any of them after it (`record_op_inner`'s Rename arm cites the cells).
+    pub(crate) fn renamed_database_blobs(rec: &Rec, old: &[Value]) -> Vec<usize> {
+        if rec.borrow().temporary {
+            return Vec::new();
+        }
+        (0..old.len()).filter(|&i| matches!(old[i], Value::Blob(_))).collect()
     }
 
     /// Marks the Blobs that hold content, in the stored row and in the record, as stored by an `Insert` (`inserted`) or

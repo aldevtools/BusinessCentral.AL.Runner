@@ -26,7 +26,7 @@ table 50202 "NB SL Source"
         field(13; FlowFilter2048ToCode20; Code[2048]) { FieldClass = FlowFilter; TableRelation = "NB SL Target Code20"; }
         field(14; FlowFilter2048Where; Code[2048]) { FieldClass = FlowFilter; TableRelation = "NB SL Target" where(Name = const('X')); }
         field(15; FlowFilterNamed; Code[2048]) { FieldClass = FlowFilter; TableRelation = "NB SL Target".Code; }
-        // Not measured: stay refused.
+        // Not measured: main refused them, the rule covers them.
         field(20; FlowFilter40; Code[40]) { FieldClass = FlowFilter; TableRelation = "NB SL Target"; }
         field(21; Normal50Where; Code[50]) { TableRelation = "NB SL Target" where(Name = const('X')); }
         field(22; FlowFilter2048NotBlank; Code[2048]) { FieldClass = FlowFilter; NotBlank = true; TableRelation = "NB SL Target"; }
