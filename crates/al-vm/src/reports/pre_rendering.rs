@@ -7,11 +7,11 @@
 //! The payload is read once, after the last of them; one it cannot read raises before `OnPostReport`, with every output format
 //! and `Run` (corpus:"LT AB Tests"/RenderSaveAsXml, RenderSaveAsPdf, RenderRunWithoutOutput).
 
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::json::{JsonNode, Scalar};
 use al_builtins::value::{LibraryValue, Value};
 
-use super::{unsupported, Run, Session, Signal};
+use super::{Run, Session, Signal, unsupported};
 
 /// The members of Business Central's rendering payload. A payload with any other member name raises (names are case-sensitive).
 const MEMBERS: [&str; 6] = [
@@ -53,10 +53,7 @@ impl Session {
         if triggers.is_empty() {
             return Ok(());
         }
-        let mut payload = Value::Library(
-            "JsonObject".into(),
-            std::rc::Rc::new(std::cell::RefCell::new(LibraryValue::Empty)),
-        );
+        let mut payload = Value::Library("JsonObject".into(), Default::default());
         for (object, inst, routine) in triggers {
             let (_, mut args) = self.call(object, routine, inst, vec![payload.clone()])?;
             if let Some(left) = args.pop() {

@@ -1810,6 +1810,15 @@ fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> b
         })
 }
 
+/// The table of the data item an extension's `add(Item)` names.
+fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<usize> {
+    match item {
+        ir::ItemAnchor::Base(i) => base_items[i].table,
+        ir::ItemAnchor::Foreign(item) => item.table,
+        ir::ItemAnchor::Added(_) => unreachable!("the target names a base or dependency item"),
+    }
+}
+
 /// The IR of the reportextension `cx.oi`, and why it cannot run if it cannot.
 pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>) {
     let o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
@@ -2037,14 +2046,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
         match target_index(name) {
             Some(item) => adds.push(ir::ReportExtAdd {
                 item,
-                columns: o.columns(
-                    sec,
-                    match item {
-                        ir::ItemAnchor::Base(i) => cx.base_items[i].table,
-                        ir::ItemAnchor::Foreign(item) => item.table,
-                        ir::ItemAnchor::Added(_) => unreachable!("the target names a base or dependency item"),
-                    },
-                ),
+                columns: o.columns(sec, target_table(cx.base_items, item)),
             }),
             None => reasons.push(format!("add({name}): the report has no such data item")),
         }
