@@ -110,10 +110,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
     put("runtime", format!("{runtime:?}").as_bytes());
     put("web_services", format!("{web_services:?}").as_bytes());
     put("app_json_keys", format!("{app_json_keys:?}").as_bytes());
-    put(
-        "internals_visible_to",
-        format!("{internals_visible_to:?}").as_bytes(),
-    );
+    put("internals_visible_to", format!("{internals_visible_to:?}").as_bytes());
     h.finalize().into()
 }
 

@@ -131,8 +131,12 @@ mod tests {
     fn an_app_is_granted_by_id_and_publisher_in_any_case() {
         let system = manifest("Microsoft", &[(GUIDED, "Microsoft")]);
         let apps = [app(&GUIDED.to_ascii_uppercase()), app(SYSTEM)];
-        let grants = |apps: &[AppSource], publisher: &str| internals_grants(apps, &[manifest(publisher, &[]), system.clone()]);
-        assert_eq!(grants(&apps, "microsoft"), [(SYSTEM.to_ascii_lowercase(), GUIDED.to_string())]);
+        let grants =
+            |apps: &[AppSource], publisher: &str| internals_grants(apps, &[manifest(publisher, &[]), system.clone()]);
+        assert_eq!(
+            grants(&apps, "microsoft"),
+            [(SYSTEM.to_ascii_lowercase(), GUIDED.to_string())]
+        );
         // Another publisher, or another id, is not granted (alc gives AL0161 there).
         assert!(grants(&apps, "Probe").is_empty());
         let other = [app("1b1b1b1b-0000-0000-0000-000000007853"), app(SYSTEM)];

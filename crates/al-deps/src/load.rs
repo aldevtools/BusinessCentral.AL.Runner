@@ -136,7 +136,10 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
 pub fn app_json_internals_visible_to(text: &str) -> Vec<InternalsGrant> {
     let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
     let s = |o: &serde_json::Value, k: &str| o[k].as_str().unwrap_or_default().to_string();
-    let modules = v["internalsVisibleTo"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let modules = v["internalsVisibleTo"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     modules
         .iter()
         .map(|m| {
@@ -1116,7 +1119,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_platform_package_carries_its_internals_grants() {
+    fn every_package_carries_its_internals_grants() {
         let dir = tempfile::tempdir().unwrap();
         let grant = r#"<InternalsVisibleTo><Module Id="C64D75F0-E9F1-4D0F-9949-CD453B9B1466" Name="Guided Experience" Publisher="Microsoft" /></InternalsVisibleTo>"#;
         for (file, id, name, al) in [
@@ -1148,14 +1151,15 @@ mod tests {
                 .map(|g| (g.id.clone(), g.publisher.clone()))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(
-            grants("System"),
-            [(
-                "c64d75f0-e9f1-4d0f-9949-cd453b9b1466".to_string(),
-                "Microsoft".to_string()
-            )]
-        );
-        assert!(grants("Other").is_empty());
+        for name in ["System", "Other"] {
+            assert_eq!(
+                grants(name),
+                [(
+                    "c64d75f0-e9f1-4d0f-9949-cd453b9b1466".to_string(),
+                    "Microsoft".to_string()
+                )]
+            );
+        }
     }
 
     #[test]

@@ -133,7 +133,10 @@ impl Workspace {
 
     /// The `Access` property of `object`.
     fn access(&self, object: usize) -> Option<String> {
-        let access = self.object_ast(object).properties().find(|p| p.name().eq_ignore_ascii_case("Access"));
+        let access = self
+            .object_ast(object)
+            .properties()
+            .find(|p| p.name().eq_ignore_ascii_case("Access"));
         access.map(|p| p.value_text().to_string())
     }
 

@@ -368,7 +368,11 @@ fn runs_with_grants(routine: &str, grants: &[(&str, &str)]) -> (bool, Vec<assump
 #[test]
 fn an_internal_twin_without_the_grant_is_no_publisher_candidate() {
     let marked = vec![assumptions::Assumption::SubscriberPublisherTableTwins];
-    assert_eq!(runs_with_grants("PingBase", &[]), (true, marked), "the public twin is bound");
+    assert_eq!(
+        runs_with_grants("PingBase", &[]),
+        (true, marked),
+        "the public twin is bound"
+    );
     assert!(!runs_with_grants("PingCopy", &[]).0);
 }
 
