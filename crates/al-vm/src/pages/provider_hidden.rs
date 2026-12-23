@@ -153,9 +153,7 @@ impl Session {
         if self.declares_or_ext_declares(st, "onnewrecord")
             || self.engine().events.is_subscribed(object, "onnewrecordevent")
         {
-            al_builtins::assumptions::assume(
-                al_builtins::assumptions::Assumption::ProviderChainReadOnlyPartNewRecord,
-            );
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderChainReadOnlyPartNewRecord);
         }
     }
 

@@ -142,10 +142,10 @@ fn an_extension_linked_listpart_does_not_match_a_blank_key_detail() {
 fn removed_extension_parts_of_a_chain_do_not_stop_a_new_host() {
     let lines = "part(Lines; \"PF Lines\") { SubPageLink = \"Doc No.\" = field(\"No.\"); }";
     let detail = "part(Detail; \"PF Details\") { Provider = Lines; SubPageLink = \"Line Ref\" = field(\"Line No.\"); }";
-    let src = SOURCE
-        .replace(lines, "")
-        .replace(detail, "")
-        .replace("Result := P.Detail.Note.Value + ':' + Log.Take();", "Result := Log.Take();");
+    let src = SOURCE.replace(lines, "").replace(detail, "").replace(
+        "Result := P.Detail.Note.Value + ':' + Log.Take();",
+        "Result := Log.Take();",
+    );
     let src = format!(
         "{src}\npageextension 69978 \"PF Host Ext\" extends \"PF Host\" {{ layout {{ addlast(Content) {{ \
          part(Lines; \"PF Lines\") {{ Visible = false; SubPageLink = \"Doc No.\" = field(\"No.\"); }} \
