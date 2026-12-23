@@ -2,7 +2,24 @@
 GCS Tests::NoRec_DbMarkHeld_Ends	PINNED corpus:"GRA Tests"/NoRec_CallerMarks_Ends the error before OnRun, log empty
 GCS Tests::NoRec_DbMarkHeld_Fails	PINNED corpus:"GRA Tests"/NoRec_CallerMarks_Fails the error before OnRun, log empty
 GCS Tests::NoRec_ReleasedByAnother_Ends	PINNED corpus:"GRA Tests"/NoRec_CallerMarksReleasedByB_Ends the error before OnRun
-GCS Tests::NoRec_TempMarkHeld_Ends	ASSUMED guarded-run-consistent-end the error before OnRun (GRA Tests NoRec_CallerMarksTemp_Ends); the end id comes from the temporary Consistent call as on main
-GCS Tests::RecZ_NoFilter_DbMarkHeld_Ends	PINNED corpus:"GRA Tests"/RecZ_CallerMarksReleasedByB_Ends the error before OnRun (also RecZTwo_CallerMarks_Ends)
+GCS Tests::NoRec_TempMarkHeld_Ends	ASSUMED guarded-run-consistent-end a temporary mark; the end id comes from the temporary Consistent call
+GCS Tests::NoRec_TempMarkReleasedByDb_Ends	ASSUMED guarded-run-consistent-end,guarded-run-consistent-start temporary mark released by a database variable
+GCS Tests::RecZ_NoFilter_DbMarkHeld_Ends	PINNED corpus:"GRA Tests"/RecZ_CallerMarksReleasedByB_Ends the error before OnRun
 GCS Tests::RecZ_TwoFilters_DbMarkHeld_Fails	PINNED corpus:"GRA Tests"/RecZTwo_CallerMarks_Fails the error before OnRun
-GCS Nested Tests::Nested_CallerMarkHeld_Ends	PINNED corpus:"GRA Tests"/NoRec_CallerMarks_Ends the outer run is the top-level run that starts with the caller mark; it raises before its OnRun, so the nested run never starts (main refused it at the end)
+GCS Nested Tests::Nested_CallerMarkHeld_Ends	PINNED corpus:"GRA Tests"/NoRec_CallerMarks_Ends the outer run raises before its OnRun
+GCS Nested Tests::Nested_OuterMarkHeld_Ends	ASSUMED guarded-run-consistent-start a mark set inside the outer run
+GCS Tests::Instance_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start run on a codeunit variable
+GCS Tests::NoOnRun_DbMarkHeld	ASSUMED guarded-run-consistent-start codeunit without OnRun
+GCS Tests::NoRec_TwoMarks_Ends	ASSUMED guarded-run-consistent-start two marks
+GCS Tests::NoRec_MarkedAgainByAnother_Ends	ASSUMED guarded-run-consistent-start marked again by another variable
+GCS Tests::RecX_MarkedTable_Ends	ASSUMED guarded-run-consistent-start argument of the marked table
+GCS Tests::RecTempZ_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start temporary argument
+GCS Tests::RecZ_KeyFilter_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start one filter
+GCS Tests::RecZ_TwoNonKeyFilters_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start other filter shape
+GCS Tests::RecZ_TwoFiltersGroup2_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start filter group 2
+GCS Tests::RecZ_TwoFiltersReversed_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start filters in the other order
+GCS Tests::RecZ_NoRow_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start argument that read no row
+GCS Tests::RecZ_Descending_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start descending argument
+GCS Tests::NoRec_TableNo_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start TableNo codeunit without a record
+GCS Tests::NoRec_InTryFunction_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start inside a TryFunction
+GCS Tests::RecRefZ_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start Variant holding a RecordRef
