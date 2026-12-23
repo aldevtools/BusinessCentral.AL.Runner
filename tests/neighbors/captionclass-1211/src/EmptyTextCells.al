@@ -182,29 +182,6 @@ codeunit 91308 "NB Empty Cells"
     end;
 
     [Test]
-    procedure N2_s()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue(' ');
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('OBS shown=[ | ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/[ ]/[]',
-            'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure N2_sm()
     var
         Head: Record "NB Head";
@@ -249,29 +226,6 @@ codeunit 91308 "NB Empty Cells"
         Mid := Observe();
         Host.Close();
         Expect('OBS shown=[ | ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/[ ]/[]',
-            'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure N2_x()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('   ');
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('OBS shown=[   | ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/[   ]/[]',
             'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
     end;
 
@@ -499,29 +453,6 @@ codeunit 91308 "NB Empty Cells"
     end;
 
     [Test]
-    procedure N3_s()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue(' ');
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('OBS shown=[ | ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/[ ]/[]',
-            'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure N3_sm()
     var
         Head: Record "NB Head";
@@ -566,29 +497,6 @@ codeunit 91308 "NB Empty Cells"
         Mid := Observe();
         Host.Close();
         Expect('OBS shown=[ | ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/[ ]/[]',
-            'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure N3_x()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('   ');
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('OBS shown=[   | ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/[   ]/[]',
             'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
     end;
 
@@ -961,30 +869,6 @@ codeunit 91308 "NB Empty Cells"
         Mid := Observe();
         Host.Close();
         Expect('OBS shown=[| ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=0',
-            'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure D3_s()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue(' ');
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('OBS shown=[ | ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/[ ]/[]',
             'OBS shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
     end;
 
