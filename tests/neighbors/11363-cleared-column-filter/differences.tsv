@@ -3,7 +3,6 @@
 NCF Tests::Removed_AfterSetFilter	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved
 NCF Tests::Removed_AfterSetRangeValue	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved SetRange(col, value) leaves the state SetFilter leaves (ColumnFilterConst_RuntimeFilters)
 NCF Tests::Removed_ThenBlank	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved
-NCF Tests::Removed_ThenSetRangeAgain	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the second SetRange(col) finds no filter to remove
 NCF Tests::Removed_AfterReadAndClose	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement the rows are read and the query closed before each removal
 NCF Tests::Removed_WhileOpen	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved SetRange while open, then Open reads with the filters set then (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead)
 NCF Tests::Removed_InOnBeforeOpen	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the same calls in OnBeforeOpen apply to this read (corpus:"Probe Query Open Variables")
@@ -17,3 +16,4 @@ NCF Tests::Getter_ReplacedCode	PINNED corpus:"LT QCF ColumnFilter GetFilter"/Col
 NCF Tests::Getter_RemovedCode	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved
 NCF Tests::Getter_ElementAndColumn	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement
 NCF Tests::Getter_RemovedCount	PINNED corpus:"LT QCF ColumnFilter GetFilter"/CountColumnFilter_GetFilter
+NCF Tests::Getter_ColumnThenElementSet	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement

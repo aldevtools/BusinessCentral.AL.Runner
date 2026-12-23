@@ -161,6 +161,22 @@ codeunit 50100 "NCF Tests"
         Q.Close();
     end;
 
+    local procedure Rows(var Q: Query "NCF Count And Sum") Result: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Contact) + ' ';
+        Q.Close();
+    end;
+
+    local procedure Rows(var Q: Query "NCF Integer Filter Alone") Result: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + ' ';
+        Q.Close();
+    end;
+
     [Test]
     procedure Kept_SetRangeAlone()
     var
@@ -393,7 +409,7 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure Removed_ThenSetRangeAgain()
+    procedure Kept_SetRangeTwice()
     var
         Q: Query "NCF Code Const";
     begin
@@ -401,7 +417,7 @@ codeunit 50100 "NCF Tests"
         Q.SetFilter(Contact, 'C1|C2');
         Q.SetRange(Contact);
         Q.SetRange(Contact);
-        Same('1 2 3 4 ', Rows(Q));
+        Same('1 2 ', Rows(Q));
     end;
 
     [Test]
@@ -558,6 +574,51 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure Kept_CountNextToSum()
+    var
+        Q: Query "NCF Count And Sum";
+    begin
+        Seed();
+        Q.SetFilter(Qty, '>0');
+        Q.SetRange(Qty);
+        Same('C1 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Kept_TwoStaticColumns()
+    var
+        Q: Query "NCF Two Columns";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2');
+        Q.SetRange(Contact);
+        Same('1 2 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Kept_IntegerFilterWithoutTheElement()
+    var
+        Q: Query "NCF Integer Filter Alone";
+    begin
+        Seed();
+        Q.SetFilter(Kind, '4');
+        Q.SetRange(Kind);
+        Same('2 3 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Getter_ColumnThenElementSet()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetFilter(Kind, '4');
+        Same('Id: 2, Kind: 4', Q.GetFilters());
+        Q.SetRange(IdF, 3);
+        Same('Id: 3, Kind: 4', Q.GetFilters());
+    end;
+
+    [Test]
     procedure RefusedGetter_AfterSetRangeAlone()
     var
         Q: Query "NCF Code Const";
@@ -593,7 +654,7 @@ codeunit 50100 "NCF Tests"
         Q: Query "NCF Two Columns";
     begin
         Seed();
-        Same('Contact: C1, Kind: <3', Q.GetFilters());
+        Same('Contact: C1, Kind: <4', Q.GetFilters());
     end;
 
     [Test]
@@ -625,6 +686,38 @@ codeunit 50100 "NCF Tests"
         Q.SetRange(Kind, 2);
         Q.SetRange(Kind);
         Same('Id: 2', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_ElementSetColumnStatic()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(IdF, 3);
+        Same('Id: 3, Kind: >1&<4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_ElementThenColumnSet()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(IdF, 3);
+        Q.SetFilter(Kind, '4');
+        Same('Id: 3, Kind: 4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_ColumnSetTwice()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetFilter(Kind, '4');
+        Q.SetFilter(Kind, '3');
+        Same('Id: 2, Kind: 3', Q.GetFilters());
     end;
 
     local procedure RemoveContact(var Q: Query "NCF Code Const")

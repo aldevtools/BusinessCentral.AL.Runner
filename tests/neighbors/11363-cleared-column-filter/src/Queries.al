@@ -167,7 +167,7 @@ query 50109 "NCF Two Columns"
         {
             column(Id; Id) { }
             column(Contact; Contact) { ColumnFilter = Contact = const('C1'); }
-            column(Kind; Kind) { ColumnFilter = Kind = filter(< 3); }
+            column(Kind; Kind) { ColumnFilter = Kind = filter(< 4); }
         }
     }
 }
@@ -245,6 +245,35 @@ query 50114 "NCF Joined"
                 SqlJoinType = InnerJoin;
                 column(LinkId; Id) { }
             }
+        }
+    }
+}
+
+query 50115 "NCF Count And Sum"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Contact);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Contact; Contact) { }
+            column(Qty) { Method = Count; ColumnFilter = Qty = filter(> 1); }
+            column(Total; Amount) { Method = Sum; }
+        }
+    }
+}
+
+query 50116 "NCF Integer Filter Alone"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Kind; Kind) { ColumnFilter = Kind = filter(> 1 & < 4); }
         }
     }
 }

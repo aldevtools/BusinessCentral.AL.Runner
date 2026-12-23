@@ -235,7 +235,7 @@ fn code(routine: &str, steps: &str) -> String {
 
 #[test]
 fn a_call_without_a_filter_that_no_corpus_test_measures_leaves_the_static_filter_and_refuses_the_getters() {
-    for steps in ["R", "B", "SB", "SBR"] {
+    for steps in ["R", "B", "SB", "SBR", "SRR"] {
         assert_eq!(code("CodeRows", steps), "[A]", "{steps}");
         assert_eq!(code("CodeGetter", steps), GET_FILTER, "{steps}");
         assert_eq!(code("CodeGetters", steps), GET_FILTERS, "{steps}");
