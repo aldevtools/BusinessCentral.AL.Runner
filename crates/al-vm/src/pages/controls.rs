@@ -57,6 +57,9 @@ impl Session {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
         }
+        if r.is_ok() {
+            self.page_code_ran(st)?;
+        }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;
         }
