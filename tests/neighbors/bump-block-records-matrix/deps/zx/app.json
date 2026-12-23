@@ -1,0 +1,48 @@
+{
+ "id": "b3000000-0000-4000-8000-00000000000e",
+ "name": "AL Language TX ZX",
+ "publisher": "Probe Publisher",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 65110,
+   "to": 65110
+  },
+  {
+   "from": 65115,
+   "to": 65115
+  },
+  {
+   "from": 65118,
+   "to": 65118
+  },
+  {
+   "from": 65121,
+   "to": 65121
+  },
+  {
+   "from": 65124,
+   "to": 65124
+  },
+  {
+   "from": 65134,
+   "to": 65134
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "d2000000-0000-4000-8000-000000000003",
+   "name": "AL Language TX S2",
+   "publisher": "Probe Publisher",
+   "version": "1.0.0.0"
+  },
+  {
+   "id": "b0000000-0000-4000-8000-000000000001",
+   "name": "AL Language TX T",
+   "publisher": "Probe Publisher",
+   "version": "1.0.0.0"
+  }
+ ]
+}

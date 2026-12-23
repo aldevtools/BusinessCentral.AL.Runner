@@ -250,11 +250,11 @@ impl Graph {
                     let al_ir::Expr::Builtin { id, receiver, args, .. } = e else {
                         return;
                     };
-                    let name = id.name();
+                    let name = id.written_base().name();
                     if name.starts_with("System.CaptionClassTranslate") {
                         out.extend(caption_class.iter().map(|&n| n as u32));
                     }
-                    let method = id.method();
+                    let method = id.written_base().method();
                     let (class, _) = name.split_once('.').unwrap_or((name, ""));
                     let constant = |i: usize| match args.get(i) {
                         Some(al_ir::Arg::Value(al_ir::Expr::Const(al_ir::Const::Integer(n)))) => Some(*n as u32),
