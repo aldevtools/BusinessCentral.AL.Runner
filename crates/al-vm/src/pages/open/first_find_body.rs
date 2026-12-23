@@ -1,17 +1,17 @@
 //! What the code of the open's first OnFindRecord can do on the first-row rule, read before it runs (al-runner issue 10481,
-//! review rounds 17 to 19 of runner PR 10506). The first-row rule asks that OnFindRecord `=>` where main asks `=><`. Once the
-//! code has run with `=>`, main's path cannot be taken up again, so the rule serves only code whose every outcome a cell
-//! measures, and every other code keeps main's `=><` from the start.
+//! review rounds 17 to 19 of runner PR 10506; al-runner issue 11156). The first-row rule asks that OnFindRecord `=>` where
+//! main asks `=><`. Once the code has run with `=>`, main's path cannot be taken up again, so the rule serves only code whose
+//! every outcome a cell measures, and every other code keeps main's `=><` from the start.
 //!
 //! The reading follows OnFindRecord and every procedure it calls, path by path, for the ask `=>`. A branch on `Which = '=>'`
-//! (or `<>`) follows that ask. Each path ends in an outcome: whether the answer is the result of a find (true here: Rec
-//! stands on the first row of an unchanged view, so `Find(Which)` finds that row), the constant `true`, `false`, or a value
-//! the reading does not know (`Unknown`, never served); and whether Rec was read (its buffer the stored row again). The
-//! reading also lists the fields of Rec the code reads.
-//! Rec's code may only read fields and `Find` with the trigger's Which; besides that only value and text builtins
-//! (`VALUE_FAMILIES`, `SYSTEM_VALUES`) and procedures are called: no other record, no page, report, codeunit, dialog,
-//! session or event is reached, and nothing writes Rec or the Which. Anything else, or anything the reading does not
-//! know, is `Unmeasured`. Entry point: `first_find_outcomes`.
+//! (or `<>`) follows that ask. Each path ends in an outcome: what it answers (the result of a find, the constant `true` or
+//! `false`, or a value the reading does not know) and how it read Rec (`Reads`). A find leaves Rec on the first row of the
+//! unchanged view (`Find(Which)`, `FindSet`) or on the last (`FindLast`, `Find('+')`). The reading also lists the fields of
+//! Rec the code reads.
+//! Rec's code may only read fields and call those four finds; besides that only value and text builtins (`VALUE_FAMILIES`,
+//! `SYSTEM_VALUES`) and procedures are called: no other record, no page, report, codeunit, dialog, session or event is
+//! reached, and nothing writes Rec or the Which. The one `Error` allowed is the guard after a `case` whose every branch
+//! exits. Anything else, or anything the reading does not know, is `Unmeasured`. Entry point: `first_find_outcomes`.
 
 use al_builtins::builtin_id::ids;
 use al_ir as ir;
@@ -41,15 +41,37 @@ pub(super) enum Answer {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Outcome {
     pub(super) answer: Answer,
-    /// Rec was read on the way (`Find`): its buffer is the stored row again (round 18, HIGH 1).
-    pub(super) read: bool,
+    /// How Rec was read on the way: its buffer is the stored row again (round 18, HIGH 1).
+    pub(super) reads: Reads,
 }
 
-/// One path: whether Rec was read, and what each Boolean local of the running routine holds (`False`, the
+/// The kinds of find a path ran on Rec, as a set.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) struct Reads(u8);
+
+impl Reads {
+    pub(super) const NONE: Reads = Reads(0);
+    /// `Find` with the trigger's Which.
+    pub(super) const WHICH: Reads = Reads(1);
+    pub(super) const FIND_LAST: Reads = Reads(2);
+    pub(super) const FIND_PLUS: Reads = Reads(4);
+    pub(super) const FIND_SET: Reads = Reads(8);
+
+    /// No find, or finds of one kind: what a cell runs on one path.
+    pub(super) fn one_kind(self) -> bool {
+        self.0.count_ones() <= 1
+    }
+
+    fn and(self, other: Reads) -> Reads {
+        Reads(self.0 | other.0)
+    }
+}
+
+/// One path: how Rec was read, and what each Boolean local of the running routine holds (`False`, the
 /// value it is declared with, when it is not listed).
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Path {
-    read: bool,
+    reads: Reads,
     locals: Vec<(usize, Answer)>,
 }
 
@@ -72,7 +94,7 @@ impl Path {
     /// The path a callee is entered on: none of the caller's locals.
     fn entering(&self) -> Path {
         Path {
-            read: self.read,
+            reads: self.reads,
             locals: Vec::new(),
         }
     }
@@ -177,7 +199,7 @@ pub(super) fn first_find_outcomes(
     let mut outcomes = reader.routine(
         &frame,
         Path {
-            read: false,
+            reads: Reads::NONE,
             locals: Vec::new(),
         },
     )?;
@@ -231,6 +253,30 @@ impl Frame<'_> {
     }
 }
 
+/// A `case` with no `else` whose every branch ends in `exit`.
+fn exiting_case(st: &ir::Stmt) -> bool {
+    let ir::Stmt::Case {
+        branches, otherwise, ..
+    } = st
+    else {
+        return false;
+    };
+    last_stmt(otherwise).is_none()
+        && branches
+            .iter()
+            .all(|(_, b)| matches!(last_stmt(b), Some(ir::Stmt::Exit(_))))
+}
+
+/// The last statement of `body`, a position mark aside.
+fn last_stmt(body: &[ir::Stmt]) -> Option<&ir::Stmt> {
+    body.iter().rev().find(|s| !matches!(s, ir::Stmt::Pos(_)))
+}
+
+/// A statement that is an `Error` call.
+fn is_error(st: &ir::Stmt) -> bool {
+    matches!(st, ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) if id.name().starts_with("Dialog.") && id.method() == "Error")
+}
+
 /// `e` without the conversions the compiler inserts.
 fn bare(e: &ir::Expr) -> &ir::Expr {
     match e {
@@ -266,7 +312,7 @@ impl Reader<'_> {
             (None, Some(al_builtins::value::RtType::Boolean)) => Answer::False,
             _ => Answer::Unknown,
         };
-        Outcome { answer, read: p.read }
+        Outcome { answer, reads: p.reads }
     }
 
     fn stmts(
@@ -276,10 +322,20 @@ impl Reader<'_> {
         mut paths: Vec<Path>,
         done: &mut Vec<Outcome>,
     ) -> Read<Vec<Path>> {
+        // Whether the statement before was a `case` whose every branch exits.
+        let mut after_exiting_case = false;
         for st in stmts {
             if paths.is_empty() {
                 break;
             }
+            if matches!(st, ir::Stmt::Pos(_)) {
+                continue;
+            }
+            // `case Mode of ... exit(..) ... end; Error(..)`: the guard for a value no branch lists. The path ends there.
+            if after_exiting_case && is_error(st) {
+                return Ok(Vec::new());
+            }
+            after_exiting_case = exiting_case(st);
             paths = self.stmt(f, st, paths, done)?;
             paths.sort_unstable();
             paths.dedup();
@@ -311,7 +367,7 @@ impl Reader<'_> {
             }
             ir::Stmt::Exit(Some(e)) => {
                 for (answer, p) in self.values(f, e, paths)? {
-                    done.push(Outcome { answer, read: p.read });
+                    done.push(Outcome { answer, reads: p.reads });
                 }
                 Vec::new()
             }
@@ -548,12 +604,23 @@ impl Reader<'_> {
             ir::Arg::Value(e) => matches!(bare(e), ir::Expr::Load(place) if self.is_rec(f, place)),
         });
         if on_rec {
-            return match (id, args) {
-                (ids::RECORD_FIND_1, [ir::Arg::Value(w)]) if matches!(bare(w), ir::Expr::Load(place) if f.is_which(place)) => {
-                    Ok(vec![(Answer::Found, Path { read: true, ..p })])
-                }
-                _ => Err(Unmeasured),
+            let reads = match (id, args) {
+                (ids::RECORD_FIND_1, [ir::Arg::Value(w)]) => match bare(w) {
+                    ir::Expr::Load(place) if f.is_which(place) => Reads::WHICH,
+                    ir::Expr::Const(ir::Const::Text(t)) if t == "+" => Reads::FIND_PLUS,
+                    _ => return Err(Unmeasured),
+                },
+                (ids::RECORD_FINDLAST_1, []) => Reads::FIND_LAST,
+                (ids::RECORD_FINDSET_1 | ids::RECORD_FINDSET_2, []) => Reads::FIND_SET,
+                _ => return Err(Unmeasured),
             };
+            return Ok(vec![(
+                Answer::Found,
+                Path {
+                    reads: p.reads.and(reads),
+                    ..p
+                },
+            )]);
         }
         let name = id.name();
         let value = match name.strip_prefix("System.") {
@@ -652,7 +719,7 @@ impl Reader<'_> {
                 out.push((
                     o.answer,
                     Path {
-                        read: o.read,
+                        reads: o.reads,
                         locals: p.locals.clone(),
                     },
                 ));

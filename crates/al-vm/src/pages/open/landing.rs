@@ -1,4 +1,5 @@
 use super::super::blank_record::{Cause, NoRow};
+use super::first_row_which::Forward;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -181,6 +182,7 @@ impl Session {
         // corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord, `open`).
         // A SourceTableView that sorts descending asks the same (corpus:"LT CE Page Run Tests"
         // OpenView_DescendingWithOnFindRecord_CurrentRow `find(=><)=1`).
+        let mut forward = Forward::No;
         let which = if self.declares(st, "onfindrecord") {
             // A view that filters asks the same `=><` once, list, card and list part alike
             // (corpus:"LT QC Find View Tests"/ViewList_OpenView_FindStringAndRow, corpus:"LT QC Find View Tests"/ViewCard_OpenView_FindStringAndRow,
@@ -204,7 +206,10 @@ impl Session {
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if self.onopenpage_row_asks_forward(st)? {
+            } else if {
+                forward = self.onopenpage_row_asks_forward(st)?;
+                forward != Forward::No
+            } {
                 // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
                 // (`first_row_which.rs`).
                 "=>"
@@ -214,7 +219,7 @@ impl Session {
         } else {
             "-"
         };
-        self.page_first_row_from(st, which, false)
+        self.page_first_row_from(st, which, false, forward)
     }
 
     /// The key of the first row of the page's view, read on a copy of the record (the page's own is not moved).
@@ -230,7 +235,13 @@ impl Session {
 
     /// `page_first_row`, finding the first row with `which`. With `handed` (a `=><` from a handed record) a row other than the
     /// first of the view starts a window that does not begin at the view's start.
-    pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
+    pub(in crate::pages) fn page_first_row_from(
+        &mut self,
+        st: &St,
+        which: &str,
+        handed: bool,
+        forward: Forward,
+    ) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
         st.borrow_mut().drop_held();
         self.end_empty_list_landing(st);
@@ -297,7 +308,7 @@ impl Session {
         // That read starts from `=>`, as the cells measure (:989 `F:=>=Yes;R:R1;...`), not from the `=><` chosen for a part.
         let which = if cell_reads { "=>" } else { which };
         let host_shows_no_row = (view_host_no_row && !cell_reads) || edit_host_no_row;
-        if !host_shows_no_row && self.nav_find(st, which)? {
+        if !host_shows_no_row && self.find_at_open(st, which, forward)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
             // [HP.OnInsertRecord: | H.OnInsert:]`). Not modelled: refused.
@@ -334,8 +345,10 @@ impl Session {
             }
             st.borrow_mut().cursor = Cursor::Row;
             st.borrow_mut().landing_first = true;
+            st.borrow_mut().first_row_forward_landing = forward == Forward::OnTheFirstRow;
             let r = self.arrive(st);
             st.borrow_mut().landing_first = false;
+            st.borrow_mut().first_row_forward_landing = false;
             // An error of the rows a modal page reads when it opens comes out with the code of the client's abort (misc/
             // corpus:"LT PnG Page Close"/TeardownInHandlerReportsForNonLookupRunModal `af236`, `af260`, `af285`).
             let r = match r {

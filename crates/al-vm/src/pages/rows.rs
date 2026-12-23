@@ -987,6 +987,17 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether `read_rows_before_the_first` serves an open read that starts on the last row of the view of `rec`, on a part or
+    /// a page of its own: the view is no longer than the window the client holds (above it that read refuses).
+    pub(super) fn open_read_from_the_last_row_served(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        Ok(matches!(
+            self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
+            Value::Integer(n) if n as usize <= Self::WINDOW
+        ))
+    }
+
     /// The end of the open read of a list with OnFindRecord, OnNextRecord and OnAfterGetRecord (no OnAfterGetCurrRecord) whose
     /// view ended inside the window and whose OnNextRecord(-1) from the first row read answered a step: the client reads each
     /// row it steps back to and asks OnNextRecord(-1) again until it answers 0; the cursor stays on the row read first, and the
@@ -1014,7 +1025,9 @@ impl Session {
             st.borrow().host_refill,
             crate::pages::part_refill_from_host::HostRefill::Reading
         );
-        if st.borrow().host.is_some() && !full && !refill {
+        // A part whose first OnFindRecord the first-row rule asked `=>` and answered from the last row steps back over its
+        // rows (corpus PR 2505 OpenFirstRowAnswers.al:664 Host_OpenView_Part_E_FindLast, `onopenpage-first-row-other-answers`).
+        if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_forward_landing {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );

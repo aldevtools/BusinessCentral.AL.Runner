@@ -10,7 +10,9 @@
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
-//! `first_find_body.rs`); every other code keeps `=><`. Entry point: `Session::onopenpage_row_asks_forward`.
+//! `first_find_body.rs`); every other code keeps `=><`. When that `=>` answers false, OnFindRecord is asked again with `=><`
+//! with Rec as before the first ask (`find_at_open`; corpus PRs 2249 and 2505, al-runner issue 11156,
+//! `onopenpage-first-row-other-answers`). Entry points: `Session::onopenpage_row_asks_forward`, `Session::find_at_open`.
 
 use super::*;
 use al_builtins::record_op::RecordOp;
@@ -20,23 +22,76 @@ use al_builtins::value::RtType;
 const CODE_10: RtType = RtType::Code(Some(10));
 const TEXT_30: RtType = RtType::Text(Some(30));
 
+/// Which rule asks the open's first OnFindRecord `=>`, if any.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) enum Forward {
+    No,
+    PastTheFirstRow,
+    OnTheFirstRow,
+}
+
 /// Rec's buffer against its stored row, in a measured shape (`rec_holds_its_stored_row`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Held {
     /// Every field as stored.
     Exactly,
-    /// One field (its index) differs, of a kind a cell measured: a count, a Date FlowFilter, SystemId, a Blob not loaded.
-    Field(usize),
+    /// One field (its index) differs, of a kind a cell measured.
+    Field(usize, Changed),
+}
+
+/// What a served reading of OnFindRecord asks of the gate (`first_find_measured`).
+struct Served {
+    /// More than a find with the Which or true over the stored row (`other_answers_measured`).
+    uses_other: bool,
+    /// A true answer may leave Rec on the last row (`FindLast`, `Find('+')`).
+    lands_last: bool,
+}
+
+/// The kind of the one field Rec's buffer holds apart from its stored row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Changed {
+    /// A count over the counted table's first key field.
+    CountOverKey,
+    /// A count over a field outside the counted table's key (`LinesAlt` of corpus PRs 2249 and 2505).
+    CountOutsideKey,
+    DateFilter,
+    SystemId,
+    /// A Blob of a database source, not loaded.
+    Blob,
 }
 
 impl Session {
     /// Whether the open's first OnFindRecord of `st` gets `=>` because its OnOpenPage left Rec on a stored row (see the
     /// module header). Not in lookup mode; the caller asks only for a page that declares OnFindRecord.
-    pub(super) fn onopenpage_row_asks_forward(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn onopenpage_row_asks_forward(&mut self, st: &St) -> Result<Forward, Signal> {
         if st.borrow().lookup || !self.is_list(st) {
-            return Ok(false);
+            return Ok(Forward::No);
         }
-        Ok(self.onopenpage_left_rec_past_the_first_row(st)? || self.onopenpage_left_rec_on_the_first_row(st)?)
+        Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
+            Forward::PastTheFirstRow
+        } else if self.onopenpage_left_rec_on_the_first_row(st)? {
+            Forward::OnTheFirstRow
+        } else {
+            Forward::No
+        })
+    }
+
+    /// The find of an open's first read with `which`. On the first-row rule, a false answer to `=>` is followed by one more
+    /// ask, `=><`, with Rec as it was before the first ask (so on the first row also after a `FindLast`), and the open goes on
+    /// with that answer: true reads on from where OnFindRecord left Rec, false shows no row (corpus PR 2249, the
+    /// `*_SetSystemId` cells and the `*B_*` ones; corpus PR 2505 OpenFirstRowAnswers.al cells B :238, C :249, F :282,
+    /// H2 :326, I :337, J :348). Only `first_find_measured` code gets here, which answers false only where a cell does.
+    pub(super) fn find_at_open(&mut self, st: &St, which: &str, forward: Forward) -> Result<bool, Signal> {
+        if forward != Forward::OnTheFirstRow {
+            return self.nav_find(st, which);
+        }
+        let rec = self.page_rec(st);
+        let before = rec.borrow().clone();
+        if self.nav_find(st, which)? {
+            return Ok(true);
+        }
+        *rec.borrow_mut() = before;
+        self.nav_find(st, "=><")
     }
 
     /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
@@ -137,22 +192,64 @@ impl Session {
         let Some(held) = self.rec_holds_its_stored_row(&rec, list_open_view)? else {
             return Ok(false);
         };
-        if !self.on_first_row_of_view(&rec)? || !self.first_find_measured(st, held) {
+        if !self.on_first_row_of_view(&rec)? {
+            return Ok(false);
+        }
+        let other = self.other_answers_measured(st, held, list_open_view);
+        let Some(Served { uses_other, lands_last }) = self.first_find_measured(st, held, other) else {
+            return Ok(false);
+        };
+        // A true answer from the last row steps back over the view as it opens; a view the runner's read does not serve so
+        // keeps main's `=><` (no new refusal).
+        if lands_last && !self.open_read_from_the_last_row_served(&rec)? {
             return Ok(false);
         }
         // Not pinned yet: corpus PRs 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
+        if uses_other {
+            // Not pinned yet: corpus PRs 2249 and 2505 (`onopenpage-first-row-other-answers`).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
+        }
         Ok(true)
     }
 
+    /// Whether an answer to `=>` other than the plain ones of `first_find_measured` (a find with the Which, or true over an
+    /// exact buffer) is measured with Rec's buffer `held` on this route (corpus PR 2249 OpenFirstRowConsumers.al, the
+    /// database and temporary Lists opened with OpenView; corpus PR 2505 OpenFirstRowAnswers.al, whose header says what is
+    /// not measured):
+    /// - the stored row: a temporary List on every route and its ListPart (:238 - :664, B and E), a database List opened with
+    ///   OpenView (:557, :571); a filtered view only on the temporary OpenView (:763, :774);
+    /// - SystemId assigned or a count: a List opened with OpenView, temporary or database, unfiltered (:359 - :480; 2249);
+    /// - a Date FlowFilter assigned: a temporary List opened with OpenView, unfiltered (:491 - :545);
+    /// - a Blob: no cell.
+    ///
+    /// No cell of either probe declares OnInit.
+    fn other_answers_measured(&self, st: &St, held: Held, list_open_view: bool) -> bool {
+        let rec = self.page_rec(st);
+        let (temporary, filtered) = {
+            let r = rec.borrow();
+            (r.temporary, !r.filters.is_empty())
+        };
+        let state = match held {
+            Held::Exactly => (temporary || list_open_view) && (!filtered || (temporary && list_open_view)),
+            Held::Field(_, Changed::SystemId | Changed::CountOverKey | Changed::CountOutsideKey) => !filtered,
+            Held::Field(_, Changed::DateFilter) => temporary && !filtered,
+            Held::Field(_, Changed::Blob) => false,
+        };
+        state && !self.declares(st, "oninit")
+    }
+
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
-    /// with Rec's buffer `held`: a find with the Which, Rec on its row (every cell's `Rec.Find(Which)`), or the constant true
-    /// with no read over a buffer that is exactly the stored row, where no read and a find leave the same Rec. Code that reads
-    /// the one field the buffer holds apart from its stored row (no cell's body reads it), an answer the reading does not
-    /// know, or false, keeps main's `=><`, as any other code: once it ran with `=>`, main's path cannot be taken up again
-    /// (review rounds 17 to 19).
-    fn first_find_measured(&self, st: &St, held: Held) -> bool {
-        use super::first_find_body::{Answer, first_find_outcomes};
+    /// with Rec's buffer `held`; `uses_other` when that takes more than the plain ones. Plain, measured by every cell of the
+    /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,
+    /// with `other` (`other_answers_measured`): false, true with no read, a value the reading does not know (true or false,
+    /// each measured), and `FindSet`, `FindLast` or `Find('+')` in place of the Which, one kind of find on a path
+    /// (corpus PR 2505 OpenFirstRowAnswers.al cells A to H2 :226 - :326); the code may then read the changed field
+    /// (2249 reads the counts and SystemId; 2505 SystemId :359, and the Date FlowFilter in cells A :535 and B :546).
+    /// A count outside the counted table's key is measured only so. Any other code keeps main's `=><`: once it ran with
+    /// `=>`, main's path cannot be taken up again (review rounds 17 to 19).
+    fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
+        use super::first_find_body::{Answer, Reads, first_find_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
         let routine = page_of(&engine, st)
@@ -161,21 +258,26 @@ impl Session {
             .find(|(n, _)| n == "onfindrecord")
             .map(|&(_, r)| r);
         let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
-            return false;
+            return None;
         };
-        let Ok(reading) = first_find_outcomes(&engine.program, page, routine, rec_slot) else {
-            return false;
+        let reading = first_find_outcomes(&engine.program, page, routine, rec_slot).ok()?;
+        let mut uses_other = match held {
+            Held::Exactly => false,
+            Held::Field(i, kind) => kind == Changed::CountOutsideKey || reading.rec_fields.contains(&i),
         };
-        if let Held::Field(i) = held
-            && reading.rec_fields.contains(&i)
-        {
-            return false;
+        for o in &reading.outcomes {
+            match (o.answer, o.reads) {
+                (Answer::Found | Answer::True, Reads::WHICH) => {}
+                (Answer::True, Reads::NONE) if held == Held::Exactly => {}
+                (_, reads) if reads.one_kind() => uses_other = true,
+                _ => return None,
+            }
         }
-        reading.outcomes.iter().all(|o| match (o.answer, o.read) {
-            (Answer::Found | Answer::True, true) => true,
-            (Answer::True, false) => held == Held::Exactly,
-            _ => false,
-        })
+        let lands_last = reading
+            .outcomes
+            .iter()
+            .any(|o| o.answer != Answer::False && matches!(o.reads, Reads::FIND_LAST | Reads::FIND_PLUS));
+        (!reading.outcomes.is_empty() && (other || !uses_other)).then_some(Served { uses_other, lands_last })
     }
 
     /// The page of `st` is unextended with no subscriber and declares OnOpenPage, OnFindRecord, OnNextRecord and
@@ -200,7 +302,8 @@ impl Session {
     /// the one route the cells measure it on, one field may differ, of a kind a cell measured, on a temporary source and
     /// on a database one alike (OpenFirstRowLaterParts.al, corpus PR 2156, merged as 342302b; RealList_* on a database
     /// source, List_* on a temporary one):
-    /// - a FlowField of the cells' kind, an Integer `count`, calculated (:1562, :1835) or assigned (:1585, :1858), or a
+    /// - a FlowField of the cells' kind, an Integer `count`, calculated (:1562, :1835) or assigned (:1585, :1858), over the
+    ///   counted table's first key field or (corpus PRs 2249, 2505) over a field outside its key, or a
     ///   FlowFilter of the cells' type, a Date, assigned (:1608, :1881);
     /// - SystemId assigned (:1631, :1904);
     /// - on a database source, a Blob field as a read leaves it, not loaded and not written since (2156 :1654
@@ -230,20 +333,35 @@ impl Session {
         // field, the Code[10] one, the one condition ties to Rec's one-field Code[10] primary key (`count("LT OFX Other"
         // where("Row No." = field("No.")))`, #2156 :1562, :1585).
         let flow_measured = |i: usize| {
-            schema.and_then(|s| s.fields.get(i)).is_some_and(|f| match &f.calc {
+            schema.and_then(|s| s.fields.get(i)).and_then(|f| match &f.calc {
                 Some(c) => {
-                    c.method == al_ir::CalcMethod::Count
+                    let counted = c.method == al_ir::CalcMethod::Count
                         && !c.negate
                         && f.ty == al_builtins::value::RtType::Integer
-                        && c.table != table.object as usize
-                        && matches!(c.conds.as_slice(), [al_ir::CalcCond { field: target, value: al_ir::CalcValue::Field(k) }]
-                            if table.keys[0] == [*k]
-                                && stored_field_is(&engine.program, table.object as usize, *k, &CODE_10)
-                                && stored_field_is(&engine.program, c.table, *target, &CODE_10)
-                                && keyed_as_counted(&engine.program, c.table)
-                                && first_key_field(&engine.program, c.table) == Some(*target))
+                        && c.table != table.object as usize;
+                    let [
+                        al_ir::CalcCond {
+                            field: target,
+                            value: al_ir::CalcValue::Field(k),
+                        },
+                    ] = c.conds.as_slice()
+                    else {
+                        return None;
+                    };
+                    (counted
+                        && table.keys[0] == [*k]
+                        && stored_field_is(&engine.program, table.object as usize, *k, &CODE_10)
+                        && stored_field_is(&engine.program, c.table, *target, &CODE_10)
+                        && keyed_as_counted(&engine.program, c.table))
+                    .then(|| {
+                        if first_key_field(&engine.program, c.table) == Some(*target) {
+                            Changed::CountOverKey
+                        } else {
+                            Changed::CountOutsideKey
+                        }
+                    })
                 }
-                None => f.flow_filter && f.ty == al_builtins::value::RtType::Date,
+                None => (f.flow_filter && f.ty == al_builtins::value::RtType::Date).then_some(Changed::DateFilter),
             })
         };
         let measured = |i: usize| {
@@ -251,14 +369,16 @@ impl Session {
             match &buffer.fields[i] {
                 Value::Blob(b) if !buffer.temporary => {
                     let b = b.borrow();
-                    !b.loaded && !b.written
+                    (!b.loaded && !b.written).then_some(Changed::Blob)
                 }
-                _ => (!f.stored && flow_measured(i)) || f.id == crate::hostvalues::SYSTEM_ID,
+                _ if f.id == crate::hostvalues::SYSTEM_ID => Some(Changed::SystemId),
+                _ if !f.stored => flow_measured(i),
+                _ => None,
             }
         };
         Ok(match differs.as_slice() {
             [] => Some(Held::Exactly),
-            [i] if list_open_view && measured(*i) => Some(Held::Field(*i)),
+            [i] if list_open_view => measured(*i).map(|kind| Held::Field(*i, kind)),
             _ => None,
         })
     }

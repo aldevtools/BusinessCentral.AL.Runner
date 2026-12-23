@@ -308,10 +308,10 @@ impl Session {
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`.
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
-            self.page_first_row_from(st, "-", false)
+            self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
         } else if set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)? {
             st.borrow_mut().landed_from_view_start = true;
-            let r = self.page_first_row_from(st, "-", false);
+            let r = self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No);
             let mut s = st.borrow_mut();
             s.landed_from_view_start = false;
             // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
