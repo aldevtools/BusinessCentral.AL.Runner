@@ -25,6 +25,7 @@ mod api_company;
 mod base;
 mod no_client;
 mod object;
+mod published;
 mod record_part;
 mod service_forms;
 
@@ -401,13 +402,12 @@ impl Session {
             // (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_1); so has a page with a record and UseFilters true, a page without an
             // id (CY_GetUrl_ServiceClients_UseFilters_And_TypeWithoutId) and an OData table (GetUrl_Object_Types_OtherClients
             // `odata_table`).
-            // A Web Service or Tenant Web Service row for the object gives an address with the service name
-            // (corpus:"SS UrlSvc Record Tests"/GetUrl_ServiceClients_PagePublishedAsTenantWebService, ODataV4 and OData of a tenant web service page); that is not built.
+            // A Web Service or Tenant Web Service row for the object gives an address with the service name (`published.rs`).
             if let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id)
                 && n > 0
                 && self.web_service_row_names(ty, n)?
             {
-                if let Some(answer) = self.service_object_form(base, kind, args, &company, true)? {
+                if let Some(answer) = self.published_service_form(base, kind, args, &company, ty, n)? {
                     return Ok(answer);
                 }
                 return unsupported(format!(
@@ -446,7 +446,7 @@ impl Session {
             };
             if !pinned {
                 // Not published here (the branch above returned), so only the unpublished cells apply.
-                if let Some(answer) = self.service_object_form(base, kind, args, &company, false)? {
+                if let Some(answer) = self.service_object_form(base, args, &company)? {
                     return Ok(answer);
                 }
                 return refuse("this object type or argument list");
