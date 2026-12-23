@@ -8,8 +8,21 @@ table 50301 "R Row"
     fields
     {
         field(1; Id; Integer) { }
+        field(2; Name; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                Touched += 1;
+            end;
+        }
+        field(3; Touched; Integer) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
+
+    procedure SetName(NewName: Text[30])
+    begin
+        Name := NewName;
+    end;
 
     procedure GetInts() Result: array[3] of Integer
     begin
@@ -52,6 +65,9 @@ codeunit 50300 "R Provider"
         Cube: array[2, 3, 4] of Integer;
         Ten: array[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] of Integer;
         Codes: array[2] of Code[10];
+        LiveRows: array[2] of Record "R Row" temporary;
+        RowGrid: array[2, 2] of Record "R Row" temporary;
+        LiveObjects: array[2] of JsonObject;
         Log: Text;
         Counter: Integer;
 
@@ -260,6 +276,45 @@ codeunit 50300 "R Provider"
     procedure GetTen(): array[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] of Integer
     begin
         exit(Ten);
+    end;
+
+    // What the caller does with an element (corpus PR 2556, ReturnedArrayConsumers.al).
+    procedure LiveRecs(): array[2] of Record "R Row" temporary
+    begin
+        exit(LiveRows);
+    end;
+
+    procedure NamedRecs() Result: array[2] of Record "R Row" temporary
+    var
+        I: Integer;
+    begin
+        for I := 1 to 2 do
+            Result[I] := LiveRows[I];
+    end;
+
+    procedure LiveGrid(): array[2, 2] of Record "R Row" temporary
+    begin
+        exit(RowGrid);
+    end;
+
+    procedure LiveJsons(): array[2] of JsonObject
+    begin
+        exit(LiveObjects);
+    end;
+
+    procedure RowState(): Text
+    begin
+        exit(LiveRows[2].Name + '|' + Format(LiveRows[2].Touched));
+    end;
+
+    procedure GridState(): Text
+    begin
+        exit(Log + RowGrid[1, 2].Name);
+    end;
+
+    procedure JsonState() Result: Text
+    begin
+        LiveObjects[2].WriteTo(Result);
     end;
 
     // Changes the array the Get procedures return, and says it ran.
@@ -864,6 +919,50 @@ codeunit 50310 "R Tests"
         CheckGuid(P.GetNamedGuidsByElement()[P.GuidBump()], '{22222222-2222-2222-2222-222222222222}');
         P.Seed();
         CheckGuid(P.GetNamedGuidsByElement()[P.GuidWhole()], '{22222222-2222-2222-2222-222222222222}');
+    end;
+
+    [Test]
+    procedure RecordElementMethodLive()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.LiveRecs()[2].SetName('proc');
+        CheckText(P.RowState(), 'proc|0');
+        P.LiveRecs()[2].Validate(Name, 'val');
+        CheckText(P.RowState(), 'val|1');
+    end;
+
+    [Test]
+    procedure RecordElementMethodNamed()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.NamedRecs()[2].SetName('proc');
+        CheckText(P.RowState(), '|0');
+    end;
+
+    [Test]
+    procedure JsonAddElementLive()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.LiveJsons()[2].Add('new', 1);
+        CheckText(P.JsonState(), '{"new":1}');
+    end;
+
+    [Test]
+    procedure TwoIndexCallsMethodOrder()
+    var
+        P: Codeunit "R Provider";
+    begin
+        // Next() answers 1, then 2: the element is [1, 2] only when the calls run left to right.
+        P.LiveGrid()[P.Next(), P.Next()].SetName('dim');
+        CheckText(P.GridState(), 'AAdim');
+    end;
+
+    local procedure CheckText(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then Error('expected %1, got %2', Expected, Actual);
     end;
 
     local procedure CheckGuid(Actual: Guid; Expected: Text)

@@ -55,3 +55,7 @@ R Tests::JsonElement	ASSUMED returned-array-element (corpus PR 2543, ReturnedArr
 R Tests::CodeElement	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, a Code element)
 R Tests::IndexCallTextDecimalBooleanDateLive	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, an index call over a live array of these types)
 R Tests::IndexCallTextDecimalBooleanDateCopied	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, an index call over a copied array of these types)
+R Tests::RecordElementMethodLive	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, a table procedure and Validate on a record element of a live array change the global record)
+R Tests::RecordElementMethodNamed	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, a table procedure on an element of a named result filled from the global leaves the global record)
+R Tests::JsonAddElementLive	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, JsonObject.Add on an element of a live array changes the global object)
+R Tests::TwoIndexCallsMethodOrder	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, two index calls run left to right before a method on the element)
