@@ -5,18 +5,18 @@
 //! only then does each part read its rows (`sync_part`). When the host's OnAfterGetRecord calls a procedure of the part that
 //! moves the part's Rec with `Rec.Get` off the row the part's own OnOpenPage left, BC does not start the part's read where
 //! the procedure left Rec: Rec comes back to that row, one OnAfterGetRecord of the part runs on it, and then the part's open
-//! read starts there, asking OnFindRecord `=>`, and the part shows that row. A Get onto the row OnOpenPage left runs no OnAfterGetRecord of its own;
-//! main's path, which reads from where Rec stands, already gives that.
+//! read starts there, asking OnFindRecord `=>`, and the part shows that row. A Get onto the row OnOpenPage left runs no OnAfterGetRecord of its own on BC; that shape is not served
+//! here and keeps main's path, whose first Which (`=><`) is not BC's `=>` (a known gap).
 //!
 //! Measured on BC 27.5, 28.5 and 29.0 alike:
 //! - corpus PR 2072 (merged as e5f2752), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al at e5f2752,
 //!   :1027 HostMovesPartToSecond_OpenView_PartFirstRow: rows R1, R2, R3, Get onto R2: `open`
 //!   `P:R2=Yes;R:R1;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1` (host page 68781 :529, part
 //!   page 68773 :241, its procedure `MoveToSecond` :289);
-//! - corpus PR 2141 (merged as 9a79f35), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al at fec092ea: the Get
-//!   onto R2 and onto R3 over rows R1, R2, R3 (:897, :916) and over R1, R2, R3, R4 (:954, :973), each `P:R<n>=Yes;R:R1;`
-//!   and then the plain host's read from R1 (:840, :859), `current` `R1` (hosts 68840 :392 and 68841 :423, part 68837
-//!   :264); the Get onto R1 (:878, :935) gives `P:R1=Yes;` and then the plain host's read.
+//! - corpus PR 2141 (merged as 9a79f35), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al at 9a79f35: the Get
+//!   onto R2 and onto R3 over rows R1, R2, R3 (:996, :1015) and over R1, R2, R3, R4 (:1053, :1072), each `P:R<n>=Yes;R:R1;`
+//!   and then the plain host's read from R1 (:939, :958), `current` `R1` (hosts 68840 :395 and 68841 :426, part 68837
+//!   :267); the Get onto R1 (:977, :1034) gives `P:R1=Yes;` and then the plain host's read.
 //!
 //! Served under assumption `host-moves-part-rec-before-first-read` until the probes are in the corpus pin.
 //!
@@ -34,7 +34,7 @@ use super::*;
 use al_builtins::record_op::RecordOp;
 
 /// The host, page 68781 "LT OFR Host Move" (OpenFirstRowWhich.al:529-557 at e5f2752), and pages 68840 and 68841 of
-/// OpenFirstRowCopyAndMoves.al (:392-421, :423-452 at fec092ea), as `pinned_body::page_lines` writes them: the
+/// OpenFirstRowCopyAndMoves.al (:395-424, :426-455 at 9a79f35), as `pinned_body::page_lines` writes them: the
 /// OnAfterGetRecord's `CurrPage.Lines.Page.MoveToSecond()` is written `CurrPage.Lines.MoveToSecond()`.
 const HOST_PAGE: &[&str] = &[
     "PageType = Card",
@@ -49,7 +49,7 @@ const HOST_PAGE: &[&str] = &[
 ];
 
 /// The part, page 68773 "LT OFR Part" (OpenFirstRowWhich.al:241-303) and page 68837 "LT OFC Part"
-/// (OpenFirstRowCopyAndMoves.al:264-332): its procedures are not page lines, and the one the host calls reads as
+/// (OpenFirstRowCopyAndMoves.al:267-335): its procedures are not page lines, and the one the host calls reads as
 /// `PART_PROCEDURE`.
 const PART_PAGE: &[&str] = &[
     "PageType = ListPart",
@@ -67,7 +67,7 @@ const PART_PAGE: &[&str] = &[
 ];
 
 /// The table of both pages, table 68770 "LT OFR Row" (OpenFirstRowWhich.al:52-65) and table 68833 "LT OFC Row"
-/// (OpenFirstRowCopyAndMoves.al:33-46).
+/// (OpenFirstRowCopyAndMoves.al:36-49).
 const ROW_TABLE: &[&str] = &[
     "DataClassification = SystemMetadata",
     "field 1 \"No.\": Code[10]",
@@ -76,7 +76,7 @@ const ROW_TABLE: &[&str] = &[
 ];
 
 /// The part's procedure the host calls, with its signature (`pinned_body::procedure_line`; OpenFirstRowWhich.al:289-294
-/// `MoveToSecond`, OpenFirstRowCopyAndMoves.al:312-331 `MoveToFirst`, `MoveToSecond`, `MoveToThird`): it logs the answer of
+/// `MoveToSecond`, OpenFirstRowCopyAndMoves.al:315-334 `MoveToFirst`, `MoveToSecond`, `MoveToThird`): it logs the answer of
 /// one `Rec.Get`.
 const PART_PROCEDURE: &str =
     "procedure «M»(): var «V»: Codeunit \"«L»\"; begin «V».Add(('«a»' + Format(Rec.Get('«b»')))); end";
@@ -92,7 +92,7 @@ struct Cell {
 }
 
 /// The cells: OpenFirstRowWhich.al at e5f2752 (log 68771, mode FirstRow :1032, the Get onto R2 of three rows :1027) and
-/// OpenFirstRowCopyAndMoves.al at fec092ea (log 68834, modes FirstRow and FourRows :902-978, the Get onto R2 and R3 of three
+/// OpenFirstRowCopyAndMoves.al at 9a79f35 (log 68834, modes FirstRow and FourRows :977-1090, the Get onto R2 and R3 of three
 /// and of four rows).
 const CELLS: [Cell; 2] = [
     Cell {
@@ -145,7 +145,7 @@ const OFR_LOG: &[&str] = &[
      Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
 ];
 
-/// Log codeunit 68834 "LT OFC Log" (OpenFirstRowCopyAndMoves.al:48-164).
+/// Log codeunit 68834 "LT OFC Log" (OpenFirstRowCopyAndMoves.al:51-167).
 const OFC_LOG: &[&str] = &[
     "SingleInstance = true",
     "var Entries: Text",
@@ -304,7 +304,7 @@ impl Session {
 
     /// Whether the `Mode` of the single instance of log codeunit `log` is one of `modes`, as the cell's test sets it
     /// (`Log.SetMode(Mode::FirstRow)`, OpenFirstRowWhich.al:1032; `Mode::FirstRow` or `Mode::FourRows`,
-    /// OpenFirstRowCopyAndMoves.al:902-978): its `Fill` then inserts the rows and leaves Rec on R1 by `FindFirst`. Every
+    /// OpenFirstRowCopyAndMoves.al:977-1090): its `Fill` then inserts the rows and leaves Rec on R1 by `FindFirst`. Every
     /// other mode is another source of the part's rows, not measured with a host move.
     fn log_mode_is(&self, program: &al_ir::Program, log: usize, modes: &[&str]) -> bool {
         let Some(mode) = (program.objects[log].globals.iter()).position(|g| g.name.eq_ignore_ascii_case("Mode")) else {

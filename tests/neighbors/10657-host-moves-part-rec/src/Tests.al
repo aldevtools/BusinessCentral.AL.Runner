@@ -336,7 +336,8 @@ codeunit 79770 "NB HMP Tests"
         KeepsMainsRefusal(Got);
     end;
 
-    // The Get finds R1, the row OnOpenPage left: Rec did not move, and main reads from R1 (main's answer).
+    // The Get finds R1, the row OnOpenPage left: Rec did not move, and main reads from R1. Main's answer, its Which
+    // `=><` where the corpus PR 2141 HostMovesPartToFirst cells show BC's `=>`: not served by this change.
     [Test]
     procedure HostGetBackOntoOpenRow_OpenView()
     var
