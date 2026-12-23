@@ -699,7 +699,7 @@ pageextension 79734 "NB SL Ext Host Ext" extends "NB SL Ext Host" { }
 
 pageextension 79735 "NB SL Ext Part Ext" extends "NB SL Ext Part" { }
 
-codeunit 79736 "NB SL Subscriber"
+codeunit 79736 "NB SL Page Events"
 {
     [EventSubscriber(ObjectType::Page, Page::"NB SL Sub Part", 'OnOpenPageEvent', '', false, false)]
     local procedure OnOpen(var Rec: Record "NB SL Row")

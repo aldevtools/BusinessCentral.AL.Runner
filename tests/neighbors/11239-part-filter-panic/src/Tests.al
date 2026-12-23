@@ -417,3 +417,29 @@ codeunit 79767 "NB SL No Match"
     end;
 }
 
+
+codeunit 79768 "NB SL Switched"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Edit().Invoke();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+

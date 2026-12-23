@@ -16,7 +16,7 @@ pub(super) fn refuse_sourceless_host_filter() -> Result<(), Signal> {
 impl Session {
     /// The test's filter read the rows of part `st` of `host`, which has no source table, again after the part's own Update.
     /// Measured (corpus PR 2587, NoSrcHostPartFilter.al, "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow):
-    /// a top-level Card the test opened with OpenEdit, its one part an unlinked ListPart over a temporary table, the Update
+    /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
     /// asked from a host action, the filter one value or cleared and finding a row, neither page with a page trigger, a
     /// control trigger but the host's actions, an extension, a subscriber or a property but `SourceTableTemporary`. Not
     /// OpenView: there BC's Next on the one filtered row moves
@@ -45,6 +45,7 @@ impl Session {
                 .filter(|c| c.kind == ir::ControlKind::Part)
                 .count();
             host.borrow().test_open_edit()
+                && !host.borrow().mode_switched_since_open
                 && page_type(host) == Some(ir::PageType::Card)
                 && parts == 1
                 && !self.part_linked(st)
