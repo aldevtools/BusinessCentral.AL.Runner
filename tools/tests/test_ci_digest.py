@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Test of tools/ci-digest.py on saved logs (tools/tests/fixtures/ci-digest-*.log): python3 tools/tests/test_ci_digest.py"""
 import importlib.util
+import json
 import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, "..", "ci-digest.py")
@@ -63,6 +65,44 @@ class T(unittest.TestCase):
         self.assertEqual(len(lines), 61)
         self.assertGreater(omitted, 100)
         self.assertEqual(lines[-1], "##[error]the last one")
+
+    def job_log_while_the_run_goes_on(self, api_error=None):
+        """job_log with a gh that refuses `run view --log-failed` as for an unfinished run; the API answers."""
+        steps = [("Run cargo clippy --all-targets -- -D warnings", "success", "07:07:56", "07:09:23"),
+                 ("Tests (debug, binaries side by side)", "failure", "07:11:14", "07:29:16"),
+                 ("Doc tests", "skipped", "07:29:16", "07:29:16")]
+        job = {"name": "test", "steps": [{"name": n, "conclusion": c, "started_at": f"2026-12-23T{a}Z",
+                                          "completed_at": f"2026-12-23T{b}Z"} for n, c, a, b in steps]}
+
+        def fake(args, ttl=0):
+            if args[0] == "run":
+                raise RuntimeError("run 7 is still in progress; logs will be available when it is complete")
+            if args[-1].endswith("/logs"):
+                self.assertIn("--allow-escape-sequences", args)
+                if api_error:
+                    raise RuntimeError(api_error)
+                return fixture("ci-digest-job-api.log")
+            return json.dumps(job)
+
+        with mock.patch.object(cd.gh_util, "gh", fake):
+            return cd.job_log("o/n", 5, "failure")
+
+    def test_unfinished_run_reads_the_job_log_from_the_api_cut_to_the_failed_step(self):
+        log = self.job_log_while_the_run_goes_on()
+        self.assertNotIn("Current runner version", log)
+        self.assertNotIn("cargo clippy", log)
+        lines, _, _ = cd.digest_lines(log)
+        text = "\n".join(lines)
+        self.assertIn("panicked at crates/al-test-cli/tests/suite/last_error_ranges.rs:43:9", text)
+        self.assertIn("step: Run tools/run_test_binaries.sh", text)
+        for noise in ("\x1b", "2026-12-23T", "UNKNOWN STEP"):
+            self.assertNotIn(noise, text)
+
+    def test_unfinished_run_with_a_gh_without_the_option_says_so_in_one_line(self):
+        with self.assertRaises(RuntimeError) as e:
+            self.job_log_while_the_run_goes_on("unknown flag: --allow-escape-sequences\n\nUsage:  gh api <endpoint>")
+        self.assertIn("gh is too old", str(e.exception))
+        self.assertNotIn("\n", str(e.exception))
 
     def test_command_line_file_mode(self):
         out = subprocess.run([sys.executable, TOOL, "--file", os.path.join(HERE, "fixtures", "ci-digest-infra.log")],

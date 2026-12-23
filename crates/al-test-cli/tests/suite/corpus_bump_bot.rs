@@ -1169,7 +1169,11 @@ fn report_lists_each_judgment_item_left_for_a_person() {
     assert!(body.contains("Codeunit 200 NewOne"), "the new failure: {body}");
     assert!(body.contains("some-id"), "the landed assumption: {body}");
     assert!(body.contains("tests/y.al BC29PLUS"), "the guard without a gate: {body}");
-    assert!(body.contains("left: 5"), "the harness count: {body}");
+    let harness = "The corpus harness command failed (`cargo test --release -p al-test-cli --test corpus_harness`)";
+    assert!(
+        body.contains(harness) && body.contains("left: 5"),
+        "the harness command and its output: {body}"
+    );
     assert!(body.contains("pinned_columns.rs is stale"), "the golden files: {body}");
     assert!(
         body.contains("never adds a line for a case the old oracle had"),

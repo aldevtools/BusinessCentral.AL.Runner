@@ -84,6 +84,7 @@ pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
+pub use profile_ops::{FieldName, OpFilter, OpStat};
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
@@ -118,6 +119,7 @@ mod faultsite;
 mod field_error_flag;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_media_text;
 mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
@@ -159,6 +161,7 @@ mod permission_triggers;
 mod permissions;
 mod platform;
 mod profile;
+mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
@@ -228,6 +231,7 @@ mod transactions;
 mod translations;
 mod ui;
 mod unopened_refs;
+mod used_try_name;
 mod user_account_keys;
 mod user_email;
 mod user_password;
@@ -1004,6 +1008,9 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
+    /// The sequences whose calls in a later codeunit pass through assumption `later-codeunit-sequences`: those of the
+    /// baseline the session started from and those `later_read_step_fate` answered (`Baseline::later_codeunit_sequences`).
+    pub(crate) later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1686,6 +1693,7 @@ impl Session {
             company_built: false,
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             demo_written: Default::default(),
             gl_setup_written: false,
             setup_caption_read_early: false,
@@ -2705,6 +2713,7 @@ impl Session {
         engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
+            subscriber,
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
@@ -2913,6 +2922,8 @@ pub(crate) struct CallFrame {
     /// An event publisher's frame (`dispatch::publish`): shown as `(Event)` at the line of the
     /// routine's `end`, whatever `pos` says.
     pub(crate) event: bool,
+    /// An event runs the routine as its subscriber (not a plain call of the procedure).
+    pub(crate) subscriber: bool,
     pub(crate) routine: usize,
     /// `Program::positions` id of the current statement; `NO_POS` before the first one.
     pub(crate) pos: u32,
