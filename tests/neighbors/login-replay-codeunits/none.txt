@@ -1,1 +1,0 @@
-The login replay is off by default (ALRUNNER_LOGIN_REPLAY), so al-runner runs every login on main and on head and an app cannot show a replay. The change is covered by the Rust tests in al-testrun login_start_tests.rs and by the corpus check mode (ADR-073 amendment 2026-12-19).

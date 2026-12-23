@@ -32,21 +32,20 @@ use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProper
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteral.al");
+const PROBE: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteral.al");
 
 /// The neighbor with a literal on a related control of a sorted page, with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/Neighbors.al");
 
 /// The probe of corpus pull request 1872 (merged at cb79aaaf, pinned), whole: the literal shapes on the sorted pages
 /// with one property kind, and the literal controls in other slots and two of them on the sorted page with every
 /// property kind.
-const KINDS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKinds.al");
+const KINDS: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralKinds.al");
 
 /// The probe of corpus pull request 1901 (merged at b1b2cfab, pinned), whole: the literal pair beside a control
 /// with a TableRelation on the sorted
 /// pages.
-const RELATION: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelation.al");
+const RELATION: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelation.al");
 
 /// Every cell passes, clean of the literal entry but on the page with every property kind (LT NS8): the cells of corpus pull requests 1692 and 1754 with the sorted view,
 /// and each literal shape on the sorted page with the page properties (the repro of 10024 among them).
@@ -100,8 +99,7 @@ fn issue_10040_literal_beside_a_relation_on_a_sorted_page_cells() {
 
 /// The probe of corpus pull request 1909 (merged at a83f4fd71d, pinned), whole: 1901's LT NT8 section with its one-fact
 /// sections' facts together.
-const COMBINED: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationCombined.al");
+const COMBINED: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationCombined.al");
 
 /// The cells of corpus pull request 1909 pass clean of the literal entry: 1901's LT NT8 section with a Caption on the
 /// first plain control and a ToolTip on the landing relation (LT NK9), Captions on the first two plain controls (LT NL9) and
@@ -115,8 +113,7 @@ fn issue_10040_facts_together_beside_a_relation_on_a_sorted_page_cells() {
 
 /// The probe of corpus pull request 1915 (merged at 20db7fae4d, pinned), whole: 1901's LT NT8 section with the other 52
 /// sets of the six facts.
-const SETS: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationSets.al");
+const SETS: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationSets.al");
 
 /// The cells of corpus pull request 1915 pass clean of the literal entry: every set of the six facts that neither 1901
 /// nor 1909 measures, without the captioned Info part page and the ToolTip (LT QB0, 8 sets), with the ToolTip alone (LT QC0,
@@ -130,8 +127,7 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
 
 /// The probe of corpus pull request 1923 (merged at 8a836467, pinned), whole: the shapes beside the literal pair and a
 /// relation on the sorted pages.
-const SHAPES: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationShapes.al");
+const SHAPES: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationShapes.al");
 
 /// The cells of corpus pull request 1923 pass clean of the literal entry: 1901's landing page without the page
 /// properties with one change each (LT RF0), its later-relation page with one change each (LT RG0), the Remark or Value field
@@ -167,32 +163,29 @@ fn issue_10040_shapes_off_the_measured_pages_keep_main() {
 }
 
 /// The neighbors of the shapes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9).
-const FACTS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/FactNeighbors.al");
+const FACTS: &str = include_str!("../fixtures/10024-sorted-literal/FactNeighbors.al");
 
 /// The probe of corpus pull request 1964 (merged at 3c3398caf4, pinned), whole: 1923's single changes on 1901's later
 /// page without the page properties (LT NT9), with 1923's fixtures.
-const LATER_SHAPES: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLaterShapes.al");
+const LATER_SHAPES: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationLaterShapes.al");
 
 /// The probe of corpus pull request 1965 (merged at f29c390e43, pinned), whole: the same changes on 1901's landing page
 /// with the page properties (LT NH7).
-const WIDE_SHAPES: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideShapes.al");
+const WIDE_SHAPES: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationWideShapes.al");
 
 /// The probe of corpus pull request 1966 (merged at 575e992973, pinned), whole: the same changes on 1901's later page
 /// with the page properties (LT NH8).
 const WIDE_LATER_SHAPES: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideLaterShapes.al");
+    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationWideLaterShapes.al");
 
 /// The probe of corpus pull request 1967 (merged at da194f0c28, pinned), whole: the same changes on cells 2 to 6 of
 /// 1901's landing page without the page properties (LT NT8).
 const LANDING_SHAPES: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLandingShapes.al");
+    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationLandingShapes.al");
 
 /// The probe of corpus pull request 1968 (merged at 5785dc6a42, pinned), whole: the literal pair and Hint in the slots
 /// 1923 and 1872 leave on 1923's kind-set pages.
-const KIND_SETS_SLOTS: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKindSetsSlots.al");
+const KIND_SETS_SLOTS: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralKindSetsSlots.al");
 
 /// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass, with the literal
 /// entry only on a `kind_page`, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
@@ -433,18 +426,17 @@ fn issue_10040_editable_variable_off_the_measured_form_keeps_main_on_the_later_p
 
 /// The Value control's Editable variable on LT NH8, with and without the Value call, and on LT NT9 off the measured
 /// form; they use 1901's and LT XE0's fixtures.
-const EDITABLE_NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/EditableNeighbors.al");
+const EDITABLE_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/EditableNeighbors.al");
 
 /// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9, LT NH8).
-const SHAPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ShapeNeighbors.al");
+const SHAPE_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/ShapeNeighbors.al");
 
 /// Remark of another type, each with its own copy of 1901's LT NT9 fixtures.
-const TYPE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/TypeNeighbors.al");
+const TYPE_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/TypeNeighbors.al");
 
 /// LT XC0 and LT XH0 (above), each with a Caption on Mark as well, and the changes main checks nowhere, alone and beside
 /// a Caption on Mark; they use the fixtures of 1901, of LT XH0 and of LT XT0.
-const PAIR_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/PairNeighbors.al");
+const PAIR_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/PairNeighbors.al");
 
 /// What main serves beside the literal pair and the later relation, and the head serves as main does, with BC's answer
 /// (BC 29.1, 3 runs of 3: the first cell of LT NT9): the Info part without ApplicationArea (LT XC0), Remark a Text[50]
@@ -464,7 +456,7 @@ fn issue_10040_shapes_main_serves_stay_served() {
 /// Caption on Mark (LT YI0) leaves main no landing page for the fact, and main and the head refuse the landing's refresh;
 /// ClearNote renamed (LT YJ0) or MarkLine with ApplicationArea = Basic (LT YK0) keeps the landing page, and the Caption on
 /// Mark beside it passes as on main.
-const ACTION_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ActionNeighbors.al");
+const ACTION_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/ActionNeighbors.al");
 
 #[test]
 fn issue_10040_action_shapes_answer_as_main() {
@@ -493,8 +485,7 @@ fn issue_10040_action_shapes_answer_as_main() {
 /// :15541) and the literal control Remark (LT ZY1, :15673), on the SC layout of the later and the landing page, is refused at
 /// that SetValue, as main refuses the test (BC shows the row with Shown, Note or Remark typed and Value blank, 3 runs of 3;
 /// no cell types into them).
-const MAIN_PARITY_NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/MainParityNeighbors.al");
+const MAIN_PARITY_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/MainParityNeighbors.al");
 
 #[test]
 fn issue_10040_facts_main_does_not_compare_answer_as_main() {
@@ -544,8 +535,7 @@ fn issue_10040_facts_main_does_not_compare_answer_as_main() {
 /// pages only the Value control takes it (`literal_relation_write_into`).
 const TYPING_REFUSAL: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
 
-const AREA_ORDER_NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/10024-sorted-literal/src/AreaOrderNeighbors.al");
+const AREA_ORDER_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/AreaOrderNeighbors.al");
 
 #[test]
 fn issue_10040_factboxes_before_the_content_keep_mains_way() {
@@ -561,7 +551,7 @@ fn issue_10040_factboxes_before_the_content_keep_mains_way() {
 /// main and keeps the literal entry (al-runner issue 10348).
 #[test]
 fn issue_10348_unmeasured_sorted_slots_keep_the_assumption() {
-    let slots = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SlotNeighbors.al");
+    let slots = include_str!("../fixtures/10024-sorted-literal/SlotNeighbors.al");
     passes_flagged(&format!("{KIND_SETS_SLOTS}\n{slots}"), "LT SE9 Nb Tests", 3);
 }
 
@@ -569,7 +559,7 @@ fn issue_10348_unmeasured_sorted_slots_keep_the_assumption() {
 /// SlotFactNeighbors.al), with a view on another field (review of al-runner PR 11071).
 #[test]
 fn issue_10348_one_fact_beside_a_pinned_sorted_layout_keeps_the_assumption() {
-    let facts = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SlotFactNeighbors.al");
+    let facts = include_str!("../fixtures/10024-sorted-literal/SlotFactNeighbors.al");
     let source = format!("{KIND_SETS_SLOTS}\n{facts}");
     // M04 (no OnValidate on Value) is refused at a later step, so it is the neighbor app's alone.
     for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
@@ -587,7 +577,7 @@ fn issue_10348_one_fact_beside_a_pinned_sorted_layout_keeps_the_assumption() {
 /// the walk serves, whose table has an OnLookup trigger (review of al-runner PR 11071).
 #[test]
 fn issue_10348_one_fact_beside_a_pinned_relation_page_keeps_the_assumption() {
-    let facts = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/RelationFactNeighbors.al");
+    let facts = include_str!("../fixtures/10024-sorted-literal/RelationFactNeighbors.al");
     let source = format!("{RELATION}\n{facts}");
     for n in 0..7 {
         passes_flagged(&source, &format!("LT NT8 R{n:02} Tests"), 1);
