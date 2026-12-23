@@ -277,6 +277,20 @@ impl Session {
         Ok(())
     }
 
+    /// `reread_view_from_row` for `refresh_after_validate_filter`: the row is read again only on a page that declares
+    /// OnAfterGetCurrRecord (corpus testpage/RzUpdateFromValidate.al RZ_PlainList_* `R:C;R:E;R:C;R:A;R:C;R:C;C:C`); without it
+    /// the reads end with the rows of the view (assumption `list-validate-filter-get-record-only`, corpus pull request 2571,
+    /// WrTests.al WR_W_Lookup_OrdP2 `[A1 ]A1 B1 B2 B3 B4 B5 B1` against WR_C_Lookup_OrdP2 `.. B1 B1 c:B1`).
+    pub(super) fn reread_view_after_filter(
+        &mut self,
+        st: &St,
+        without_curr: bool,
+        without_parts: bool,
+    ) -> Result<(), Signal> {
+        let read_row_again = self.declares(st, "onaftergetcurrrecord");
+        self.reread_view_from_row(st, without_curr, without_parts, read_row_again)
+    }
+
     /// `CurrPage.Update(true)` in a control's OnValidate, on the untouched new-row line, after page code moved Rec onto a stored
     /// row (the batch switch with Find('-')): the page leaves the line and modifies that row, OnModifyRecord and the table's
     /// OnModify running inside the OnValidate (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows_UpdateTrue

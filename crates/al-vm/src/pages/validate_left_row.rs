@@ -19,6 +19,10 @@
 //!
 //! One gate, `left_row_cell`: a new measured shape is a new fact of `LeftRow` set there, never a second predicate.
 //!
+//! A page with OnAfterGetRecord does not come here: `refresh_after_validate_filter` (actions.rs) owns its refresh, and
+//! `reads_view_after_validate_filter` below says on which pages (both row triggers: pinned; OnAfterGetRecord only: assumption
+//! `list-validate-filter-get-record-only`, the WR cells of corpus pull request 2571).
+//!
 //! Entry points: `left_row_cell` (the predicate), `settles_left_row` (the gate of `run_refresh`), `refresh_left_row_empty` (a
 //! filter that leaves no row), `kept_row_window` (the row stays) and `window_at_settled_row` (the rows the client holds after
 //! each).
@@ -281,6 +285,76 @@ impl Session {
             any_view: true,
             after_var_writes: false,
         }))
+    }
+
+    /// Whether the refresh of `refresh_after_validate_filter` reads the view of page `st` as after an action: the page declares
+    /// OnAfterGetRecord and OnAfterGetCurrRecord (its pins, corpus testpage/RzUpdateFromValidate.al RZ_PlainWs_* and
+    /// RZ_PlainList_*), or it is in the cell of assumption `list-validate-filter-get-record-only`: the same reads and the same
+    /// row without OnAfterGetCurrRecord (the WR cells of corpus pull request 2571, WrTests.al, variants W, X, L and LX against
+    /// variant C, which declares both). Every fact of that cell by equality with the probe:
+    /// - the page: OnAfterGetRecord and none of OnAfterGetCurrRecord, OnNewRecord, OnFindRecord and OnNextRecord (own or from
+    ///   an extension), no part, no subscriber; run modally over a temporary record;
+    /// - the OnValidate: its only CurrPage call is `Update(false)`;
+    /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter before and after in filter group 0 on a
+    ///   stored field, and no more rows in the table than one load of the client.
+    ///
+    /// The page type (Worksheet or List), a page extension with its own header field, LookupMode and the kind of the filter
+    /// give the same result in every cell and are not read. Every other page keeps main's refresh.
+    pub(super) fn reads_view_after_validate_filter(&mut self, st: &St, start: &ValidateStart) -> Result<bool, Signal> {
+        let [get, curr, new, find, next] = [
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+            "onnewrecord",
+            "onfindrecord",
+            "onnextrecord",
+        ]
+        .map(|t| self.declares_or_ext_declares(st, t));
+        if self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord") {
+            return Ok(true);
+        }
+        let Some(onvalidate) = &start.ran else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        let object = st.borrow().object as usize;
+        let page = {
+            let s = st.borrow();
+            s.modal && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty() && rec.borrow().temporary
+        };
+        let table = self.table(&rec)?;
+        let view = {
+            let r = rec.borrow();
+            let measured =
+                |filters: &[FieldFilter]| filters.iter().all(|f| f.group == 0 && table.fields[f.field].stored);
+            r.marks.is_empty()
+                && !r.marked_only
+                && r.key == 0
+                && r.adhoc.is_none()
+                && r.ascending
+                && r.field_descending == 0
+                && r.filter_group == 0
+                && measured(&start.filters)
+                && measured(&r.filters)
+        };
+        if !([get, curr, new, find, next] == [true, false, false, false, false]
+            && page
+            && view
+            && !self.engine().events.any_subscriber_of(object)
+            && matches!(onvalidate.saves.as_slice(), [CurrPageSave::Update(false)]))
+        {
+            return Ok(false);
+        }
+        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        all.borrow_mut().filters.clear();
+        self.ret_used = true;
+        let Value::Integer(rows) = self.record_op(RecordOp::Count, &all, &mut [])? else {
+            return Ok(false);
+        };
+        if usize::try_from(i64::from(rows)).map_or(true, crate::pages::state::row_block::exceeds_a_load) {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListValidateFilterGetRecordOnly);
+        Ok(true)
     }
 
     /// Whether the page's extensions are the ones the cells measure: none, or one (of the page's app, E1 to E6, or of another

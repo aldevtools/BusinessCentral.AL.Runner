@@ -2065,7 +2065,7 @@ impl Session {
         if !shape || !self.has_source(st) || !self.is_list(st) {
             return Ok(false);
         }
-        if !self.declares(st, "onaftergetrecord") || !self.declares(st, "onaftergetcurrrecord") {
+        if !self.reads_view_after_validate_filter(st, &start)? {
             return self.empty_new_line_without_get_record(st, &start, without_curr, without_parts);
         }
         let rec = self.page_rec(st);
@@ -2137,7 +2137,7 @@ impl Session {
             s.cursor = Cursor::Row;
             s.window.from_start = true;
         }
-        self.reread_view_from_row(st, without_curr, without_parts, true)?;
+        self.reread_view_after_filter(st, without_curr, without_parts)?;
         Ok(true)
     }
 
