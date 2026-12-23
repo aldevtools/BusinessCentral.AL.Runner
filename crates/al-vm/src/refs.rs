@@ -101,7 +101,7 @@ fn int_arg(args: &[Value], i: usize) -> Result<i64, Signal> {
 /// follows them (corpus:"Probe RecordRef Contracts"/KeyRefAndFieldRef_Active_AreTrue_KeyCount
 /// pins two keys for a table that declares only its primary key; tableextension/
 /// corpus:"TableExt Keys And InitValue" names it the implicit SystemId key).
-fn key_fields(t: &TableDef, k: usize) -> Option<Vec<usize>> {
+pub(crate) fn key_fields(t: &TableDef, k: usize) -> Option<Vec<usize>> {
     if let Some(f) = t.keys.get(k) {
         return Some(f.clone());
     }
@@ -244,10 +244,6 @@ impl Session {
             .clone()
             .expect("a record's table has a schema")
     }
-}
-
-fn key_count(t: &TableDef) -> usize {
-    t.keys.len() + usize::from(key_fields(t, t.keys.len()).is_some())
 }
 
 /// The fields of a table that a caller can enumerate (`FieldCount`, `FieldIndex`), system fields left out.
@@ -1595,7 +1591,7 @@ impl Session {
                     }
                 }
             }
-            "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
+            "KeyCount" => Ok(Value::Integer(self.key_count(&self.base_table(&t)) as i32)),
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
@@ -1605,7 +1601,7 @@ impl Session {
                 let base = bt.keys.len();
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
-                    let count = key_count(&bt) as i64;
+                    let count = self.key_count(&bt) as i64;
                     if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
                         return Err(self.current_key_index_error(&bt, &t.name, i, count));
                     }
@@ -1614,7 +1610,7 @@ impl Session {
                         r.key = i as usize - 1;
                         r.adhoc = None;
                     } else {
-                        let fields = key_fields(&bt, base).expect("a counted key");
+                        let fields = self.system_key(&bt).expect("a counted key");
                         r.key = base;
                         r.adhoc = Some((base, fields));
                     }
@@ -1623,7 +1619,7 @@ impl Session {
                 let r = rec.borrow();
                 Ok(Value::Integer(match &r.adhoc {
                     _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
+                    Some((_, f)) if r.key == base && self.system_key(&bt).as_ref() == Some(f) => {
                         self.current_system_key_number(&bt)
                     }
                     _ => -1,
@@ -1636,7 +1632,7 @@ impl Session {
                 }
                 match usize::try_from(i - 1)
                     .ok()
-                    .filter(|k| *k < key_count(&self.base_table(&t)))
+                    .filter(|k| *k < self.key_count(&self.base_table(&t)))
                 {
                     Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
                     // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through

@@ -102,14 +102,43 @@ impl Session {
         k < bt.keys.len() && !self.key_enabled(bt, k, rec.borrow().temporary, &KeyUse::CurrentKeyIndex)
     }
 
-    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: its position among the keys
-    /// `KeyIndex` counts (from 1), or -1 when it is disabled.
+    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: -1 when it is disabled, else its
+    /// position among the keys `KeyIndex` counts (from 1) when the key declared right after it is not Removed, and its Key
+    /// table `No.` when a Removed key follows it or when it is the last key of a table without a SystemId key
+    /// (corpus-pr2486:"LT KRN Removed Key Index"/DeclaredKeyIsSelectedAndReadByItsKeyIndex; assumption
+    /// removed-key-current-key-index for the other places of the Removed keys). Without a Removed key before it the two
+    /// numbers are the same.
     pub(crate) fn current_key_number(&self, bt: &TableDef, rec: &Rec, k: usize) -> i32 {
         if self.current_key_disabled(bt, rec, k) {
-            -1
-        } else {
-            k as i32 + 1
+            return -1;
         }
+        let position = k as i32 + 1;
+        let number = self.key_table_number(bt, k) as i32;
+        let last_of_all = k + 1 == bt.keys.len() && self.system_key(bt).is_none();
+        let removed_next = self.removed_keys(bt).iter().any(|r| r.before as usize == k + 1);
+        if number == position || !(removed_next || last_of_all) {
+            return position;
+        }
+        assume(Assumption::RemovedKeyCurrentKeyIndex);
+        number
+    }
+
+    /// The fields of the hidden SystemId key that follows the declared keys of `bt`. A table with `TableType = Temporary`
+    /// has none (runner issue 11191, assumption temporary-table-no-systemid-key): `KeyCount` and `KeyIndex` end at the
+    /// declared keys, `CurrentKeyIndex` cannot select it and reads -1 after `SetCurrentKey(SystemId)`, and the Key virtual
+    /// table has no `$systemId` row (corpus-pr2486:"LT RKR Removed Key Rows"/RemovedKeyOfATemporaryTable_HasARow).
+    pub(crate) fn system_key(&self, bt: &TableDef) -> Option<Vec<usize>> {
+        let fields = crate::refs::key_fields(bt, bt.keys.len())?;
+        if self.engine.object_facts[bt.object as usize].temporary() {
+            assume(Assumption::TemporaryTableNoSystemidKey);
+            return None;
+        }
+        Some(fields)
+    }
+
+    /// The keys `KeyCount` counts: the declared ones and the SystemId key (`system_key`).
+    pub(crate) fn key_count(&self, bt: &TableDef) -> usize {
+        bt.keys.len() + usize::from(self.system_key(bt).is_some())
     }
 
     /// The number of the key at position `k` in the Key virtual table (`No.`), which counts the Removed keys declared before
@@ -133,12 +162,8 @@ impl Session {
     }
 
     /// What `RecordRef.CurrentKeyIndex()` reads while the hidden SystemId key is current: its Key table `No.`
-    /// (assumption removed-key-current-key-index). A `TableType = Temporary` table has no such key on BC (runner issue
-    /// 11191): the key the runner counts there reads its position.
+    /// (assumption removed-key-current-key-index).
     pub(crate) fn current_system_key_number(&self, bt: &TableDef) -> i32 {
-        if self.engine.object_facts[bt.object as usize].temporary() {
-            return bt.keys.len() as i32 + 1;
-        }
         let number = self.key_table_number(bt, bt.keys.len());
         if number != bt.keys.len() as i64 + 1 {
             assume(Assumption::RemovedKeyCurrentKeyIndex);

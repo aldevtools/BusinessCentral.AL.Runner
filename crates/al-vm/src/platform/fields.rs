@@ -867,6 +867,10 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 false => row,
             });
         }
+        // A table with `TableType = Temporary` has no SystemId key (`Session::system_key`).
+        if engine.object_facts[i].temporary() {
+            continue;
+        }
         // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
         let mut r = blank.row();
         r[pos(t, 1)] = Value::Integer(tid as i32);
