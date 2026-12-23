@@ -1559,19 +1559,24 @@ impl Session {
         // to a codeunit's procedure called by name (assumption `by-value-load-fields-after-read`, corpus PR 1543,
         // record/filters/ByValueLoadFieldsAfterRead.al: as handed, the copy's loaded fields are the caller's, `name loaded=Yes
         // amount loaded=No` after SetLoadFields(Name) and a read (:187) and every field after a read first (:241); after the
-        // copy's own FindSet every field is loaded in every cell) or in a call `fresh_call` names.
+        // copy's own FindSet every field is loaded in every cell), in a call `fresh_call` names, or from a data item with its
+        // view to a procedure `item_view` names, the report's own among them (corpus PR 2611,
+        // record/filters/ByValueCopyIsolation.al `DataItem_Own_Loaded_Key`, `DataItem_OtherInstance_Loaded_Key` and
+        // `DataItem_Nested_Own_Loaded_Key`).
         let load_row =
             s.unpinned_buffer.is_none() && load_after_read(&s) && fetched_row(&s) && declared_view(&s, item_view);
         let auto_calc_caller = from_codeunit
             || (measured == Some(Evidence::Assumed(Assumption::ByValueTableProcOtherTable)) && from_third_table_insert);
-        // No cell hands the record to a report's procedure, and the cells with a SetLoadFields hand it to a codeunit's.
+        // No SetAutoCalcFields cell hands the record to a report's procedure, and those with a SetLoadFields hand it to a
+        // codeunit's.
         let auto_calc_dropped = measured.is_some()
             && auto_calc_caller
             && callee_kind != ObjKind::Report
             && s.unpinned_buffer.is_none()
             && (s.load.list.request().is_none() || (load_row && pinned_codeunit))
             && self.measured_auto_calc(&s);
-        let load_read = load_row && (pinned_codeunit || fresh_call) && (s.auto_calc.is_empty() || auto_calc_dropped);
+        let load_read =
+            load_row && (pinned_codeunit || fresh_call || item_view) && (s.auto_calc.is_empty() || auto_calc_dropped);
         let load_dropped = (measured.is_some() && load_pending) || load_read;
         // A FlowField key with a SetLoadFields before any read: measured handed from a codeunit to a codeunit's and a report's
         // procedure only (corpus PR 1450, record/filters/ByValueRecordView.al:1586

@@ -195,9 +195,15 @@ report 50105 "BVR Report"
                 Tools: Codeunit "BVR Tools";
                 Log: Codeunit "BVR Log";
                 Reading: Text;
+                OtherInstance: Report "BVR Report";
             begin
                 Reading := 'before ' + Tools.State(Item) + ' | ';
-                Callee.Take(Item, Log.GetUse(), Reading);
+                if Log.GetOther() then
+                    OtherInstance.Take(Item, Log.GetUse(), Reading)
+                else if Log.GetOwn() then
+                    Take(Item, Log.GetUse(), Reading)
+                else
+                    Callee.Take(Item, Log.GetUse(), Reading);
                 Reading += ' | after ' + Tools.State(Item) + ' ## ';
                 Log.Add(Reading);
             end;
@@ -217,6 +223,60 @@ report 50105 "BVR Report"
     end;
 
     procedure Take(Row: Record "BVR Row"; Use: Text; var Reading: Text)
+    var
+        Tools: Codeunit "BVR Tools";
+    begin
+        Tools.UseCopy(Row, Use, Reading);
+    end;
+}
+
+// Two data items: the nested one is handed by value.
+report 50113 "BVR Nested Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Head; "BVR Row")
+        {
+            DataItemTableView = sorting(Id) where(Id = const(1));
+
+            dataitem(Item; "BVR Row")
+            {
+                DataItemTableView = sorting(Status, Name) where(Status = const(Posted));
+
+                trigger OnPreDataItem()
+                var
+                    Log: Codeunit "BVR Log";
+                begin
+                    if Log.GetLoaded() then
+                        Item.SetLoadFields(Doc);
+                    if Log.GetLevel() = 'UpdLock' then
+                        Item.ReadIsolation(IsolationLevel::UpdLock);
+                    Item.SetRange(Name, 'C', 'D');
+                end;
+
+                trigger OnAfterGetRecord()
+                var
+                    Callee: Codeunit "BVR Callee";
+                    Tools: Codeunit "BVR Tools";
+                    Log: Codeunit "BVR Log";
+                    Reading: Text;
+                begin
+                    Reading := 'before ' + Tools.State(Item) + ' | ';
+                    if Log.GetOwn() then
+                        Take(Item, Log.GetUse(), Reading)
+                    else
+                        Callee.Take(Item, Log.GetUse(), Reading);
+                    Reading += ' | after ' + Tools.State(Item) + ' ## ';
+                    Log.Add(Reading);
+                end;
+            }
+        }
+    }
+
+    local procedure Take(Row: Record "BVR Row"; Use: Text; var Reading: Text)
     var
         Tools: Codeunit "BVR Tools";
     begin
@@ -389,6 +449,28 @@ codeunit 50109 "BVR Log"
         Use: Text;
         Level: Text;
         Loaded: Boolean;
+        Own: Boolean;
+        Other: Boolean;
+
+    procedure SetOther()
+    begin
+        Other := true;
+    end;
+
+    procedure GetOther(): Boolean
+    begin
+        exit(Other);
+    end;
+
+    procedure SetOwn()
+    begin
+        Own := true;
+    end;
+
+    procedure GetOwn(): Boolean
+    begin
+        exit(Own);
+    end;
 
     procedure Start(NewUse: Text; NewLevel: Text; NewLoaded: Boolean)
     begin
@@ -396,6 +478,8 @@ codeunit 50109 "BVR Log"
         Use := NewUse;
         Level := NewLevel;
         Loaded := NewLoaded;
+        Own := false;
+        Other := false;
     end;
 
     procedure Add(More: Text)
