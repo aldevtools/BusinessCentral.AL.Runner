@@ -184,9 +184,6 @@ impl Session {
         ) else {
             return false;
         };
-        let Some(table) = page_table(program, h) else {
-            return false;
-        };
         let read = |page_type: &str, factbox: &str| {
             let names = &mut Names::default();
             let page_type = format!("PageType = {page_type}");
@@ -209,20 +206,21 @@ impl Session {
         ["Card", "ListPlus", "Document"]
             .iter()
             .any(|t| ["", "factbox "].iter().any(|f| read(t, f)))
-            && ![h, c, table]
+            && ![h, c]
                 .iter()
                 .chain(callees.iter().map(|(o, _)| o))
                 .any(|&o| engine.events.any_subscriber_of(o))
     }
 
-    /// Whether `host`'s edit is the cells': its table has an Integer primary key and no trigger or extension, holds one row,
+    /// Whether `host`'s edit is the cells': its table has an Integer primary key and either no trigger, extension or event
+    /// subscriber or only the code of the probe's fixture table ([`Session::universal_fixture_code`]), it holds one row,
     /// and the row shown differs from it in the typed Text field alone, which is not blank.
     fn sourceless_cell_edit(&mut self, host: &St, typed: usize) -> Result<bool, Signal> {
+        let Some(t) = page_table(&self.engine().program, host.borrow().object as usize) else {
+            return Ok(false);
+        };
         let pos = {
             let engine = self.engine();
-            let Some(t) = page_table(&engine.program, host.borrow().object as usize) else {
-                return Ok(false);
-            };
             let object = &engine.program.objects[t];
             let Some(table) = object.table.as_ref() else {
                 return Ok(false);
