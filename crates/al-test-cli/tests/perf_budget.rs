@@ -15,8 +15,11 @@
 #[path = "support/meter.rs"]
 mod meter;
 
+use al_test_cli::oracle::parse_junit;
 use al_test_cli::runtime;
+use al_testrun::runtime::SLOWEST;
 use meter::Meter;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -224,7 +227,8 @@ const WITH_APPS_RUNS: usize = 3;
 /// before. The time of a codeunit is its wall time without the sidecar start, the lowest over the samples of the run (a
 /// shared runner slows one sample by 1.3 to 1.4x, so the lowest is the one that measures the code). A codeunit over the
 /// limit there is measured again alone (`--codeunit`, at most `WITH_APPS_RUNS` runs, the lowest counts), where no other
-/// codeunit runs beside it, and it fails only when it is over the same limit there too. In the parallel run the time is
+/// codeunit runs beside it, and it fails only when it is over the same limit there too, or its tests end differently
+/// there. Only the listed codeunits can be measured, so a full list that is all over the limit fails (`more_can_be_over`). In the parallel run the time is
 /// that of the machine and its load: codeunit 75953 measured 4.08, 5.99, 6.33 and 8.43 s on different CI machines over
 /// one commit range. It stays wall time: `Meter` counts the whole child process, loading and compile included, and has no
 /// number for one codeunit.
@@ -390,6 +394,49 @@ fn over_the_limit_alone(name: &str, parallel: f64, alone: f64) -> Option<String>
     })
 }
 
+/// Whether a codeunit that `line` (the `slowest test codeunits:` line of a run) does not list can be over the limit too.
+/// The line holds at most `SLOWEST` codeunits, ordered by the time with the sidecar start: when all of a full line are
+/// over the limit, the next one can be as well, and it would never be measured alone.
+fn more_can_be_over(line: &str) -> bool {
+    let listed = parse_slowest(line);
+    listed.len() >= SLOWEST && listed.iter().all(|c| c.took > SLOWEST_CODEUNIT_SECS)
+}
+
+/// The outcome of each test of `codeunit` in the JUnit reports of one run.
+fn outcomes(reports: &[String], codeunit: u32) -> BTreeMap<String, &'static str> {
+    reports
+        .iter()
+        .flat_map(|r| parse_junit(r).expect("a JUnit report of --junit"))
+        .filter(|c| c.id.codeunit == codeunit)
+        .map(|c| {
+            let outcome = match (c.bc_skipped, c.bc_failed) {
+                (true, _) => "not run",
+                (false, true) => "fail",
+                (false, false) => "pass",
+            };
+            (c.id.name, outcome)
+        })
+        .collect()
+}
+
+/// `corpus_run` with `--junit` into the empty folder `tag`, and that folder: the run writes its main report there and
+/// one per suite.
+fn reporting_run(tag: &str, extra: &[&str]) -> (std::process::Command, PathBuf) {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("perf-budget").join(tag);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut run = corpus_run(extra);
+    run.arg("--junit").arg(dir.join("junit.xml"));
+    (run, dir)
+}
+
+fn reports_in(dir: &Path) -> Vec<String> {
+    let files = std::fs::read_dir(dir).unwrap();
+    files
+        .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
+        .collect()
+}
+
 /// The `al-test-cli` run of the budget: the corpus with the Microsoft apps, plus `extra` arguments.
 fn corpus_run(extra: &[&str]) -> std::process::Command {
     let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
@@ -407,18 +454,55 @@ fn slowest_line(err: &str) -> &str {
         .expect("a slowest codeunit in --timings")
 }
 
-/// The runtime of the codeunit `name` ("75953 RFR Relation Readers Tests") in one run of that codeunit alone.
-fn codeunit_alone_secs(name: &str) -> f64 {
+/// The runtime of the codeunit `name` ("75953 RFR Relation Readers Tests") in one run of that codeunit alone. Its tests
+/// must end there as they did in the parallel run (`parallel`: its reports): a run that does less work is not a fast one.
+fn codeunit_alone_secs(name: &str, parallel: &[String]) -> f64 {
     let id = name.split(' ').next().unwrap();
-    let out = corpus_run(&["--codeunit", id]).output().unwrap();
+    let (mut run, dir) = reporting_run("alone", &["--codeunit", id]);
+    let out = run.output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{err}");
+    let number = id.parse().expect("a codeunit id");
+    let expected = outcomes(parallel, number);
+    assert!(
+        !expected.is_empty(),
+        "no test of {name} in the reports of the parallel run"
+    );
+    assert_eq!(
+        outcomes(&reports_in(&dir), number),
+        expected,
+        "the tests of {name} end differently in its run alone (left) than in the parallel run (right):\n{err}"
+    );
     let (_, secs, _) = lowest_per_codeunit(&[slowest_line(&err)])
         .into_iter()
         .find(|c| c.0 == name)
         .unwrap_or_else(|| panic!("no time of {name} in its run alone:\n{err}"));
     eprintln!("alone: {name} took {secs:.2} s without its sidecar start");
     secs
+}
+
+/// Why the codeunits of the parallel runs are over the limit, empty when none is. `runs`: the `--timings` output of
+/// each run; `first_reports`: the JUnit reports of the first.
+fn slow_codeunits(runs: &[&str], first_reports: &[String]) -> Vec<String> {
+    let lines: Vec<&str> = runs.iter().map(|e| slowest_line(e)).collect();
+    let mut failures: Vec<String> = over_the_codeunit_limit(lowest_per_codeunit(&lines))
+        .iter()
+        .filter_map(|(name, parallel, _)| {
+            eprintln!(
+                "{name} took {parallel:.2} s in the parallel run, over {SLOWEST_CODEUNIT_SECS} s: measuring it alone"
+            );
+            let alone = lowest_alone(|| codeunit_alone_secs(name, first_reports));
+            over_the_limit_alone(name, *parallel, alone)
+        })
+        .collect();
+    if more_can_be_over(lines[0]) {
+        failures.push(format!(
+            "all {SLOWEST} listed codeunits are over {SLOWEST_CODEUNIT_SECS} s in the first run, so one that is not \
+             listed can be too and was not measured alone: {}",
+            lines[0]
+        ));
+    }
+    failures
 }
 
 #[test]
@@ -453,6 +537,36 @@ fn a_codeunit_fails_only_when_it_is_over_the_limit_alone_too() {
 }
 
 #[test]
+fn a_full_list_with_every_codeunit_over_the_limit_can_hide_another() {
+    let line = |secs: &[&str]| {
+        let entries: Vec<String> = secs.iter().enumerate().map(|(i, s)| format!("{i} C {s} s")).collect();
+        entries.join("; ")
+    };
+    assert!(more_can_be_over(&line(&["6.01"; SLOWEST])));
+    let mut one_within = ["7.00"; SLOWEST];
+    one_within[SLOWEST - 1] = "6.00";
+    assert!(!more_can_be_over(&line(&one_within)));
+    assert!(
+        !more_can_be_over(&line(&["7.00"; SLOWEST - 1])),
+        "a shorter list is complete"
+    );
+}
+
+#[test]
+fn the_outcomes_of_a_codeunit_are_read_from_every_report_of_a_run() {
+    let report = |cases: &str| format!("<testsuites><testsuite name=\"s\">{cases}</testsuite></testsuites>");
+    let reports = [
+        report("<testcase classname=\"Codeunit 7\" name=\"A\"/><testcase classname=\"Codeunit 8\" name=\"X\"/>"),
+        report(
+            "<testcase classname=\"Codeunit 7\" name=\"B\"><failure message=\"m\"/></testcase>\
+                <testcase classname=\"Codeunit 7\" name=\"C\"><skipped/></testcase>",
+        ),
+    ];
+    let expected = [("A", "pass"), ("B", "fail"), ("C", "not run")].map(|(n, o)| (n.to_string(), o));
+    assert_eq!(outcomes(&reports, 7), BTreeMap::from(expected));
+}
+
+#[test]
 #[ignore = "perf budget: run with `cargo test --release -p al-test-cli --test perf_budget -- --ignored`"]
 fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
     if cfg!(debug_assertions) {
@@ -465,10 +579,13 @@ fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
     let counting = matches!(meter, Meter::Instructions(_));
     let mut runs: Vec<(f64, f64, String)> = Vec::new();
     let mut costs: Vec<u64> = Vec::new();
-    for _ in 0..WITH_APPS_RUNS {
+    let mut report_dirs: Vec<PathBuf> = Vec::new();
+    for i in 0..WITH_APPS_RUNS {
+        let (mut run, dir) = reporting_run(&format!("parallel-{i}"), &[]);
+        report_dirs.push(dir);
         let started = Instant::now();
         let children_before = meter::children_cpu_ns();
-        let (out, instructions) = meter.measure(|| corpus_run(&[]).output().unwrap());
+        let (out, instructions) = meter.measure(|| run.output().unwrap());
         // With the counter: instructions. Without it: the CPU time of the child.
         let cost = if counting {
             instructions
@@ -528,16 +645,8 @@ fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
     // The limit is on the runtime. Starting a .NET helper process is not the runtime and varies
     // with the machine (a cold runner took 1 to 7 s for it), so it is taken off a codeunit's time
     // and checked on its own.
-    let lines: Vec<&str> = runs.iter().map(|(_, _, e)| slowest_line(e)).collect();
-    let failures: Vec<String> = over_the_codeunit_limit(lowest_per_codeunit(&lines))
-        .iter()
-        .filter_map(|(name, parallel, _)| {
-            eprintln!(
-                "{name} took {parallel:.2} s in the parallel run, over {SLOWEST_CODEUNIT_SECS} s: measuring it alone"
-            );
-            over_the_limit_alone(name, *parallel, lowest_alone(|| codeunit_alone_secs(name)))
-        })
-        .collect();
+    let timings: Vec<&str> = runs.iter().map(|(_, _, e)| e.as_str()).collect();
+    let failures = slow_codeunits(&timings, &reports_in(&report_dirs[0]));
     assert!(failures.is_empty(), "{}\n{err}", failures.join("\n"));
     if let Some(d) = err.lines().find_map(|l| l.strip_prefix("dotnet: ")) {
         let max = number_before(d, " s at most").expect("the longest sidecar start in the dotnet line");
