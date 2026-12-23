@@ -1,12 +1,12 @@
 //! A ListPart whose host's OnAfterGetRecord moved the part's Rec before the part's first read (al-runner issue 10668,
-//! open item 3, from 10657).
+//! open item 3, from 10657; issue 11293 for a Get onto the first row).
 //!
 //! The host opens, its parts run their OnOpenPage (`open_parts`), the host reads its row and runs its OnAfterGetRecord, and
 //! only then does each part read its rows (`sync_part`). When the host's OnAfterGetRecord calls a procedure of the part that
 //! moves the part's Rec with `Rec.Get` off the row the part's own OnOpenPage left, BC does not start the part's read where
 //! the procedure left Rec: Rec comes back to that row, one OnAfterGetRecord of the part runs on it, and then the part's open
-//! read starts there, asking OnFindRecord `=>`, and the part shows that row. A Get onto the row OnOpenPage left runs no OnAfterGetRecord of its own on BC; that shape is not served
-//! here and keeps main's path, whose first Which (`=><`) is not BC's `=>` (a known gap).
+//! read starts there, asking OnFindRecord `=>`, and the part shows that row. A Get onto the row OnOpenPage left moves
+//! nothing: no OnAfterGetRecord of its own runs, and the read starts there with `=>`.
 //!
 //! Measured on BC 27.5, 28.5 and 29.0 alike:
 //! - corpus PR 2072 (merged as e5f2752), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al at e5f2752,
@@ -15,8 +15,12 @@
 //!   page 68773 :241, its procedure `MoveToSecond` :289);
 //! - corpus PR 2141 (merged as 9a79f35), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al at 9a79f35: the Get
 //!   onto R2 and onto R3 over rows R1, R2, R3 (:996, :1015) and over R1, R2, R3, R4 (:1053, :1072), each `P:R<n>=Yes;R:R1;`
-//!   and then the plain host's read from R1 (:939, :958), `current` `R1` (hosts 68840 :395 and 68841 :426, part 68837
+//!   and then the plain host's read from R1 (:939, :958), `current` `R1` (hosts 68839 :364, 68840 :395 and 68841 :426, part 68837
 //!   :267); the Get onto R1 (:977, :1034) gives `P:R1=Yes;` and then the plain host's read.
+//! - corpus PR 2620 (merged as e8cff97, not in the corpus pin), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowFirstOpenMoves.al, codeunit 68515
+//!   `FirstOpen_HostMovesPartTo*`: the same six Gets of 2141 on a first open (host and part pages nothing opened before,
+//!   opened once) give the same logs, so for that cell an earlier open of the host is no fact of this gate. No cell
+//!   measures a first open of 2072's :1027.
 //!
 //! Served under assumption `host-moves-part-rec-before-first-read` until the probes are in the corpus pin.
 //!
@@ -33,8 +37,8 @@ use super::pinned_body::{Callees, Names, object_code_reads_as, page_is, procedur
 use super::*;
 use al_builtins::record_op::RecordOp;
 
-/// The host, page 68781 "LT OFR Host Move" (OpenFirstRowWhich.al:529-557 at e5f2752), and pages 68840 and 68841 of
-/// OpenFirstRowCopyAndMoves.al (:395-424, :426-455 at 9a79f35), as `pinned_body::page_lines` writes them: the
+/// The host, page 68781 "LT OFR Host Move" (OpenFirstRowWhich.al:529-557 at e5f2752), and pages 68839, 68840 and 68841
+/// of OpenFirstRowCopyAndMoves.al (:364-393, :395-424, :426-455 at 9a79f35), as `pinned_body::page_lines` writes them: the
 /// OnAfterGetRecord's `CurrPage.Lines.Page.MoveToSecond()` is written `CurrPage.Lines.MoveToSecond()`.
 const HOST_PAGE: &[&str] = &[
     "PageType = Card",
@@ -92,8 +96,8 @@ struct Cell {
 }
 
 /// The cells: OpenFirstRowWhich.al at e5f2752 (log 68771, mode FirstRow :1032, the Get onto R2 of three rows :1027) and
-/// OpenFirstRowCopyAndMoves.al at 9a79f35 (log 68834, modes FirstRow and FourRows :977-1090, the Get onto R2 and R3 of three
-/// and of four rows).
+/// OpenFirstRowCopyAndMoves.al at 9a79f35 (log 68834, modes FirstRow and FourRows :977-1090, the Get onto R1, R2 and R3 of
+/// three and of four rows).
 const CELLS: [Cell; 2] = [
     Cell {
         log: OFR_LOG,
@@ -103,7 +107,7 @@ const CELLS: [Cell; 2] = [
     Cell {
         log: OFC_LOG,
         modes: &["FirstRow", "FourRows"],
-        positions: &[(3, 1), (3, 2), (4, 1), (4, 2)],
+        positions: &[(3, 0), (3, 1), (3, 2), (4, 0), (4, 1), (4, 2)],
     },
 ];
 
@@ -190,8 +194,8 @@ impl Session {
     }
 
     /// The first read of part `child` (control `control` of `host`) after its open, with `open_row` the fields its OnOpenPage
-    /// left on Rec: in the measured shape (see the module header) Rec comes back to that row and the part's OnAfterGetRecord
-    /// runs on it, before the read. Elsewhere nothing changes.
+    /// left on Rec: in the measured shapes (see the module header), before the read, Rec comes back to that row and the part's
+    /// OnAfterGetRecord runs on it (neither when Rec is still on it), and the read asks `=>`. Elsewhere nothing changes.
     pub(super) fn part_rec_back_to_open_row(
         &mut self,
         host: &St,
@@ -205,13 +209,16 @@ impl Session {
         if !self.host_move_measured(host, control, child, &open_row)? {
             return Ok(());
         }
-        // Not in the corpus pin yet: corpus PRs 2072 (merged as e5f2752) and 2141 (`host-moves-part-rec-before-first-read`).
+        // Not in the corpus pin yet: corpus PRs 2072 (merged as e5f2752), 2141 and 2620 (`host-moves-part-rec-before-first-read`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMovesPartRecBeforeFirstRead);
         let rec = self.page_rec(child);
-        let mut pk = self.table(&rec)?.primary_key(&open_row);
-        self.ret_used = true;
-        self.record_op(RecordOp::Get, &rec, &mut pk)?;
-        self.populate_current(child)?;
+        // A Get onto the row OnOpenPage left moved nothing: BC runs no OnAfterGetRecord of its own (:977, :1034).
+        if !Self::same_values(&rec.borrow().fields, &open_row) {
+            let mut pk = self.table(&rec)?.primary_key(&open_row);
+            self.ret_used = true;
+            self.record_op(RecordOp::Get, &rec, &mut pk)?;
+            self.populate_current(child)?;
+        }
         // The cells' first OnFindRecord of this read gets `=>` (`F:=>=Yes`). `first_row_which.rs` does not serve a host whose
         // OnAfterGetRecord has code, so this module asks for it, for its own shapes only.
         child.borrow_mut().part_refind_forward = true;
@@ -221,8 +228,9 @@ impl Session {
     /// The facts of the cells, each by equality: the pages, table, code and log mode of one `Cell` (`host_move_cell`); the
     /// part's view its primary key, ascending, with no filter and no mark; the row its OnOpenPage left (`open_row`) the first
     /// row of the view, as stored (`Rec.FindFirst()`); and Rec now, as stored, on a position of the view that cell measured
-    /// (`P:R2=Yes`, `P:R3=Yes`). Another number of rows, another position or Rec on no stored row is not measured and keeps
-    /// main's path.
+    /// (`P:R2=Yes`, `P:R3=Yes`). On the first row Rec looks the same whether the Get found it or found nothing, so there
+    /// the procedure's Get must name that row's "No." (`P:R1=Yes`). Another number of rows, another position or Rec on no
+    /// stored row is not measured and keeps main's path.
     fn host_move_measured(
         &mut self,
         host: &St,
@@ -230,7 +238,7 @@ impl Session {
         child: &St,
         open_row: &[Value],
     ) -> Result<bool, Signal> {
-        let Some(cell) = self.host_move_cell(host, control, child) else {
+        let Some((cell, got)) = self.host_move_cell(host, control, child) else {
             return Ok(false);
         };
         let rec = self.page_rec(child);
@@ -247,16 +255,19 @@ impl Session {
         let Some(at) = rows.iter().position(|r| Self::same_values(r, &rec_fields)) else {
             return Ok(false);
         };
+        // "No." is the first field of `ROW_TABLE`.
+        let got_names_it = at != 0 || matches!(rows[at].first(), Some(Value::Code(no)) if no.as_str() == got);
         Ok(rows.first().is_some_and(|first| Self::same_values(first, open_row))
-            && cell.positions.contains(&(rows.len(), at)))
+            && cell.positions.contains(&(rows.len(), at))
+            && got_names_it)
     }
 
     /// The cell whose pages and code these are, each line by equality, with no extension and no subscriber: the host page
     /// (`HOST_PAGE`), the part page (`PART_PAGE`), their table (`ROW_TABLE`), the part's procedure the host calls
     /// (`PART_PROCEDURE`), and the one log codeunit the part's code calls, whole (the cell's `log`), in a mode the cell
     /// measured. The host, a page of its own that the test opened with OpenView and that stands on a row, calls a
-    /// procedure of part `child` in its control `control`.
-    fn host_move_cell(&self, host: &St, control: usize, child: &St) -> Option<&'static Cell> {
+    /// procedure of part `child` in its control `control`. With the cell comes the key that procedure's `Rec.Get` names.
+    fn host_move_cell(&self, host: &St, control: usize, child: &St) -> Option<(&'static Cell, String)> {
         let host_state = {
             let h = host.borrow();
             h.host.is_none() && h.opened_by_test && h.mode == PageMode::View && h.cursor == Cursor::Row
@@ -272,7 +283,7 @@ impl Session {
             return None;
         }
         let program = &engine.program;
-        CELLS.iter().find(|cell| {
+        CELLS.iter().find_map(|cell| {
             let mut names = Names::default();
             let mut calls = Callees::new();
             let pages = page_is(&engine, host_object, HOST_PAGE, &mut calls, &mut names)
@@ -288,17 +299,18 @@ impl Session {
                 });
             // The log: the one object other than the part that the pages and the part's procedures call.
             calls.extend(part_calls);
-            let Some(log) = (calls.iter().map(|&(o, _)| o)).find(|&o| o != part_object) else {
-                return false;
-            };
+            let log = (calls.iter().map(|&(o, _)| o)).find(|&o| o != part_object)?;
             let mut log_calls = Callees::new();
-            part_procedures
+            let is_cell = part_procedures
                 && calls.iter().all(|&(o, _)| o == part_object || o == log)
                 && !engine.events.any_subscriber_of(log)
                 && object_code_reads_as(program, log, cell.log, &mut log_calls, &mut names)
                 && names.bound('L') == Some(program.objects[log].name.as_str())
                 && log_calls.iter().all(|&(o, _)| o == log)
-                && self.log_mode_is(program, log, cell.modes)
+                && self.log_mode_is(program, log, cell.modes);
+            // Bound only when the host calls a procedure of the part (`PART_PROCEDURE`).
+            let got = names.bound('b').filter(|_| is_cell)?;
+            Some((cell, got.to_string()))
         })
     }
 
