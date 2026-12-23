@@ -1658,25 +1658,26 @@ impl Session {
             return refuse("ADR-062 section 2");
         }
         let word = access.op.word();
-        // The database event BC raises before the denial of a write that touches no row or an existing key.
-        let mut event = None;
+        // With database events on, BC raises the event before the denial of a write that touches no row or an existing
+        // key (corpus PR 2487). The gate raises none, so it refuses that write.
         match method {
             R::Insert if self.row_exists(rec)? => {
-                let triggers = !matches!(args, [] | [Value::Boolean(false)]);
-                self.row_state_write_denial(access, caller, triggers)?;
-                event = Some(GlobalOp::Insert);
-            }
-            // Rename's arguments are the new key: it has no RunTrigger. Its event carries the new and the old row, which
-            // the gate does not build: with database events on, it is refused.
-            R::Rename if !self.row_exists(rec)? => {
                 let t = self.table(rec)?;
-                let global = self.global_enabled(&t, GlobalOp::Rename)?;
-                self.row_state_write_denial(access, caller, global)?;
+                let triggers = !matches!(args, [] | [Value::Boolean(false)]);
+                let global = self.global_enabled(&t, GlobalOp::Insert)?;
+                self.row_state_write_denial(access, caller, triggers || global)?;
             }
-            R::Modify | R::Delete if !self.row_exists(rec)? => {
-                let triggers = matches!(args, [Value::Boolean(true)]);
-                self.row_state_write_denial(access, caller, triggers)?;
-                event = Some(if method == R::Modify { GlobalOp::Modify } else { GlobalOp::Delete });
+            // Rename's arguments are the new key: it has no RunTrigger.
+            R::Modify | R::Delete | R::Rename if !self.row_exists(rec)? => {
+                let t = self.table(rec)?;
+                let triggers = method != R::Rename && matches!(args, [Value::Boolean(true)]);
+                let op = match method {
+                    R::Modify => GlobalOp::Modify,
+                    R::Delete => GlobalOp::Delete,
+                    _ => GlobalOp::Rename,
+                };
+                let global = self.global_enabled(&t, op)?;
+                self.row_state_write_denial(access, caller, triggers || global)?;
             }
             R::Insert | R::Modify | R::Delete | R::Rename => {}
             R::ModifyAll | R::DeleteAll => {
@@ -1735,11 +1736,6 @@ impl Session {
                         assume(Assumption::InherentPermissionsLowerCaseLetters);
                     }
                 })?,
-        }
-        // Database events of a denied write on a missing row or an existing key run before its error (corpus PR 2487).
-        if let Some(op) = event {
-            let t = self.table(rec)?;
-            self.global_trigger(&t, op, rec, None)?;
         }
         let heads = self.engine.program.objects.heads();
         let name = &heads[rec.borrow().table as usize].name;
