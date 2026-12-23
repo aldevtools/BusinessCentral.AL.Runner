@@ -385,6 +385,7 @@ mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
 mod page_var_view;
+pub(crate) use page_var_view::ClearedRead;
 mod pageops;
 mod part_assist_edit;
 mod part_call_save_pins;

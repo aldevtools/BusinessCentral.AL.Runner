@@ -918,6 +918,7 @@ impl Session {
                     }
                 }
                 if args.is_empty() && !st.borrow().open {
+                    self.note_cleared_read(st, ClearedRead::Caption);
                     return Ok(Value::Text(self.page_caption(st).into()));
                 }
                 self.require_open(st)?;
@@ -987,10 +988,7 @@ impl Session {
                         // What it was set to, else the page's own `Editable` property (corpus
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
-                        None => {
-                            let own = !self.says_editable_false(st);
-                            Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
-                        }
+                        None => Ok(self.page_var_editable(st)),
                     };
                 }
                 match args.first() {
@@ -1058,7 +1056,7 @@ impl Session {
                     st.borrow_mut().set_lookup_mode(on);
                     Ok(Value::Null)
                 }
-                None => Ok(Self::page_var_lookup_mode(st)),
+                None => Ok(self.page_var_lookup_mode(st)),
             },
             // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
             PageMethod::SetRecord => match args.first() {

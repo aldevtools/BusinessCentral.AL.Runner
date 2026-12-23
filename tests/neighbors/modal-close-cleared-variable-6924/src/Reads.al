@@ -1,0 +1,323 @@
+table 70500 "CR Row" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+
+codeunit 70500 "CR State"
+{
+    SingleInstance = true;
+
+    var
+        M: Code[1];
+        Inits: Integer;
+        SeenExt: Integer;
+
+    procedure Reset() begin M := 'K'; Inits := 0; SeenExt := -1; end;
+    procedure SetMode(C: Code[1]) begin M := C; end;
+    procedure Mode(): Code[1] begin exit(M); end;
+    procedure Hit(C: Code[1]) begin if C = 'I' then Inits += 1; if M = C then Error('E-%1', C); end;
+    procedure InitCount(): Integer begin exit(Inits); end;
+    procedure SawExt(V: Integer) begin SeenExt := V; end;
+    procedure ExtSeen(): Integer begin exit(SeenExt); end;
+}
+
+codeunit 70501 "CR Assert"
+{
+    procedure AreEqual(E: Variant; A: Variant; M: Text)
+    begin
+        if Format(E) <> Format(A) then
+            Error('%1: %2 <> %3', M, E, A);
+    end;
+}
+
+page 70500 "CR Card"
+{
+    PageType = Card;
+    SourceTable = "CR Row";
+    Caption = 'CR Card';
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    var
+        S: Codeunit "CR State";
+        G: Integer;
+
+    trigger OnInit() begin S.Hit('I'); end;
+    trigger OnOpenPage() begin S.Hit('O'); end;
+    trigger OnFindRecord(Which: Text): Boolean begin S.Hit('F'); exit(Rec.Find(Which)); end;
+    trigger OnAfterGetRecord() begin S.Hit('G'); end;
+    procedure SetG(V: Integer) begin G := V; end;
+    procedure GetG(): Integer begin exit(G); end;
+}
+
+pageextension 70500 "CR Card Ext" extends "CR Card"
+{
+    var
+        SE: Codeunit "CR State";
+        EG: Integer;
+
+    trigger OnOpenPage() begin SE.SawExt(EG); end;
+    procedure SetEG(V: Integer) begin EG := V; end;
+}
+
+page 70501 "CR Plain"
+{
+    PageType = Card;
+    SourceTable = "CR Row";
+    Caption = 'CR Plain';
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+}
+
+page 70502 "CR Dialog"
+{
+    PageType = StandardDialog;
+    SourceTable = "CR Row";
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    var
+        G: Integer;
+
+    procedure SetG(V: Integer) begin G := V; end;
+    procedure GetG(): Integer begin exit(G); end;
+}
+
+page 70503 "CR Navigate"
+{
+    PageType = NavigatePage;
+    SourceTable = "CR Row";
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    var
+        G: Integer;
+
+    procedure SetG(V: Integer) begin G := V; end;
+    procedure GetG(): Integer begin exit(G); end;
+}
+
+codeunit 70502 "CR Tests"
+{
+    Subtype = Test;
+
+    var
+        S: Codeunit "CR State";
+        Assert: Codeunit "CR Assert";
+
+    local procedure Seed()
+    var
+        R: Record "CR Row";
+    begin
+        S.Reset();
+        if R.IsEmpty() then begin
+            R."No." := 1;
+            R.Insert();
+        end;
+        Commit();
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainH')]
+    procedure Editable_Only()
+    var
+        P: Page "CR Plain";
+    begin
+        Seed();
+        P.Editable(false);
+        S.SetMode('H');
+        asserterror P.RunModal();
+        Assert.AreEqual(true, P.Editable(), 'Editable');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainH')]
+    procedure Editable_Same()
+    var
+        P: Page "CR Plain";
+    begin
+        Seed();
+        P.Editable(true);
+        S.SetMode('H');
+        asserterror P.RunModal();
+        Assert.AreEqual(true, P.Editable(), 'Editable');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainH')]
+    procedure Caption_Only()
+    var
+        P: Page "CR Plain";
+    begin
+        Seed();
+        P.Caption('Mine');
+        S.SetMode('H');
+        asserterror P.RunModal();
+        Assert.AreEqual('CR Plain', P.Caption(), 'Caption');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainH')]
+    procedure Caption_Same()
+    var
+        P: Page "CR Plain";
+    begin
+        Seed();
+        S.SetMode('H');
+        asserterror P.RunModal();
+        Assert.AreEqual('CR Plain', P.Caption(), 'Caption');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure ExtGlobal_SecondRun()
+    var
+        P: Page "CR Card";
+    begin
+        Seed();
+        P.SetEG(6);
+        S.Reset();
+        S.SetMode('H');
+        asserterror P.RunModal();
+        S.SetMode('K');
+        P.RunModal();
+        Assert.AreEqual(0, S.ExtSeen(), 'extension global in the second run');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure OnInit_SecondRun()
+    var
+        P: Page "CR Card";
+    begin
+        Seed();
+        S.SetMode('H');
+        asserterror P.RunModal();
+        S.SetMode('K');
+        P.RunModal();
+        Assert.AreEqual(2, S.InitCount(), 'OnInit runs');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainH')]
+    procedure Run_Then_GetRecord()
+    var
+        P: Page "CR Plain";
+        R: Record "CR Row";
+    begin
+        Seed();
+        S.SetMode('H');
+        asserterror P.RunModal();
+        S.SetMode('K');
+        P.RunModal();
+        P.GetRecord(R);
+        Assert.AreEqual(1, R."No.", 'GetRecord after the second run');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainH')]
+    procedure Two_Failed_Runs_Then_LookupMode()
+    var
+        P: Page "CR Plain";
+    begin
+        Seed();
+        P.LookupMode(true);
+        S.SetMode('H');
+        asserterror P.RunModal();
+        asserterror P.RunModal();
+        Assert.AreEqual(false, P.LookupMode(), 'LookupMode');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure Source_OnInit()
+    begin
+        SourceClears('I');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure Source_OnOpenPage()
+    begin
+        SourceClears('O');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure Source_OnFindRecord()
+    begin
+        SourceClears('F');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure Source_OnAfterGetRecord()
+    begin
+        SourceClears('G');
+    end;
+
+    local procedure SourceClears(Src: Code[1])
+    var
+        P: Page "CR Card";
+        P2: Page "CR Card";
+    begin
+        Seed();
+        P.SetG(5);
+        S.SetMode(Src);
+        asserterror P.RunModal();
+        S.SetMode('K');
+        Assert.AreEqual(0, P.GetG(), 'global');
+        P2.RunModal();
+    end;
+
+    [Test]
+    [HandlerFunctions('DialogH')]
+    procedure Type_StandardDialog()
+    var
+        P: Page "CR Dialog";
+    begin
+        Seed();
+        P.SetG(5);
+        S.SetMode('H');
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.GetG(), 'global');
+    end;
+
+    [Test]
+    [HandlerFunctions('NavigateH')]
+    procedure Type_NavigatePage()
+    var
+        P: Page "CR Navigate";
+    begin
+        Seed();
+        P.SetG(5);
+        S.SetMode('H');
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.GetG(), 'global');
+    end;
+
+    [ModalPageHandler]
+    procedure PlainH(var TP: TestPage "CR Plain")
+    begin
+        if S.Mode() = 'H' then
+            Error('E-H');
+        TP.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure CardH(var TP: TestPage "CR Card")
+    begin
+        if S.Mode() = 'H' then
+            Error('E-H');
+        TP.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure DialogH(var TP: TestPage "CR Dialog")
+    begin
+        if S.Mode() = 'H' then
+            Error('E-H');
+        TP.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure NavigateH(var TP: TestPage "CR Navigate")
+    begin
+        if S.Mode() = 'H' then
+            Error('E-H');
+        TP.OK().Invoke();
+    end;
+}

@@ -20,7 +20,7 @@ impl Session {
                 return self.page_get_record(&before, args);
             }
             // A procedure call built the cleared page again: it answers from a blank Rec.
-            Self::note_cleared_difference(st, |_, _| true);
+            self.note_cleared_read(st, ClearedRead::Row);
         }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
