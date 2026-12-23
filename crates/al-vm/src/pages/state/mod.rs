@@ -816,6 +816,9 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
+    /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
+    pub part_open_row: Option<Vec<Value>>,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
@@ -985,7 +988,7 @@ pub struct PageState {
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
-    /// issue 7820); taken by `page_first_row`.
+    /// issue 7820; `host_moved_part_rec.rs`, issue 10668); taken by `page_first_row`.
     pub part_refind_forward: bool,
     /// A List with Editable = false opened for view lost its only row to an action and shows no row: a later action is not
     /// pinned and is refused (corpus:"LT RM Ws Gone Row Tests" SH_ListViewNotEditable_, awaiting).

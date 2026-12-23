@@ -43,10 +43,20 @@ pub(crate) fn measured_field(t: &TableDef, schema: &al_ir::Table, i: usize) -> b
         && f.id < 2_000_000_000
         && schema.fields.get(i).is_some_and(|s| s.declared_in == Some(t.object))
         && holding.len() == 1
-        && holding[0] > 0
-        && schema.keys[holding[0]].as_slice() == [i]
-        && schema.key_declared_in.get(holding[0]) == Some(&Some(t.object))
-        && schema.key_props.get(holding[0]).is_some_and(Vec::is_empty)
+        && plain_secondary_key_on(t, schema, holding[0], i)
+}
+
+/// Whether key `k` of database table `t` is a [`plain_secondary_key`] that holds field `i` alone.
+pub(crate) fn plain_secondary_key_on(t: &TableDef, schema: &al_ir::Table, k: usize, i: usize) -> bool {
+    schema.keys[k].as_slice() == [i] && plain_secondary_key(t, schema, k)
+}
+
+/// Whether key `k` of database table `t` is a secondary key that the table itself declares (no table extension) with no
+/// properties (`Enabled = false`, `Unique`, `SumIndexFields`, ...).
+pub(crate) fn plain_secondary_key(t: &TableDef, schema: &al_ir::Table, k: usize) -> bool {
+    k > 0
+        && schema.key_declared_in.get(k) == Some(&Some(t.object))
+        && schema.key_props.get(k).is_some_and(Vec::is_empty)
 }
 
 /// Which write hands a row to the columns.

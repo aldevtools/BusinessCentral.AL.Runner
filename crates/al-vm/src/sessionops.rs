@@ -18,6 +18,9 @@ pub(crate) struct SequenceChange {
     pub before: Sequence,
     pub restarted: bool,
     pub deleted: bool,
+    /// An asserterror kept the step (`Session::later_read_step_fate`): the later codeunits still see the sequence as
+    /// `before`.
+    pub kept_by_rollback: bool,
 }
 
 /// One `NumberSequence`.
@@ -522,7 +525,9 @@ impl Session {
             before,
             restarted: false,
             deleted: false,
+            kept_by_rollback: false,
         });
+        change.kept_by_rollback = false;
         match step {
             SequenceStep::Restart => change.restarted = true,
             SequenceStep::Delete => change.deleted = true,
