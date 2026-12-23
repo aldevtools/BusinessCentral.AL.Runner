@@ -472,7 +472,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads back. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: the operations that run now. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions and stale checks. `system_id_unique.rs`: the SystemId of an Insert is unique.
+- `records/` (62 files): `modify_in_insert.rs`: the SystemId error of a Modify inside its Insert. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads back. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: the operations that run now. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions and stale checks. `system_id_unique.rs`: the SystemId of an Insert is unique.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled (Active, CurrentKeyIndex, unique). Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
