@@ -139,7 +139,7 @@ impl Session {
     }
 
     /// Whether part `i` is the Provider of another part.
-    fn part_is_provider(&self, st: &St, i: usize) -> bool {
+    pub(super) fn part_is_provider(&self, st: &St, i: usize) -> bool {
         let engine = self.engine();
         page_of(&engine, st)
             .controls

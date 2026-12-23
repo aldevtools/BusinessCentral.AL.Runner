@@ -132,22 +132,9 @@ impl Session {
             && !self.declares(child, "onfindrecord")
             && !self.declares(child, "onnextrecord")
             && !self.runs_trigger(child, "onnewrecord")
-            && !self.provides_a_link(child)
+            && !self.part_is_provider(&pc.host, pc.idx)
             // Only where a line matches is the answer another than without the filter.
             && self.part_has_a_line(child)?)
-    }
-
-    fn provides_a_link(&self, child: &St) -> bool {
-        let Some((host, idx)) = child.borrow().host.clone() else {
-            return false;
-        };
-        host.upgrade().is_some_and(|host| {
-            let engine = self.engine();
-            page_of(&engine, &host)
-                .controls
-                .iter()
-                .any(|c| c.part_link.as_ref().is_some_and(|l| l.provider == Some(idx)))
-        })
     }
 
     fn part_has_a_line(&mut self, child: &St) -> Result<bool, Signal> {
