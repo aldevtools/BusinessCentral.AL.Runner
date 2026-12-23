@@ -15,3 +15,28 @@ SQ Prices B::SQ_B_OnlyValid_View_Empty	REFUSED CurrPage.Update on a page that sh
 SQ Prices B::SQ_B_OnlyValid_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
 SQ Prices C::SQ_C_OnlyValid_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
 SQ Prices C::SQ_C_OnlyValid_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+# Property cells (NpCell*.al): the second open shows no row and the view then gains rows, as above.
+NP C01 Tests::C01_ODataKey_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C01 Tests::C01_ODataKey_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C03 Tests::C03_NoShowFilter_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C03 Tests::C03_NoShowFilter_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C07 Tests::C07_NoInsert_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C07 Tests::C07_NoInsert_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C10 Tests::C10_NotEditable_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C10 Tests::C10_NotEditable_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C15 Tests::C15_MultiNew_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C15 Tests::C15_MultiNew_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C16 Tests::C16_ViewSorting_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C16 Tests::C16_ViewSorting_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C35 Tests::C35_Numbers_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+NP C35 Tests::C35_Numbers_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+# MultipleNewLines: BC's Last() under OpenEdit reads the empty lines too. MultiLine: a control property no cell measures.
+NP C15 Tests::C15_MultiNew_Edit_Last	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_View_First	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_View_Last	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_View_Kept	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_View_Empty	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_Edit_First	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_Edit_Last	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_Edit_Kept	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+NP C43 Tests::C43_MultiLine_Edit_Empty	REFUSED CurrPage.Update on a list whose filters left the row it stands on

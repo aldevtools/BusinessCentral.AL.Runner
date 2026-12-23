@@ -393,7 +393,7 @@ impl Session {
         // SpPropertyTests1.al:425 to SpPropertyTests2.al:140, :254 and :311.
         const WIDENED_CONTROL: [&str; 3] = ["editable", "visible", "showcaption"];
         // The probe of `list-left-row-settle-any-view`.
-        const ANY_VIEW_CONTROL: [&str; 13] = [
+        const ANY_VIEW_CONTROL: [&str; 14] = [
             "enabled",
             "optioncaption",
             "quickentry",
@@ -407,6 +407,7 @@ impl Session {
             "width",
             "decimalplaces",
             "blankzero",
+            "image",
         ];
         let engine = self.engine();
         let object = st.borrow().object as usize;
