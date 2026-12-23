@@ -261,7 +261,11 @@ impl Session {
         if !own || modified || !self.batch_keeps_versions(at) || self.insert_buffer_size(object).is_none() {
             return;
         }
-        assume(Assumption::InsertBufferVersionRead);
+        // A read of one waiting row sends it: corpus RowVersionSendOrder.al:1159-1204
+        // (`RowVersionSend_PlainInsert_BufferReadFirst`). The send of several waiting rows is not pinned.
+        if self.tx.open.row_versions.pending_inserts[at].4 > 1 {
+            assume(Assumption::InsertBufferVersionRead);
+        }
         self.send_entry(at);
     }
 
