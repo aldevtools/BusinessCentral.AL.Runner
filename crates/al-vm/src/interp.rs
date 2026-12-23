@@ -1822,7 +1822,7 @@ impl Session {
         crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         r.touched = true;
         r.assigned = true;
-        r.load.written = true;
+        r.load.write_mark = true;
         if r.load.partial {
             r.load.written(pos);
         }
@@ -2085,7 +2085,7 @@ impl Session {
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
                         d.load.partial = load.partial;
-                        d.load.written = load.written;
+                        d.load.write_mark = load.write_mark;
                         drop(d);
                     }
                     if let ir::Place::Global(i) = p {

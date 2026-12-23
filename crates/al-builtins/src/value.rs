@@ -1763,7 +1763,7 @@ pub struct LoadState {
     pub partial: bool,
     /// AL code wrote the record or calculated a field of it since the last `Clear`; `Init` keeps
     /// it. Read only by `AreFieldsLoaded` (al-vm `partial.rs`).
-    pub written: bool,
+    pub write_mark: bool,
 }
 
 impl LoadState {

@@ -62,11 +62,11 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     }
 }
 
-/// The record operations besides an assignment that make `AreFieldsLoaded` answer true (`LoadState::written`).
+/// The record operations besides an assignment that make `AreFieldsLoaded` answer true (`LoadState::write_mark`).
 pub(crate) fn note_write_op(method: al_builtins::record_op::RecordOp, r: &mut al_builtins::value::RecordState) {
     use al_builtins::record_op::RecordOp::{Insert, Modify, SetPosition, TransferFields, Validate};
     if matches!(method, Insert | Modify | SetPosition | TransferFields | Validate) {
-        r.load.written = true;
+        r.load.write_mark = true;
     }
 }
 
@@ -563,10 +563,10 @@ impl Session {
                     if !self.untouched_since_fresh(t, &r) {
                         return Ok(Value::Boolean(true));
                     }
-                    if r.load.written {
+                    if r.load.write_mark {
                         assume(Assumption::LoadFieldsWritten);
                     }
-                    return Ok(Value::Boolean(r.load.written));
+                    return Ok(Value::Boolean(r.load.write_mark));
                 };
                 // A Blob reads as loaded on a record that holds a partial fetch, requested or not (record/
                 // corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
@@ -584,7 +584,7 @@ impl Session {
                 // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). After a write or a
                 // calculation every field reads loaded, system fields too (assumption `load-fields-written`).
                 if b.cleared {
-                    if r.load.written {
+                    if r.load.write_mark {
                         assume(Assumption::LoadFieldsWritten);
                         return Ok(Value::Boolean(true));
                     }

@@ -125,7 +125,7 @@ struct LoadNode {
     list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
-    written: bool,
+    write_mark: bool,
 }
 
 #[derive(Debug)]
@@ -415,7 +415,7 @@ impl Walker<'_> {
             list,
             buffer,
             partial,
-            written,
+            write_mark,
         } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
@@ -451,7 +451,7 @@ impl Walker<'_> {
             list: list.clone(),
             buffer,
             partial: *partial,
-            written: *written,
+            write_mark: *write_mark,
         })
     }
 
@@ -680,7 +680,7 @@ impl Maker<'_> {
                 row_cache: Default::default(),
             }),
             partial: l.partial,
-            written: l.written,
+            write_mark: l.write_mark,
         }
     }
 

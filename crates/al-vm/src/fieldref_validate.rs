@@ -31,7 +31,7 @@ impl Session {
             let kind = || self.blob_field_kind(t.object as usize, pos);
             *v = crate::blob_transfer::moved(Some(&cur), v.clone(), BlobMove::FieldRefValidate, Holder::Other, kind)?;
         }
-        rec.borrow_mut().load.written = true;
+        rec.borrow_mut().load.write_mark = true;
         self.validate_at(crate::records::ValidateSite::FieldRef, rec, &mut a)
     }
 
