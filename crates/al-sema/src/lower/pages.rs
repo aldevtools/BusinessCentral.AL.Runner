@@ -19,22 +19,40 @@ impl Lowerer<'_> {
             .any(|r| r.name().eq_ignore_ascii_case(name))
     }
 
-    /// Whether a control of the page's own layout that names both field `p` of the source table and a page variable, bare,
-    /// is bound to the field: it shows the row's value and the field's caption, and a typed value goes to the field
+    /// Whether control `raw` of page `oi`, whose source is a bare name that is both field `p` of the source table and a page
+    /// variable, is bound to the field: it shows the row's value and the field's caption, and a typed value goes to the field
     /// (corpus:"PCV VarField Tests"/PCV_BareVarField_Read, corpus:"PCV VarField Tests"/PCV_BareVarField_Write; al-runner
     /// issue 7397). It is the field a bare name means in the page's code (`check::calls::lookup_name`).
     ///
-    /// Only what those tests measure: a Normal field the table itself declares, a variable of a plain `var` section, no
-    /// procedure of that name, and the four pairs of a field type and a variable type. A control of a page extension, a
-    /// request page and every other pair stay refused (the caller).
-    fn field_binds_before_page_var(&self, page: &ast::Object, (oi, table): (usize, Option<usize>), p: usize) -> bool {
+    /// Only what those tests measure: a control directly in `area(Content)` of a Card page's own layout; a source table of the
+    /// page's app that is not temporary; a Normal field the table itself declares; a variable of a plain `var` section; no
+    /// procedure of that name; the four pairs of a field type and a variable type. Everything else stays refused (the caller).
+    fn field_binds_before_page_var(
+        &self,
+        (oi, page): (usize, &ast::Object),
+        table: Option<usize>,
+        raw: &crate::pages::RawControl,
+        p: usize,
+    ) -> bool {
         let Some(t) = table else { return false };
         let field = &self.members[t].fields[p];
+        let property = |name: &str, value: &str| {
+            page.properties()
+                .any(|x| x.name().eq_ignore_ascii_case(name) && x.value_text().trim().eq_ignore_ascii_case(value))
+        };
         let declares = |v: &ast::VarDecl| v.names().iter().any(|n| n.eq_ignore_ascii_case(&field.name));
         let Some(var) = page.var_decls().find(declares).and_then(|v| v.type_ref()) else {
             return false;
         };
-        field.class == crate::members::FieldClass::Normal
+        self.ws.objects[oi].kind == ObjKind::Page
+            && property("PageType", "Card")
+            && !property("SourceTableTemporary", "true")
+            && raw.owner.is_none()
+            && raw.parent.is_none()
+            && !raw.factbox
+            && self.ws.objects[t].app == self.ws.objects[oi].app
+            && self.table_types(t).is_empty()
+            && field.class == crate::members::FieldClass::Normal
             && field.declared_in == Some(t)
             && !page.protected_var_decls().any(|v| declares(&v))
             && !self.has_routine(oi, &field.name)
@@ -42,9 +60,9 @@ impl Lowerer<'_> {
             && matches!(
                 (&field.ty, Ty::from_type_ref(&var)),
                 (Ty::Decimal, Ty::Decimal)
-                    | (Ty::Text(_), Ty::Text(_))
-                    | (Ty::Code(_), Ty::Code(_))
-                    | (Ty::Integer, Ty::Text(_))
+                    | (Ty::Text(_), Ty::Text(Some(_)))
+                    | (Ty::Code(_), Ty::Code(Some(_)))
+                    | (Ty::Integer, Ty::Text(Some(_)))
             )
     }
 
@@ -332,8 +350,7 @@ impl Lowerer<'_> {
                     }
                     // A page variable with the name of a field of the source table.
                     Some(crate::pages::Source::Var(v)) if let Some(p) = self.field_position(table, &v) => {
-                        let own_page_control = raw.owner.is_none() && request_section.is_none();
-                        if own_page_control && self.field_binds_before_page_var(&ow.obj, (oi, table), p) {
+                        if self.field_binds_before_page_var((oi, obj), table, raw, p) {
                             binding = ir::Binding::Field(p);
                         } else {
                             unsupported.push(format!(

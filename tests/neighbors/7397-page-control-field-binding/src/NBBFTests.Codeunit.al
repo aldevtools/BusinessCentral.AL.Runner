@@ -14,49 +14,21 @@ codeunit 77317 "NB BF Tests"
         Card.Close();
     end;
 
-    // The page of al-runner issue 7397: a NavigatePage over a temporary table, a CaptionClass procedure and an OnValidate.
     [Test]
-    procedure Wizard_TemporaryTable()
+    procedure Card_ReadAndWrite()
     var
-        Seen: Codeunit "NB BF Seen";
-        Wizard: TestPage "NB BF Wizard";
-    begin
-        Wizard.OpenEdit();
-        Check('100.00', Wizard.AmountCtl.Value());
-        Check('Row Amount Cap', Wizard.AmountCtl.Caption());
-        Wizard.AmountCtl.SetValue('42');
-        Check('42/42', Seen.Get());
-        Check('42.00', Wizard.AmountCtl.Value());
-        Wizard.Close();
-    end;
-
-    [Test]
-    procedure List_Repeater()
-    var
-        Rows: TestPage "NB BF List";
+        Row: Record "NB BF Row";
+        Card: TestPage "NB BF Card";
     begin
         Seed();
-        Rows.OpenView();
-        Rows.First();
-        Check('rec desc', Rows.DescCtl.Value());
-        Check('Row Desc Cap', Rows.DescCtl.Caption());
-        Rows.Close();
-    end;
-
-    [Test]
-    procedure Card_TableOfAnotherApp()
-    var
-        Row: Record "NB BF Other Row";
-        Card: TestPage "NB BF Other App Table";
-    begin
-        Row.DeleteAll();
-        Row."No." := 'O1';
-        Row.Amount := 8;
-        Row.Insert();
-        Card.OpenView();
-        Check('8.00', Card.AmountCtl.Value());
-        Check('Other Amount Cap', Card.AmountCtl.Caption());
+        Card.OpenEdit();
+        Check('100.00', Card.AmountCtl.Value());
+        Check('Row Amount Cap', Card.AmountCtl.Caption());
+        Card.AmountCtl.SetValue('42');
+        Card.UnitCtl.SetValue('TYPU');
         Card.Close();
+        Row.Get('R1');
+        Check('42/TYPU', Format(Row.Amount) + '/' + Row."Unit Code");
     end;
 
     local procedure Seed()

@@ -80,6 +80,64 @@ page 77314 "NB BF Other App Table"
         Amount: Decimal;
 }
 
+page 77319 "NB BF Card"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(AmountCtl; Amount) { }
+            field(UnitCtl; "Unit Code") { }
+        }
+    }
+
+    var
+        Amount: Decimal;
+        "Unit Code": Code[10];
+}
+
+page 77334 "NB BF Group"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(G) { field(AmountCtl; Amount) { } }
+        }
+    }
+
+    var
+        Amount: Decimal;
+}
+
+page 77335 "NB BF No Page Type"
+{
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(AmountCtl; Amount) { }
+        }
+    }
+
+    var
+        Amount: Decimal;
+}
+
 page 77315 "NB BF No Clash"
 {
     PageType = Card;
