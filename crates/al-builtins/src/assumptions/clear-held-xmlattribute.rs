@@ -6,12 +6,12 @@ ClearHeldXmlAttribute => {
     awaiting: Awaiting {
         issues: &[11212],
         cases: &[
-            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_EveryMember"#,
-            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_EveryKind"#,
-            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_SecondVariable"#,
-            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_ElementKeepsIt"#,
-            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_OtherHoldersStayLinked"#,
-            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_Places"#,
+            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_MembersOfClearedVariable_RaiseNotInitializedExceptAsXmlNode"#,
+            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_EveryKindOfAttribute_VariableIsNotInitialized"#,
+            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_SecondVariableAndNode_KeepTheAttribute"#,
+            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_AttributeOnElement_StaysOnTheElement"#,
+            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_ValueSetThroughSecondVariable_ShowsInNodeAndElement"#,
+            r#"corpus-pr2639:"LT UL Clear Xml Ref"/ClearXmlAttribute_ParameterArrayAndGlobal_ClearsOnlyThatVariable"#,
         ],
         since: "2026-12-23",
     },
