@@ -45,8 +45,10 @@
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
 //! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a value the test saved on
-//!   the key of a new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's DataCaptionFields and a filter the List rule adds the
-//!   filter value, which no cell measures; without, both rules read the caption alone, as main does);
+//!   the key of a new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
+//!   on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's
+//!   DataCaptionFields and a filter the List rule adds the filter value, which no cell measures; without, both rules read
+//!   the caption alone, as main does);
 //! - a caption set with `CurrPage.Caption` anywhere else, by an OnOpenPage that does more, or read on another route, and a
 //!   page extension that sets a property;
 //! - a temporary record (`rec.temporary`: a temporary `Rec` passed in, `SourceTableTemporary` on the page, `TableType =
@@ -187,8 +189,8 @@ fn page_shape(s: &PageState) -> Option<Shape> {
 /// Whether no code could change the row the caption reads, as on the served cells' pages and tables: the ListPart, its
 /// page extensions and its table declare no trigger (page, control, table or field), no page extension sets a property,
 /// the table has no table extension, and nothing subscribes to the events of any of them. Which value BC reads around a
-/// trigger that changes the row is not measured (the trigger pages of corpus PR 2246, CurrPage.Caption and the temporary
-/// source table filled in OnOpenPage, keep main's path). `caption_trigger`: the page's one trigger may be the measured
+/// trigger that changes the row is not measured (the temporary source table of corpus PR 2246, filled
+/// in OnOpenPage, keeps main's path). `caption_trigger`: the page's one trigger may be the measured
 /// OnOpenPage, which only sets the caption (`sets_only_the_caption`).
 fn runs_no_code(engine: &crate::Engine, object: usize, table_object: usize, caption_trigger: bool) -> bool {
     let objects = &engine.program.objects;
