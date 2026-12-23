@@ -39,7 +39,7 @@ codeunit 50100 "N Call Stack Mark"
     var
         Log: Record "N Log" temporary;
     begin
-        Binary(Log, 65, 0, 208, 253);
+        Binary(Log, 1, 0, 208, 253);
         Check(Log.Content.Length(), 4);
     end;
 
@@ -49,12 +49,14 @@ codeunit 50100 "N Call Stack Mark"
     var
         Log: Record "N Log" temporary;
         InStr: InStream;
+        First: Byte;
     begin
-        Binary(Log, 239, 183, 144);
+        Binary(Log, 1, 239, 183, 144);
         Log.Content.CreateInStream(InStr);
+        InStr.Read(First);
         if InStr.EOS() then
             Error('at end');
-        Check(InStr.Position(), 1);
+        Check(InStr.Position(), 2);
     end;
 
     // The default encoding reads the three bytes as three characters, and the text written on is as long.
@@ -67,7 +69,7 @@ codeunit 50100 "N Call Stack Mark"
         OutStr: OutStream;
         Line: Text;
     begin
-        Binary(Log, 97, 239, 183, 144, 98);
+        Binary(Log, 1, 239, 183, 144, 98);
         Log.Content.CreateInStream(InStr);
         InStr.ReadText(Line);
         Check(StrLen(Line), 5);
@@ -176,7 +178,7 @@ codeunit 50100 "N Call Stack Mark"
         Refused(Copy.Content.Length());
     end;
 
-    // The source remembers the call stack text; the copy of its bytes holds a control byte (0x14 for the paragraph sign).
+    // The source remembers the call stack text; the copy of its bytes holds a control byte (0x01).
     [Test]
     procedure CallStack_CopyStream_ControlByte()
     var
@@ -187,7 +189,7 @@ codeunit 50100 "N Call Stack Mark"
         SourceStr: OutStream;
     begin
         Log.Content.CreateOutStream(SourceStr);
-        SourceStr.WriteText('¶' + Collected());
+        SourceStr.WriteText(Control() + Collected());
         Log.Content.CreateInStream(InStr);
         Target.Content.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr);
@@ -204,7 +206,7 @@ codeunit 50100 "N Call Stack Mark"
         SourceStr: OutStream;
     begin
         Log.Content.CreateOutStream(SourceStr);
-        SourceStr.WriteText('¶' + Collected());
+        SourceStr.WriteText(Control() + Collected());
         Log.Content.CreateInStream(InStr);
         Target.Content.CreateOutStream(OutStr);
         CopyStream(OutStr, InStr, 250);
@@ -227,6 +229,159 @@ codeunit 50100 "N Call Stack Mark"
         Target.Content.CreateOutStream(OutStr);
         OutStr.WriteText(All);
         Refused(Target.Content.Length());
+    end;
+
+    // Routes that carry the bytes alone: content that reads as text as a whole is a call stack text.
+    [Test]
+    procedure CallStack_ByteLoop_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+    begin
+        Written(Log, TextEncoding::MSDos);
+        ByteLoop(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_ByteLoop_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+    begin
+        Written(Log, TextEncoding::MSDos);
+        ByteLoop(Log, Target);
+        ReadAllLines(Target);
+    end;
+
+    [Test]
+    procedure CallStack_ByteLoop_ParagraphAndSection()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText('¶§' + Collected());
+        ByteLoop(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    // A Windows stream writes a-umlaut as one byte E4, which is no valid UTF-8.
+    [Test]
+    procedure CallStack_ByteLoop_WindowsUmlaut()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr, TextEncoding::Windows);
+        OutStr.WriteText('ä' + Collected());
+        ByteLoop(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_ByteLoop_Utf16_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+    begin
+        Written(Log, TextEncoding::UTF16);
+        ByteLoop(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_File_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+    begin
+        Written(Log, TextEncoding::MSDos);
+        FileRoundTrip(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_File_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+    begin
+        Written(Log, TextEncoding::MSDos);
+        FileRoundTrip(Log, Target);
+        ReadAllLines(Target);
+    end;
+
+    [Test]
+    procedure CallStack_ControlByte_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(Control() + Collected());
+        ReadAllLines(Log);
+    end;
+
+    local procedure ByteLoop(var Source: Record "N Log" temporary; var Target: Record "N Log" temporary)
+    var
+        InStr: InStream;
+        OutStr: OutStream;
+        B: Byte;
+    begin
+        Source.Content.CreateInStream(InStr);
+        Target.Content.CreateOutStream(OutStr);
+        while InStr.Read(B) > 0 do
+            OutStr.Write(B);
+    end;
+
+    local procedure FileRoundTrip(var Source: Record "N Log" temporary; var Target: Record "N Log" temporary)
+    var
+        F: File;
+        InStr: InStream;
+        FromFile: InStream;
+        OutStr: OutStream;
+        ToFile: OutStream;
+        Name: Text;
+    begin
+        Name := 'n9584.bin';
+        F.Create(Name);
+        F.CreateOutStream(ToFile);
+        Source.Content.CreateInStream(InStr);
+        CopyStream(ToFile, InStr);
+        F.Close();
+        F.Open(Name);
+        F.CreateInStream(FromFile);
+        Target.Content.CreateOutStream(OutStr);
+        CopyStream(OutStr, FromFile);
+        F.Close();
+    end;
+
+    // The line that holds the untracked frames is as long as no one knows.
+    local procedure ReadAllLines(var Log: Record "N Log" temporary)
+    var
+        InStr: InStream;
+        Line: Text;
+        Longest: Integer;
+        I: Integer;
+    begin
+        Log.Content.CreateInStream(InStr);
+        for I := 1 to 20 do begin
+            InStr.ReadText(Line);
+            if StrLen(Line) > Longest then
+                Longest := StrLen(Line);
+        end;
+        Refused(Longest);
+    end;
+
+    local procedure Control(): Text
+    var
+        C: Char;
+    begin
+        C := 1;
+        exit(Format(C));
     end;
 
     local procedure Binary(var Log: Record "N Log" temporary; A: Byte; B: Byte; C: Byte)
