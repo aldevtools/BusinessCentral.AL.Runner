@@ -908,20 +908,18 @@ impl Session {
         self.group1_refusal(taken_back, op)
     }
 
-    /// The filters the cells of corpus PR 2363 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
+    /// The filters the cells of corpus PRs 2363 and 2378 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
     /// `FieldNoGlobalFilterMatrixKeys.al`): every filter of the entry is on a field of a measured type (Integer, BigInteger,
-    /// Decimal, Date, Time, DateTime, Boolean, Option, Enum, Text, Code or Guid), in the primary key (one field or two) or
-    /// outside it, an extension field included. The read takes the table's definition: in the cells of corpus PR 2363 no
-    /// number of extensions (of one app or several), key fields or filtered fields changed an answer, so none is counted here.
-    /// The cells have no table of several extensions that also holds a trigger or an event subscriber
-    /// ([`Self::several_extensions_run_code`]): that keeps main's result. They have no filter on another type (Duration,
-    /// Byte, Char, DateFormula): those keep the refusal.
+    /// Decimal, Date, Time, DateTime, Boolean, Option, Enum, Text, Code or Guid), in the primary key or outside it, an
+    /// extension field included. The read takes the table's definition: no number of extensions (of one app or several),
+    /// key fields or filtered fields changed an answer, and no trigger or subscriber of the table or of its extensions ran,
+    /// so none is counted here. The cells have no filter on another type (Duration, Byte, Char, DateFormula): those keep
+    /// the refusal.
     fn entry_definition_read_measured(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
-        !self.several_extensions_run_code(&t)
-            && e.filters.iter().all(|f| {
+        e.filters.iter().all(|f| {
                 t.fields.get(f.field).is_some_and(|d| {
                     matches!(
                         d.ty,
@@ -939,22 +937,7 @@ impl Session {
                             | RtType::Guid
                     )
                 })
-            })
-    }
-
-    /// A table of two or more table extensions that holds a trigger (its own or an extension's) or an event subscriber: the
-    /// cells of corpus PR 2363 combine several extensions only with objects that run no code, and triggers or subscribers only
-    /// with none or one extension (assumption `table-definition-ignores-global-filter-group-one`).
-    fn several_extensions_run_code(&self, t: &TableDef) -> bool {
-        let program = &self.engine.program;
-        let Some(schema) = &program.objects[t.object as usize].table else {
-            return true;
-        };
-        let has_trigger = |o: usize| program.objects[o].routines.iter().any(|r| r.is_trigger);
-        schema.extensions.len() >= 2
-            && (has_trigger(t.object as usize)
-                || schema.extensions.iter().any(|&e| has_trigger(e))
-                || self.engine.events.any_subscriber_of(t.object as usize))
+        })
     }
 
     fn group1_refusal<T>(&self, taken_back: bool, op: Group1Op) -> Result<T, Signal> {

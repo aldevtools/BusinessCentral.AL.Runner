@@ -220,7 +220,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_TwoExtensionsWithTrigger_StaysRefused()
+    procedure Fresh_TwoExtensionsWithTrigger_Runs()
     var R: Record "FN Row Two Ext Trig"; Fresh: Record "FN Row Two Ext Trig";
     begin
         R.FilterGroup(1);

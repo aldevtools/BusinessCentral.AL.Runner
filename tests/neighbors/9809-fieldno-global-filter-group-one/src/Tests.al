@@ -360,7 +360,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TwoExtensionsOwnTriggerStaysRefused()
+    procedure FieldNo_FreshVariable_TwoExtensionsOwnTriggerRuns()
     var R: Record "FNN Row Two Own Trig"; Fresh: Record "FNN Row Two Own Trig";
     begin
         R.FilterGroup(1);
@@ -370,7 +370,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TwoExtensionsExtensionTriggerStaysRefused()
+    procedure FieldNo_FreshVariable_TwoExtensionsExtensionTriggerRuns()
     var R: Record "FNN Row Two Ext Trig"; Fresh: Record "FNN Row Two Ext Trig";
     begin
         R.FilterGroup(1);
@@ -380,7 +380,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TwoExtensionsSubscriberStaysRefused()
+    procedure FieldNo_FreshVariable_TwoExtensionsSubscriberRuns()
     var R: Record "FNN Row Two Subscribed"; Fresh: Record "FNN Row Two Subscribed";
     begin
         R.FilterGroup(1);
