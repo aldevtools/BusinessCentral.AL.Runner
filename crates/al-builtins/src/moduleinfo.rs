@@ -234,9 +234,10 @@ pub fn writes_var_on_error(id: crate::builtin_id::BuiltinId) -> bool {
 fn not_found_read() -> Signal {
     assume(Assumption::ModuleInfoReadAfterFailedLookup);
     Signal::Uncatchable(Box::new(AlError {
-        message: "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance \
+        message:
+            "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance \
                   of an object."
-            .into(),
+                .into(),
         ..Default::default()
     }))
 }
