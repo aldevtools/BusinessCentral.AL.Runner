@@ -1472,8 +1472,9 @@ impl Session {
             return;
         }
         if call.dispatch == Dispatch::Subscriber {
-            // A CRM record of a page's or report's event keeps the caller's view, unmarked (main): no cell has that shape.
-            if s.crm && call.event_arg(index) == EventArg::PublisherByValueOther {
+            // A page's or report's event keeps main where the record is of another company (ChangeCompany), of a CRM table
+            // or holds a page link: the caller's view, unmarked. No cell has that shape.
+            if call.event_arg(index) == EventArg::PublisherByValueOther && !session_table_view(&s) {
                 return;
             }
             let table = self.engine.program.objects[s.table as usize].table.as_ref();
