@@ -12,8 +12,8 @@
 //!   source table (Ctl_Empty_OpenEdit `CardTrue`). Field-linked and plain unlinked ones are `part_host_says_no`'s.
 
 use super::*;
-use al_builtins::record_op::RecordOp;
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::record_op::RecordOp;
 
 /// The filter group of the filter that leaves a part without rows. No `FilterGroup(..)` of AL reads or writes it, so the
 /// part's own filters read as before.
@@ -72,7 +72,10 @@ impl Session {
     /// follows keeps the earlier answer.
     pub(in crate::pages) fn forget_no_row(&mut self, st: &St) {
         if self.has_source(st) {
-            self.page_rec(st).borrow_mut().filters.retain(|f| f.group != NO_ROW_GROUP);
+            self.page_rec(st)
+                .borrow_mut()
+                .filters
+                .retain(|f| f.group != NO_ROW_GROUP);
         }
     }
 
