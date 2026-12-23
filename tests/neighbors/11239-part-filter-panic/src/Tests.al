@@ -226,3 +226,194 @@ codeunit 79759 "NB SL Sourced Host"
     end;
 }
 
+codeunit 79760 "NB SL Linked"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Linked Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79761 "NB SL Card Part"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Card Part Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79762 "NB SL Control Trigger"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Control Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79763 "NB SL Property"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Prop Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79764 "NB SL Host Extension"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Ext Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79765 "NB SL Part Extension"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Ext Part Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79766 "NB SL Subscriber"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Sub Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First WHEEL');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79767 "NB SL No Match"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'BELL');
+        Assert.IsFalse(Host.Lines.First(), 'First BELL');
+        Host.Close();
+    end;
+}
+
