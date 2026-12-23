@@ -74,8 +74,9 @@ impl Session {
         v
     }
 
-    /// A record a procedure returns does not answer UpdLock after a `FindSet(true)` (corpus-pr2621:"LT FSU Read Isolation
-    /// Tests"). Only a record with that note is copied; every other one is handed back as before.
+    /// A record a procedure returns does not answer UpdLock after a `FindSet(true)`
+    /// (corpus-pr2621:"LT FSU Read Isolation Tests"). Only a record with that note is copied; every other one is handed
+    /// back as before.
     pub(crate) fn returned_record(ret: &Option<RtType>, value: Value) -> Value {
         match value {
             Value::Record(rc)
