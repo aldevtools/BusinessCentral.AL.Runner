@@ -63,7 +63,7 @@ impl Session {
         if st.borrow().open {
             self.mark_closed(st);
         }
-        let mut fresh = PageState::closed(st.borrow().object);
+        let fresh = PageState::closed(st.borrow().object);
         let old = std::mem::replace(&mut *st.borrow_mut(), fresh);
         st.borrow_mut().before_failed_run = Some(Rc::new(RefCell::new(old)));
     }
