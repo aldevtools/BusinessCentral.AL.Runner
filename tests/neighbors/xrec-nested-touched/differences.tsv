@@ -152,5 +152,5 @@ XWP Tests::Keep_VariantCopy_ModifyTrue	ASSUMED xrec-copy-at-call corpus PR 2555 
 XSP Tests::CardAction_HoldsSystemIdError	ASSUMED xrec-copy-at-call corpus PR 2555 StepSave_*: an action of a Card holds the error and does not run
 XSP Tests::CardNext_HoldsSystemIdError	ASSUMED xrec-copy-at-call corpus PR 2555 StepSave_*: Next of a Card holds the error and answers No
 XSP Tests::CardPrevious_HoldsSystemIdError	ASSUMED xrec-copy-at-call corpus PR 2555 StepSave_*: Previous of a Card holds the error and answers No
-XSP Tests::CardTypedKey_CloseKeepsRefusal	REFUSED as on main: a save whose row is not stored (pages/draft.rs); only the flag is new
+XSP Tests::CardTypedKey_CloseKeepsRefusal	REFUSED a page saves a changed row that is no longer stored
 XSP Tests::ListNext_DoesNotHold	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: the Modify raises it. Not served: BC holds it at the Next of a List (probe4), head raises it out of Next (al-runner issue 11381); main writes the row silently
