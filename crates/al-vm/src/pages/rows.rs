@@ -2857,7 +2857,7 @@ impl Session {
                         && page_rec.borrow().fields.len() == r.borrow().fields.len()
                     {
                         let fields = page_rec.borrow().fields.clone();
-                        // `identical` misses some Blob state (Modify on a temporary source), so the values are always taken.
+                        // `identical` misses the state a Modify in the page saved, so the values are always taken.
                         let observable = !Value::all_identical(&fields, &r.borrow().fields)
                             || fields.iter().any(|f| matches!(f, Value::Blob(_)));
                         if observable && !matches!(answer, "LookupOK") {
