@@ -284,6 +284,7 @@ impl Session {
             media_removed: _,
             bulk_modify: _,
             variant_refs: _,
+            param_arrays: _,
             set_value_from_variant: _,
             written_arg: _,
             lone_assert: _,

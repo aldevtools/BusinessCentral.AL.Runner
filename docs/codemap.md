@@ -439,6 +439,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
+- `param_arrays.rs`: Arrays holding a by-value array parameter's elements. Entry: `Session::note_returned_param_array`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
 - `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.

@@ -212,6 +212,7 @@ mod option_caption_same_as_names_evaluate;
 mod option_decimal;
 mod option_to_decimal;
 mod pageworks_probes;
+mod param_array_after_return;
 mod partner_gaps_1;
 mod permission_dependency_reads;
 mod permission_moved_table;

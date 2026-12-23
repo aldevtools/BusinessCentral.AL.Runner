@@ -853,6 +853,7 @@ impl Session {
                 for r in indexes {
                     release(f, *r, nl);
                 }
+                self.refuse_param_array_element(&v)?;
                 Self::returned_element(&v, dims, &ints)?
             }
             AuxSite::QueryColumn { column, global } => self.query_column(v, *column, global.map(|g| (f.object, g)))?,
@@ -1635,6 +1636,10 @@ impl Session {
             {
                 copy_array_row_back = Some(v.clone());
             }
+            let engine = self.engine.clone();
+            let src_is_variable = matches!(site.args.get(1), Some(ir::Arg::Ref(_)));
+            let routine = &engine.program.objects[f.object].routines[f.routine];
+            self.copy_array_param_elements(values.first(), values.get(1), src_is_variable, &f.locals, routine)?;
         }
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
         let result = self.run_native(

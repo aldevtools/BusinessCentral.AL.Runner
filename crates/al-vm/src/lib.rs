@@ -33,6 +33,7 @@ mod get_key_value;
 mod lock_table_wait;
 mod module_dependencies;
 mod package_data;
+mod param_arrays;
 mod partial_gone;
 mod placeholder_files;
 mod run_restore;
@@ -1312,6 +1313,8 @@ pub struct Session {
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
     pub(crate) variant_refs: recordref_variant::VariantRefs,
+    /// Arrays that hold the elements of a by-value array parameter (param_arrays.rs).
+    param_arrays: param_arrays::ParamArrays,
     /// Set while a `TestField.SetValue` written with a Variant argument runs (`TestField.SetValueVariant#1`).
     pub(crate) set_value_from_variant: bool,
     /// Set while a call lowering picked by the written type of its argument runs (`Ctx::set_written_arg`).
@@ -1750,6 +1753,7 @@ impl Session {
             bulk_modify: false,
             appended_key_marked: false,
             variant_refs: Default::default(),
+            param_arrays: Default::default(),
             set_value_from_variant: false,
             written_arg: None,
             lone_assert: None,
@@ -2803,6 +2807,7 @@ impl Session {
         };
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
+        self.note_returned_param_array(&value, &frame.locals, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
     }

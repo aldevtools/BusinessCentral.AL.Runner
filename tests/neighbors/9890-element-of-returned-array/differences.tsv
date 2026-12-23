@@ -59,3 +59,6 @@ R Tests::RecordElementMethodLive	ASSUMED returned-array-element (corpus PR 2556,
 R Tests::RecordElementMethodNamed	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, a table procedure on an element of a named result filled from the global leaves the global record)
 R Tests::JsonAddElementLive	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, JsonObject.Add on an element of a live array changes the global object)
 R Tests::TwoIndexCallsMethodOrder	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, two index calls run left to right before a method on the element)
+R Tests::RecordElementMethodCopied	ASSUMED returned-array-element (al-runner issue 11229: CopyArray copies a record element; corpus PR 2561, ReturnedArrayByValueParam.al, a table procedure on an element of a named result filled by CopyArray leaves the global record)
+R Tests::IntegerOfByValueParameter	ASSUMED returned-array-element (corpus PR 2561, ReturnedArrayByValueParam.al, an Integer element of a returned by-value parameter reads normally)
+R Refused Tests::ByValueParamCopyArrayToLocal	REFUSED CopyArray from an array that holds the elements of a by-value array parameter whose procedure returned

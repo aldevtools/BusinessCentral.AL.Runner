@@ -68,6 +68,8 @@ codeunit 50300 "R Provider"
         LiveRows: array[2] of Record "R Row" temporary;
         RowGrid: array[2, 2] of Record "R Row" temporary;
         LiveObjects: array[2] of JsonObject;
+        LiveImpls: array[2] of Codeunit "R Source Impl";
+        LiveVariants: array[2] of Variant;
         Log: Text;
         Counter: Integer;
 
@@ -290,6 +292,75 @@ codeunit 50300 "R Provider"
     begin
         for I := 1 to 2 do
             Result[I] := LiveRows[I];
+    end;
+
+    // A named result filled by CopyArray holds copies of the records (al-runner issue 11229).
+    procedure CopiedRecs() Result: array[2] of Record "R Row" temporary
+    begin
+        CopyArray(Result, LiveRows, 1);
+    end;
+
+    // An array that holds the elements of a by-value parameter after its procedure returned (corpus PR 2561,
+    // ReturnedArrayByValueParam.al): BC ends the test with an exception no AL code catches.
+    procedure EchoRecs(A: array[2] of Record "R Row" temporary): array[2] of Record "R Row" temporary
+    begin
+        exit(A);
+    end;
+
+    procedure ByValueRecs(): array[2] of Record "R Row" temporary
+    begin
+        exit(EchoRecs(LiveRows));
+    end;
+
+    procedure EchoNamedRecs(A: array[2] of Record "R Row" temporary) Result: array[2] of Record "R Row" temporary
+    begin
+        CopyArray(Result, A, 1);
+    end;
+
+    procedure ByValueNamedRecs(): array[2] of Record "R Row" temporary
+    begin
+        exit(EchoNamedRecs(LiveRows));
+    end;
+
+    procedure CopyOfEchoRecs() Result: array[2] of Record "R Row" temporary
+    begin
+        CopyArray(Result, EchoRecs(LiveRows), 1);
+    end;
+
+    procedure DirectEchoRec(): Text
+    begin
+        exit(EchoRecs(LiveRows)[2].Name);
+    end;
+
+    procedure EchoImpls(A: array[2] of Codeunit "R Source Impl"): array[2] of Codeunit "R Source Impl"
+    begin
+        exit(A);
+    end;
+
+    procedure ByValueImpls(): array[2] of Codeunit "R Source Impl"
+    begin
+        exit(EchoImpls(LiveImpls));
+    end;
+
+    procedure EchoSources(A: array[2] of Interface "R Source"): array[2] of Interface "R Source"
+    begin
+        exit(A);
+    end;
+
+    procedure EchoVariants(A: array[2] of Variant): array[2] of Variant
+    begin
+        exit(A);
+    end;
+
+    procedure ByValueVariants(): array[2] of Variant
+    begin
+        LiveVariants[2] := 2;
+        exit(EchoVariants(LiveVariants));
+    end;
+
+    procedure EchoIntegers(A: array[3] of Integer): array[3] of Integer
+    begin
+        exit(A);
     end;
 
     procedure LiveGrid(): array[2, 2] of Record "R Row" temporary
@@ -942,6 +1013,25 @@ codeunit 50310 "R Tests"
     end;
 
     [Test]
+    procedure RecordElementMethodCopied()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.CopiedRecs()[2].SetName('proc');
+        CheckText(P.RowState(), '|0');
+    end;
+
+    [Test]
+    procedure IntegerOfByValueParameter()
+    var
+        P: Codeunit "R Provider";
+        L: array[3] of Integer;
+    begin
+        L[2] := 7;
+        if P.EchoIntegers(L)[2] <> 7 then Error('integer');
+    end;
+
+    [Test]
     procedure JsonAddElementLive()
     var
         P: Codeunit "R Provider";
@@ -1109,6 +1199,83 @@ codeunit 50310 "R Tests"
 codeunit 50311 "R Refused Tests"
 {
     Subtype = Test;
+
+    // An element of an array that holds the elements of a by-value parameter whose procedure returned (corpus PR 2561).
+    [Test]
+    procedure ByValueParamRecord()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if P.ByValueRecs()[2].Name <> '' then Error('name');
+    end;
+
+    [Test]
+    procedure ByValueParamRecordNamed()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if P.ByValueNamedRecs()[2].Name <> '' then Error('name');
+    end;
+
+    [Test]
+    procedure ByValueParamRecordCopyEcho()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if P.CopyOfEchoRecs()[2].Name <> '' then Error('name');
+    end;
+
+    [Test]
+    procedure ByValueParamRecordDirect()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if P.DirectEchoRec() <> '' then Error('name');
+    end;
+
+    [Test]
+    procedure ByValueParamRecordPublic()
+    var
+        P: Codeunit "R Provider";
+        L: array[2] of Record "R Row" temporary;
+    begin
+        if P.EchoRecs(L)[2].Name <> '' then Error('name');
+    end;
+
+    [Test]
+    procedure ByValueParamCodeunit()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if P.ByValueImpls()[2].Values()[2] <> 42 then Error('codeunit');
+    end;
+
+    [Test]
+    procedure ByValueParamInterface()
+    var
+        P: Codeunit "R Provider";
+        L: array[2] of Interface "R Source";
+    begin
+        if P.EchoSources(L)[2].Values()[2] <> 42 then Error('interface');
+    end;
+
+    [Test]
+    procedure ByValueParamVariant()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if Format(P.ByValueVariants()[2]) <> '2' then Error('variant');
+    end;
+
+    [Test]
+    procedure ByValueParamCopyArrayToLocal()
+    var
+        P: Codeunit "R Provider";
+        L: array[2] of Record "R Row" temporary;
+    begin
+        CopyArray(L, P.ByValueRecs(), 1);
+        if L[2].Name <> '' then Error('name');
+    end;
 
     [Test]
     procedure GridRow()

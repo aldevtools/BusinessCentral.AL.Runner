@@ -301,6 +301,8 @@ macro_rules! session_fields {
                 appended_key_marked => |s: &Session| !s.appended_key_marked,
                 // Install code is held to `as_new` (`install_left`); a list of gone handles answers as an empty one.
                 variant_refs [image_only] => |s: &Session| s.variant_refs.holds_no_live_handle(),
+                // As `variant_refs`: marks of arrays that are gone answer as none (`param_arrays.rs`).
+                param_arrays [image_only] => |s: &Session| s.param_arrays.holds_no_live_array(),
                 // The .NET host process is the session's own.
                 dotnet => |s: &Session| s.dotnet.as_new();
                     // What a later call can still reach; a stop that made a host call differs.
