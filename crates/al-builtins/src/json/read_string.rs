@@ -12,6 +12,17 @@ pub(super) enum StringAt {
     Root,
 }
 
+/// In which texts a raw control character of a string reads.
+enum Kept {
+    InAnyText,
+    /// Only in a text that is one JSON document from end to end, as every text of the probe (`parse_at` refuses the others).
+    InWholeDocument,
+}
+
+/// The refusal of a raw control character where the corpus does not measure one.
+pub(super) const RAW_CONTROL: &str =
+    "a raw control character inside a JSON string where it was not measured (not pinned)";
+
 impl Parser<'_> {
     fn hex4(&mut self) -> PResult<u16> {
         let h = self.s.get(self.i..self.i + 4).ok_or(ParseError::Invalid)?;
@@ -21,7 +32,7 @@ impl Parser<'_> {
         Ok(v)
     }
 
-    /// Whether `ReadFrom` keeps the raw control character `b` as part of a string at the place the parser stands
+    /// Whether, and in which texts, `ReadFrom` keeps the raw control character `b` as part of a string at the place the parser stands
     /// (al-runner issue 7812). corpus:"LT JsT ReadFrom" pins, from a Text, codes 1, 8, 9, 10, 12, 13, 27 and 31 in double
     /// quotes (ObjectReadFromRawControlInString .. ValueReadFromRawControlInString) and TAB in a key and in single quotes
     /// (ReadFromRawControlOtherPlaces). corpus:"LT JsT ReadFrom CtlChars" pins every code in the places of the table:
@@ -32,7 +43,7 @@ impl Parser<'_> {
     /// - from an InStream, codes 0 to 31: the values of the root in double quotes (`*_ReadFromStream_DoubleQuotedValue_*`).
     ///
     /// `depth` is 1 for the whole text and a key of the root object, 2 for a member value or element of the root.
-    fn keeps_raw_control(&self, b: u8, quote: u8, at: StringAt) -> bool {
+    fn keeps_raw_control(&self, b: u8, quote: u8, at: StringAt) -> Option<Kept> {
         use super::ReadInto::{Array, Object, Token, Value};
         use Reader::{ReadFromStream, ReadFromText};
         use StringAt::{Element, Key, Member, Root};
@@ -44,22 +55,23 @@ impl Parser<'_> {
             };
         // The nested cells hold an array only as a member value (`{"e":{"s":[{"f":["x?y"]}]}}`).
         let nested = self.depth > 2 && self.arrays_outside_members == 0;
-        first_probe
-            || matches!(
-                (self.reader, self.into, at, self.depth, quote, b),
-                (ReadFromText, Some(Object | Token), Member, 2, b'"' | b'\'', 1..=0x1f)
-                    | (ReadFromText, Some(Object | Token), Key, 1, b'"', 1..=0x1f)
-                    | (ReadFromText, Some(Array), Element, 2, b'"' | b'\'', 1..=0x1f)
-                    | (ReadFromText, Some(Value), Root, 1, b'"' | b'\'', 1..=0x1f)
-                    | (ReadFromStream, Some(Object | Token), Member, 2, b'"', 0..=0x1f)
-                    | (ReadFromStream, Some(Array), Element, 2, b'"', 0..=0x1f)
-                    | (ReadFromStream, Some(Value), Root, 1, b'"', 0..=0x1f)
-            )
-            || nested
-                && matches!(
-                    (self.reader, self.into, at, quote, b),
-                    (ReadFromText, Some(Object), Member | Element, b'"', 1..=0x1f)
-                )
+        if first_probe {
+            return Some(Kept::InAnyText);
+        }
+        match (self.reader, self.into, at, self.depth, quote, b) {
+            (ReadFromStream, Some(Object | Token), Member, 2, b'"', 0)
+            | (ReadFromStream, Some(Array), Element, 2, b'"', 0)
+            | (ReadFromStream, Some(Value), Root, 1, b'"', 0) => Some(Kept::InWholeDocument),
+            (ReadFromText, Some(Object | Token), Member, 2, b'"' | b'\'', 1..=0x1f)
+            | (ReadFromText, Some(Object | Token), Key, 1, b'"', 1..=0x1f)
+            | (ReadFromText, Some(Array), Element, 2, b'"' | b'\'', 1..=0x1f)
+            | (ReadFromText, Some(Value), Root, 1, b'"' | b'\'', 1..=0x1f)
+            | (ReadFromStream, Some(Object | Token), Member, 2, b'"', 1..=0x1f)
+            | (ReadFromStream, Some(Array), Element, 2, b'"', 1..=0x1f)
+            | (ReadFromStream, Some(Value), Root, 1, b'"', 1..=0x1f) => Some(Kept::InAnyText),
+            (ReadFromText, Some(Object), Member | Element, _, b'"', 1..=0x1f) if nested => Some(Kept::InWholeDocument),
+            _ => None,
+        }
     }
 
     pub(super) fn string(&mut self, at: StringAt) -> PResult<String> {
@@ -93,15 +105,14 @@ impl Parser<'_> {
                     };
                     units.push(c);
                 }
-                0..=0x1f if self.keeps_raw_control(b, quote, at) => {
+                0..=0x1f => {
+                    let kept = self
+                        .keeps_raw_control(b, quote, at)
+                        .ok_or(ParseError::Unsupported(RAW_CONTROL))?;
+                    self.whole_document_only |= matches!(kept, Kept::InWholeDocument);
                     self.nuls_kept += usize::from(b == 0);
                     units.push(u16::from(b));
                     self.i += 1;
-                }
-                0..=0x1f => {
-                    return Err(ParseError::Unsupported(
-                        "a raw control character inside a JSON string where it was not measured (not pinned)",
-                    ));
                 }
                 _ => {
                     // A UTF-8 sequence copied through as UTF-16.
@@ -245,11 +256,39 @@ mod tests {
             ("{'a':'x\0y'}", Object),
             ("{\"o\":{\"a\":\"x\0y\"}}", Object),
             ("\"x\0y\"", Token),
+            // The string stands where it is measured, but the text is not one JSON document from end to end.
+            ("{\"a\":\"x\0y\"", Object),
+            ("{\"a\":\"x\0y\"", Token),
+            ("[\"x\0y\"", Array),
+            ("\"x\0y", Value),
+            ("{\"a\":\"x\0y\",\"b\" 1}", Object),
+            ("[\"x\0y\" 1]", Array),
+            ("{\"a\":\"x\0y\"} more", Object),
+            ("{\"a\":\"x\0y\"} more", Token),
+            ("[\"x\0y\"] more", Array),
+            ("\"x\0y\" more", Value),
         ] {
             assert!(
                 matches!(parse_by(text, S, Some(into)), Err(Signal::Unsupported(_))),
                 "{text:?} {into:?}"
             );
         }
+        assert!(kept("{\"a\":\"x\0y\"}\r\n", S, Object));
+    }
+
+    /// A code read only deeper than the root's own values is measured in a text that is one JSON document from end to end.
+    /// The codes `main` read there before keep their answer for every text.
+    #[test]
+    fn a_nested_raw_control_character_reads_only_in_a_whole_document() {
+        use ReadInto::Object;
+        use Reader::ReadFromText as T;
+        for tail in ["}", " more", "}} more", ",\"b\" 1}}"] {
+            let text = |c: char| format!("{{\"o\":{{\"a\":\"x{c}y\"{tail}");
+            assert!(refused(&text('\u{15}'), T, Object), "{tail:?}");
+            assert!(parse_by(&text('\t'), T, Some(Object)).is_ok(), "{tail:?}");
+        }
+        assert!(kept("{\"o\":{\"a\":\"x\u{15}y\"}}\r\n", T, Object));
+        // A value of the root answered for every text before: false for one that is not JSON.
+        assert!(matches!(parse_by("{\"a\":\"x\u{15}y\"", T, Some(Object)), Ok(None)));
     }
 }

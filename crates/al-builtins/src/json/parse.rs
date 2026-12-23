@@ -3,7 +3,7 @@
 //! What a reader takes beyond strict JSON (comments, trailing commas, unquoted keys, raw control characters) is measured per
 //! reader and per type (`Reader`, `ReadInto`); every other shape refuses. Entry points: `parse`, `parse_read_from`, `parse_at`.
 
-use super::read_string::StringAt;
+use super::read_string::{RAW_CONTROL, StringAt};
 use super::tolerant::Tolerated;
 use super::{Handle, JsonNode, Scalar, adopt_children, error, new_handle, with_node};
 use crate::native::{Signal, unsupported};
@@ -23,6 +23,8 @@ pub(super) struct Parser<'a> {
     pub(super) arrays_outside_members: usize,
     /// The NUL characters read as part of a string.
     pub(super) nuls_kept: usize,
+    /// Set when a string kept a character that was measured only in a text that is one JSON document from end to end.
+    pub(super) whole_document_only: bool,
     /// Who reads the text: what a string may hold raw and where a form feed is a blank were measured per reader.
     pub(super) reader: Reader,
     /// The type whose `ReadFrom` reads the text (`None`: no `ReadFrom`); the raw control characters were measured per type.
@@ -425,6 +427,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
         form_feed: false,
         arrays_outside_members: 0,
         nuls_kept: 0,
+        whole_document_only: false,
         reader,
         into,
     };
@@ -435,6 +438,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
     if reader == Reader::ReadFromStream && text.bytes().filter(|b| *b == 0).count() != p.nuls_kept {
         return unsupported(STREAM_NUL);
     }
+    let not_whole = if p.nuls_kept > 0 { STREAM_NUL } else { RAW_CONTROL };
     match root {
         Ok(h) => {
             // A form feed after the value is text after it, which is ignored like any other (below).
@@ -448,10 +452,15 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
             }
             // Text after the first value is ignored (corpus:"PA Json Contracts"/ReadFrom_Invalid_Statement,
             // `trailing_garbage`: `{"a":1} trailing` raises nothing).
-            Ok(Some((h, p.i == p.s.len())))
+            let whole = p.i == p.s.len();
+            if p.whole_document_only && !whole {
+                return unsupported(not_whole);
+            }
+            Ok(Some((h, whole)))
         }
         Err(ParseError::Invalid) if p.line_comment => unsupported("a // comment in JSON text (not pinned)"),
         Err(ParseError::Invalid) if p.form_feed => unsupported(FORM_FEED),
+        Err(ParseError::Invalid) if p.whole_document_only => unsupported(not_whole),
         Err(ParseError::Invalid) => Ok(None),
         Err(ParseError::Unsupported(what)) => unsupported(what),
     }

@@ -251,4 +251,112 @@ codeunit 78621 "Neighbors Json Raw Control"
         Stream(Row, '"x#y"', 0, InS);
         asserterror O.ReadFrom(InS);
     end;
+
+    // A measured string in a text that is not one JSON document from end to end: main refuses each of them.
+    [Test]
+    procedure ObjectStreamNulUnclosed()
+    var
+        Row: Record "Neighbors Json Blob";
+        O: JsonObject;
+        InS: InStream;
+    begin
+        Stream(Row, '{"a":"x#y"', 0, InS);
+        if O.ReadFrom(InS) then
+            Error('ReadFrom answered true');
+    end;
+
+    [Test]
+    procedure ObjectStreamNulUnclosedStatementForm()
+    var
+        Row: Record "Neighbors Json Blob";
+        O: JsonObject;
+        InS: InStream;
+    begin
+        Stream(Row, '{"a":"x#y"', 0, InS);
+        O.ReadFrom(InS);
+    end;
+
+    [Test]
+    procedure TokenStreamNulUnclosed()
+    var
+        Row: Record "Neighbors Json Blob";
+        T: JsonToken;
+        InS: InStream;
+    begin
+        Stream(Row, '{"a":"x#y"', 0, InS);
+        if T.ReadFrom(InS) then
+            Error('ReadFrom answered true');
+    end;
+
+    [Test]
+    procedure ArrayStreamNulUnclosed()
+    var
+        Row: Record "Neighbors Json Blob";
+        A: JsonArray;
+        InS: InStream;
+    begin
+        Stream(Row, '["x#y"', 0, InS);
+        if A.ReadFrom(InS) then
+            Error('ReadFrom answered true');
+    end;
+
+    [Test]
+    procedure ValueStreamNulUnclosed()
+    var
+        Row: Record "Neighbors Json Blob";
+        V: JsonValue;
+        InS: InStream;
+    begin
+        Stream(Row, '"x#y', 0, InS);
+        if V.ReadFrom(InS) then
+            Error('ReadFrom answered true');
+    end;
+
+    [Test]
+    procedure ObjectStreamNulThenMoreText()
+    var
+        Row: Record "Neighbors Json Blob";
+        O: JsonObject;
+        InS: InStream;
+    begin
+        Stream(Row, '{"a":"x#y"} more', 0, InS);
+        if O.ReadFrom(InS) then
+            Error('ReadFrom answered true');
+    end;
+
+    [Test]
+    procedure ObjectNestedUnclosed()
+    var
+        O: JsonObject;
+    begin
+        if O.ReadFrom(T21('{"o":{"a":"x#y"}')) then
+            Error('ReadFrom answered true');
+    end;
+
+    [Test]
+    procedure ObjectNestedUnclosedStatementForm()
+    var
+        O: JsonObject;
+    begin
+        O.ReadFrom(T21('{"o":{"a":"x#y"}'));
+    end;
+
+    [Test]
+    procedure ObjectNestedThenMoreText()
+    var
+        O: JsonObject;
+    begin
+        if not O.ReadFrom(T21('{"o":{"a":"x#y"}} more')) then
+            Error('ReadFrom answered false');
+    end;
+
+    // The codes main reads at any depth keep main's answer for such a text.
+    [Test]
+    procedure ObjectNestedTabUnclosed()
+    var
+        O: JsonObject;
+    begin
+        if O.ReadFrom('{"o":{"a":"x' + Ch(9) + 'y"}') then
+            Error('ReadFrom answered true');
+    end;
 }
