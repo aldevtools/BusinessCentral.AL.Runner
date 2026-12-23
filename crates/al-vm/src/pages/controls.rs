@@ -465,7 +465,7 @@ impl Session {
         let blank_list_rows = matches!(ty, RtType::Enum(id)
             if rec_bound && self.blank_enum_list_rows_pinned(st, idx, id, &arg, from_variant)?);
         let pinned_list_not_blank = pinned_list_not_blank || blank_list_rows;
-        let blank_line_text = rec_bound && self.blank_text_leaves_new_line(st, idx, &arg, from_variant)?;
+        let blank_line_text = rec_bound && self.blank_text_leaves_new_line(st, idx, &arg)?;
         let mut blank_enum = None;
         if let (RtType::Enum(id), Value::Text(t) | Value::Code(t)) = (&ty, &arg) {
             if !t.is_empty() && t.chars().all(|c| c == ' ') {

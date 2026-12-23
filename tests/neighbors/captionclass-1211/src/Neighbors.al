@@ -44,6 +44,7 @@ table 91301 "NB Line"
         field(4; Action3; Enum "NB Action3") { }
         field(5; Action2; Enum "NB Action2") { }
         field(6; Action3Blank; Enum "NB Action3Blank") { }
+        field(7; Descr2; Text[30]) { }
     }
     keys { key(PK; "Head No.", "Line No.") { Clustered = true; } }
 }
@@ -62,6 +63,7 @@ page 91300 "NB Line Part"
             repeater(Rows)
             {
                 field(DescrCtl; Rec.Descr) { ApplicationArea = All; }
+                field(Descr2Ctl; Rec.Descr2) { ApplicationArea = All; }
                 field(Action3Ctl; Rec.Action3) { ApplicationArea = All; }
                 field(Action2Ctl; Rec.Action2) { ApplicationArea = All; }
                 field(Action3BlankCtl; Rec.Action3Blank) { ApplicationArea = All; }

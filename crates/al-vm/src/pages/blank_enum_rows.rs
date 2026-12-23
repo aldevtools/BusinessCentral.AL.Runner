@@ -17,8 +17,9 @@
 //! The second file, corpus:"EBN Enum Blank OpenNew Tests" (EnumBlankCaptionOpenNew.al, BC 27, 28 and 29), widens it to an enum
 //! with three members and to a Card the test opened with OpenNew after it typed the header's key, for the text and the member
 //! (not the Integer 0): the cells of `new_cell_pinned`. Only the pinned pages, control, enum and a table that runs no code
-//! for the field. Entry points: `blank_enum_list_rows_pinned` and `blank_enum_new_line_unchanged` (by `control_set_value_now`
-//! in `controls.rs`).
+//! for the field. An empty text typed into a Text control of that ListPart's clean new-row line leaves it clean, so nothing is
+//! stored for it (assumption `blank-enum-new-line-empty-values`). Entry points, all by `control_set_value_now` in
+//! `controls.rs`: `blank_enum_list_rows_pinned`, `blank_enum_new_line_unchanged` and `blank_text_leaves_new_line`.
 
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
@@ -95,6 +96,36 @@ fn new_cell_pinned(members: usize, open: HostOpen, line: LinePosition) -> bool {
         (members, open, line),
         (3, Edit, NewClean | Existing) | (3, NewHeader, NewClean | NewTyped) | (2, NewHeader, NewClean | NewTyped)
     )
+}
+
+/// The calls that brought a part to its new-row line and wrote on it: at most one write into a host control, `Last`, `Next`,
+/// then only writes into controls of the part, any number, the running one last. Returns the host control and the written
+/// part controls; `None` for any other calls. Whether the earlier writes left the line clean is the line's state
+/// (`line_position`), not their number.
+fn new_line_writes(steps: &[PartStep]) -> Option<(Option<usize>, Vec<usize>)> {
+    use PageMethod as M;
+    use PartStep::{Host, Own, OwnNo};
+    use TestCall::{Page, Write};
+    let (host_write, part_steps) = match steps {
+        [Host(Write(k)), rest @ ..] => (Some(*k), rest),
+        _ => (None, steps),
+    };
+    let [
+        Own(Page(M::Last)) | OwnNo(Page(M::Last)),
+        Own(Page(M::Next)) | OwnNo(Page(M::Next)),
+        writes @ ..,
+    ] = part_steps
+    else {
+        return None;
+    };
+    let writes = writes
+        .iter()
+        .map(|s| match s {
+            Own(Write(w)) => Some(*w),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((host_write, writes))
 }
 
 impl Session {
@@ -201,14 +232,15 @@ impl Session {
 
     /// Whether the test brought the part to the second file's cell the way the probe does (`RunCase`, EnumBlankCaptionOpenNew.al:221-:258
     /// of corpus:"EBN Enum Blank OpenNew Tests"), every fact required by equality:
-    /// - the calls (`part_steps`), none raised an error: OpenEdit: `First` (existing row) or `Last` and `Next` (new-row line);
-    ///   OpenNew: one value typed into the host control of the key, then `Last` and `Next` (both answer No: no line), then
-    ///   optionally one value typed into a Text control of the line: a text that is not empty makes the line dirty (D), an
-    ///   empty one leaves it clean (`blank_text_leaves_new_line`); then the value typed into the enum control, the running call;
+    /// - the calls (`part_steps`), none raised an error: `First` and this write (OpenEdit, existing row), or the calls of
+    ///   `new_line_writes` (new-row line), with the header's key typed exactly when the test opened the Card with OpenNew. On a
+    ///   clean line the earlier writes are not read. On a dirty line, every earlier write went into a Text field control of the
+    ///   line or into an Enum control whose field holds its blank member (ordinal 0): what was typed, and how often, is no fact;
     /// - the host and the link: `code_key_linked`. The value typed into the key is not a fact: a blank key and a typed one
     ///   give the same cells (the empty one through `blank-enum-new-line-empty-values`);
-    /// - the lines stored under the link: one under OpenEdit (:161-:170 `Seed`), none under OpenNew; the control holds the
-    ///   Replace member on the existing row (:324 `before=[Replace]`) and the blank member on the new-row line (:313).
+    /// - the lines stored under the link: none under OpenNew, one on the existing row under OpenEdit (:161-:170 `Seed`), and
+    ///   any number on the new-row line under OpenEdit (none through `blank-enum-new-line-empty-values`); the control holds
+    ///   the Replace member on the existing row (:324 `before=[Replace]`) and the blank member on the new-row line (:313).
     #[allow(clippy::too_many_arguments)]
     fn new_cell_steps(
         &mut self,
@@ -220,46 +252,31 @@ impl Session {
         open: HostOpen,
         line: LinePosition,
     ) -> Result<bool, Signal> {
-        use PageMethod as M;
-        use PartStep::{Host, Own, OwnNo};
-        use TestCall::{Page, Write};
         let Some(steps) = Self::part_steps(st) else {
             return Ok(false);
         };
         if host.borrow().tree_calls.iter().any(|c| c.failed) {
             return Ok(false);
         }
-        let (key_ctl, typed_ctl, moves) = match (open, line, steps.as_slice()) {
-            (HostOpen::Edit, LinePosition::Existing, [Own(Page(M::First)), Own(Write(w))]) if *w == idx => {
-                (None, None, 1_i32)
+        let (key_ctl, earlier) = if line == LinePosition::Existing {
+            match steps.as_slice() {
+                [PartStep::Own(TestCall::Page(PageMethod::First)), PartStep::Own(TestCall::Write(w))]
+                    if open == HostOpen::Edit && *w == idx =>
+                {
+                    (None, Vec::new())
+                }
+                _ => return Ok(false),
             }
-            (HostOpen::Edit, LinePosition::NewClean, [Own(Page(M::Last)), Own(Page(M::Next)), Own(Write(w))])
-                if *w == idx =>
-            {
-                (None, None, 1_i32)
+        } else {
+            match new_line_writes(&steps) {
+                Some((key_ctl, mut writes))
+                    if key_ctl.is_some() == (open == HostOpen::NewHeader) && writes.last() == Some(&idx) =>
+                {
+                    writes.truncate(writes.len() - 1);
+                    (key_ctl, writes)
+                }
+                _ => return Ok(false),
             }
-            (
-                HostOpen::NewHeader,
-                LinePosition::NewClean,
-                [
-                    Host(Write(k)),
-                    OwnNo(Page(M::Last)),
-                    OwnNo(Page(M::Next)),
-                    Own(Write(w)),
-                ],
-            ) if *w == idx => (Some(*k), None, 0),
-            (
-                HostOpen::NewHeader,
-                LinePosition::NewClean | LinePosition::NewTyped,
-                [
-                    Host(Write(k)),
-                    OwnNo(Page(M::Last)),
-                    OwnNo(Page(M::Next)),
-                    Own(Write(d)),
-                    Own(Write(w)),
-                ],
-            ) if *w == idx => (Some(*k), Some(*d), 0),
-            _ => return Ok(false),
         };
         let Some(key) = self.code_key_linked(st, host)? else {
             return Ok(false);
@@ -268,37 +285,35 @@ impl Session {
         let host_page = page_of(&engine, host);
         let part_page = page_of(&engine, st);
         let key_typed = key_ctl.is_none_or(|k| host_page.controls[k].binding == ir::Binding::Field(key));
-        let descr = match typed_ctl.map(|d| (d, &part_page.controls[d].binding)) {
-            None => None,
-            Some((d, &ir::Binding::Field(f)))
-                if f != field
-                    && self
-                        .control_field(st, d)
-                        .is_some_and(|c| matches!(c.ty, RtType::Text(_))) =>
-            {
-                Some(f)
-            }
-            Some(_) => return Ok(false),
-        };
+        let rec = self.page_rec(st);
+        // On a dirty line: a Text field, or an Enum field that holds its blank member.
+        let earlier_ok = line != LinePosition::NewTyped
+            || earlier.iter().all(|&c| {
+                let ir::Binding::Field(f) = part_page.controls[c].binding else {
+                    return false;
+                };
+                matches!(self.control_field(st, c), Some(d) if matches!(d.ty, RtType::Text(_)))
+                    || matches!(rec.borrow().fields[f], Value::Enum(_, 0))
+            });
         drop(engine);
-        if !key_typed {
+        if !key_typed || !earlier_ok {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
         let held = rec.borrow().fields[field].clone();
         let held_ok = matches!(held, Value::Enum(id, v) if id == enum_id
             && v == if line == LinePosition::Existing { 1 } else { 0 });
-        // The Text control's value is empty exactly when the line is still clean.
-        let descr_ok = descr.is_none_or(
-            |f| matches!(&rec.borrow().fields[f], Value::Text(t) if t.is_empty() == (line == LinePosition::NewClean)),
-        );
         let filters = rec.borrow().filters.clone();
-        let cell = held_ok && descr_ok && self.stored_rows_passing(&rec, filters.to_vec())? == moves;
-        // The pin types 'H1'; the empty key is the assumption's.
-        if cell
-            && open == HostOpen::NewHeader
-            && matches!(&self.page_rec(host).borrow().fields[key], Value::Code(k) if k.is_empty())
-        {
+        let stored = self.stored_rows_passing(&rec, filters.to_vec())?;
+        let cell = held_ok
+            && match (open, line) {
+                (HostOpen::NewHeader, _) => stored == 0,
+                (HostOpen::Edit, LinePosition::Existing) => stored == 1,
+                (HostOpen::Edit, _) => true,
+            };
+        // The pin types 'H1' and, under OpenEdit, has a stored line; the empty key and no stored line are the assumption's.
+        let empty_key = open == HostOpen::NewHeader
+            && matches!(&self.page_rec(host).borrow().fields[key], Value::Code(k) if k.is_empty());
+        if cell && (empty_key || (open == HostOpen::Edit && stored == 0)) {
             assume(Assumption::BlankEnumNewLineEmptyValues);
         }
         Ok(cell)
@@ -334,40 +349,34 @@ impl Session {
     }
 
     /// Whether the empty text typed into control `idx` leaves the new-row line clean, so nothing is stored for it (BC 28.5
-    /// gives `lines=0` after the Close, and after the blank enum member typed next; assumption
-    /// `blank-enum-new-line-empty-values`, corpus PR 2544). Pinned cell, every fact required: the ListPart of `PART_PAGES` with
-    /// AutoSplitKey and DelayedInsert on a Card the test opened with OpenNew; the calls are the key typed, `Last`, `Next` and
-    /// this write; the control is a Text field control of the line (`blank_enum_control_pinned`) over an empty value; neither
-    /// table runs code; no row is stored under the link.
+    /// gives no stored line after the Close, also when the blank enum member is typed next; assumption
+    /// `blank-enum-new-line-empty-values`, corpus PR 2561). Pinned cell, every fact required: the ListPart of `PART_PAGES`
+    /// with AutoSplitKey and DelayedInsert on a Card the test opened with OpenEdit, or with OpenNew with or without the
+    /// header's key typed; the calls of `new_line_writes`, none failed, the running write last (how many writes came before
+    /// is no fact: the line is clean); the control is a Text field control of the line (`blank_enum_control_pinned`) over an
+    /// empty value; neither table runs code; under OpenNew no row is stored under the link. A text from a Variant too.
     pub(super) fn blank_text_leaves_new_line(
         &mut self,
         st: &St,
         idx: usize,
         arg: &Value,
-        from_variant: bool,
     ) -> Result<bool, Signal> {
-        use PageMethod as M;
-        use PartStep::{Host, Own, OwnNo};
-        use TestCall::{Page, Write};
-        if from_variant || !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean
+        if !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean
         {
             return Ok(false);
         }
         let Some(steps) = Self::part_steps(st) else {
             return Ok(false);
         };
-        let [
-            Host(Write(k)),
-            OwnNo(Page(M::Last)),
-            OwnNo(Page(M::Next)),
-            Own(Write(w)),
-        ] = steps.as_slice()
-        else {
+        let Some((key_ctl, writes)) = new_line_writes(&steps) else {
             return Ok(false);
         };
         let (host, _) = Self::tree_root(st);
-        if *w != idx
-            || self.host_open(&host)? != Some(HostOpen::NewHeader)
+        let Some(open) = self.host_open(&host)? else {
+            return Ok(false);
+        };
+        if writes.last() != Some(&idx)
+            || (open == HostOpen::Edit && key_ctl.is_some())
             || host.borrow().tree_calls.iter().any(|c| c.failed)
             || !self.has_source(st)
             || !self.has_source(&host)
@@ -384,7 +393,7 @@ impl Session {
         let Some(key) = self.code_key_linked(st, &host)? else {
             return Ok(false);
         };
-        if page_of(&self.engine(), &host).controls[*k].binding != ir::Binding::Field(key) {
+        if key_ctl.is_some_and(|k| page_of(&self.engine(), &host).controls[k].binding != ir::Binding::Field(key)) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
@@ -395,7 +404,7 @@ impl Session {
         let cell = empty
             && self.table_code_is(host_table, &[])
             && self.table_runs_no_code_for(table, field)
-            && self.stored_rows_passing(&rec, filters.to_vec())? == 0;
+            && (open == HostOpen::Edit || self.stored_rows_passing(&rec, filters.to_vec())? == 0);
         if cell {
             assume(Assumption::BlankEnumNewLineEmptyValues);
         }

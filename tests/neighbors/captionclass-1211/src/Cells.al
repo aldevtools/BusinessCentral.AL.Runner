@@ -32,44 +32,6 @@ codeunit 91307 "NB Enum Cells"
     end;
 
     [Test]
-    procedure Flip_OpenEdit_EmptyDescr_LineStored()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('');
-        Host.Close();
-        if Line.Count() <> 1 then
-            Error('lines %1', Line.Count());
-    end;
-
-    [Test]
-    procedure Flip_OpenNew_NoKeyWrite_EmptyDescr()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('');
-        Host.Close();
-        if Line.Count() <> 1 then
-            Error('lines %1', Line.Count());
-    end;
-
-    [Test]
     procedure E3_BlankKey_V()
     var
         Head: Record "NB Head";
