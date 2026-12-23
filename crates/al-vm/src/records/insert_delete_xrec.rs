@@ -51,7 +51,7 @@ use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
     XrecReaders,
 };
-use super::xrec_view_to_rec::{View, ViewTouch};
+use super::xrec_view_to_rec::{View, ViewTouch, XrecClear};
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -1433,9 +1433,12 @@ impl Session {
             // last event included (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`, `N_S2_EAD_16`: no later
             // trigger reads `LiveCall::changed`).
             RecordOp::Clear if self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) => false,
+            // Served only where the one predicate of the `Clear` answers a measured kind, so that a served `Clear` of a
+            // single statement's xRec always resets the one view (al-runner PR 11106 review round 7, cells `MA_*`,
+            // `DA_*`, `RM_*`, `RI_*`, `RD_*`, `PI_*`, `TMP_*`: main's refusal).
+            RecordOp::Clear => in_table_code && !matches!(self.xrec_clear(rec), XrecClear::Unmeasured),
             RecordOp::Get
             | RecordOp::Init
-            | RecordOp::Clear
             | RecordOp::SetLoadFields
             | RecordOp::TransferFields
             | RecordOp::Validate => in_table_code,
