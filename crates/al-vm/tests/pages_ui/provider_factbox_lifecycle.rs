@@ -88,7 +88,6 @@ fn read_only_details(src: &str) -> String {
     src.replace(at, &format!("{at} Editable = false;"))
 }
 
-
 #[test]
 fn an_empty_provider_excludes_the_blank_key_detail_of_a_read_only_part() {
     assert_eq!(text(run(&read_only_details(SOURCE), "EmptyProvider")), "/ten");

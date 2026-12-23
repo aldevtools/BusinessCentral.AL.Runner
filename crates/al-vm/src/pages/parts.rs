@@ -3,8 +3,8 @@
 //! host's OnOpenPage, and its rows follow the host's current row through `SubPageLink`.
 
 use super::part_filter_find::FindPartAt;
-use super::provider_hidden::ProviderPass;
 use super::part_reload_reads::Reread;
+use super::provider_hidden::ProviderPass;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -1267,7 +1267,8 @@ impl Session {
             c.part_first_fill = first_fill;
         }
         let loaded = self.load_first_row(child, mode, from_row);
-        let no_row = self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
+        let no_row =
+            self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
         {
             let mut c = child.borrow_mut();
             c.provider_loaded_no_row = no_row;
