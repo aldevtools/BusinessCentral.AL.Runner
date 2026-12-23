@@ -1062,7 +1062,8 @@ impl Session {
                     .inspect_err(|_| from_validation.set(true))?;
             }
             for (e, r) in &ext_before {
-                self.owner_routine(st, Some(*e), *r).inspect_err(|_| from_validation.set(true))?;
+                self.owner_routine(st, Some(*e), *r)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
@@ -1075,7 +1076,8 @@ impl Session {
                 }
             }
             for (e, r) in &ext_after {
-                self.owner_routine(st, Some(*e), *r).inspect_err(|_| from_validation.set(true))?;
+                self.owner_routine(st, Some(*e), *r)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             if rec_bound {
                 self.page_validate_event(st, "onaftervalidateevent", &element)
