@@ -1,6 +1,0 @@
-# key	entry
-RI3 Tests::FourItems_RunIdFalse	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (P5_Run_IdFalse :21566, four sibling items; unchanged from f683944a4d)	29
-RI3 Tests::InitEmpty_RunIdFalse	ASSUMED report-inherent-permissions-execute (empty OnInitReport: FIM_RunIdFalse :6629; PoRun_Static_IdFalse :4878)	29
-RI3 Tests::InitLog_RunIdFalse	ASSUMED report-inherent-permissions-execute (Log.Add of OnInitReport: PoRun_Static_IdFalse :4878)	29
-RI3 Tests::ProcNoItem_Variable	ASSUMED ran-after-refused-step,report-inherent-permissions-execute (P2_Var_SetGlobal_Run :10801)	29
-RI3 Tests::RdlcInitLog_SaveAs	ASSUMED report-inherent-permissions-execute (SaveAs Xml of an RDLC report with Log.Add in OnInitReport: FIM_SaveAsXml :6659)	29

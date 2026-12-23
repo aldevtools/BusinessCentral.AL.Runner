@@ -336,6 +336,7 @@ impl Session {
     /// (`KEPT_CODE_CALLS`, `PageRunCall::of_variable`).
     pub(super) fn note_page_code_call(st: &St, method: PageOp) {
         let mut s = st.borrow_mut();
+        s.set_table_view_called |= method.recv() == PageRecv::Page && method.method() == PageMethod::SetTableView;
         if method.recv() != PageRecv::Page {
             return;
         }

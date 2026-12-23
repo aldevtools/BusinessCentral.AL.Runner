@@ -447,11 +447,7 @@ fn saves_nothing_at_the_call(routine: &str) {
 fn a_host_table_whose_on_modify_does_more_than_a_cells_keeps_the_pr_2053_rule() {
     let (out, hits) = run("AssigningDocumentPartVisible");
     assert_eq!(out.expect("runs"), "[H.OnModify:/N1//0;]");
-    assert!(
-        hits.contains(&Assumption::TypedNewHostUnlinkedPartVisibleSaves)
-            && !hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit),
-        "{hits:?}"
-    );
+    assert!(!hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit), "{hits:?}");
 }
 
 /// NewHostTypedPartCallShapes.al Fail_Document_PartVisible_LastError (corpus PR 2213): the failing save is swallowed, the

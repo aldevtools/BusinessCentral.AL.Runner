@@ -1608,8 +1608,9 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // ReportPreview_GetFieldMissingId, 87458 RS_ReadH_Rows and 75682
     // KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers now pass on more versions.
     // 312 with the by-value Validate hand-on (assumption by-value-validate-hand-on): 81983 Validate_FindSetSecondRow passes on
-    // BC 29, the only version it is served on.
-    assert!(out.contains("runtime: 312 case(s) differ between versions"), "{out}");
+    // BC 29, the only version it is served on. Train 1223e makes it 270 (measured by its CI run): fewer cases differ, because its
+    // pull requests serve more of them on every version.
+    assert!(out.contains("runtime: 270 case(s) differ between versions"), "{out}");
     assert!(out.contains("71500 Get_Uses_Primary_Key_Not_Current_Key: 27"), "{out}");
 }
 

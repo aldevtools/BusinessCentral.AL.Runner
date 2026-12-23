@@ -1,6 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
-use crate::records::WholeWriter;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -1094,13 +1093,13 @@ impl Session {
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
                         let rec = self.page_rec(st);
-                        rec.borrow_mut().fields = r.borrow().fields.clone();
+                        al_builtins::value::RecordState::copy_buffer(&rec, r);
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
                     }
                     let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
                     if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
-                        view.borrow_mut().fields = r.borrow().fields.clone();
+                        al_builtins::value::RecordState::copy_buffer(&view, r);
                         return Ok(Value::Null);
                     }
                     let copy = Rc::new(RefCell::new(r.borrow().clone()));
@@ -1235,8 +1234,7 @@ impl Session {
                     );
                 }
                 dst.borrow_mut().clear_filters();
-                let new = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWriter::Page);
+                self.replace_page_record(dst, &src);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
