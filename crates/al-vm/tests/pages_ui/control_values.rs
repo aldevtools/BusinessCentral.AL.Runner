@@ -43,10 +43,12 @@ page 70103 "CV Card"
             field(C1Ctl; Rec.C1) { }
             field(NCtl; Rec.N) { }
             field(TierVar; TierV) { }
+            field(BigVar; BigV) { }
             field(EAllowed; Rec.E) { ValuesAllowed = value1, value4; }
         }
     }
-    var TierV: Enum "CV Tier";
+    var TierV: Enum "CV Tier"; BigV: BigInteger;
+    trigger OnOpenPage() begin BigV := 3000000000L; end;
 }
 page 70104 "CV List"
 {
@@ -203,6 +205,13 @@ codeunit 70105 C
         asserterror D := P.WordLabel.AsDecimal();
         exit(GetLastErrorText() + '/' + GetLastErrorCode());
     end;
+    procedure AsTimePastInteger(): Text
+    var P: TestPage "CV Card"; T: Time;
+    begin
+        P.OpenView();
+        asserterror T := P.BigVar.AsTime();
+        exit(GetLastErrorText() + '/' + GetLastErrorCode());
+    end;
     procedure NoRowAsDateTime(): DateTime
     var L: TestPage "CV List";
     begin
@@ -332,6 +341,15 @@ fn as_decimal_of_a_label_caption_with_no_digit_raises_the_format_error() {
 fn as_date_time_on_a_page_with_no_row_is_refused() {
     // BC raises what no AL code catches: the note on AsDateTime in corpus-pr2624:"LT ASC More Tests".
     refused(al_testkit::run_in(SRC, "C", "NoRowAsDateTime"), "AsDateTime");
+}
+
+#[test]
+fn as_time_of_a_big_integer_past_the_integer_range_raises_the_overflow_error() {
+    // corpus-pr2624:"LT ASC More Tests"/TestField_As_PropBigAboveInteger_ResultPerMethod
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "AsTimePastInteger")),
+        "Value was either too large or too small for an Int32./AL:Overflow"
+    );
 }
 
 #[test]

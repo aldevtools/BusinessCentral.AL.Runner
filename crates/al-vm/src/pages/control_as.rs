@@ -83,13 +83,17 @@ fn number_trim(s: &str) -> &str {
     s.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'))
 }
 
+fn int32_overflow() -> Signal {
+    error_code("Value was either too large or too small for an Int32.", "AL:Overflow")
+}
+
 /// A whole number as AsTime reads it: 0 is `0T`, and `n` is the time `n - 1` milliseconds after midnight.
 fn time_of(n: i64) -> Result<Value, Signal> {
     const MILLISECONDS_PER_DAY: i64 = 86_400_000;
-    if n > i64::from(i32::MAX) {
-        return unsupported("AsTime of a number past the Integer range (not pinned)");
-    }
     measured();
+    if i32::try_from(n).is_err() {
+        return Err(int32_overflow());
+    }
     match n {
         0..=MILLISECONDS_PER_DAY => Ok(Value::Time(n)),
         _ => Err(error_code("The time is not valid.", "InvalidTime")),
@@ -139,11 +143,7 @@ fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
             Ok(n) => time_of(i64::from(n)),
             Err(_) => {
                 measured();
-                Err(if whole {
-                    error_code("Value was either too large or too small for an Int32.", "AL:Overflow")
-                } else {
-                    bad_format(text)
-                })
+                Err(if whole { int32_overflow() } else { bad_format(text) })
             }
         },
         RtType::Decimal => {
