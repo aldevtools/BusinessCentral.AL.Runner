@@ -1,1 +1,0 @@
-No runtime behavior: the generators of the Windows Language and conversion matrix tables find their corpus source by codeunit name; the generated tables are byte-identical at the current pin (only the conv/rows.rs header comment loses 27 file names).

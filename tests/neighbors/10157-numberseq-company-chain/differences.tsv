@@ -1,7 +1,0 @@
-# key	entry
-# Draws and Commit() statements are kept for every later test (corpus PRs 2260 and 2286, al-runner issue 10628). The first-test shapes R1 (corpus PR 1749)
-# and E1 to E3 (corpus PR 1624) keep main's entry for the next test: no row for that reader.
-NQ CL Commit Then Next Later::C_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
-NQ NR Next And Range::B_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)
-# A guarded Codeunit.Run beside the Next, after a test that draws (corpus PR 2341, J3 and J4).
-NQ GB Guarded Run Before Next::C_Reads	ASSUMED runner-function-codeunit-run,runner-function-next-kept (corpus PR 2341)
