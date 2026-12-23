@@ -49,6 +49,7 @@
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss};
+use crate::version_entry::system_id_of;
 use crate::records::{Rec, same_filters, same_key};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -149,8 +150,6 @@ impl XrecBuffer {
 pub(crate) struct WriteCall {
     /// The record handle the call runs on.
     handle: usize,
-    /// The SystemId the call gave Rec, for an `Insert` ([`WriteCall::gave_system_id`]).
-    given_system_id: Cell<Option<[u8; 16]>>,
     /// Rec, whose view its xRecs take at every read of theirs ([`Session::pull_xrec_view`]).
     rec: Weak<RefCell<RecordState>>,
     kind: CallKind,
@@ -545,23 +544,6 @@ impl WriteCall {
 
     fn statement(&self) -> bool {
         matches!(self.scope, CallScope::Statement)
-    }
-
-    /// Notes the SystemId an `Insert` just gave Rec, before any event or trigger of it runs.
-    pub(crate) fn gave_system_id(&self, id: &Value) {
-        if let Value::Guid(g) = id {
-            self.given_system_id.set(Some(*g));
-        }
-    }
-
-    /// Whether `rec` (table `t`) still holds the SystemId the call gave it.
-    fn holds_given_system_id(&self, t: &TableDef, rec: &Rec) -> bool {
-        let slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
-        let held = slot.and_then(|i| match rec.borrow().fields[i] {
-            Value::Guid(g) => Some(g),
-            _ => None,
-        });
-        held.is_some() && held == self.given_system_id.get()
     }
 
     /// Notes that the call writes its row now (`written`).
@@ -1151,7 +1133,6 @@ impl Session {
         };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
-            given_system_id: Cell::new(None),
             rec: Rc::downgrade(rec),
             kind,
             written: Cell::new(false),
@@ -1859,7 +1840,8 @@ impl Session {
     }
 
     /// A `Modify` or `Modify(true)` of `rec` (table `t`) in a running `Insert` of it, before the insert's write, on a
-    /// normal table, while Rec still holds the SystemId that `Insert` gave it: "You cannot change the value of the
+    /// normal table, while Rec's SystemId is not the null Guid and not the SystemId of the row whose version Rec holds
+    /// (`VersionSource::system_id`): "You cannot change the value of the
     /// SystemId field." with code `19@1438`, also under `if ... then`
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
     /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
@@ -1873,18 +1855,23 @@ impl Session {
     /// XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`, `DB:RecordNotFound`) and every other frame (a procedure)
     /// keeps main's answer.
     ///
-    /// What the code did to Rec since decides through that SystemId: a read of a stored row (`Get`, `Find`) replaces it
-    /// with that row's and `Init` clears it, and the Modify then takes the normal write path; a failed `Get`,
-    /// `TransferFields` or a key assignment leaves it, and the error stays (corpus PR 2483, not yet pinned,
-    /// XRecNestedMatrixModifyActsExtTests.Codeunit.al and XRecNestedMatrixModifyActsPlainTests.Codeunit.al
-    /// `ModifyActs_<place>_<Act>`).
+    /// What the code did to Rec since decides through those two ids: a read of a stored row (`Get`, `Find`) replaces
+    /// both, `Init` and `Clear(Rec.SystemId)` leave no id, and the Modify takes the normal write path; a failed `Get`,
+    /// `TransferFields` or a key assignment leaves them, and an assigned id is not the held one, also after a `Get`
+    /// (corpus PR 2483, not yet pinned, XRecNestedMatrixModifyActsExtTests.Codeunit.al and
+    /// XRecNestedMatrixModifyActsPlainTests.Codeunit.al `ModifyActs_<place>_<Act>`; CORPUS_R8).
     pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let handle = Rc::as_ptr(rec) as usize;
         let table = rec.borrow().table as usize;
         let d = self.frames.len().checked_sub(1);
+        let another_id = {
+            let r = rec.borrow();
+            let held = r.version_entry.0.as_ref().and_then(|e| e.source.system_id);
+            matches!((system_id_of(t, &r.fields), held), (Some(id), Some(held)) if id != held)
+        };
         let raises = (self.write_calls.borrow().iter()).any(|c| {
             let open = c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get();
-            let Some(d) = d.filter(|_| open && c.measured_source && c.holds_given_system_id(t, rec)) else {
+            let Some(d) = d.filter(|_| open && c.measured_source && another_id) else {
                 return false;
             };
             let in_trigger = self.trigger_of_call_at(c, rec, d, Reader::ProcedureOrModify) == Some(d);

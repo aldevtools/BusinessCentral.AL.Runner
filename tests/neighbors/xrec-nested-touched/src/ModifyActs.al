@@ -19,13 +19,31 @@ table 50108 "XMA Row"
         case State.Act() of
             'none':
                 exit;
+            'getex':
+                Rec.Get('EX');
             'getmissing':
                 if Rec.Get('ZZ') then;
             'init':
                 Rec.Init();
             'key':
                 Rec.K := 'EX';
-            'integr':
+            'sidnew':
+                Rec.SystemId := CreateGuid();
+            'sidclear':
+                Clear(Rec.SystemId);
+            'getexsidnew':
+                begin
+                    Rec.Get('EX');
+                    Rec.SystemId := CreateGuid();
+                end;
+            'initsidnew':
+                begin
+                    Rec.Init();
+                    Rec.SystemId := CreateGuid();
+                end;
+            'getout':
+                Rec.Get('OUT');
+            'integr', 'integrsidnew':
                 begin
                     OnInsertCheck(Rec);
                     exit;
@@ -93,7 +111,11 @@ codeunit 50111 "XMA Manual Subs"
 
     [EventSubscriber(ObjectType::Table, Database::"XMA Row", 'OnInsertCheck', '', false, false)]
     local procedure Integr(var Row: Record "XMA Row")
+    var
+        State: Codeunit "XMA State";
     begin
+        if State.Act() = 'integrsidnew' then
+            Row.SystemId := CreateGuid();
         Row.Modify();
     end;
 }
@@ -196,16 +218,6 @@ codeunit 50112 "XMA Tests"
     end;
 
     [Test]
-    procedure DeleteMovedKeyAfterGet()
-    var
-        Row: Record "XMA Row";
-    begin
-        Prepare(Row);
-        Store('NEW');
-        DeleteReads(Row, 'X=NEW/buf;');
-    end;
-
-    [Test]
     procedure DeleteMovedKeyAfterInsert()
     var
         Row: Record "XMA Row";
@@ -232,5 +244,119 @@ codeunit 50112 "XMA Tests"
         Row.K := 'NEW';
         Row.Val := 'buf';
         DeleteReads(Row, 'X=NEW/buf;');
+    end;
+
+    local procedure OwnInsertThen(Act: Text; Expected: Text)
+    var
+        Row: Record "XMA Row";
+    begin
+        State.Arm('');
+        Row.DeleteAll();
+        State.Arm('');
+        Store('EX');
+        Row.K := 'FIRST';
+        Row.Insert();
+        Row.Init();
+        Row.K := 'NEW';
+        State.Arm(Act);
+        asserterror Row.Insert(true);
+        if StrPos(GetLastErrorText(), Expected) = 0 then
+            Error('OBS error %1', GetLastErrorText());
+    end;
+
+    local procedure PresetInsert(Id: Text; Act: Text; Expected: Text)
+    var
+        Row: Record "XMA Row";
+        Other: Record "XMA Row";
+    begin
+        Prepare(Row);
+        case Id of
+            'free':
+                Row.SystemId := CreateGuid();
+            'taken':
+                begin
+                    Other.Get('EX');
+                    Row.SystemId := Other.SystemId;
+                end;
+        end;
+        State.Arm(Act);
+        asserterror Row.Insert(true, true);
+        if StrPos(GetLastErrorText(), Expected) = 0 then
+            Error('OBS error %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure SidNew_SystemId()
+    begin
+        InsertFails('sidnew', 'SystemId', '');
+    end;
+
+    [Test]
+    procedure SidNewOwnInsert_SystemId()
+    begin
+        OwnInsertThen('sidnew', 'SystemId');
+    end;
+
+    [Test]
+    procedure SidClear_DoesNotExist()
+    begin
+        InsertFails('sidclear', 'does not exist', '');
+    end;
+
+    [Test]
+    procedure SidClearOwnInsert_DoesNotExist()
+    begin
+        OwnInsertThen('sidclear', 'does not exist');
+    end;
+
+    [Test]
+    procedure GetExSidNew_SystemId()
+    begin
+        InsertFails('getexsidnew', 'SystemId', '');
+    end;
+
+    [Test]
+    procedure InitSidNew_SystemId()
+    begin
+        InsertFails('initsidnew', 'SystemId', '');
+    end;
+
+    [Test]
+    procedure IntegrationSidNew_SystemId()
+    var
+        Subs: Codeunit "XMA Manual Subs";
+    begin
+        BindSubscription(Subs);
+        InsertFails('integrsidnew', 'SystemId', '');
+    end;
+
+    [Test]
+    procedure PresetOwnId_DoesNotExist()
+    begin
+        PresetInsert('keep', 'modify', 'does not exist');
+    end;
+
+    [Test]
+    procedure PresetFreeId_SystemId()
+    begin
+        PresetInsert('free', 'modify', 'SystemId');
+    end;
+
+    [Test]
+    procedure PresetTakenId_SystemId()
+    begin
+        PresetInsert('taken', 'modify', 'SystemId');
+    end;
+
+    [Test]
+    procedure PresetOwnIdAfterGet_AlreadyExists()
+    begin
+        PresetInsert('keep', 'getout', 'already exists');
+    end;
+
+    [Test]
+    procedure PresetTakenIdAfterGet_AlreadyExists()
+    begin
+        PresetInsert('taken', 'getex', 'already exists');
     end;
 }

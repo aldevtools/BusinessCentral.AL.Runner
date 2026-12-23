@@ -445,6 +445,7 @@ impl<'a> Render<'a> {
         let al_builtins::value::VersionSource {
             version,
             key,
+            system_id,
             how,
             table_written,
             company,
@@ -487,7 +488,7 @@ impl<'a> Render<'a> {
         format!(
             "{} {}",
             self.version_of(temp, *version),
-            content(&((key, how, table_written, company), stamped, held)),
+            content(&((key, system_id, how, table_written, company), stamped, held)),
         )
     }
 

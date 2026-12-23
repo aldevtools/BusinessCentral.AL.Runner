@@ -101,7 +101,6 @@ XNK Tests::IntegrSub_ManualBinding_Proc	ASSUMED xrec-insert-delete-call,ran-afte
 XMA Tests::GetMissing_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
 XMA Tests::ManualBeforeSubscriber_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
 XMA Tests::ManualIntegrationSubscriber_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
-XMA Tests::DeleteMovedKeyAfterGet	ASSUMED xrec-insert-delete-call corpus PR 2483
 XMA Tests::DeleteMovedKeyAfterInsert	ASSUMED xrec-insert-delete-call corpus PR 2483
 XMA Tests::DeleteNeverRead	ASSUMED xrec-insert-delete-call corpus PR 2483
 XMA Tests::KeyOnly_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483

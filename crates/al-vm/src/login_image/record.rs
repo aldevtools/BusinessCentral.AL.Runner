@@ -147,6 +147,7 @@ struct BufferNode {
 struct VersionNode {
     version: i64,
     key: Vec<Frozen>,
+    system_id: Option<[u8; 16]>,
     how: al_builtins::value::VersionHow,
     table_written: al_builtins::value::TableWritten,
     company: Option<String>,
@@ -460,6 +461,7 @@ impl Walker<'_> {
         let VersionSource {
             version,
             key,
+            system_id,
             how,
             table_written,
             company,
@@ -472,6 +474,7 @@ impl Walker<'_> {
         Ok(VersionNode {
             version: *version,
             key: self.field_values(key, &format!("{path} row version key"))?,
+            system_id: *system_id,
             how: *how,
             table_written: *table_written,
             company: company.clone(),
@@ -676,6 +679,7 @@ impl Maker<'_> {
             source: Rc::new(VersionSource {
                 version: e.version,
                 key: Rc::from(self.field_values(&e.key)),
+                system_id: e.system_id,
                 how: e.how,
                 table_written: e.table_written,
                 company: e.company.clone(),

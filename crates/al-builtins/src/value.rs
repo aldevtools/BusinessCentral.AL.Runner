@@ -1104,6 +1104,8 @@ pub struct VersionSource {
     pub version: i64,
     /// The primary key of the row it is the version of, at the read or write (the buffer's key may move since).
     pub key: Rc<[Value]>,
+    /// The SystemId of that row (`None`: the null Guid).
+    pub system_id: Option<[u8; 16]>,
     /// The read or the write that gave it.
     pub how: VersionHow,
     /// What the open transaction had written to the table then (the buffer's own write included).
