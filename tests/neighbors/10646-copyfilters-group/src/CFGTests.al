@@ -218,3 +218,39 @@ codeunit 97971 "CFG Tests"
             Error('filter group %1', C.FilterGroup());
     end;
 }
+
+table 97972 "CFG Taken Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Tag; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+// The holder takes its set back after CopyFilters copied it: no cell reads the copy, and main refused the CopyFilters.
+codeunit 97973 "CFG Take Back Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure HolderTakesBackAfterCopyFilters()
+    var
+        R: Record "CFG Taken Row";
+        C: Record "CFG Taken Row";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Tag, 1);
+        C.CopyFilters(R);
+        R.SetRange(Tag);
+        if C.Count() <> 0 then
+            Error('rows %1', C.Count());
+    end;
+}

@@ -41,7 +41,7 @@ impl Session {
 
     /// The field SetFilter or SetRange changes in the table's set, `entry`, from a variable that does not hold the set, or
     /// where a temporary variable starts it: a filter value needs a measured field, SetRange(Field) takes any field's filter
-    /// back. Not where a page background task's worker runs.
+    /// back from a set that exists. Not where a page background task's worker runs.
     pub(super) fn field_set_measured(
         &self,
         rec: &Rec,
@@ -56,7 +56,7 @@ impl Session {
         let take_back = method == RecordOp::SetRange && args.len() == 1;
         let measured = self.global_group1.worker_parked.is_none()
             && entry.is_none_or(|e| self.entry_forms_measured(rec, e))
-            && (take_back || self.filter_field_measured(rec, field));
+            && (take_back && entry.is_some() || !take_back && self.filter_field_measured(rec, field));
         measured.then_some(field)
     }
 
