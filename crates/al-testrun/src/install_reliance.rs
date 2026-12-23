@@ -553,7 +553,14 @@ fn set_exprs(x: &SetElem) -> Vec<&Expr> {
 fn is_arithmetic(op: BinOp) -> bool {
     matches!(
         op,
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::IntDiv | BinOp::Mod
+        BinOp::Add
+            | BinOp::Sub
+            | BinOp::Mul
+            | BinOp::Div
+            | BinOp::IntDiv
+            | BinOp::Mod
+            | BinOp::IntDivTyped
+            | BinOp::ModTyped
     )
 }
 

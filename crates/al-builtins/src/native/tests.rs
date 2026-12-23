@@ -222,6 +222,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateIsolationLevelVariable#1",
         "System.EvaluateLocalVariable#1",
         "System.FormatVariant#1",
+        "System.HeldDecimalAsInteger#1",
         "TextBuilder.AppendVariant#1",
         "RecordRef.GetTableVariant#1",
         "FieldRef.SetRangeTyped#1",

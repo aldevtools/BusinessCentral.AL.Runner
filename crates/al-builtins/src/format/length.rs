@@ -1,7 +1,7 @@
 //! What a length does in `Format`: after the type rules of `format.rs` (`rest`, by type, standard
 //! format, sign and fit), under a format string (`with_format_string`, and `lone_standard_format` for
 //! a string that is one `<Standard Format,N>`, both called by `formatstr.rs`), and where no case
-//! measures one (`none_measured`: `CurrReport.FormatRegion`, a Decimal field with places, a Record or
+//! measures one (`none_measured`: `CurrReport.FormatRegion`, a Decimal field with places beyond `decimal_field_places`, a Record or
 //! RecordRef in `native/format_fns.rs`). Every unmeasured tuple refuses (issue 8389), except the
 //! cells of an open probe, which run through the `format-length-*` assumption entries.
 
@@ -20,7 +20,14 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<S
     }
     if measured(v, standard, fit, length > 0) || measured_length(v, standard, chars, length) {
         // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
-        return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
+        return Ok(align_cut(s, length));
+    }
+    // An Integer in format 0 or 9 in a positive length: the text right-aligned, a longer one cut (assumption
+    // `decimal-in-integer-parameter`, corpus pull request 2557 FormatIntegerLengths.al: values 5, 1234, -5, 0 and -1234,
+    // lengths 1 to 100, format 0, 9 and none, the same for every length source). `format_value` cuts a longer text before this point.
+    if matches!((v, standard), (Value::Integer(_), 0 | 9)) && length > 0 {
+        crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
+        return Ok(align_cut(s, length));
     }
     Err(FormatFail::Unsupported(format!(
         "Format of {} with length {length} in standard format {standard} (not pinned)",
@@ -585,6 +592,23 @@ pub(crate) fn lone_standard_format(
     Some(Err(refused()))
 }
 
+/// `text` (the length-0 text) of a Decimal field with places in standard format 0 (the default) or 9: a positive length
+/// right-aligns it and cuts a longer text, a negative length leaves it as it is, thousands separators included (assumption
+/// `decimal-in-integer-parameter`: corpus pull request 2557 FormatDecimalFieldLengths.al, and corpus pull request 2579 FormatDecimalFieldMatrix.al over 40
+/// property settings of DecimalPlaces and AutoFormat, the same for every length source). Other formats keep `none_measured`.
+pub(crate) fn decimal_field_places(text: String, standard: i32, length: i32) -> Result<String, FormatFail> {
+    if matches!(standard, 0 | 9) && length != 0 {
+        crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
+        return Ok(if length > 0 { align_cut(text, length) } else { text });
+    }
+    none_measured("a Decimal field with places", text, length)
+}
+
+/// `s` in `length` characters: right-aligned in a positive length, cut to its first `length` characters when longer.
+fn align_cut(s: String, length: i32) -> String {
+    pad(s.chars().take(length.unsigned_abs() as usize).collect(), length)
+}
+
 /// A length no cited line measures where `what` is formatted: `text` with a length of 0, else refused.
 pub(crate) fn none_measured(what: &str, text: String, length: i32) -> Result<String, FormatFail> {
     if length == 0 {
@@ -642,7 +666,13 @@ mod tests {
                 (Ok(n.to_string()), vec![FormatLengthIntegerExact])
             );
         }
-        let (result, hits) = fmt_hits(&Value::Integer(321), 3, 9);
+        // Format 9 is the row of corpus pull request 2557 (FormatIntegerLengths.al, `Int_P1234_Dec_F9`): positive lengths only.
+        use crate::assumptions::Assumption::DecimalInIntegerParameter;
+        assert_eq!(
+            fmt_hits(&Value::Integer(321), 3, 9),
+            (Ok("321".to_string()), vec![DecimalInIntegerParameter])
+        );
+        let (result, hits) = fmt_hits(&Value::Integer(321), -3, 9);
         assert!(refused(result) && hits.is_empty());
     }
 
@@ -671,7 +701,6 @@ mod tests {
             (Value::Date(day, true), 11, 0),
             (Value::Null, 5, 0),
             // A measured type and sign in a standard format no case measures it in.
-            (Value::Integer(42), 5, 9),
             (Value::Integer(42), 5, 2),
             (Value::Integer(42), 5, 1),
             (Value::Date(day, false), 20, 0),
@@ -702,6 +731,12 @@ mod tests {
         assert_eq!(ok(&Value::Integer(42), -10, 0), "42");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), 5, 0), "  1.5");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), -10, 0), "1.5");
+        // Assumed (decimal-in-integer-parameter, FormatIntegerLengths.al): an Integer in format 0 or 9 in a positive length, right-aligned.
+        assert_eq!(ok(&Value::Integer(5), 3, 9), "  5");
+        assert_eq!(ok(&Value::Integer(123), 3, 0), "123");
+        assert_eq!(ok(&Value::Integer(12), 2, 9), "12");
+        assert_eq!(ok(&Value::Integer(-5), 4, 9), "  -5");
+        assert_eq!(ok(&Value::Integer(5), 100, 0), format!("{}5", " ".repeat(99)));
         assert_eq!(ok(&day, 11, 9), " 2024-03-05");
         assert_eq!(ok(&day, 10, 9), "2024-03-05");
         assert_eq!(ok(&stamp, 30, 9), "          2024-03-05T13:45:06Z");
