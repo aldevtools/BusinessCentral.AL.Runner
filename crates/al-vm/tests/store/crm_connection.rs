@@ -214,6 +214,10 @@ codeunit 50100 C {
         exit('ran');
     end;
 
+    procedure WriteRow(): Text begin Cleanup(); Reg(); Ins(1, 'a', 1); exit('1'); end;
+    procedure CountRows(): Text
+    var E: Record \"ALT CRM Entity\";
+    begin exit(Format(E.Count())); end;
     procedure RowsAfterRollback(): Text
     var E: Record \"ALT CRM Entity\";
     begin
@@ -292,10 +296,22 @@ fn an_unpinned_method_on_a_crm_table_is_refused() {
     refused("UnpinnedMethod", "TableType = CRM");
 }
 
-// Whether a rollback takes back rows of the test connection is not pinned: the rows are refused after one.
+// The rollback of a caught error leaves the rows of the test connection as written (corpus PR 2598, CrmRecordRowsAfterMove.al,
+// Record_Insert_ThenError_Runs).
 #[test]
-fn rows_after_a_rollback_are_refused() {
-    refused("RowsAfterRollback", "rollback");
+fn rows_stay_after_the_rollback_of_a_caught_error() {
+    assert_eq!(text("RowsAfterRollback"), "1");
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
+}
+
+// What the rollback at the end of a test does to them is not pinned: the rows are refused after it.
+#[test]
+fn rows_after_the_rollback_of_the_runner_are_refused() {
+    let mut built = al_testkit::Built::from_source(CONN);
+    built.run_in("C", "WriteRow").expect("the row is written");
+    built.session.rollback_transaction();
+    let refusal = al_testkit::refusal(built.run_in("C", "CountRows"));
+    assert!(refusal.contains("rollback"), "{refusal}");
 }
 
 // Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection_RaisesArgument and _GetTableTestConnection: RecordRef.GetTable of a

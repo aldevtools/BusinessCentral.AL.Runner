@@ -56,7 +56,7 @@ impl Session {
         from_al: bool,
         own_note: usize,
     ) -> Result<(), Signal> {
-        if rec.borrow().temporary || self.crm_connection_of(rec).is_some() {
+        if rec.borrow().temporary || self.crm_registration_of(rec).is_some() {
             return Ok(());
         }
         let Some(mine) = row_version(t, old) else {
