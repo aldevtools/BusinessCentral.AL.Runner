@@ -1,5 +1,5 @@
-// Neighbors of the al-runner issue 10829 follow-up (pages/listpart_own_caption.rs). The three _Measured tests are cells of
-// corpus PR 2246 and differ by design; every other test changes one fact the gate reads and keeps main's answer.
+// Neighbors of the al-runner issue 10829 follow-up (pages/listpart_own_caption.rs). The _Measured tests are shapes of
+// cells of corpus PRs 2246 and 2559 and differ by design; every other test changes one fact the gate reads and keeps main's answer.
 
 table 70320 "NB LF Line"
 {
@@ -229,6 +229,78 @@ page 70329 "NB LF Var Lines"
         Note: Text;
 }
 
+page 70331 "NB LF Fdcf Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB LF Line";
+    DataCaptionFields = "Doc No.";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("Doc No."; Rec."Doc No.") { }
+                field("Line No."; Rec."Line No.") { }
+                field(Description; Rec.Description) { }
+            }
+        }
+    }
+}
+
+page 70332 "NB LF Fdcf Set Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB LF Line";
+    DataCaptionFields = "Doc No.";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("Doc No."; Rec."Doc No.") { }
+                field("Line No."; Rec."Line No.") { }
+                field(Description; Rec.Description) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Caption := 'NB LF Fdcf';
+    end;
+}
+
+page 70333 "NB LF Blank Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB LF Line";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("Doc No."; Rec."Doc No.") { }
+                field("Line No."; Rec."Line No.") { }
+                field(Description; Rec.Description) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Caption := '';
+    end;
+}
+
 codeunit 70330 "NB LF Tests"
 {
     Subtype = Test;
@@ -380,6 +452,103 @@ codeunit 70330 "NB LF Tests"
         P.OpenEdit();
         P.Description.SetValue('X1');
         Check(P.Caption(), 'NB LF Set');
+    end;
+
+    [Test]
+    procedure NewOverNoRow_Measured()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        P.New();
+        Check(P.Caption(), 'NB LF Lines - 0');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_Measured()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        Check(P.Caption(), 'NB LF Lines - 0');
+    end;
+
+    [Test]
+    procedure NewThenSetDescription_Measured()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.New();
+        P.Description.SetValue('X1');
+        Check(P.Caption(), 'NB LF Lines - 0');
+    end;
+
+    [Test]
+    procedure FdcfFilter_SetValue_Measured()
+    var
+        P: TestPage "NB LF Fdcf Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Filter.SetFilter("Doc No.", 'R1');
+        P.Description.SetValue('X1');
+        Check(P.Caption(), 'NB LF Fdcf Lines - R1 ∙ 10000');
+    end;
+
+    [Test]
+    procedure FdcfFilter_CurrPageCaption_Measured()
+    var
+        P: TestPage "NB LF Fdcf Set Lines";
+    begin
+        Initialize();
+        P.OpenView();
+        P.Filter.SetFilter("Doc No.", 'R1');
+        Check(P.Caption(), 'NB LF Fdcf - R1 ∙ 10000');
+    end;
+
+    [Test]
+    procedure BlankCurrPageCaption_Measured()
+    var
+        P: TestPage "NB LF Blank Lines";
+    begin
+        Initialize();
+        P.OpenView();
+        Check(P.Caption(), ' - R1 ∙ 10000');
+    end;
+
+    [Test]
+    procedure NewAfterOpenEdit_PageDcf_KeepsMain()
+    var
+        P: TestPage "NB LF Fdcf Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.New();
+        Check(P.Caption(), 'NB LF Fdcf Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_PageDcf_KeepsMain()
+    var
+        P: TestPage "NB LF Fdcf Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        Check(P.Caption(), 'NB LF Fdcf Lines');
+    end;
+
+    local procedure EmptyLines()
+    var
+        Line: Record "NB LF Line";
+    begin
+        Line.DeleteAll();
     end;
 
     local procedure Initialize()

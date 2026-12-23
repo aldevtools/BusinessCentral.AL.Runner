@@ -23,7 +23,17 @@
 //!   - New() after OpenEdit: `LT LPN Lines - 0`, without `New - ` (OpenEdit_Lines_New_Caption);
 //!   - SetValue on Description after OpenEdit, before any save: as before it (OpenEdit_Lines_SetValue_Caption);
 //!   - `CurrPage.Caption := '<literal>'` as the whole OnOpenPage, read after OpenView: that caption, then the key
-//!     (OpenView_CurrPageCaption_Caption).
+//!     (OpenView_CurrPageCaption_Caption);
+//! - corpus PR 2559 (merged as 4e00835), the same file, on the same three:
+//!   - New() over an empty table, a filter no row meets, one row, from the last and a middle row, twice
+//!     (OpenEdit_EmptyTable_New_Caption, _NoMatch_, _OneRow_, _Last_, _Middle_, OpenEdit_NewTwice_Caption), and after a
+//!     SetValue on a page variable (OpenEdit_SetVariable_New_Caption): `- 0`;
+//!   - a write on the new line, also a refused one, on a page variable, a key field or Description
+//!     (OpenEdit_New_Set..._Caption): still `- 0`;
+//!   - OpenEdit over no row, before New(): `- 0` too (the first Caption of OpenEdit_EmptyTable_New_Caption and _NoMatch_);
+//!   - SetValue and CurrPage.Caption with a filter on the key, the page's DataCaptionFields or both, SetValue after a move
+//!     and twice, CurrPage.Caption then Next(): the caption, then the key (the _SetValue_ and _CurrPageCaption_ cells);
+//!   - a blank CurrPage.Caption literal is not replaced: ` - R1 ∙ 10000` (OpenView_BlankCurrPageCaption_Caption, _Space).
 //!
 //! The pages and tables of the served cells declare no other trigger and no table extension, nothing subscribes to them, and
 //! their printed fields are one of the shapes `printed_fields_measured` lists, by count, type and value.
@@ -34,8 +44,8 @@
 //!   variable's run, lookup mode, a mode switched by an action, a RunModal whose result is used);
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
-//! - New() after any other open, or on a page with AutoSplitKey; a value typed on a new line; a SetValue that leaves the row
-//!   changed on a key field, on a page variable's control or after OpenNew; no row (with the page's DataCaptionFields and a filter the List rule adds the
+//! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a value the test saved on
+//!   the key of a new line; a SetValue that leaves a stored row changed on a key field, on a page variable's control or after OpenNew; no row (with the page's DataCaptionFields and a filter the List rule adds the
 //!   filter value, which no cell measures; without, both rules read the caption alone, as main does);
 //! - a caption set with `CurrPage.Caption` anywhere else, by an OnOpenPage that does more, or read on another route, and a
 //!   page extension that sets a property;
@@ -62,8 +72,10 @@ enum Shape {
     Stored,
     /// The new line of the test's OpenNew, untouched.
     OpenNew,
-    /// The new line of the test's New() after its OpenEdit, untouched: BC has no `New - ` there.
+    /// The new line of the test's New() after its OpenEdit: BC has no `New - ` there.
     NewAfterOpenEdit,
+    /// The new line the test's OpenEdit stands on over a view with no row, before any New(): no `New - ` either.
+    OpenEditOverNoRow,
     /// The stored row of the test's OpenEdit with an unsaved SetValue on a field outside the key.
     Typed,
     /// The stored row of the test's OpenView, the caption set in the page's OnOpenPage.
@@ -77,7 +89,7 @@ impl Session {
         let Some(shape) = self.listpart_reads_as_card(st)? else {
             return Ok(None);
         };
-        let caption = if shape == Shape::NewAfterOpenEdit {
+        let caption = if matches!(shape, Shape::NewAfterOpenEdit | Shape::OpenEditOverNoRow) {
             self.row_caption(st, base.to_string())?
         } else {
             self.card_caption(st, base.to_string())?
@@ -87,7 +99,7 @@ impl Session {
     }
 
     /// The shape of `st` when it is a ListPart page opened by itself that the cells measure (the module header).
-    fn listpart_reads_as_card(&self, st: &St) -> Result<Option<Shape>, Signal> {
+    fn listpart_reads_as_card(&mut self, st: &St) -> Result<Option<Shape>, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let listpart = matches!(
@@ -100,7 +112,13 @@ impl Session {
         let Some(shape) = page_shape(&st.borrow()) else {
             return Ok(None);
         };
-        if shape == Shape::NewAfterOpenEdit && effective_prop(&engine, object, "AutoSplitKey")?.is_some() {
+        if matches!(shape, Shape::NewAfterOpenEdit | Shape::OpenEditOverNoRow)
+            && (effective_prop(&engine, object, "AutoSplitKey")?.is_some()
+                || effective_prop(&engine, object, "DataCaptionFields")?.is_some())
+        {
+            return Ok(None);
+        }
+        if shape == Shape::OpenEditOverNoRow && self.view_has_rows(&self.page_rec(st)) {
             return Ok(None);
         }
         if shape == Shape::Typed && !self.typed_outside_the_key(st)? {
@@ -141,7 +159,7 @@ fn page_shape(s: &PageState) -> Option<Shape> {
     }
     let test_edit = s.cell_route() == Some(state::CellRoute::TestOpen) && s.mode == PageMode::Edit;
     let stored = !s.draft && s.cursor == Cursor::Row;
-    let new_line = s.draft && s.cursor == Cursor::NewLine && !s.dirty;
+    let new_line = s.draft && s.cursor == Cursor::NewLine;
     if s.caption.is_some() {
         let measured = s.caption_set.by_on_open_page()
             && s.cell_route() == Some(state::CellRoute::TestOpen)
@@ -154,10 +172,12 @@ fn page_shape(s: &PageState) -> Option<Shape> {
         Some(Shape::Stored)
     } else if stored && test_edit && s.set_value_held && s.errors.is_empty() {
         Some(Shape::Typed)
-    } else if new_line && s.test_open_new() && s.still_as_opened() {
+    } else if new_line && !s.dirty && s.test_open_new() && s.still_as_opened() {
         Some(Shape::OpenNew)
     } else if new_line && s.draft_from_new && s.opened_by_test && s.mode == PageMode::Edit && s.still_as_opened() {
         Some(Shape::NewAfterOpenEdit)
+    } else if new_line && !s.dirty && s.placeholder_line && !s.draft_from_new && test_edit {
+        Some(Shape::OpenEditOverNoRow)
     } else {
         None
     }
@@ -226,7 +246,10 @@ fn sets_only_the_caption(engine: &crate::Engine, object: usize, r: usize) -> boo
 ///
 /// Every shape but `Shape::Stored` is measured on the Code and Integer key only.
 fn printed_fields_measured(engine: &crate::Engine, table: &al_data::TableDef, values: &[String], shape: Shape) -> bool {
-    let new_line = matches!(shape, Shape::OpenNew | Shape::NewAfterOpenEdit);
+    let new_line = matches!(
+        shape,
+        Shape::OpenNew | Shape::NewAfterOpenEdit | Shape::OpenEditOverNoRow
+    );
     let table_dcf = engine.program.objects[table.object as usize]
         .properties
         .iter()
