@@ -14,8 +14,8 @@ use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 
 /// The probe's objects and tests, from the neighbor app of al-runner PR 8542 (one copy for this test and the neighbor check).
 const PROBE: &str = concat!(
-    include_str!("../../../../tests/neighbors/fix-8537-part-refill-first/src/ProbeObjects.al"),
-    include_str!("../../../../tests/neighbors/fix-8537-part-refill-first/src/ProbeTests.al")
+    include_str!("../fixtures/fix-8537-part-refill-first/ProbeObjects.al"),
+    include_str!("../fixtures/fix-8537-part-refill-first/ProbeTests.al")
 );
 const REPRO: &str = include_str!("../fixtures/outside-fb/Issue8537.al");
 
@@ -105,8 +105,7 @@ fn issue_8704_reporters_repro_passes_flagged() {
 /// instead of Allocated Qty. (no cell had either; `ObjectNeighbors.al` of the neighbor app) keeps the refusal at its First.
 #[test]
 fn issue_8704_a_styled_part_with_other_code_stays_refused() {
-    const OBJECT_NEIGHBORS: &str =
-        include_str!("../../../../tests/neighbors/fix-8537-part-refill-first/src/ObjectNeighbors.al");
+    const OBJECT_NEIGHBORS: &str = include_str!("../fixtures/fix-8537-part-refill-first/ObjectNeighbors.al");
     let list = outcomes(&format!("{PROBE}\n{OBJECT_NEIGHBORS}"), "LT PR NB Object Neighbors");
     for name in ["StyledPart_OtherThreshold_First", "StyledPart_StyleOnPeriodStart_First"] {
         assert_refused(&list, name, "First");
@@ -116,7 +115,7 @@ fn issue_8704_a_styled_part_with_other_code_stays_refused() {
 /// Calls the probe did not make after the test's filter, on the probe's objects: the neighbor app of al-runner PR 8542, one
 /// copy for this test and the neighbor check. Each one sets up the measured shape (the action refilled the part, then the
 /// test's own filter) and then makes one call no cell made, or a move or read one cell measured on another cell.
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/fix-8537-part-refill-first/src/CallNeighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/fix-8537-part-refill-first/CallNeighbors.al");
 
 fn assert_refused(list: &[(String, Outcome, Vec<Assumption>)], name: &str, how: &str) {
     match &outcome_of(list, name).1 {
@@ -260,8 +259,8 @@ fn issue_8537_two_rows_left_by_the_filter_stay_refused() {
 /// SetRange on the host's item, `CurrPage.Update(false)`); the test filtered the part on a non-key field before the action and
 /// sets the filter again after it. The corpus probe pages/parts/PartRefillCardAction.al (corpus pull request 1918, pinned), one
 /// copy in the neighbor app of this change, and the reporter's repro (green on Business Central 29.0).
-const CARD_PROBE: &str = include_str!("../../../../tests/neighbors/10256-part-filter-update/src/Probe.al");
-const CARD_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10256-part-filter-update/src/Neighbors.al");
+const CARD_PROBE: &str = include_str!("../fixtures/10256-part-filter-update/Probe.al");
+const CARD_NEIGHBORS: &str = include_str!("../fixtures/10256-part-filter-update/Neighbors.al");
 const REPRO_10256: &str = include_str!("../fixtures/outside-fb/Issue10256.al");
 
 #[test]

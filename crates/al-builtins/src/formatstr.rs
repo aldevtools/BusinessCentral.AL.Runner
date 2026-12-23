@@ -1649,7 +1649,7 @@ mod tests {
     }
 
     /// `<Number>` on an Option rests on `option-enum-number-format` only when the whole string is served: `<Number> <Text>` on
-    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text, `NOT Refused`).
+    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text of runner PR 10096, `NOT Refused`).
     #[test]
     fn option_number_refused_string_carries_no_assumption() {
         use crate::assumptions::{Assumption, take_hits};

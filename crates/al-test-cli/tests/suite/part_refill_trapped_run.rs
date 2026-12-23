@@ -11,11 +11,11 @@ use al_testrun::Outcome;
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 
 const PROBE: &str = concat!(
-    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/PfuObjects.al"),
-    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/Probe.al"),
-    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/HostStep.al")
+    include_str!("../fixtures/10407-trapped-run-part-refill/PfuObjects.al"),
+    include_str!("../fixtures/10407-trapped-run-part-refill/Probe.al"),
+    include_str!("../fixtures/10407-trapped-run-part-refill/HostStep.al")
 );
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/10407-trapped-run-part-refill/Neighbors.al");
 
 type Outcomes = [(String, Outcome, Vec<Assumption>)];
 

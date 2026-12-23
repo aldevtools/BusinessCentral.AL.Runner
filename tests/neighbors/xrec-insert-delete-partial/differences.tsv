@@ -1,7 +1,0 @@
-# key	entry
-NXP SubRead Tests::SubRead_Delete_AfterEventDirect	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main's xRec of the delete is empty in the subscriber; the cell serves the row as read)
-NXP SubRead Tests::SubRead_Insert_Direct	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main's xRec of the insert is empty in the subscriber; the cell serves the record at the call)
-NXP Tests::Own_DeleteAll_SetFilterRange	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main refuses the xRec of a DeleteAll on a table with a subscriber of its events; the cell serves the xRec; no subscriber of the delete events, so the row record is main's)
-NXP Tests::Own_Delete_OneTrigger	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main refuses the xRec of an Insert or Delete on a table with a subscriber of its events; the cell serves it)
-NXP Tests::Own_Insert_MixedPair	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main refuses the xRec of an Insert or Delete on a table with a subscriber of its events; the cell serves it)
-NXP Tests::Own_Insert_SubscriberWrites	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecSameDepSubTests.al: main refuses the xRec of an Insert or Delete on a table with a subscriber of its events; the cell serves it)

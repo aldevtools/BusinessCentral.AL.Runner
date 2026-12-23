@@ -1,3 +1,0 @@
-# key	entry
-# One test differs on the cells version: a bound subscriber that leaves the id runs the start. Otherwise no test differs: the static GetSubstituteReportId and the static layout readers read no schema on main and answer for a declaring report as for any (round 24, the review of 54a731bfba); the substituted starts keep main's refusal.
-RSU Tests 50922::SaveAs_Unchanged_Unlowered	ASSUMED error-text-procedure-result,ran-after-refused-step,report-inherent-permissions-execute (corpus PR 2136, ReportInherentTwins.al, a subscriber that leaves the id :14021-:14111 over the SaveAs of R9 :13901)	29
