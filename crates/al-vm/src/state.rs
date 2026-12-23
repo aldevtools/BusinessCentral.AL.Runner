@@ -245,6 +245,11 @@ impl UnpinnedLock {
 }
 
 impl TxLocks {
+    /// Whether `why` is the first cause noted, alone or beside others (`note_unpinned`).
+    pub(crate) fn first_unpinned_is(&self, why: UnpinnedLock) -> bool {
+        self.lock_unpinned == Some(why) || self.lock_unpinned == Some(UnpinnedLock::Other(why.text()))
+    }
+
     /// Notes the cause `why`. Beside another cause it is [`UnpinnedLock::Other`], under the text of the first but for a locking read's:
     /// a rule that serves one cause alone does not see the two as that one.
     pub(crate) fn note_unpinned(&mut self, why: UnpinnedLock) {

@@ -209,14 +209,14 @@ fn after(first: &str, act: &str, event: &str, (vars, call, answer): (&str, &str,
         &format!("{call} R.Id := 10; R.E := {answer}; R.Insert();"),
     )
     .replace("'OnCompanyOpen'", &format!("'{event}'"));
-    let port = "xmlport 50900 P { Direction = Import; schema { textelement(Root) { tableelement(T; Imp) { MinOccurs = Zero; fieldelement(K; T.K) { } } } } } table 50901 Imp { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } } table 50903 Src { fields { field(1; K; Integer) { } field(2; B; Blob) { } } keys { key(PK; K) { } } }";
     let all = opened(&[
-        ("A", &[], &format!("{LOG} {READER} {port} {a}"), true),
+        ("A", &[], &format!("{LOG} {READER} {PORT} {a}"), true),
         ("B", &[0], &b, true),
     ]);
     all.rsplit_terminator(';').next().unwrap_or("").to_string()
 }
 
+const PORT: &str = "xmlport 50900 P { Direction = Import; schema { textelement(Root) { tableelement(T; Imp) { MinOccurs = Zero; fieldelement(K; T.K) { } } } } } table 50901 Imp { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } } table 50903 Src { fields { field(1; K; Integer) { } field(2; B; Blob) { } } keys { key(PK; K) { } } }";
 const INSERT: &str = "L.Id := 2; L.Insert();";
 const LOCK: &str = "L.LockTable();";
 const IN_WRITE: (&str, &str, &str) = ("", "", "Format(Database.IsInWriteTransaction(), 0, 9)");
@@ -324,5 +324,67 @@ fn start_session_returns_true_after_a_dependency_apps_lock_or_write() {
     );
     for act in [INSERT, LOCK] {
         assert_eq!(after(ev, act, ev, call), "true", "{act}");
+    }
+}
+
+const ISOLATION_LOCKS: [&str; 4] = [
+    "L.ReadIsolation := IsolationLevel::UpdLock; if L.FindSet() then;",
+    "L.ReadIsolation := IsolationLevel::RepeatableRead; if L.FindSet() then;",
+    "Ref.Open(Database::Seen); Ref.LockTable();",
+    "Ref.Open(Database::Seen); Ref.ReadIsolation := IsolationLevel::UpdLock; if Ref.FindSet() then;",
+];
+
+/// What App B reads of `call` after App A, which runs first, committed a row and then did `act`.
+fn after_lock(act: &str, event: &str, call: (&str, &str, &str)) -> String {
+    let a = step(
+        50990,
+        "A",
+        "L: Record Seen; Ref: RecordRef;",
+        &format!("L.Id := 1; L.E := 'A'; L.Insert(); Commit(); {act}"),
+    )
+    .replace("'OnCompanyOpen'", &format!("'{event}'"));
+    let (vars, body, answer) = call;
+    let b = format!(
+        "codeunit 50910 \"B\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", '{event}', '', false, false)] local procedure S() var R: Record Seen; {vars} begin R.Id := 10; {body} R.E := {answer}; R.Insert(); end; [TryFunction] local procedure TryRun() begin if Codeunit.Run(50905) then; end; }}"
+    );
+    let all = opened(&[("A", &[], &format!("{LOG} {READER} {PORT} {a}"), true), ("B", &[0], &b, true)]);
+    all.rsplit_terminator(';').next().unwrap_or("").to_string()
+}
+
+const RUN: (&str, &str, &str) = (
+    "Ran: Boolean;",
+    "Ran := TryRun();",
+    "Format(Ran, 0, 9)",
+);
+const SESSION: (&str, &str, &str) = (
+    "Id: Integer; Ok: Boolean;",
+    "Ok := StartSession(Id, 50905);",
+    "Format(Ok, 0, 9)",
+);
+
+/// Every locking read and RecordRef lock of App A leaves B the transaction of a LockTable (corpus-pr2501:"LT COS Tests").
+#[test]
+fn an_on_company_open_subscriber_meets_every_kind_of_lock() {
+    let ev = "OnCompanyOpen";
+    for act in ISOLATION_LOCKS {
+        assert_eq!(after_lock(act, ev, IN_WRITE), "true", "{act}");
+        assert_eq!(after_lock(act, ev, MIN_ROW), "true", "{act}");
+        assert_eq!(after_lock(act, ev, TX_TYPE), "UpdateNoLocks", "{act}");
+        assert_eq!(after_lock(act, ev, RUN), "false", "{act}");
+        assert_eq!(after_lock(act, ev, XML), "false DB:Ok", "{act}");
+        assert_eq!(after_lock(act, ev, SESSION), "true", "{act}");
+    }
+}
+
+/// The same locks are gone for an OnCompanyOpenCompleted subscriber (corpus-pr2501:"LT COS Tests").
+#[test]
+fn an_on_company_open_completed_subscriber_meets_no_lock() {
+    let ev = "OnCompanyOpenCompleted";
+    for act in ISOLATION_LOCKS {
+        assert_eq!(after_lock(act, ev, IN_WRITE), "false", "{act}");
+        assert_eq!(after_lock(act, ev, MIN_ROW), "true", "{act}");
+        assert_eq!(after_lock(act, ev, RUN), "true", "{act}");
+        assert_eq!(after_lock(act, ev, XML), "true ", "{act}");
+        assert_eq!(after_lock(act, ev, SESSION), "true", "{act}");
     }
 }
