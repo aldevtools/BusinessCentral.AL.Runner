@@ -1256,6 +1256,8 @@ table 53680 "NB9 Host"
         field(30; "R ctl"; Code[20]) { }
         field(31; Kind; Option) { OptionMembers = B,N; }
         field(32; "R if"; Code[20]) { TableRelation = if (Kind = const(B)) "NB9 Rel b"."No." else "NB9 Rel n"."No."; }
+        field(34; "R int"; Integer) { TableRelation = "NB9 Rel int"."No."; }
+        field(35; "R c10"; Code[10]) { TableRelation = "NB9 Rel b"."No."; }
         field(33; "R wh"; Code[20]) { TableRelation = "NB9 Rel b"."No." where(Name = const('')); }
     }
     keys
@@ -1350,6 +1352,8 @@ page 53682 "NB9 Host P"
                 field("R ctl"; Rec."R ctl") { TableRelation = "NB9 Rel b"."No."; }
                 field("R if"; Rec."R if") { }
                 field("R wh"; Rec."R wh") { }
+                field("R int"; Rec."R int") { }
+                field("R c10"; Rec."R c10") { }
             }
         }
     }
@@ -1567,4 +1571,300 @@ page 53689 "NB9 Host M P"
             }
         }
     }
+}
+
+table 53688 "NB9 Rel int"
+{
+    LookupPageId = "NB9 Look int";
+
+    fields
+    {
+        field(1; "No."; Integer) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+page 53690 "NB9 Look int"
+{
+    PageType = List;
+    SourceTable = "NB9 Rel int";
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+            }
+        }
+    }
+}
+page 53691 "NB9 Host Fact"
+{
+    PageType = CardPart;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field("Key A"; Rec."Key A") { }
+        }
+    }
+}
+
+page 53692 "NB9 H Trigger"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+}
+
+page 53693 "NB9 H Temp"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+}
+
+page 53694 "NB9 H Part"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("R b"; Rec."R b") { }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Fact; "NB9 Host Fact") { }
+        }
+    }
+}
+
+page 53695 "NB9 H Action"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Go)
+            {
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+}
+
+page 53696 "NB9 H Property"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+}
+
+page 53697 "NB9 H NotEditable"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("R b"; Rec."R b") { Editable = false; }
+            }
+        }
+    }
+}
+
+page 53698 "NB9 H Outside"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Plain)
+            {
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+}
+
+page 53699 "NB9 H Other Trigger"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("R b"; Rec."R b") { }
+                field("Key A"; Rec."Key A")
+                {
+                    trigger OnValidate()
+                    begin
+                    end;
+                }
+            }
+        }
+    }
+}
+
+codeunit 53674 "NB9 Count"
+{
+    procedure Storage()
+    begin
+        IsolatedStorage.Set('nb9', '1');
+    end;
+
+    procedure Numbers()
+    begin
+        NumberSequence.Insert('nb9seq');
+    end;
+
+    procedure Bind()
+    var
+        Events: Codeunit "NB9 Manual";
+    begin
+        Held := Events;
+        BindSubscription(Held);
+    end;
+
+    procedure Day()
+    begin
+        WorkDate(20260101D);
+    end;
+
+    procedure Language()
+    begin
+        GlobalLanguage(1031);
+    end;
+
+    procedure Caught()
+    begin
+        if Raise() then;
+    end;
+
+    [TryFunction]
+    local procedure Raise()
+    begin
+        Error('nb9');
+    end;
+
+    procedure Trapped()
+    var
+        Shown: TestPage "NB9 Host Fact";
+    begin
+        Held2.Trap();
+        Page.Run(Page::"NB9 Host Fact");
+    end;
+
+    procedure Draw()
+    begin
+        Kept := Random(10);
+    end;
+
+    procedure Forget()
+    begin
+        ClearLastError();
+    end;
+
+    var
+        Held: Codeunit "NB9 Manual";
+        Held2: TestPage "NB9 Host Fact";
+        Kept: Integer;
+}
+codeunit 53675 "NB9 Manual"
+{
+    EventSubscriberInstance = Manual;
 }

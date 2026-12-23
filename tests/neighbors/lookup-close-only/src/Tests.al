@@ -2407,3 +2407,707 @@ codeunit 53761 "NB9 T62"
         LookupPage.Close();
     end;
 }
+
+codeunit 53762 "NB9 T63"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure LocalProcedureSetsHostValue()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Touch();
+        LookupPage.Close();
+    end;
+
+    local procedure Touch()
+    begin
+        Host."Key A".SetValue('K');
+    end;
+}
+
+codeunit 53763 "NB9 T64"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure LocalProcedureClosesHost()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Shut();
+        LookupPage.Close();
+    end;
+
+    local procedure Shut()
+    begin
+        Host.Close();
+    end;
+}
+
+codeunit 53764 "NB9 T65"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H Trigger";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostWithAnotherPageTrigger()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53765 "NB9 T66"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H Temp";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostWithTemporarySource()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53766 "NB9 T67"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H Part";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostWithPart()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53767 "NB9 T68"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H Action";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostWithAction()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53768 "NB9 T69"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H Property";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostWithAnotherProperty()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53769 "NB9 T70"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H NotEditable";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure LookedUpControlNotEditable()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53770 "NB9 T71"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H Outside";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure LookedUpControlOutsideARepeater()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53771 "NB9 T72"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 H Other Trigger";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostControlWithATrigger()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53772 "NB9 T73"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure IntegerField()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Seen.Mark(false);
+        Host.OpenEdit();
+        Host."R int".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look int")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53773 "NB9 T74"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Code10Field()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R c10".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53774 "NB9 T75"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeSetsIsolatedStorage()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Storage();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53775 "NB9 T76"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeInsertsNumberSequence()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Numbers();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53776 "NB9 T77"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeBindsSubscription()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Bind();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53777 "NB9 T78"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeSetsWorkDate()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Day();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53778 "NB9 T79"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeSetsLanguage()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Language();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53779 "NB9 T80"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeCatchesAnError()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Caught();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53780 "NB9 T81"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeTakesATrap()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Trapped();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53781 "NB9 T82"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeDrawsRandom()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Draw();
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53782 "NB9 T83"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeClearsLastError()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        asserterror Error('before');
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.Forget();
+        LookupPage.Close();
+    end;
+}
