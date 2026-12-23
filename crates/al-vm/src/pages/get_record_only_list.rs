@@ -121,4 +121,16 @@ impl Session {
         }
         Ok(cell)
     }
+
+    /// Whether the read of the window ends with its rows, without the read of the first row again: on the page of
+    /// `get_record_only_cell`, when a filter of the test page reads the view again from its first row (`opening` outside the
+    /// open's own read; WrTests.al, variant W: WR_W_Lookup_FsItem `fsno:I3=ok:A3:A3 B3`, WR_W_Lookup_FsDocClear
+    /// `fsdoc:P2=ok:B1:B1 B2 B3 B4 B5`, against the open `O A1 .. B5 A1`).
+    pub(super) fn get_record_only_filter_refill(&mut self, st: &St, opening: bool) -> Result<bool, Signal> {
+        let refill = {
+            let s = st.borrow();
+            opening && !s.open_read && s.open
+        };
+        Ok(refill && self.get_record_only_rereads(st)?)
+    }
 }

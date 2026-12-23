@@ -736,6 +736,7 @@ impl Session {
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
+            && !self.get_record_only_filter_refill(st, opening)?
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
