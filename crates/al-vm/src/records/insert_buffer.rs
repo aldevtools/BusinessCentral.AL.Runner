@@ -27,8 +27,9 @@
 //!   exit, break or continue is refused where the leave runs (al-runner issue 8289). The slot holds a duplicate key or a Date or DateTime its SQL column cannot hold
 //!   (`sql_range.rs` `insert_sql_range`). In every measured cell the deferred error comes out inside the body: a duplicate at a
 //!   read of the table (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead) or at the Insert that sends the queue (corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead); the
-//!   SQL-range kind at a read or a Commit, and every body of corpus:"LT SD Floor 1753" ends in Error(). Whether the
-//!   leave of the body sends it, so that the asserterror catches it, is not known: refused (`refuse_pending_at_assert_end`).
+//!   SQL-range kind at a read or a Commit, and every body of corpus:"LT SD Floor 1753" ends in Error(). The leave of a
+//!   body that is one statement `Insert(true)` sends nothing: the asserterror raises its own error (assumption
+//!   `asserterror-end-queued-insert-error`, al-runner issue 11188); every other body is refused (`pending_at_assert_end`).
 //!
 //! `send_queue_at_write`: a Modify, Delete or Rename sends the queue again at its write, after the triggers (assumption
 //! `insert-queue-sent-at-write`).
@@ -55,7 +56,7 @@
 //! GetBySystemId, CountApprox, a Query, a FlowField (al-runner issue 8288). One list of the methods
 //! that send the queue (`sends_queue`, also read by `record_op_inner`). Entry points:
 //! `record_op_of_al`, `defer_insert`, `insert_is_queued`, `note_insert_buffer`,
-//! `refuse_pending_at_assert_end` (from `exec/run.rs` `op_assert`),
+//! `pending_at_assert_end` (from `exec/run.rs` `op_assert`), `lone_insert` (from `exec/mod.rs` `LoneBody::of`),
 //! `refuse_unmeasured_read_while_deferred` (from `recmeta.rs` `get_by_system_id`, `permissions.rs`
 //! `count_approx`, `flowfields.rs` `calc_value_inner`, `queries.rs`
 //! `refuse_query_read_while_deferred`, for the instance and the static Query.SaveAs forms). A leave
@@ -403,6 +404,21 @@ pub(crate) struct DeferredInsert {
     pub(crate) table: usize,
     pub(crate) error: AlError,
     pub(crate) kind: DeferredKind,
+    /// How many calls ran when the Insert left it (`Session::call_stack`): the frame of the statement, which
+    /// `Session::pending_at_assert_end` compares with the frame of an `asserterror`.
+    pub(crate) frames: usize,
+}
+
+/// An `asserterror` body that is one `Insert(true)` on a Record variable in its statement form and nothing else, as the cells
+/// `A_S_*` of corpus PR 2478 write it (`asserterror U.Insert(true);`, assumption `asserterror-end-queued-insert-error`).
+pub(crate) fn lone_insert(body: &[crate::ir::Stmt]) -> bool {
+    use crate::ir::{Arg, Const, Expr, Stmt};
+    matches!(
+        crate::fieldref_value_into::sole_statement(body),
+        Some(Stmt::Expr(Expr::Builtin { id, args, ret_used: false, .. }))
+            if *id == al_builtins::builtin_id::ids::RECORD_INSERT_2
+                && matches!(args.as_slice(), [Arg::Value(Expr::Const(Const::Boolean(true)))])
+    )
 }
 
 /// What an Insert is to the insert queue (`Session::note_insert_buffer`).
@@ -503,6 +519,7 @@ impl Session {
                 table: object as usize,
                 error: e,
                 kind,
+                frames: self.call_stack.len(),
             });
             self.note_insert_deferred(rec);
         }
@@ -510,18 +527,27 @@ impl Session {
         self.cap_write_deferred();
     }
 
-    /// The end of an `asserterror` body without an error (`op_assert`): an Insert error still deferred here (a duplicate key,
-    /// or a value its SQL column cannot hold) is refused. In every measured cell it comes out inside the body
-    /// (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead; corpus:"LT SD Floor 1753", whose bodies end in Error()).
-    /// No cell leaves the body with it deferred.
-    pub(crate) fn refuse_pending_at_assert_end(&self) -> Result<(), Signal> {
-        match &self.tx.open.deferred_insert {
-            Some(d) => unsupported(format!(
-                "an asserterror whose body ends without an error while the error of an Insert into {} is deferred (a duplicate key, or a value its SQL column cannot hold): whether the asserterror catches it is not pinned (docs/probes-needed.md)",
-                self.engine.program.objects[d.table].name
-            )),
-            None => Ok(()),
+    /// The end of an `asserterror` body without an error (`op_assert`) while an Insert error is deferred (a duplicate key, or a
+    /// value its SQL column cannot hold). The body's leave sends nothing: after `asserterror U.Insert(true);` whose row has a
+    /// taken primary key, BC raises `An error was expected inside an ASSERTERROR statement.` (assumption
+    /// `asserterror-end-queued-insert-error`, corpus PR 2478, cells `A_S_Key`, `A_S_KeyId_Set`, `A_S_KeyId_GetMod`), so
+    /// `op_assert` goes on to that error, and the queued error stays where it is. Served when the body is that one statement
+    /// (`lone_insert`), nothing was deferred when the body started (`pending_before`), and the error is the duplicate key that
+    /// statement left, in the frame of the asserterror. Every other body is refused: in the pinned cells the error comes out
+    /// inside the body (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead; corpus:"LT SD Floor 1753", whose bodies end in Error()).
+    pub(crate) fn pending_at_assert_end(&self, lone_insert: bool, pending_before: bool) -> Result<(), Signal> {
+        let Some(d) = &self.tx.open.deferred_insert else {
+            return Ok(());
+        };
+        let measured = (true, false, DeferredKind::DuplicateKey, self.call_stack.len());
+        if (lone_insert, pending_before, d.kind, d.frames) == measured {
+            assume(Assumption::AssertErrorEndQueuedInsertError);
+            return Ok(());
         }
+        unsupported(format!(
+            "an asserterror whose body ends without an error while the error of an Insert into {} is deferred (a duplicate key, or a value its SQL column cannot hold): whether the asserterror catches it is not pinned (docs/probes-needed.md)",
+            self.engine.program.objects[d.table].name
+        ))
     }
 
     /// A read of `table` (object index) in `company` that no corpus case measures while an Insert error into it is deferred
