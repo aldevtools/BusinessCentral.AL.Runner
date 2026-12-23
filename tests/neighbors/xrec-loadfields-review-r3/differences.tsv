@@ -136,7 +136,7 @@ X Tests::J_Assign	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::J_AssignReplaceSameId	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::N_S1_EBD_10	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::N_S1_EBD_11	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-X Tests::N_S1_EBD_12	REFUSED Record.SetRange(): xRec in a table extension's insert or delete trigger: only the record methods that a cell runs are served
+X Tests::N_S1_EBD_12	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view
 X Tests::N_S1_EBD_13	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
 X Tests::N_S1_EBD_7	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
 X Tests::N_S1_EBD_8	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
