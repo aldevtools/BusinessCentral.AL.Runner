@@ -2233,7 +2233,13 @@ impl Session {
         if self.new_host_on_part_access(&host, child, m, target, field_read, reached_before)? {
             return Ok(());
         }
+        const TYPED_UNMEASURED: &str = "a first field read on a part after the SetValue that inserted the new row, with a call or a read no corpus cell has (whether the host saves first is not pinned)";
         if reached_before {
+            // A part reached by a call no cell makes after the typed insert: its read has no measured answer either.
+            let h = host.borrow();
+            if field_read && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
+                return unsupported(TYPED_UNMEASURED);
+            }
             return Ok(());
         }
         let edited = {
@@ -2257,10 +2263,9 @@ impl Session {
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
         // After the typed insert after New(), a read that follows a call no cell takes (`new_row_focus.rs`), or that is not
         // the Value() of one part the cells read, has no measured answer: whether the client saves the edit first.
-        let typed_unmeasured = "a first field read on a part after the SetValue that inserted the new row, with a call or a read no corpus cell has (whether the host saves first is not pinned)";
         if typed == TypedRow::Unmeasured {
             return if field_read {
-                unsupported(typed_unmeasured)
+                unsupported(TYPED_UNMEASURED)
             } else {
                 Ok(())
             };
@@ -2285,7 +2290,7 @@ impl Session {
         // cell.
         if typed != TypedRow::None {
             if m != PageMethod::Value || target.is_none() || other_reached {
-                return unsupported(typed_unmeasured);
+                return unsupported(TYPED_UNMEASURED);
             }
             let factbox = child
                 .borrow()

@@ -157,6 +157,16 @@ codeunit 52825 C
         P.Name.SetValue(PadStr('', 200, 'x'));
         P.Code2.SetValue('C1');
     end;
+    procedure WriteAfterPageCallAfterTooLongName()
+    var P: TestPage "NRF Card Lines"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Name.SetValue(PadStr('', 200, 'x'));
+        s := P.Caption();
+        P.Code2.SetValue('C1');
+    end;
     procedure PartReadAfterTooLongName(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -715,8 +725,10 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
 /// No cell writes after the edit was dropped.
 #[test]
 fn a_write_after_a_dropped_edit_is_refused() {
-    let e = al_testkit::run_in(SRC, "C", "WriteAfterTooLongName").unwrap_err();
-    assert!(format!("{e:?}").contains("dropped the new row"), "{e:?}");
+    for routine in ["WriteAfterTooLongName", "WriteAfterPageCallAfterTooLongName"] {
+        let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
+        assert!(format!("{e:?}").contains("dropped the new row"), "{routine}: {e:?}");
+    }
 }
 
 /// No cell reads a control's Enabled(): whether the part read saves then is not measured.
