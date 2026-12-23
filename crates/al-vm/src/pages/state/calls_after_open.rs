@@ -30,8 +30,8 @@ pub enum AfterOpenCall {
     PartWrite,
     /// `OK()` of the page itself: it gives the OK action and reads nothing.
     HostOkAction,
-    /// `Invoke` of a built-in action of the page itself (OK, Cancel, Yes, No, Edit, View): the OK when the call before it was
-    /// `HostOkAction` (`CallsAfterOpen::started` sorts it as `HostOk`), any other call otherwise.
+    /// `Invoke` of a built-in action of the page itself (OK, Cancel, Yes, No, Edit, View): the OK when the call before
+    /// it was `HostOkAction` (`CallsAfterOpen::started` sorts it as `HostOk`), any other call otherwise.
     BuiltInInvoke,
     /// The OK action of the page itself invoked: it closes the page.
     HostOk,
@@ -39,8 +39,9 @@ pub enum AfterOpenCall {
     HostAction,
     /// A custom action of a part, in the state probe PR 2186 measured it in (`moved_rec_actions.rs`).
     PartAction,
-    /// A value typed into a control of the page itself whose OnValidate calls a procedure of its part's page, in the state probe PR 2173
-    /// measured it in (`moved_rec_actions.rs` `validate_part_call_code`): counted and ordered as an action.
+    /// A value typed into a control of the page itself whose OnValidate calls a procedure of its part's page, in the
+    /// state probe PR 2173 measured it in (`moved_rec_actions.rs` `validate_part_call_code`): counted and ordered as an
+    /// action.
     HostPartCall,
     /// Any other call: a write, an action, a call no cell made.
     Other,
@@ -73,8 +74,8 @@ pub struct Moves {
 }
 
 impl Moves {
-    /// Only the page's own moves, `n` of them, all landed: no part move or GoToKey, no value typed, no OK. The sets of parts probe
-    /// PR 2186 measured went through one host Next and nothing else (`moved_rec_parts.rs`).
+    /// Only the page's own moves, `n` of them, all landed: no part move or GoToKey, no value typed, no OK. The sets of
+    /// parts probe PR 2186 measured went through one host Next and nothing else (`moved_rec_parts.rs`).
     pub fn only_host_moves(&self, n: u32) -> bool {
         self.host == n
             && self.host_landed == n
@@ -83,8 +84,8 @@ impl Moves {
             && self.without_no_writes_or_ok()
     }
 
-    /// No part move or GoToKey of the page that answered No, no value typed into the page or a part and no OK: only calls the
-    /// cells of the second read at the open made (`part_refill_at_open.rs` `after_open_calls_measured`).
+    /// No part move or GoToKey of the page that answered No, no value typed into the page or a part and no OK: only
+    /// calls the cells of the second read at the open made (`part_refill_at_open.rs` `after_open_calls_measured`).
     pub fn without_no_writes_or_ok(&self) -> bool {
         self.part_no == 0
             && self.host_writes == 0
@@ -108,8 +109,8 @@ pub struct CallsAfterOpen {
     last: Option<AfterOpenCall>,
     /// The moves that did not fail: a part's that landed, the page's own that landed or answered No.
     moves: Moves,
-    /// A call ended that no cell measured: an `Other` call, a call that raised, a part's GoToKey that answered No, a call
-    /// after the page's Close or OK; or `mark_unmeasured`.
+    /// A call ended that no cell measured: an `Other` call, a call that raised, a part's GoToKey that answered No, a
+    /// call after the page's Close or OK; or `mark_unmeasured`.
     unmeasured: bool,
     /// A call ended that is no step (`only_steps`).
     off_step: bool,
@@ -130,8 +131,9 @@ impl CallsAfterOpen {
             self.unmeasured = true;
         }
         // The cells of an action made it the only call before Close (probe PR 2186 `PartOpenMovedRecCodeCalls.al`
-        // `OpenEdit_HostAction_DoesNothing_ThenClose`; probe PR 2173 `OpenEdit_NoAsk_HostValidateAsksPart_ThenClose` for the value
-        // typed that calls the part): no move, write or action before it, and nothing after it but value reads and Close.
+        // `OpenEdit_HostAction_DoesNothing_ThenClose`; probe PR 2173 `OpenEdit_NoAsk_HostValidateAsksPart_ThenClose`
+        // for the value typed that calls the part): no move, write or action before it, and nothing after it but value
+        // reads and Close.
         let action = matches!(
             call,
             AfterOpenCall::HostAction | AfterOpenCall::PartAction | AfterOpenCall::HostPartCall
@@ -146,17 +148,17 @@ impl CallsAfterOpen {
         self.last = Some(call);
     }
 
-    /// The running call ended: it answered No (`no`) or raised (`failed`); `stepped_up` as at `started`. A part move that
-    /// stepped up (`stepped_up` now, not at its start) is the part's Previous on the top row its window held, which steps
-    /// up over the rows above (`held_above.rs` `previous_on_top_row_held`). That one answers No and is measured: Close then
-    /// reads the row it stands on, as after the part's moves that land (probe PR 2146
+    /// The running call ended: it answered No (`no`) or raised (`failed`); `stepped_up` as at `started`. A part move
+    /// that stepped up (`stepped_up` now, not at its start) is the part's Previous on the top row its window held,
+    /// which steps up over the rows above (`held_above.rs` `previous_on_top_row_held`). That one answers No and is
+    /// measured: Close then reads the row it stands on, as after the part's moves that land (probe PR 2146
     /// pages/parts/PartOpenReadsTwiceShapes.al, the same on each supported major:
     /// `OpenView_ListPlus_PartPrevious21Times_ThenClose` `Lines.Previous x21` `20|10|` and its log up to day 1, `close`
-    /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells). Any other part move that
-    /// answered No counts in `Moves::part_no`, which only the close of a part opened on the row its OnOpenPage left Rec on takes
-    /// (probe PR 2164, `part_refill_at_open.rs` `after_open_calls_measured`); the page's GoToKey that answered No counts in
-    /// `Moves::host_key_no`, which only that close takes too (probe PR 2173 `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose`
-    /// `No|A|2|`, nothing read, `close` `P2;`).
+    /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells). Any other part move
+    /// that answered No counts in `Moves::part_no`, which only the close of a part opened on the row its OnOpenPage
+    /// left Rec on takes (probe PR 2164, `part_refill_at_open.rs` `after_open_calls_measured`); the page's GoToKey that
+    /// answered No counts in `Moves::host_key_no`, which only that close takes too (probe PR 2173
+    /// `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose` `No|A|2|`, nothing read, `close` `P2;`).
     pub fn ended(&mut self, no: bool, failed: bool, stepped_up: bool) {
         use AfterOpenCall::*;
         let Some(call) = self.running.take() else {
@@ -191,9 +193,10 @@ impl CallsAfterOpen {
         }
     }
 
-    /// `call`, ended so, is one of the steps probe PR 2516 measured a moved-Rec part's host and parts through, each giving the
-    /// same whatever came before it (`moved_rec_parts.rs` `moved_rec_steps_measured`): a value read, a part's Next or Previous
-    /// that landed, the page's First, Last, Next or GoToRecord that landed, its Previous (landed or No) and its Close.
+    /// `call`, ended so, is one of the steps probe PR 2516 measured a moved-Rec part's host and parts through, each
+    /// giving the same whatever came before it (`moved_rec_parts.rs` `moved_rec_steps_measured`): a value read, a
+    /// part's Next or Previous that landed, the page's First, Last, Next or GoToRecord that landed, its Previous
+    /// (landed or No) and its Close.
     fn is_step(call: AfterOpenCall, no: bool, failed: bool) -> bool {
         use AfterOpenCall::*;
         match call {
@@ -209,8 +212,8 @@ impl CallsAfterOpen {
         self.off_step = true;
     }
 
-    /// `call` is the page's own Previous with no move before it: a landed one as the first call was not measured (probe PR
-    /// 2516 pages/parts/PartOpenMovedRecPartCounts.al:41).
+    /// `call` is the page's own Previous with no move before it: a landed one as the first call was not measured (probe
+    /// PR 2516 pages/parts/PartOpenMovedRecPartCounts.al:41).
     fn lands_first(&self, call: AfterOpenCall) -> bool {
         call == AfterOpenCall::HostPrevious && self.moves == Moves::default()
     }
@@ -400,8 +403,8 @@ mod tests {
         c.started(AfterOpenCall::PartGoToKey, false);
         c.ended(true, false, true);
         assert_eq!(c.moves(), None);
-        // A Previous that answers No on rows it stepped up to before: a part move that answered No, which only the moved-Rec
-        // part's close takes.
+        // A Previous that answers No on rows it stepped up to before: a part move that answered No, which only the
+        // moved-Rec part's close takes.
         let mut c = CallsAfterOpen::default();
         c.started(AfterOpenCall::PartMove, true);
         c.ended(true, false, true);
@@ -425,8 +428,8 @@ mod tests {
 
     #[test]
     fn a_host_goto_key_that_answers_no_and_a_part_write_count_apart_from_the_measured_calls() {
-        // The host's GoToKey that answers No and a value typed into a part count, so only the close of a part opened on the
-        // row its OnOpenPage left Rec on takes them (probe PR 2173 `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose`,
+        // The host's GoToKey that answers No and a value typed into a part count, so only the close of a part opened on
+        // the row its OnOpenPage left Rec on takes them (probe PR 2173 `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose`,
         // `OpenEdit_NoAsk_PartSetValue_ThenClose`).
         let mut c = CallsAfterOpen::default();
         c.started(AfterOpenCall::HostGoToKey, false);

@@ -1,30 +1,32 @@
-//! The sets of parts that opened on the row their OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`) that
-//! a host can have, and the asks of their `Update` that a host's read can make, as probe PR 2186
-//! (pages/parts/PartOpenMovedRecPartCounts.al, the same on 27.5, 28.5 and 29.0) measured them. One owner of the table: the second
-//! read at the open (`part_refill_at_open.rs` `moved_rec_part_asked_at_open`), the host's moves (`moved_rec_part_after_host_read`)
-//! and the close (`part_refill_from_host.rs` `read_refilled_parts_on_close`) go by it, so none of them has a count of its own. A
-//! set of parts that is no row takes main's path past the open (review of runner PR 10543, rounds 7 and 8, HIGH 5).
+//! The sets of parts that opened on the row their OnOpenPage left Rec on (`open/part_rec_row.rs`
+//! `open_part_on_moved_rec`) that a host can have, and the asks of their `Update` that a host's read can make, as probe
+//! PR 2186 (pages/parts/PartOpenMovedRecPartCounts.al, the same on 27.5, 28.5 and 29.0) measured them. One owner of the
+//! table: the second read at the open (`part_refill_at_open.rs` `moved_rec_part_asked_at_open`), the host's moves
+//! (`moved_rec_part_after_host_read`) and the close (`part_refill_from_host.rs` `read_refilled_parts_on_close`) go by
+//! it, so none of them has a count of its own. A set of parts that is no row takes main's path past the open (review of
+//! runner PR 10543, rounds 7 and 8, HIGH 5).
 //!
 //! The rows, parts in the order of the host's controls, each part asking its `Update` from the host's OnAfterGetRecord
 //! (`false` or `true` per part) or nothing:
 //! - ListPlus host, OpenEdit: 1, 2, 3 and 4 ListParts over temporary sources, asking nothing or each `Update(false)`
-//!   (`OpenEdit_ListPlus_{1,2,3,4}ListParts_{NoAsk,AskUpdateFalse}_HostNext`); two ListParts asking `Update(true)` or the first
-//!   `Update(false)` and the second `Update(true)` (`OpenEdit_ListPlus_2ListParts_AskUpdateTrue_HostNext`, `..._AskFT_HostNext`);
-//!   a ListPart and a CardPart, two CardParts, a stored linked ListPart and a temporary one, two stored linked ListParts,
-//!   asking nothing or `Update(false)` (`OpenEdit_ListPlus_{ListPartAndCardPart,TwoCardParts,LinkedAndTemporary,TwoLinked}_
+//!   (`OpenEdit_ListPlus_{1,2,3,4}ListParts_{NoAsk,AskUpdateFalse}_HostNext`); two ListParts asking `Update(true)` or
+//!   the first `Update(false)` and the second `Update(true)` (`OpenEdit_ListPlus_2ListParts_AskUpdateTrue_HostNext`,
+//!   `..._AskFT_HostNext`); a ListPart and a CardPart, two CardParts, a stored linked ListPart and a temporary one, two
+//!   stored linked ListParts, asking nothing or `Update(false)`
+//!   (`OpenEdit_ListPlus_{ListPartAndCardPart,TwoCardParts,LinkedAndTemporary,TwoLinked}_
 //!   {NoAsk,AskUpdateFalse}_HostNext`).
-//! - Card, Document and Worksheet host, OpenEdit: two ListParts over temporary sources, asking nothing or each `Update(false)`
-//!   (`OpenEdit_{Card,Document,Worksheet}_2ListParts_{NoAsk,AskUpdateFalse}_HostNext`). A Card or Document host asks each part
-//!   once at the open and once at its Next; a Worksheet host asks each part four times at the open and not at its Next (`ask_rounds`);
-//!   the parts read once after the asks.
+//! - Card, Document and Worksheet host, OpenEdit: two ListParts over temporary sources, asking nothing or each
+//!   `Update(false)` (`OpenEdit_{Card,Document,Worksheet}_2ListParts_{NoAsk,AskUpdateFalse}_HostNext`). A Card or
+//!   Document host asks each part once at the open and once at its Next; a Worksheet host asks each part four times at
+//!   the open and not at its Next (`ask_rounds`); the parts read once after the asks.
 //!
-//! Each part of a set is in the primary key ascending without marks and declares no OnAfterGetCurrRecord (none of the cells has
-//! one), and each cell closed after exactly one host Next (`moved_rec_set_calls_measured`). ListParts over temporary sources on
-//! a ListPlus host also went through sequences of part and host moves, each step the same whatever came before it
-//! (`moved_rec_steps_measured`, probe PR 2516).
+//! Each part of a set is in the primary key ascending without marks and declares no OnAfterGetCurrRecord (none of the
+//! cells has one), and each cell closed after exactly one host Next (`moved_rec_set_calls_measured`). ListParts over
+//! temporary sources on a ListPlus host also went through sequences of part and host moves, each step the same whatever
+//! came before it (`moved_rec_steps_measured`, probe PR 2516).
 //!
-//! One part is no row: it opens, reads again and follows its host's moves on every host the earlier probes measured it on, with
-//! the gates of those cells (`part_refill_at_open.rs`).
+//! One part is no row: it opens, reads again and follows its host's moves on every host the earlier probes measured it
+//! on, with the gates of those cells (`part_refill_at_open.rs`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -115,8 +117,9 @@ const ROWS: &[Row] = &[
 ];
 
 impl Session {
-    /// The shape of each of the moved-Rec parts `moved` of `host`, in part order; `None` when a part is none of the measured
-    /// ones, is not in the primary key ascending without marks, or declares an OnAfterGetCurrRecord (its own or an extension's).
+    /// The shape of each of the moved-Rec parts `moved` of `host`, in part order; `None` when a part is none of the
+    /// measured ones, is not in the primary key ascending without marks, or declares an OnAfterGetCurrRecord (its own
+    /// or an extension's).
     fn moved_rec_shapes(&self, host: &St, moved: &[(usize, St)]) -> Option<Vec<Shape>> {
         let engine = self.engine();
         moved
@@ -141,7 +144,8 @@ impl Session {
             .collect()
     }
 
-    /// The kind of host `host` is, for the sets of `ROWS`: a page of a type the cells measured, opened by the test's OpenEdit.
+    /// The kind of host `host` is, for the sets of `ROWS`: a page of a type the cells measured, opened by the test's
+    /// OpenEdit.
     fn moved_rec_host_kind(&self, host: &St) -> Option<HostKind> {
         let h = host.borrow();
         match self.engine.object_facts[h.object as usize].page_type {
@@ -153,9 +157,10 @@ impl Session {
         }
     }
 
-    /// The moved-Rec parts `moved` of `host` are a set a cell measured, and the asks of their `Update` that the host's read made (`asks`: the part's control index and `save`, in order; empty for none) are ones it measured: each part
-    /// once in part order with one flag per part (`ask_flags`). One part: on any host, as the cells before probe PR 2186
-    /// measured it.
+    /// The moved-Rec parts `moved` of `host` are a set a cell measured, and the asks of their `Update` that the host's
+    /// read made (`asks`: the part's control index and `save`, in order; empty for none) are ones it measured: each
+    /// part once in part order with one flag per part (`ask_flags`). One part: on any host, as the cells before probe
+    /// PR 2186 measured it.
     pub(super) fn moved_rec_parts_measured(&self, host: &St, moved: &[(usize, St)], asks: &[(usize, bool)]) -> bool {
         if moved.len() == 1 {
             return true;
@@ -173,9 +178,9 @@ impl Session {
         asks.is_empty() || ask_flags(asks, &order).is_some_and(|flags| row.asks.contains(&flags.as_slice()))
     }
 
-    /// The part's Next or Previous `call` on control `part` of a host with the parts `parts` is a step probe PR 2516 measured
-    /// (pages/parts/PartOpenMovedRecPartCounts.al:40): the first part's Next and Previous and the second part's Next; not the
-    /// third part's Next, nor the second or third part's Previous.
+    /// The part's Next or Previous `call` on control `part` of a host with the parts `parts` is a step probe PR 2516
+    /// measured (pages/parts/PartOpenMovedRecPartCounts.al:40): the first part's Next and Previous and the second
+    /// part's Next; not the third part's Next, nor the second or third part's Previous.
     pub(super) fn moved_rec_part_step_measured(parts: &[(usize, St)], part: Option<usize>, call: TestCall) -> bool {
         match parts.iter().position(|(i, _)| Some(*i) == part) {
             Some(0) => true,
@@ -184,16 +189,16 @@ impl Session {
         }
     }
 
-    /// The host `host`, its moved-Rec parts `moved` and the test's calls so far are ones probe PR 2516 composed from single
-    /// steps (pages/parts/PartOpenMovedRecPartCounts.al:42-48, the same on 27.5, 28.5 and 29.0): a ListPlus host the test's
-    /// OpenEdit opened, whose parts are all of them ListParts over temporary sources that opened on the row their OnOpenPage left
-    /// Rec on, one part or a set of two or three `ROWS` lists (four parts were measured on one host Next only, the set path);
-    /// every call a value read, a part's Next or Previous that landed, the host's
-    /// First, Last, Next or GoToRecord that landed, its Previous, or its Close (`CallsAfterOpen::only_steps`). Each step gives
-    /// the same whatever came before it: a part's moves that part and reads nothing; a host move that lands reads nothing on a
-    /// host that asks nothing, and on one whose read asks each part's `Update(false)` reads each part again from the row it
-    /// stands on; the close reads each part's row, the last part first, and nothing for a part on row 1. The caller checks the
-    /// asks.
+    /// The host `host`, its moved-Rec parts `moved` and the test's calls so far are ones probe PR 2516 composed from
+    /// single steps (pages/parts/PartOpenMovedRecPartCounts.al:42-48, the same on 27.5, 28.5 and 29.0): a ListPlus host
+    /// the test's OpenEdit opened, whose parts are all of them ListParts over temporary sources that opened on the row
+    /// their OnOpenPage left Rec on, one part or a set of two or three `ROWS` lists (four parts were measured on one
+    /// host Next only, the set path); every call a value read, a part's Next or Previous that landed, the host's First,
+    /// Last, Next or GoToRecord that landed, its Previous, or its Close (`CallsAfterOpen::only_steps`). Each step gives
+    /// the same whatever came before it: a part's moves that part and reads nothing; a host move that lands reads
+    /// nothing on a host that asks nothing, and on one whose read asks each part's `Update(false)` reads each part
+    /// again from the row it stands on; the close reads each part's row, the last part first, and nothing for a part on
+    /// row 1. The caller checks the asks.
     pub(super) fn moved_rec_steps_measured(&self, host: &St, moved: &[(usize, St)]) -> bool {
         let tree = {
             let h = host.borrow();
@@ -211,16 +216,17 @@ impl Session {
             })
     }
 
-    /// The test's calls so far, for a set of two parts or more that are no steps, are the one the cells made: one host `Next` that landed, then
-    /// value reads and a Close (probe PR 2186 `OpenEdit_{ListPlus,Card,Document,Worksheet}_*_HostNext`). Told at the host's read of
-    /// that Next and at the close.
+    /// The test's calls so far, for a set of two parts or more that are no steps, are the one the cells made: one host
+    /// `Next` that landed, then value reads and a Close (probe PR 2186
+    /// `OpenEdit_{ListPlus,Card,Document,Worksheet}_*_HostNext`). Told at the host's read of that Next and at the
+    /// close.
     pub(super) fn moved_rec_set_calls_measured(host: &St) -> bool {
         Self::moved_rec_one_host_move(host, PageMethod::Next)
     }
 
-    /// The GoToRecord or GoToKey that starts on host `host` goes to `want`. Among the steps only the host's second row was
-    /// measured (probe PR 2516 pages/parts/PartOpenMovedRecPartCounts.al:41, "a host GoToRecord to another row than B" is not):
-    /// any other target ends the steps.
+    /// The GoToRecord or GoToKey that starts on host `host` goes to `want`. Among the steps only the host's second row
+    /// was measured (probe PR 2516 pages/parts/PartOpenMovedRecPartCounts.al:41, "a host GoToRecord to another row than
+    /// B" is not): any other target ends the steps.
     pub(super) fn note_go_to_target(&mut self, host: &St, want: &[Value]) -> Result<(), Signal> {
         let moved = (host.borrow().parts.iter()).any(|(_, p)| p.borrow().part_opened_on_moved_rec.is_some());
         if !moved {
@@ -235,8 +241,8 @@ impl Session {
         Ok(())
     }
 
-    /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing else
-    /// (`moved_rec_set_calls_measured` for the Next; `moved_rec_linked.rs` for the GoToRecord).
+    /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing
+    /// else (`moved_rec_set_calls_measured` for the Next; `moved_rec_linked.rs` for the GoToRecord).
     pub(super) fn moved_rec_one_host_move(host: &St, method: PageMethod) -> bool {
         let h = host.borrow();
         let calls: Vec<_> = (h.tree_calls.iter())
@@ -248,8 +254,8 @@ impl Session {
     }
 }
 
-/// The `save` flag each part of `order` (control indexes, in part order) asked with, when `asks` is one round of one ask per
-/// part in part order; `None` for any other asks (a part asked twice, a part out of order or missing).
+/// The `save` flag each part of `order` (control indexes, in part order) asked with, when `asks` is one round of one
+/// ask per part in part order; `None` for any other asks (a part asked twice, a part out of order or missing).
 pub(super) fn ask_flags(asks: &[(usize, bool)], order: &[usize]) -> Option<Vec<bool>> {
     (!order.is_empty() && asks.iter().map(|(i, _)| *i).eq(order.iter().copied()))
         .then(|| asks.iter().map(|(_, save)| *save).collect())

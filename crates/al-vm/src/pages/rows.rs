@@ -710,9 +710,9 @@ impl Session {
         // window or not (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `1-5,1`,
         // OpenView_OnlyRec30Rows_ReadsAtOpen `1-20,1`; with both triggers: `1-5,1,1` then the current-record read).
         let agcr = self.declares(st, "onaftergetcurrrecord");
-        // A part on the row its OnOpenPage left Rec on reads the row again before the rows above, also when its view ends inside
-        // the window (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0
-        // `O0;P0;P1;P2;P0;P-1;P-2;`).
+        // A part on the row its OnOpenPage left Rec on reads the row again before the rows above, also when its view
+        // ends inside the window (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al
+        // OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0 `O0;P0;P1;P2;P0;P-1;P-2;`).
         let single = !agcr && !self.reads_as_part(st) && end_reached && !st.borrow().part_row_read_deferred;
         // A view of one row without OnAfterGetCurrRecord is read once, on a page and in a part (pages/list-order/
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
@@ -725,12 +725,12 @@ impl Session {
             self.read_rows_above_the_moved_rec(st, start.clone(), end_reached)?;
         }
         self.read_part_first_row_before_curr(st, agcr && end_reached && walked > 0, moved_open)?;
-        // A list that declares OnAfterGetCurrRecord reads its first row once more before that trigger, whatever its length, and so
-        // does a list whose view ends inside the window; a part does not (corpus:"LT PnG Part Triggers":
-        // OpenOrderOfHostAndPart: two rows read as 10000, 20000 and 10000; corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump
-        // `open`: rows 1 to 20, row 1, row 1). A list without the trigger reads 21 times: corpus:"Probe TestPage Contracts":
-        // TestPage_List_OpenReads21Rows.
-        // A part on the row its OnOpenPage left Rec on reads it at its next read or its host's close (`part_row_read_deferred`).
+        // A list that declares OnAfterGetCurrRecord reads its first row once more before that trigger, whatever its
+        // length, and so does a list whose view ends inside the window; a part does not (corpus:"LT PnG Part Triggers":
+        // OpenOrderOfHostAndPart: two rows read as 10000, 20000 and 10000; corpus:"W1 Nav
+        // Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump `open`: rows 1 to 20, row 1, row 1). A list without the
+        // trigger reads 21 times: corpus:"Probe TestPage Contracts": TestPage_List_OpenReads21Rows. A part on the row
+        // its OnOpenPage left Rec on reads it at its next read or its host's close (`part_row_read_deferred`).
         if (end_reached || (opening && self.declares(st, "onaftergetcurrrecord")))
             && !self.reads_as_part(st)
             && !one_row_read_once
@@ -777,12 +777,13 @@ impl Session {
         Ok(())
     }
 
-    /// A part with OnAfterGetCurrRecord whose view ends inside the window (`ended`: with rows walked) reads its first row twice
-    /// more, as a list does (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_FiveRows, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_FiveRows:
-    /// `P.R10;...;P.R50;P.R10;P.R10;P.C10`); with one row once (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_OneRow, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_OneRow `P.R10;P.R10;P.C10`).
-    /// On the row its OnOpenPage left Rec on (`moved_open`), only in a second key (probe PR 2167
-    /// `OpenEdit_CurrListPart_SecondKeyAsc_GetRow5` `...;P1;P5;P5;P5;C5;`, `..._PrimaryKeyDesc_GetRow5` `...;P7;P5;P5;C5;`,
-    /// `..._MarkedOnly_GetRow5` `...;P2;P5;P5;C5;`).
+    /// A part with OnAfterGetCurrRecord whose view ends inside the window (`ended`: with rows walked) reads its first
+    /// row twice more, as a list does (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_FiveRows, corpus:"LT AN
+    /// TestPage Tests"/An02_Part_FieldLink_FiveRows: `P.R10;...;P.R50;P.R10;P.R10;P.C10`); with one row once
+    /// (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_OneRow, corpus:"LT AN TestPage
+    /// Tests"/An02_Part_FieldLink_OneRow `P.R10;P.R10;P.C10`). On the row its OnOpenPage left Rec on (`moved_open`),
+    /// only in a second key (probe PR 2167 `OpenEdit_CurrListPart_SecondKeyAsc_GetRow5` `...;P1;P5;P5;P5;C5;`,
+    /// `..._PrimaryKeyDesc_GetRow5` `...;P7;P5;P5;C5;`, `..._MarkedOnly_GetRow5` `...;P2;P5;P5;C5;`).
     fn read_part_first_row_before_curr(&mut self, st: &St, ended: bool, moved_open: bool) -> Result<(), Signal> {
         let once_more = !moved_open || self.page_rec(st).borrow().key != 0;
         if st.borrow().host.is_some() && ended && once_more {

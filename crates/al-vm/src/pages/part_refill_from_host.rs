@@ -239,9 +239,9 @@ pub enum RefillFrom {
     /// The open of a part on the row its OnOpenPage left Rec on, and its second read there (`open/part_rec_row.rs`
     /// `open_part_on_moved_rec`, `part_refill_at_open.rs` `reread_moved_rec_part`).
     MovedRec,
-    /// `MovedRec`, served by the host's read of the move running now (`part_refill_at_open.rs` `moved_rec_part_after_host_read`):
-    /// read again, or left as it stood. As `HostMoveRunning`, the move's own reads of its parts leave it alone and its end
-    /// makes it `MovedRec` again.
+    /// `MovedRec`, served by the host's read of the move running now (`part_refill_at_open.rs`
+    /// `moved_rec_part_after_host_read`): read again, or left as it stood. As `HostMoveRunning`, the move's own reads
+    /// of its parts leave it alone and its end makes it `MovedRec` again.
     MovedRecHostMove,
 }
 
@@ -923,10 +923,11 @@ impl Session {
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
         let mut parts = host.borrow().parts.clone();
         // Parts opened on the row their OnOpenPage left Rec on read from the last part to the first (probe PR 2173
-        // pages/parts/PartOpenOnMovedRecCalls.al `OpenEdit_TwoParts_NoAsk_HostNext_ThenClose` `close` `Q2;P2;`; probe PR 2186
-        // pages/parts/PartOpenMovedRecPartCounts.al `OpenEdit_ListPlus_{3,4}ListParts_NoAsk_HostNext` `close` `S2;Q2;P2;` and
-        // `V2;S2;Q2;P2;`, `OpenEdit_{Card,Document,Worksheet}_2ListParts_NoAsk_HostNext` `Q2;P2;`, the same on each supported
-        // major); the sets of parts of `moved_rec_parts.rs` only, and then only after nothing but one host Next.
+        // pages/parts/PartOpenOnMovedRecCalls.al `OpenEdit_TwoParts_NoAsk_HostNext_ThenClose` `close` `Q2;P2;`; probe
+        // PR 2186 pages/parts/PartOpenMovedRecPartCounts.al `OpenEdit_ListPlus_{3,4}ListParts_NoAsk_HostNext` `close`
+        // `S2;Q2;P2;` and `V2;S2;Q2;P2;`, `OpenEdit_{Card,Document,Worksheet}_2ListParts_NoAsk_HostNext` `Q2;P2;`, the
+        // same on each supported major); the sets of parts of `moved_rec_parts.rs` only, and then only after nothing
+        // but one host Next.
         let refilled = |p: &St| match p.borrow().host_refill {
             HostRefill::Done(from, _) => Some(from),
             _ => None,
@@ -943,12 +944,12 @@ impl Session {
         if parts.iter().filter_map(|(_, p)| refilled(p)).all(RefillFrom::moved_rec) {
             parts.reverse();
         }
-        // A Worksheet host with one or two such parts reads its own row after theirs at the close, and asks their Update again
-        // there (probe PR 2186 `OpenEdit_Worksheet_2ListParts_AskUpdateFalse_HostNext` `close` `Q2;P2;U(G1);U(G2);`; probe PR 2173
-        // `OpenEdit_SheetHost_UpdateFalse_HostNext_ThenClose` `close` `P2;U(G);`); it asks nothing when the host asks nothing
-        // (`..._NoAsk_HostNext` `close` `Q2;P2;`, the host's read logs nothing), after one host Next and nothing else
-        // (`moved_rec_set_calls_measured`).
-        // Measured at a close only, not after a modal handler's error: there a moved-Rec part reads nothing.
+        // A Worksheet host with one or two such parts reads its own row after theirs at the close, and asks their
+        // Update again there (probe PR 2186 `OpenEdit_Worksheet_2ListParts_AskUpdateFalse_HostNext` `close`
+        // `Q2;P2;U(G1);U(G2);`; probe PR 2173 `OpenEdit_SheetHost_UpdateFalse_HostNext_ThenClose` `close` `P2;U(G);`);
+        // it asks nothing when the host asks nothing (`..._NoAsk_HostNext` `close` `Q2;P2;`, the host's read logs
+        // nothing), after one host Next and nothing else (`moved_rec_set_calls_measured`). Measured at a close only,
+        // not after a modal handler's error: there a moved-Rec part reads nothing.
         let worksheet_reads_its_row = at == ReadsAt::CloseRead
             && matches!(moved_rec_parts, 1 | 2)
             && Self::moved_rec_set_calls_measured(host)
@@ -967,10 +968,10 @@ impl Session {
             if at == ReadsAt::AfterHandlerError && !extension_reads {
                 continue;
             }
-            // After the second read at the open, only the calls the cells made (review of runner PR 10509, round 2, H5, and
-            // round 3: probe PR 2118). A part opened on the row its OnOpenPage left Rec on reads nothing more after any other
-            // call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no refusal main did
-            // not have).
+            // After the second read at the open, only the calls the cells made (review of runner PR 10509, round 2, H5,
+            // and round 3: probe PR 2118). A part opened on the row its OnOpenPage left Rec on reads nothing more after
+            // any other call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no
+            // refusal main did not have).
             if moved_rec && (!Self::after_open_calls_measured(host, from) || !multi_calls_measured) {
                 continue;
             }
@@ -989,8 +990,8 @@ impl Session {
                 self.page_rec(&part).borrow_mut().fields = row.into();
             }
             let stands_on = self.row_key(&self.page_rec(&part))?;
-            // The row the OnValidate's move left showing is read also when it was the row read last (row 1: probe PR 2516
-            // pages/parts/PartOpenOnMovedRecCalls.al:50).
+            // The row the OnValidate's move left showing is read also when it was the row read last (row 1: probe PR
+            // 2516 pages/parts/PartOpenOnMovedRecCalls.al:50).
             if !moved_shown
                 && part
                     .borrow()

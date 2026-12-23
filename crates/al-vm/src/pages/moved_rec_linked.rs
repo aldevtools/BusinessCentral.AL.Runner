@@ -1,17 +1,17 @@
 //! A stored ListPart linked by fields that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`
-//! `open_part_on_moved_rec`, al-runner issue 10534), on a ListPlus host whose OnAfterGetRecord asks the part's `Update(false)`,
-//! when the host's `Next` and then its `Previous` or `First` come back to the row the part opened on. Probe PR 2186
-//! (pages/parts/PartOpenMovedRecCodeCalls.al, codeunit 97619 "LT PE Call Tests", the same on 27.5, 28.5 and 29.0)
-//! measured it: the part reads the rows of that row's link from the last to the first and stands on the last
+//! `open_part_on_moved_rec`, al-runner issue 10534), on a ListPlus host whose OnAfterGetRecord asks the part's
+//! `Update(false)`, when the host's `Next` and then its `Previous` or `First` come back to the row the part opened on.
+//! Probe PR 2186 (pages/parts/PartOpenMovedRecCodeCalls.al, codeunit 97619 "LT PE Call Tests", the same on 27.5, 28.5
+//! and 29.0) measured it: the part reads the rows of that row's link from the last to the first and stands on the last
 //! (`OpenEdit_LinkedAsk_HostNextThenPrevious_ThenClose` `hostprevious` `Yes|A|15|U(G);P15;P14;P13;P12;P11;`,
-//! `OpenEdit_LinkedAsk_HostNextThenFirst_ThenClose` `hostfirst` the same), and the host's close reads that row (`close` `P15;`).
-//! The Next before reads as main reads it (`hostnext` `Yes|B|21|U(G);P21;...;P25;P21;`), and so does a Last
-//! (`OpenEdit_LinkedAsk_HostLast_ThenClose` `Yes|C||U(G);`, `close` empty). The same with 3 or 8 lines of each host row and the
-//! part on the second or the seventh line (probe PR 2239 pages/parts/PartOpenMovedRecPositions.al
+//! `OpenEdit_LinkedAsk_HostNextThenFirst_ThenClose` `hostfirst` the same), and the host's close reads that row (`close`
+//! `P15;`). The Next before reads as main reads it (`hostnext` `Yes|B|21|U(G);P21;...;P25;P21;`), and so does a Last
+//! (`OpenEdit_LinkedAsk_HostLast_ThenClose` `Yes|C||U(G);`, `close` empty). The same with 3 or 8 lines of each host row
+//! and the part on the second or the seventh line (probe PR 2239 pages/parts/PartOpenMovedRecPositions.al
 //! `OpenEdit_LinkedAsk_Lines3_Part2_NextThenPrevious` `hostprevious` `Yes|A|13|U(G);P13;P12;P11;`, `close` `P13;`;
-//! `..._Lines8_Part2_...` and `..._Lines8_Part7_...` `Yes|A|18|U(G);P18;...;P11;`, `close` `P18;`): the rule does not depend on
-//! the count or the line, only on the part holding all the lines of its link (nothing unread beyond its edges). Under assumption
-//! `plain-part-get-later-row`; any other host, part or call takes main's path.
+//! `..._Lines8_Part2_...` and `..._Lines8_Part7_...` `Yes|A|18|U(G);P18;...;P11;`, `close` `P18;`): the rule does not
+//! depend on the count or the line, only on the part holding all the lines of its link (nothing unread beyond its
+//! edges). Under assumption `plain-part-get-later-row`; any other host, part or call takes main's path.
 
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::{self, TestCall};
@@ -21,15 +21,17 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// The move of `host` that comes back to the row the part opened on reads the part this way (see the module text), when the
-    /// cell's facts all hold, told before the part reads: the rows of its link, `Some(rows)`. The part the host's read asked is the
-    /// host's only one, stored, linked by fields alone, a ListPart without OnAfterGetCurrRecord that opened on a later row; the
-    /// test's calls so far are the host's `Next` and this `Previous` or `First`; the link is the one it opened with, on the host's
-    /// first row (the host is back on the row the part opened on, which the cells made its first); the rows of that link are all
-    /// held in a window (at most `WINDOW`) and the part opened on one of them other than the first; the Next before landed on a
-    /// row with as many lines (the part still holds them). Probe PR 2186 `PartOpenMovedRecCodeCalls.al` cell E8: lines 11 to 15 of
-    /// A, the part opened on line 12, lines 21 to 25 of B; probe PR 2239 `PartOpenMovedRecPositions.al`: 3 and 8 lines, the part on
-    /// the second or the seventh. A link of more lines than a window, or a part that opened on the first line, takes main's path.
+    /// The move of `host` that comes back to the row the part opened on reads the part this way (see the module text),
+    /// when the cell's facts all hold, told before the part reads: the rows of its link, `Some(rows)`. The part the
+    /// host's read asked is the host's only one, stored, linked by fields alone, a ListPart without
+    /// OnAfterGetCurrRecord that opened on a later row; the test's calls so far are the host's `Next` and this
+    /// `Previous` or `First`; the link is the one it opened with, on the host's first row (the host is back on the row
+    /// the part opened on, which the cells made its first); the rows of that link are all held in a window (at most
+    /// `WINDOW`) and the part opened on one of them other than the first; the Next before landed on a row with as many
+    /// lines (the part still holds them). Probe PR 2186 `PartOpenMovedRecCodeCalls.al` cell E8: lines 11 to 15 of A,
+    /// the part opened on line 12, lines 21 to 25 of B; probe PR 2239 `PartOpenMovedRecPositions.al`: 3 and 8 lines,
+    /// the part on the second or the seventh. A link of more lines than a window, or a part that opened on the first
+    /// line, takes main's path.
     pub(super) fn moved_rec_linked_return(
         &mut self,
         host: &St,
@@ -84,7 +86,8 @@ impl Session {
         Ok((rows.len() == held && !exceeds_a_load(rows.len()) && at.is_some_and(|at| at > 0)).then_some(rows))
     }
 
-    /// The part control `control` of `host` is linked by fields alone: no view, no provider, every entry a field of the host.
+    /// The part control `control` of `host` is linked by fields alone: no view, no provider, every entry a field of the
+    /// host.
     fn linked_by_fields(&self, host: &St, control: usize) -> bool {
         page_of(&self.engine(), host).controls[control]
             .part_link
@@ -97,14 +100,15 @@ impl Session {
             })
     }
 
-    /// The host's read of a GoToRecord asked the part's `Update(false)` once (`asks`), and the part reads again on the row its
-    /// OnOpenPage left Rec on before the host's next read of that move, as at the open; the host's last read of the move leaves it
-    /// to main's refresh for the new row. Probe PR 2173 `PartOpenOnMovedRecCalls.al`, the same on each supported major:
-    /// `OpenEdit_Linked_UpdateFalse_HostGoToRecordB_ThenClose` `gotorecord`
-    /// `Yes|B|21|U(G);P12;P12;P13;P14;P15;P12;P11;U(G);P21;P22;P23;P24;P25;P21;`, `close` empty. The cell: a Document host the test's
-    /// OpenEdit opened, whose only part is a stored ListPart linked by fields alone, in the primary key ascending without
-    /// OnAfterGetCurrRecord, on the second of the 5 lines of the link it opened with (the window it holds), the GoToRecord the only
-    /// call since the open but value reads. Any other host, part, ask or call takes main's path.
+    /// The host's read of a GoToRecord asked the part's `Update(false)` once (`asks`), and the part reads again on the
+    /// row its OnOpenPage left Rec on before the host's next read of that move, as at the open; the host's last read of
+    /// the move leaves it to main's refresh for the new row. Probe PR 2173 `PartOpenOnMovedRecCalls.al`, the same on
+    /// each supported major: `OpenEdit_Linked_UpdateFalse_HostGoToRecordB_ThenClose` `gotorecord`
+    /// `Yes|B|21|U(G);P12;P12;P13;P14;P15;P12;P11;U(G);P21;P22;P23;P24;P25;P21;`, `close` empty. The cell: a Document
+    /// host the test's OpenEdit opened, whose only part is a stored ListPart linked by fields alone, in the primary key
+    /// ascending without OnAfterGetCurrRecord, on the second of the 5 lines of the link it opened with (the window it
+    /// holds), the GoToRecord the only call since the open but value reads. Any other host, part, ask or call takes
+    /// main's path.
     pub(super) fn moved_rec_linked_asks_between_reads(
         &self,
         host: &St,
@@ -140,8 +144,8 @@ impl Session {
             && second_of_five
     }
 
-    /// The part reads the rows of its link `rows` from the last to the first and stands on the last, unread again; its host's
-    /// close reads that row (`moved_rec_linked_return`).
+    /// The part reads the rows of its link `rows` from the last to the first and stands on the last, unread again; its
+    /// host's close reads that row (`moved_rec_linked_return`).
     pub(super) fn load_moved_rec_linked_return(&mut self, part: &St, rows: Vec<Vec<Value>>) -> Result<(), Signal> {
         assume(Assumption::PlainPartGetLaterRow);
         let rec = self.page_rec(part);

@@ -371,7 +371,7 @@ closed_check! {
     part_row_read_deferred: !*part_row_read_deferred,
     part_rec_moved_by_onopenpage: !*part_rec_moved_by_onopenpage,
     part_order_set_before_view: !*part_order_set_before_view,
-    part_order_reset: !*part_order_reset,
+    part_order_reset: part_order_reset.is_none(),
     moved_reread_pending: !*moved_reread_pending,
     client_row: client_row.is_none(),
     moved_rec_write: moved_rec_write.is_none(),

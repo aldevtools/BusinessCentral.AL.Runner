@@ -1,13 +1,14 @@
 //! A host's own `CurrPage.Update` while its ListPart stands on a later row of its view: the part stays on that row.
 //!
-//! Pinned (corpus:"LT WF3 Host Update", al-runner issue 7194, same on all three majors) for a
-//! Document, Card or ListPlus host with one linked ListPart of at most a window of rows, standing on its second or third row,
-//! that declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
-//! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`, row 3:
-//! `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own Update, without the two
-//! reads of the row at the end. After a host action that calls Update, BC reads the part before the action runs; that needs a
-//! look into the action, so the Update is refused there (`refuse_update_in_action`).
-//! A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes main's path here.
+//! Pinned (corpus:"LT WF3 Host Update", al-runner issue 7194, same on all three majors) for a Document, Card or
+//! ListPlus host with one linked ListPart of at most a window of rows, standing on its second or third row, that
+//! declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
+//! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`,
+//! row 3: `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own
+//! Update, without the two reads of the row at the end. After a host action that calls Update, BC reads the part before
+//! the action runs; that needs a look into the action, so the Update is refused there (`refuse_update_in_action`). A
+//! part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
+//! main's path here.
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -191,9 +192,10 @@ impl Session {
         if cursor != Cursor::Row || draft || dirty {
             return Ok(None);
         }
-        // A part opened on the row its OnOpenPage left Rec on and standing there still is on its first row for main (main reads it
-        // from row 1): its host's Update takes main's path, no refusal and no keep (review of runner PR 10543, round 8c; the shape the
-        // cells of probe PR 2201 pages/parts/PartOpenMovedRecWalksUpdate.al measure is served before, `moved_rec_update_in_action_served`).
+        // A part opened on the row its OnOpenPage left Rec on and standing there still is on its first row for main
+        // (main reads it from row 1): its host's Update takes main's path, no refusal and no keep (review of runner PR
+        // 10543, round 8c; the shape the cells of probe PR 2201 pages/parts/PartOpenMovedRecWalksUpdate.al measure is
+        // served before, `moved_rec_update_in_action_served`).
         if self.moved_rec_part_kept(child)? {
             return Ok(None);
         }

@@ -1,9 +1,9 @@
-//! A part without OnFindRecord whose OnOpenPage leaves Rec on a row other than the first of its view (al-runner issue 10534):
-//! it opens on that row in the states corpus probe PRs 2071, 2119 and 2150 measured (the corpus cases test those); any other
-//! state keeps main's read from its first row (`pages::open::part_rec_row`). A part whose OnOpenPage leaves Rec on its first
-//! row keeps its first-row read. So do a part whose OnOpenPage left alone the row its host's
-//! code chose and a part of a host that shows no row (review of runner PR 10543, H2 and H3). Rows inserted back onto the blank
-//! key Rec had are a move (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert, a corpus case).
+//! A part without OnFindRecord whose OnOpenPage leaves Rec on a row other than the first of its view (al-runner issue
+//! 10534): it opens on that row in the states corpus probe PRs 2071, 2119 and 2150 measured (the corpus cases test
+//! those); any other state keeps main's read from its first row (`pages::open::part_rec_row`). A part whose OnOpenPage
+//! leaves Rec on its first row keeps its first-row read. So do a part whose OnOpenPage left alone the row its host's
+//! code chose and a part of a host that shows no row (review of runner PR 10543, H2 and H3). Rows inserted back onto
+//! the blank key Rec had are a move (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert, a corpus case).
 
 use al_testkit::{Built, text};
 
@@ -114,8 +114,8 @@ fn the_part_of_a_card_host_that_shows_no_row_shows_none_whatever_row_its_on_open
 
 #[test]
 fn a_row_the_hosts_code_chose_before_a_part_on_open_page_that_moves_nothing_keeps_main_s_read() {
-    // Review of runner PR 10543, H3: the host's OnOpenPage fills the part and gets row 2; the part's own OnOpenPage reads
-    // nothing and moves nothing.
+    // Review of runner PR 10543, H3: the host's OnOpenPage fills the part and gets row 2; the part's own OnOpenPage
+    // reads nothing and moves nothing.
     let mut b = Built::from_source(&src_with(
         "Rec.Count();",
         "ListPlus",

@@ -71,18 +71,18 @@ impl Session {
         Ok(held)
     }
 
-    /// A list whose filters no longer hold the row it stands on, when CurrPage.Update asked for the refresh: which row it
-    /// settles on, and what a move reads then, is pinned only after an action (`read_list_again_from_row`,
+    /// A list whose filters no longer hold the row it stands on, when CurrPage.Update asked for the refresh: which row
+    /// it settles on, and what a move reads then, is pinned only after an action (`read_list_again_from_row`,
     /// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain). Tests-SCM 137831
-    /// BinContentsPage_CanSwitchLocationFilterWithoutRenamingRecord reaches it: Bin Contents (page 7374) filters to a location
-    /// without rows in a control's OnValidate.
-    /// On a page without the row triggers, the list settles on the next row of the view after the old key, else the one
-    /// before it, as after an action (the file header of corpus:"LT RZ Update From Validate": the same row on the Worksheet
-    /// and the List, with and without OnFindRecord and OnNextRecord; without the row triggers nothing else is seen). The pages
-    /// with the row triggers go through `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
+    /// BinContentsPage_CanSwitchLocationFilterWithoutRenamingRecord reaches it: Bin Contents (page 7374) filters to a
+    /// location without rows in a control's OnValidate. On a page without the row triggers, the list settles on the
+    /// next row of the view after the old key, else the one before it, as after an action (the file header of
+    /// corpus:"LT RZ Update From Validate": the same row on the Worksheet and the List, with and without OnFindRecord
+    /// and OnNextRecord; without the row triggers nothing else is seen). The pages with the row triggers go through
+    /// `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
     ///
-    /// `Break`: the refresh is done. `Continue(Some(first))`: a left-row cell, so the caller sets the window at the settled row
-    /// (`window_at_settled_row`) after its reads.
+    /// `Break`: the refresh is done. `Continue(Some(first))`: a left-row cell, so the caller sets the window at the
+    /// settled row (`window_at_settled_row`) after its reads.
     pub(super) fn settle_list_off_its_row(
         &mut self,
         st: &St,
