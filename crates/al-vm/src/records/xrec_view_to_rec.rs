@@ -14,7 +14,7 @@
 //! Main's answer includes the pinned write of the next paragraph. Where the one-view copy does not reach the nest's
 //! record, for any reason, the record takes that write alone ([`Session::shared_view_before`] decides).
 //!
-//! The copy is flagged when the partner's view is read (`RecordState::view_assumption`), not when it is made. One shape
+//! The copy is flagged when the partner's view is read (`RecordState::view_assumptions`), not when it is made. One shape
 //! is pinned and stays clean: `xRec.SetRange(Field, Value)` and `xRec.MarkedOnly(true)` in a field OnValidate trigger of
 //! a table (or in up to three procedures of the table it calls) show on Rec in the trigger and on the record variable
 //! that called Validate, nested or not
@@ -276,10 +276,10 @@ fn one_view_method(method: RecordOp) -> bool {
 /// :2226-2232: the triggers after the act read the fields of xRec and Rec, no view). A record that holds any other
 /// assumption for its view flags now.
 fn flag_at_read(r: &mut RecordState) {
-    match r.view_assumption {
-        None | Some(Assumption::XrecCopyAtCall) => r.view_assumption = Some(Assumption::XRecRecOneView),
-        Some(Assumption::XRecRecOneView) => {}
-        Some(_) => assume(Assumption::XRecRecOneView),
+    if r.view_assumptions.iter().all(|a| *a == Assumption::XrecCopyAtCall) {
+        r.view_assumptions = [Assumption::XRecRecOneView].into();
+    } else if !r.view_assumptions.contains(&Assumption::XRecRecOneView) {
+        assume(Assumption::XRecRecOneView);
     }
 }
 
@@ -557,7 +557,7 @@ impl Session {
     }
 
     /// `p` took a view. When it is the record of a RecordRef that a `FieldRef.Validate` runs on, the test is flagged now:
-    /// the reads of a RecordRef and its FieldRefs do not look at `RecordState::view_assumption`.
+    /// the reads of a RecordRef and its FieldRefs do not look at `RecordState::view_assumptions`.
     fn flag_ref_record(&self, p: &Rec) {
         let held = self
             .validate_sites

@@ -38,20 +38,25 @@ impl Session {
     /// parts, or one where no close trigger is declared, closes as before without asking (a part the page refilled after its
     /// CurrPage.Update reads the row it stands on first, `read_refilled_parts_after_handler_error`); another allowed close, or one with an
     /// unsaved row, is refused. `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
+    /// `Some(error)`: RunModal raises that error in place of the handler's (`modal_close_outside_lookup.rs`).
     pub(super) fn close_modal_after_handler_error(
         &mut self,
         st: &St,
         e: &Signal,
         caught_before: u64,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<AlError>, Signal> {
         if self.relation_closed_in_handler(st) {
-            return self.close_relation_lookup_after_handler_error(st);
+            return self.close_relation_lookup_after_handler_error(st).map(|()| None);
         }
         if self.document_close_pinned(st)? {
-            return self.close_document_after_handler_error(st, e, caught_before);
+            return self
+                .close_document_after_handler_error(st, e, caught_before)
+                .map(|()| None);
         }
         if self.plain_modal_close_pinned(st)? {
-            return self.close_plain_modal_after_handler_error(st, e, caught_before);
+            return self
+                .close_plain_modal_after_handler_error(st, e, caught_before)
+                .map(|()| None);
         }
         let parts: Vec<St> = st
             .borrow()
@@ -64,12 +69,16 @@ impl Session {
         // corpus:"MQC Tests" PlainModal_HasNoBuiltInCancelAction, codeunit 60338's dialog cases,
         // corpus:"QCE Query Close Error Tests" ErrorInQueryClosePage_*, corpus:"LT P106 Run Instance" P106_Inst_RunModal_List pass through it).
         if parts.is_empty() && self.no_source_handler_error_close_pinned(st) {
-            return self.close_no_source_modal_after_handler_error(st);
+            return self.close_no_source_modal_after_handler_error(st).map(|()| None);
         }
+        if self.handler_error_walk_pinned(st, &parts, e) {
+            return self.close_by_handler_error_walk(st, &parts);
+        }
+        self.refuse_no_source_close_outside_walk(st)?;
         let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage"));
         if !asks || parts.is_empty() {
             // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).
-            return self.read_refilled_parts_after_handler_error(st);
+            return self.read_refilled_parts_after_handler_error(st).map(|()| None);
         }
         if st.borrow().dirty || st.borrow().draft || !st.borrow().hidden_parts.is_empty() {
             return unsupported(
@@ -80,12 +89,14 @@ impl Session {
         let a = self.unattended_action(st);
         let lookup = st.borrow().lookup;
         match self.close_with(st, a, false, false) {
-            Ok(_) if st.borrow().open && st.borrow().close.vetoed() => self.refuse_unpinned_modal_veto(st),
+            Ok(_) if st.borrow().open && st.borrow().close.vetoed() => {
+                self.refuse_unpinned_modal_veto(st).map(|()| None)
+            }
             // Allowed in lookup mode: the part answers None, the page LookupCancel, the page closes and RunModal raises the
             // handler's error, also an error of a page action the handler invoked (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed
             // `Part:None|Page:LookupCancel`, al-runner issue 6291). Outside lookup mode it is not pinned.
-            Ok(_) if lookup && !st.borrow().open => Ok(()),
-            Ok(_) if close_three_drafts && !st.borrow().open => Ok(()),
+            Ok(_) if lookup && !st.borrow().open => Ok(None),
+            Ok(_) if close_three_drafts && !st.borrow().open => Ok(None),
             Err(Signal::Error(_)) | Ok(_) => unsupported(
                 "a page left open by a ModalPageHandler that raised an error, whose close is allowed (not pinned)",
             ),

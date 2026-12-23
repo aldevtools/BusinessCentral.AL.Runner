@@ -262,7 +262,7 @@ impl Session {
         st.borrow_mut().modal = false;
         // Main blanks an allowed close's Rec, so only its variables are dropped by the release.
         if !vetoed {
-            self.blank_page_rec(st);
+            self.blank_rec_after_close_in_handler(st);
         }
         if bare {
             self.release_page_variable(st);
@@ -272,15 +272,5 @@ impl Session {
             format!("The RunModal procedure could not close the page {id} as it has already been closed."),
             "TestCodeUnit",
         ))
-    }
-
-    /// The page's Rec becomes a blank record without filters.
-    fn blank_page_rec(&mut self, st: &St) {
-        if let Some(Value::Record(r)) = self.instance_rec(st) {
-            let initial = self.initial_fields(r.borrow().table as usize);
-            let mut r = r.borrow_mut();
-            r.fields = initial;
-            r.filters.clear();
-        }
     }
 }

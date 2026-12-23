@@ -121,6 +121,7 @@ impl Session {
 
     /// A Page variable's `Run` or `RunModal` (`modal`) shows `st`, with the record `SetRecord` gave it.
     pub(crate) fn run_page_var(&mut self, st: &St, modal: bool) -> Result<Value, Signal> {
+        self.note_cleared_read(st);
         self.raise_registered_form(st)?;
         let record = st.borrow().set_record.clone();
         self.note_page_var_run(st, !modal);
