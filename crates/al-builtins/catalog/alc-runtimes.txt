@@ -1084,6 +1084,14 @@ Record.Modify inst (?RunTrigger: Boolean) -> Boolean?	0	1.0..
 Record.Modify inst (?RunTrigger: Boolean) -> Boolean?	1	1.0..	
 Record.ModifyAll inst (Field: Any, NewValue: Any, ?RunTrigger: Boolean)	2	1.0..	
 Record.ModifyAll inst (Field: Any, NewValue: Any, ?RunTrigger: Boolean)	3	1.0..	
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	4	30.0..	1.0..30.0 AL0118
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	5	30.0..	1.0..30.0 AL0118
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	6	30.0..	1.0..30.0 AL0118
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	7	30.0..	1.0..30.0 AL0118
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	8	30.0..	1.0..30.0 AL0118
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	9	30.0..	1.0..30.0 AL0118
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	10	30.0..	1.0..30.0 AL0118
+Record.ModifyAll inst (Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, Field: Any, NewValue: Any, ?RunTrigger: Boolean) @30.0	11	30.0..	1.0..30.0 AL0118
 Record.Next inst (?Steps: Integer) -> Integer?	0	1.0..	
 Record.Next inst (?Steps: Integer) -> Integer?	1	1.0..	
 Record.ReadConsistency inst () -> Boolean	0	1.0..	
@@ -1228,6 +1236,16 @@ RecordRef.MarkedOnly inst (?MarkedOnly: Boolean) -> Boolean?	0	5.3..	1.0..5.3 AL
 RecordRef.MarkedOnly inst (?MarkedOnly: Boolean) -> Boolean?	1	5.3..	1.0..5.3 AL0666 '5.3' or greater
 RecordRef.Modify inst (?RunTrigger: Boolean) -> Boolean?	0	1.0..	
 RecordRef.Modify inst (?RunTrigger: Boolean) -> Boolean?	1	1.0..	
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	2	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	3	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	4	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	5	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	6	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	7	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	8	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	9	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	10	30.0..	1.0..30.0 AL0666 '30.0' or greater
+RecordRef.ModifyAll inst (FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, FieldNo: Integer, NewValue: Any, ?RunTrigger: Boolean) @30.0	11	30.0..	1.0..30.0 AL0666 '30.0' or greater
 RecordRef.Name inst () -> Text	0	1.0..	
 RecordRef.Next inst (?Steps: Integer) -> Integer?	0	1.0..	
 RecordRef.Next inst (?Steps: Integer) -> Integer?	1	1.0..	
