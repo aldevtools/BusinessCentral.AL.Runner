@@ -267,12 +267,16 @@ codeunit 50480 "MAP Tests"
         R.ModifyAll("Field One", 'R1', "Field Two", 1);
     end;
 
+    /// Corpus PR 2498, "LT MA Pairs Tests" X3: a Boolean last value of two pairs is a value, not RunTrigger.
     [Test]
-    procedure RefuseBoolean()
+    procedure ServedBoolean()
     var
         R: Record "MAP Row";
     begin
         Setup();
         R.ModifyAll("Field One", 'A', Flag, true);
+        R.Get(2);
+        if not R.Flag or (R."Field One" <> 'A') then
+            Error('the second pair was not written');
     end;
 }

@@ -54,6 +54,7 @@ fn issue_10437_several_pairs_run_through_the_assumption() {
         "ServedHeldWithTrigger",
         "ServedMarkedOnly",
         "ServedNoRow",
+        "ServedBoolean",
     ] {
         let (_, outcome, ids) = of(test);
         assert_eq!(outcome, &Outcome::Pass, "{test}");
@@ -66,7 +67,6 @@ fn issue_10437_several_pairs_run_through_the_assumption() {
         ("RefusePrimaryKey", "a primary key field"),
         ("RefuseSystemId", "of a normal table"),
         ("RefuseAudit", "an audit field"),
-        ("RefuseBoolean", "of a normal table"),
         ("RefuseFlowField", "of a normal table"),
         ("RefuseRecordRef", "builtin RecordRef.ModifyAll#1 is not implemented"),
     ] {
