@@ -625,12 +625,7 @@ impl<'a> Compiler<'a> {
                 };
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
-                if let Some(at) = guard {
-                    let end = self.here();
-                    if let Op::TryArgs { end: e, .. } = &mut self.chunk.code[at] {
-                        *e = end;
-                    }
-                }
+                self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
                     object: *object,
                     routine: *routine,
@@ -1647,6 +1642,15 @@ impl<'a> Compiler<'a> {
         }
         self.emit(Op::StoreVariantCopy { s, a });
         Ok(true)
+    }
+
+    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated.
+    fn end_try_args(&mut self, guard: Option<usize>) {
+        let Some(at) = guard else { return };
+        let here = self.here();
+        if let Op::TryArgs { end, .. } = &mut self.chunk.code[at] {
+            *end = here;
+        }
     }
 
     /// The arguments of a call that are record field reads (`CallSite::field_reads`).
