@@ -270,14 +270,7 @@ impl Session {
     /// that leaves the view empty keeps the blank record for a row the test inserts afterwards (runner issue 11168,
     /// assumption `blank-record-first-after-page-code`).
     pub(in crate::pages) fn page_code_ran(&mut self, st: &St) -> Result<(), Signal> {
-        let mut top = st.clone();
-        loop {
-            let host = top.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-            match host {
-                Some(host) => top = host,
-                None => break,
-            }
-        }
+        let top = Self::root_page(st);
         let filled = top.borrow().no_row() == NoRow::Blank && self.view_row_count(&top)? > 0;
         top.borrow_mut().set_blank_view_filled(filled);
         Ok(())
