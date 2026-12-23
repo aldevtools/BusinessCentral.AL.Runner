@@ -463,7 +463,6 @@ impl Session {
             }
         }
         self.failed_insert_id_written(method, &t, rec);
-        crate::partial::note_write_op(method, &mut rec.borrow_mut());
         match method {
             RecordOp::Init => {
                 let fresh = self.init_fields(&t, rec);
@@ -528,6 +527,11 @@ impl Session {
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
+                // A stored table marks Rec before the event, a temporary record when the row is in (`load-fields-written`).
+                let mark_at_call = rec.borrow().load.write_mark;
+                if !rec.borrow().temporary {
+                    crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                }
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
                 self.company_insert_after_before_event(&t, rec, run)?;
                 // xRec in the insert triggers is the buffer without the SystemId it was just given
@@ -535,6 +539,7 @@ impl Session {
                 let insert_xrec = id_slot.map(|i| {
                     let mut copy = rec.borrow().clone();
                     copy.fields[i] = before_ins.0.clone().unwrap_or(Value::Guid([0; 16]));
+                    copy.load.write_mark = mark_at_call;
                     Rc::new(RefCell::new(copy))
                 });
                 if run {
@@ -676,6 +681,7 @@ impl Session {
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
+                        crate::partial::note_buffer_write(&mut rec.borrow_mut());
                         self.note_row_written(rec, &t);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
@@ -881,6 +887,8 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
+                // Also when the row is missing; an error of a trigger comes before it (`load-fields-written`).
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 let failed_insert_source_version = self.finish_modify_database_checks(
                     &t,
                     rec,
@@ -1895,6 +1903,8 @@ impl Session {
                     .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
+                // The value converted and went in; the xRec above was made before the mark (`load-fields-written`).
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 });

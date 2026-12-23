@@ -847,9 +847,15 @@ impl Session {
             }
             RecordOp::SetPosition => {
                 let text = al_builtins::native::text_of(args.first().unwrap_or(&Value::Null)).unwrap_or_default();
-                self.set_position(rec, t, &text).map(|()| Value::Null)
+                self.set_position(rec, t, &text)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                Ok(Value::Null)
             }
-            RecordOp::TransferFields => self.transfer_fields(rec, t, args),
+            RecordOp::TransferFields => {
+                let done = self.transfer_fields(rec, t, args)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                Ok(done)
+            }
             RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args, RecordCaller::Record),
             RecordOp::ModifyAll => self.modify_all(rec, t, args),
             // Doc (Record.Ascending): with an argument sets the sort direction of the current key,
@@ -2079,6 +2085,10 @@ impl Session {
             return None;
         }
         let mut r = rec.borrow_mut();
+        // The fields before the one that fails are copied (`load-fields-written`).
+        if !updates.is_empty() {
+            crate::partial::note_buffer_write(&mut r);
+        }
         for (p, v) in updates {
             crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
         }
@@ -2122,6 +2132,10 @@ impl Session {
             );
         }
         let mut r = rec.borrow_mut();
+        // The fields before the one that fails are copied (`load-fields-written`).
+        if !updates.is_empty() {
+            crate::partial::note_buffer_write(&mut r);
+        }
         for (p, v) in updates {
             crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }

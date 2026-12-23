@@ -62,12 +62,11 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     }
 }
 
-/// The record operations besides an assignment that make `AreFieldsLoaded` answer true (`LoadState::write_mark`).
-pub(crate) fn note_write_op(method: al_builtins::record_op::RecordOp, r: &mut al_builtins::value::RecordState) {
-    use al_builtins::record_op::RecordOp::{Insert, Modify, SetPosition, TransferFields, Validate};
-    if matches!(method, Insert | Modify | SetPosition | TransferFields | Validate) {
-        r.load.write_mark = true;
-    }
+/// A value went into `r`'s buffer, or a write of its row began: `AreFieldsLoaded` answers true from here
+/// (`LoadState::write_mark`, assumption `load-fields-written`). Called at the moment the value goes in, so an operation
+/// that fails before it leaves no mark, and an xRec made before it carries none. Returns the mark it found.
+pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> bool {
+    std::mem::replace(&mut r.load.write_mark, true)
 }
 
 /// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
