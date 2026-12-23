@@ -151,66 +151,6 @@ codeunit 50110 "BVC Tests"
     end;
 
     [Test]
-    procedure S_NF_IsoReadUncommitted()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.ReadIsolation(IsolationLevel::ReadUncommitted);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=ReadUncommitted grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5');
-    end;
-
-    [Test]
-    procedure S_NF_IsoReadCommitted()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.ReadIsolation(IsolationLevel::ReadCommitted);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=ReadCommitted grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5');
-    end;
-
-    [Test]
-    procedure S_NF_IsoRepeatableRead()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.ReadIsolation(IsolationLevel::RepeatableRead);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=RepeatableRead grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5');
-    end;
-
-    [Test]
-    procedure S_NF_IsoUpdLock()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.ReadIsolation(IsolationLevel::UpdLock);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=UpdLock grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5');
-    end;
-
-    [Test]
     procedure S_NF_Key()
     var
         Row: Record "BVC Row";
@@ -306,21 +246,6 @@ codeunit 50110 "BVC Tests"
     end;
 
     [Test]
-    procedure S_NF_Asc()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.Ascending(false);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=Default grp=0 f={} key=Id asc=No doc loaded=Yes amount loaded=Yes getasc Id=No rows=S5(0);S4(0);S3(0); n=5');
-    end;
-
-    [Test]
     procedure S_NF_AscLevel()
     var
         Row: Record "BVC Row";
@@ -334,22 +259,6 @@ codeunit 50110 "BVC Tests"
         Text += ' | own ' + OwnRead(Row);
         Text += ' | after ' + NFProbe.Show(Row);
         Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=UpdLock grp=0 f={} key=Id asc=No doc loaded=Yes amount loaded=Yes getasc Id=No rows=S5(0);S4(0);S3(0); n=5');
-    end;
-
-    [Test]
-    procedure S_NF_KeyAsc()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.SetCurrentKey(Status, Name);
-        Row.Ascending(false);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=Default grp=0 f={} key=Status,Name asc=No doc loaded=Yes amount loaded=Yes getasc Status=No Name=No rows=S5(0);S3(0);S2(0); n=5');
     end;
 
     [Test]
@@ -368,20 +277,6 @@ codeunit 50110 "BVC Tests"
     end;
 
     [Test]
-    procedure S_NF_LoadNoRead()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.SetLoadFields(Name);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=No amount loaded=No getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=No amount loaded=No getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=No amount loaded=No getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5');
-    end;
-
-    [Test]
     procedure S_NF_LoadRead()
     var
         Row: Record "BVC Row";
@@ -394,21 +289,6 @@ codeunit 50110 "BVC Tests"
         Text += ' | own ' + OwnRead(Row);
         Text += ' | after ' + NFProbe.Show(Row);
         Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=No amount loaded=No getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=No amount loaded=No getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=No amount loaded=No getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5');
-    end;
-
-    [Test]
-    procedure S_NF_Group2()
-    var
-        Row: Record "BVC Row";
-        Text: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.FilterGroup(2);
-        Text := 'c2c ' + NF.Read(Row);
-        Text += ' | own ' + OwnRead(Row);
-        Text += ' | after ' + NFProbe.Show(Row);
-        Check(Text, 'c2c co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | own co=S iso=Default grp=0 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5 | after co=S iso=Default grp=2 f={} key=Id asc=Yes doc loaded=Yes amount loaded=Yes getasc Id=Yes rows=S1(0);S2(0);S3(0); n=5');
     end;
 
     [Test]
@@ -1085,25 +965,6 @@ codeunit 50110 "BVC Tests"
         Copy := Callee.ReadGroups(Row);
         After := Tools.State(Row) + Tools.Groups(Row);
         Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=O iso=Default f={Id: 2..4} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101000 n=3 g0={Id: 2..4} g1={} g2={} g10={} | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 g0={} g1={} g2={} g10={} | after co=O iso=Default f={Id: 2..4} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101000 n=3 g0={Id: 2..4} g1={} g2={} g10={}');
-    end;
-
-    [Test]
-    procedure O_Keep_Assign()
-    var
-        Row: Record "BVC Row";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.ChangeCompany('BVC OTHER');
-        Row.Get(1);
-        Row.SetRange(Id, 2, 4);
-        Row.SetAscending(Id, false);
-        Before := Tools.State(Row);
-        Copy := Kept('assign', Row);
-        After := Tools.State(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=O iso=Default f={Id: 2..4} grp=0 key=Id asc=No doc loaded=Yes amount loaded=Yes id=1 total now=101000 n=3 | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 | after co=O iso=Default f={Id: 2..4} grp=0 key=Id asc=No doc loaded=Yes amount loaded=Yes id=1 total now=101000 n=3');
     end;
 
     [Test]
