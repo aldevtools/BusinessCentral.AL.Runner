@@ -583,15 +583,18 @@ impl Session {
     /// path is accepted by its kind, however often it repeats; a kind no cell has refuses. From `below` to the test:
     /// - public and local procedures of the library on that instance (CallPaths.al LibraryLocalDepth_* :1397-:1565,
     ///   "CNP Library" PostInventoryActivity :122 -> PostAndPrintInventoryActivity :127), the first of them public;
-    /// - at most one public procedure of a table ([`Session::is_table_procedure_call`]) that called it, directly or through
+    /// - at most one public procedure of a table ([`Session::is_table_procedure_call`], its record not temporary) that
+    ///   called it, directly or through
     ///   an interface variable (LibraryLocalDepth_TableProc_* :1495 :1518, _TableProcInterface_* :1542 :1565; the test
     ///   calls the library through an interface too, _Interface_* :1444 :1469);
     /// - local procedures of a test codeunit (LibraryViaLocals_* :697 :718 :739) on the instance its `[Test]` method runs
     ///   on, and that method.
     fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>, held: Held, guarded: bool) -> Option<Library> {
         let of_library = |i: usize| {
-            let access = self.frame_access(i, library, false);
-            matches!(access, Some(Access::Public | Access::Local))
+            matches!(
+                self.frame_access(i, library, false),
+                Some(Access::Public | Access::Local)
+            )
         };
         if !of_library(below) {
             return None;
