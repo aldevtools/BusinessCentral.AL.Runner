@@ -2255,3 +2255,155 @@ codeunit 53757 "NB9 T58"
         Eff.Fail();
     end;
 }
+
+codeunit 53758 "NB9 T59"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure ControlOwnTableRelation()
+    var
+        Rel: Record "NB9 Rel b";
+        HostRow: Record "NB9 Host";
+        Host: TestPage "NB9 Host P";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R ctl".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if Host."R ctl".Value() <> '' then
+            Error('the lookup changed the field');
+        Host.Close();
+        if HostRow.Count() <> 0 then
+            Error('an untouched new row was stored');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53759 "NB9 T60"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure ConditionalTableRelation()
+    var
+        Rel: Record "NB9 Rel b";
+        HostRow: Record "NB9 Host";
+        Host: TestPage "NB9 Host P";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R if".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if Host."R if".Value() <> '' then
+            Error('the lookup changed the field');
+        Host.Close();
+        if HostRow.Count() <> 0 then
+            Error('an untouched new row was stored');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53760 "NB9 T61"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure WhereTableRelation()
+    var
+        Rel: Record "NB9 Rel b";
+        HostRow: Record "NB9 Host";
+        Host: TestPage "NB9 Host P";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R wh".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if Host."R wh".Value() <> '' then
+            Error('the lookup changed the field');
+        Host.Close();
+        if HostRow.Count() <> 0 then
+            Error('an untouched new row was stored');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53761 "NB9 T62"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure ModifySetTableRelation()
+    var
+        Rel: Record "NB9 Rel b";
+        HostRow: Record "NB9 Host M";
+        Host: TestPage "NB9 Host M P";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R md".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if Host."R md".Value() <> '' then
+            Error('the lookup changed the field');
+        Host.Close();
+        if HostRow.Count() <> 0 then
+            Error('an untouched new row was stored');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}

@@ -1253,6 +1253,10 @@ table 53680 "NB9 Host"
         field(27; "R d"; Code[20]) { TableRelation = "NB9 Rel d"."No."; }
         field(28; "R w"; Code[20]) { TableRelation = "NB9 Rel w"."No."; }
         field(29; "R s"; Code[20]) { TableRelation = "NB9 Rel s"."No."; }
+        field(30; "R ctl"; Code[20]) { }
+        field(31; Kind; Option) { OptionMembers = B,N; }
+        field(32; "R if"; Code[20]) { TableRelation = if (Kind = const(B)) "NB9 Rel b"."No." else "NB9 Rel n"."No."; }
+        field(33; "R wh"; Code[20]) { TableRelation = "NB9 Rel b"."No." where(Name = const('')); }
     }
     keys
     {
@@ -1343,6 +1347,9 @@ page 53682 "NB9 Host P"
                 field("R d"; Rec."R d") { }
                 field("R w"; Rec."R w") { }
                 field("R s"; Rec."R s") { }
+                field("R ctl"; Rec."R ctl") { TableRelation = "NB9 Rel b"."No."; }
+                field("R if"; Rec."R if") { }
+                field("R wh"; Rec."R wh") { }
             }
         }
     }
@@ -1515,6 +1522,48 @@ page 53687 "NB9 Host K"
                 field("Key A"; Rec."Key A") { }
                 field("Key B"; Rec."Key B") { }
                 field(Note; Rec.Note) { }
+            }
+        }
+    }
+}
+
+table 53687 "NB9 Host M"
+{
+    fields
+    {
+        field(1; "Key A"; Code[20]) { }
+        field(2; "R md"; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "Key A") { Clustered = true; }
+    }
+}
+tableextension 53668 "NB9 Host M Ext" extends "NB9 Host M"
+{
+    fields
+    {
+        modify("R md")
+        {
+            TableRelation = "NB9 Rel b"."No.";
+        }
+    }
+}
+page 53689 "NB9 Host M P"
+{
+    PageType = List;
+    SourceTable = "NB9 Host M";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("Key A"; Rec."Key A") { }
+                field("R md"; Rec."R md") { }
             }
         }
     }
