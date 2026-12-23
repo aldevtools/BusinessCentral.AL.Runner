@@ -46,8 +46,7 @@
 //! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`.
 
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
-use super::whole_write_cells::fields_as_measured;
+use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, record_miss};
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -56,6 +55,7 @@ use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
+use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -387,7 +387,7 @@ struct FollowedView {
 impl FollowedView {
     fn of(r: &RecordState) -> Self {
         FollowedView {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             group: r.filter_group,
         }
     }
@@ -444,7 +444,7 @@ impl HandedXrec {
             return;
         }
         let now = FollowedView::of(&rec.borrow());
-        xs.filters = now.filters.clone();
+        xs.filters = now.filters.clone().into();
         xs.filter_group = now.group;
         if !now.same(&self.own) && xs.view_assumption.is_none() {
             xs.view_assumption = Some(Assumption::XrecCopyAtCall);
@@ -632,6 +632,22 @@ impl WriteCall {
         }
     }
 
+    /// A `Rename` renamed the row of Rec of an insert or delete call: the xRec the call handed out takes `fields`, the fields
+    /// Rec had at the Rename, the xRec the Rename's own triggers got (corpus PR 2401 `EAI_R1V_RenOther`
+    /// XRecVarTransferTests:10816, `EAD_R1V_RenOther` :11224: `X=OLD2/put` after the call's trigger, not the copy at the call).
+    fn rename_handed_xrecs(&self, fields: &[Value]) {
+        if self.insert_delete.is_none() {
+            return;
+        }
+        for x in self.xrecs.borrow().iter().filter_map(|h| h.x.upgrade()) {
+            if let Ok(mut xs) = x.try_borrow_mut()
+                && matches!(xs.unpinned_buffer, None | Some(XREC_OF_INSERT_DELETE_CALL))
+            {
+                xs.fields = fields.to_vec().into();
+            }
+        }
+    }
+
     /// The table's own `OnInsert` or `OnDelete` returned: a record method of the cell that ran on Rec there now ends the
     /// measured shape ([`Self::cell_touched`]).
     pub(crate) fn own_trigger_returned(&self) {
@@ -712,7 +728,7 @@ impl WriteCall {
         let filters = if rec.borrow().temporary { &none } else { filters };
         {
             let mut xs = x.borrow_mut();
-            xs.filters = filters.clone();
+            xs.filters = filters.clone().into();
             if !filters.is_empty() {
                 xs.view_assumption = Some(match reader {
                     Reader::Validate => Assumption::XrecCopyAtCall,
@@ -793,6 +809,21 @@ impl Drop for WriteCallGuard {
     }
 }
 
+/// The facts of the record a call of `kind` runs on that no frame decides (`record_miss`; a `Modify` also admits the filter forms
+/// of [`caller_group_2_measured`]). `statement`: a single `Insert(true)` or `Delete(true)`. Read by [`Session::write_call_miss`]
+/// and, at the entry of every operation, for `OpFacts::record_ok`.
+pub(crate) fn outer_record_miss(
+    kind: CallKind,
+    r: &RecordState,
+    delete_all: bool,
+    statement: bool,
+) -> Result<(), ExtXrecMiss> {
+    match record_miss(r, delete_all, statement || !r.fields_from_other, statement) {
+        Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(r) => Ok(()),
+        other => other,
+    }
+}
+
 /// Filters the caller set before a `Modify(true)` in filter group 2, which corpus PR 1938 measures (XRecCallShapesTests.al
 /// `RunFg` shapes 4 and 5, `Flt_TabM_CallerFilterGroup2_*` :2349-2359, `Flt_ExtBM_*`, `Flt_ExtAM_*`, `Flt_SubBM_*`,
 /// `Flt_SubAM_*` to :2609): a normal record, a `SetRange` of one value in group 0 and one in group 2, the current group 2
@@ -826,8 +857,25 @@ impl Session {
     /// (sets S, O1-O3, M temporary, N nested), on a table without extensions and on one whose extensions declare no trigger
     /// (corpus PR 1938 XRecCallShapesLayoutTests.al `Plain_*`, `Quiet_*`).
     ///
-    /// `run_trigger`: the statement's RunTrigger argument. After a whole write into the record, only the writes and the
-    /// statements of `whole_write_cells.rs` are admitted (`fields_as_measured`).
+    /// `run_trigger`: the statement's RunTrigger argument. A single `Insert(true)` or `Delete(true)` statement (`delete_all`
+    /// false), the statements of the cells below, takes two facts apart from the others:
+    /// - Where the buffer's fields came from and the frames that hold the statement are no facts: in every extension trigger
+    ///   xRec is Rec at the call, after `:=`, `TransferFields`, `RecordRef.SetTable` or a page's record, whatever `Init` or
+    ///   `Clear` did between (corpus PR 1949, XRecInitFromOtherTests.al `XIF_*_Init_*`, `_NoReset_*`, `_Clear_*`; PR 2047
+    ///   XRecWholeWriteReadersTests.al, 364 cells), and in the test method, a field's `OnValidate` of another table, a codeunit
+    ///   procedure it called, the `OnInsert` and `OnModify` of another table, a subscriber of any kind, a handler, a page's
+    ///   `OnOpenPage` and an action (corpus PR 1910, merged, not pinned: tableextension/general/LTXRFFramesTests.Codeunit.al,
+    ///   168 cells, header "the frame makes no difference"; `Codeunit.Run`: XRecMsTablesTests.al:1291-1359). A [Test] method
+    ///   runs below the statement, as in every cell.
+    /// - A call already runs on a record of the table: a statement of the table inside its own call is served as the cells of
+    ///   corpus PR 2401 XRecNestedInsertTests.Codeunit.al and the var-transfer cells measure it
+    ///   ([`Session::nested_statement_miss`]: an `Insert(true)`, `Insert(false)` or `Delete(true)` on a local variable, on a copy
+    ///   of Rec handed on by value or by `var`, in a procedure the trigger called or one deeper). The same statement on Rec
+    ///   itself, on an element of an array of records, in another frame or inside another kind of call keeps main's answer, the
+    ///   refusal (assumption `xrec-insert-delete-call`).
+    ///
+    /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
+    /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
@@ -842,14 +890,14 @@ impl Session {
         if self.tx.try_depth != 0 {
             return Err(ExtXrecMiss::InTryFunction);
         }
-        self.call_site_miss(kind, table)?;
-        let r = caller.borrow();
-        let whole_writes = (r.fields_from_other, r.whole_write_unmeasured);
-        let fields_own = fields_as_measured(whole_writes, kind, run_trigger, delete_all);
-        match record_miss(&r, delete_all, fields_own) {
-            Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(&r) => Ok(()),
-            other => other,
+        let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
+        if statement {
+            let test = self.test_method_below(self.frames.len())?;
+            self.nested_statement_miss(test, table, caller, false)?;
+        } else {
+            self.call_site_miss(kind, table)?;
         }
+        outer_record_miss(kind, &caller.borrow(), delete_all, statement)
     }
 
     /// Opens the call of `kind` on `rec`, whose xRec is a copy of `fields`, when [`Self::write_call_miss`] admits it; `None`
@@ -883,13 +931,30 @@ impl Session {
         (xrec, call)
     }
 
+    /// The xRec of a `Rename` of `rec` from `old`, the row before it ([`Self::write_call_xrec`]); it keeps Rec's
+    /// RelationFieldNo mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], marks.rs `xrec_copy`).
+    pub(crate) fn rename_xrec(&mut self, of_al: bool, rec: &Rec, old: Vec<Value>) -> (Rec, Option<WriteCallGuard>) {
+        let (xrec, call) = self.write_call_xrec(CallKind::Rename, of_al, rec, old);
+        crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+        (xrec, call)
+    }
+
     /// The xRec of a `Modify` of `rec`: the image a page left for it, else a copy of Rec; a `Modify(true)` statement of AL
     /// code (`statement`) without a page image opens a call with it ([`Self::write_call_xrec`]).
     pub(crate) fn modify_xrec(&mut self, rec: &Rec, statement: bool) -> (Rec, Option<WriteCallGuard>) {
         let page_image = self.pages.page_xrec.take();
         let of_al = page_image.is_none() && statement;
+        let from_page = page_image.is_some();
         let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
-        self.write_call_xrec(CallKind::Modify, of_al, rec, image)
+        let (xrec, call) = self.write_call_xrec(CallKind::Modify, of_al, rec, image);
+        // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
+        // (`rename_xrec`); the image a page left takes the mark of its row.
+        if from_page {
+            self.relation_field_no_put_back(std::slice::from_ref(&xrec));
+        } else {
+            crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+        }
+        (xrec, call)
     }
 
     /// Pushes a call on `rec` with xRec `fields` whose shape the caller checked; `insert_delete`: the call of an `Insert` or
@@ -950,10 +1015,148 @@ impl Session {
         }
     }
 
-    /// How many calls run on `rec` (`whole_write_cells.rs`: a whole write into a record a call runs on is not measured).
-    pub(super) fn write_calls_on(&self, rec: &Rec) -> usize {
-        let handle = Rc::as_ptr(rec) as usize;
-        self.write_calls.borrow().iter().filter(|c| c.handle == handle).count()
+    /// Whether a field's `OnValidate` of table object `table` or of one of its table extensions stands among the frames from
+    /// the test method `test` up. A field's `OnValidate` is no operation of [`Self::running_ops`]; the statement inside it has
+    /// no cell ([`Self::nested_statement_miss`]).
+    fn field_validate_runs(&self, test: usize, table: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let table_id = objects[table].id;
+        (test..self.frames.len()).any(|i| {
+            let o = &objects[self.frames[i]];
+            let of_table = self.frames[i] == table
+                || (o.kind == ObjKind::TableExtension && table_id.is_some() && o.extends_id == table_id);
+            let routine = &o.routines[self.call_stack[i].routine];
+            of_table && routine.is_trigger && routine.field.is_some()
+        })
+    }
+
+    /// The facts of a statement that runs while an operation of its table runs (corpus PR 2401 XRecNestedInsertTests.Codeunit.al and
+    /// the var-transfer cells, commit 9b5829dff of corpus PR 2401 (open); assumption `xrec-insert-delete-call`). No operation of the
+    /// table runs ([`Self::running_ops`]): nothing to check, unless a field's `OnValidate` of the table stands in the frames from
+    /// the test method `test` up ([`ExtXrecMiss::NestedCall`]). Otherwise, by equality:
+    /// - the statement's record is not temporary and no element of an array of records (`RecordState::array_element`);
+    /// - each running operation of the table was admitted as a call, a single statement that no record method outside
+    ///   [`MEASURED_ACTS`] touched ([`ExtXrecMiss::NestedCall`]); an operation no call admitted has no cell for a statement in its
+    ///   triggers or subscribers;
+    /// - the newest of them has its trigger right above its statement (not an event subscriber) and only procedures without
+    ///   attribute, trigger or subscription above that trigger, at least one, each a codeunit's (the cells call `LT XRN Nest`; a procedure
+    ///   of the table extension itself has no cell): no `Codeunit.Run`, no trigger of another table, no
+    ///   subscriber ([`ExtXrecMiss::NestedFrame`]).
+    ///
+    /// No fact of the statement's record or of the row: Rec and xRec of the nested statement's triggers are the buffer at its call
+    /// for a local record or Rec, handed on by `var` or by value, through one or two procedures, on the row of the running
+    /// operation and on another (rule 1 of the cells: `EI_L1V_InsOther`, `EM_R1V_ModOther`, `ED_R2V_DelOther`; the row only
+    /// decides the error of the statement, which the database raises).
+    ///
+    /// `touched_ok`: a call that a record method outside [`MEASURED_ACTS`] touched does not refuse (the nested statement's own
+    /// `Insert` or `Rename` on Rec touches it). It admits the host and the record, not an xRec: the answer of the key's error
+    /// before the SystemId's does not read the xRec (`Serving::row`).
+    pub(crate) fn nested_statement_miss(
+        &self,
+        test: usize,
+        table: usize,
+        caller: &Rec,
+        touched_ok: bool,
+    ) -> Result<(), ExtXrecMiss> {
+        let (table_index, table) = (table, u32::try_from(table).ok());
+        let ops = self.running_ops.borrow();
+        // The operations of this table that run above the statement: its own registration, at its own depth, is no operation to it.
+        let depth = self.frames.len();
+        let mut operations = ops
+            .iter()
+            .filter(|o| o.depth != depth && same_table(Some(o.table), table))
+            .peekable();
+        if operations.peek().is_none() {
+            // No operation of the table runs: a field's `OnValidate` of it is the only code of the table that can stand in
+            // the frames, and it has no cell.
+            return if self.field_validate_runs(test, table_index) {
+                Err(ExtXrecMiss::NestedCall)
+            } else {
+                Ok(())
+            };
+        }
+        // A record of the cells is a normal record that is no array element (a source no cell runs).
+        if caller.borrow().temporary || caller.borrow().array_element {
+            return Err(ExtXrecMiss::NestedCall);
+        }
+        let calls = self.write_calls.borrow();
+        // Each running operation of the table is a single statement with its triggers (an operation no statement started
+        // has no cell for a statement in its triggers or subscribers, XRecNestedInsertObjects.al:202-207), and it opened a
+        // call of its own (the call of its handle at its frame depth): an operation no call admitted is a filtered, temporary
+        // or whole-written record, no cell. A call is on a normal record that no record method outside [`MEASURED_ACTS`]
+        // touched. Which row it runs on and which record the statement works on are no facts: Rec = xRec = the buffer at the
+        // call for the same row and another, for a local record, a by-value copy, one and two procedures, `var` and by value
+        // (cells `*_Same`, `*_Other`, `*_L1V`, `*_L1B`, `*_R1B`, `*_L2V`, `*_L2B`).
+        let mut newest = None;
+        for op in operations {
+            // An Insert or Delete opened its call at this depth. A Modify or Rename opens none under `Codeunit.Run`'s OnRun
+            // (`call_site_miss`), the cells' outer statement: its record facts (`OpFacts::record_ok`) admit it where the
+            // trigger above it is a table extension's, as in those cells (`EM_*`, `ER_*`); any other Modify or Rename needs a call.
+            let admitted = calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth)
+                || (matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename)
+                    && self.extended_table_trigger_at(op.depth));
+            if !op.facts.statement() || !admitted {
+                return Err(ExtXrecMiss::NestedCall);
+            }
+            newest = Some(op.depth);
+        }
+        let running = calls
+            .iter()
+            .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table));
+        for c in running {
+            let normal = c.rec.upgrade().is_some_and(|rc| !rc.borrow().temporary);
+            if !matches!(c.scope, CallScope::Statement) || !normal || (c.touched.get() && !touched_ok) {
+                return Err(ExtXrecMiss::NestedCall);
+            }
+        }
+        let Some(trigger_at) = newest else { return Ok(()) };
+        let objects = &self.engine.program.objects;
+        let routine_of = |i: usize| &objects[self.frames[i]].routines[self.call_stack[i].routine];
+        let above = self.frames.len();
+        let trigger_runs =
+            trigger_at < above && !self.call_stack[trigger_at].event && routine_of(trigger_at).is_trigger;
+        let plain_above = (trigger_at + 1..above).all(|i| {
+            let (o, f) = (self.frames[i], &self.call_stack[i]);
+            let routine = routine_of(i);
+            objects[o].kind == ObjKind::Codeunit
+                && !f.event
+                && !routine.is_trigger
+                && routine.attributes.is_empty()
+                && self.engine.events.subscriptions_of(o, f.routine).is_empty()
+        });
+        if trigger_runs && plain_above && trigger_at + 1 < above {
+            Ok(())
+        } else {
+            Err(ExtXrecMiss::NestedFrame)
+        }
+    }
+
+    /// Whether the frame at `depth` runs a trigger of a table that a table extension extends, the table's own or the
+    /// extension's, and an extension of the table declares the trigger of the same name (the outer triggers of the var-transfer
+    /// cells of corpus PR 2401, `XRecVarTransferObjects.al`: the table `LT XRV Row` and its extension, which declare the same
+    /// triggers of the four operations; cells `TI_*`, `TM_*`, `TD_*`, `TR_*` and `EI_*`, `EM_*`, `ED_*`, `ER_*`). A table
+    /// whose extension does not declare the host's trigger has no cell: main's answer (neighbor row
+    /// `Keep_EarlyRolledBackModify_NestedInsert`). An event subscriber is not a trigger.
+    pub(crate) fn extended_table_trigger_at(&self, depth: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let Some(&o) = self.frames.get(depth) else { return false };
+        let frame = &self.call_stack[depth];
+        let (object, host) = (&objects[o], &objects[o].routines[frame.routine]);
+        let table_id = match object.kind {
+            ObjKind::Table => object.id,
+            ObjKind::TableExtension => object.extends_id,
+            _ => None,
+        };
+        !frame.event
+            && host.is_trigger
+            && table_id.is_some()
+            && objects.iter().any(|x| {
+                x.kind == ObjKind::TableExtension
+                    && x.extends_id == table_id
+                    && x.routines
+                        .iter()
+                        .any(|r| r.is_trigger && r.field.is_none() && r.name == host.name)
+            })
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.
@@ -1307,6 +1510,23 @@ impl Session {
             && (self.trigger_of_call_at(&call, rec, d, Reader::Validate))
                 .is_some_and(|t| self.copy_place(&call, rec, t, d) == CopyPlace::OwnTrigger);
         own.then_some(call)
+    }
+
+    /// The store renamed the row of `rec`, whose fields before the Rename were `old`: the insert and delete calls that run on
+    /// `rec` hand the Rename's xRec on ([`WriteCall::rename_handed_xrecs`]). Only for a Rename admitted as a nested statement
+    /// of the measured route and hosts (`Serving::rename`: a codeunit's procedure that a trigger of the Insert or the Delete
+    /// runs, the table's own or the extension's before, on or after trigger, outside a TryFunction; the cells `TI_`, `EBI_`,
+    /// `EI_`, `EAI_`, `TD_`, `EBD_`, `ED_`, `EAD_R1V_RenOther` of corpus PR 2401: `X=OLD2/put` in the triggers after the
+    /// Rename). From the triggers of a Modify or a Rename the xRec stays as it was handed out, main's answer, as for a Rename
+    /// in the trigger itself, in a subscriber or one that fails (no cell).
+    pub(crate) fn rename_handed_xrecs(&self, rec: &Rec, old: &[Value]) {
+        if !self.rename_hands_xrec_on(rec) {
+            return;
+        }
+        let handle = Rc::as_ptr(rec) as usize;
+        for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
+            call.rename_handed_xrecs(old);
+        }
     }
 
     /// [`Self::note_write_call_touch`] for a method outside [`MEASURED_ACTS`].

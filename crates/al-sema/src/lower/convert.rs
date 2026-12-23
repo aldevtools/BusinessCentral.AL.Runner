@@ -276,8 +276,8 @@ impl<'a> Lowerer<'a> {
     ///   attribute, called bare (corpus:"LT VaT TextConst"/VariantArg, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests).
     ///
     /// Each pinned site is in a `[Test]` procedure of a codeunit with `Subtype = Test` (`in_text_constant_routine`).
-    /// Assumed (`verbatim-literal-positions`, corpus PR 1892): a global empty Label or TextConst of the forms
-    /// `shared::empty_text_constant` names, assigned to a local Variant.
+    /// - a global empty Label or TextConst of the forms `shared::empty_text_constant` names, assigned to a local Variant
+    ///   (text/verbatim-literals/VerbatimLiteralDeclarations.al:109, :144).
     ///
     /// Any other TextConst into a Variant is refused. Any other Label keeps the runtime's earlier answer, a Text.
     /// `Some(true)` for a TextConst, `Some(false)` for a Label that goes in as a TextConstant.
@@ -316,10 +316,9 @@ impl<'a> Lowerer<'a> {
         if pinned {
             return Ok(Some(textconst));
         }
-        // An empty Label or TextConst: measured only by corpus PR 1892 (`shared::empty_text_constant`), a global assigned to a
-        // local Variant in a test routine (VerbatimLiteralDeclarations.al:109, :144).
+        // An empty Label or TextConst (`shared::empty_text_constant`): a global assigned to a local Variant in a test routine
+        // (VerbatimLiteralDeclarations.al:109, :144).
         if empty && site == TextConstantSite::AssignToLocalVariant && self.in_text_constant_routine() {
-            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
             return Ok(Some(textconst));
         }
         if textconst {
@@ -714,13 +713,13 @@ impl<'a> Lowerer<'a> {
         };
         let iface = iface as usize;
         let iname = &self.ws.objects[iface].name;
-        self.mark_multi_extends(iface)?;
+        self.gate_multi_extends(iface)?;
         match src {
             // The same interface, or one it extends: the value is the same instance
             // (corpus:"Probe Interface Contracts"/Interface_ExtendedInterface_IsAndAs).
             Ty::Object(ObjKind::Interface, n) => {
                 let from = self.resolve_obj(ObjKind::Interface, n)?;
-                self.mark_multi_extends(from)?;
+                self.gate_multi_extends(from)?;
                 if from != iface && !self.ws.interface_bases(from).contains(&iface) {
                     return Err(format!(
                         "interface \"{}\" into interface \"{iname}\", which it does not extend",
@@ -757,12 +756,12 @@ impl<'a> Lowerer<'a> {
         let iname = &self.ws.objects[iface].name;
         // An enum that implements an interface that extends `iface` and not `iface` itself, assigned to `iface`: the app
         // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
-        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption
-        // `interface-multi-extends`). An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
+        // location is thought to be unreachable" on every major; header of IxMultiExtends.al).
+        // An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
         let rule = self.enum_family_cast(e, iface)?;
         if matches!(rule, super::enum_lists_both::FamilyCast::Main) && self.enum_implements_derived_only(e, iface) {
             return Err(format!(
-                "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
+                "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al)"
             ));
         }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
@@ -820,8 +819,8 @@ impl<'a> Lowerer<'a> {
         }
         let name = crate::check::type_name_text(&kids[1]);
         let iface = self.resolve_obj(ObjKind::Interface, &name)?;
-        self.mark_multi_extends(iface)?;
-        self.mark_multi_extends_of(&kids[0])?;
+        self.gate_multi_extends(iface)?;
+        self.gate_multi_extends_of(&kids[0])?;
         let objects: Vec<u32> = self.implementers(iface).iter().map(|&cu| cu as u32).collect();
         let value = Box::new(self.expr(&kids[0])?);
         let at = self.expansion(super::localize::Expanded::InterfaceTest {
@@ -867,7 +866,7 @@ impl<'a> Lowerer<'a> {
         // A bare call of a member in a default body of the same interface runs that member of the
         // implementing instance the body runs on (corpus:interface:"LT CW I68"/Chain, `Chain`
         // calls `Req`; corpus:"LT CW Default Methods"/CW_Default_NonPublicImplementations, 'default chain of inherit req').
-        self.mark_multi_extends(iface)?;
+        self.gate_multi_extends(iface)?;
         let in_default_body = receiver.is_none() && self.this_call_reaches(iface);
         // `this.Member(..)` there (the `this` receiver is dropped by `call`) does the same: it calls the implementing
         // codeunit's member, its override of another default member, and picks an overload by its arguments
@@ -876,7 +875,7 @@ impl<'a> Lowerer<'a> {
             if !matches!(self.ty_ref(receiver), Ty::Object(ObjKind::Interface, _)) {
                 return Err("an interface procedure called on something that is not an interface variable".into());
             }
-            self.mark_multi_extends_of(receiver)?;
+            self.gate_multi_extends_of(receiver)?;
         } else if !in_default_body {
             return Err("an interface procedure called without a receiver is not lowered yet".into());
         }
@@ -944,6 +943,12 @@ impl<'a> Lowerer<'a> {
         let mut out = Vec::new();
         for (i, a) in args.iter().enumerate() {
             let p = sig.params.get(i).ok_or("too many arguments")?;
+            self.note_mock_param_by_var(p.by_var, a);
+            // A by-value `MockGraphQuery` parameter of the interface procedure goes by reference, as in a call by name.
+            if let Some(arg) = self.mock_by_ref(self.ws.objects[iface].file, p.by_var, &p.ty, a) {
+                out.push(arg);
+                continue;
+            }
             if p.by_var {
                 let arg = ir::Arg::Ref(self.place(a)?);
                 if let Some(why) = self.var_option_arg_refusal(None, &p.ty, a, &arg) {

@@ -1376,31 +1376,20 @@ fn a_recordref_as_the_record_of_page_run_is_al0666_at_runtime_16() {
             .to_vec()
     };
     assert_eq!(diags_declared("29", "16.1", &[RECREF_RUN_OBJECTS, &src]), want("16.1"));
-    assert_eq!(diags_declared("29", "16.0", &[RECREF_RUN_OBJECTS, &src]), want("16.0"));
 }
 
 #[test]
-fn a_recordref_as_the_record_of_page_run_is_al0666_down_to_runtime_4_1_and_refused_below() {
-    // The AL compilers of BC 28 and 29 report AL0666 for the 1633 shape at every runtime from 4.0 to 16.1; at 4.0 an app
-    // that depends on the Base Application does not compile at all (`'dependencies.id' is not available in runtime
-    // version '4.0'`), so below 4.1 the runner refuses (corpus pull request 1645, review round 1).
+fn a_recordref_as_the_record_of_page_run_below_runtime_16_1_compiles_as_before() {
+    // The cases run at 16.1, 17.0 and 18.0 only; below 16.1 the AL compilers disagree (AL 16 gives AL0133, AL 17 and 18
+    // AL0666, corpus pull request 1645), so nothing is judged.
     let src = cu("procedure P() var RecRef: RecordRef; begin Page.Run(Page::\"RR List\", RecRef); end;");
-    for at in ["15.0", "4.1"] {
+    for at in ["16.0", "15.0", "4.1", "4.0"] {
         assert_eq!(
             diags_declared("29", at, &[RECREF_RUN_OBJECTS, &src]),
-            vec![format!(
-                "AL0666 'Run' is not available in runtime version '{at}'. The supported runtime versions are: '17.0' or greater."
-            )]
+            Vec::<String>::new(),
+            "{at}"
         );
     }
-    let got = diags_declared("29", "4.0", &[RECREF_RUN_OBJECTS, &src]);
-    assert_eq!(got.len(), 1, "{got:?}");
-    assert!(
-        got[0].starts_with(
-            "AR1007 `Run` takes a RecordRef as its record, which the AL compiler rejects; the app declares runtime 4.0"
-        ),
-        "{got:?}"
-    );
 }
 
 #[test]
@@ -1518,14 +1507,22 @@ fn a_recordref_as_the_record_of_the_other_run_calls_is_al0133_from_runtime_17() 
         let files = [RECREF_RUN_OBJECTS, RECREF_RUN_MORE_OBJECTS, &src];
         assert_eq!(diags_for("29", &files), vec![format!("AL0133 {text}")], "{call}");
         assert_eq!(diags_for("28", &files), vec![format!("AL0133 {text}")], "{call}");
-        // Below runtime 17.0 the compilers disagree on all but Xmlport.Run, which has no overload by name and gives
-        // AL0133 at 16.0 and 16.1 too (3867); the others compile as before.
-        let below = diags_declared("29", "16.0", &files);
+        // Below runtime 17.0 the AL compilers give AL0666 for all but Xmlport.Run, which has no overload by name and
+        // gives AL0133 at 16.1 (3867); the others compile as before, and nothing is judged below 16.1.
+        let at_16_1 = diags_declared("29", "16.1", &files);
         if call.starts_with("Xmlport") {
-            assert_eq!(below, vec![format!("AL0133 {text}")], "{call}");
+            assert_eq!(at_16_1, vec![format!("AL0133 {text}")], "{call}");
         } else {
-            assert_eq!(below, Vec::<String>::new(), "{call}");
+            assert_eq!(at_16_1, Vec::<String>::new(), "{call}");
         }
+        assert_eq!(diags_declared("29", "16.0", &files), Vec::<String>::new(), "{call}");
+        // 3865-3868 pin a local RecordRef only: a parameter compiles as before.
+        let par = cu(&format!("procedure P(RecRef: RecordRef) begin {call} end;"));
+        assert_eq!(
+            diags_for("29", &[RECREF_RUN_OBJECTS, RECREF_RUN_MORE_OBJECTS, &par]),
+            Vec::<String>::new(),
+            "{call}"
+        );
     }
 }
 
@@ -1597,6 +1594,13 @@ fn a_compound_assignment_of_a_fieldref_value_in_an_unmeasured_form_compiles() {
         ("T: Text[50];", "T += FR.Value();"),
         ("C: Code[20];", "C += FR.Value();"),
         ("I: Integer;", "I += RecRef.Field('Amount').Value();"),
+        // Two facts that differ from the base shape (3834) at once: not pinned.
+        (
+            "D: Decimal; FieldRefs: array[2] of FieldRef;",
+            "FieldRefs[1] := FR; D += FieldRefs[1].Value();",
+        ),
+        ("I: Integer;", "I -= FR.Value;"),
+        ("B: BigInteger;", "B += RecRef.FieldIndex(1).Value();"),
     ] {
         let src = cu(&format!(
             "procedure P() var RecRef: RecordRef; FR: FieldRef; {decl} begin RecRef.Open(50900); FR := RecRef.Field(2); {stmt} end;"
@@ -1707,4 +1711,60 @@ fn an_enum_beside_a_biginteger_decimal_or_duration_in_div_or_mod_is_al0175() {
             );
         }
     }
+}
+
+#[test]
+fn a_compound_assignment_of_a_fieldref_value_through_a_non_local_receiver_compiles() {
+    // 3853, 3854, 3869 and 3870 pin a local array, RecordRef and KeyRef only: a global or a parameter one is a second
+    // fact and compiles as before.
+    for (globals, sig, stmt) in [
+        (
+            "var GFRs: array[2] of FieldRef; ",
+            "",
+            "GFRs[1] := FR; I += GFRs[1].Value();",
+        ),
+        ("", "PFRs: array[2] of FieldRef", "I += PFRs[1].Value();"),
+        (
+            "var GRR: RecordRef; ",
+            "",
+            "GRR.Open(50900); I += GRR.Field(2).Value();",
+        ),
+        (
+            "var GRR: RecordRef; ",
+            "",
+            "GRR.Open(50900); I += GRR.FieldIndex(1).Value();",
+        ),
+        ("", "PRR: RecordRef", "I += PRR.Field(2).Value();"),
+        ("", "var PRR: RecordRef", "I += PRR.FieldIndex(1).Value();"),
+        ("", "PKR: KeyRef", "I += PKR.FieldIndex(1).Value();"),
+        ("var GKR: KeyRef; ", "", "I += GKR.FieldIndex(1).Value();"),
+    ] {
+        let src = cu(&format!(
+            "{globals}procedure P({sig}) var RecRef: RecordRef; FR: FieldRef; I: Integer; begin RecRef.Open(50900); \
+             FR := RecRef.Field(2); {stmt} end;"
+        ));
+        assert_eq!(diags_for("29", &[TABLE, &src]), Vec::<String>::new(), "{stmt}");
+    }
+}
+
+#[test]
+fn a_recordref_that_is_not_a_local_as_the_record_of_page_run_below_runtime_17_compiles() {
+    // 1633 is the only pin at runtime 16.1 and has a local RecordRef: a parameter, `var` parameter, global or named
+    // return value compiles as before (3862-3864 and 3876 are @from 28).
+    let three = "Page.Run(Page::\"RR List\", RecRef); Page.RunModal(Page::\"RR List\", RecRef); \
+         Report.Run(Report::\"RR Report\", false, false, RecRef);";
+    for src in [
+        cu(&format!("procedure P(RecRef: RecordRef) begin {three} end;")),
+        cu(&format!("procedure P(var RecRef: RecordRef) begin {three} end;")),
+        cu(&format!("var RecRef: RecordRef; procedure P() begin {three} end;")),
+        cu(&format!("procedure P() RecRef: RecordRef begin {three} end;")),
+    ] {
+        assert_eq!(
+            diags_declared("29", "16.1", &[RECREF_RUN_OBJECTS, &src]),
+            Vec::<String>::new(),
+            "{src}"
+        );
+    }
+    let local = cu(&format!("procedure P() var RecRef: RecordRef; begin {three} end;"));
+    assert_eq!(diags_declared("29", "16.1", &[RECREF_RUN_OBJECTS, &local]).len(), 3);
 }

@@ -52,6 +52,12 @@ pub struct Baseline {
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
+    /// The sequences a test method of an earlier codeunit under RequiredTestIsolation = Disabled inserted and committed
+    /// (al-testrun `numbers_taken.rs` `disabled_unpinned`): every NumberSequence call on one in a session started from this
+    /// baseline passes through assumption `disabled-test-sequence-next-codeunit` (`Session::check_unmeasured_sequence`).
+    /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
+    /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
+    pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -369,6 +375,7 @@ impl Baseline {
             // Not part of the bytes (see the field).
             held_logins: Default::default(),
             codeunit_left: false,
+            sequences_from_tests: Default::default(),
             company_unknown,
             full_copies,
             restamped_rows,
@@ -405,6 +412,23 @@ impl Baseline {
     pub fn with_origin(mut self, origin: u64) -> Baseline {
         self.origin = origin;
         self
+    }
+
+    /// This baseline with the rows of `start` in place of its own (every table and company), and everything else as it
+    /// is: the counters, isolated storage, number sequences and last stamp. It holds data of its own, so it gets an origin
+    /// of its own.
+    pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
+        Baseline {
+            store: start.store.clone(),
+            origin: new_origin(),
+            ..self.clone()
+        }
+    }
+
+    /// Whether the rows of this baseline are those of `start` plus new rows in each table that differs (Inserts; a Modify, a
+    /// Delete or a new table is `false`).
+    pub fn only_adds_rows_to(&self, start: &Baseline) -> bool {
+        self.store.only_rows_added_from(&start.store) == Some(true)
     }
 
     /// The table objects that hold a row in the baseline.
@@ -456,6 +480,7 @@ impl Session {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
+            sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
                     .company_unknown
@@ -512,6 +537,34 @@ impl Session {
         kinds
     }
 
+    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
+    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
+        crate::StorageSet::new(
+            self.storage_kinds_differ(start),
+            crate::SeqScope::Keys(self.sequence_keys_differ(start)),
+            crate::storage_kind::iso_slots_differ(&start.isolated_storage, &self.isolated_storage),
+        )
+    }
+
+    /// The sequences (company, name) that differ from those of `start`: added, removed or changed. A later session reads
+    /// a sequence only through a call that names it, so the sequences outside this set hold what `start` holds.
+    pub fn sequence_keys_differ(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut keys = std::collections::BTreeSet::new();
+        for (k, v) in &self.sequences {
+            if start.sequences.get(k) != Some(v) {
+                keys.insert(k.clone());
+            }
+        }
+        keys.extend(
+            start
+                .sequences
+                .keys()
+                .filter(|k| !self.sequences.contains_key(*k))
+                .cloned(),
+        );
+        keys
+    }
+
     /// Whether a session restored from a capture of this one now ([`Session::capture_baseline`]) would start exactly as one
     /// restored from `start`, the baseline this session was restored from ([`Session::restore_baseline`] reads nothing
     /// else): no table changed since that restore (the store is `start`'s), the counters, AutoIncrement values, isolated
@@ -551,9 +604,15 @@ impl Session {
     /// Delete of a sequence of `b` that it had not taken numbers from, and what it did with the name after (Insert,
     /// Next), is rolled back the same way. codeunits/run-onrun/SeqCarry.al (corpus pin 9cf26907, every CI major and
     /// SaaS): Restart R1_Act :391-411, read by R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211.
-    /// `None`: no number was taken and nothing was rolled back. `Some(false)`: a sequence of `b` was changed otherwise (a
-    /// Delete after numbers were taken from it, or both Restart and Delete), which is not pinned; `b` is left as it was.
-    pub fn carry_numbers_taken(&self, b: &mut Baseline) -> Option<bool> {
+    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a
+    /// sequence of `b` was changed otherwise (a Delete after numbers were taken from it, or both Restart and Delete),
+    /// which is not pinned; `b` is left as it was, and `names` are the sequences of the session that differ from `b` or
+    /// that a Restart or Delete touched: the only ones whose state the later codeunits may not see as `b` holds it. A
+    /// sequence outside `names` is `b`'s in the session too.
+    pub fn carry_numbers_taken(
+        &self,
+        b: &mut Baseline,
+    ) -> Option<Result<(), std::collections::BTreeSet<(String, String)>>> {
         let mut taken = Vec::new();
         let mut rolled_back = false;
         for (k, then) in &b.sequences {
@@ -561,7 +620,7 @@ impl Session {
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
                     (false, true) if c.before == *then => then,
-                    _ => return Some(false),
+                    _ => return Some(Err(self.numbers_not_followed(b))),
                 };
                 rolled_back = true;
                 if seen != then {
@@ -573,7 +632,7 @@ impl Session {
                 continue;
             }
             let Some(now) = self.sequences.get(k) else {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             };
             let moved_on = now.increment == then.increment
                 && now.seed == then.seed
@@ -583,7 +642,7 @@ impl Session {
                     _ => false,
                 };
             if !moved_on {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             }
             taken.push((k.clone(), now.clone()));
         }
@@ -591,7 +650,38 @@ impl Session {
             return None;
         }
         b.sequences.extend(taken);
-        Some(true)
+        Some(Ok(()))
+    }
+
+    /// Of the sequences that differ from `start`, those the session only inserted and kept with a Commit statement: absent
+    /// at `start`, no number taken, no Restart or Delete, and the Insert committed, with where ([`Session::insert_committed`]).
+    pub fn sequences_inserted_and_committed(
+        &self,
+        start: &Baseline,
+    ) -> std::collections::BTreeMap<(String, String), crate::SequenceSite> {
+        let only_inserted = |k: &(String, String)| {
+            !start.sequences.contains_key(k)
+                && !self.sequences_changed.contains_key(k)
+                && self.sequences.get(k).is_some_and(|now| now.last.is_none())
+        };
+        (self.sequence_keys_differ(start).into_iter())
+            .filter(only_inserted)
+            .filter_map(|k| self.insert_committed(&k).map(|site| (k, site)))
+            .collect()
+    }
+
+    /// How many transactions the session rolled back so far, whoever did it (an asserterror, an AutoRollback test, a failed
+    /// run, the runner).
+    pub fn rollbacks_made(&self) -> u64 {
+        self.rollbacks
+    }
+
+    /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or
+    /// Delete touched.
+    fn numbers_not_followed(&self, b: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut names = self.sequence_keys_differ(b);
+        names.extend(self.sequences_changed.keys().cloned());
+        names
     }
 
     /// Replaces the session's data with the baseline's (a new session starts here).
@@ -620,11 +710,23 @@ impl Session {
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
         // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
         // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
-        self.last_stamp = b.last_stamp.min(self.now_millis());
+        //
+        // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
+        // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
+        // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
+        if b.codeunit_left {
+            self.last_stamp = b.last_stamp;
+            self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
+        } else {
+            self.last_stamp = b.last_stamp.min(self.now_millis());
+        }
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
         self.codeunit_left = b.codeunit_left;
+        self.access_notes.from_tests = (b.sequences_from_tests.iter())
+            .map(|k| crate::storage_checkpoint::loose(&k.0, &k.1))
+            .collect();
         self.company_unknown = b
             .company_unknown
             .iter()
@@ -655,6 +757,9 @@ impl Session {
 
 #[cfg(test)]
 mod blob_tests;
+
+#[cfg(test)]
+mod numbers_taken_tests;
 
 #[cfg(test)]
 mod tests {
@@ -705,6 +810,7 @@ mod tests {
             company_built: true,
             held_logins: Default::default(),
             codeunit_left: false,
+            sequences_from_tests: Default::default(),
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {
@@ -1061,5 +1167,64 @@ mod tests {
         older.last_stamp = session.now_millis() - 10_000;
         session.restore_baseline(&older);
         assert!(session.stamp_millis() > older.last_stamp);
+    }
+
+    // ADR-045 amendment of 2026-12-11, install code keeps the clamp: a baseline install code left, whose Sleep calls moved its
+    // clock ahead, does not move the start of the next session.
+    #[test]
+    fn a_baseline_install_code_left_does_not_move_the_start_of_the_next_session() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        assert!(!b.codeunit_left);
+        b.last_stamp = start + 6 * 3_600_000;
+        session.restore_baseline(&b);
+        assert!(
+            session.now_millis() < start + 1_000,
+            "the clock moved to the install's stamp"
+        );
+    }
+
+    // A session whose baseline no test codeunit left (nothing carried) keeps its old start whatever the stamp: a later stamp
+    // moves the clock only for a baseline a codeunit left.
+    #[test]
+    fn a_session_that_takes_over_no_codeunit_data_keeps_its_start_time() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        b.codeunit_left = false;
+        b.last_stamp = start - 10_000;
+        session.restore_baseline(&b);
+        assert!(session.now_millis() < start + 1_000);
+        assert!(session.stamp_millis() > b.last_stamp);
+    }
+
+    // ADR-045 (stamps strictly increasing): a session that starts from what a test codeunit left starts its clock no earlier
+    // than the last stamp that codeunit's session wrote, whose clock may have run ahead (an install's Sleep calls,
+    // `restore_install_left`); a session that starts from install code is clamped as above.
+    // the case DLW_G1B_AfterDisabledA of the corpus bump 1210 (LgnDisabledLoginWrites.al:470-493): a login stamped by an earlier
+    // codeunit's session is not later than the end of the next codeunit.
+    #[test]
+    fn a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let mut b = sample();
+        b.codeunit_left = true;
+        b.last_stamp = session.now_millis() + 31 * 60_000;
+        session.restore_baseline(&b);
+        assert!(
+            session.now_millis() >= b.last_stamp,
+            "the clock starts behind the carried stamp"
+        );
+        assert!(session.stamp_millis() > b.last_stamp);
+        // A carried stamp in the past moves nothing.
+        let before = session.now_millis();
+        let mut older = sample();
+        older.codeunit_left = true;
+        older.last_stamp = before - 10_000;
+        session.restore_baseline(&older);
+        assert_eq!(session.now_millis(), before);
     }
 }

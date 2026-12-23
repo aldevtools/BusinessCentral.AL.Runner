@@ -1636,6 +1636,7 @@ mod infer;
 mod joker_compound;
 mod member;
 mod object;
+mod option_values;
 pub(crate) mod posmap;
 mod protected_member;
 mod recordref_record_arg;

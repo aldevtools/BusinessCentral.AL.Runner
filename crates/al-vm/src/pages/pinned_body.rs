@@ -20,21 +20,39 @@
 use al_builtins::value::RtType;
 use al_ir as ir;
 
+use super::pinned_shape::trace_log_routine;
+
 /// The calls a rendered body makes to procedures (object, routine): the pin compares their bodies too (`routine_text`).
 pub(super) type Callees = Vec<(usize, usize)>;
 
 /// The lines of page `object`: its properties as written (`PageType = Worksheet`; SourceTable as the name of the table it
 /// resolves to, in quotes), then each control
 /// (`field Quantity in Rows = Quantity {applicationarea=All}` and a line per trigger; a part in the FactBoxes area is a
-/// `factbox part`), then each page trigger
+/// `factbox part`; a part's SubPageLink and SubPageView among its properties), then each page trigger
 /// (`trigger OnOpenPage: begin ... end`). `None` for a page with an extension, an extension trigger, a refusal, a control
 /// declared by an extension, or anything else the renderer does not write.
 pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
+    page_lines_with_field(program, object, callees, None)
+}
+
+/// As page_lines, permitting only the specified field of a layout extension. The caller checks the
+/// extension object and the field's location. The usual page comparison still rejects all extensions.
+pub(super) fn page_lines_with_field(
+    program: &ir::Program,
+    object: usize,
+    callees: &mut Callees,
+    field: Option<usize>,
+) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let page = o.page.as_ref()?;
-    if !page.extensions.is_empty() || !page.ext_triggers.is_empty() || !page.unsupported.is_empty() {
+    if (field.is_none() && !page.ext_triggers.is_empty()) || !page.unsupported.is_empty() {
         return None;
     }
+    let extension = match (field, page.extensions.as_slice()) {
+        (None, []) => None,
+        (Some(_), [owner]) => Some(*owner),
+        _ => return None,
+    };
     let table_object = page_table(program, object).and_then(|t| program.objects.get(t));
     let table = table_object.and_then(|t| t.table.as_ref());
     // SourceTable by the table it names, as written in quotes: the spelling in the source does not change the page.
@@ -46,7 +64,7 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
             _ => format!("{k} = {v}"),
         })
         .collect();
-    for c in &page.controls {
+    for (index, c) in page.controls.iter().enumerate() {
         // A control bound to an expression (`CustomValue[1]`, `TempKind.Name`), and a property written as an expression, are
         // written as the routine the lowering made of them (al-runner issue 8434).
         let expr_bound = matches!(c.binding, ir::Binding::Expr(_));
@@ -55,7 +73,9 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
                 .iter()
                 .any(|(pk, v)| pk == k && matches!(v, ir::PropVal::Routine(_)))
         });
-        let plain = c.owner.is_none()
+        let owner = extension.filter(|_| Some(index) == field);
+        let plain = c.owner == owner
+            && (owner.is_none() || (c.kind == ir::ControlKind::Field && c.triggers.is_empty()))
             && c.ext_triggers.is_empty()
             && c.run_object.is_none()
             && routine_props
@@ -129,7 +149,7 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
                                 _ => None,
                             })
                     };
-                    if l.view.is_some() || l.provider.is_some() || !l.enum_values.is_empty() {
+                    if l.provider.is_some() || !l.enum_values.is_empty() {
                         return None;
                     }
                     for (at, e) in l.entries.iter().enumerate() {
@@ -177,7 +197,19 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
     for (t, r) in &page.triggers {
         lines.push(format!("trigger {t}: {}", routine_text(program, object, *r, callees)?));
     }
+    for (name, owner, routine) in &page.ext_triggers {
+        if Some(*owner) != extension {
+            return None;
+        }
+        let body = routine_text(program, *owner, *routine, callees)?;
+        lines.push(format!("extension trigger {name}: {body}"));
+    }
     Some(lines)
+}
+
+/// The object of kind `kind` named `name`, as a name slot bound it.
+pub(super) fn object_named(program: &ir::Program, name: &str, kind: ir::ObjKind) -> Option<usize> {
+    program.objects.iter().position(|o| o.kind == kind && o.name == name)
 }
 
 /// The table page `object` shows (the type of its Rec), if any.
@@ -604,6 +636,37 @@ pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&st
     })
 }
 
+/// As `callees_are`, each procedure written with its signature, `"<object>".<signature>: <body>` (`signature_text`), and its
+/// object declaring each global the matched `want` lists with it, written `var <name>: <type>` (as `declaration_lines`): the
+/// types of a procedure's parameters and of the globals it reads decide what its body does (a Code flag upper-cases the
+/// letters a Text one keeps; review of al-runner PR 10506, round 13).
+pub(super) fn declared_callees_are(
+    engine: &crate::Engine,
+    callees: &Callees,
+    want: &[(&str, &[&str])],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    callees.iter().all(|&(o, r)| {
+        let mut inner = Vec::new();
+        let (Some(body), Some(signature)) = (routine_text(program, o, r, &mut inner), signature_text(program, o, r))
+        else {
+            return false;
+        };
+        let text = format!("\"{}\".{signature}: {body}", program.objects[o].name);
+        let declares = |line: &str| {
+            program.objects[o].globals.iter().any(|g| {
+                type_text(program, &g.ty).is_some_and(|t| format!("var {}: {t}", g.name).eq_ignore_ascii_case(line))
+            })
+        };
+        inner.is_empty()
+            && !engine.events.any_subscriber_of(o)
+            && want
+                .iter()
+                .any(|(w, globals)| globals.iter().all(|g| declares(g)) && names.line_is(&text, w))
+    })
+}
+
 /// As `callees_are`, and a procedure may call others that read as one of `want` and call nothing themselves (the page's
 /// ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's FilterStep and UpdateStep).
 pub(super) fn callees_with_calls_are(
@@ -617,6 +680,34 @@ pub(super) fn callees_with_calls_are(
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
             && callees_are(engine, &inner, want, names)
+    })
+}
+
+/// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` are the tables the
+/// rule's pages read).
+pub(super) fn callees_are_or_trace(
+    sess: &crate::Session,
+    page_tables: &[usize],
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
+    callees.iter().all(|c| {
+        trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names)
+    })
+}
+
+/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` as there).
+pub(super) fn callees_with_calls_or_trace_are(
+    sess: &crate::Session,
+    page_tables: &[usize],
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
+    callees.iter().all(|c| {
+        trace_log_routine(&sess.engine, c.0, c.1, page_tables)
+            || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
     })
 }
 
@@ -734,6 +825,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),
