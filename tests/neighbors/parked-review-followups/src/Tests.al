@@ -210,6 +210,15 @@ pageextension 50794 "NHL EdF Ext Parts" extends "NHL EdF Ext"
     layout { addlast(Content) { part(Added; "NHL Lines") { } } }
 }
 
+// A host locked by CurrPage.Editable(false): no cell has a group over these links there.
+page 50795 "NHL Locked Group"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+    layout { area(Content) { group(Off) { Editable = false; part(Const1; "NHL Lines") { SubPageLink = Head = const('H1'); } } } }
+    trigger OnOpenPage() begin CurrPage.Editable(false); end;
+}
+
 codeunit 50790 "NHL Tests"
 {
     Subtype = Test;
@@ -789,5 +798,41 @@ codeunit 50790 "NHL Tests"
         TP.OpenEdit();
         if Format(TP.Added.Note.Editable()) <> 'Yes' then
             Error('Keep_EdF_ExtensionPart: got %1, want Yes', Format(TP.Added.Note.Editable()));
+    end;
+
+    // OpenNew, Page.Run and a locked host: no cell opens a const or SubPageView part under a false group that way.
+    [Test]
+    procedure Keep_Off_OpenNewConst()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenNew();
+        if Format(TP.Const1.Note.Editable()) <> 'Yes' then
+            Error('Keep_Off_OpenNewConst: got %1, want Yes', Format(TP.Const1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Off_PageRunConst()
+    var
+        Card: Page "NHL Card";
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.Trap();
+        Card.Run();
+        if Format(TP.Const1.Note.Editable()) <> 'Yes' then
+            Error('Keep_Off_PageRunConst: got %1, want Yes', Format(TP.Const1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Off_LockedConst()
+    var
+        TP: TestPage "NHL Locked Group";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const1.Note.Editable()) <> 'Yes' then
+            Error('Keep_Off_LockedConst: got %1, want Yes', Format(TP.Const1.Note.Editable()));
     end;
 }

@@ -31,7 +31,7 @@
 //!   (PartUnderGroupNeighbours.al `EnOffCtlTrue`); any part control on the pinned layout opened with OpenEdit (a Card with a
 //!   source table and a ListPart linked by `field(..)` entries: PartEditableMatrix.al, the groups with Editable = false and
 //!   Enabled = false around each of its part controls); other links and part controls on a Card only, as
-//!   `group_over_other_link_measured` names them (PartUnderGroupNeighbours.al round 2, corpus PR 2513);
+//!   `group_over_other_link_measured` names them, after OpenEdit or OpenView (PartUnderGroupNeighbours.al round 2, corpus PR 2513);
 //! - the CardPart on no row: unlinked, linked by `field(..)` entries, also with a `SubPageView`
 //!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; any part control
 //!   on a Card with a source table and a CardPart linked by `field(..)` entries opened with OpenEdit (PartEditableFlips.al
@@ -152,13 +152,16 @@ impl Session {
     }
 
     /// The links and part controls of corpus PR 2513 (PartUnderGroupNeighbours.al round 2) under a group that says false,
-    /// all on a Card: on a host with a source table, a `const(..)` link and a ListPart or CardPart with a `SubPageView`
+    /// all on a Card the test opened with OpenEdit or OpenView, with no `CurrPage.Editable(false)`: on a host with a source table, a `const(..)` link and a ListPart or CardPart with a `SubPageView`
     /// linked by `field(..)`, without a property (`OffConst`, `OffView`, `OffCardView`, `EnConst`, `EnView`, `EnCardView`);
     /// its `field(..)`-linked ListPart with the literal `Editable = true` for Enabled() (`EnEdTrue`) and `Enabled = true`
     /// for Editable() (`OffEnTrue`); on a host without one, for Editable() only, a `const(..)`-linked ListPart without a
     /// property and an unlinked one whose Editable is an expression that is true (`OffConst`, `OffExpr`).
     fn group_over_other_link_measured(&mut self, pc: &PartControl, editable: bool) -> Result<bool, Signal> {
-        if !pc.card_host || pc.extension {
+        let h = pc.host.borrow();
+        let measured_route = !h.editable_off && (h.test_open_edit() || h.test_open_view());
+        drop(h);
+        if !pc.card_host || pc.extension || !measured_route {
             return Ok(false);
         }
         let none = pc.props == Props::None;
@@ -226,12 +229,12 @@ impl Session {
             let view = h.test_open_view();
             let route = view || h.test_open_edit();
             drop(h);
-            let first_pin = view && pc.card_host && pc.list_part && pc.plain();
-            let second_pin = route
+            let open_view_cell = view && pc.card_host && pc.list_part && pc.plain();
+            let editable_false_page_cell = route
                 && !locked
                 && !pc.extension
                 && (pc.props == Props::None || (pc.list_part && pc.props == Props::EditableTrue));
-            (first_pin || second_pin)
+            (open_view_cell || editable_false_page_cell)
                 && pc.link == Link::None
                 && !pc.host_has_source
                 && self.says_editable_false(&pc.host)
