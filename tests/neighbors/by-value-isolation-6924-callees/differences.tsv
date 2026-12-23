@@ -1,0 +1,38 @@
+# key	entry
+# Every cell of this app carries the reading Business Central gave; the head passes all of them, main does not run most.
+BVR Tests::AutoCalc_Default	ASSUMED by-value-record-no-auto-calc (corpus PR 1473)
+BVR Tests::AutoCalc_Loaded	ASSUMED by-value-load-fields-after-read,by-value-record-no-auto-calc (corpus PR 1543, corpus PR 1473)
+BVR Tests::AutoCalc_Loaded_UpdLock	ASSUMED by-value-load-fields-after-read,by-value-record-no-auto-calc (corpus PR 1543, corpus PR 1473)
+BVR Tests::AutoCalc_UpdLock	ASSUMED by-value-record-no-auto-calc (corpus PR 1473)
+BVR Tests::DataItem_Loaded_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::DataItem_Loaded_UpdLock_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::DataItem_Plain	ASSUMED by-value-report-procedure (corpus PR 1450)
+BVR Tests::DataItem_UpdLock	ASSUMED by-value-report-procedure (corpus PR 1450)
+BVR Tests::Interface_Default	ASSUMED by-value-callee-view (corpus PR 2611)
+BVR Tests::Interface_Loaded	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::Interface_Loaded_UpdLock	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::Interface_UpdLock	ASSUMED by-value-callee-view (corpus PR 2611)
+BVR Tests::OwnTableLocal_ToCodeunit_Loaded_UpdLock	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::OwnTableLocal_ToCodeunit_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::OwnTableLocal_ToOwn_Loaded_UpdLock	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::OwnTableLocal_ToOwn_UpdLock	ASSUMED by-value-callee-view (corpus PR 2611)
+BVR Tests::OwnTableRec_ToOwn_UpdLock	ASSUMED by-value-callee-view (corpus PR 2611)
+BVR Tests::PageCallee_Loaded	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::PageCallee_UpdLock	ASSUMED by-value-callee-view (corpus PR 2611)
+BVR Tests::PageCaller_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::PageRecCaller_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::ReportCallee_Loaded	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::ReportCallee_UpdLock	ASSUMED by-value-report-procedure (corpus PR 1450)
+BVR Tests::ReportCaller_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::TableCallee_Loaded	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::TableExtCallee_Loaded	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::TableExtCallee_UpdLock	ASSUMED by-value-callee-view (corpus PR 2611)
+BVR Tests::TableExtCaller_Loaded_UpdLock	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVR Tests::TableExtCaller_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::TableRecCaller_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::TempParam_Loaded_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::TempParam_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::TempParam_UpdLock_NoFilter	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::UpdLockAfterRead	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::Variant_Direct_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
+BVR Tests::Variant_PassedOn_UpdLock	PINNED corpus:"BTD Read Isolation Tests"
