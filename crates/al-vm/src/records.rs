@@ -48,7 +48,7 @@ mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
 use delete_all_media::StatementMedia;
-pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
+pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches, lone_insert};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
@@ -149,12 +149,15 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
-/// Every other buffer writes as before.
+/// a mark of [`every_method_refuses`] it refuses; on [`XREC_OF_INSERT_DELETE_CALL`] it runs and flags the test as a read
+/// of that xRec does (`insert_delete_xrec::served_xrec_read`; the later triggers read the value, `write_call_xrec.rs`
+/// `XrecBuffer`). Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
+    } else if why == XREC_OF_INSERT_DELETE_CALL {
+        insert_delete_xrec::served_xrec_read();
+    } else if every_method_refuses(why) {
         return Err(Signal::unsupported(why));
     }
     Ok(())
@@ -468,6 +471,7 @@ impl Session {
     /// The store that holds the rows of `rec`'s table. Refused for a temporary table whose rows the corpus does not measure
     /// (`TempId::rows_unmeasured`, set in `variant_copy.rs`): every read of its rows and every write comes here.
     pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
+        self.mark_key_order(rec.borrow().table, false);
         match self.store_of(rec) {
             (_, true) => Err(crate::variant_copy::RowsUnmeasured),
             (store, false) => Ok(store),
@@ -1978,23 +1982,24 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, pending, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone()) {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, false)
+                    (Vec::new(), None, (false, false))
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
-                    (src.bytes.clone(), src.render_pending.clone(), src.inserted)
+                    let marks = (src.inserted, src.call_stack_text);
+                    (src.bytes.clone(), src.render_pending.clone(), marks)
                 }
-                _ => (Vec::new(), None, false),
+                _ => (Vec::new(), None, (false, false)),
             };
             let mut b = buf.borrow_mut();
-            b.inserted = inserted;
+            (b.inserted, b.call_stack_text) = (inserted, call_stack_text);
             al_builtins::stream_live_view::load_bytes(&mut b, bytes);
             b.content_edits = b.content_edits.wrapping_add(1);
             b.written = false;
@@ -2358,6 +2363,7 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
+        self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {

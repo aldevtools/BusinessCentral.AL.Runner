@@ -451,7 +451,7 @@ impl Session {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
         if dir == Dir::Export && !static_form {
-            root_lines::refuse_unmeasured_run_form(&schema, None)?;
+            root_lines::refuse_unmeasured_run_form(&schema, root_lines::RunForm::Instance)?;
         }
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
@@ -686,6 +686,18 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 /// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
 const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 
+/// The filter group of a measured root-with-lines port's link (`xp_link_filter`): BC's Link group, apart from the view's group and
+/// the caller's.
+const XP_LINK_GROUP: i32 = 4;
+
+/// The filter group of the link of linked element `n` where it is ANDed with the passed record's filters: below a measured
+/// root-with-lines element (`xp_link_filter`). `None`: the link replaces the filter of the record's current group.
+fn link_group(schema: &Schema, n: &ir::XmlNode) -> Option<i32> {
+    n.link_node
+        .filter(|&l| shape::zero_once_root_with_lines(schema, l))
+        .map(|_| XP_LINK_GROUP)
+}
+
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;
 
@@ -694,6 +706,9 @@ const XP_IMPORTED: u8 = 15;
 
 /// The `Instance::xp_text` kind that says an Import of the instance ended in an error.
 const XP_IMPORT_FAILED: u8 = 16;
+
+/// The `Instance::xp_text` kind that says a trigger of the export ended in an error (`root_lines::xp_run_lines_trigger`).
+const XP_NODE_FAILED: u8 = 31;
 
 /// The `Instance::xp_text` kind that says an export ended in a Break of a leaf text element below the root: nothing else is passed.
 const XP_STOPPED: u8 = 30;
