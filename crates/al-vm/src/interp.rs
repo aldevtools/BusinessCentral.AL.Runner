@@ -131,6 +131,16 @@ impl Session {
             (Some(ir::Arg::Ref(p)), Some(v)) => Some((p, v)),
             _ => None,
         };
+        // A failed `Evaluate` into a record field stores nothing (assumption `load-fields-written`).
+        let args = match args {
+            [ir::Arg::Ref(p @ ir::Place::Field(..)), ..]
+                if matches!(ret, Value::Boolean(false)) && crate::partial::is_evaluate(id) =>
+            {
+                self.note_by_ref_write(p, f)?;
+                &[]
+            }
+            _ => args,
+        };
         self.builtin_write_back(id, class, back, args, &mut values, drain_pending, f)?;
         self.return_vec(values);
         Ok(ret)

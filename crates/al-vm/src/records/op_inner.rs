@@ -2001,6 +2001,8 @@ impl Session {
                 let old_fields = old.clone();
                 crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
+                // The new key is in Rec, not in xRec; a Rename that puts the old key back takes the mark back (`load-fields-written`).
+                let mark_at_call = crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 let view = self.rename_view(rec);
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
@@ -2017,6 +2019,7 @@ impl Session {
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
                     rec.borrow_mut().fields = old.clone().into();
+                    rec.borrow_mut().load.write_mark = mark_at_call;
                     return self.fail_unique(&t, unique_key, &row);
                 }
                 // A temporary row whose Insert stored a FlowFilter value (`flow_filter_positions`): what a Rename keeps is not pinned.
@@ -2135,12 +2138,14 @@ impl Session {
                             || (!rec.borrow().temporary && crate::sqltime::key_rounds(&t.primary_key(&old))) =>
                     {
                         rec.borrow_mut().fields = old.clone().into();
+                        rec.borrow_mut().load.write_mark = mark_at_call;
                         unsupported(
                             "a failed Rename of a record whose Time or DateTime key value the SQL column rounds (its error is not pinned)",
                         )
                     }
                     RenameOutcome::NotFound => {
                         rec.borrow_mut().fields = old.clone().into();
+                        rec.borrow_mut().load.write_mark = mark_at_call;
                         self.fail(&t, &old, false)
                     }
                     // A rename that cannot be done raises whether or not the Boolean is used (corpus:"LT RfT Write"/Rename_Variants
