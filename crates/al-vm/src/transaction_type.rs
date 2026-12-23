@@ -85,8 +85,8 @@ impl Session {
             new,
             fresh || (!locked && self.tx.phase == TxPhase::Fresh && new == self.tx.transaction_type),
         );
-        // In the company open a read of an earlier subscriber leaves nothing that stops a set (corpus-pr2501:"LT COS
-        // Tests", assumption `company-open-pending-transaction`).
+        // In the company open a read of an earlier subscriber leaves nothing that stops a set
+        // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
         let after_read = self.opening_company
             && !locked
             && self.tx.phase == TxPhase::Read
