@@ -278,6 +278,8 @@ codeunit 50806 "RH Tests"
     [Test] [HandlerFunctions('PageOk')] procedure Page_TryIsolated() begin TryIsolated('try insert', true, 'INSERT'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_TryIsolatedModify() begin TryIsolated('try modify', false, 'MODIFY'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_PlainTryIsolated() begin At('plain try', false, ':12'); end;
+    // Passes only where writes in a TryFunction are allowed.
+    [Test] [HandlerFunctions('PageOk')] procedure Allowed_TryIsolated() begin At('try insert', false, ':12'); end;
     // The other handlers the handler reaches (corpus PR 2514, N1 to N6).
     [Test] [HandlerFunctions('PageOk,SendWrites')] procedure Run_Notification() begin At('send', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk,SendWrites')] procedure Page_Notification() begin At('send', true, 'DB:BWTMissing:1'); end;
@@ -439,11 +441,8 @@ codeunit 50806 "RH Tests"
 }
 "#;
 
-/// Corpus PR 2494, ReportRequestHandlerWrites.al, codeunit "LT RHW Tests"; corpus PR 2514, ReportHandlerReachedWrites.al, codeunit "RPT HRW Tests". Clean in the pinned Run_Insert (corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk) and where `main` gave the measured answer already: what
-/// the handler starts, and corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler (`Page_Insert`).
-#[test]
-fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
-    let rt = CorpusRuntime::run_suites_with(
+fn run(allow_write_in_try_functions: bool) -> CorpusRuntime {
+    CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
             name: "a".into(),
@@ -459,9 +458,17 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         &RunOptions {
             // StartSession runs under this isolation only.
             isolation: Some(TestIsolation::Disabled),
+            allow_write_in_try_functions,
             ..RunOptions::default()
         },
-    );
+    )
+}
+
+/// Corpus PR 2494, ReportRequestHandlerWrites.al, codeunit "LT RHW Tests"; corpus PR 2514, ReportHandlerReachedWrites.al, codeunit "RPT HRW Tests". Clean in the pinned Run_Insert (corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk) and where `main` gave the measured answer already: what
+/// the handler starts, and corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler (`Page_Insert`).
+#[test]
+fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
+    let rt = run(false);
     let assumed = Some("request-page-handler-no-transaction");
     // The name in the text is an assumption of its own.
     let named = Some("request-page-handler-no-transaction try-function-write-caller-name");
@@ -519,4 +526,18 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Where writes in a TryFunction are allowed, the used try changes nothing: the subscriber writes in its own transaction (corpus PR 2533,
+/// TryWriteEvents.al, W2).
+#[test]
+fn issue_11124_a_used_try_that_may_write_keeps_the_subscribers_transaction_below_a_handler() {
+    let outcome = |allowed| {
+        let rt = run(allowed);
+        let results = rt.results();
+        let r = (results.iter().find(|r| r.test == "Allowed_TryIsolated")).expect("Allowed_TryIsolated");
+        r.outcome.clone()
+    };
+    assert_eq!(outcome(true), Outcome::Pass);
+    assert_ne!(outcome(false), Outcome::Pass);
 }

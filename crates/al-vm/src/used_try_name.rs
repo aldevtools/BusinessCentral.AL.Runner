@@ -8,7 +8,7 @@
 //! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9; corpus PR 2532, ReportHandlerEventTryNames.al, D1 to D7 and C1). Any other caller has no name: the error is
 //! raised with an unpinned text.
 
-use crate::{Session, events};
+use crate::{AlError, Session, events};
 use al_builtins::assumptions::{Assumption, HitBits, inherited_in};
 use al_ir::ObjKind;
 
@@ -54,6 +54,15 @@ impl TryScope {
 }
 
 impl Session {
+    /// Error `e` ends at a guarded `Codeunit.Run`. That the run traps a TryFunctionWrite rests on its name: with an unpinned one the
+    /// run is refused.
+    pub(crate) fn trap_in_guarded_run(&self, e: &mut AlError) {
+        if e.code == crate::transactions::TRY_FUNCTION_WRITE {
+            e.mark_read();
+        }
+        self.add_top_frame(e);
+    }
+
     /// The name for a TryFunction whose result the routine on top of the call stack uses.
     pub(crate) fn used_try_scope(&self) -> Option<TryScope> {
         let pinned = |name: String| TryScope { name, assumed: false };

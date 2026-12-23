@@ -161,6 +161,18 @@ codeunit 50826 "RN Tests"
 {
     Subtype = Test;
 
+    // First, so that no refused test of main leaves its row behind. Nothing reads the text or the code: a pass as on main, without a flag.
+    [Test]
+    procedure Unread_TwoDeep()
+    var
+        Row: Record "RN Row";
+    begin
+        Start('');
+        asserterror LevelOne(false);
+        if Row.Get(2) then
+            Error('the row is there');
+    end;
+
     [Test]
     [HandlerFunctions('PageOk')]
     procedure Handler_TwoDeep()
@@ -303,18 +315,6 @@ codeunit 50826 "RN Tests"
     procedure Handler_ReportHandler()
     begin
         RunReportNoTransaction('report');
-    end;
-
-    // Nothing reads the text or the code: a pass as on main, without a flag.
-    [Test]
-    procedure Unread_TwoDeep()
-    var
-        Row: Record "RN Row";
-    begin
-        Start('');
-        asserterror LevelOne(false);
-        if Row.Get(2) then
-            Error('the row is there');
     end;
 
     // A used Codeunit.Run traps the error, which main does only where it knows the name.
