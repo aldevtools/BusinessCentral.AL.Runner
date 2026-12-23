@@ -465,7 +465,7 @@ fn a_record_keeps_the_note_on_its_filters_writer() {
 }
 
 /// The SystemId of the row a buffer holds comes back with it, and the state lines tell two buffers apart that differ in it
-/// only: a Modify inside the next Insert reads it (`records/modify_in_insert.rs`).
+/// only: the next Modify or Rename reads it (`records/changed_system_id.rs`).
 #[test]
 fn a_record_keeps_the_system_id_of_the_row_it_holds() {
     let mut f = fx();

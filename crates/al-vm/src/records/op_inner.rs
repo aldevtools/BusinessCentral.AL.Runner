@@ -936,7 +936,7 @@ impl Session {
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
-                self.modify_in_insert(&t, rec)?;
+                self.changed_system_id(&t, rec)?;
                 let before = self.store.change_counter();
                 match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {
@@ -1996,8 +1996,8 @@ impl Session {
                     self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
                 }
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
-                // Under an Insert of Rec: the SystemId error names the new key (`modify_in_insert.rs`).
-                self.modify_in_insert(&t, rec)?;
+                // Names the new key (`changed_system_id.rs`).
+                self.changed_system_id(&t, rec)?;
                 self.before_row_write(&t, rec, None)?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
