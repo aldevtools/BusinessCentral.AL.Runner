@@ -1,5 +1,0 @@
-# key	entry
-NSP Card Host Action::CardHostWithCurrRec_Action_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10372; corpus PR 2512, NoSrcPartOwnUpdate)
-NSP OpenEdit Action::ListHostOpenEdit_Action_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10372; corpus PR 1980, NoSrcPartOwnUpdate)
-NSP Shown Later::ExtensionPart_HostRowTrigger_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10372; corpus PR 2427, NoSrcPartOwnUpdate)
-NSP Trapped Run Action::TrappedListHost_Action_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10372; corpus PR 1980, NoSrcPartOwnUpdate)
