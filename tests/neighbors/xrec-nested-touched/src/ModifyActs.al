@@ -495,6 +495,12 @@ codeunit 50112 "XMA Tests"
                     Ref.GetTable(Src);
                     Ref.SetTable(Row);
                 end;
+            'failedinsert':
+                begin
+                    Row.Get('OUT');
+                    Row.K := 'EX';
+                    if Row.Insert() then;
+                end;
             'refread':
                 begin
                     Ref.Open(Database::"XMA Row");
@@ -663,6 +669,13 @@ codeunit 50112 "XMA Tests"
     procedure SourceGetBySystemIdKeptId_DoesNotExist()
     begin
         SourceInsert('bysystemid', false, true, 'does not exist');
+    end;
+
+    // Business Central keeps the id of OUT through the failed Insert (corpus PR 2555 SidHeld_FailIns).
+    [Test]
+    procedure SourceFailedInsertKeptId_DoesNotExist()
+    begin
+        SourceInsert('failedinsert', false, true, 'does not exist');
     end;
 
     [Test]

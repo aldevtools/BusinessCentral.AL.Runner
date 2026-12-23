@@ -2163,7 +2163,9 @@ impl Session {
     ///   Insert(false, true) with an id set before; a database record by Insert(false, true) with an id set before. The
     ///   variable keeps the mark until a read of its SystemId marks the assumption (`failed_insert_id_read`).
     ///
-    /// Every other shape keeps what the variable holds (main).
+    /// Every other shape keeps what the variable holds (main). A variable whose id became null holds no row from then on
+    /// (`RecordState::row_id`), so a Modify inside its next Insert keeps main's answer: after a `Get` BC keeps the id of the
+    /// row through the failed Insert (corpus PR 2555 `SidHeld_FailIns`), which is not served yet (al-runner issue 11304).
     fn null_system_id_after_failed_insert(
         &self,
         rec: &Rec,
@@ -2191,6 +2193,7 @@ impl Session {
                 r.failed_insert_id = assumed;
             }
             r.fields[i] = Value::Guid([0; 16]);
+            r.row_id = None;
         }
     }
 
