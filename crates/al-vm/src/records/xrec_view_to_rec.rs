@@ -87,7 +87,7 @@ impl SharedViews {
 
     /// The trigger `name` that [`SharedViews::page_trigger_starts`] noted has ended. A pair whose views OnInit wrote and
     /// left different stays apart as long as the page lives: BC has dropped what OnInit wrote when OnOpenPage starts (the
-    /// 8 OnInit cells of "XPV Tests", corpus PR 2490), the runner keeps it on the handle that wrote it, as main does. A
+    /// OnInit cells of "XPV Kind Tests", corpus PR 2490), the runner keeps it on the handle that wrote it, as main does. A
     /// pair that differed before OnInit (the caller's filter on Rec) and that OnInit did not write is shared again.
     pub(crate) fn page_trigger_ends(&mut self, name: &str, started: Option<OwnViews>) {
         let Some(OwnViews { pair: (rec, x), before }) = started else {
