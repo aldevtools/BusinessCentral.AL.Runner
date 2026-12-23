@@ -167,8 +167,8 @@ impl Session {
         Ok(())
     }
 
-    /// [`Session::connection_check`] for the uses an open record has without a connection: a write of a field (B26), and the target of
-    /// `Copy` and `TransferFields`.
+    /// [`Session::connection_check`] for the uses an open record has without a connection: a read (C1 and C23) and a write (B26) of a
+    /// field, and the methods of [`Session::method_connection_check`].
     pub(crate) fn buffer_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
         if self.open_without_connection(rec) {
             return Ok(());
@@ -176,8 +176,34 @@ impl Session {
         self.connection_check(rec)
     }
 
+    /// The connection check of a record method. An open record runs the ones that only use its buffer, its filters or the table's
+    /// definition without a connection (C2 to C6, C8 to C10, C19 to C22, C24 and C25, and B12, of corpus PR 2581). `Validate` and `Modify` need it (C7
+    /// and C17). The methods that read or write rows run on Business Central too (C11 to C16 and C18), on rows that are not measured: they
+    /// keep raising.
+    pub(crate) fn method_connection_check(&self, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
+        match method {
+            RecordOp::Clear => self.clear_connection_check(rec),
+            RecordOp::Copy
+            | RecordOp::TransferFields
+            | RecordOp::Init
+            | RecordOp::Reset
+            | RecordOp::SetRange
+            | RecordOp::SetFilter
+            | RecordOp::GetFilters
+            | RecordOp::HasFilter
+            | RecordOp::CopyFilters
+            | RecordOp::SetCurrentKey
+            | RecordOp::TestField
+            | RecordOp::RecordId
+            | RecordOp::TableCaption
+            | RecordOp::FieldCaption
+            | RecordOp::FieldNo => self.buffer_connection_check(rec),
+            _ => self.connection_check(rec),
+        }
+    }
+
     /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581).
-    pub(crate) fn clear_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+    fn clear_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
         let opened = rec.borrow().crm_opened;
         self.buffer_connection_check(rec)?;
         rec.borrow_mut().crm_opened = opened;

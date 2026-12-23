@@ -1089,10 +1089,7 @@ impl Session {
 
     /// The checks every record meta method makes first (`record_meta_op`, `record_ref_copy`).
     fn meta_op_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
-        match method {
-            RecordOp::Copy | RecordOp::TransferFields => self.buffer_connection_check(rec)?,
-            _ => self.connection_check(rec)?,
-        }
+        self.method_connection_check(rec, method)?;
         self.crm_method_check(t, rec, method, args)
     }
 

@@ -1700,7 +1700,7 @@ impl Session {
         let pos = &pos;
         match record {
             Value::Record(rc) => {
-                self.connection_check(&rc)?;
+                self.buffer_connection_check(&rc)?;
                 if let Some(why) = crate::records::buffer_read_refused(&rc) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
