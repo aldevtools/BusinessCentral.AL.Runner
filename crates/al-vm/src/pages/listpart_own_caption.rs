@@ -34,8 +34,8 @@
 //!   variable's run, lookup mode, a mode switched by an action, a RunModal whose result is used);
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
-//! - New() after any other open, or on a page with AutoSplitKey; a value typed on a new line; SetValue on a key field, on a
-//!   page variable's control or after OpenNew; no row (with the page's DataCaptionFields and a filter the List rule adds the
+//! - New() after any other open, or on a page with AutoSplitKey; a value typed on a new line; a SetValue that leaves the row
+//!   changed on a key field, on a page variable's control or after OpenNew; no row (with the page's DataCaptionFields and a filter the List rule adds the
 //!   filter value, which no cell measures; without, both rules read the caption alone, as main does);
 //! - a caption set with `CurrPage.Caption` anywhere else, by an OnOpenPage that does more, or read on another route, and a
 //!   page extension that sets a property;
