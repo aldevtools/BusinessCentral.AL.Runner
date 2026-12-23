@@ -52,6 +52,66 @@ codeunit 71349 "Chk RK Path Order"
         Check(Database::"Chk RK P Surrogate");
     end;
 
+    [Test]
+    procedure PathOrder_Brace()
+    begin
+        Check(Database::"Chk RK P Brace");
+    end;
+
+    [Test]
+    procedure PathOrder_HashDollar()
+    begin
+        Check(Database::"Chk RK P HashDollar");
+    end;
+
+    [Test]
+    procedure PathOrder_Caret()
+    begin
+        Check(Database::"Chk RK P Caret");
+    end;
+
+    [Test]
+    procedure PathOrder_UmlHyphen()
+    begin
+        Check(Database::"Chk RK P UmlHyphen");
+    end;
+
+    [Test]
+    procedure PathOrder_UmlBang()
+    begin
+        Check(Database::"Chk RK P UmlBang");
+    end;
+
+    [Test]
+    procedure PathOrder_UmlDollar()
+    begin
+        Check(Database::"Chk RK P UmlDollar");
+    end;
+
+    [Test]
+    procedure PathOrder_SpaceHash()
+    begin
+        Check(Database::"Chk RK P SpaceHash");
+    end;
+
+    [Test]
+    procedure PathOrder_BraceUml()
+    begin
+        Check(Database::"Chk RK P BraceUml");
+    end;
+
+    [Test]
+    procedure PathOrder_Percent()
+    begin
+        Check(Database::"Chk RK P Percent");
+    end;
+
+    [Test]
+    procedure PathOrder_Backtick()
+    begin
+        Check(Database::"Chk RK P Backtick");
+    end;
+
     local procedure Check(TableNo: Integer)
     var
         KeyRow: Record "Key";

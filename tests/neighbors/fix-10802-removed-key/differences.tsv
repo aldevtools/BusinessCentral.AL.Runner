@@ -31,3 +31,7 @@ Chk RK Path Order::PathOrder_Dotless	ASSUMED table-extension-key-order (corpus P
 Chk RK Path Order::PathOrder_Eacute	ASSUMED table-extension-key-order (corpus PR 2486)
 Chk RK Path Order::PathOrder_Folder	ASSUMED table-extension-key-order (corpus PR 2486)
 Chk RK Path Order::PathOrder_Sharps	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_Backtick	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_Brace	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_HashDollar	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_UmlHyphen	ASSUMED table-extension-key-order (corpus PR 2486)
