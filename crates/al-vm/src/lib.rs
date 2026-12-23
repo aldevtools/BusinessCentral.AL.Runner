@@ -386,10 +386,10 @@ pub struct InstallFacts {
     pub under_test_tables: std::collections::HashSet<usize>,
     /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
     /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
+    /// install code wrote is refused, `SystemCreatedAt` only where `created_at` says so.
     pub row_order: std::collections::HashMap<usize, String>,
-    /// For the tables of `row_order`: the assumptions a read of `SystemCreatedAt` of such a row relies on, or why it is
-    /// refused (al-testrun `install_created.rs`).
+    /// Every table install code of an app under test writes -> the assumptions a read of `SystemCreatedAt` of such a row
+    /// relies on, or why it is refused (al-testrun `install_created.rs`). Only the tables of `row_order` are looked up.
     pub created_at: std::collections::HashMap<
         usize,
         Result<std::collections::BTreeSet<al_builtins::assumptions::Assumption>, String>,

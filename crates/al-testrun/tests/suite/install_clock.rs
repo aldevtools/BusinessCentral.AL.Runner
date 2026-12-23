@@ -1,0 +1,136 @@
+//! Install code runs 12 hours before the run clock (ADR-045 amendment 2026-12-23), and a test may read SystemCreatedAt of the
+//! install rows of an app with two or more install routines where assumption `install-row-created-at` covers the table
+//! (`al_testrun` install_created.rs). Every other table keeps the refusal of ADR-046 amendment 1, A2 item d.
+
+use super::install_subscriber_by_id::{app, result_of};
+use al_builtins::assumptions::Assumption;
+use al_testrun::Outcome;
+use al_testrun::runtime::TestResult;
+
+/// `if Insert() then`, the form of every install row the corpus cases of the entry read.
+const CHECKED: &str = "if R.Insert() then;";
+
+/// The result of `test` of an app with table Row, two install codeunits whose OnInstallAppPerCompany adds one row each (keys 1
+/// and 2) with the statements `first` and `second`, and the objects `more`.
+fn with(first: &str, second: &str, more: &str, test: &str) -> TestResult {
+    let src = format!(
+        r#"
+table 50300 "Row" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Login; DateTime) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+table 50306 "Source" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+codeunit 50301 "First"
+{{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var R: Record "Row"; Ref: RecordRef; DT: DataTransfer; begin R.Id := 1; {first} end;
+}}
+codeunit 50302 "Second"
+{{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var R: Record "Row"; Ref: RecordRef; DT: DataTransfer; begin R.Id := 2; {second} end;
+}}
+{more}
+codeunit 50310 "Clock Tests"
+{{
+    Subtype = Test;
+    [Test] procedure RunOrder() var A: Record "Row"; B: Record "Row"; begin
+        A.Get(1); B.Get(2);
+        if A.SystemCreatedAt > B.SystemCreatedAt then Error('first %1, second %2', A.SystemCreatedAt, B.SystemCreatedAt);
+        if B.SystemCreatedAt >= CurrentDateTime then Error('second %1, now %2', B.SystemCreatedAt, CurrentDateTime);
+    end;
+    [Test] procedure SameDay() var A: Record "Row"; begin
+        A.Get(1);
+        if DT2Date(A.SystemCreatedAt) <> Today then Error('row %1, today %2', A.SystemCreatedAt, Today);
+        if CopyStr(Format(DT2Time(A.SystemCreatedAt), 0, 9), 1, 8) <> '00:34:56' then Error('row %1', Format(A.SystemCreatedAt, 0, 9));
+        if CopyStr(Format(Time, 0, 9), 1, 8) <> '12:34:56' then Error('test %1', Format(Time, 0, 9));
+    end;
+    [Test] procedure OtherField() var A: Record "Row"; begin A.Get(1); end;
+    [Test] procedure ThroughRef() var A: RecordRef; D: DateTime; begin
+        A.Open(50300); A.FindFirst(); D := A.Field(A.SystemCreatedAtNo).Value; if D >= CurrentDateTime then Error('later');
+    end;
+    [Test] procedure Modified() var A: Record "Row"; begin A.Get(1); if A.SystemModifiedAt > CurrentDateTime then Error('later'); end;
+    [Test] procedure Version() var A: Record "Row"; begin A.Get(1); if A.SystemRowVersion = 0 then Error('none'); end;
+}}
+"#
+    );
+    result_of(vec![app("test", &[], src)], vec![al_sema::AppKind::Workspace], test)
+}
+
+fn passes_marked(r: &TestResult) {
+    assert_eq!(r.outcome, Outcome::Pass, "{}", r.test);
+    assert_eq!(r.assumptions, vec![Assumption::InstallRowCreatedAt], "{}", r.test);
+}
+
+fn refused(r: &TestResult, field: &str) {
+    match &r.outcome {
+        Outcome::NotRun(why) if why.contains(&format!("{field} of a row of Row that install code wrote")) => {}
+        o => panic!("{}: {o:?}", r.test),
+    }
+}
+
+#[test]
+fn created_at_of_rows_two_routines_add_with_a_checked_insert_is_served_and_marked() {
+    passes_marked(&with(CHECKED, CHECKED, "", "RunOrder"));
+    passes_marked(&with(CHECKED, CHECKED, "", "ThroughRef"));
+}
+
+#[test]
+fn install_code_runs_twelve_hours_before_the_tests_on_the_same_day() {
+    passes_marked(&with(CHECKED, CHECKED, "", "SameDay"));
+}
+
+#[test]
+fn a_test_that_does_not_read_the_stamp_is_a_clean_pass() {
+    let r = with(CHECKED, CHECKED, "", "OtherField");
+    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
+}
+
+#[test]
+fn the_other_two_fields_of_the_same_rows_stay_refused() {
+    refused(&with(CHECKED, CHECKED, "", "Modified"), "SystemModifiedAt");
+    refused(&with(CHECKED, CHECKED, "", "Version"), "SystemRowVersion");
+}
+
+#[test]
+fn created_at_stays_refused_when_a_routine_adds_a_row_in_another_way() {
+    for other in [
+        "R.Insert();",
+        "if R.Insert(false) then;",
+        "if R.Insert(true) then;",
+        "if R.Insert(false, false) then;",
+        "if R.Insert() then; DT.SetTables(Database::Source, Database::Row); DT.AddFieldValue(1, 1); DT.CopyRows();",
+        "Ref.GetTable(R); if Ref.Insert() then;",
+        "Ref.Open(50300); Ref.Field(1).Value := R.Id; if Ref.Insert() then;",
+    ] {
+        for (first, second) in [(other, CHECKED), (CHECKED, other)] {
+            refused(&with(first, second, "", "RunOrder"), "SystemCreatedAt");
+        }
+    }
+}
+
+/// Two subscribers of one codeunit have no known order (ADR-046 amendment 3), also where each writes a table of its own.
+#[test]
+fn created_at_stays_refused_for_two_install_subscribers_of_one_codeunit() {
+    let pair = r#"
+table 50303 "Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 50304 "Pair"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Extension Triggers", 'OnInstallAppPerCompany', '', false, false)]
+    local procedure One() var R: Record "Row"; begin R.Id := 3; if R.Insert() then; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Extension Triggers", 'OnInstallAppPerCompany', '', false, false)]
+    local procedure Two() var O: Record "Other"; begin O.Id := 1; if O.Insert() then; end;
+}
+"#;
+    refused(&with(CHECKED, CHECKED, pair, "RunOrder"), "SystemCreatedAt");
+}
+
+/// The per-database part has one routine, so its own rows have a known order, but it adds its row with a plain Insert.
+#[test]
+fn created_at_stays_refused_when_the_other_part_adds_a_row_in_another_way() {
+    let database = r#"
+codeunit 50305 "Database"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerDatabase() var R: Record "Row"; begin R.Id := 4; R.Insert(); end;
+}
+"#;
+    refused(&with(CHECKED, CHECKED, database, "RunOrder"), "SystemCreatedAt");
+}

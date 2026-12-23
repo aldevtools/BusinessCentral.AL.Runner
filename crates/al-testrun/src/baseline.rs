@@ -989,7 +989,11 @@ fn write_reach(
         lowered.calls_into(o, r, &mut stack);
     }
     let heads = lowered.program.objects.heads();
-    let tables = || (0..heads.len()).filter(|&t| heads[t].kind == al_ir::ObjKind::Table).map(|t| t as u32);
+    let tables = || {
+        (0..heads.len())
+            .filter(|&t| heads[t].kind == al_ir::ObjKind::Table)
+            .map(|t| t as u32)
+    };
     let mut other_inserts = std::mem::take(&mut recref.other_inserts);
     if recref.copies_rows {
         other_inserts.extend(tables());

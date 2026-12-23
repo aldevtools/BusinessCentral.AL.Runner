@@ -778,7 +778,10 @@ impl Providers {
         // set on the engine before its sessions start, `Engine::dependencies_published_global`), so the session keeps its
         // listing as for every other table.
         // So are the tables that show the login, while install code runs.
-        let login = matches!(kind, Virtual::Session | Virtual::ActiveSession | Virtual::ServerInstance);
+        let login = matches!(
+            kind,
+            Virtual::Session | Virtual::ActiveSession | Virtual::ServerInstance
+        );
         if (login && self.events.install_lead_ms.get() != 0)
             || kind == Virtual::NavAppInstalledApp
                 && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)

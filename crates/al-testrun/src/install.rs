@@ -309,9 +309,6 @@ pub fn facts_of(
             for part in [Part::Company, Part::Database] {
                 let routines = app.part(part);
                 let closures: Vec<Closure> = routines.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
-                if routines.len() < 2 {
-                    continue;
-                }
                 // Amendment 3: the routines run in ascending codeunit id ([`order_of`]); only two subscribers of one
                 // codeunit have no known order. A table the order shows is refused only through such a pair; through
                 // any other pair it is a flagged pass.
@@ -323,6 +320,10 @@ pub fn facts_of(
                         part.label()
                     )
                 };
+                crate::install_created::add(lowered, routines, &closures, &order, &mut out);
+                if routines.len() < 2 {
+                    continue;
+                }
                 // A2 d, kept by amendment 3: BC gives a row a plain Insert wrote its SystemRowVersion only when it writes
                 // its insert buffer, later than rows of routines that ran after it
                 // (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts, the cause of corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder); this
@@ -337,7 +338,6 @@ pub fn facts_of(
                         add(&mut out.row_order, t, rows.clone());
                     }
                 }
-                crate::install_created::add(lowered, routines, &closures, &order, &mut out);
                 for (i, c) in closures.iter().enumerate() {
                     for (j, d) in closures.iter().enumerate() {
                         if i == j {

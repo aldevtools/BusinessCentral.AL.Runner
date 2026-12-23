@@ -191,3 +191,17 @@ Stamps stay strictly increasing over the codeunits that carry data (item 4 above
 baseline that a test codeunit left (`Baseline::codeunit_left`) keeps its last stamp and moves the clock up to it. A baseline of
 install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: the case DLW_G1B_AfterDisabledA of the corpus bump 1210
 (LgnDisabledLoginWrites.al:470-493). Tests: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`, `a_baseline_install_code_left_does_not_move_the_start_of_the_next_session`, `a_session_that_takes_over_no_codeunit_data_keeps_its_start_time`, `a_restored_session_does_not_stamp_ahead_of_the_clock`.
+
+## Amendment: install code runs 12 hours before the run clock (2026-12-23, issue 11009)
+
+### Status: Accepted (supervisor, 2026-12-21; confirmed 2026-12-23)
+
+While a session runs install code, its clock, its row stamps and its Login Datetime lie 12 hours before the run clock
+(`INSTALL_LEAD_MS`, al-vm `hostvalues.rs`; `Session::move_install_clock` is the one place that begins and ends it), and when
+the install code ends every value is what it is without the lead: on BC the rows of install code are older than the login of
+the test session (corpus PR 2395), and here they had the login's own instant. 12 hours is the largest whole number of hours
+that keeps the day, so install code starts at 00:34:56.789, `Today` and `WorkDate` do not move, and a date that install code
+writes equals the test's `Today`; the longest install code measured moves its clock by 22.5 s (corpus, 2026-12-21). In a
+corpus run the lead counts from the earliest day of the run and of all codeunits of the oracle (`RunOptions::install_clock`),
+so that the rows are older than every codeunit's login. BC's own gap is the time between publish and login, which no test may
+rely on: the read of such a `SystemCreatedAt` runs through assumption `install-row-created-at`.
