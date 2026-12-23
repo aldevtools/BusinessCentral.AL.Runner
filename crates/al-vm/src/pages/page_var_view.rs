@@ -56,21 +56,21 @@ impl Session {
 
     /// A Page variable's `RunModal` that ends in an error clears the variable, as `Clear(P)` does: a fresh page with no
     /// instance, so the globals of the page and its extensions, `LookupMode`, `Editable`, `SetTableView` and `SetRecord`
-    /// are gone. The state is replaced in place, the variable keeps its handle. Assumption
-    /// `modal-handler-error-close-outside-lookup`, passed where the cleared variable is used again.
+    /// are gone. The state is replaced in place, the variable keeps its handle. `GetRecord` alone still answers from the
+    /// old state (`page_get_record`). Assumption `modal-handler-error-close-outside-lookup`, passed where the cleared
+    /// variable is built again.
     fn clear_failed_page_var(&mut self, st: &St) {
         if st.borrow().open {
             self.mark_closed(st);
         }
         let mut fresh = PageState::closed(st.borrow().object);
-        fresh.cleared_by_failed_run = true;
         let old = std::mem::replace(&mut *st.borrow_mut(), fresh);
-        drop(old);
+        st.borrow_mut().before_failed_run = Some(Rc::new(RefCell::new(old)));
     }
 
     /// A statement uses a Page variable that a failed `RunModal` cleared ([`Self::clear_failed_page_var`]).
     pub(super) fn note_cleared_page_var_use(st: &St) {
-        if st.borrow().cleared_by_failed_run {
+        if st.borrow().before_failed_run.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
         }
     }
