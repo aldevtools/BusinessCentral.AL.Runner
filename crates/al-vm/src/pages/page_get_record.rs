@@ -11,16 +11,16 @@ use crate::records::WholeWriter;
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
     pub(super) fn page_get_record(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
-        // A variable a failed RunModal cleared, not built again: GetRecord answers as on the page before the clear
-        // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, and after a handler's error
-        // GetRecordPageVarCloseKinds.al PageVar_Empty_KeyFg0_Val_TpClose).
-        let before = st.borrow().before_failed_run.clone();
-        if let Some(before) = before {
-            if st.borrow().instance.is_none() {
-                return self.page_get_record(&before, args);
+        // A variable an error cleared stands on no row: GetRecord builds the page and hands back its blank record. Pinned over an
+        // empty table (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, and after a handler's
+        // error GetRecordPageVarCloseKinds.al PageVar_Empty_KeyFg0_Val_TpClose); over rows it is the assumption.
+        if st.borrow().cleared_by_error && !st.borrow().ran {
+            self.construct_page(st)?;
+            if let Some(Value::Record(dst)) = args.first()
+                && !self.unfiltered_over_empty_table(dst)
+            {
+                self.note_cleared_read(st);
             }
-            // A procedure call built the cleared page again: it answers from a blank Rec.
-            self.note_cleared_read(st, ClearedRead::Row);
         }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");

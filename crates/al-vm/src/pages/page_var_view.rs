@@ -3,25 +3,7 @@
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
 use super::*;
-use crate::records::XrecView;
 use al_builtins::page_op::PageMethod;
-
-/// What a statement reads of a Page variable (`Session::note_cleared_read`).
-pub(crate) enum ClearedRead<'a> {
-    LookupMode,
-    Editable,
-    Caption,
-    /// The row the page stands on: `GetRecord` of a page a procedure call built, `SetSelectionFilter`.
-    Row,
-    /// A procedure call, `routine` of `object`, on the instance `inst` the variable now has.
-    Call {
-        object: usize,
-        routine: usize,
-        inst: &'a Rc<RefCell<al_builtins::value::Instance>>,
-    },
-    /// `Run` or `RunModal`.
-    Run,
-}
 
 impl Session {
     /// `P.SetTableView(Rec)` hands the page variable the view of Rec (filters and sorting) but not its position, so the page opens
@@ -30,6 +12,7 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        self.page_var_setting(st, false)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
@@ -78,145 +61,67 @@ impl Session {
         result
     }
 
-    /// A Page variable's `RunModal` that ends in an error clears the variable, as `Clear(P)` does: a fresh page with no
-    /// instance, so the globals of the page and its extensions, `LookupMode`, `Editable`, `SetTableView` and `SetRecord`
-    /// are gone. The state is replaced in place, the variable keeps its handle. `GetRecord` alone still answers from the
-    /// old state (`page_get_record`). Assumption `modal-handler-error-close-outside-lookup`, passed only by a later
-    /// statement that reads a difference between the cleared and the kept state (`note_cleared_read`, the only reader).
-    fn clear_failed_page_var(&mut self, st: &St) {
+    /// The page behind the variable is gone: the variable starts again as a declared one, with no instance, no setting, no
+    /// view and no row, and keeps its handle. Two steps do it, both assumption `modal-handler-error-close-outside-lookup`: a
+    /// `RunModal` that ended in an error, and an OnInit that raised while a use built the page (`construct_page`). The state
+    /// notes it (`cleared_by_error`), and a later statement that reads the variable passes the assumption
+    /// ([`Self::note_cleared_read`]).
+    pub(super) fn clear_failed_page_var(&mut self, st: &St) {
         if st.borrow().open {
             self.mark_closed(st);
         }
-        let fresh = PageState::closed(st.borrow().object);
-        let mut old = std::mem::replace(&mut *st.borrow_mut(), fresh);
-        // Only a state that never built its page still answers from the one before it (`page_get_record`).
-        if old.instance.is_some() {
-            old.before_failed_run = None;
-        }
-        st.borrow_mut().before_failed_run = Some(Rc::new(RefCell::new(old)));
+        let mut fresh = PageState::closed(st.borrow().object);
+        fresh.cleared_by_error = true;
+        *st.borrow_mut() = fresh;
     }
 
-    /// The state before the failed `RunModal` that cleared `st`, if one did and no run came after it.
-    fn before_clear(st: &St) -> Option<St> {
-        st.borrow().before_failed_run.clone()
-    }
-
-    /// Every read of a Page variable asks here: passes the assumption when the variable a failed `RunModal` cleared
-    /// answers `read` otherwise than the kept one would ([`Self::cleared_read_differs`]).
-    pub(crate) fn note_cleared_read(&mut self, st: &St, read: ClearedRead) {
-        if let Some(old) = Self::before_clear(st)
-            && self.cleared_read_differs(&old, st, read)
-        {
+    /// A statement reads what the Page variable holds: a setting, a global of the page or of an extension, the row, or all of it
+    /// for a run. On a variable an error cleared ([`Self::clear_failed_page_var`]) that answer is the assumption's.
+    pub(crate) fn note_cleared_read(&self, st: &St) {
+        if st.borrow().cleared_by_error {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
         }
     }
 
+    /// `P.Proc()` of routine `routine` of `object`: a routine that names no global but `CurrPage` and calls on nothing reads
+    /// nothing the clear changed; the settings it reads through `CurrPage` pass [`Self::note_cleared_read`] themselves.
+    pub(crate) fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
+        if !st.borrow().cleared_by_error {
+            return;
+        }
+        let curr_page = page_of(&self.engine, st).curr_page_slot;
+        let own = object == st.borrow().object as usize;
+        let body = self.engine.program.objects[object].routines[routine].body.stmts();
+        let read = own.then(|| globals_mentioned(body)).flatten();
+        if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page)) {
+            self.note_cleared_read(st);
+        }
+    }
+
+    /// A setting of a Page variable (`LookupMode`, `Editable`, `Caption`, `SetRecord`, `SetTableView`), written or read, is a
+    /// use of it: the first one builds the page and runs its OnInit, before the setting applies. Pinned for `SetRecord`
+    /// (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`); for the others with an OnInit it is the assumption.
+    pub(super) fn page_var_setting(&mut self, st: &St, pinned: bool) -> Result<(), Signal> {
+        if !self.page_var_not_shown(st) || st.borrow().inited {
+            return Ok(());
+        }
+        if !pinned && self.declares_or_ext_declares(st, "oninit") {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
+        }
+        self.construct_page(st).map(drop)
+    }
+
     /// `P.LookupMode` of a Page variable.
     pub(super) fn page_var_lookup_mode(&mut self, st: &St) -> Value {
-        self.note_cleared_read(st, ClearedRead::LookupMode);
+        self.note_cleared_read(st);
         Value::Boolean(st.borrow().lookup)
     }
 
     /// `P.Editable` of a Page variable: what it was set to, else the page's own `Editable` property.
     pub(super) fn page_var_editable(&mut self, st: &St) -> Value {
-        self.note_cleared_read(st, ClearedRead::Editable);
+        self.note_cleared_read(st);
         let own = !self.says_editable_false(st);
         Value::Boolean(st.borrow().editable_preset.unwrap_or(own))
-    }
-
-    /// Whether `read` answers otherwise on the cleared variable `st` than on `old`, its state before the clear.
-    fn cleared_read_differs(&mut self, old: &St, st: &St, read: ClearedRead) -> bool {
-        match read {
-            ClearedRead::LookupMode => old.borrow().lookup != st.borrow().lookup,
-            ClearedRead::Editable => {
-                let own = !self.says_editable_false(st);
-                old.borrow().editable_preset.unwrap_or(own) != st.borrow().editable_preset.unwrap_or(own)
-            }
-            ClearedRead::Caption => self.page_caption(old) != self.page_caption(st),
-            // The cleared variable stands on no row, the kept page on its rows.
-            ClearedRead::Row => true,
-            ClearedRead::Call { object, routine, inst } => self.cleared_call_differs(old, st, object, routine, inst),
-            ClearedRead::Run => self.cleared_run_differs(old, st),
-        }
-    }
-
-    /// A procedure call reads a difference when a global it mentions held another value before the clear, or it
-    /// mentions `CurrPage` and a view fact differs, or building the page ran OnInit a second time. A routine that calls
-    /// on, or one of an extension, counts as mentioning every global.
-    fn cleared_call_differs(
-        &mut self,
-        old: &St,
-        st: &St,
-        object: usize,
-        routine: usize,
-        inst: &Rc<RefCell<al_builtins::value::Instance>>,
-    ) -> bool {
-        let engine = self.engine();
-        let curr_page = page_of(&engine, st).curr_page_slot;
-        let own = object == st.borrow().object as usize;
-        let body = engine.program.objects[object].routines[routine].body.stmts();
-        let read = own.then(|| globals_mentioned(body)).flatten();
-        let view = read.as_ref().is_none_or(|r| r.contains(&curr_page))
-            && view_facts(&old.borrow()) != view_facts(&st.borrow());
-        let base = old.borrow().instance.as_ref().is_some_and(|o| {
-            globals_differ(&o.borrow(), &inst.borrow(), |slot| {
-                slot != curr_page && read.as_ref().is_none_or(|r| r.contains(&slot))
-            })
-        });
-        // A routine of the page itself that calls nothing reads no extension's global.
-        view || base || (read.is_none() && self.ext_globals_differ(old, st)) || self.oninit_ran_again(old, st)
-    }
-
-    /// `Run`/`RunModal` reads what the variable holds, so it differs when a view setting or a global of the page or of
-    /// an extension, other than Rec and xRec (the open positions them), held another value before the clear, or when
-    /// the page runs OnInit a second time.
-    fn cleared_run_differs(&mut self, old: &St, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        let o = &self.engine.program.objects[object];
-        let skip = [Some(page_of(&self.engine, st).curr_page_slot), o.rec_slot, o.xrec_slot];
-        let current = st.borrow().instance.clone();
-        let current = current.unwrap_or_else(|| self.instance(object));
-        let settings = |s: &PageState| (s.set_view, s.set_record.is_some());
-        let view =
-            view_facts(&old.borrow()) != view_facts(&st.borrow()) || settings(&old.borrow()) != settings(&st.borrow());
-        let base = old
-            .borrow()
-            .instance
-            .as_ref()
-            .is_some_and(|i| globals_differ(&i.borrow(), &current.borrow(), |slot| !skip.contains(&Some(slot))));
-        view || base || self.ext_globals_differ(old, st) || self.oninit_ran_again(old, st)
-    }
-
-    /// Whether a global of a page extension held another value before the clear. An extension the cleared variable has
-    /// not built yet holds its defaults.
-    fn ext_globals_differ(&mut self, old: &St, st: &St) -> bool {
-        let before = old.borrow().ext_instances.clone();
-        before.iter().any(|(ext, o)| {
-            let now = st
-                .borrow()
-                .ext_instances
-                .iter()
-                .find(|(e, _)| e == ext)
-                .map(|(_, n)| n.clone());
-            let now = now.unwrap_or_else(|| self.instance(*ext));
-            globals_differ(&o.borrow(), &now.borrow(), |_| true)
-        })
-    }
-
-    /// The kept variable ran OnInit once, at its first use; the cleared one runs it again when it is built. That is a
-    /// difference where the page or an extension declares the trigger.
-    fn oninit_ran_again(&self, old: &St, st: &St) -> bool {
-        let page = page_of(&self.engine, st);
-        old.borrow().inited
-            && (page.triggers.iter().any(|(n, _)| n == "oninit")
-                || page.ext_triggers.iter().any(|(n, _, _)| n == "oninit"))
-    }
-
-    /// `Run`/`RunModal` of a cleared Page variable: after it both variables answer from the state this run sets, so the
-    /// state before the clear is dropped.
-    pub(crate) fn note_cleared_page_var_run(&mut self, st: &St) {
-        self.note_cleared_read(st, ClearedRead::Run);
-        st.borrow_mut().before_failed_run = None;
     }
 
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all
@@ -251,7 +156,7 @@ impl Session {
     pub(super) fn selection_of_a_closed_marked_only_page(&mut self, st: &St, dst: &Rec) -> Result<bool, Signal> {
         // Every SetSelectionFilter of a record comes here first: a variable a failed RunModal cleared stands on no row, the
         // kept page on its rows.
-        self.note_cleared_read(st, ClearedRead::Row);
+        self.note_cleared_read(st);
         let (closed, set_view, result) = {
             let s = st.borrow();
             (!s.open && s.instance.is_some(), s.set_view, s.result.clone())
@@ -518,11 +423,6 @@ impl Session {
     }
 }
 
-/// What `CurrPage` and the next open read of the variable's settings.
-fn view_facts(s: &PageState) -> (bool, Option<bool>, bool, Option<&str>) {
-    (s.lookup, s.editable_preset, s.editable_off, s.caption.as_deref())
-}
-
 /// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on.
 fn globals_mentioned(body: &[al_ir::Stmt]) -> Option<std::collections::BTreeSet<usize>> {
     use al_ir::{Expr, Place};
@@ -548,28 +448,4 @@ fn globals_mentioned(body: &[al_ir::Stmt]) -> Option<std::collections::BTreeSet<
         }
     });
     (!calls).then_some(read)
-}
-
-/// Whether a global `wanted` names holds another value in `b` than in `a`.
-fn globals_differ(
-    a: &al_builtins::value::Instance,
-    b: &al_builtins::value::Instance,
-    wanted: impl Fn(usize) -> bool,
-) -> bool {
-    a.globals
-        .iter()
-        .zip(b.globals.iter())
-        .enumerate()
-        .any(|(slot, (x, y))| wanted(slot) && !same_global(x, y))
-}
-
-/// The same value as code reads it; a value this cannot compare counts as another.
-fn same_global(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Record(a), Value::Record(b)) => {
-            let (a, b) = (a.borrow(), b.borrow());
-            XrecView::of(&a).same(&XrecView::of(&b)) && Session::same_values(&a.fields, &b.fields)
-        }
-        _ => al_builtins::ops::compare(a, b).ok() == Some(std::cmp::Ordering::Equal),
-    }
 }

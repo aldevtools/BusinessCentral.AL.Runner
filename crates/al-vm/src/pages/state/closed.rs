@@ -257,7 +257,7 @@ closed_check! {
     hand_on_invokes: *hand_on_invokes == 0,
     mode_before_switch: untouched(mode_before_switch),
     closed_by: closed_by.is_none(),
-    before_failed_run: before_failed_run.is_none(),
+    cleared_by_error: !*cleared_by_error,
     typed_before_key: !*typed_before_key,
     unpinned_state: unpinned_state.is_none(),
     request_editable: *request_editable,

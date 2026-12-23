@@ -923,6 +923,7 @@ impl Session {
                 // reads `CurrPage.Caption` before Dimension Management runs the page); an assignment still needs an open page
                 //.
                 // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
+                self.page_var_setting(st, false)?;
                 if !args.is_empty() && !st.borrow().open {
                     if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
                         st.borrow_mut().assign_caption(t.to_string(), true);
@@ -930,7 +931,7 @@ impl Session {
                     }
                 }
                 if args.is_empty() && !st.borrow().open {
-                    self.note_cleared_read(st, ClearedRead::Caption);
+                    self.note_cleared_read(st);
                     return Ok(Value::Text(self.page_caption(st).into()));
                 }
                 self.require_open(st)?;
@@ -991,6 +992,7 @@ impl Session {
                 // what the page opens with, for Run and RunModal alike
                 // (corpus:"Probe Page Variable Editable").
                 if !st.borrow().open {
+                    self.page_var_setting(st, false)?;
                     return match args.first() {
                         Some(v) => {
                             let on = ops::truthy(v)?;
@@ -1062,23 +1064,24 @@ impl Session {
                 self.pages.traps.push(st.clone());
                 Ok(Value::Null)
             }
-            PageMethod::LookupMode => match args.first() {
-                Some(v) => {
-                    let on = ops::truthy(v)?;
-                    st.borrow_mut().set_lookup_mode(on);
-                    Ok(Value::Null)
+            PageMethod::LookupMode => {
+                self.page_var_setting(st, false)?;
+                match args.first() {
+                    Some(v) => {
+                        let on = ops::truthy(v)?;
+                        st.borrow_mut().set_lookup_mode(on);
+                        Ok(Value::Null)
+                    }
+                    None => Ok(self.page_var_lookup_mode(st)),
                 }
-                None => Ok(self.page_var_lookup_mode(st)),
-            },
+            }
             // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
             PageMethod::SetRecord => match args.first() {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
                     // A call on a Page variable that never ran constructs the page, and its OnInit runs then
                     // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
-                    if !st.borrow().typed_handler && !st.borrow().open {
-                        self.construct_page(st)?;
-                    }
+                    self.page_var_setting(st, true)?;
                     // Inside a Page-typed modal handler the page holds the record already
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
@@ -1488,8 +1491,12 @@ impl Session {
 
     /// Whether the open page `st` hands its selection to a record `dst` without filters whose table holds no row.
     fn selection_into_empty_table(&mut self, st: &St, dst: &Rec) -> bool {
-        st.borrow().open
-            && dst.borrow().filters.is_empty()
+        st.borrow().open && self.unfiltered_over_empty_table(dst)
+    }
+
+    /// Whether the record `dst` has no filters and its table holds no row.
+    pub(super) fn unfiltered_over_empty_table(&mut self, dst: &Rec) -> bool {
+        dst.borrow().filters.is_empty()
             && matches!(
                 self.record_op(RecordOp::IsEmpty, dst, &mut []),
                 Ok(Value::Boolean(true))

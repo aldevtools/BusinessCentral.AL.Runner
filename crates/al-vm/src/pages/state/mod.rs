@@ -1039,8 +1039,8 @@ pub struct PageState {
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
-    /// The state before a `RunModal` of this Page variable ended in an error and replaced it (`page_var_view.rs`).
-    pub before_failed_run: Option<std::rc::Rc<std::cell::RefCell<PageState>>>,
+    /// An error cleared this Page variable (`page_var_view.rs`, `clear_failed_page_var`): what it holds is the assumption's.
+    pub cleared_by_error: bool,
     /// On a new row whose key fields were still blank, a field outside the key was typed.
     pub typed_before_key: bool,
     /// The page reached a state whose behavior is not pinned: every later call on it or its parts except Close is refused

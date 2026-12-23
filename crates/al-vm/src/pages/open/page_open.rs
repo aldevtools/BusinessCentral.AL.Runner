@@ -200,13 +200,20 @@ impl Session {
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
             let preset = st.borrow_mut().editable_preset.take();
-            let r = self.run_oninit(st);
+            if self.declares_or_ext_declares(st, "oninit") {
+                self.note_cleared_read(st);
+            }
+            if let Err(e) = self.run_oninit(st) {
+                // No page was built: the next use builds it, and runs OnInit, again.
+                if matches!(e, Signal::Error(_)) {
+                    self.clear_failed_page_var(st);
+                }
+                return Err(e);
+            }
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
             }
-            drop(s);
-            r?;
         }
         Ok(inst)
     }
