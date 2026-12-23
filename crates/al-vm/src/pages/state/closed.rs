@@ -69,6 +69,8 @@ closed_check! {
     visible_at_sync: !*visible_at_sync,
     journal_turned: journal_turned.is_none(),
     journal_stayed: !*journal_stayed,
+    set_table_view_called: !*set_table_view_called,
+    open_page_filters: open_page_filters.is_none(),
     field_captions_action_save: untouched(field_captions_action_save),
     window: window.is_untouched(),
     temp_ws_preloaded: !*temp_ws_preloaded,
