@@ -124,6 +124,13 @@ report 50807 "RH Update Report"
     dataset { dataitem(Loop; "RH Row") { DataItemTableView = where(Id = const(1)); } }
     requestpage { layout { area(Content) { } } }
 }
+report 50809 "RH Snapshot Report"
+{
+    ProcessingOnly = true;
+    TransactionType = Snapshot;
+    dataset { dataitem(Loop; "RH Row") { DataItemTableView = where(Id = const(1)); } }
+    requestpage { layout { area(Content) { } } }
+}
 page 50808 "RH Card"
 {
     PageType = Card;
@@ -226,6 +233,16 @@ codeunit 50806 "RH Tests"
         if GetLastErrorCode() <> 'DB:BWTMissing' then
             Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
     end;
+    [Test] [HandlerFunctions('SnapshotRaises')]
+    procedure Snapshot_Isolated()
+    var
+        Row: Record "RH Row";
+    begin
+        Row.DeleteAll();
+        Commit();
+        Report.Run(Report::"RH Snapshot Report");
+        Row.Get(2);
+    end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_TableTrigger() begin At('trigger', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_LockTable() begin At('lock', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Try() begin At('try', false, 'TryFunctionWrite:1'); CheckTryText(); end;
@@ -325,6 +342,8 @@ codeunit 50806 "RH Tests"
     procedure ConfirmWrites(Question: Text[1024]; var Reply: Boolean) var Place: Codeunit "RH Place"; begin Place.Write(2); end;
     [StrMenuHandler]
     procedure MenuWrites(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024]) var Place: Codeunit "RH Place"; begin Place.Write(2); end;
+    [RequestPageHandler]
+    procedure SnapshotRaises(var RequestPage: TestRequestPage "RH Snapshot Report") var Place: Codeunit "RH Place"; begin Place.Set('isolated'); Place.RaiseIsolated(); RequestPage.OK().Invoke(); end;
     [RequestPageHandler]
     procedure UpdateInserts(var Page: TestRequestPage "RH Update Report") var Place: Codeunit "RH Place"; begin Place.Write(2); Page.OK().Invoke(); end;
 
@@ -474,6 +493,7 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         ("Run_StrMenu", assumed),
         ("Run_MessageCode", assumed),
         ("Run_Update", assumed),
+        ("Snapshot_Isolated", assumed),
         ("Run_TableTrigger", assumed),
         ("Run_LockTable", assumed),
         ("Run_Try", assumed),
