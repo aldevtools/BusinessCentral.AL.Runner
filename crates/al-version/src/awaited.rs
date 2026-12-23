@@ -9,8 +9,8 @@
 //!
 //! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `http_probe_1424_measured`.
 
+use crate::inherit::{resolve, resolve_for, Key, Resolved, Span};
 use crate::Target;
-use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
 
 /// Where a target stands to the versions one probe measured alone, all with the same answer: `Some` measured, or inheriting
 /// the nearest measured version at or below it (the oldest when it is older than all); `None` with no target, which main
@@ -50,6 +50,20 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
 /// refusal. Any other major, and no target, serve it.
 pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
+}
+
+/// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
+/// (code `Evaluate:Argument`): `false` on 27, which raises `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` with
+/// code `Argument`, `true` on 28 and 29 (open corpus PR 2531,
+/// tests/al-language/recordref-fieldref/fieldref/FieldRefMediaWrittenForms.al `AssertEvaluate`). A major the probe did not
+/// measure inherits the nearest one ([`resolve_for`]).
+pub fn fieldref_media_variant_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
@@ -326,6 +340,19 @@ mod tests {
 
     fn target(v: &str) -> Target {
         Target::for_bc(crate::BcVersion::parse(v).unwrap())
+    }
+
+    #[test]
+    fn a_variant_into_a_media_field_raises_the_evaluate_error_from_28() {
+        let at = |v: &str| {
+            let r = fieldref_media_variant_evaluate_error(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (false, false));
+        assert_eq!(at("28.5"), (true, false));
+        assert_eq!(at("29.0"), (true, false));
+        assert_eq!(at("30.0"), (true, true));
+        assert!(fieldref_media_variant_evaluate_error(None).value);
     }
 
     #[test]
