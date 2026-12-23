@@ -1,0 +1,358 @@
+// The name in the TryFunctionWrite text is the caller of the procedure that uses the result of the TryFunction (corpus PR 2523,
+// ReportHandlerTryNames.al), and writes of further handlers a request page handler reaches.
+table 50820 "RN Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Tag; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                LevelOne();
+            end;
+        }
+    }
+    keys { key(PK; Id) { } }
+
+    trigger OnModify()
+    begin
+        LevelOne();
+    end;
+
+    local procedure LevelOne()
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+}
+codeunit 50821 "RN Writer"
+{
+    trigger OnRun()
+    begin
+        LevelTwo();
+    end;
+
+    procedure LevelOne()
+    begin
+        LevelTwo();
+    end;
+
+    local procedure LevelTwo()
+    begin
+        if TryWrite() then;
+    end;
+
+    [TryFunction]
+    procedure TryWrite()
+    var
+        Row: Record "RN Row";
+    begin
+        Row.Id := 2;
+        Row.Insert();
+    end;
+
+    procedure RaisePlain()
+    begin
+        OnPlain();
+    end;
+
+    procedure RaiseIsolated()
+    begin
+        OnIsolated();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPlain()
+    begin
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    local procedure OnIsolated()
+    begin
+    end;
+}
+codeunit 50822 "RN Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RN Writer", 'OnPlain', '', false, false)]
+    local procedure OnPlain()
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RN Writer", 'OnIsolated', '', false, false)]
+    local procedure OnIsolated()
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+}
+codeunit 50823 "RN Place"
+{
+    SingleInstance = true;
+
+    var
+        Value: Text;
+
+    procedure Set(NewValue: Text)
+    begin
+        Value := NewValue;
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(Value);
+    end;
+}
+report 50824 "RN Report"
+{
+    ProcessingOnly = true;
+    dataset { dataitem(Loop; "RN Row") { DataItemTableView = where(Id = const(1)); } }
+    requestpage { layout { area(Content) { } } }
+}
+report 50825 "RN Second"
+{
+    ProcessingOnly = true;
+    dataset { dataitem(Loop; "RN Row") { DataItemTableView = where(Id = const(1)); } }
+    requestpage { layout { area(Content) { } } }
+}
+codeunit 50826 "RN Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure Handler_TwoDeep()
+    begin
+        RunReport('two', 'LevelOne');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure Handler_ThreeDeep()
+    begin
+        RunReport('three', 'LevelTwo');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure Handler_OtherCodeunit()
+    begin
+        RunReport('other', 'LevelOne');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure Handler_Subscriber()
+    begin
+        RunReport('plain', 'OnPlain');
+    end;
+
+    // The event swallows the error.
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure Handler_IsolatedSubscriber()
+    begin
+        Start('isolated');
+        Report.Run(Report::"RN Report");
+        CheckName('OnIsolated');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk,MessageUsesTry')]
+    procedure Handler_MessageHandler()
+    begin
+        RunReport('message', 'PageOk');
+    end;
+
+    [Test]
+    procedure Test_TwoDeep()
+    begin
+        Start('');
+        asserterror LevelOne(false);
+        CheckName('LevelOne');
+    end;
+
+    [Test]
+    procedure Test_CodeunitRun()
+    begin
+        Start('');
+        asserterror Codeunit.Run(Codeunit::"RN Writer");
+        CheckName('OnRun');
+    end;
+
+    [Test]
+    procedure Test_FieldTrigger()
+    var
+        Row: Record "RN Row";
+    begin
+        Start('');
+        asserterror Row.Validate(Tag, 'x');
+        CheckName('Tag - OnValidate');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk,FilterWrites')]
+    procedure Handler_FilterPage()
+    begin
+        RunReportNoTransaction('filter');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk,SettingsWrite')]
+    procedure Handler_SessionSettings()
+    begin
+        RunReportNoTransaction('settings');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk,SecondWrites')]
+    procedure Handler_ReportHandler()
+    begin
+        RunReportNoTransaction('report');
+    end;
+
+    // Not measured: another trigger as the caller. The text is refused, as on main.
+    [Test]
+    procedure Unmeasured_TableTrigger()
+    var
+        Row: Record "RN Row";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Start('');
+        asserterror Row.Modify(true);
+        CheckName('OnModify');
+    end;
+
+    local procedure Start(Place: Text)
+    var
+        Holder: Codeunit "RN Place";
+    begin
+        Holder.Set(Place);
+        Commit();
+        ClearLastError();
+    end;
+
+    local procedure RunReport(Place: Text; Name: Text)
+    begin
+        Start(Place);
+        asserterror Report.Run(Report::"RN Report");
+        CheckName(Name);
+    end;
+
+    local procedure RunReportNoTransaction(Place: Text)
+    begin
+        Start(Place);
+        asserterror Report.Run(Report::"RN Report");
+        if GetLastErrorCode() <> 'DB:BWTMissing' then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    local procedure CheckName(Name: Text)
+    var
+        Row: Record "RN Row";
+    begin
+        if GetLastErrorText() <> StrSubstNo('Call to the function ''INSERT'' is not allowed inside the call to ''%1'' when it is used as a TryFunction.', Name) then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+        if Row.Get(2) then
+            Error('the row is there');
+    end;
+
+    local procedure LevelOne(Deeper: Boolean)
+    begin
+        LevelTwo(Deeper);
+    end;
+
+    local procedure LevelTwo(Deeper: Boolean)
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Deeper then
+            LevelThree()
+        else
+            if Writer.TryWrite() then;
+    end;
+
+    local procedure LevelThree()
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+
+    local procedure WriteRow()
+    var
+        Row: Record "RN Row";
+    begin
+        Row.Id := 2;
+        Row.Insert();
+    end;
+
+    [RequestPageHandler]
+    procedure PageOk(var RequestPage: TestRequestPage "RN Report")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+        Settings: SessionSettings;
+        Builder: FilterPageBuilder;
+    begin
+        case Place.Get() of
+            'two':
+                LevelOne(false);
+            'three':
+                LevelOne(true);
+            'other':
+                Writer.LevelOne();
+            'plain':
+                Writer.RaisePlain();
+            'isolated':
+                Writer.RaiseIsolated();
+            'message':
+                Message('m');
+            'filter':
+                begin
+                    Builder.AddTable('Row', Database::"RN Row");
+                    Builder.RunModal();
+                end;
+            'settings':
+                Settings.RequestSessionUpdate(false);
+            'report':
+                Report.Run(Report::"RN Second");
+        end;
+        RequestPage.OK().Invoke();
+    end;
+
+    [MessageHandler]
+    procedure MessageUsesTry(Text: Text[1024])
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+
+    [FilterPageHandler]
+    procedure FilterWrites(var Filtered: RecordRef): Boolean
+    begin
+        WriteRow();
+        exit(true);
+    end;
+
+    [SessionSettingsHandler]
+    procedure SettingsWrite(var Settings: SessionSettings): Boolean
+    begin
+        WriteRow();
+        exit(false);
+    end;
+
+    [ReportHandler]
+    procedure SecondWrites(var Second: Report "RN Second")
+    begin
+        WriteRow();
+    end;
+}

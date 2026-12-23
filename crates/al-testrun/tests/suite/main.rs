@@ -140,6 +140,7 @@ mod testpage_save_left_open_at_test_end;
 mod time_limit_reach;
 mod timeout_after_refused_test;
 mod translated_reads;
+mod try_write_caller_name;
 mod ui_caption_translate_dependency;
 mod unhandled_ui_in_test_onrun;
 mod variant_number_into_text;
