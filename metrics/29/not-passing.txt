@@ -2252,7 +2252,6 @@
 74808 WriteTo_OutStream_Variants
 74810 GetValues_Array_Limits
 74810 GetValues_List_Overload
-74810 GetValues_OfSecretHeader
 74811 Secret_Content_Basics
 74811 Secret_Content_Headers
 74811 Secret_Content_OnRequest
