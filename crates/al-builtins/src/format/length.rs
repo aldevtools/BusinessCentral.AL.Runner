@@ -34,7 +34,8 @@ fn fit(chars: usize, length: i32) -> Ordering {
 }
 
 /// The pinned shapes, each by its value type, the standard format number, the sign of the length and how the text's length
-/// compares with it. A cited line measures each whole tuple.
+/// compares with it. An arm serves every length of its tuple: the cited cases measure the length rule at several lengths
+/// of it, not at each one.
 fn measured(v: &Value, standard: i32, fit: Ordering, positive: bool) -> bool {
     use Ordering::{Equal, Greater, Less};
     match (v, standard, positive, fit) {
@@ -428,6 +429,18 @@ const STRING_LENGTH_CELLS: &[(Temporal, &str, usize, &[i32])] = {
     ]
 };
 
+/// The cells of corpus PR 2613 (open; assumption `format-length-nine-string`) that no pinned line measures, in the layout
+/// of `STRING_LENGTH_CELLS`.
+const NINE_STRING_CELLS: &[(Temporal, &str, usize, &[i32])] = {
+    use Temporal::*;
+    &[
+        (Date, STANDARD_FORMAT_9, 10, &[30, -3, -30]),
+        (ClosingDate, STANDARD_FORMAT_9, 10, &[3, 10, 12, 30, -3, -10, -12, -30]),
+        (UndefinedDate, STANDARD_FORMAT_9, 0, &[12, 30, -3, -12, -30]),
+        (UndefinedDateTime, STANDARD_FORMAT_9, 0, &[3, 12, -3, -12]),
+    ]
+};
+
 const DAY_MONTH_YEAR4: &str = "<Day,2><Month,2><Year4>";
 const YEAR2_MONTH_DAY: &str = "<Year,2><Month,2><Day,2>";
 const DATE_DOTS_TRAILING: &str = "<Day,2>.<Month,2>.<Year4>.";
@@ -521,7 +534,8 @@ fn string_length_cell(
 /// shorter than a positive length in formats 0, 1 and 9 (corpus:"LT P86 Format Decimal"/Len_WithFormatString), and for the
 /// types, numbers and lengths of corpus:"FLN Length Neighbors" with a text shorter or longer than the
 /// length, for a Duration as long as it, and for the cells of a defined Time (`time_cell`). The cells of `STRING_LENGTH_CELLS`
-/// under the string run as `format_codes` gives them, without `Format(v, length, N)`, only where no format region is in force.
+/// under the string run as `format_codes` gives them, without `Format(v, length, N)`, only where no format region is in force;
+/// those of `NINE_STRING_CELLS` the same way, flagged.
 pub(crate) fn lone_standard_format(
     v: &Value,
     length: i32,
@@ -547,6 +561,10 @@ pub(crate) fn lone_standard_format(
     if measured_culture(ctx) && string_length_cell(STRING_LENGTH_CELLS, v, length, template, chars) {
         return Some(Ok(()));
     }
+    if measured_culture(ctx) && string_length_cell(NINE_STRING_CELLS, v, length, template, chars) {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNineString);
+        return Some(Ok(()));
+    }
     let plain = match format_value(v, length, standard, ctx) {
         Ok(plain) => plain,
         Err(FormatFail::Unsupported(why)) => return Some(Err(why)),
@@ -558,7 +576,8 @@ pub(crate) fn lone_standard_format(
         (Value::Decimal(_), 0 | 1 | 9, true, Ordering::Less)
     );
     // corpus:"FLN Length Neighbors"/StandardFormatString_Length_1, corpus:"FLN Length Neighbors"/StandardFormatString_Length_2, corpus:"FLN Length Neighbors"/StandardFormatString_Length_3, corpus:"FLN Length Neighbors"/StandardFormatString_Length_4 (format 0, lengths 10, 3,
-    // -3, -10), corpus:"FLN Length Neighbors"/StandardFormatString9_Length (format 9 on a Date, lengths 10, 3, 12, -12, -10).
+    // -3, -10), corpus:"FLN Length Neighbors"/StandardFormatString9_Length (format 9: a Date at lengths 10, 3, 12, -12, -10, 0D at
+    // 10, 3, -10).
     let neighbors = matches!(fit, Ordering::Less | Ordering::Greater)
         && matches!(
             (v, standard, length),
@@ -577,7 +596,8 @@ pub(crate) fn lone_standard_format(
                     | Value::Code(_),
                 0,
                 10 | 3 | -3 | -10,
-            ) | (Value::Date(_, false), 9, 10 | 3 | 12 | -12 | -10)
+            ) | (Value::Date(_, false), 9, 10 | 3 | -10)
+                | (Value::Date(..=-1 | 1.., false), 9, 12 | -12)
         );
     // A Duration as long as the length, both signs (corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_DateTypes).
     let duration = matches!((v, standard, fit), (Value::Duration(_), 0, Ordering::Equal));
@@ -792,6 +812,32 @@ mod tests {
 
     fn refused_by_string(r: &Result<String, String>) -> bool {
         matches!(r, Err(e) if !e.starts_with(crate::formatstr::INVALID_FORMAT_MARK) && !e.starts_with(crate::formatstr::RAISE_MARK))
+    }
+
+    /// Under `<Standard Format,9>` a cell a pinned line measures stays clean; one only corpus PR 2613 measures is marked.
+    #[test]
+    fn standard_format_nine_string_marks_only_the_unpinned_cells() {
+        use crate::assumptions::Assumption::FormatLengthNineString;
+        let day = day_from_civil(2024, 1, 15);
+        let (date, closing) = (Value::Date(day, false), Value::Date(day, true));
+        let undefined = Value::Date(0, false);
+        let nine = "<Standard Format,9>";
+        for (v, length) in [(&date, 12), (&date, -12), (&date, 3), (&date, 10), (&undefined, 10)] {
+            assert!(fmt_string_hits(v, length, nine).1.is_empty(), "{v:?} {length}");
+        }
+        for (v, length, want) in [
+            (&undefined, 12, "            "),
+            (&undefined, -12, ""),
+            (&Value::DateTime(0), 3, "   "),
+            (&closing, -3, "202"),
+            (&date, -30, "2024-01-15"),
+        ] {
+            let got = fmt_string_hits(v, length, nine);
+            assert_eq!(got, (Ok(want.to_string()), vec![FormatLengthNineString]), "{v:?} {length}");
+        }
+        for (v, length) in [(&closing, 5), (&undefined, 2), (&date, -5)] {
+            assert!(refused_by_string(&fmt_string(v, length, nine)), "{v:?} {length}");
+        }
     }
 
     /// A lone `<Standard Format,N>` takes the gate of `Format(v, L, N)`: what the plain call refuses, the string refuses too.

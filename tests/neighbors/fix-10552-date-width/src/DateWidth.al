@@ -166,6 +166,69 @@ codeunit 78620 "Neighbors Date Width Tests"
     end;
 
     [Test]
+    procedure NineStringUndefinedDateInTwelve()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(0D, 12, '<Standard Format,9>'), '            ');
+    end;
+
+    [Test]
+    procedure NineStringUndefinedDateMinusTwelve()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(0D, -12, '<Standard Format,9>'), '');
+    end;
+
+    [Test]
+    procedure NineStringUndefinedDateTimeInThree()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(0DT, 3, '<Standard Format,9>'), '   ');
+    end;
+
+    [Test]
+    procedure NineStringUndefinedDateTimeMinusTwelve()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(0DT, -12, '<Standard Format,9>'), '');
+    end;
+
+    [Test]
+    procedure NineStringDateInThirty()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(DMY2Date(15, 1, 2024), 30, '<Standard Format,9>'), '                    2024-01-15');
+    end;
+
+    [Test]
+    procedure NineStringDateMinusThree()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(DMY2Date(15, 1, 2024), -3, '<Standard Format,9>'), '202');
+    end;
+
+    [Test]
+    procedure NineStringClosingDateInTwelve()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(ClosingDate(DMY2Date(15, 1, 2024)), 12, '<Standard Format,9>'), '  2024-01-15');
+    end;
+
+    [Test]
+    procedure NineStringClosingDateMinusThirty()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(ClosingDate(DMY2Date(15, 1, 2024)), -30, '<Standard Format,9>'), '2024-01-15');
+    end;
+
+    [Test]
+    procedure NineStringDateInTwelve()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(DMY2Date(15, 1, 2024), 12, '<Standard Format,9>'), '  2024-01-15');
+    end;
+
+    [Test]
     procedure RecordFieldDateInNine()
     var
         Row: Record "Neighbors Date Width Row";
@@ -291,6 +354,20 @@ codeunit 78622 "Neighbors Date Width Kept"
     begin
         GlobalLanguage(1033);
         Check(Format(Elapsed(), 9), 'x');
+    end;
+
+    [Test]
+    procedure NineStringClosingDateInFiveKept()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(ClosingDate(DMY2Date(15, 1, 2024)), 5, '<Standard Format,9>'), '2024-');
+    end;
+
+    [Test]
+    procedure NineStringUndefinedDateInTwoKept()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(0D, 2, '<Standard Format,9>'), '  ');
     end;
 
     [Test]
