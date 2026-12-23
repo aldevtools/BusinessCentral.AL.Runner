@@ -18,7 +18,7 @@ impl Session {
 
     /// Whether `t` is the platform table Tenant Media Set.
     fn is_tenant_media_set(&self, t: &TableDef) -> bool {
-        self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(2_000_000_183)
+        self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(crate::permissions::TENANT_MEDIA_SET)
     }
 
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
