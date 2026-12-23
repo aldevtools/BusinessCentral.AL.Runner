@@ -275,3 +275,59 @@ codeunit {reader} "P5 {name} Reader"
     flagged_later(&o, "D_V1Reads", "OBS cur=1");
     flagged_later(&o, "D_V2Reads", "OBS cur=1");
 }
+
+/// A sequence the `OnRun` made with `CompanySpecific = false` and took a number from, which a test only restarted: pinned
+/// (SeqCarry.al:371-372 and :411, read by :508, :516 and :536), so the later codeunit's read is not flagged. A number
+/// taken before or after the Restart, and a company-specific sequence, are not measured there and stay flagged.
+#[test]
+fn a_later_codeunit_runs_clean_on_a_restarted_sequence_the_on_run_made() {
+    let pair = |id: u32, name: &str, specific: bool, step: &str| {
+        format!(
+            r#"
+codeunit {id} "P5 {name}"
+{{
+    Subtype = Test;
+    trigger OnRun() begin NumberSequence.Insert('P5{name}', 1, 1, {specific}); NumberSequence.Next('P5{name}', {specific}); end;
+    [Test] procedure A_{name}() begin {step} end;
+}}
+codeunit {reader} "P5 {name} Reader"
+{{
+    Subtype = Test;
+    [Test] procedure D_{name}Reads() begin Error('OBS cur=%1', NumberSequence.Current('P5{name}', {specific})); end;
+}}
+"#,
+            reader = id + 1
+        )
+    };
+    let restart = |name: &str| format!("NumberSequence.Restart('P5{name}', 30, false);");
+    let next = |name: &str| format!("NumberSequence.Next('P5{name}', false);");
+    let src = [
+        pair(50796, "OR", false, &restart("OR")),
+        pair(
+            50798,
+            "NB",
+            false,
+            &format!("{} {}", next("NB"), restart("NB")),
+        ),
+        pair(
+            50800,
+            "NA",
+            false,
+            &format!("{} {}", restart("NA"), next("NA")),
+        ),
+        pair(50802, "CS", true, "NumberSequence.Restart('P5CS', 30);"),
+    ]
+    .concat();
+    let opts = al_testrun::runtime::RunOptions {
+        isolation: Some(TestIsolation::Codeunit),
+        strict_order: true,
+        ..Default::default()
+    };
+    let o = results_with(&src, opts, None);
+    let clean = row(&o, "D_ORReads");
+    assert_eq!(clean.2, Outcome::Fail("OBS cur=1".into()), "{o:?}");
+    assert!(!clean.3.contains(&"later-codeunit-sequences"), "{clean:?}");
+    for test in ["D_NBReads", "D_NAReads", "D_CSReads"] {
+        flagged_later(&o, test, "OBS cur=1");
+    }
+}

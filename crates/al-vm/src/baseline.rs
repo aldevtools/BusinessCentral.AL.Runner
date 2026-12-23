@@ -629,7 +629,7 @@ impl Session {
     ///   (`Session::later_read_step_fate`, cells O1-O7). Any other Delete after numbers were taken is not measured.
     /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
     ///
-    /// The own sequences this decides, and those the session already marked, go to `b.later_codeunit_sequences` whatever
+    /// The own sequences this decides on unpinned cells (not `own_restart_pinned`), and those the session already marked, go to `b.later_codeunit_sequences` whatever
     /// this returns: a later codeunit's calls on them are flagged (assumption `later-codeunit-sequences`).
     ///
     /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a sequence
@@ -644,10 +644,12 @@ impl Session {
         let own = |k: &(String, String)| start.is_some_and(|s| !s.sequences.contains_key(k));
         let mut taken = Vec::new();
         let mut rolled_back = false;
-        // The sequences this rule decides where main did not: own ones the tests touched.
+        // The sequences this rule decides on the assumption's cells: own ones the tests touched, the pinned shape left out.
         let served: Vec<_> = (b.sequences.iter())
             .filter(|(k, then)| {
-                own(k) && (self.sequences_changed.contains_key(*k) || self.sequences.get(*k) != Some(*then))
+                own(k)
+                    && (self.sequences_changed.contains_key(*k) || self.sequences.get(*k) != Some(*then))
+                    && !self.own_restart_pinned(k, then)
             })
             .map(|(k, _)| k.clone())
             .collect();
@@ -696,6 +698,17 @@ impl Session {
         }
         b.sequences.extend(taken);
         Some(Ok(()))
+    }
+
+    /// The pinned later read of an own sequence (`then`: as `OnRun` left it): made with `CompanySpecific = false`, a number
+    /// taken by `OnRun`, then only restarted by the tests, no number taken before or after. The later codeunits see it as
+    /// `OnRun` left it (codeunits/run-onrun/SeqCarry.al:371-372 `OnRun`, :411 the Restart, read by :508, :516 and :536).
+    fn own_restart_pinned(&self, key: &(String, String), then: &crate::sessionops::Sequence) -> bool {
+        let restarted = self.sequences_changed.get(key).is_some_and(|c| {
+            c.restarted && !c.deleted && !c.kept_by_rollback && c.before == *then
+        });
+        let none_taken_since = self.sequences.get(key).is_some_and(|now| now.last.is_none());
+        key.0.is_empty() && then.last.is_some() && restarted && none_taken_since
     }
 
     /// Of the sequences that differ from `start`, those the session only inserted and kept with a Commit statement: absent
