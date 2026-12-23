@@ -83,7 +83,7 @@ impl Session {
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
             || st.borrow().stale
-            || !st.borrow().window_from_start
+            || !st.borrow().window.from_start
             || st.borrow().window.is_empty()
         {
             return Ok(None);

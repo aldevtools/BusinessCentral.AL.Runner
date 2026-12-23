@@ -1448,6 +1448,179 @@ fn record_events_are_on_the_test_lines_only_when_asked_for() {
     s.line();
 }
 
+const TRANSACTION_END_APP: &str = r#"
+table 50322 "End Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+codeunit 50322 "End Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CommitsThenRollsBack()
+    var
+        R: Record "End Row";
+    begin
+        R.Id := 1;
+        R.Insert();
+        Commit();
+        R.Id := 2;
+        R.Insert();
+        asserterror Error('undone');
+    end;
+}
+"#;
+
+/// Al-runner issue 10894 part 3 (capability `recordTransactionEnds`): the commits and rollbacks of a test are events of kind
+/// `transactionEnd` in the same `recordEvents` list and the same `seq` as the writes; a rollback lists the `seq` of the writes
+/// it undid. Only the write after the commit is undone: corpus pin al-language/errors/TestAssertErrorRollback.al:72 (asserts
+/// :89-90). The runner's commit at the end of the passing test is not there.
+#[test]
+fn transaction_ends_are_record_events_with_the_writes_they_undid() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "ends", TRANSACTION_END_APP);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "recordEvents": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    let events = t["recordEvents"].as_array().unwrap();
+    let kinds: Vec<(u64, &str)> = events
+        .iter()
+        .map(|e| (e["seq"].as_u64().unwrap(), e["kind"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [(0, "write"), (1, "transactionEnd"), (2, "write"), (3, "transactionEnd")],
+        "{t}"
+    );
+    let mut ends: Vec<Value> = vec![events[1].clone(), events[3].clone()];
+    for e in &mut ends {
+        let file = e["file"].as_str().unwrap().to_string();
+        assert!(file.ends_with("src/T.al") && !file.starts_with("//?/"), "{file}");
+        for k in ["statementId", "file", "column"] {
+            assert!(e.as_object_mut().unwrap().remove(k).is_some(), "{k}: {t}");
+        }
+    }
+    assert_eq!(
+        ends,
+        [
+            json!({"seq": 1, "kind": "transactionEnd", "operation": "commit", "by": "statement",
+                   "scopeName": "CommitsThenRollsBack", "line": 18}),
+            json!({"seq": 3, "kind": "transactionEnd", "operation": "rollback", "by": "assertError", "undone": [2],
+                   "scopeName": "CommitsThenRollsBack", "line": 21}),
+        ]
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Al-runner issue 10894 part 2 (capability `recordLoads`): each load of a record that AL code ran is an event of kind `load`
+/// in `recordEvents`; without the flag the line has no such list.
+#[test]
+fn loads_are_record_events_with_the_key_they_read_or_asked_for() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "loads", LOAD_APP);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    assert!(t.get("recordEvents").is_none(), "{t}");
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "recordEvents": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    let mut loads: Vec<Value> = (t["recordEvents"].as_array().unwrap().iter())
+        .filter(|e| e["kind"] == "load")
+        .cloned()
+        .collect();
+    for e in &mut loads {
+        let file = e["file"].as_str().unwrap().to_string();
+        assert!(file.ends_with("src/T.al"), "{file}");
+        for k in ["statementId", "file", "column"] {
+            assert!(e.as_object_mut().unwrap().remove(k).is_some(), "{k}: {t}");
+        }
+    }
+    let table = json!({"id": 50320, "name": "Loaded Line"});
+    let key = |line: u64| json!([{"id": 1, "name": "Header No.", "value": "H1"}, {"id": 2, "name": "Line No.", "value": line}]);
+    assert_eq!(
+        loads,
+        [
+            json!({"seq": 1, "kind": "load", "operation": "load", "found": true, "table": table, "temporary": false,
+                   "key": key(1), "scopeName": "Loads", "variableName": "L", "line": 25}),
+            json!({"seq": 2, "kind": "load", "operation": "load", "found": false, "table": table, "temporary": false,
+                   "key": key(9), "scopeName": "Loads", "variableName": "L", "line": 26}),
+            json!({"seq": 3, "kind": "load", "operation": "load", "found": false, "table": table, "temporary": false,
+                   "scopeName": "Loads", "variableName": "L", "line": 28}),
+        ]
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Each bound's flag reaches the test line: more loads and more transaction ends than a list holds.
+#[test]
+fn a_test_line_says_which_record_events_are_missing() {
+    let d = tempfile::tempdir().unwrap();
+    let many = LOAD_APP.replace(
+        "if L.FindFirst() then;",
+        "for I := 1 to 50001 do begin\n            if L.FindFirst() then;\n            Commit();\n        end;",
+    );
+    let many = many.replace(
+        "L: Record \"Loaded Line\";",
+        "L: Record \"Loaded Line\";\n        I: Integer;",
+    );
+    let a = app(d.path(), "many", &many);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "recordEvents": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{}", t["message"]);
+    let flags = [
+        "recordEventsTruncated",
+        "recordLoadsTruncated",
+        "transactionEndsTruncated",
+    ]
+    .map(|k| &t[k]);
+    assert_eq!(flags, [&Value::Null, &json!(true), &json!(true)]);
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+const LOAD_APP: &str = r#"
+table 50320 "Loaded Line"
+{
+    fields
+    {
+        field(1; "Header No."; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+    }
+    keys { key(PK; "Header No.", "Line No.") { } }
+}
+
+codeunit 50321 "Load Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Loads()
+    var
+        L: Record "Loaded Line";
+    begin
+        L."Header No." := 'H1';
+        L."Line No." := 1;
+        L.Insert();
+
+        L.Get('h1', 1);
+        if L.Get('H1', 9) then;
+        L.SetRange("Line No.", 9);
+        if L.FindFirst() then;
+    end;
+}
+"#;
+
 /// `field` and `fieldValue` (ADR-030, amendment 2026-12-13): the field an assignment assigned, beside the key in `value`.
 #[test]
 fn an_assignment_to_a_field_has_the_field_and_its_value() {
@@ -4672,11 +4845,11 @@ fn the_login_replay_check_finds_no_difference_across_entries_and_requests() {
     // makes two more keys: the seed moves the clock the login reads (without the seed in the key: "3 differ", the clock).
     assert_eq!(
         checks[0],
-        "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+        "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ"
     );
     assert_eq!(
         checks[1],
-        "login replay check: 6 sessions over 4 keys (a key seen before: 2 sessions, 33%), 2 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+        "login replay check: 6 sessions over 4 keys (a key seen before: 2 sessions, 33%), 2 compared, 0 differ"
     );
 }
 
@@ -5197,7 +5370,7 @@ fn a_large_install_base_gives_one_verdict_with_the_replay_on_off_and_under_the_c
         let lines = if login_row { requests.len() } else { 0 };
         assert_eq!(check.len(), lines, "{shape}: check lines: {check:?}");
         for line in &check {
-            assert!(line.contains(", 0 differ;"), "{shape}: {line}");
+            assert!(line.contains(", 0 differ"), "{shape}: {line}");
         }
         let replays = login_replays(&on[2]).unwrap_or(0);
         assert_eq!(
@@ -5994,6 +6167,8 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "testLineFrames",
             "capturedAssignedField",
             "recordWrites",
+            "recordTransactionEnds",
+            "recordLoads",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));

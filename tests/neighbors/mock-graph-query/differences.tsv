@@ -1,0 +1,85 @@
+# key	entry
+NG Mock Tests::ByValueMockParameter_AssignedInCallee_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
+NG Mock Tests::MockLookupOfAMissingUser_RaisesTheMeasuredError	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_MissingUser
+NG Served Collection Tests::IsGroupMemberOfUserWithoutGroups_AnswersNo	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_Groups
+NG Served Collection Tests::ListHeldAcrossAnUnrelatedAdd_StaysServed	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus
+NG Served Collection Tests::AssignedPlansOfOneUser_AddToAnotherUser_StaysServed	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_AssignedPlans
+NG Served Collection Tests::ListRereadAfterAdd_ShowsTheAdd	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_AssignedPlans
+NG Served Collection Tests::HeldMockPassedByValue_CalleeFillsTheSameMock_StaysServed	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
+NG Served Collection Tests::EmptyCaller_PassedOnByValue_CalleeAssigns_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
+NG Mock Parameter Tests::ByValueMockParameter_OfAnEventPublisher_EmptyVariable_NoMockBuilt_Runs	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no mock is built; main's flag comes from an earlier refused step)
+NG Mock Parameter Tests::ByValueMockParameter_OfAnInterfaceProcedure_EmptyVariable_NoMockBuilt_Runs	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no mock is built; main's flag comes from an earlier refused step)
+NG Mock Parameter Tests::EmptyCaller_CalleeAssignsThenErrors_CallerKeepsTheMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_AssignThenError_Kept)
+NG Mock Parameter Tests::ImplementingCodeunit_InterfaceProcedureCalledDirectly_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
+NG Mock Parameter Tests::ImplementingCodeunit_LocalProcedureCalledDirectly_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
+NG Mock Parameter Tests::ByValueMockParameter_OfAnEventPublisher_SubscriberAssigns_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::ByValueMockParameter_OfAnInterfaceProcedure_ImplementerAssigns_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::ByValueMockParameter_PassedOnByVar_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::CallerHoldsMock_CalleeAssignsAnother_CallerHoldsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::EmptyCaller_ArrayElement_CalleeAssigns_ReachesThatElement	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::EmptyCaller_CalleeAssignsTwice_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::InterfaceImplementer_PassesOnToAHelperInACodeunitWithoutInterface_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::SubscriberByValue_HelperTwoCallsDeepAssigns_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::SubscriberByValue_PassesOnToAHelperThatAssigns_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::VarPublisherParameter_BySubscriberByValue_EmptyVariable_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::VarPublisherParameter_BySubscriberByValue_VariableAlreadySet_CallerHoldsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::InterfaceProcedure_FunctionResultArgument_Runs	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no mock is built; main's flag comes from an earlier refused step)
+NG Mock Parameter Tests::EmptyGlobalByValue_CalleeChangesItByName_KeepsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Mock Parameter Tests::HeldGlobalByValue_CalleeChangesItByName_KeepsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Mock Parameter Tests::GlobalByVar_CalleeChangesItByName_KeepsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::EmptyGlobal_ParamAssignedThenGlobalByName_AllHoldTheGlobalsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::HeldGlobal_ParamAssignedThenGlobalByName_AllHoldTheGlobalsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::EmptyGlobal_ParamAssignedThenGlobalAssignedInTheCallee_AllHoldTheGlobalsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::HeldGlobal_ParamAssignedThenGlobalAssignedInTheCallee_AllHoldTheGlobalsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::EmptyGlobal_GlobalByNameThenParamAssigned_AllHoldTheParametersMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Alias Tests::HeldGlobal_GlobalByNameThenParamAssigned_AllHoldTheParametersMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Alias Tests::HeldGlobal_OldKept_GlobalByName_ParamAssignedOld_AllHoldTheOldMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Alias Tests::EmptyGlobal_GlobalByNameOnly_ParamReadsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::HeldGlobal_GlobalByNameOnly_ParamReadsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::EmptyGlobal_VarParamAssignedThenGlobalByName_AllHoldTheGlobalsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::HeldGlobal_VarParamAssignedThenGlobalByName_AllHoldTheGlobalsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::EmptyGlobal_ParamHandedOnAndAssigned_GlobalReadByNameShowsIt_ThenGlobalByName	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Alias Tests::HeldGlobal_ParamHandedOnAndAssigned_GlobalReadByNameShowsIt_ThenGlobalByName	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Alias Tests::EmptyGlobal_ParamAssignedThenGlobalByNameThenError_GlobalKeepsItsMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_AssignThenError_Kept)
+NG Alias Tests::GlobalToAnotherCodeunit_CalleeAssigns_ReachesTheGlobal	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_PassOtherCodeunit_GetsNew)
+NG Alias Tests::HeldLocalTwice_BothOnlyRead_BothShowIt	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Alias Tests::EmptyGlobal_ParamAssignedThenGlobalPutBackByName_AllEmpty	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::HeldGlobal_ParamAssignedThenGlobalPutBackByName_AllHoldTheOldMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Alias Tests::TwoValueArguments_BothAssigned_Runs	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; no variable, nothing is written back)
+NG Alias Other Codeunit Tests::GlobalToAnotherCodeunit_GlobalReadByNameDuringTheCall_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+NG Alias Twice Tests C::LocalTwice_FirstAssigned_SecondReadDuringTheCall_Refused	REFUSED one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery
+NG Alias Twice Tests E::LocalTwice_FirstHandedOnAndAssigned_Refused	REFUSED one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery
+NG Alias Twice Tests F::LocalTwice_FirstHandedToAnInterfaceAndAssigned_Refused	REFUSED one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery
+NG Alias Twice Tests I::GlobalTwice_GlobalChangedByName_BothRead_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+# The other refused shapes (NG Alias Twice Tests A, B, D, G, H, J, K, L) are not run on both binaries and show no difference: main refuses at DotNet new.
+# Place kinds of the argument (NeighborMockPlaces.al). The other refused rows (ClearAll, K07, K10, K11) are not run on both binaries: main refuses at DotNet new or at lowering.
+NG Place Mock Tests::K01_Global_ReadByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Place Mock Tests::K01_Global_Var_ReadByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Place Mock Tests::K01_Global_Var_WriteByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Place Mock Tests::K01_Global_WriteByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Place Mock Tests::K02_GlobalElementConstIndex_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_ArrayElement_ElementChanges)
+NG Place Mock Tests::K02_GlobalElementConstIndex_Var_ParamOnly_Mock_WrittenBack	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_MissingUser (a var parameter as on main; the difference is that the mock is built)
+NG Place Mock Tests::K03_GlobalElementVarIndex_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_ArrayElement_ElementChanges)
+NG Place Mock Tests::K03_GlobalElementVarIndex_Var_ParamOnly_Mock_WrittenBack	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_MissingUser (a var parameter as on main; the difference is that the mock is built)
+NG Place Mock Tests::K04_Local_ClearAll_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K04_Local_ReadByName_Mock_Copy	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; the parameter is assigned over a held mock)
+NG Place Mock Tests::K04_Local_WriteByName_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K05_LocalElement_ClearAll_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K05_LocalElement_ReadByName_Mock_Copy	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; the parameter is assigned over a held mock)
+NG Place Mock Tests::K05_LocalElement_WriteByName_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K06_ParameterForTheGlobal_ReadByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Place Mock Tests::K06_ParameterForTheGlobal_WriteByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Place Mock Tests::K08_BasePageGlobal_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; a base page global as the argument is not in the probe: follow-up cells)
+NG Place Mock Tests::K09_BasePageElement_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; a base page global as the argument is not in the probe: follow-up cells)
+NG Place Refused Tests::K02_GlobalElementConstIndex_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K02_GlobalElementConstIndex_Var_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K02_GlobalElementConstIndex_Var_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K02_GlobalElementConstIndex_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_Var_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_Var_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K08_BasePageGlobal_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K08_BasePageGlobal_ReadInOwner_Mock_NotMeasured_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K09_BasePageElement_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K09_BasePageElement_ReadInOwner_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs

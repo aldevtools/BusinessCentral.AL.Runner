@@ -195,14 +195,15 @@ fn single_app_by_id(publisher_arg: &str) -> Vec<AppSource> {
 
 #[test]
 fn a_bare_id_names_the_object_of_that_id() {
-    // The bare-id form runs through its own assumption, `subscriber-publisher-by-id`, and through no other.
-    let by_id = vec![assumptions::Assumption::SubscriberPublisherById];
+    // A manual subscriber to an own codeunit's event is a pinned cell (SbiSubscriberByIdTests.al:47): it marks nothing. The same
+    // codeunit's subscriber to an own table is not (the pinned table cell is a non-manual codeunit, :78): it runs through
+    // `subscriber-publisher-by-id`, and through no other.
     let (r, hits) = run(single_app_by_id("51650"), "Ping");
     assert!(al_testkit::boolean(r), "the codeunit subscriber by id runs");
-    assert_eq!(hits, by_id);
+    assert_eq!(hits, vec![]);
     let (r, hits) = run(single_app_by_id("51650"), "Insert");
     assert!(al_testkit::boolean(r), "the table subscriber by id runs");
-    assert_eq!(hits, by_id);
+    assert_eq!(hits, vec![assumptions::Assumption::SubscriberPublisherById]);
 }
 
 /// A second argument that is neither `<Kind>::<name>` nor a bare id is not read: raising the event refuses instead of skipping

@@ -1041,10 +1041,11 @@ fn install_rows_in_the_other_company_stay_answered_without_a_dependency_company_
     all_pass(&o);
 }
 
-// The OnAfterLogin subscribers System Application raises from its Company Triggers subscriber do not run in the other
-// company either: a table the app's own OnAfterLogin subscriber writes is refused there.
+// The OnAfterLogin subscribers System Application raises from its Company Triggers subscriber run in the other company too:
+// the install session raises OnAfterInitialization and OnAfterLogin in every company (IsInstallSessionTests.al:65, :89, :98),
+// so a table the app's own OnAfterLogin subscriber writes holds that row there (flagged `install-company-triggers-all-apps`).
 #[test]
-fn a_table_an_own_login_subscriber_writes_is_refused_in_the_other_company() {
+fn a_table_an_own_login_subscriber_writes_is_answered_in_the_other_company() {
     let dep = "codeunit 150 \"System Initialization\" {
             [IntegrationEvent(false, false)] procedure OnAfterLogin() begin end; }
         codeunit 60801 DepSubs {
@@ -1059,13 +1060,13 @@ fn a_table_an_own_login_subscriber_writes_is_refused_in_the_other_company() {
         EVENTS_MAIN.replace(
             "codeunit 60102 T { Subtype = Test;",
             "codeunit 60102 T { Subtype = Test;
-        [Test] procedure LoginRowInTheOtherCompany() var L: Record LoginRow; begin L.ChangeCompany('My Company'); if L.Get('L') then; end;"
+        [Test] procedure LoginRowInTheOtherCompany() var L: Record LoginRow; begin L.ChangeCompany('My Company'); if not L.Get('L') then Error('no login row'); end;"
         )
     );
     let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
     assert!(
         o.iter()
-            .any(|(_, x)| matches!(x, Outcome::NotRun(r) if r.contains("LoginRow in company My Company"))),
+            .any(|(n, x)| n.contains("LoginRowInTheOtherCompany") && *x == Outcome::Pass),
         "{o:?}"
     );
     assert!(
@@ -1155,4 +1156,62 @@ fn a_row_after_an_exit_on_the_dependency_flag_is_refused_in_the_other_company() 
         matches!(&o[0].1, Outcome::NotRun(r) if r.contains("Constant in company My Company")),
         "{o:?}"
     );
+}
+
+// A report column whose source call raises an error on a record of another company is refused; the same call on the session
+// company's record is wrapped (ColumnSourceErrors.al, corpus PR 2404, and `report-column-source-error`: no cell measures
+// a record moved to another company, so the error keeps main's refusal). The neighbor apps cannot declare a second company.
+#[test]
+fn a_column_error_on_a_record_of_another_company_is_refused() {
+    let src = COMPANY_TABLE.to_string() + "
+        table 60810 ColRow { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }
+        report 60811 ColRep { UseRequestPage = false;
+            dataset { dataitem(Row; ColRow) { column(Id; Row.Id) { } column(Fail; Take(Row.Id)) { } } }
+            var Mode: Integer;
+            procedure SetMode(NewMode: Integer) begin Mode := NewMode; end;
+            procedure Take(I: Integer): Text var Other: Record ColRow; begin
+                if Mode = 1 then Other.ChangeCompany('My Company');
+                Other.Get(999); exit('x'); end; }
+        codeunit 60812 T { Subtype = Test;
+            [Test] procedure SessionCompany() var R: Record ColRow; Rep: Report ColRep; O: OutStream; begin
+                R.Id := 1; R.Insert(); R.Data.CreateOutStream(O); Rep.SetMode(0);
+                asserterror Rep.SaveAs('', ReportFormat::Xml, O);
+                if StrPos(GetLastErrorText(), 'The SourceExpr for report control') <> 1 then Error('%1', GetLastErrorText()); end;
+            [Test] procedure OtherCompany() var R: Record ColRow; Rep: Report ColRep; O: OutStream; begin
+                R.Id := 1; R.Insert(); R.Data.CreateOutStream(O); Rep.SetMode(1);
+                Rep.SaveAs('', ReportFormat::Xml, O); end; }";
+    let o = outcomes(&src);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(matches!(&o[1].1, Outcome::NotRun(_)), "{o:?}");
+}
+
+// An unhandled Message, Confirm or StrMenu in a column's source call, and an error a handler raises, keep main's refusal: the
+// runner's errors `MissingUIHandler` and `TestWrapped:<code>` are not in `WRAPPED_CODES` (`reports/column_source_error.rs`), no cell
+// measures them in a procedure of the report, of a table or of a codeunit.
+#[test]
+fn an_unhandled_dialog_or_a_handler_error_in_a_column_source_call_is_refused() {
+    let src = "
+        table 60820 UiRow { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }
+        report 60821 UiRep { UseRequestPage = false;
+            dataset { dataitem(Row; UiRow) { column(Id; Row.Id) { } column(Ui; Take(Row.Id)) { } } }
+            var Mode: Integer;
+            procedure SetMode(NewMode: Integer) begin Mode := NewMode; end;
+            procedure Take(I: Integer): Text begin
+                if Mode = 1 then Message('m');
+                if Mode = 2 then if Confirm('q') then;
+                if Mode = 3 then if StrMenu('a,b') = 0 then;
+                exit('x'); end; }
+        codeunit 60822 T { Subtype = Test;
+            [Test] procedure Plain() begin Save(1); end;
+            [Test] procedure ConfirmNoHandler() begin Save(2); end;
+            [Test] procedure StrMenuNoHandler() begin Save(3); end;
+            [Test] [HandlerFunctions('RaisingHandler')] procedure HandlerRaises() begin Save(1); end;
+            [MessageHandler] procedure RaisingHandler(Msg: Text) begin Error('handler'); end;
+            local procedure Save(Mode: Integer) var R: Record UiRow; Rep: Report UiRep; O: OutStream; begin
+                R.Id := 1; R.Insert(); R.Data.CreateOutStream(O); Rep.SetMode(Mode);
+                Rep.SaveAs('', ReportFormat::Xml, O); end; }";
+    let o = outcomes(src);
+    for (name, x) in &o {
+        assert!(matches!(x, Outcome::NotRun(_)), "{name}: {o:?}");
+    }
 }

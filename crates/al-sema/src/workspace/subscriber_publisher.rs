@@ -167,7 +167,7 @@ impl Workspace {
     /// For the picked table twin `object` and the event of the subscription: `None` when the subscription is not one the cells
     /// measured, else whether it goes beyond what the corpus pins. The pin (SnUsingTests.al:81/:96, SnOwnNamespaceTests.al:65/:80,
     /// corpus 245ca3a4b) is an `[IntegrationEvent]` the picked twin itself declares, on a twin without an `Access` property. The
-    /// twin-table cells (corpus PR 2378, `TwTable*Tests.al`) add, for any number of twins: `[BusinessEvent]`, the system event
+    /// twin-table cells (corpus PR 2378, `TwTable*Tests.al`) add, for any number of twins: `[BusinessEvent]`, `[InternalEvent]`, the system event
     /// `OnAfterInsertEvent` (`Insert(true)`), an event a table extension of the twin declares, and an `Access = Internal` twin.
     /// Other system events, other `Access` values and an event name that is not exactly one procedure are not measured.
     fn table_subscription_beyond_pin(&self, object: usize, event: &str) -> Option<bool> {
@@ -197,7 +197,7 @@ impl Workspace {
             return None;
         };
         let attribute = |name: &str| routine.attributes().any(|a| a.name().eq_ignore_ascii_case(name));
-        if attribute("BusinessEvent") {
+        if attribute("BusinessEvent") || attribute("InternalEvent") {
             Some(true)
         } else if attribute("IntegrationEvent") {
             Some(internal || *owner != object)
@@ -461,6 +461,7 @@ mod tests {
     fn table_twins_are_picked_at_any_count_and_the_cells_beyond_the_pin_are_assumed() {
         let (a_src, b_src) = TABLES;
         let business_a = "namespace A;\ntable 10 Pub { [BusinessEvent(false)] procedure OnX() begin end; }";
+        let raised_internally = "namespace A;\ntable 10 Pub { [InternalEvent(false)] procedure OnX() begin end; }";
         let internal_a = "namespace A;\ntable 10 Pub { Access = Internal; [IntegrationEvent(false, false)] procedure OnX() begin end; }";
         let third = [(
             "c.al",
@@ -492,6 +493,7 @@ mod tests {
             ),
             (business_a, PING, &third[..], true),
             (internal_a, PING, &third[..], true),
+            (raised_internally, PING, &third[..], true),
         ] {
             let ws = Workspace::load_apps(
                 vec![
