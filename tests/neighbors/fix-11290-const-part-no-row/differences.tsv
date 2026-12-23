@@ -1,0 +1,10 @@
+# key	entry
+NB CN Tests::NoHost_OpenEdit_List	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoHost_OpenView_CardPart	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoHost_OpenEdit_CardPartEditable	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoHost_OpenEdit_EnabledTrue	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoHost_Document	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoRow_OpenEdit_CardPart	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoRow_OpenEdit_EditableTrue	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoRow_NoSrc_OpenView	ASSUMED const-part-shows-no-row (corpus PR 2588)
+NB CN Tests::NoRow_NoSrc_Unlinked_EditableTrue	ASSUMED const-part-shows-no-row (corpus PR 2588)
