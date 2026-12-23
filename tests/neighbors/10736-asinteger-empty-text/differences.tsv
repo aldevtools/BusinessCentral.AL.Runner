@@ -17,7 +17,6 @@ AS DtSet_AsDate::DtSet_AsDate	ASSUMED testpage-field-as-conversions (corpus PR 2
 AS DtSet_AsTime::DtSet_AsTime	ASSUMED testpage-field-as-conversions (corpus PR 2502)
 AS Dur_AsBoolean::Dur_AsBoolean	ASSUMED testpage-field-as-conversions (corpus PR 2502)
 AS Dur_AsInteger::Dur_AsInteger	ASSUMED testpage-field-as-conversions (corpus PR 2502)
-AS EmptyList_AsDateTime::EmptyList_AsDateTime	REFUSED AsDateTime on a TestPage control of this type (BC raises an exception no AL code catches)
 AS Gu_AsDecimal::Gu_AsDecimal	ASSUMED testpage-field-as-conversions (corpus PR 2502)
 AS Gu_AsTime::Gu_AsTime	ASSUMED testpage-field-as-conversions (corpus PR 2502)
 AS I0_AsBoolean::I0_AsBoolean	ASSUMED testpage-field-as-conversions (corpus PR 2502)

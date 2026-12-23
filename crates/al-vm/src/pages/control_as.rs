@@ -68,13 +68,10 @@ fn bad_format(text: &str) -> Signal {
 }
 
 /// An exception of BC's that no AL code catches, so no test can go on past it.
-fn uncatchable(method: &str) -> Signal {
-    match unsupported::<()>(format!(
+pub(super) fn uncatchable(method: &str) -> Signal {
+    Signal::unsupported(format!(
         "{method} on a TestPage control of this type (BC raises an exception no AL code catches)"
-    )) {
-        Err(signal) => signal,
-        Ok(()) => unreachable!("unsupported is always an error"),
-    }
+    ))
 }
 
 /// .NET's number whitespace.
@@ -107,6 +104,13 @@ fn no_time(t: i64, to: &RtType) -> Result<Value, Signal> {
     Err(error_code("The time is not valid.", "InvalidTime"))
 }
 
+/// A hyphen with a digit on both sides, as a date text has.
+fn inner_hyphen(s: &str) -> bool {
+    s.as_bytes()
+        .windows(3)
+        .any(|w| w[0].is_ascii_digit() && w[1] == b'-' && w[2].is_ascii_digit())
+}
+
 fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
     let trimmed = number_trim(text);
     let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
@@ -136,23 +140,27 @@ fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
             }
         },
         RtType::Decimal => {
-            if whole {
-                if let Ok(d) = Decimal::from_str(trimmed) {
-                    return Ok(Value::Decimal(d));
-                }
-            }
             // The rejected texts with a digit that are measured hold a letter (an exponent, a date formula), a time's
             // colon, or a date's slashes or inner hyphens. Any other is left unanswered.
+            // A blank or a word of a Text control is the pinned shape; of a Code or a DateFormula it is measured only.
+            let pinned = matches!(original, Value::Text(_)) && !text.bytes().any(|b| b.is_ascii_digit());
             match ops::convert(original, to) {
                 Ok(d) => Ok(d),
+                // A plus sign before a whole number is measured; no more digits than a Decimal of the runner holds.
+                Err(_) if whole && trimmed == text && trimmed.starts_with('+') && digits.len() <= 17 => {
+                    measured();
+                    Decimal::from_str(digits)
+                        .map(Value::Decimal)
+                        .map_err(|e| Signal::unsupported(e.to_string()))
+                }
                 Err(_)
                     if !text.bytes().any(|b| b.is_ascii_digit())
                         || text
                             .bytes()
                             .any(|b| b.is_ascii_alphabetic() || matches!(b, b':' | b'/'))
-                        || digits.contains('-') =>
+                        || inner_hyphen(digits) =>
                 {
-                    if text.bytes().any(|b| b.is_ascii_digit()) {
+                    if !pinned {
                         measured();
                     }
                     Err(bad_format(text))
@@ -197,7 +205,13 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
             measured();
             Ok(Value::Integer(i32::from(b)))
         }
-        (Held::Boolean(b), RtType::Decimal) => Ok(Value::Decimal(Decimal::from(u8::from(b)))),
+        (Held::Boolean(b), RtType::Decimal) => {
+            // main answered true only.
+            if !b {
+                measured();
+            }
+            Ok(Value::Decimal(Decimal::from(u8::from(b))))
+        }
         (Held::Boolean(b), RtType::Time) => time_of(i64::from(b)),
         (Held::Boolean(_), RtType::Date) => Err(invalid("Boolean", to)),
         (Held::Whole(source, _), RtType::Boolean) => Err(invalid(source, to)),
