@@ -38,6 +38,28 @@ impl BlobBuf {
             assume(Assumption::BlobCompareRecordStates);
         }
     }
+
+    /// The first write, of `len` bytes, into a record's Blob whose stored content nobody loaded (a temporary record read
+    /// with Get, or a copy of such a record): as in a database row's, the record held none of the content, so the write is
+    /// all of it (corpus PR 2574). Writing over from the start gives the same content unless the write is shorter. The pinned
+    /// corpus shows that case for every copy, not for a temporary record's own read ([`BlobBuf::own_temp_read`]): there the
+    /// content is marked until a later write reaches the end of the stored content.
+    pub(crate) fn replace_unread_content(&mut self, len: usize) {
+        let stored = self.bytes.len().max(self.replaced_longer.unwrap_or(0));
+        self.replaced_longer = (self.own_temp_read && len < stored).then_some(stored);
+        self.bytes.clear();
+        self.render_pending = None;
+    }
+
+    /// What stands between AL and the content: the mark of content that is refused, or `None`. Every reader of the content
+    /// asks here, so content that only `blob-compare-record-states` gives ([`BlobBuf::replaced_longer`]) is flagged where it
+    /// becomes visible. A write, a save or a copy is no read.
+    pub fn content_mark(&self) -> Option<&Arc<str>> {
+        if self.replaced_longer.is_some() {
+            assume(Assumption::BlobCompareRecordStates);
+        }
+        self.render_pending.as_ref()
+    }
 }
 
 /// The buffer a second holder of the value in `b` takes: Business Central gives every holder its own Blob content, in
@@ -121,6 +143,7 @@ pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
         loaded,
         fetched: loaded,
         render_pending: b.render_pending.clone(),
+        replaced_longer: b.replaced_longer,
         call_stack_text: b.call_stack_text,
         inserted: b.inserted,
         utf16_binary: b.utf16_binary,

@@ -46,9 +46,7 @@ struct Seen {
 fn seen(b: &BlobRef) -> Result<Seen, Signal> {
     let saved = b.saved();
     let buf: &BlobBuf = &b.borrow();
-    if let Some(mark) = &buf.render_pending {
-        return Err(crate::stream::render_pending_error(mark));
-    }
+    buf.observe()?;
     let loaded = !buf.unread_content && buf.loaded;
     Ok(Seen {
         content: buf.unread_content || !buf.bytes.is_empty(),

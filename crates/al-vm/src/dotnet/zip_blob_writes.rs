@@ -132,11 +132,11 @@ const UTF8_ENCODING: &str = "System.Text.UTF8Encoding+UTF8EncodingSealed";
 pub(super) fn fresh_update_seed(buf: &BlobBuf, opened_at: Option<u32>) -> bool {
     buf.loaded
         && !buf.first_write_truncates
-        && buf.render_pending.is_none()
         && buf.dotnet_view == 0
         && !buf.bytes.is_empty()
         && opened_at == Some(buf.content_edits)
         && buf.write_pos == 0
+        && buf.content_mark().is_none()
 }
 
 /// A copy of OutStream `v` was made: its stamp is dropped. The probes hand .NET a scalar OutStream variable that

@@ -2503,6 +2503,7 @@ impl Value {
                     && a.persisted == b.persisted
                     && a.written == b.written
                     && a.render_pending == b.render_pending
+                    && a.replaced_longer == b.replaced_longer
                     && a.first_write_truncates == b.first_write_truncates
             }
             (Codeunit(_), Codeunit(_))

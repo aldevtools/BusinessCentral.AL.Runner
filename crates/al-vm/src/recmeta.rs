@@ -139,7 +139,7 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         // TestField_Blob_AutoCalcAndSetLoadFields).
         Value::Blob(b) => {
             let buf = b.borrow();
-            if let Some(what) = &buf.render_pending {
+            if let Some(what) = buf.content_mark() {
                 if al_builtins::stream::is_unloaded_write_mark(what) {
                     return Err(al_builtins::stream::render_pending_error(what));
                 }

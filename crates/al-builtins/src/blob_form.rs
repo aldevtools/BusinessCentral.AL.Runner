@@ -66,6 +66,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         never_loaded_insert,
         temp_read,
         own_temp_read,
+        replaced_longer,
         utf16_binary,
         call_stack_text,
         unicode_read,
@@ -119,6 +120,8 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
             put_str(out, mark);
         }
     }
+    // A mark stands for content of at least one byte, so 0 is no mark.
+    put_u64(out, replaced_longer.unwrap_or(0) as u64);
     put_u32(out, *dotnet_view);
     put_u8(out, assigned_write_byte(*assigned_write));
     put_u8(out, unicode_read.map_or(0, |e| 1 + encoding_byte(e)));
@@ -152,6 +155,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         1 => Some(r.str()?.into()),
         _ => return None,
     };
+    let replaced_longer = Some(usize::try_from(r.u64()?).ok()?).filter(|n| *n > 0);
     let dotnet_view = r.u32()?;
     let assigned_write = assigned_write_of(r.u8()?)?;
     let unicode_read = match r.u8()? {
@@ -183,6 +187,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         never_loaded_insert: on(NEVER_LOADED_INSERT),
         temp_read: on(TEMP_READ),
         own_temp_read: on(OWN_TEMP_READ),
+        replaced_longer,
         call_stack_text: on(CALL_STACK_TEXT),
         utf16_binary: on(UTF16_BINARY),
         unicode_read,
@@ -269,6 +274,7 @@ impl BlobBuf {
             never_loaded_insert,
             temp_read,
             own_temp_read,
+            replaced_longer,
             utf16_binary,
             call_stack_text,
             unicode_read,
@@ -309,6 +315,7 @@ impl BlobBuf {
             ("never_loaded_insert", *never_loaded_insert == other.never_loaded_insert),
             ("temp_read", *temp_read == other.temp_read),
             ("own_temp_read", *own_temp_read == other.own_temp_read),
+            ("replaced_longer", *replaced_longer == other.replaced_longer),
             ("utf16_binary", *utf16_binary == other.utf16_binary),
             ("call_stack_text", *call_stack_text == other.call_stack_text),
             ("unicode_read", *unicode_read == other.unicode_read),
@@ -366,6 +373,7 @@ mod tests {
             never_loaded_insert: true,
             temp_read: true,
             own_temp_read: true,
+            replaced_longer: Some(8),
             utf16_binary: true,
             call_stack_text: true,
             unicode_read: Some(Encoding::Windows),

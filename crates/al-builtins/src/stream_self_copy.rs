@@ -218,7 +218,7 @@ pub(crate) fn shared_start(out: &BlobRef, src: &InState) -> Option<Start> {
     // A stream sees no bytes of a Blob a stored row did not load (`BlobBuf::visible`): StoredRows_Copy, StoredRowGet_CopyCount3_Error.
     let loaded_with_bytes = (buf.loaded, buf.bytes.is_empty()) == (true, false);
     let unread_row = (buf.loaded, buf.db_row) == (false, true);
-    if !(buf.render_pending.is_none() && (loaded_with_bytes || unread_row)) {
+    if !((loaded_with_bytes || unread_row) && buf.content_mark().is_none()) {
         return None;
     }
     let start = Start {

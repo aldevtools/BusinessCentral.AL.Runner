@@ -281,7 +281,7 @@ impl Session {
                                     let logo = match &rec.borrow().fields[i] {
                                         Value::Blob(b) => {
                                             let b = b.borrow();
-                                            if let Some(what) = b.render_pending.as_deref()
+                                            if let Some(what) = b.content_mark()
                                                 && al_builtins::stream::is_unloaded_write_mark(what)
                                             {
                                                 return Err(al_builtins::stream::render_pending_error(what));

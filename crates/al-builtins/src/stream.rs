@@ -134,6 +134,9 @@ pub struct BlobBuf {
     /// it. A shorter write into it is measured by corpus PR 2574 only. Into any second holder's copy the pinned corpus
     /// shows that the write is all of the content: corpus:"LT BC4 ByValue Temp", corpus:"LT FieldRef Blob Copy".
     pub own_temp_read: bool,
+    /// The length of the stored content that a shorter write into an `own_temp_read` buffer took the place of
+    /// (`replace_unread_content`). Every copy of the content keeps it; a read of the content is flagged (`content_mark`).
+    pub replaced_longer: Option<usize>,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
     /// (corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator `utf16` and `utf16terminated` read `4|w` of 77 00 F6 00 72 00, corpus:"LT PnE Stream Read"/ReadTextLength_Encodings `utf16len4`
@@ -408,7 +411,7 @@ pub fn take_pending_observation() -> Option<Signal> {
 impl BlobBuf {
     /// Refuses a look at the buffer when it is pending (ADR-040).
     pub fn observe(&self) -> Result<(), Signal> {
-        match &self.render_pending {
+        match self.content_mark() {
             Some(report) => Err(render_pending_error(report)),
             None => Ok(()),
         }
@@ -584,15 +587,7 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
     let replaces = buf.render_pending.as_deref() == Some(UNLOADED_WRITE)
         && (buf.write_pos, buf.never_loaded_insert, bytes.is_empty()) == (0, false, false);
     if replaces {
-        // The row of a temporary record read with Get, or a copy of a record nobody loaded: as a database row's, the record
-        // held none of the content, so the write is all of it (corpus PR 2574). Writing over from the start gives the same
-        // content unless the write is shorter than the buffer. The pinned corpus shows it for every copy, not for a temporary
-        // record's own read (`BlobBuf::own_temp_read`).
-        if bytes.len() < buf.bytes.len() && buf.own_temp_read {
-            crate::assumptions::assume(crate::assumptions::Assumption::BlobCompareRecordStates);
-        }
-        buf.bytes.clear();
-        buf.render_pending = None;
+        buf.replace_unread_content(bytes.len());
     }
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
@@ -611,6 +606,7 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
             buf.write_pos = 0;
             at = 0;
             buf.render_pending = None;
+            buf.replaced_longer = None;
         }
     }
     note_write(&mut buf);
@@ -638,7 +634,9 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
     }
-    (appended, buf.write_pos)
+    let end = buf.write_pos;
+    buf.replaced_longer = buf.replaced_longer.filter(|stored| end < *stored);
+    (appended, end)
 }
 
 /// How text becomes bytes in a stream. MSDos is code page 437 and the default (corpus:"Probe Streams Contracts":
@@ -1156,7 +1154,7 @@ impl InState {
             Source::Snapshot(d) => f(d),
             Source::Live(b) => {
                 let buf = b.borrow();
-                if let Some(report) = &buf.render_pending {
+                if let Some(report) = buf.content_mark() {
                     // The stream sees nothing; the builtin that asked is refused when it returns.
                     note_pending_observation(report);
                     return f(&[]);
@@ -1438,6 +1436,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     buf.written = true;
     buf.inserted = false;
     buf.render_pending = None;
+    buf.replaced_longer = None;
     Ok(Value::Text(name.into()))
 }
 
@@ -1595,9 +1594,7 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
             }
             if let Source::Live(b) = &s.source {
                 let buf = b.borrow();
-                if let Some(report) = &buf.render_pending {
-                    return Err(render_pending_error(report));
-                }
+                buf.observe()?;
                 if !buf.loaded {
                     return unsupported(
                         "DotNet ImageHandler of an InStream on a Blob a stored row did not load (not measured)",
@@ -1765,9 +1762,7 @@ fn with_in_core<T>(
             // One borrow of the buffer for the pending render and the use count.
             if let Source::Live(b) = &s.source {
                 let mut buf = b.borrow_mut();
-                if let Some(report) = &buf.render_pending {
-                    return Err(render_pending_error(report));
-                }
+                buf.observe()?;
                 buf.line_breaks.in_uses += 1;
                 crate::file_streams::in_use_check(&mut buf)?;
             }
@@ -1811,7 +1806,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     };
     crate::stream_live_view::follow(s);
     let mut live = match &s.source {
-        Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
+        Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.content_mark().is_none())?.into(),
         Source::Snapshot(_) => None,
     };
     if let Err(e) = crate::file_streams::read_check(&mut live) {
