@@ -1051,7 +1051,7 @@ impl Session {
             None => false,
         };
         // Before the ShareTable error (Copy_RecTemp_SrcFresh_NoConn_ShareTrue of corpus PR 2581, and for a RecordRef
-        // Copy_RefTemp_FromFresh_NoConn_ShareTrue of corpus PR 2590).
+        // RecordRef_Copy_RefTemp_FromFresh_NoConn_ShareTrue of corpus PR 2590).
         self.open_crm_record(src)?;
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
