@@ -1228,6 +1228,9 @@ pub struct RowOrigin {
     /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
     /// (al-vm `records/xrec_buffer_cells.rs`).
     pub read_at: Option<WriteLogMark>,
+    /// The variable's own Rename moved the origin to the row version it gave (al-vm `origin_after_rename`), also after a
+    /// later own Modify. Read only by `stale_delete_one_commit`, whose probe renames nothing.
+    pub renamed: bool,
 }
 
 /// A position in the open transaction's write log (al-vm `OpenTx::writes`), with how many transactions had ended then: the
@@ -1275,6 +1278,7 @@ impl PartialEq for RowOrigin {
             from_find,
             read_by: _,
             read_at: _,
+            renamed: _,
         } = *self;
         (
             own_write,
@@ -1311,6 +1315,7 @@ impl RowOrigin {
             from_find: false,
             read_by: ReadBy::NoRead,
             read_at: None,
+            renamed: false,
         }
     }
 }

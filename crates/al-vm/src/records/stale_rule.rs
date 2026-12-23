@@ -31,7 +31,7 @@ use super::*;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::state::{ReadSource, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{ReadBy, RowOrigin};
+use al_builtins::value::{ReadBy, RowOrigin, VersionHow, VersionVia};
 
 /// Whether `r` is a Get of the row `pk` of `t` in `company`.
 fn is_get_of(r: &crate::state::OpenRead, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
@@ -143,6 +143,64 @@ impl Session {
             }
             None => Ok(StaleVerdict::Refused),
         }
+    }
+
+    /// Whether the stale buffer `rec` (row version at field `i`) is one whose Delete runs its delete hooks before it is
+    /// refused, one Commit after its write. The caller has the refused verdict in a transaction that wrote and locked
+    /// nothing, a statement-form Delete of a Record variable, a table with a hook and no extension delete trigger or
+    /// database trigger. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
+    /// record/crud/StaleDeleteTriggers.al, codeunit "SDL Stale Delete"): the version is from the variable's own Insert
+    /// (:261-:298), or its own Modify after that Insert (:221-:258), and exactly one Commit came after it.
+    pub(super) fn stale_delete_one_commit(&self, rec: &Rec, i: usize) -> bool {
+        let r = rec.borrow();
+        let Value::BigInteger(mine) = r.fields[i] else {
+            return false;
+        };
+        let own_write = r.row_origin.is_some_and(|o| {
+            o.version == mine
+                && o.commits + 1 == self.commits
+                && o.own_write
+                && !o.read_in_write_tx
+                && !o.lock_only
+                && !o.from_find
+                && o.read_by == ReadBy::NoRead
+                && !o.renamed
+        });
+        let own_insert_or_modify = r.version_entry.0.as_ref().is_some_and(|e| {
+            e.via == VersionVia::Own
+                && !e.deleted
+                && e.source.version == mine
+                && matches!(e.source.how, VersionHow::OwnInsert | VersionHow::OwnModify)
+        });
+        own_write && own_insert_or_modify
+    }
+
+    /// The delete hooks of a `stale_delete_one_commit` Delete ran: refuse if they did what no cell has them do. The
+    /// measured ones log, raise, or delete rows of another table (StaleDeleteTriggers.al:221-:298); one that commits,
+    /// locks, rolls back, writes the table or changes the buffer's version may let BC's Delete answer otherwise.
+    pub(super) fn stale_delete_hooks_left_the_row(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        i: usize,
+        mine: i64,
+        commits: u64,
+    ) -> Result<(), Signal> {
+        // `stale_writes_noted`, not `writes_all_noted`: the measured trigger may DeleteAll another table in one step.
+        let untouched = self.commits == commits
+            && !self.tx.rolled_back
+            && !self.tx.open.locks.any()
+            && self.stale_writes_noted()
+            && self.tx.open.writes.iter().all(|w| w.table != t.object)
+            && matches!(rec.borrow().fields[i], Value::BigInteger(v) if v == mine);
+        if !untouched {
+            return unsupported(format!(
+                "a Delete through a stale {} buffer, with triggers or events: not pinned",
+                t.name
+            ));
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StaleDeleteTriggersOneCommit);
+        Ok(())
     }
 
     /// Whether the open transaction holds a lock of a locking ReadIsolation read.

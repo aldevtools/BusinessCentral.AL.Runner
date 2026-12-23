@@ -1,0 +1,7 @@
+# key	entry
+# The "fail" heads of the served rows are the log the test does not expect: it names what ran before DB:RecordChanged.
+# Every test without a row keeps main's result.
+SDN Tests::TriggerAndNoSubscriber	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::SubscribersAndNoTrigger	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::SubscribersDeleteFalse	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)
+SDN Tests::OwnModifyAfterInsert	ASSUMED stale-delete-triggers-one-commit (corpus PR 2626)

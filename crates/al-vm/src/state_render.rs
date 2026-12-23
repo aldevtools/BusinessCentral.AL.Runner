@@ -395,6 +395,7 @@ impl<'a> Render<'a> {
             from_find,
             read_by,
             read_at,
+            renamed,
         } = *o;
         let facts = (
             own_write,
@@ -405,6 +406,7 @@ impl<'a> Render<'a> {
             from_find,
             read_by,
             read_at.map(|m| self.log_mark(m)),
+            renamed,
         );
         format!("{} {}", self.version_of(temp, version), content(&facts))
     }
