@@ -59,14 +59,6 @@ codeunit 79140 "NB Twin Tests"
     end;
 
     [Test]
-    procedure PageExtMemberOnlyTwinHas()
-    var
-        Card: Page "NB Item Card";
-    begin
-        Check(Card.MemberOnlyTwinHas());
-    end;
-
-    [Test]
     procedure PageExtBareWithGlobalOfTwin()
     var
         Card: Page "NB Item Card";
@@ -225,4 +217,12 @@ codeunit 79140 "NB Twin Tests"
         Q.Close();
     end;
 
+    // Last: a refusal flags every test that runs after it.
+    [Test]
+    procedure PageExtMemberOnlyTwinHas()
+    var
+        Card: Page "NB Item Card";
+    begin
+        Check(Card.MemberOnlyTwinHas());
+    end;
 }
