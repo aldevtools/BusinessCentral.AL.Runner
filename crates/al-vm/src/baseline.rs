@@ -10,9 +10,13 @@
 
 use crate::Session;
 use crate::storage_kind::{StorageKind, StorageKinds};
+use al_builtins::assumptions::Assumption;
 
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
+
+/// Number sequences (company, name) with the assumption a later codeunit's calls on them pass.
+pub(crate) type LaterCodeunitMarks = std::collections::BTreeSet<((String, String), Assumption)>;
 
 /// What a session keeps of the baseline run; see the module comment.
 #[derive(Clone)]
@@ -52,10 +56,11 @@ pub struct Baseline {
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
-    /// The number sequences whose state the later codeunits get from the rule of assumption `later-codeunit-sequences`
-    /// ([`Session::carry_numbers_taken`]): a later codeunit's call on one passes `assume`. Not part of the bytes; a frozen
-    /// copy keeps it.
-    pub later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
+    /// The number sequences whose state the later codeunits get from an assumption, with that assumption: a later
+    /// codeunit's call on one passes `assume` ([`Session::carry_numbers_taken`] for `later-codeunit-sequences`, a Delete
+    /// an asserterror kept under Disabled isolation for `disabled-delete-outlives-asserterror`). Not part of the bytes; a
+    /// frozen copy keeps it.
+    pub later_codeunit_sequences: LaterCodeunitMarks,
     /// The sequences a test method of an earlier codeunit under RequiredTestIsolation = Disabled inserted and committed
     /// (al-testrun `numbers_taken.rs` `disabled_unpinned`): every NumberSequence call on one in a session started from this
     /// baseline passes through assumption `disabled-test-sequence-next-codeunit` (`Session::check_unmeasured_sequence`).
@@ -431,7 +436,7 @@ impl Baseline {
         (self
             .later_codeunit_sequences
             .difference(&start.later_codeunit_sequences))
-        .any(|k| start.sequences.contains_key(k))
+        .any(|(k, _)| start.sequences.contains_key(k))
     }
 
     /// This baseline with the rows of `start` in place of its own (every table and company), and everything else as it
@@ -660,7 +665,8 @@ impl Session {
             .map(|(k, _)| k.clone())
             .collect();
         // The one place the marks go to the later codeunits, ahead of every return below.
-        b.later_codeunit_sequences.extend(served);
+        b.later_codeunit_sequences
+            .extend(served.into_iter().map(|k| (k, Assumption::LaterCodeunitSequences)));
         b.later_codeunit_sequences
             .extend(self.later_codeunit_sequences.iter().cloned());
         for (k, then) in &b.sequences {
