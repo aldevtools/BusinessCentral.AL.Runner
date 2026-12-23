@@ -9,11 +9,12 @@
 //! - `StrSubstNo`, `Error`, `Message` and a Text or Code target read the caption of a `FieldRef.Value`: [`read_text`].
 //! - `Format` of the Variant (`System.Format#1`, `System.Format#2`, `System.FormatVariant#1`) reads the captions in the
 //!   forms the probe measured, under the language it measured: [`format`]. Where that gives another result than the member
-//!   names give, the run marks the assumption. Every other form and language gets main's result.
+//!   names give, the run marks the assumption. Every other form and language gives the result of
+//!   those names.
 //! - A builtin that has the Variant as its receiver (the `Variant.Is*` methods) reads the Option with the member names:
 //!   [`call_on_receiver`]. So does .NET marshalling (al-vm `dotnet::value_to_wire`, through [`read`]).
 //! - Into another Variant it stays as it is.
-//! - Every other reader gets the Option with the member names: the value main put into the Variant ([`read`]).
+//! - Every other reader gets the Option with the member names: [`read`].
 //!
 //! Entry points: `from_builtin`, `read`, `call_on_receiver`, `format`.
 
@@ -22,8 +23,8 @@ use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::value::{CaptionedOption, OptionSource, Value};
 
 /// `Variant.FromOptionField#1`: the Option with the source captions (the field's value converted by the lowering), the
-/// field's value as main put it into the Variant (the Option with the member names) and the numbers of the field's table and
-/// of the field.
+/// field's value with the member names, the numbers of the field's table and of the field, and whether an assignment put it
+/// into the Variant (`OptionSource::Field`).
 pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
     match a {
         [
@@ -31,6 +32,7 @@ pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
             Value::Option(o, members),
             Value::Integer(table),
             Value::Integer(field),
+            Value::Boolean(assigned),
         ] if o == ordinal => Ok(Value::CaptionedOption(Box::new(CaptionedOption {
             ordinal: *ordinal,
             members: members.clone(),
@@ -38,10 +40,11 @@ pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
             field: *field,
             source: OptionSource::Field {
                 captions: captions.clone(),
+                assigned: *assigned,
             },
         }))),
         _ => unsupported(
-            "Variant.FromOptionField without the field's Option value with captions, with members, its table and its field",
+            "Variant.FromOptionField without the field's Option value with captions, with members, its table, its field and its place",
         ),
     }
 }
@@ -78,7 +81,7 @@ pub fn read(v: Value, into_variant: bool) -> Value {
 }
 
 /// `native` on receiver `r` and `args`. A receiver that holds a `CaptionedOption` (a `Variant.Is*` method) is read as the
-/// Option with the member names, main's value; the receiver itself keeps what it holds.
+/// Option with the member names; the receiver itself keeps what it holds.
 #[inline]
 pub fn call_on_receiver(
     native: NativeFn,
@@ -164,7 +167,7 @@ fn measured_form(args: &[Value], string: bool) -> bool {
 /// format string).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Translated {
-    /// No length, with no format or format number 0, 2 or 9, of either source (corpus:"LT DK Tests"/OptionFieldFormats
+    /// No length, with no format or format number 0, 2 or 9, of a `FieldRef.Value` or an assigned field (corpus:"LT DK Tests"/OptionFieldFormats
     /// `variant_of_fieldref`, `variant_of_field`), and format number 1 of a `FieldRef.Value` (`fieldref_f1`).
     Pinned,
     /// A length with no format, `<Text>`, `<Number>` or `<Standard Format,0>` of a `FieldRef.Value`
@@ -200,15 +203,15 @@ impl Translated {
 /// What `Format` of `c` shows instead of the names it was read with, and the assumption that covers it (`None`: pinned).
 fn formatted(ctx: &dyn Ctx, c: &CaptionedOption, args: &[Value], string: bool) -> Option<(Value, Option<Assumption>)> {
     match &c.source {
-        OptionSource::Field { captions } if ctx.source_option_captions_in_force(c.table) => measured_form(args, string)
-            .then(|| {
-                let pinned = Translated::of(args, string, false) == Some(Translated::Pinned);
-                let assumed = (!pinned).then_some(Assumption::VariantOfOptionFieldCaption);
-                (Value::Option(c.ordinal, captions.clone()), assumed)
-            }),
-        OptionSource::Field { .. } => {
-            Translated::of(args, string, false)?;
-            Some((in_force(ctx, c)?, None))
+        OptionSource::Field { captions, assigned } => {
+            let captioned = if ctx.source_option_captions_in_force(c.table) {
+                measured_form(args, string).then(|| Value::Option(c.ordinal, captions.clone()))?
+            } else {
+                Translated::of(args, string, false)?;
+                in_force(ctx, c)?
+            };
+            let pinned = *assigned && Translated::of(args, string, false) == Some(Translated::Pinned);
+            Some((captioned, (!pinned).then_some(Assumption::VariantOfOptionFieldCaption)))
         }
         // The pinned case reads and formats in one language; a language set between the two is measured by the probe only
         // (TranslatedOptionValueReadersDa.al `LanguageSwitchAfterRead`).
@@ -275,6 +278,7 @@ mod tests {
             field: 3,
             source: OptionSource::Field {
                 captions: Arc::from(vec![" ".to_string(), "Open Cap".into(), "Closed Cap".into()]),
+                assigned: true,
             },
         }))
     }

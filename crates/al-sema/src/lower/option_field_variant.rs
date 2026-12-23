@@ -7,7 +7,7 @@
 use super::*;
 
 /// Where a Variant gets the field's value, as far as the probe measured it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VariantPlace {
     /// A variable of the routine's `var` section, assigned (`V := Row.Opt`, OptionEnumTextConversion.al:164, :199).
     DeclaredLocal,
@@ -65,6 +65,9 @@ impl Lowerer<'_> {
                 ir::Arg::Value(value),
                 ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(table))),
                 ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(field))),
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(
+                    place == VariantPlace::DeclaredLocal,
+                ))),
             ],
             ret_used: true,
         })

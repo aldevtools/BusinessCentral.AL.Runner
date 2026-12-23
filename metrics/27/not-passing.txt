@@ -5332,7 +5332,6 @@
 82814 Prom_Pure_Modal
 82814 Prom_Pure_Modal_Caption
 82814 Prom_Pure_Modal_CaptionFirst
-82864 OptionFieldFormats
 82898 Cross_ReadAll
 82913 Cross_ReadAll
 82984 DeclarationOrder_TablesAndFields

@@ -81,7 +81,7 @@ fn plain_heap(p: &Plain) -> usize {
             .members
             .iter()
             .chain(match &c.source {
-                OptionSource::Field { captions } => captions.iter(),
+                OptionSource::Field { captions, .. } => captions.iter(),
                 OptionSource::FieldRef { .. } => [].iter(),
             })
             .map(|n| size_of::<String>() + n.len())
