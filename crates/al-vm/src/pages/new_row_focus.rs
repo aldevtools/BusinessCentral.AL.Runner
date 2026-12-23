@@ -100,11 +100,14 @@ impl Session {
         };
         let read = control.is_some_and(|(_, args)| args.is_empty()) && Self::field_read(m);
         let after = host.borrow().typed_new_row;
-        if let Some((i, _)) = control.filter(|_| !read && after != TypedRow::None) {
+        // Any call on a control of the host but a field read, its built-in actions among them, is in no cell.
+        if target.is_some() && Rc::ptr_eq(&host, st) && !read && after != TypedRow::None {
             // Another control outside the key takes the focus: main inserts the row there too.
-            let inserts = matches!(m, PageMethod::SetValue | PageMethod::Activate)
-                && host.borrow().focus != Some(i)
-                && self.control_outside_key(&host, i);
+            let inserts = control.is_some_and(|(i, _)| {
+                matches!(m, PageMethod::SetValue | PageMethod::Activate)
+                    && host.borrow().focus != Some(i)
+                    && self.control_outside_key(&host, i)
+            });
             host.borrow_mut().typed_new_row = if inserts { TypedRow::None } else { TypedRow::Unmeasured };
         }
         let Some(was) = host.borrow().new_row_focus_was else {
@@ -148,8 +151,15 @@ impl Session {
         let after = st.borrow().typed_new_row;
         st.borrow_mut().typed_new_row = match m {
             PageMethod::Close => after,
-            PageMethod::Caption
+            PageMethod::Ascending
+            | PageMethod::Caption
+            | PageMethod::CurrentKey
             | PageMethod::Editable
+            // `TestPage.Filter`, the handle alone.
+            | PageMethod::Filter
+            | PageMethod::GetField
+            | PageMethod::GetFilter
+            | PageMethod::IsExpanded
             | PageMethod::ValidationErrorCount
             | PageMethod::GetValidationError
                 if after != TypedRow::None =>

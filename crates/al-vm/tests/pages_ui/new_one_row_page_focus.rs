@@ -99,6 +99,17 @@ codeunit 52825 C
         H.FindFirst();
         exit(H.Name);
     end;
+    procedure PartReadAfterFilterRead(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        s := P.Filter.GetFilter("No.");
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit(H.Name);
+    end;
     procedure PartReadAfterSecondTyped(): Text
     var P: TestPage "NRF Card Lines"; s: Text;
     begin
@@ -566,7 +577,11 @@ fn a_linked_part_field_read_saves_the_typed_new_row() {
 /// refuses nothing, as on main.
 #[test]
 fn another_host_call_before_the_part_read_saves_nothing() {
-    for routine in ["PartReadAfterHostAssert", "PartReadAfterSameControlTypedAgain"] {
+    for routine in [
+        "PartReadAfterHostAssert",
+        "PartReadAfterSameControlTypedAgain",
+        "PartReadAfterFilterRead",
+    ] {
         assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", routine)), "", "{routine}");
     }
 }
