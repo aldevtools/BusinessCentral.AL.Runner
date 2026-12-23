@@ -332,27 +332,24 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                 std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::Empty)),
             )
         }
-        // A cleared XmlElement is an unassigned one and a cleared XmlNode an empty one; another variable that holds the same
-        // node keeps it, and the node stays in its document (corpus branch al-runtime-rs-staging-ul b753d3fb7a,
+        // A cleared XmlElement or XmlAttribute is an unassigned one and a cleared XmlNode an empty one; another variable that
+        // holds the same node keeps it, and the node stays in its document (corpus branch al-runtime-rs-staging-ul b753d3fb7a,
         // corpus:"LT UL Clear Xml Ref"/ClearXmlElement_SecondVariable, corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable).
-        Value::Library(name, _) if matches!(name.as_str(), "XmlElement" | "XmlNode") => {
+        // An XmlAttribute that holds one reads as unassigned after the Clear (corpus:"LT Y7 Xml Attr Get Missing"/
+        // Y7_AttrGet_EmptyNamespace_Expression); what its other holders keep is the assumption. One never assigned (a failed
+        // Create) stays so (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace).
+        Value::Library(name, h) if matches!(name.as_str(), "XmlElement" | "XmlNode" | "XmlAttribute") => {
+            if name.as_str() == "XmlAttribute" && !matches!(&*h.borrow(), crate::value::LibraryValue::Empty) {
+                crate::assumptions::assume(crate::assumptions::Assumption::ClearHeldXmlAttribute);
+            }
+            // The cell keeps the mark of a cleared variable, so a later read tells it from a never-assigned one
+            // (`xml/emptied.rs`, `xml/attr_context.rs`).
             let cleared = Value::Library(name.clone(), Default::default());
             crate::xml::mark_cleared(&cleared);
             cleared
         }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).
-        // Clear of an XmlAttribute that was never assigned (a failed Create) changes nothing
-        // (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace). One that holds an attribute is not pinned.
-        Value::Library(name, h)
-            if name.as_str() == "XmlAttribute" && matches!(&*h.borrow(), crate::value::LibraryValue::Empty) =>
-        {
-            // The cell keeps the mark of a cleared variable, so a later SelectNodes tells it from a never-assigned one
-            // (`xml/attr_context.rs`).
-            let cleared = Value::Library(name.clone(), Default::default());
-            crate::xml::mark_cleared(&cleared);
-            cleared
-        }
         Value::Library(name, _) if name.as_str() == "XmlNodeList" => Value::Library(
             name.clone(),
             std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::XmlList(
