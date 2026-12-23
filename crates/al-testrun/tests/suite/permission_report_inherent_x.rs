@@ -1481,12 +1481,7 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_
     // A report that reads CurrReport.ObjectId in its OnPreReport (or in a reportextension's) is refused with main's text, in either session.
     let text = "Report \"RX Curr X\": report property inherentpermissions is not supported yet";
     let ext = "Report \"RX Ext Curr X\": report property inherentpermissions is not supported yet";
-    for test in [
-        "CurrReportObjectId_Running",
-        "CurrReportObjectId_Unrestricted",
-        "ExtCurrReportObjectId_Restricted",
-        "ExtCurrReportObjectId_Unrestricted",
-    ] {
+    for test in ["CurrReportObjectId_Running", "ExtCurrReportObjectId_Restricted"] {
         let text = if test.starts_with("Ext") { ext } else { text };
         match &result(test).outcome {
             Outcome::NotRun(why) => assert_eq!(why, text, "{test}"),
@@ -1494,6 +1489,9 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_a_restricted_
         }
         assert_eq!(result(test).assumptions.len(), 0, "{test}: nothing is assumed");
     }
+    // Without lowered permissions the property decides nothing.
+    served("CurrReportObjectId_Unrestricted");
+    served("ExtCurrReportObjectId_Unrestricted");
 }
 
 /// Receivers of a builtin on a variable of a declaring report (`refuse_declaring_variable_use`): a global variable, a `var` parameter of a
@@ -1622,20 +1620,19 @@ codeunit 51903 "RV Tests"
 "#;
 
 #[test]
-fn a_builtin_on_a_global_a_parameter_or_an_array_element_of_a_declaring_report_is_refused() {
-    let rt = run_app(RECEIVERS);
-    assert_eq!(rt.results().len(), 20);
-    for r in rt.results() {
-        match &r.outcome {
-            Outcome::NotRun(why) => assert!(
-                why.contains("report property inherentpermissions is not supported yet")
-                    || why.contains("declares InherentPermissions or InherentEntitlements, outside the starts served"),
-                "{}: {why}",
-                r.test
-            ),
-            o => panic!("{}: {o:?}", r.test),
-        }
-        assert_eq!(r.assumptions.len(), 0, "{}: nothing is assumed", r.test);
+fn a_builtin_on_a_global_a_parameter_or_an_array_element_of_a_declaring_report_runs_as_on_its_twin() {
+    let (own, twin) = (
+        run_app(RECEIVERS),
+        run_app(&RECEIVERS.replace("InherentPermissions = X;", "")),
+    );
+    assert_eq!(own.results().len(), 20);
+    for (r, t) in own.results().iter().zip(twin.results()) {
+        assert_eq!((&r.test, &r.outcome), (&t.test, &t.outcome));
+        assert!(
+            r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
+            "{}",
+            r.test
+        );
     }
 }
 
@@ -1676,35 +1673,28 @@ fn the_static_layout_readers_and_the_substitute_id_answer_as_main_in_every_sessi
     }
 }
 
-/// The facts of a report that no cell of corpus PR 2136 measured are read by the gate, each one: the report's `Permissions`,
-/// `UseTemporary`, `RequestFilterFields`, a nested data item without a link, a third data item, no data item, a local or a public
-/// procedure, a caption column, a labels section, `DefaultLayout` with `RDLCLayout`, and `OnQueryClosePage`. Each is main's refusal,
-/// before anything of the report runs, with no assumption.
+/// No feature of the report decides a start without lowered permissions: the report's `Permissions`, `UseTemporary`,
+/// `RequestFilterFields`, a nested data item without a link, a third data item, no data item, a local or a public procedure, a caption
+/// column, a labels section, `DefaultLayout` with `RDLCLayout`, `OnQueryClosePage` and an OnInitReport.
 #[test]
-fn a_report_feature_without_a_cell_is_main_refusal_and_assumes_nothing() {
-    let mut bad = Vec::new();
-    for (test, report) in [
-        ("Permissions_X_Unr", "RX Permissions X"),
-        ("UseTemporary_X_Unr", "RX Use Temp X"),
-        ("RequestFilterFields_X_Unr", "RX Req Filter X"),
-        ("NestedWithoutLink_X_Unr", "RX Nested No Link X"),
-        ("ThreeItems_X_Unr", "RX Three Items X"),
-        ("NoDataItem_X_Unr", "RX No Item X"),
-        ("LocalProcedure_X_Unr", "RX Local Proc X"),
-        ("PublicProcedure_X_Unr", "RX Public Proc X"),
-        ("CaptionColumn_X_Unr", "RX Caption Col X"),
-        ("Labels_X_Unr", "RX Labels X"),
-        ("DefaultLayout_X_Unr", "RX Default Layout X"),
-        ("OnQueryClosePage_X_Unr", "RX Query Close X"),
-        ("PinWithInit_X_Unr", "RX Pin Init X"),
+fn no_feature_of_the_report_decides_a_start_without_lowered_permissions() {
+    for test in [
+        "Permissions_X_Unr",
+        "UseTemporary_X_Unr",
+        "RequestFilterFields_X_Unr",
+        "NestedWithoutLink_X_Unr",
+        "ThreeItems_X_Unr",
+        "NoDataItem_X_Unr",
+        "LocalProcedure_X_Unr",
+        "PublicProcedure_X_Unr",
+        "CaptionColumn_X_Unr",
+        "Labels_X_Unr",
+        "DefaultLayout_X_Unr",
+        "OnQueryClosePage_X_Unr",
+        "PinWithInit_X_Unr",
     ] {
-        let r = result(test);
-        let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
-        if r.outcome != Outcome::NotRun(refused) || !r.assumptions.is_empty() {
-            bad.push(format!("{test}: {:?} {:?}", r.outcome, r.assumptions));
-        }
+        served(test);
     }
-    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 /// The single-feature round 6 reports of RDLC (R1 DefaultLayout and RDLCLayout, R2 a nested temporary item, R3 a column from a local procedure)
@@ -1715,24 +1705,19 @@ fn the_single_feature_rdlc_reports_of_round_6_are_served() {
         served(test);
     }
 }
-/// The `Permissions` property is read as a list of grants: several tabledata grants, in any order and with any letters out of `rimd`, do
-/// not decide the run (the cells' reports state one grant of rimd; the count is no shape). An object grant, an uppercase letter, a letter
-/// out of `rimd` and an empty entry refuse with main's text and assume nothing.
+
+/// The `Permissions` property of the report decides nothing without lowered permissions, whatever its grants are.
 #[test]
-fn permissions_is_read_as_a_list_of_tabledata_grants() {
-    for test in ["Grants_Several_Unr", "Grants_LettersOutOfOrder_Unr"] {
-        served(test);
-    }
-    for (test, report) in [
-        ("Grants_ObjectGrant_Unr", "RX Grants Obj X"),
-        ("Grants_Uppercase_Unr", "RX Grants Up X"),
-        ("Grants_OtherLetter_Unr", "RX Grants Let X"),
-        ("Grants_EmptyEntry_Unr", "RX Grants Empty X"),
+fn the_permissions_of_the_report_decide_nothing_without_lowered_permissions() {
+    for test in [
+        "Grants_Several_Unr",
+        "Grants_LettersOutOfOrder_Unr",
+        "Grants_ObjectGrant_Unr",
+        "Grants_Uppercase_Unr",
+        "Grants_OtherLetter_Unr",
+        "Grants_EmptyEntry_Unr",
     ] {
-        let r = result(test);
-        let refused = format!("Report \"{report}\": report property inherentpermissions is not supported yet");
-        assert_eq!(r.outcome, Outcome::NotRun(refused), "{test}");
-        assert!(r.assumptions.is_empty(), "{test}: nothing is assumed");
+        served(test);
     }
 }
 
@@ -2386,51 +2371,31 @@ fn a_retained_variable_is_classified_as_a_fresh_one() {
     }
 }
 
-/// A start by the report's own code is refused in an unlowered session too, and a start from test code is the twin cell (Run, served
-/// under the assumption).
+/// Without lowered permissions the code that makes the start does not matter: the report's own procedure or trigger, a helper codeunit
+/// it calls, or test code.
 #[test]
-fn an_own_start_is_refused_in_an_unlowered_session() {
-    let rt = run_app(SUBSCRIBER);
-    let get = |name: &str| rt.results().iter().find(|r| r.test == name).expect("ran");
-    // A start by a procedure of the report's own variable, and by one of its triggers, is the own-code start.
-    match &get("Self_Start_Unlowered").outcome {
-        Outcome::NotRun(why) => assert!(
-            why.starts_with("a start of report id 51620 RX SelfPlain that declares InherentPermissions")
-                && why.contains("made by the code of a report"),
-            "{why}"
-        ),
-        o => panic!("{o:?}"),
-    }
-    match &get("Trigger_Self_Start_Unlowered").outcome {
-        Outcome::NotRun(why) => assert!(
-            why.starts_with("a start of report id 51621 RX SelfTrig that declares InherentPermissions")
-                && why.contains("made by the code of a report"),
-            "{why}"
-        ),
-        o => panic!("{o:?}"),
-    }
-    // Through a helper codeunit the report's own code is still on the stack.
-    for (test, id, name) in [
-        ("Trigger_Via_Helper_Unlowered", 51622, "RX SelfViaHelper"),
-        ("Proc_Via_Helper_Unlowered", 51623, "RX SelfProcHelper"),
-    ] {
-        match &get(test).outcome {
-            Outcome::NotRun(why) => assert!(
-                why.starts_with(&format!(
-                    "a start of report id {id} {name} that declares InherentPermissions"
-                )) && why.contains("made by the code of a report"),
-                "{test}: {why}"
-            ),
-            o => panic!("{test}: {o:?}"),
-        }
-    }
-    let direct = get("Direct_Start_Unlowered");
-    assert_eq!(direct.outcome, Outcome::Pass);
-    assert!(
-        direct
-            .assumptions
-            .contains(&Assumption::ReportInherentPermissionsExecute)
+fn a_start_by_the_code_of_a_report_is_served_in_an_unlowered_session() {
+    let (own, twin) = (
+        run_app(SUBSCRIBER),
+        run_app(&SUBSCRIBER.replace("InherentPermissions = X;", "")),
     );
+    let get = |rt: &CorpusRuntime, test: &str| rt.results().iter().find(|r| r.test == test).expect("ran").clone();
+    for test in [
+        "Self_Start_Unlowered",
+        "Trigger_Self_Start_Unlowered",
+        "Trigger_Via_Helper_Unlowered",
+        "Proc_Via_Helper_Unlowered",
+        "Direct_Start_Unlowered",
+    ] {
+        let r = get(&own, test);
+        // A report whose trigger starts the report again recurses without end, as its twin does.
+        assert_eq!(r.outcome, get(&twin, test).outcome, "{test}");
+        assert_eq!(r.outcome == Outcome::Pass, !test.starts_with("Trigger_"), "{test}");
+        assert!(
+            r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
+            "{test}"
+        );
+    }
 }
 
 /// Every start of a report that declares either property, called from an event subscriber, is refused: the probe measured direct

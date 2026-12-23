@@ -1,9 +1,7 @@
-//! The gate of an unlowered session as a table (assumption `report-inherent-permissions-execute`, corpus PR 2136,
-//! `corpus-pr2136:"LT RIT Twin Tests"`, tests/al-language/permissions/report-substitute/ReportInherentTwins.al at 7dd3814e1d): one
-//! representative report per kind of `report_features::Starts` and one test per start form and letter (X = InherentPermissions,
-//! E = InherentEntitlements, B = both), and the twin N of each report without the property. A start form is served for a kind only where
-//! `SERVED` lists it, with the cell that ran that form on a report of that kind; every other form of that kind is refused with main's
-//! text. A served form ends as its twin ends. A widening of the gate has to change this table.
+//! A session without lowered permissions checks no permission, so a report that declares `InherentPermissions` or
+//! `InherentEntitlements` runs as its twin without them (assumption `report-inherent-permissions-execute`, corpus PR 2136,
+//! `corpus-pr2136:"LT RIT Twin Tests"` and `"LT RIT Twin10 Tests"`, and corpus PR 2582): one report per kind of body, one test per start
+//! form and letter (X = InherentPermissions, E = InherentEntitlements, B = both), and the twin N of each report without the property.
 
 use super::permission_report_inherent_x::run_app;
 use super::permission_writes::{BASE, run_main_on};
@@ -428,85 +426,6 @@ const PROCEDURE_FORMS: &[&str] = &[
 /// One served row: the kind, the start form, and the cells that ran it (ReportInherentTwins.al at 7dd3814e1d, the lines of the X, E and
 /// B tests). Every row holds for X, E and B. Every (kind, form) not listed is refused.
 #[rustfmt::skip]
-const SERVED: &[(&str, &str, &str)] = &[
-    // Earlier RDLC with an item (Main and the feature cells of rounds 1 to 5).
-    ("K1", "RunIdFalse", ":3953/:3963/:3973"),
-    ("K1", "SaveXmlStatic", ":2805/:2815/:2825"),
-    // Earlier ProcessingOnly with an item and a request page that is not shown (PO cells).
-    ("K2", "RunIdFalse", ":4878/:4888/:4898"),
-    // Earlier ProcessingOnly without an item (Pin cells).
-    ("K3", "RunIdFalse", ":5088/:5098/:5108"),
-    // StaticRun (P1, P3, P4, P5).
-    ("K4", "RunIdFalse", "P1 :10771/:10781/:10791, P3 :10832-:10887, P4 :10963-:10983, P5 :10993-:11013"),
-    // VariableRun (P2): the procedure first, then UseRequestPage(false) and Run, once.
-    ("K5", "VarProcThenRun", "P2 :10801/:10811/:10821"),
-    // StaticAndVariableRun (C1).
-    ("K6", "RunIdFalse", "C1_RunIdFalse :12359/:12370/:12381"),
-    ("K6", "VarProcThenRun", "C1_Var_ConfirmYes :12392/:12403/:12414, C1_Var_ConfirmNo :12425/:12436/:12447"),
-    // StaticSaveXml (R1 to R4, C2).
-    ("K7", "SaveXmlStatic", "R1-R4 NoRef :10321-:10761, C2 :12457/:12467/:12477, R9 :13901"),
-    ("K7", "SaveXmlRef", "R1-R4 :10291-:10751, C2 :12487/:12497/:12507"),
-    // A report without a trigger: S1's, and one with RequestFilterFields (C2).
-    ("K7s", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
-    ("K7s", "SaveXmlRef", "C2 :12487/:12497/:12507, S1_Plain_ResultUsed :12607/:12617/:12627"),
-    ("K7c", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
-    ("K7c", "SaveXmlRef", "C2 :12487/:12497/:12507"),
-    ("K7v", "SaveXmlStatic", "C2 :12457/:12467/:12477"),
-    ("K7v", "SaveXmlRef", "C2 :12487/:12497/:12507"),
-    // The dropped result with a RecordRef, for the reports of the used cells: S1 (:12577), C2 (:13344-:13434), a report with OnPreReport
-    // (R9 :13524) and R8 (:13644).
-    ("K7", "SaveXmlRefDropped", "R9 :13524/:13534/:13544"),
-    ("K7s", "SaveXmlRefDropped", "S1_Plain_ResultDropped :12577/:12587/:12597, C2 :13344"),
-    ("K7c", "SaveXmlRefDropped", "C2 :13344-:13434"),
-    ("K7v", "SaveXmlRefDropped", "C2 :13344-:13434"),
-    // OnPreReport raises: the used call answers false with an empty stream, the dropped call raises (R9 :13584, :13614, R8 :13704, :13734).
-    // Without a RecordRef (the empty Variant of the helper), a report with an OnPreReport: R9 dropped :13871 and used :13901; an error
-    // in OnPreReport: dropped :13931 (raises), used :13961 (false, nothing written).
-    ("K7", "SaveXmlDropped", "R9 :13871"),
-    ("K7f", "SaveXmlStatic", "R9 :13961"),
-    ("K7f", "SaveXmlDropped", "R9 :13931"),
-    ("K7f", "SaveXmlRef", "R9 :13614, R8 :13734"),
-    ("K7f", "SaveXmlRefDropped", "R9 :13584, R8 :13704"),
-    // A top-level temporary item, the RecordRef forms only.
-    ("K7t", "SaveXmlRef", "R8 :13674"),
-    ("K7t", "SaveXmlRefDropped", "R8 :13644"),
-    // Round 10: a rendering section with an OnPreReport and the result dropped, no request page (G3_12b ok :2333, :2393, error :2423, :2483).
-    ("K1", "SaveXmlDropped", "G3_12b_ok_NoRef_Dropped :2333/G3_12b_err_NoRef_Dropped :2423"),
-    ("K1", "SaveXmlRefDropped", "G3_12b_ok_RecordRef_Dropped :2393/G3_12b_err_RecordRef_Dropped :2483"),
-    ("K1i", "SaveXmlDropped", "G3_12b_ok_NoRef_Dropped :2333/G3_12b_err_NoRef_Dropped :2423"),
-    // The forms K1 serves with the same kind (`Earlier`); the Ref form of the matrix reads "MX Row", not the Integer table (a RecordRef of
-    // another table keeps main's refusal).
-    ("K1i", "RunIdFalse", ":3953/:3963/:3973 (as K1)"),
-    ("K1i", "SaveXmlStatic", "G3_12b_ok_NoRef_Used :2363, :2805/:2815/:2825 (as K1)"),
-    // Two top-level items over one table, the result used (G1_S1_LP_SA :1223, _SAR :1253, G1_S2_LP_SA :1373, _SAR :1403).
-    ("K9a", "SaveXmlStatic", "G1_S1_LP_SA :1223, G1_S2_LP_SA :1373"),
-    ("K9a", "SaveXmlRef", "G1_S1_LP_SAR :1253, G1_S2_LP_SAR :1403"),
-    // A chain of linked items that state their parent (G1_S4_LP_SA :1643, _SAR :1673).
-    ("K9d", "SaveXmlStatic", "G1_S4_LP_SA :1643"),
-    ("K9d", "SaveXmlRef", "G1_S4_LP_SAR :1673"),
-    // Round 10 facts, the result used only (G5_20 :2753, :2783; G5_19 :2693).
-    ("K9f", "SaveXmlStatic", "G5_20_LP_SA :2753"),
-    ("K9f", "SaveXmlRef", "G5_20_LP_SAR :2783"),
-    ("K9g", "SaveXmlStatic", "G5_19 :2693"),
-    ("K9g", "SaveXmlRef", "G5_19 :2693"),
-    ("K9h", "SaveXmlStatic", "G5_19 :2693"),
-    // The RecordRef of "MX Log" is of the item's table.
-    ("K9h", "SaveXmlRefOtherTable", "G5_19 :2693"),
-    ("K9i", "SaveXmlStatic", "G5_19 :2693"),
-    ("K9i", "SaveXmlRef", "G5_19 :2693"),
-    ("K9j", "SaveXmlStatic", "G5_19 :2693"),
-    ("K9j", "SaveXmlRefOtherTable", "G5_19 :2693"),
-    ("K9k", "SaveXmlStatic", "G5_19 :2693"),
-    // The report of K1 with a reportextension (FRX in rounds 1 to 5, G2_11d :4010-:4070 of Twin10), the forms of K1.
-    ("K10", "RunIdFalse", "FRX, as K1"),
-    ("K10", "SaveXmlStatic", "FRX, as K1"),
-    ("K10", "SaveXmlDropped", "G3_12b, as K1"),
-    ("K10", "SaveXmlRefDropped", "G3_12b, as K1"),
-    // An RDLC report with a request page that is not shown (FRP).
-    ("K8", "RunIdFalse", "FRP :7171/:7181/:7191"),
-    ("K8", "SaveXmlStatic", "FRP :7201/:7211/:7221"),
-];
-
 /// The twin N and the letters of every kind.
 const LETTERS: [(char, &str); 4] = [
     ('X', "InherentPermissions = X;"),
@@ -628,7 +547,7 @@ fn shape(outcome: &Outcome, name: &str) -> String {
 }
 
 #[test]
-fn every_start_form_is_served_for_the_kinds_of_its_cells_and_refused_otherwise() {
+fn every_start_form_ends_as_the_twin_without_the_property() {
     // The base app also holds the virtual table `Integer` (G3_12b's item), which a report of K1i reads.
     let base = format!(
         "{BASE}\ntable 2000000026 Integer {{ fields {{ field(1; Number; Integer) {{ }} }} keys {{ key(PK; Number) {{ Clustered = true; }} }} }}"
@@ -637,37 +556,18 @@ fn every_start_form_is_served_for_the_kinds_of_its_cells_and_refused_otherwise()
     let mut wrong = Vec::new();
     for k in kinds() {
         for f in forms_of(&k) {
-            let expected = SERVED.iter().any(|(key, form, _)| *key == k.key && *form == f.name);
+            let twin = result(&rt, &format!("{}_N_{}", k.key, f.name));
+            let twin_shape = shape(&twin.outcome, &format!("MX {} N", k.key));
             for (letter, _) in LETTERS.iter().take(3) {
                 let test = format!("{}_{letter}_{}", k.key, f.name);
-                let got = match served(&rt, &test) {
-                    Ok(got) => got,
-                    Err(e) => {
-                        wrong.push(e);
-                        continue;
-                    }
-                };
-                if got != expected {
-                    wrong.push(format!(
-                        "{test}: {} ({:?})",
-                        if expected {
-                            "refused, a cell served it"
-                        } else {
-                            "served, no cell of this kind"
-                        },
-                        result(&rt, &test).outcome
-                    ));
-                } else if expected {
-                    // A served start ends as its twin without the property ends.
-                    let twin = result(&rt, &format!("{}_N_{}", k.key, f.name));
-                    let own = result(&rt, &test);
-                    let (own_shape, twin_shape) = (
-                        shape(&own.outcome, &format!("MX {} {letter}", k.key)),
-                        shape(&twin.outcome, &format!("MX {} N", k.key)),
-                    );
-                    if own_shape != twin_shape {
-                        wrong.push(format!("{test}: ends {own_shape}, its twin ends {twin_shape}"));
-                    }
+                let own = result(&rt, &test);
+                let own_shape = shape(&own.outcome, &format!("MX {} {letter}", k.key));
+                if own_shape != twin_shape {
+                    wrong.push(format!("{test}: ends {own_shape}, its twin ends {twin_shape}"));
+                } else if own.outcome == Outcome::Pass
+                    && !own.assumptions.contains(&Assumption::ReportInherentPermissionsExecute)
+                {
+                    wrong.push(format!("{test}: runs without the assumption"));
                 }
             }
         }
@@ -684,7 +584,7 @@ fn every_start_form_is_served_for_the_kinds_of_its_cells_and_refused_otherwise()
 /// from the code of another report. The refusal names its reason ("with an event subscriber on the call stack", "made by the code of a
 /// report"), not main's text; `Direct`, the start from test code, is the control that passes.
 #[test]
-fn a_start_below_a_subscriber_or_by_the_code_of_a_report_is_refused() {
+fn a_start_below_a_subscriber_or_by_the_code_of_a_report_is_served() {
     let app = r#"
 report 53700 "MX Target" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var Log: Record "MX Log"; begin Log.Name := 'a'; if Log.Insert() then; end; }
 report 53701 "MX Starter" { ProcessingOnly = true; UseRequestPage = false; trigger OnPreReport() begin Report.Run(Report::"MX Target", false); end; }
@@ -701,54 +601,28 @@ codeunit 53704 "MX T Context" {
 }
 "#;
     let rt = run_app(app);
-    let outcome = |t: &str| result(&rt, t).outcome.clone();
-    assert_eq!(outcome("Direct"), Outcome::Pass);
-    for (test, by) in [
-        ("BelowSubscriber", "with an event subscriber on the call stack"),
-        ("ByAReport", "made by the code of a report"),
-    ] {
-        match outcome(test) {
-            Outcome::NotRun(why) => assert!(why.contains(by), "{test}: {why}"),
-            other => panic!("{test}: {other:?}"),
-        }
+    for test in ["Direct", "BelowSubscriber", "ByAReport"] {
+        assert_eq!(result(&rt, test).outcome, Outcome::Pass, "{test}");
+        assert!(served(&rt, test).expect("outcome"), "{test}");
     }
 }
 
-/// The cells ran in a test codeunit with `TestPermissions = Disabled`: another value, or none, keeps main's refusal.
+/// The TestPermissions of the test codeunit does not decide: the session has no lowered permissions with any value, or none.
 #[test]
-fn a_test_codeunit_without_disabled_test_permissions_keeps_mains_refusal() {
+fn a_report_is_served_with_every_test_permissions_of_the_codeunit() {
     let app = r#"
 report 53800 "MX Target" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var Log: Record "MX Log"; begin Log.Name := 'a'; if Log.Insert() then; end; }
 table 53001 "MX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
 codeunit 53801 "MX T Disabled" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
 codeunit 53802 "MX T Restrictive" { Subtype = Test; TestPermissions = Restrictive; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
+codeunit 53804 "MX T NonRestrictive" { Subtype = Test; TestPermissions = NonRestrictive; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
 codeunit 53803 "MX T Default" { Subtype = Test; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
 "#;
     let rt = run_app(app);
-    let mut by_codeunit = rt
-        .results()
-        .iter()
-        .map(|r| (r.codeunit_name.clone(), r.outcome.clone()));
-    let disabled = by_codeunit.find(|(c, _)| c.contains("Disabled")).expect("ran").1;
-    assert_eq!(disabled, Outcome::Pass);
-    for r in rt.results().iter().filter(|r| !r.codeunit_name.contains("Disabled")) {
-        match &r.outcome {
-            Outcome::NotRun(why) => assert!(main_text(why), "{}: {why}", r.codeunit_name),
-            other => panic!("{}: {other:?}", r.codeunit),
-        }
+    assert_eq!(rt.results().len(), 4);
+    for r in rt.results() {
+        assert_eq!(r.outcome, Outcome::Pass, "{}", r.codeunit_name);
     }
-}
-
-/// R9 states the `DefaultLayout = RDLC; RDLCLayout` pair and an OnPreReport (ReportInherentTwins.al :25727-:25728, :25743): its kind (K7)
-/// serves the dropped SaveAs without a RecordRef. A rendering section with an OnPreReport (K1) has the cells G3_12b of round 10
-/// (Twin10 :2333, :2423) and serves it too; the same report with a request page (K8, FRP) has none.
-#[test]
-fn the_dropped_save_without_a_recordref_is_served_where_a_cell_ran_it() {
-    let has = |kind: &str| SERVED.iter().any(|r| r.0 == kind && r.1 == "SaveXmlDropped");
-    assert!(has("K7"), "R9's report");
-    assert!(has("K1"), "G3_12b's rendering section with an OnPreReport");
-    assert!(!has("K8"), "a request page: FRP ran no dropped result");
-    assert!(!has("K9a"), "G1's structures ran the result used only");
 }
 
 /// Cell 28 (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): BC's answer to the attribute differs by host (`read=No`
@@ -811,58 +685,6 @@ codeunit 54121 "MV Tests"
         "{:?}",
         result(&rt, "Variant_Ref").outcome
     );
-}
-
-/// The RecordRef of the G5_21 cells has every state a fresh `GetTable` gives. One that carries `SetLoadFields`, `ChangeCompany` or
-/// `ReadIsolation`, set on the record before `GetTable` or on the RecordRef, is no cell's: the SaveAs with it keeps main's refusal, the
-/// plain one is served.
-#[test]
-fn a_recordref_with_a_state_no_cell_set_is_refused() {
-    let app = r#"
-table 54200 "MR Row" { fields { field(1; Id; Integer) { } field(2; Val; Integer) { } field(3; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
-report 54210 "MR Pair X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MR Row") { column(Id; Id) { } } } }
-codeunit 54220 "MR Tests"
-{
-    Subtype = Test; TestPermissions = Disabled;
-    local procedure Save(var Row: Record "MR Row"; Which: Integer)
-    var B: Record "MR Row" temporary; O: OutStream; R: Boolean; Ref: RecordRef;
-    begin
-        B.Data.CreateOutStream(O);
-        Ref.GetTable(Row);
-        case Which of
-            1: Ref.SetLoadFields(2);
-            2: Ref.ChangeCompany(CompanyName());
-            3: Ref.ReadIsolation := IsolationLevel::ReadUncommitted;
-        end;
-        R := Report.SaveAs(Report::"MR Pair X", '', ReportFormat::Xml, O, Ref);
-    end;
-    [Test] procedure Plain() var Row: Record "MR Row"; begin Save(Row, 0); end;
-    [Test] procedure RecSetLoadFields() var Row: Record "MR Row"; begin Row.SetLoadFields(Row.Val); Save(Row, 0); end;
-    [Test] procedure RecChangeCompany() var Row: Record "MR Row"; begin Row.ChangeCompany(CompanyName()); Save(Row, 0); end;
-    [Test] procedure RecReadIsolation() var Row: Record "MR Row"; begin Row.ReadIsolation := IsolationLevel::ReadUncommitted; Save(Row, 0); end;
-    [Test] procedure RefSetLoadFields() var Row: Record "MR Row"; begin Save(Row, 1); end;
-    [Test] procedure RefChangeCompany() var Row: Record "MR Row"; begin Save(Row, 2); end;
-    [Test] procedure RefReadIsolation() var Row: Record "MR Row"; begin Save(Row, 3); end;
-}
-"#;
-    let rt = run_app(app);
-    assert!(
-        served(&rt, "Plain").expect("outcome"),
-        "{:?}",
-        result(&rt, "Plain").outcome
-    );
-    let served_wrongly: Vec<&str> = [
-        "RecSetLoadFields",
-        "RecChangeCompany",
-        "RecReadIsolation",
-        "RefSetLoadFields",
-        "RefChangeCompany",
-        "RefReadIsolation",
-    ]
-    .into_iter()
-    .filter(|t| served(&rt, t).expect("outcome"))
-    .collect();
-    assert!(served_wrongly.is_empty(), "{served_wrongly:?}");
 }
 
 /// No cell assigned or cleared a permission set while a declaring report ran. The sites where the runner assigns or clears a set
