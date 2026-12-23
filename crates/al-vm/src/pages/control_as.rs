@@ -1,6 +1,7 @@
 //! What TestField `AsInteger()`, `AsDecimal()`, `AsBoolean()`, `AsDate()`, `AsTime()` and `AsDateTime()` answer or raise for
 //! the value a control holds. It depends on the kind of the value alone: not on what the control is bound to, its page or
-//! how the page was opened (corpus-pr2502:"LT ASC Var Tests", corpus-pr2502:"LT ASC Field Tests", corpus-pr2502:"LT ASC Shape Tests").
+//! how the page was opened (corpus-pr2502:"LT ASC Var Tests", corpus-pr2502:"LT ASC Field Tests", corpus-pr2502:"LT ASC Shape Tests",
+//! corpus-pr2624:"LT ASC More Tests").
 
 use super::error_code;
 use al_builtins::assumptions::{Assumption, assume};
@@ -85,16 +86,10 @@ fn number_trim(s: &str) -> &str {
 /// A whole number as AsTime reads it: 0 is `0T`, and `n` is the time `n - 1` milliseconds after midnight.
 fn time_of(n: i64) -> Result<Value, Signal> {
     const MILLISECONDS_PER_DAY: i64 = 86_400_000;
+    measured();
     match n {
-        i64::MIN..0 => {
-            measured();
-            Err(error_code("The time is not valid.", "InvalidTime"))
-        }
-        0..=MILLISECONDS_PER_DAY => {
-            measured();
-            Ok(Value::Time(n))
-        }
-        _ => unsupported("AsTime of a number past the last time of a day (not pinned)"),
+        0..=MILLISECONDS_PER_DAY => Ok(Value::Time(n)),
+        _ => Err(error_code("The time is not valid.", "InvalidTime")),
     }
 }
 

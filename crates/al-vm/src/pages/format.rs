@@ -146,11 +146,27 @@ impl Session {
 
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
-            // AsDateTime of a Text or Integer field raises on a page with no row what no AL code catches, so
-            // corpus-pr2502:"LT ASC Shape Tests" has no AsDateTime cell for one.
-            let measured = self
-                .control_field(st, idx)
-                .is_some_and(|f| matches!(f.ty, RtType::Text(_) | RtType::Integer));
+            // On a page with no row AsDateTime raises what no AL code catches, a Date or Time field included: the note on
+            // AsDateTime in corpus-pr2624:"LT ASC More Tests" (and in corpus-pr2502:"LT ASC Shape Tests" for Text and Integer).
+            // A DateTime, Char or Byte field is not measured and reads blank.
+            let measured = self.control_field(st, idx).is_some_and(|f| {
+                matches!(
+                    f.ty,
+                    RtType::Text(_)
+                        | RtType::Code(_)
+                        | RtType::Integer
+                        | RtType::BigInteger
+                        | RtType::Decimal
+                        | RtType::Boolean
+                        | RtType::Option(_)
+                        | RtType::Enum(_)
+                        | RtType::Date
+                        | RtType::Time
+                        | RtType::Duration
+                        | RtType::Guid
+                        | RtType::DateFormula
+                )
+            });
             if matches!(to, RtType::DateTime) && measured {
                 return Err(super::control_as::uncatchable("AsDateTime"));
             }

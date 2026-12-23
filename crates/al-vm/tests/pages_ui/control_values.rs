@@ -203,6 +203,12 @@ codeunit 70105 C
         asserterror D := P.WordLabel.AsDecimal();
         exit(GetLastErrorText() + '/' + GetLastErrorCode());
     end;
+    procedure NoRowAsDateTime(): DateTime
+    var L: TestPage "CV List";
+    begin
+        L.OpenView();
+        exit(L.Id.AsDateTime());
+    end;
     procedure ValuesAllowedSet(): Text
     var R: Record "CV Row"; P: TestPage "CV Card"; Res: Text;
     begin
@@ -320,6 +326,12 @@ fn as_decimal_of_a_label_caption_with_no_digit_raises_the_format_error() {
         al_testkit::text(al_testkit::run_in(SRC, "C", "LabelAsDecimal")),
         "The input string 'abc' was not in a correct format./AL:Format"
     );
+}
+
+#[test]
+fn as_date_time_on_a_page_with_no_row_is_refused() {
+    // BC raises what no AL code catches: the note on AsDateTime in corpus-pr2624:"LT ASC More Tests".
+    refused(al_testkit::run_in(SRC, "C", "NoRowAsDateTime"), "AsDateTime");
 }
 
 #[test]

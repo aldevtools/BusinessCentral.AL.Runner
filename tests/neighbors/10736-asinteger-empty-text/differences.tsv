@@ -37,3 +37,5 @@ AS TWord_AsTime::TWord_AsTime	ASSUMED testpage-field-as-conversions (corpus PR 2
 AS TYes_AsBoolean::TYes_AsBoolean	ASSUMED testpage-field-as-conversions (corpus PR 2502)
 AS TYes_AsDate::TYes_AsDate	ASSUMED testpage-field-as-conversions (corpus PR 2502)
 AS TimeSet_AsDate::TimeSet_AsDate	ASSUMED testpage-field-as-conversions (corpus PR 2502)
+AS EmptyList_AsDateTime::EmptyList_AsDateTime	REFUSED AsDateTime on a TestPage control of this type
+AS IHuge_AsTime::IHuge_AsTime	ASSUMED testpage-field-as-conversions (corpus PR 2624)
