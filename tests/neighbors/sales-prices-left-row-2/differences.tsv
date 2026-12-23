@@ -30,20 +30,54 @@ NP C16 Tests::C16_ViewSorting_View_Empty	REFUSED CurrPage.Update on a page that 
 NP C16 Tests::C16_ViewSorting_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
 NP C35 Tests::C35_Numbers_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
 NP C35 Tests::C35_Numbers_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
-# MultipleNewLines: BC's Last() under OpenEdit reads the empty lines too. MultiLine: a control property no cell measures.
+# MultipleNewLines: BC's Last() under OpenEdit reads the empty lines too.
 NP C15 Tests::C15_MultiNew_Edit_Last	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_View_First	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_View_Last	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_View_Kept	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_View_Empty	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_Edit_First	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_Edit_Last	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_Edit_Kept	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-NP C43 Tests::C43_MultiLine_Edit_Empty	REFUSED CurrPage.Update on a list whose filters left the row it stands on
 # No row stays: a Decimal control (probe cells RP_DateEmpty_Edit and _View).
 SQ Prices MainA::DecimalOnEmptyView_Edit_A	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
 SQ Prices MainA::DecimalOnEmptyView_View_A	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
-# Another filter group, a FlowField filter, a failed earlier call: no cell measures them.
-SQ Prices MainA::FilterGroup4_A	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-SQ Prices MainA::FlowFieldFilter_A	REFUSED CurrPage.Update on a list whose filters left the row it stands on
-SQ Prices MainA::FailedCallBefore_A	REFUSED CurrPage.Update on a list whose filters left the row it stands on
+# Property cells (NpCell*.al), served: the values BC gives for each page or control property (standalone app, not yet in corpus PR 2568).
+NP C01 Tests::C01_ODataKey_Edit_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C01 Tests::C01_ODataKey_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C01 Tests::C01_ODataKey_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C01 Tests::C01_ODataKey_View_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C01 Tests::C01_ODataKey_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C01 Tests::C01_ODataKey_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C03 Tests::C03_NoShowFilter_Edit_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C03 Tests::C03_NoShowFilter_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C03 Tests::C03_NoShowFilter_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C03 Tests::C03_NoShowFilter_View_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C03 Tests::C03_NoShowFilter_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C03 Tests::C03_NoShowFilter_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C07 Tests::C07_NoInsert_Edit_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C07 Tests::C07_NoInsert_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C07 Tests::C07_NoInsert_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C07 Tests::C07_NoInsert_View_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C07 Tests::C07_NoInsert_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C07 Tests::C07_NoInsert_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C10 Tests::C10_NotEditable_Edit_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C10 Tests::C10_NotEditable_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C10 Tests::C10_NotEditable_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C10 Tests::C10_NotEditable_View_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C10 Tests::C10_NotEditable_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C10 Tests::C10_NotEditable_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C15 Tests::C15_MultiNew_Edit_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C15 Tests::C15_MultiNew_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C15 Tests::C15_MultiNew_View_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C15 Tests::C15_MultiNew_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C15 Tests::C15_MultiNew_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C16 Tests::C16_ViewSorting_Edit_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C16 Tests::C16_ViewSorting_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C16 Tests::C16_ViewSorting_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C16 Tests::C16_ViewSorting_View_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C16 Tests::C16_ViewSorting_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C16 Tests::C16_ViewSorting_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C35 Tests::C35_Numbers_Edit_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C35 Tests::C35_Numbers_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C35 Tests::C35_Numbers_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
+NP C35 Tests::C35_Numbers_View_First	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C35 Tests::C35_Numbers_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+NP C35 Tests::C35_Numbers_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+# Clean on main, flagged here: the reset step of the test runs the assumed reread of the rows. Same values.
+SQ Prices MainA::SQ_A_KStart_View_Nofilt	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices MainO::SQ_O_KStart_View_Nofilt	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+# No entry, main and head refuse alike: C43 (MultiLine), FailedCallBefore_A, FilterGroup4_A, FlowFieldFilter_A.
