@@ -176,7 +176,7 @@ pub(crate) struct WriteCall {
     /// [`Session::note_write_call_touch`]): once it wrote it, the copy of a row follows Rec's view, not the caller's
     /// filters ([`Self::give_copy`]), and so does a copy given before ([`Self::follow_rec_view`]).
     row_view: Cell<RowView>,
-    /// At the call Rec held a row version (`RecordState::version_entry`), whatever gave it: what
+    /// At the call Rec held a row version (`RecordState::version_entry`), whatever gave it, and no `Clear` since: what
     /// [`Session::modify_before_insert_write`] raises the SystemId error on.
     held_at_call: bool,
     /// At the call Rec held the version of its own `Insert`, or of its own `Get` whose row Rec's primary key still names,
@@ -1146,7 +1146,8 @@ impl Session {
                 e.source.how == VersionHow::OwnInsert
                     || table.is_some_and(|t| same_key(&e.source.key, &t.primary_key(&r.fields)))
             };
-            (r.version_entry.0.is_some(), own.is_some_and(deletes))
+            let held = r.version_entry.0.as_ref().is_some_and(|e| !e.cleared);
+            (held, own.is_some_and(deletes))
         };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
@@ -1872,7 +1873,9 @@ impl Session {
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
     /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
     /// header there). The measured shape: Rec held a row version at the call, whatever gave it (`Get`, `Find`, its own
-    /// `Insert`, `Modify` or `Rename`, `:=` or `Copy` from another variable; also a `Delete` or `Init` after it), and the
+    /// `Insert`, `Modify` or `Rename`, `:=` or `Copy` from another variable; also a `Delete` or `Init` after it, not a
+    /// `Clear`: corpus PR 2555, not yet pinned, XRecNestedMatrixSidActsSources*Tests.Codeunit.al
+    /// `SidSources_GetClear_*`), and the
     /// statement stands in one of the call's triggers itself
     /// ([`Self::trigger_of_call_at`] at the newest frame), in the subscriber of the call's `OnBeforeInsertEvent`, or in
     /// the subscriber of an integration event a trigger of the call raised with Rec

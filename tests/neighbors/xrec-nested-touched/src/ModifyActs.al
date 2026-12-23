@@ -393,6 +393,11 @@ codeunit 50112 "XMA Tests"
                     Row.Get('OUT');
                     Row.Rename('REN');
                 end;
+            'getclear':
+                begin
+                    Row.Get('OUT');
+                    Clear(Row);
+                end;
             'find':
                 begin
                     Row.SetRange(K, 'OUT');
@@ -456,6 +461,13 @@ codeunit 50112 "XMA Tests"
     procedure SourceAssignReplacedId_SystemId()
     begin
         SourceInsert('assign', false, false, 'SystemId');
+    end;
+
+    // `Clear` of the record drops the version the `Get` gave it.
+    [Test]
+    procedure SourceGetClear_DoesNotExist()
+    begin
+        SourceInsert('getclear', false, false, 'does not exist');
     end;
 
     [Test]

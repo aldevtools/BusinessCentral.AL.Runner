@@ -162,6 +162,7 @@ struct VersionNode {
     failed_insert_hook: al_builtins::value::DatabaseHookEffect,
     failed_insert_before_copy: bool,
     deleted: bool,
+    cleared: bool,
     fields_replaced: bool,
     carried_from: Option<al_builtins::value::VersionVia>,
 }
@@ -458,6 +459,7 @@ impl Walker<'_> {
             failed_insert_hook,
             failed_insert_before_copy,
             deleted,
+            cleared,
             fields_replaced,
             carried_from,
         } = e;
@@ -491,6 +493,7 @@ impl Walker<'_> {
             failed_insert_hook: *failed_insert_hook,
             failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
+            cleared: *cleared,
             fields_replaced: *fields_replaced,
             carried_from: *carried_from,
         })
@@ -699,6 +702,7 @@ impl Maker<'_> {
             failed_insert_hook: e.failed_insert_hook,
             failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
+            cleared: e.cleared,
             fields_replaced: e.fields_replaced,
             carried_from: e.carried_from,
         }

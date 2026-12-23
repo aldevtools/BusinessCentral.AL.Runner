@@ -2247,6 +2247,9 @@ impl Session {
         self.reset_table_globals(rec)?;
         let mut r = rec.borrow_mut();
         r.fields = fresh;
+        if let Some(held) = r.version_entry.0.as_mut() {
+            held.cleared = true;
+        }
         r.assigned = false;
         r.fields_from_other = false;
         r.copied_in = false;

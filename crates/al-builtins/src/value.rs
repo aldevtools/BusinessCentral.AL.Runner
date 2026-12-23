@@ -1043,6 +1043,7 @@ impl VersionEntry {
             failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: false,
             deleted: false,
+            cleared: false,
             fields_replaced: false,
             carried_from: None,
         }))
@@ -1058,6 +1059,7 @@ impl VersionEntry {
             failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
+            cleared: h.cleared,
             fields_replaced: h.fields_replaced,
             carried_from: Some(h.via),
         }))
@@ -1094,6 +1096,9 @@ pub struct HeldVersion {
     pub failed_insert_before_copy: bool,
     /// The variable deleted its row since.
     pub deleted: bool,
+    /// `Clear` ran on the variable since. Read only by al-vm `Session::modify_before_insert_write`; every other reader
+    /// of the version still sees it.
+    pub cleared: bool,
     /// Another record's fields replaced the buffer's since it got the version, by a writer that keeps the version
     /// (al-vm `Session::note_fields_from_other_record`: RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter, TransferFields; a copy keeps it).
     pub fields_replaced: bool,

@@ -439,6 +439,7 @@ impl<'a> Render<'a> {
             failed_insert_hook,
             failed_insert_before_copy,
             deleted,
+            cleared,
             fields_replaced,
             carried_from,
         } = h;
@@ -482,6 +483,7 @@ impl<'a> Render<'a> {
             failed_insert_hook,
             failed_insert_before_copy,
             deleted,
+            cleared,
             fields_replaced,
             carried_from,
         );
