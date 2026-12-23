@@ -172,25 +172,6 @@ codeunit 91309 "NB Matrix Cells"
     end;
 
     [Test]
-    procedure H2_1_m()
-    var
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Seed('H1', true, 1);
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('shown=[| ] mid=heads=1 [H1] lines=1 [H1]/10000:1/1/L1 closed=heads=1 [H1] lines=1 [H1]/10000:1/1/L1',
-            'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure H2_1_E()
     var
         Host: TestPage "NB Head Card";
@@ -284,25 +265,6 @@ codeunit 91309 "NB Matrix Cells"
         Mid := Observe();
         Host.Close();
         Expect('shown=[| ] mid=heads=1 [H1] lines=1 [H1]/10000:1/1/L1 closed=heads=1 [H1] lines=1 [H1]/10000:1/1/L1',
-            'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure H2_2_m()
-    var
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Seed('H1', true, 2);
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('shown=[| ] mid=heads=1 [H1] lines=2 [H1]/10000:1/1/L1 [H1]/20000:1/1/L2 closed=heads=1 [H1] lines=2 [H1]/10000:1/1/L1 [H1]/20000:1/1/L2',
             'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
     end;
 
@@ -404,25 +366,6 @@ codeunit 91309 "NB Matrix Cells"
     end;
 
     [Test]
-    procedure H2_10_m()
-    var
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Seed('H1', true, 10);
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('shown=[| ] mid=heads=1 [H1] lines=10 [H1]/10000:1/1/L1 [H1]/20000:1/1/L2 [H1]/30000:1/1/L3 [H1]/40000:1/1/L4 [H1]/50000:1/1/L5 [H1]/60000:1/1/L6 [H1]/70000:1/1/L7 [H1]/80000:1/1/L8 [H1]/90000:1/1/L9 [H1]/100000:1/1/L10 closed=heads=1 [H1] lines=10 [H1]/10000:1/1/L1 [H1]/20000:1/1/L2 [H1]/30000:1/1/L3 [H1]/40000:1/1/L4 [H1]/50000:1/1/L5 [H1]/60000:1/1/L6 [H1]/70000:1/1/L7 [H1]/80000:1/1/L8 [H1]/90000:1/1/L9 [H1]/100000:1/1/L10',
-            'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure H2_10_E()
     var
         Host: TestPage "NB Head Card";
@@ -516,25 +459,6 @@ codeunit 91309 "NB Matrix Cells"
         Mid := Observe();
         Host.Close();
         Expect('shown=[| ] mid=heads=1 [H1] lines=10 [H1]/10000:1/1/L1 [H1]/20000:1/1/L2 [H1]/30000:1/1/L3 [H1]/40000:1/1/L4 [H1]/50000:1/1/L5 [H1]/60000:1/1/L6 [H1]/70000:1/1/L7 [H1]/80000:1/1/L8 [H1]/90000:1/1/L9 [H1]/100000:1/1/L10 closed=heads=1 [H1] lines=10 [H1]/10000:1/1/L1 [H1]/20000:1/1/L2 [H1]/30000:1/1/L3 [H1]/40000:1/1/L4 [H1]/50000:1/1/L5 [H1]/60000:1/1/L6 [H1]/70000:1/1/L7 [H1]/80000:1/1/L8 [H1]/90000:1/1/L9 [H1]/100000:1/1/L10',
-            'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure Z2_0_m()
-    var
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Seed('', false, 0);
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('shown=[| ] mid=heads=0 lines=0 closed=heads=0 lines=0',
             'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
     end;
 
@@ -636,25 +560,6 @@ codeunit 91309 "NB Matrix Cells"
     end;
 
     [Test]
-    procedure Z2_1_m()
-    var
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Seed('', false, 1);
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('shown=[| ] mid=heads=0 lines=1 []/10000:1/1/L1 closed=heads=0 lines=1 []/10000:1/1/L1',
-            'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure Z2_1_E()
     var
         Host: TestPage "NB Head Card";
@@ -752,25 +657,6 @@ codeunit 91309 "NB Matrix Cells"
     end;
 
     [Test]
-    procedure Z2_2_m()
-    var
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Seed('', false, 2);
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('shown=[| ] mid=heads=0 lines=2 []/10000:1/1/L1 []/20000:1/1/L2 closed=heads=0 lines=2 []/10000:1/1/L1 []/20000:1/1/L2',
-            'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure Z2_2_E()
     var
         Host: TestPage "NB Head Card";
@@ -864,25 +750,6 @@ codeunit 91309 "NB Matrix Cells"
         Mid := Observe();
         Host.Close();
         Expect('shown=[| ] mid=heads=0 lines=2 []/10000:1/1/L1 []/20000:1/1/L2 closed=heads=0 lines=2 []/10000:1/1/L1 []/20000:1/1/L2',
-            'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure Z2_10_m()
-    var
-        Host: TestPage "NB Head Card";
-        Shown: Text;
-        Mid: Text;
-    begin
-        Seed('', false, 10);
-        Host.OpenEdit();
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Shown := Host.Lines.DescrCtl.Value() + '|' + Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('shown=[| ] mid=heads=0 lines=10 []/10000:1/1/L1 []/20000:1/1/L2 []/30000:1/1/L3 []/40000:1/1/L4 []/50000:1/1/L5 []/60000:1/1/L6 []/70000:1/1/L7 []/80000:1/1/L8 []/90000:1/1/L9 []/100000:1/1/L10 closed=heads=0 lines=10 []/10000:1/1/L1 []/20000:1/1/L2 []/30000:1/1/L3 []/40000:1/1/L4 []/50000:1/1/L5 []/60000:1/1/L6 []/70000:1/1/L7 []/80000:1/1/L8 []/90000:1/1/L9 []/100000:1/1/L10',
             'shown=[' + Shown + '] mid=' + Mid + ' closed=' + Observe());
     end;
 

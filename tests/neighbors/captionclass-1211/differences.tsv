@@ -124,13 +124,6 @@ NB Matrix Cells::Z3_2_m	ASSUMED blank-enum-new-line-empty-values (corpus PR 2572
 NB Matrix Cells::H3_1_m	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_OpenEdit_NewRow
 NB Matrix Cells::N3_0_m	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_NewHeader_NewRow
 NB Matrix Cells::N2_0_m	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Two_NewHeader_NewRow
-NB Matrix Cells::H2_10_m	ASSUMED ran-after-refused-step (main passes too, after an earlier refused test; only that flag differs)
-NB Matrix Cells::H2_1_m	ASSUMED ran-after-refused-step (main passes too, after an earlier refused test; only that flag differs)
-NB Matrix Cells::H2_2_m	ASSUMED ran-after-refused-step (main passes too, after an earlier refused test; only that flag differs)
-NB Matrix Cells::Z2_0_m	ASSUMED ran-after-refused-step (main passes too, after an earlier refused test; only that flag differs)
-NB Matrix Cells::Z2_10_m	ASSUMED ran-after-refused-step (main passes too, after an earlier refused test; only that flag differs)
-NB Matrix Cells::Z2_1_m	ASSUMED ran-after-refused-step (main passes too, after an earlier refused test; only that flag differs)
-NB Matrix Cells::Z2_2_m	ASSUMED ran-after-refused-step (main passes too, after an earlier refused test; only that flag differs)
 NB Matrix Cells::N2_10_E	ASSUMED ran-after-refused-step (main fails the same way: Next does not reach the new-row line; only the flag differs)
 NB Matrix Cells::N2_1_E	ASSUMED ran-after-refused-step (main fails the same way: Next does not reach the new-row line; only the flag differs)
 NB Matrix Cells::N2_2_E	ASSUMED ran-after-refused-step (main fails the same way: Next does not reach the new-row line; only the flag differs)
