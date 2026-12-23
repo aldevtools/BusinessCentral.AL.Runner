@@ -103,7 +103,7 @@ codeunit 50430 "NB COO Open Tests"
     [Test]
     procedure LockTable_SetUpdate_Raises()
     var
-        P: Record "NB COO Pending";
+        P: Record "NB COO Locked";
     begin
         Commit();
         CurrentTransactionType(TransactionType::UpdateNoLocks);
@@ -116,7 +116,7 @@ codeunit 50430 "NB COO Open Tests"
     [Test]
     procedure LockTable_SetBrowse_HasNoEffect()
     var
-        P: Record "NB COO Pending";
+        P: Record "NB COO Locked";
     begin
         Commit();
         CurrentTransactionType(TransactionType::UpdateNoLocks);
@@ -130,13 +130,20 @@ codeunit 50430 "NB COO Open Tests"
     [Test]
     procedure ReadIsolationLock_SetUpdate_Refused()
     var
-        P: Record "NB COO Pending";
+        P: Record "NB COO Locked";
     begin
         Commit();
         CurrentTransactionType(TransactionType::UpdateNoLocks);
         P.ReadIsolation := IsolationLevel::UpdLock;
         CurrentTransactionType(TransactionType::Update);
     end;
+}
+
+// Its own table: no company-open subscriber writes it, so these tests run.
+table 50443 "NB COO Locked"
+{
+    fields { field(1; PK; Integer) { } }
+    keys { key(K; PK) { } }
 }
 
 table 50440 "NB COO Pending"
