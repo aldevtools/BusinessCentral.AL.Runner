@@ -815,8 +815,9 @@ impl Session {
             object,
         };
         match &schema.engine.program.objects[object].report {
-            Some(r) => match r.run_refusal().cloned().or_else(|| self.excel_sheets_refusal(inst, r)) {
+            Some(r) => match r.run_refusal() {
                 None => {
+                    self.excel_sheets_assumed(inst);
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }
@@ -875,6 +876,7 @@ impl Session {
     /// First use of an instance: its globals are made and, for a report, `OnInitReport` runs once.
     pub(crate) fn first_use(&mut self, inst: &Inst, routine: usize) -> Result<(), Signal> {
         self.variable_procedure_ran(inst);
+        self.excel_sheets_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
@@ -2411,6 +2413,9 @@ impl Session {
                 }
             }
         }
+        if format == "Excel" && (matches!(output, SaveOutput::Rendered(_)) || custom.is_some()) {
+            self.excel_sheets_file_refused(&inst, &schema)?;
+        }
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
             let xml = (format == "Xml").then_some(stream);
@@ -2431,59 +2436,7 @@ impl Session {
             None => (None, None),
         };
         let language = variable_language.unwrap_or(self.global_language());
-        let pinned = matches!(
-            (self.global_language(), variable_language, variable_region.as_deref()),
-            (1033, None | Some(1033), None | Some("de-DE")) | (1031, None, None) | (1033, Some(1031), None)
-        );
-        if !pinned {
-            return unsupported(format!(
-                "Report.SaveAs with the session language {}, the report variable's Language {} and FormatRegion {} (only en-US, \
-                 GlobalLanguage 1031, Language := 1031 and FormatRegion := 'de-DE' on the variable are pinned)",
-                self.global_language(),
-                variable_language.map_or("not set".to_string(), |l| l.to_string()),
-                variable_region.as_deref().unwrap_or("not set")
-            ));
-        }
-        if (language != 1033 || variable_region.is_some())
-            && (format != "Xml" || schema.report().format_region.is_some())
-        {
-            return unsupported(format!(
-                "Report.SaveAs as {format} in language {language} or with the variable's FormatRegion of a report{} (only the Xml \
-                 dataset of a report without the FormatRegion property is pinned)",
-                if schema.report().format_region.is_some() {
-                    " with the FormatRegion property"
-                } else {
-                    ""
-                }
-            ));
-        }
-        if language != 1033 {
-            // What the dataset writes in German beyond the values: labels and captions (the Labels block, and on BC 29 the report
-            // caption and the company captions of the header) are not pinned.
-            let labels = !schema.report().labels.is_empty()
-                || schema
-                    .report()
-                    .items
-                    .iter()
-                    .any(|i| i.columns.iter().any(|c| c.include_caption))
-                || schema.report().extensions.iter().any(|&e| {
-                    self.engine.program.objects[e]
-                        .report_ext
-                        .as_ref()
-                        .is_some_and(|x| !x.labels.is_empty())
-                });
-            if labels {
-                return unsupported(format!(
-                    "Report.SaveAs in language {language} of a report with a Labels block (its texts in that language are not pinned)"
-                ));
-            }
-            if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) && self.compiled_table(79).is_some() {
-                return unsupported(format!(
-                    "Report.SaveAs in language {language} with the company block in the header (the report caption and the company captions of the \
-                     header in that language are not pinned)"
-                ));
-            }
-        }
+        self.save_culture_refusals(&schema, &format, variable_language, variable_region.as_deref())?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is

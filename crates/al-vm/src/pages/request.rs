@@ -629,6 +629,9 @@ impl Session {
                 BeforeRun::Dataset | BeforeRun::False(_) => unreachable!("a request page save answers after its run"),
             }
         };
+        if format == "Excel" && placeholder.is_some() {
+            self.excel_sheets_file_refused(&inst, &schema)?;
+        }
         // What the handler sees of a layout without a file, or of a processing-only report, is not pinned here.
         let report = schema.report();
         if report.layout_file_missing || report.processing_only {
