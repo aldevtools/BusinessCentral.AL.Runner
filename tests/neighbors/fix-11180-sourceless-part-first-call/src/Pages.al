@@ -4,6 +4,7 @@ table 79900 "NSF Row"
     {
         field(1; "No."; Integer) { }
         field(2; Note; Text[100]) { }
+        field(3; Picture; Blob) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }

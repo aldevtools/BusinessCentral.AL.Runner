@@ -251,12 +251,17 @@ impl Session {
             return Ok(false);
         }
         let hrec = self.page_rec(host);
-        let Some(stored) = self.stored_row(&hrec)? else {
+        let Some(stored) = self.gate_read(|s| s.stored_row(&hrec))? else {
             return Ok(false);
         };
         let fields = hrec.borrow().fields.to_vec();
         let changed: Vec<usize> = (0..fields.len().max(stored.len()))
-            .filter(|&i| !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_values(a, b)))
+            // The probe's table has a Blob field, which no value compare reads, and an empty slot that reads Null.
+            .filter(|&i| {
+                !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| {
+                    matches!((a, b), ([Value::Null], [Value::Null])) || Self::same_but_unwritten_blobs(a, b)
+                })
+            })
             .collect();
         let blank = matches!(fields.get(pos), Some(Value::Text(t)) if t.is_empty());
         Ok(changed == [pos] && !blank)
@@ -337,13 +342,16 @@ impl Session {
             return Ok(None);
         }
         let hrec = self.page_rec(host);
-        let Some(stored) = self.stored_row(&hrec)? else {
+        let Some(stored) = self.gate_read(|s| s.stored_row(&hrec))? else {
             return Ok(None);
         };
         let fields = hrec.borrow().fields.to_vec();
         let key_blank = matches!(stored.first(), Some(Value::Code(k)) if k.is_empty());
         let changed: Vec<usize> = (0..fields.len().max(stored.len()))
-            .filter(|&i| !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_values(a, b)))
+            // The test-suite table has a Blob field, which no value compare reads.
+            .filter(|&i| {
+                !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_but_unwritten_blobs(a, b))
+            })
             .collect();
         Ok((key_blank && changed == [NAME]).then_some(typed))
     }
