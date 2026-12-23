@@ -659,19 +659,15 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
     let key = |o: &ObjectHead, ty: i32| Some(vec![(1, option(t, 1, ty)), (3, Value::Integer(o.id? as i32))]);
     let mut out = entries(&c, t, |o| key(o, object_type(o.kind)?), |o, r| caption_row(&c, t, o, r));
     // Every table has a TableData row next to its Table row, with its name, caption and subtype (metadata/session-system/
-    // corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind; al-runner issue 6643). Its package ids, app id and namespace
-    // are taken to be the Table row's, as AllObj's TableData row has them (corpus:"LT P163 AllObj Namespace"/UgRow, corpus:"LT P163 AllObj Namespace"/UG_AllObj_TableDataRow_OfContact_AllColumns, corpus:"LT P163 AllObj Namespace"/UG_AllObj_TableDataRow_OfMissingTable_EveryAccessForm): assumption
-    // allobjwithcaption-tabledata-columns until corpus writer Y64's probe lands. A table declared Moved has none.
+    // corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind; al-runner issue 6643). Its App Package ID,
+    // App Runtime Package ID, App ID and AL Namespace are the Table row's and AllObj's TableData row's
+    // (corpus:"LT P163 AllObj Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns). A table declared Moved has none.
     let tables = |o: &ObjectHead| {
         (o.kind == al_ir::ObjKind::Table && !moved(o))
             .then(|| key(o, 0))
             .flatten()
     };
-    let table_data = entries(&c, t, tables, |o, r| caption_row(&c, t, o, r));
-    if !table_data.is_empty() {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AllobjwithcaptionTabledataColumns);
-    }
-    out.extend(table_data);
+    out.extend(entries(&c, t, tables, |o, r| caption_row(&c, t, o, r)));
     out
 }
 

@@ -95,6 +95,21 @@ codeunit 50795 "OT Tests"
     [Test] [TransactionModel(TransactionModel::None)] procedure KN1() begin Check('KN1', ': 1 20 30'); end;
     [Test] [TransactionModel(TransactionModel::None)] procedure N5() begin Check('N5', 'fails: 1'); end;
     [Test] [TransactionModel(TransactionModel::None)] procedure KN5() begin Check('KN5', ': 1 20'); end;
+    // The TryFunction's result is used: the try refuses the subscriber's write, as outside a test under None (corpus PR 2514, T5).
+    [Test] [TransactionModel(TransactionModel::None)]
+    procedure TryN5()
+    var
+        Row: Record "OT Row";
+    begin
+        if not Codeunit.Run(Codeunit::"OT Seeder") then
+            Error('not seeded: %1', GetLastErrorText());
+        if not TryRaise('KN5') then
+            Error('the TryFunction returned false');
+        if Row.Count() <> 1 then
+            Error('%1 rows', Row.Count());
+    end;
+    [TryFunction]
+    local procedure TryRaise(Cell: Code[10]) var Publisher: Codeunit "OT Publisher"; begin Publisher.Raise(Cell); end;
     [Test] procedure S1() begin Check('S1', 'fails: 1 30'); end;
     [Test] procedure S2() begin Check('S2', 'fails: 1 10 30'); end;
     [Test] procedure S3() begin Check('S3', ': 1 20 30'); end;
@@ -128,6 +143,7 @@ fn issue_10987_an_isolated_subscriber_has_its_own_transaction_and_keeps_a_sessio
         ("KN1", Some("isolated-subscriber-own-transaction")),
         ("N5", Some("isolated-subscriber-own-transaction")),
         ("KN5", Some("isolated-subscriber-own-transaction")),
+        ("TryN5", None),
         ("S1", Some("isolated-subscriber-commit-kept")),
         ("S2", Some("isolated-subscriber-commit-kept")),
         ("S3", None),
