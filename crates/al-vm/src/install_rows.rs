@@ -1,6 +1,6 @@
 //! Reads of the system fields of a row install code wrote. SystemCreatedAt shows the clock of install code: every read of it
 //! passes assumption `install-row-created-at`, and the stamp itself tells the row (`EventStats::install_span`), so a temporary
-//! copy and a row the test changed count too (rows `NavApp.LoadPackageData` added: `marked_stamps`). SystemModifiedAt and SystemRowVersion are refused in a table of an app with two or
+//! copy and a row the test changed count too (a row `NavApp.LoadPackageData` added has a stamp outside it). SystemModifiedAt and SystemRowVersion are refused in a table of an app with two or
 //! more install routines in one part (`InstallFacts::row_order`). Entry points: `Session::install_row_order` (a row's
 //! field), `mark_install_view` (a find or count over the stamps), `mark_created_read` (a query, a FlowField).
 
@@ -47,30 +47,6 @@ impl Session {
         Some((from - zero, to - zero))
     }
 
-    /// The DateTimes of SystemCreatedAt a read of which marks table `table`, ascending: every stamp of install code.
-    /// Except, where fewer than two install routines in one part write the table (main passes such a read clean), the stamps
-    /// of the rows `NavApp.LoadPackageData` added: main's answer, unmarked, because the order of a loaded row's stamp
-    /// against the login and against the insert of another install routine is not measured (al-runner issue 11395; CLAUDE.md
-    /// rule 4, shared setup code). Empty in install code itself and when none ran.
-    fn marked_stamps(&self, table: u32) -> Vec<(i64, i64)> {
-        let Some((mut from, to)) = self.install_stamps() else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        let facts = self.engine.install_facts.get();
-        if !facts.is_some_and(|f| f.row_order.contains_key(&(table as usize))) {
-            let zero = unix_millis_of_datetime(0);
-            let loaded = self.events.event_stats.loaded_stamps.borrow();
-            for &(_, first, last) in loaded.iter().filter(|&&(t, ..)| t == table) {
-                out.push((from, first - zero - 1));
-                from = last - zero + 1;
-            }
-        }
-        out.push((from, to));
-        out.retain(|(a, b)| a <= b);
-        out
-    }
-
     /// The one mark of a read of SystemCreatedAt of install rows of table `table`.
     fn carry_created(&self, table: u32) {
         self.carry_install_mark(Assumption::InstallRowCreatedAt);
@@ -113,12 +89,14 @@ impl Session {
         let Some(at) = stamp else {
             return;
         };
-        let stamps = self.marked_stamps(t.object);
+        let Some(stamps) = self.install_stamps() else {
+            return;
+        };
         // Where one of the two refuses, the operation itself does.
         let Ok(cx) = self.cx_for(rec, t) else { return };
         if self
             .store_for(rec)
-            .is_ok_and(|s| s.holds_datetime_in(&cx, t, at, &stamps))
+            .is_ok_and(|s| s.holds_datetime_in(&cx, t, at, &[stamps]))
         {
             self.carry_created(t.object);
         }
@@ -127,7 +105,8 @@ impl Session {
     /// A query or a FlowField reads the fields at `read` of the rows of table `t` in the company of `cx`.
     pub(crate) fn mark_created_read(&self, cx: &AccessContext, t: &TableDef, mut read: impl Iterator<Item = usize>) {
         if let Some(at) = read.find(|&p| is_created_at(t, p))
-            && self.store.holds_datetime_in(cx, t, at, &self.marked_stamps(t.object))
+            && let Some(stamps) = self.install_stamps()
+            && self.store.holds_datetime_in(cx, t, at, &[stamps])
         {
             self.carry_created(t.object);
         }
@@ -150,8 +129,12 @@ impl Session {
         let def = || self.engine.tables.get(table as usize)?.as_ref();
         let created = matches!(fields.get(pos), Some(Value::DateTime(at))
             if def().is_some_and(|t| is_created_at(t, pos))
-                && self.marked_stamps(table).iter().any(|(from, to)| (from..=to).contains(&at)));
-        let facts = self.engine.install_facts.get().filter(|_| !temporary && !self.install_scope);
+                && self.install_stamps().is_some_and(|(from, to)| (from..=to).contains(at)));
+        let facts = self
+            .engine
+            .install_facts
+            .get()
+            .filter(|_| !temporary && !self.install_scope);
         if let Some(order) = facts.and_then(|f| f.row_order.get(&(table as usize)))
             && !(created && order.created_at.is_some())
         {

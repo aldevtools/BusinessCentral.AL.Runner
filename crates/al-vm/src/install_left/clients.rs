@@ -225,8 +225,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         install_lead_ms: _,
         // Carried: `Baseline::install_span`.
         install_span: _,
-        // Carried: `Baseline::loaded_stamps`.
-        loaded_stamps: _,
+        // The order of the loaded rows of one session's install code; `Session::stamp_millis` alone reads it.
+        loaded_stamp: _,
         language: _,
         install_view,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it

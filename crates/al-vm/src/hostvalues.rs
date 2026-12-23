@@ -79,6 +79,19 @@ impl Session {
         }
     }
 
+    /// The stamp of a row `NavApp.LoadPackageData` adds in install code: the clock without the lead `lead`, after the loaded
+    /// row before. It is not a stamp of install code and moves neither its clock nor its stamps: when BC loads such a row
+    /// against the login is not measured (al-runner issue 11395), so it is answered as before the lead.
+    fn loaded_stamp_millis(&mut self, lead: i64) -> i64 {
+        let last = &self.events.event_stats.loaded_stamp;
+        let mut at = (self.now_millis() + lead).max(last.get() + 1);
+        while !crate::sqltime::holds_ms(at.rem_euclid(1000)) {
+            at += 1;
+        }
+        last.set(at);
+        at
+    }
+
     /// The clock moves on to just after the last stamp, if it is not later.
     pub(crate) fn start_after_last_stamp(&mut self) {
         self.waited_ms += (self.last_stamp + 1 - self.now_millis()).max(0);
@@ -108,6 +121,10 @@ impl Session {
     /// two writes in one millisecond still tell which came last (corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetKeepsItsOwnSystemCreatedAt,
     /// corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify compare stamps with `<>` and `>`).
     pub(crate) fn stamp_millis(&mut self) -> i64 {
+        let lead = self.events.event_stats.install_lead_ms.get();
+        if self.package_load && lead != 0 {
+            return self.loaded_stamp_millis(lead);
+        }
         let now = self.now_millis();
         let mut at = now.max(self.last_stamp + 1);
         // A stamp is a value the SQL datetime column holds as it is (1/300 s, corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds): whether the

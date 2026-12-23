@@ -191,9 +191,37 @@ fn load_package_data_inserts_the_rows_of_the_data_file_without_the_table_trigger
     assert_eq!(out, Outcome::Pass);
 }
 
-/// A row the load added is stamped at the load, as a row an Insert adds (assumption `install-row-created-at`).
+/// A row the load added keeps the stamp main gave it: the run clock without the lead of install code (al-runner issue
+/// 11395). It is not a stamp of install code, so a read of it carries no mark.
 #[test]
-fn created_at_of_a_loaded_row_is_served_and_marked() {
+fn a_loaded_row_keeps_the_stamp_of_the_run_clock_and_carries_no_mark() {
+    const MORE: &str = r#"
+codeunit 50206 "LD One Tests"
+{
+    Subtype = Test;
+    [Test] procedure Loaded() var Row: Record "LD Row"; Second: Record "LD Row"; begin
+        Row.Get('A1'); Second.Get('B2');
+        if Format(DT2Time(Row.SystemCreatedAt), 0, 9) <> '12:34:56.79' then Error('A1 %1', Format(Row.SystemCreatedAt, 0, 9));
+        if Second.SystemCreatedAt <= Row.SystemCreatedAt then Error('B2 %1', Format(Second.SystemCreatedAt, 0, 9));
+        if CurrentDateTime - Row.SystemCreatedAt >= 60000 then Error('age %1', CurrentDateTime - Row.SystemCreatedAt);
+    end;
+    [Test] procedure LoadedByFilter() var Row: Record "LD Row"; begin
+        Row.SetFilter(SystemCreatedAt, '>%1', CurrentDateTime - 60000); if Row.Count() <> 2 then Error('count %1', Row.Count());
+    end;
+}
+"#;
+    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
+    for test in ["Loaded", "LoadedByFilter"] {
+        let r = with_data(file.clone(), MORE, test);
+        assert_eq!(r.outcome, Outcome::Pass, "{test}");
+        assert_eq!(r.assumptions, vec![], "{test}");
+    }
+}
+
+/// In a table two install routines write, the order of a loaded row's stamp is not known: SystemCreatedAt of it stays refused,
+/// as on main. A row an Insert adds to the same table is served and marked.
+#[test]
+fn created_at_of_a_loaded_row_of_a_table_two_routines_write_stays_refused() {
     const MORE: &str = r#"
 codeunit 50204 "LD Second"
 {
@@ -208,35 +236,18 @@ codeunit 50205 "LD Stamp Tests"
 }
 "#;
     let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
-    for test in ["Added", "Loaded"] {
-        let r = with_data(file.clone(), MORE, test);
-        assert_eq!(r.outcome, Outcome::Pass, "{test}");
-        assert_eq!(
-            r.assumptions,
-            vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt],
-            "{test}"
-        );
-    }
-}
-
-/// Where main passed a read of the stamp clean (fewer than two install routines in one part write the table), a row the load
-/// added carries no mark, by a field read and by a filter; a row an Insert adds to the same table does (al-runner issue 11395).
-#[test]
-fn a_loaded_row_of_a_table_with_one_install_routine_is_not_marked() {
-    const MORE: &str = r#"
-codeunit 50206 "LD One Tests"
-{
-    Subtype = Test;
-    [Test] procedure Loaded() var Row: Record "LD Row"; begin Row.Get('A1'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
-    [Test] procedure LoadedByFilter() var Row: Record "LD Row"; begin Row.SetFilter(SystemCreatedAt, '<>%1', 0DT); if Row.Count() <> 2 then Error('count %1', Row.Count()); end;
-}
-"#;
-    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
-    for test in ["Loaded", "LoadedByFilter"] {
-        let r = with_data(file.clone(), MORE, test);
-        assert_eq!(r.outcome, Outcome::Pass, "{test}");
-        assert_eq!(r.assumptions, vec![], "{test}");
-    }
+    let added = with_data(file.clone(), MORE, "Added");
+    assert_eq!(added.outcome, Outcome::Pass);
+    assert_eq!(
+        added.assumptions,
+        vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt]
+    );
+    let loaded = with_data(file, MORE, "Loaded");
+    assert!(
+        matches!(&loaded.outcome, Outcome::NotRun(why) if why.contains("SystemCreatedAt of a row of LD Row")),
+        "{:?}",
+        loaded.outcome
+    );
 }
 
 #[test]

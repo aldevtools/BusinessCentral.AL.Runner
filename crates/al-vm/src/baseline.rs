@@ -32,8 +32,6 @@ pub struct Baseline {
     /// The start and the end of the install code whose data this is (`EventStats::install_span`): a session that starts from
     /// it logged in later. `None`: no install code ran. What a test codeunit left keeps it, `last_stamp` is then the codeunit's.
     install_span: Option<(i64, i64)>,
-    /// `EventStats::loaded_stamps` of that install code.
-    loaded_stamps: Vec<(u32, i64, i64)>,
     /// The workspace app's own install codeunits ran once, before this capture (the runner does it once per run, as
     /// publishing an app does, not once per test codeunit): those that could not run.
     /// `None`: they did not run here; each test codeunit's session runs them, or starts from what one run of them in a
@@ -108,8 +106,7 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 16: the start and the end of the install code (ADR-045 amendment 2026-12-23) and the stamps of
-/// the rows package data added. Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
+/// Layout 16: the start and the end of the install code (ADR-045 amendment 2026-12-23). Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
 const MAGIC: &[u8; 8] = b"ALBASE\0\x10";
 
@@ -176,12 +173,6 @@ impl Baseline {
         let (from, end) = self.install_span.unwrap_or((i64::MIN, i64::MIN));
         put_i64(&mut out, from);
         put_i64(&mut out, end);
-        put_u32(&mut out, self.loaded_stamps.len() as u32);
-        for &(table, first, last) in &self.loaded_stamps {
-            put_u32(&mut out, table);
-            put_i64(&mut out, first);
-            put_i64(&mut out, last);
-        }
         fn sorted<K: Ord + Clone, V: Clone>(m: &std::collections::HashMap<K, V>) -> Vec<(K, V)> {
             let mut v: Vec<(K, V)> = m.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -307,9 +298,6 @@ impl Baseline {
         let committed_row_version = r.i64()?;
         let last_stamp = r.i64()?;
         let install_span = Some((r.i64()?, r.i64()?)).filter(|(from, _)| *from != i64::MIN);
-        let loaded_stamps = (0..r.u32()?)
-            .map(|_| Some((r.u32()?, r.i64()?, r.i64()?)))
-            .collect::<Option<Vec<_>>>()?;
         let mut autoinc = std::collections::HashMap::new();
         for _ in 0..r.u32()? {
             let company = r.str()?;
@@ -404,7 +392,6 @@ impl Baseline {
             sequences,
             last_stamp,
             install_span,
-            loaded_stamps,
             workspace_installs,
             company_built,
             // Not part of the bytes (see the field).
@@ -524,7 +511,6 @@ impl Session {
             sequences: self.sequences.clone(),
             last_stamp: self.last_stamp,
             install_span: self.events.event_stats.install_span.get(),
-            loaded_stamps: self.events.event_stats.loaded_stamps.borrow().clone(),
             workspace_installs: None,
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
@@ -810,7 +796,6 @@ impl Session {
         // LgnDisabledLoginWrites.al:470-493).
         self.last_stamp = b.last_stamp;
         self.events.event_stats.install_span.set(b.install_span);
-        *self.events.event_stats.loaded_stamps.borrow_mut() = b.loaded_stamps.clone();
         self.start_after_last_stamp();
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
@@ -897,7 +882,6 @@ mod tests {
             .collect(),
             last_stamp: 639_277_389_274_520,
             install_span: Some((639_277_389_274_000, 639_277_389_274_519)),
-            loaded_stamps: vec![(3, 639_277_389_274_001, 639_277_389_274_002)],
             workspace_installs: Some(vec![SkippedInstall {
                 tables: [50000_u32, 50001].into_iter().collect(),
                 assumed: [50002_u32].into_iter().collect(),
@@ -943,7 +927,7 @@ mod tests {
             b.autoinc.iter().collect::<std::collections::BTreeMap<_, _>>(),
             b.isolated_storage.iter().collect::<std::collections::BTreeMap<_, _>>(),
             b.sequences.iter().collect::<std::collections::BTreeMap<_, _>>(),
-            (b.last_stamp, b.install_span, &b.loaded_stamps),
+            (b.last_stamp, b.install_span),
             b.workspace_installs,
             b.company_unknown,
             b.full_copies,

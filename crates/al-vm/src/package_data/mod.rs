@@ -114,7 +114,6 @@ impl Session {
             }
             let used = std::mem::replace(&mut self.ret_used, true);
             let loading = std::mem::replace(&mut self.package_load, true);
-            let before = self.last_stamp;
             let done = self.record_op(
                 RecordOp::Insert,
                 &rec,
@@ -123,7 +122,7 @@ impl Session {
             self.package_load = loading;
             self.ret_used = used;
             match done {
-                Ok(Value::Boolean(true)) => self.note_loaded_stamp(object as u32, before),
+                Ok(Value::Boolean(true)) => {}
                 Ok(_) | Err(Signal::Error(_)) => {
                     return refuse(format!(
                         "{what}: a row whose key or SystemId exists (the platform fails the install)"
@@ -133,16 +132,6 @@ impl Session {
             }
         }
         Ok(Value::Null)
-    }
-
-    /// A load added a row of table `table`, stamped after `before`.
-    fn note_loaded_stamp(&self, table: u32, before: i64) {
-        let mut loaded = self.events.event_stats.loaded_stamps.borrow_mut();
-        match loaded.last_mut() {
-            // Nothing was stamped since the row before.
-            Some((t, _, last)) if *t == table && *last == before => *last = self.last_stamp,
-            _ => loaded.push((table, before + 1, self.last_stamp)),
-        }
     }
 
     /// The field positions in file order: the primary key fields, then the other stored enabled fields in declaration order.
