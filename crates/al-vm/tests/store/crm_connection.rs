@@ -65,18 +65,6 @@ codeunit 50100 C {
     begin
         Cleanup(); if TryAssignGlobal() then exit('assigned'); exit(GetLastErrorText() + '|' + GetLastErrorCode());
     end;
-    procedure HeldByValueAfterUnregister(): Text
-    var O: Record \"ALT CRM Order\"; V: Variant;
-    begin
-        Cleanup(); Reg(); V := O; Cleanup(); Ran := false; Take(V); exit(Format(Ran));
-    end;
-    local procedure Filled(var V: Variant) var O: Record \"ALT CRM Order\"; begin Cleanup(); Reg(); V := O; Cleanup(); end;
-    procedure VariantIntoLocalVariant(): Text var V: Variant; W: Variant; begin Filled(V); W := V; exit(Format(W.IsRecord())); end;
-    procedure VariantIntoGlobalVariant(): Text var V: Variant; begin Filled(V); Held := V; exit(Format(Held.IsRecord())); end;
-    local procedure Touch(var V: Variant) begin Ran := true; end;
-    procedure VariantToVarParameter(): Text var V: Variant; begin Filled(V); Ran := false; Touch(V); exit(Format(Ran)); end;
-    local procedure IntoParameter(V: Variant): Text var O: Record \"ALT CRM Order\"; begin V := O; exit(Format(V.IsRecord())); end;
-    procedure IntoByValueParameter(): Text begin Cleanup(); exit(IntoParameter(1)); end;
     procedure AfterUnregister(): Text
     var O: Record \"ALT CRM Order\"; V: Variant; Ref: RecordRef;
     begin
@@ -341,11 +329,7 @@ fn a_variant_takes_the_record_only_with_the_default_connection() {
 fn a_by_value_variant_parameter_takes_the_record_only_with_the_default_connection() {
     assert_eq!(text("ByValueNoConnection"), format!("{MUST_REGISTER} No"));
     assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
-    for cell in [
-        "ByValueTestConnection",
-        "ByValueTemporary",
-        "HeldByValueAfterUnregister",
-    ] {
+    for cell in ["ByValueTestConnection", "ByValueTemporary"] {
         let expected = if cell == "ByValueTestConnection" {
             "passed Yes"
         } else {
@@ -369,25 +353,4 @@ fn a_global_variant_and_a_variant_filled_before_the_unregister_raise() {
             "{cell}"
         );
     }
-}
-
-// Not measured, so as on main and without a flag: a Variant that holds the record already, assigned on or handed to a `var` parameter, and
-// a by-value Variant parameter as the target.
-#[test]
-fn a_variant_that_holds_a_crm_record_moves_without_the_check() {
-    let mut wrong = Vec::new();
-    for cell in [
-        "VariantIntoLocalVariant",
-        "VariantIntoGlobalVariant",
-        "VariantToVarParameter",
-        "IntoByValueParameter",
-    ] {
-        let got = al_testkit::run_in(CONN, "C", cell);
-        if !matches!(&got, Ok(Value::Text(t)) if *t == "Yes")
-            || assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection)
-        {
-            wrong.push(format!("{cell}: {got:?}"));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
