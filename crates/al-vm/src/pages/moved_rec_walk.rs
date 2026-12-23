@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::pages::state::UnreadEdges;
+use crate::pages::state::row_block::is_a_load;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -50,7 +51,6 @@ impl Session {
         // `ListPart_Last_MovedRecUnread100Below_ReadsEveryRowToEnd` `last` `Yes|122|P2;P21;...;P122;`,
         // `ListPart_First_MovedRecUnread100Above_ReadsEveryRowToStart` `first`
         // `Yes|1|P121;P101;...;P1;`, `close` empty). The walk is linear in the rows, so no count is a shape. A list's walk stops at 20 (main).
-        let walk_limit = (!part).then_some(Self::WINDOW);
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {
             if part {
                 assume(Assumption::PlainPartGetLaterRow);
@@ -65,7 +65,7 @@ impl Session {
             s.populate_current(st)?;
             let mut new_rows = Vec::new();
             while s.nav_next(st, if up { -1 } else { 1 })? {
-                if walk_limit == Some(new_rows.len()) {
+                if !part && is_a_load(new_rows.len()) {
                     return unsupported(
                         "First or Last on a list that opened on a moved Rec, past a second block of 20 rows (not pinned)",
                     );
@@ -91,7 +91,7 @@ impl Session {
                 if up {
                     new_rows.reverse();
                     new_rows.append(&mut b.window.take());
-                    b.window = new_rows.into();
+                    b.window.set_rows(new_rows);
                 } else {
                     b.window.append(&mut new_rows);
                 }

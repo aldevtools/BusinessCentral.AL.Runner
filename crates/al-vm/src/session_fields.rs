@@ -230,6 +230,9 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
+                background_unmeasured,
+                background_measured_at,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
@@ -278,6 +281,7 @@ macro_rules! session_fields {
                 tx_model => |s: &Session| s.tx_model == crate::TxModel::default(),
                 iso_min => |s: &Session| s.iso_min.as_new(),
                 runner_permission_step => |s: &Session| !s.runner_permission_step,
+                test_method_permissions => |s: &Session| s.test_method_permissions.is_none(),
                 runner_host => |s: &Session| s.runner_host.as_new(),
                 permission_roles => |s: &Session| s.permission_roles.is_empty(),
                 permissions => |s: &Session| s.permissions.is_none(),

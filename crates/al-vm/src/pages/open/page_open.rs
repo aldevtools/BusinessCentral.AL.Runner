@@ -426,10 +426,10 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Default::default();
-            s.window_from_start = false;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.window.clear();
+            s.window.from_start = false;
+            s.window.eof = false;
+            s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
             s.forget_moved_rec_open();
@@ -1153,7 +1153,7 @@ impl Session {
                 st.borrow_mut().landing_first = false;
                 r?;
                 let from_start = self.is_list(st);
-                st.borrow_mut().window_from_start = from_start;
+                st.borrow_mut().window.from_start = from_start;
                 return Ok(());
             }
             if self.handed_or_group_list_on_row(st)? {
@@ -1186,7 +1186,7 @@ impl Session {
                                 let r = self.arrive(st);
                                 st.borrow_mut().landing_first = false;
                                 r?;
-                                st.borrow_mut().window_from_start = true;
+                                st.borrow_mut().window.from_start = true;
                                 return Ok(());
                             }
                             return self.arrive(st);
@@ -1203,7 +1203,7 @@ impl Session {
                             let r = self.arrive(st);
                             st.borrow_mut().landing_first = false;
                             r?;
-                            st.borrow_mut().window_from_start = true;
+                            st.borrow_mut().window.from_start = true;
                             return Ok(());
                         }
                         return self.arrive(st);
@@ -1739,7 +1739,7 @@ impl Session {
             s.open_reads_above = false;
         }
         r?;
-        st.borrow_mut().window_from_start = list;
+        st.borrow_mut().window.from_start = list;
         st.borrow_mut().opened_on_moved_rec = list;
         Ok(())
     }

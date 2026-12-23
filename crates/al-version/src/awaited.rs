@@ -19,6 +19,21 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
+/// Whether the twin cells of reports that declare `InherentPermissions` or `InherentEntitlements` (the unlowered arm; the lowered arm
+/// serves on every major; open corpus PR 2136,
+/// tests/al-language/permissions/report-substitute/ReportInherentTwins.al, a local BC 29) answer for the target: measured on 29
+/// alone. A later major inherits them ([`measured_on`], flagged); 27 and 28 are `None` (main's refusal stands until the corpus CI
+/// has run the cells there). No target runs as the newest major, measured (as `crate::has` does) (assumption
+/// `report-inherent-permissions-execute`, al-vm `reports/permission_gates.rs`).
+pub fn report_inherent_twins_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    const SPANS: &[(Span, ())] = &[(Span::major(29), ())];
+    match target {
+        Some(t) if t.bc.major < 29 => None,
+        None => Some(resolve(SPANS, Key::new(29, 0, 0))),
+        t => measured_on(SPANS, t),
+    }
+}
+
 /// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
 /// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-subscriber-leading-params`, al-vm `declared_params`) are
 /// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
@@ -272,6 +287,16 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
     (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
 }
 
+/// Whether the cells of corpus PR 2399 (tests/al-language/session-system/background-session/BgSessionRollback.al BR03 to BR06),
+/// corpus PR 2405 (BgSessionBoundaries.al S01 to S17) and corpus PR 2471 (BgSessionMatrix.al and BgSessionRecordLink.al;
+/// al-runner issue 10993) are measured on the target's major: what a background session that fails leaves of its writes (all
+/// of them since its last Commit are rolled back, for the kinds of write the cells run; what it committed stays), the same on
+/// BC 28.5 and 29.0. BC 27 has no reading of its own (its corpus harness refuses StartSession in a test): it inherits the row of
+/// 28 and its passes are flagged `version-inherits-nearest-measured` ([`measured_on`], al-vm `bgsession.rs`); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
+pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -354,6 +379,16 @@ mod tests {
             assert_eq!(at(v), Some(true), "{v}");
         }
         assert_eq!(is(http_probe_1424_measured(None)), None);
+    }
+
+    #[test]
+    fn the_report_inherent_twins_are_measured_on_29_and_later_majors_inherit() {
+        let at = |v: &str| is(report_inherent_twins_measured(Some(&target(v))));
+        assert_eq!(at("27.5"), None);
+        assert_eq!(at("28.5"), None);
+        assert_eq!(at("29.0"), Some(false));
+        assert_eq!(at("30.0"), Some(true));
+        assert_eq!(is(report_inherent_twins_measured(None)), Some(false));
     }
 
     #[test]

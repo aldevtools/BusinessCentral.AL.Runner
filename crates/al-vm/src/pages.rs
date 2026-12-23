@@ -18,6 +18,7 @@ use al_builtins::value::{RecordState, RtType, Value};
 use al_data::Store as _;
 use al_ir as ir;
 use rust_decimal::prelude::ToPrimitive;
+use state::row_block::{exceeds_a_load, fills_a_load, is_a_load, load_size};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -439,8 +440,8 @@ pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
-    ReadUpFromLast, SwallowedSave, UnreadEdges, Window, WindowRow, control_of, into_st, page_value, st_of,
-    test_control, test_control_by_id,
+    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
+    test_control_by_id,
 };
 
 impl Session {

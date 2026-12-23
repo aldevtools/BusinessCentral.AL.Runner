@@ -15,6 +15,7 @@
 
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::{self, TestCall};
+use super::state::row_block::{exceeds_a_load, load_size};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -74,13 +75,13 @@ impl Session {
         if !Self::same_view(&rec.borrow(), &opened.view) || !self.on_first_row_of_view(&host_rec)? {
             return Ok(None);
         }
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let at = rows
             .iter()
             .position(|r| Self::same_key(&table.primary_key(r), &opened.key));
         let held = part.borrow().window.len();
-        Ok((rows.len() == held && rows.len() <= Self::WINDOW && at.is_some_and(|at| at > 0)).then_some(rows))
+        Ok((rows.len() == held && !exceeds_a_load(rows.len()) && at.is_some_and(|at| at > 0)).then_some(rows))
     }
 
     /// The part control `control` of `host` is linked by fields alone: no view, no provider, every entry a field of the host.
@@ -153,10 +154,10 @@ impl Session {
             rec.borrow_mut().fields = last.clone().into();
         }
         let mut s = part.borrow_mut();
-        s.window = held.into();
-        s.window_from_start = true;
-        s.window_eof = true;
-        s.window_whole = true;
+        s.window.set_rows(held);
+        s.window.from_start = true;
+        s.window.eof = true;
+        s.window.whole = true;
         s.cursor = Cursor::Row;
         s.host_refill = HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default());
         Ok(())

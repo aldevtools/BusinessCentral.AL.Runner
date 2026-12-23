@@ -470,7 +470,7 @@ impl Session {
         };
         let rec = self.page_rec(host);
         let table = self.table(&rec)?;
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, super::state::row_block::load_size() + 1)?;
         Ok(rows.iter().any(|r| Self::same_key(&table.primary_key(r), &want)))
     }
 
@@ -580,7 +580,7 @@ impl Session {
     /// without statements on a host's control is none: nothing is read and the close reads the row (probe PR 2186
     /// `PartOpenMovedRecCodeCalls.al` `OpenEdit_HostFieldEmptyOnValidate_ThenClose` `setvalue` `A|2|`, `close` `P2;`); on a
     /// part's control it reads the part's row at once (`write_code`, `moved_rec_actions.rs`).
-    pub(super) fn plain_write(&self, page: &St, idx: usize) -> bool {
+    pub(super) fn runs_only_the_write(&self, page: &St, idx: usize) -> bool {
         match self.write_code(page, idx) {
             Some(WriteCode::None) => true,
             Some(WriteCode::Empty) => {
@@ -590,7 +590,7 @@ impl Session {
         }
     }
 
-    /// What the OnValidate of control `idx` of `page` holds when a value typed into it runs nothing else (`plain_write`):
+    /// What the OnValidate of control `idx` of `page` holds when a value typed into it runs nothing else (`runs_only_the_write`):
     /// `None` when the write is no such write.
     pub(super) fn write_code(&self, page: &St, idx: usize) -> Option<WriteCode> {
         let engine = self.engine();
@@ -658,7 +658,7 @@ impl Session {
     /// built-in action names none), as `after_open_calls_measured` counts it
     /// (`state/calls_after_open.rs`, kept by `pinned_shape.rs` as the calls happen): value reads read nothing (probe PR 2118:
     /// each step reads the host's and the part's field, and the logs show no read for them). A value typed into the page
-    /// counts as `HostWrite` (on the page) or `PartWrite` (on a part) when it runs no code but the write (`plain_write`), as
+    /// counts as `HostWrite` (on the page) or `PartWrite` (on a part) when it runs no code but the write (`runs_only_the_write`), as
     /// any other call otherwise.
     pub(super) fn after_open_call(
         part: bool,

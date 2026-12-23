@@ -37,7 +37,7 @@ impl Session {
     /// the window again (docs/probes-needed.md). Pinned for a page
     /// without OnFindRecord and OnAfterGetCurrRecord (`plain`); elsewhere the reads stay as they were.
     pub(super) fn read_start_after_full_window(&mut self, st: &St, read: usize, plain: bool) -> Result<(), Signal> {
-        if plain && read == Self::WINDOW && self.view_changed_by_action(st) {
+        if plain && is_a_load(read) && self.view_changed_by_action(st) {
             self.populate_current(st)?;
         }
         Ok(())
@@ -52,16 +52,16 @@ impl Session {
     /// is read back 20 rows only (:1384 BW_GetRow24_FromRow25_RowAboveInWindow, :1420 BW_GetRow28_FromRow25_RowBelowInView),
     /// which the runtime does not build: those stay refused.
     pub(super) fn reads_again_from_row_held(&mut self, st: &St, rec: &Rec, key: &[Value]) -> Result<bool, Signal> {
-        if st.borrow().window_from_start {
+        if st.borrow().window.from_start {
             return Ok(true);
         }
         if !st.borrow().rec_moved_other {
             return Ok(false);
         }
-        let rows = self.view_rows(rec, 2 * Self::WINDOW)?;
+        let rows = self.view_rows(rec, 2 * load_size())?;
         let table = self.table(rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
-        let held = at.is_some_and(|i| i < Self::WINDOW && rows.len() - i >= Self::WINDOW);
+        let held = at.is_some_and(|i| i < load_size() && fills_a_load(rows.len() - i));
         if held {
             // The client holds the rows it reads now, back to the first row of the view, so a move after it steps from the row the
             // action left as from inside the first window (BW_GetRow2_FromRow25_BeyondFirstWindow `log-next` `G:R3;G:R3;C:R3/x=R2`,

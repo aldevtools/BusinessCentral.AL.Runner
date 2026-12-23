@@ -198,7 +198,7 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(child);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -244,7 +244,7 @@ impl Session {
         let Some((rows, at)) = self.part_on_later_row(child)? else {
             return Ok(false);
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return Ok(false);
         }
         self.read_part_rows_after_host_update(child, &rows, at)?;
