@@ -233,8 +233,8 @@ macro_rules! session_fields {
             fresh {
                 spare_vecs,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
-                background_unmeasured,
                 background_measured_at,
+                background_notes,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,

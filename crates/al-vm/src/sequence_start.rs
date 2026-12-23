@@ -74,7 +74,7 @@ pub struct DataAccess {
     pub ref_find_first_calls: u64,
     /// The reads of `store` inside the calls of `ref_find_first_calls`.
     pub ref_find_first_store: u64,
-    /// Calls of the session builtin CompanyName from AL code.
+    /// Calls of the session builtin CompanyName from AL code outside a table call.
     pub company_name_calls: u64,
     /// The RecordRef calls of `other_calls` that the helper of corpus PR 1572 makes (GetLastEntryNoFromTable,
     /// SqFailedSeqFixture.al:189), on a RecordRef of the session's company that is not temporary and that did not fail:
@@ -456,6 +456,9 @@ impl Session {
 
     /// AL code called the session builtin `id`: NumberSequence methods are not counted, CompanyName has its own count
     /// (Library - Utility.GetNewLineNo passes it to RecordRef.Open, SqRecordRefFail.al:80), any other is other access.
+    /// A CompanyName call made while a table call runs counts with that table call, in any app's code: the first write
+    /// of cell X3 of corpus PR 2429 (SeqLaterCodeunitCodeunit.al:67 Seed) runs the GetDatabaseTableTriggerSetup subscribers
+    /// of the corpus app's dependency (LmXaLoginCaches.al), which call it (assumption `disabled-delete-outlives-asserterror`).
     pub(crate) fn note_session_call(&mut self, id: al_ir::BuiltinId) {
         if crate::sessionops::number_sequence_method(id).is_some() {
             return;
@@ -463,7 +466,7 @@ impl Session {
         if id != al_builtins::builtin_id::ids::DATABASE_COMPANYNAME_1 {
             return self.note_other_access();
         }
-        if !(self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
+        if self.access_notes.table_depth == 0 {
             self.access_notes.access.company_name_calls += 1;
         }
     }

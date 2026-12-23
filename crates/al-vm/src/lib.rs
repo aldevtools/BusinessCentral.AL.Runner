@@ -994,10 +994,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
-    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
-    pub(crate) background_unmeasured: bool,
     /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
     pub(crate) background_measured_at: u64,
+    /// What decides the end of that session when it fails (`bgsession.rs`).
+    pub(crate) background_notes: bgsession::BgNotes,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1009,9 +1009,9 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
-    /// The sequences whose calls in a later codeunit pass through assumption `later-codeunit-sequences`: those of the
-    /// baseline the session started from and those `later_read_step_fate` answered (`Baseline::later_codeunit_sequences`).
-    pub(crate) later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
+    /// The sequences whose calls in a later codeunit pass through the assumption beside them: those of the baseline the
+    /// session started from and those a rollback's rule answered (`Baseline::later_codeunit_sequences`).
+    pub(crate) later_codeunit_sequences: baseline::LaterCodeunitMarks,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1694,8 +1694,8 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
-            background_unmeasured: false,
             background_measured_at: 0,
+            background_notes: Default::default(),
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
