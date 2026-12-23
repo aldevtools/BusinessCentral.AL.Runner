@@ -55,7 +55,6 @@
 81571 BW_TestCodeunit_SetRInd_DeleteAllModifyOps
 81571 BW_TestCodeunit_SetRInd_ModifyAllOps
 81571 BW_TestCodeunit_SetR_DeleteAllModifyOps
-81571 BW_TestCodeunit_SetR_ModifyAllOps
 81572 BWRep_OnePointChanged_AsserterrorCells
 81572 BWRep_Plain_IntKeySetOnly
 81572 BWRep_Plain_ReporterShape
