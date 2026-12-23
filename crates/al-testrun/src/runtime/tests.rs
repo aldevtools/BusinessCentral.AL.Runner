@@ -629,32 +629,6 @@ fn install_routines_with_ids_above_99999_run_in_ascending_id_as_an_assumption() 
     assert!(hits[0].1.contains(&"install-order-ids-above-probed-range"), "{hits:?}");
 }
 
-// The install subscribers of one codeunit run in ascending order of their names, as those of every other event do
-// (corpus:"Probe Event Order Tests"/StaticSubscribers_OneCodeunit_OrderAndSharedInstance), in each part, not where they are declared.
-#[test]
-fn the_install_subscribers_of_one_codeunit_run_in_the_order_of_their_names() {
-    let subscriber = |name: &str, part: &str| {
-        format!(
-            "[EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", 'OnInstallAppPer{part}', '', false, false)]
-             local procedure {name}{part}() var L: Record Log; begin L.Name := '{name}'; L.Part := '{part}'; L.Insert(); end;"
-        )
-    };
-    let subscribers: String = (["Company", "Database"].iter())
-        .flat_map(|part| ["Zeta", "Alpha", "Mid"].map(|name| subscriber(name, part)))
-        .collect();
-    let o = outcomes(&format!(
-        "table 60900 Log {{ DataPerCompany = false; fields {{ field(1; Id; Integer) {{ AutoIncrement = true; }} field(2; Name; Text[10]) {{ }} field(3; Part; Text[10]) {{ }} }} }}
-         codeunit 70905 Subs {{ {subscribers} }}
-         codeunit 60102 T {{ Subtype = Test;
-            [Test] procedure Company() begin Check('Company'); end;
-            [Test] procedure Database() begin Check('Database'); end;
-            local procedure Check(Part: Text) var L: Record Log; Names: Text; begin
-                L.SetRange(Part, Part); if L.FindSet() then repeat Names += L.Name + ';'; until L.Next() = 0;
-                if Names <> 'Alpha;Mid;Zeta;' then Error(Names); end; }}",
-    ));
-    assert_eq!((&o[0].1, &o[1].1), (&Outcome::Pass, &Outcome::Pass), "{o:?}");
-}
-
 // ADR-046 amendment 1, A2 d (kept by amendment 3 where the order is not pinned): SystemRowVersion orders rows across tables
 // (the file header of corpus:"LT BF Install Tests"), so in an app with two install routines in one part in different
 // blocks of 65536 ids, the row version of a row install code wrote shows their order. A row

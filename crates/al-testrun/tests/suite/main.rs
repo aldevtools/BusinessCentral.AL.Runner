@@ -55,6 +55,7 @@ mod install_hold_back;
 mod install_load_package_data;
 mod install_once;
 mod install_order_independent;
+mod install_order_names;
 mod install_partner_order;
 mod install_refused_package_data_rows;
 mod install_stopped_rows;

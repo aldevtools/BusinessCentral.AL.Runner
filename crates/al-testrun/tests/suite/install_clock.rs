@@ -135,7 +135,7 @@ fn created_at_is_served_for_every_insert_form() {
     }
 }
 
-/// Two subscribers of one codeunit run by name (al-testrun `the_install_subscribers_of_one_codeunit_run_in_the_order_of_their_names`).
+/// Two subscribers of one codeunit run by name (install_order_names.rs).
 #[test]
 fn created_at_is_served_for_two_install_subscribers_of_one_codeunit() {
     let pair = r#"
@@ -151,9 +151,9 @@ codeunit 50304 "Pair"
     passes_marked(&with(CHECKED, CHECKED, pair, "RunOrder"));
 }
 
-/// An install trigger and a subscriber of one codeunit have no known order (ADR-046 amendment 3).
+/// Their order rests on assumption `install-order-in-one-codeunit` (install_order_names.rs).
 #[test]
-fn created_at_stays_refused_for_an_install_trigger_and_a_subscriber_of_one_codeunit() {
+fn created_at_is_served_for_an_install_trigger_and_a_subscriber_of_one_codeunit() {
     let both = r#"
 codeunit 50304 "Both"
 {
@@ -163,7 +163,10 @@ codeunit 50304 "Both"
     local procedure One() var R: Record "Row"; begin R.Id := 4; if R.Insert() then; end;
 }
 "#;
-    refused(&with(CHECKED, CHECKED, both, "RunOrder"), "SystemCreatedAt");
+    let r = with(CHECKED, CHECKED, both, "RunOrder");
+    assert_eq!(r.outcome, Outcome::Pass);
+    let marks: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+    assert_eq!(marks, ["install-order-in-one-codeunit", "install-row-created-at"]);
 }
 
 /// The per-database part has one routine, so its own rows have a known order, but it adds its row with a plain Insert.

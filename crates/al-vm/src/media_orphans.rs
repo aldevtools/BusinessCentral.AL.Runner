@@ -94,14 +94,8 @@ impl Session {
         out
     }
 
-    /// The refusal of a scan of the rows of `t`: they are not known (install) or could not be created.
+    /// The refusal of a scan of the rows of `t`: they could not be created.
     fn holders_refusal(&self, t: &al_data::TableDef) -> Option<Signal> {
-        if let Some(why) = self.install_unknown(t.object) {
-            return Some(Signal::unsupported(format!(
-                "FindOrphans: the rows of {} are not known ({why})",
-                t.name
-            )));
-        }
         self.is_unseeded(t).then(|| {
             Signal::unsupported(format!(
                 "FindOrphans: the rows of {} could not be created (ADR-013 decision 5){}",

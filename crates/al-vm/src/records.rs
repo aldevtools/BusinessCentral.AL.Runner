@@ -543,16 +543,6 @@ impl Session {
         }
     }
 
-    /// Why the rows install code left in table `object` are not known (ADR-046: `InstallFacts::unknown`). Install code
-    /// itself reads them (it runs in an order of the runtime's own; the tables it writes are in the set).
-    pub(crate) fn install_unknown(&self, object: u32) -> Option<&str> {
-        if self.install_scope {
-            return None;
-        }
-        let facts = self.engine.install_facts.get()?;
-        facts.unknown.get(&(object as usize)).map(String::as_str)
-    }
-
     /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code. In
     /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
     /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
@@ -610,9 +600,6 @@ impl Session {
             self.note_table_read(t.object);
             self.install_assumed(t.object);
             self.engine.events.apps.mark_reached(t.object as usize);
-            if let Some(why) = self.install_unknown(t.object) {
-                return unsupported(format!("{what} on {}: {why}", t.name));
-            }
         }
         if !temporary && self.is_unseeded(t) {
             return unsupported(format!(
@@ -631,11 +618,6 @@ impl Session {
         // initialising a company create. Where the install baseline could not create them
         // (ADR-013 decision 5), a missing row there is not BC's answer, whoever asks (a dependency
         // app, or the tests of the project): refuse rather than report it as one.
-        if !exists {
-            if let Some(why) = self.install_unknown(t.object) {
-                return unsupported(format!("{} row not found: {why}", t.name));
-            }
-        }
         if !exists && self.is_unseeded(t) {
             return unsupported(format!(
                 "{} row not found: the rows a dependency app's install and Company-Initialize create could not be created (ADR-013 decision 5){}",

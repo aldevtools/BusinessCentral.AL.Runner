@@ -119,7 +119,7 @@ pub struct Registry {
     /// cannot. Each with the publisher's event as written, for the refusal (`Registry::absent_publisher_subscriber`).
     pub absent: Vec<(String, Unraised)>,
     /// Subscribers (object, routine, lower-case event) to `OnInstallAppPerCompany` and `OnInstallAppPerDatabase` of the
-    /// platform codeunit `Extension Triggers` (2000000010), by object and within one by name, as `subscribers`. BC raises them when the subscriber's own app
+    /// platform codeunit `Extension Triggers` (2000000010), in program order. BC raises them when the subscriber's own app
     /// is installed (events/platform-triggers/PeVFixtures.al:395-407, PeVTests.al:284;
     /// corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder), so the install run calls them with the app's install
     /// codeunits (`al-testrun` `install.rs`, ADR-046 decision 1).
@@ -947,16 +947,19 @@ impl Registry {
         // object index puts a dependency's subscribers first (corpus PR 1812 XRecSameDepSubTests.al header: "Subscribers
         // run in the order XApp A, XApp B, the main app"; open, not yet pinned; corpus PR 2079 SbiMsTableTests.al measured it for the
         // app under test and a dependency app on the seven events of a Microsoft table and of a dependency app's table, whatever the form).
-        let name = |object: usize, routine: usize| {
-            (heads[object].events.iter())
-                .find(|e| e.routine as usize == routine)
-                .map_or_else(String::new, |e| e.name.to_lowercase())
-        };
         for list in reg.subscribers.values_mut() {
-            list.sort_by_cached_key(|s| (s.manual, s.object, name(s.object, s.routine)));
+            list.sort_by_cached_key(|s| {
+                (
+                    s.manual,
+                    s.object,
+                    heads[s.object]
+                        .events
+                        .iter()
+                        .find(|e| e.routine as usize == s.routine)
+                        .map_or_else(String::new, |e| e.name.to_lowercase()),
+                )
+            });
         }
-        reg.install_subscribers
-            .sort_by_cached_key(|&(object, routine, _)| (object, name(object, routine)));
         // Subscribers the compile left out (ADR-013 decision 6).
         for u in &program.uncompiled_subscribers {
             let key = match u.platform {

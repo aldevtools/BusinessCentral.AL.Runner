@@ -16,9 +16,8 @@ use std::collections::BTreeSet;
 pub struct InstallRowOrder {
     /// Why SystemRowVersion and SystemModifiedAt are refused.
     pub why: String,
-    /// The assumptions the order of the SystemCreatedAt values rests on besides `install-row-created-at`, or why the run
-    /// order of the routines that write the table is not known.
-    pub created_at: Result<BTreeSet<Assumption>, String>,
+    /// The assumptions the order of the SystemCreatedAt values rests on besides `install-row-created-at`.
+    pub created_at: BTreeSet<Assumption>,
 }
 
 impl Session {
@@ -67,7 +66,7 @@ impl Session {
     /// The marks of a read of SystemCreatedAt of the rows of `table` in another way than from a row (a filter, a sort, a
     /// query, a FlowField): those of [`Self::install_row_order`].
     pub(crate) fn carry_created_marks(&self, table: usize) {
-        if let Some(Ok(assumed)) = self.row_order_of(table).map(|o| &o.created_at) {
+        if let Some(assumed) = self.row_order_of(table).map(|o| &o.created_at) {
             self.carry_created(assumed);
         }
     }
@@ -118,17 +117,16 @@ impl Session {
             .iter()
             .position(|f| f.id == SYSTEM_ID)
             .and_then(|p| fields.get(p));
-        let why = match &order.created_at {
+        let why = match () {
             _ if name != "SystemCreatedAt" => &order.why,
             // When BC stamps the rows of a data file is not measured (corpus PR 2614 measures every other form).
-            Ok(_) if matches!(id, Some(Value::Guid(id)) if self.is_package_row(table as usize, id)) => {
+            _ if matches!(id, Some(Value::Guid(id)) if self.is_package_row(table as usize, id)) => {
                 "NavApp.LoadPackageData added it, and when BC stamps such a row is not pinned (issue 11009)"
             }
-            Ok(assumed) => {
-                self.carry_created(assumed);
+            _ => {
+                self.carry_created(&order.created_at);
                 return None;
             }
-            Err(why) => why,
         };
         Some(format!(
             "{name} of a row of {} that install code wrote: {why}",
