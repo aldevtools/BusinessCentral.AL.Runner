@@ -1,7 +1,6 @@
 //! `First` on a list or part with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open read
-//! stepped back from a full first window over 20 rows above it and stopped there (al-runner issue 9957; open corpus PR,
-//! corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of the newest supported major; assumptions
-//! list-first-above-held-rows and list-open-full-window-rows-before). The fixture is the probe's: rows on every day 1 to N,
+//! stepped back from a full first window over 20 rows above it and stopped there (al-runner issue 9957; corpus:"LT PnF Find List Moves"
+//! writer WD; assumption list-first-above-held-rows). The fixture is the probe's: rows on every day 1 to N,
 //! the first read on a given day.
 //!
 //! The open read asks OnNextRecord(-1) no more once it holds 20 rows above. First reads the row the cursor stands on, reads the

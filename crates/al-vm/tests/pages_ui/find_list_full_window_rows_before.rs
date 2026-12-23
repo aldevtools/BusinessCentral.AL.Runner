@@ -1,8 +1,8 @@
 //! The open read of a list or part with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord, whose first
 //! window of 20 rows is full and whose OnNextRecord(-1) from the first row answers a step: the client steps back over every row
 //! above the first, reading each, until OnNextRecord(-1) answers 0; no OnFindRecord('=') and no read of the first row again
-//! (al-runner issue 5887, the reporter's run on real BC 29.0.54011.55407, 2/2 tests; assumption list-open-full-window-rows-before
-//! until corpus writer SF's pin lands). The fixture is the reporter's repro.
+//! (al-runner issue 5887, the reporter's run on real BC 29.0.54011.55407, 2/2 tests; testpage/PnF06FindListMoves.al:2217). The
+//! fixture is the reporter's repro.
 
 use al_testkit::{Built, text};
 

@@ -355,8 +355,7 @@ codeunit 50832 C
 }
 "#;
 
-/// The routine's result, and whether it marked the assumption of the part reads (which never goes without the page-type one)
-/// and the assumption of the reads of the page's own controls.
+/// The routine's result, and whether it marked the assumption of the part reads.
 fn run(routine: &str) -> (Result<String, Signal>, bool) {
     assumptions::clear_hits();
     let out = al_testkit::run_in(SRC, "C", routine).map(|v| text(Ok(v)));

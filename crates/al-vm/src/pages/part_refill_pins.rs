@@ -1,6 +1,6 @@
 //! The objects of the cells that measured a part's calls after the test's own filter read its refilled rows (al-runner issue
 //! 8537, `part_update_left_view.rs`), line for line as `pinned_body.rs` renders them: the probe's (pages/parts/
-//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, pinned, and the styled part of corpus PR 1534, merged) and
+//! PartRefillTestFilter.al, corpus PRs 1474 and 1475, pinned, and the styled part of corpus PR 1534, pinned) and
 //! the reporters' repros in issues 8537 and 8704; and the Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al,
 //! corpus PR 1918, merged, and that reporter's repro), whose part fills itself and filters its own Rec, and whose host the test
 //! opened itself; and the routes and header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR

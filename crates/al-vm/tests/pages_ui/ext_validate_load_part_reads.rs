@@ -474,8 +474,8 @@ fn built() -> Built {
     Built::new(al_testkit::compile_apps(vec![pages, extensions]))
 }
 
-/// The routine's result, and whether it marked the assumption of the load-page part reads (which never goes without the
-/// page-type one) and the assumption of corpus PR 2006's part reads.
+/// The routine's result, and whether it marked the assumption of the load-page part reads and the
+/// assumption of corpus PR 2006's part reads.
 fn run(routine: &str) -> (Result<String, Signal>, bool, bool) {
     assumptions::clear_hits();
     let out = built().run_in("C", routine).map(|v| text(Ok(v)));
