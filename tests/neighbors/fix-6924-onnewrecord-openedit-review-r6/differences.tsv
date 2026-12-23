@@ -1,0 +1,2 @@
+# key	entry
+R6 T 79621::CardNotEditable_RunModal_RunsNoNewRecord	ASSUMED blank-record-landing (corpus PR 2401 BRY CPgEd_PageRunModal_EmptyView_Quiet_First: a Card with Editable = false runs no OnNewRecord under RunModal, main ran one)

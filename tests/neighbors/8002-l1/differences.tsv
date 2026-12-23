@@ -1,15 +1,4 @@
 # key	entry
-# Every Next shape here now runs through runner-function-next-kept (corpus PR 1884), on BC 27, 28 and 29.
-LQ Four Nexts::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ L4 Two Try Fails::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ L5 Three Direct::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ L6 Two Asserterror::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ Second Takes Three::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ Three Read By Third::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ Three Read Twice::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ Three Read Twice::C_ReadsAgain	ASSUMED runner-function-next-kept (corpus PR 1884)
-PSQ One Next::B_ReadsAfter	ASSUMED runner-function-next-kept (corpus PR 1884)
-PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-next-kept (corpus PR 1884)
-LQ Three Then Commit::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+# Draws and Commit() statements are kept for every later test (corpus PRs 2260 and 2286, al-runner issue 10628). The first-test shapes R1 (corpus PR 1749)
+# and E1 to E3 (corpus PR 1624) keep main's entry for the next test: no row for that reader.
+LQ Commit Then Three::B_Reads	ASSUMED runner-function-range-commit (corpus PRs 2260 and 2286)

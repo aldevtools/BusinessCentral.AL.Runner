@@ -218,7 +218,7 @@ impl Session {
         s.cursor = Cursor::None;
         s.draft = false;
         s.dirty = false;
-        s.window = Vec::new();
+        s.window.clear();
         (
             s.placeholder_line,
             s.split_burned,

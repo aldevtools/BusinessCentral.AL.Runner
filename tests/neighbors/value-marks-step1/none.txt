@@ -1,0 +1,1 @@
+ADR-088 step 1 adds a type and an always-empty field on RecordState: no kind of mark exists, nothing sets or reads one, so no AL code sees the change.

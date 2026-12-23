@@ -226,8 +226,6 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         local_textconst_languages: HashMap::default(),
         global_locked_labels: Default::default(),
         local_locked_labels: Default::default(),
-        global_verbatim_texts: Default::default(),
-        local_verbatim_texts: Default::default(),
         global_maxlength_labels: Default::default(),
         local_maxlength_labels: Default::default(),
         global_var_attrs: HashMap::default(),
@@ -252,8 +250,10 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         stream_scope: Vec::new(),
         loops: Vec::new(),
         var_params: Vec::new(),
+        mock_value_params: Vec::new(),
         named_ret: None,
         reads_var_max_len: false,
+        has_with: false,
         ret_decl: None,
         routine_nodes: &tl.nodes,
         ext_slots: &sh.ext_slots,
@@ -294,9 +294,6 @@ fn note_global_label_facts(lw: &mut Lowerer<'_>, v: &ast::VarDecl, n: &str, labe
     }
     if v.type_ref().as_ref().is_some_and(label_locked) {
         lw.global_locked_labels.insert(key.clone());
-    }
-    if v.type_ref().as_ref().is_some_and(verbatim_text_decl) {
-        lw.global_verbatim_texts.insert(key.clone());
     }
     if v.type_ref().as_ref().is_some_and(plain_text_constant) {
         lw.global_plain_text_constants.insert(key.clone());
@@ -869,8 +866,7 @@ pub(crate) fn lower_object<'a>(
     }
 }
 
-/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify":
-/// 168-178: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
+/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
 /// two extensions, which one wins is not pinned: the reads of the caption refuse (`CAPTION_REFUSED`). One extension's Caption
 /// over the table's own is the caption the runtime reads (`EXT_CAPTION_OVER_OWN`; corpus writer Y5, branch
 /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests"); AllObjWithCaption of it stays refused.
@@ -1293,10 +1289,10 @@ pub(crate) fn plain_text_constant(t: &ast::TypeRef) -> bool {
     }
 }
 
-/// Whether a declaration is an empty Label or TextConst of a form corpus PR 1892 puts into a Variant as a TextConstant
-/// (assumption `verbatim-literal-positions`; tests/al-language/text/verbatim-literals/VerbatimLiteralDeclarations.al:21-22
-/// with :119-123, :32-33 with :160-163): `Label ''`, `Label @'', MaxLength = 5`, `TextConst ENU = ''` and
-/// `TextConst ENU = @''`, with either quote form of the empty text (the assumption reads `@''` as `''`).
+/// Whether a declaration is an empty Label or TextConst of a form that goes into a Variant as a TextConstant
+/// (tests/al-language/text/verbatim-literals/VerbatimLiteralDeclarations.al:21-22 with :119-123, :32-33 with :160-163):
+/// `Label ''`, `Label @'', MaxLength = 5`, `TextConst ENU = ''` and `TextConst ENU = @''`, with either quote form of the
+/// empty text (`@''` reads as `''`).
 pub(crate) fn empty_text_constant(t: &ast::TypeRef) -> bool {
     let empty = |text: &al_syntax::SyntaxToken| text.kind() == SyntaxKind::StringLit && !text_not_empty(text);
     match type_tokens(t).as_slice() {
@@ -1358,16 +1354,9 @@ fn type_tokens(t: &ast::TypeRef) -> Vec<al_syntax::SyntaxToken> {
         .collect()
 }
 
-/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of VaTTextConst.al:13 among them; the empty text of :16 never goes into a Variant).
+/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of corpus:"LT VaT TextConst" among them; the empty text of corpus:"LT VaT TextConst" never goes into a Variant).
 fn text_not_empty(t: &al_syntax::SyntaxToken) -> bool {
     t.kind() == SyntaxKind::StringLit && !ast::string_lit_text(t.text()).is_empty()
-}
-
-/// Whether a Label or TextConst declaration holds a multiline text literal `@'...'` (assumption `verbatim-literal-positions`).
-pub(crate) fn verbatim_text_decl(t: &ast::TypeRef) -> bool {
-    type_tokens(t)
-        .iter()
-        .any(|k| k.kind() == SyntaxKind::StringLit && ast::is_verbatim_lit(k.text()))
 }
 
 /// Whether a declaration is of type `TextConst`.
