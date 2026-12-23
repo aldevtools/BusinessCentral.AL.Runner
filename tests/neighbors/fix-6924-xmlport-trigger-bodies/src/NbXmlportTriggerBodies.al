@@ -1142,6 +1142,142 @@ xmlport 88937 "NB TB Page Modal"
     }
 }
 
+xmlport 88938 "NB TB Line Stops"
+{
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    MessageReferenceNumber := Format(Desadv."Line No.");
+                    if Desadv."Line No." = 20 then
+                        Error('');
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
+xmlport 88939 "NB TB Root Stops"
+{
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF16;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    MessageReferenceNumber := Format(Desadv."Line No.");
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+                Error('stop');
+            end;
+        }
+    }
+}
+
+xmlport 88942 "NB TB View Link"
+{
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                SourceTableView = where("Head No." = const('H01'));
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    MessageReferenceNumber := Format(Desadv."Line No.");
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
 codeunit 88940 "NB TB Tests"
 {
     Subtype = Test;
@@ -1370,6 +1506,102 @@ codeunit 88940 "NB TB Tests"
         asserterror Xmlport.Export(Xmlport::"NB TB Page Run", OutS, Head);
         if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Unhandled UI: Page 88936' then
             Error('unused: got %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Served_PartialAfterEmptyError()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+        InS: InStream;
+        Part: Text;
+        Doc: Text;
+    begin
+        // Error('') in line 20: the wrapped exception text, the code, and the document without the failing line (corpus XpRtEmpty.al).
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        ClearLastError();
+        if Xmlport.Export(Xmlport::"NB TB Line Stops", OutS, Head) then
+            Error('expected false');
+        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException'' was thrown.' then
+            Error('got %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'XmlPortNodeProcess:Dialog' then
+            Error('code %1', GetLastErrorCode());
+        Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
+        while not InS.EOS() do begin
+            InS.ReadText(Part);
+            Doc += Part;
+        end;
+        Has(Doc, '<MessageReferenceNumber>10</MessageReferenceNumber>');
+        Has(Doc, '</Document>');
+        if Doc.Contains('>20<') then
+            Error('the failing line is in %1', Doc);
+    end;
+
+    [Test]
+    procedure Served_PartialAfterRootError()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+        InS: InStream;
+        Part: Text;
+        Doc: Text;
+    begin
+        // An error in the root trigger leaves the XML declaration alone in the stream (corpus XpRtEmpty.al).
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        ClearLastError();
+        if Xmlport.Export(Xmlport::"NB TB Root Stops", OutS, Head) then
+            Error('expected false');
+        if GetLastErrorText() <> 'Could not process node Document. The following error occurred: stop' then
+            Error('got %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'XmlPortNodeProcess:Dialog' then
+            Error('code %1', GetLastErrorCode());
+        Blob.Data.CreateInStream(InS, TextEncoding::UTF16);
+        while not InS.EOS() do begin
+            InS.ReadText(Part);
+            Doc += Part;
+        end;
+        if Doc <> '<?xml version="1.0" encoding="UTF-16" standalone="no"?>' then
+            Error('got %1', Doc);
+    end;
+
+    [Test]
+    procedure Served_SecondExportKeepsPassedLineFilter()
+    var
+        Blob: Record "NB TB Blob";
+        Line: Record "NB TB Line";
+        Port: XmlPort "NB TB View Link";
+        OutS: OutStream;
+        InS: InStream;
+        Part: Text;
+        Doc: Text;
+        N: Integer;
+    begin
+        // A passed filter on the link field that excludes the head still counts on a second export (corpus XpRtLink.al).
+        Seed();
+        Line.SetRange("Head No.", 'H2');
+        Port.SetTableView(Line);
+        for N := 1 to 2 do begin
+            Clear(Blob);
+            Blob.Data.CreateOutStream(OutS);
+            Port.SetDestination(OutS);
+            Port.Export();
+            Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
+            Doc := '';
+            while not InS.EOS() do begin
+                InS.ReadText(Part);
+                Doc += Part;
+            end;
+            if Doc.Contains('>10<') then
+                Error('export %1 wrote a line: %2', N, Doc);
+        end;
     end;
 }
 
