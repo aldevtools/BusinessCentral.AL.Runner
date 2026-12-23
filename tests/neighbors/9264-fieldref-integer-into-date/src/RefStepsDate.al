@@ -17,6 +17,19 @@ table 50413 "FND InitValue Row"
     }
 }
 
+table 50417 "FND InitDate Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; D2; Date) { InitValue = 20260105D; }
+    }
+    keys
+    {
+        key(PK; D2) { Clustered = true; }
+    }
+}
+
 table 50414 "FND Second Date Row"
 {
     fields
@@ -476,9 +489,9 @@ codeunit 50415 "FND Ref Steps Lib"
     end;
 }
 
-// The two record states that keep main's refusal (al-runner pull request 10784, review round 4): a key Date changed after the read, and a
-// table with an InitValue (the cells are in corpus PR 2321, open). In a codeunit of their own, so that the tests of "FND Ref Steps" do not run after a refused step.
-codeunit 50416 "FND Ref Steps Refused"
+// Record states that change nothing (corpus PR 2569, FvcIntegerIntoPkDateStates.al): a primary key changed after the read, and a
+// table with an InitValue on another field. The last test has the InitValue on the Date field itself, which no cell measures: refused.
+codeunit 50416 "FND Ref Record States"
 {
     Subtype = Test;
 
@@ -523,5 +536,31 @@ codeunit 50416 "FND Ref Steps Refused"
         RR.Field(1).Value := 9;
         FR := RR.Field(2);
         Steps.Write(FR, 1, '');
+    end;
+
+    [Test]
+    procedure Steps_DateChangedAfterFindFirst()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        Steps.InsertRows();
+        RR.Open(Database::"FND Stored Row");
+        RR.FindFirst();
+        RR.Field(2).Value := 20260301D;
+        FR := RR.Field(2);
+        Steps.Write(FR, 31, '2026-03-01');
+    end;
+
+    [Test]
+    procedure Steps_InitValueOnTheDate_Refused()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"FND InitDate Row");
+        RR.Init();
+        FR := RR.Field(2);
+        Steps.Write(FR, 1, '2026-01-05');
     end;
 }

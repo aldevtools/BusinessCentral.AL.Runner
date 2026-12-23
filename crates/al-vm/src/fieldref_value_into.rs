@@ -115,8 +115,7 @@ impl Session {
     /// non-temporary record of the session's company, as the Date field of every cell is
     /// (FvcIntegerIntoDateRecordStates.al:59-121, FvcIntegerIntoDateAssertError.al:34-48, FvcIntegerIntoSecondaryKeyDate.al:40-56,
     /// and the tables of the other key cells), outside the primary key or in one of a layout with a cell
-    /// ([`measured_primary_key`]) and a record state with one (its key as read, no InitValue in the table); and the frame the write
-    /// runs in.
+    /// ([`measured_primary_key`]) without an InitValue of its own; and the frame the write runs in.
     fn integer_into_date_write(
         &self,
         rec: &crate::records::Rec,
@@ -127,21 +126,12 @@ impl Session {
         use al_builtins::fieldref_variant_cells::{FieldWrite, WriteFrame};
         let r = rec.borrow();
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        // A Date of the primary key is served in a layout with a cell, in the record states the cells have: two states no cell
-        // has keep main's refusal (pull request 10784, review round 4). A key that differs from the row the record last read: the
-        // cells write into a read row whose key is unchanged (FvcIntegerIntoPkDateSteps.al of corpus PR 2321). A table with a field
-        // that declares an InitValue: the cells write the companion Id explicitly, on tables without one. Both are facts of the
-        // record and the table, not of the steps that led there. A Date outside the primary key is served as on main.
-        let in_key = t.keys[0].contains(&pos);
-        let key_as_read = || {
-            r.position.as_deref().is_none_or(|read| {
-                let now = t.primary_key(&r.fields);
-                now.len() == read.len() && al_builtins::filter::key_cmp(&now, read) == std::cmp::Ordering::Equal
-            })
-        };
-        let no_init_value = || schema.is_some_and(|s| s.fields.iter().all(|f| f.init_text.is_none()));
+        // A Date of the primary key is served in a layout with a cell. The record state is no fact: a key changed after the read
+        // and an InitValue on another field give the same answer (corpus PR 2569, FvcIntegerIntoPkDateStates.al:147-425). An
+        // InitValue on the Date field itself has no cell and is refused. A Date outside the primary key needs neither.
+        let no_init_value = |s: &al_ir::Table| s.fields.get(pos).is_some_and(|f| f.init_text.is_none());
         let key =
-            !in_key || schema.is_some_and(|s| measured_primary_key(t, s, pos)) && key_as_read() && no_init_value();
+            !t.keys[0].contains(&pos) || schema.is_some_and(|s| measured_primary_key(t, s, pos) && no_init_value(s));
         let field = (t.fields[pos].stored, r.temporary, r.company.is_none()) == (true, false, true);
         let frame = match (self.own_used_try_alone(), self.own_lone_assert_alone()) {
             (true, false) => Some(WriteFrame::UsedTry),
