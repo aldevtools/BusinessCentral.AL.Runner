@@ -471,6 +471,14 @@ impl Session {
         }
     }
 
+    /// The rollback about to run is that of an asserterror or of a failed guarded `Codeunit.Run`.
+    pub(crate) fn rollback_by_trapped_error(&self) -> bool {
+        matches!(
+            self.access_notes.rollback_by,
+            Some(RollbackBy::AssertError { .. } | RollbackBy::GuardedRun)
+        )
+    }
+
     /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`],
     /// [`RollbackBy::FailedCommit`]), not an asserterror's or the runner's.
     pub(crate) fn rollback_by_failed_run(&self) -> bool {

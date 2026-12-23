@@ -171,6 +171,7 @@ impl Session {
                             );
                         }
                         self.default_table_connection.insert(ord, name.to_string());
+                        self.crm_default_set(&key.1);
                         Ok(Value::Null)
                     }
                 }
