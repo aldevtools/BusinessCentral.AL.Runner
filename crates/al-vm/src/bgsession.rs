@@ -7,8 +7,7 @@
 //! The runtime runs the session's codeunit to its end inside the call, on this `Session` with the state of a new session
 //! swapped in: no SingleInstance codeunits, no manual subscriptions, no handler functions, no filters of the global
 //! filter group, no last error, a transaction of its own and its own id. Whatever no probe measures is refused: a start
-//! while the starting session holds an uncommitted write or a lock, outside the company open (whether the new session
-//! waits, and what it sees), a
+//! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
 //! waits with Sleep or still runs at its Timeout, an error in the new session, a
 //! session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
@@ -36,6 +35,8 @@ struct Parked {
     hub_disabled: bool,
     isolation_from_hub: bool,
     error_scopes: errorcollect::Scopes,
+    /// The starting session opens the company; the new session does not (`Session::opening_company`).
+    opening_company: bool,
 }
 
 impl Session {
@@ -59,14 +60,8 @@ impl Session {
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return refuse("a session in another company");
         }
-        let pending = self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty();
-        if pending {
-            // In the company open BC answers true there (corpus-pr2501:"LT COS Tests"): the session runs here, as one that
-            // waited for the starting session's commit, and what it wrote is committed with it.
-            if !self.opening_company {
-                return refuse("a start while the starting session holds an uncommitted write or a lock");
-            }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+        if self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty() {
+            return refuse("a start while the starting session holds an uncommitted write or a lock");
         }
         let record = match record {
             None => None,
@@ -134,21 +129,20 @@ impl Session {
             hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
             isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
             error_scopes: std::mem::take(&mut self.error_scopes),
+            opening_company: std::mem::replace(&mut self.opening_company, false),
         };
         self.background_session = true;
         let mut args = vec![Value::Integer(codeunit)];
         args.extend(record);
-        // The guarded form: the run is a transaction of its own and commits when it succeeds. With the starting session's
-        // transaction pending (the company open), the unguarded form: a commit here would commit that transaction too.
+        // The guarded form: the run is a transaction of its own and commits when it succeeds.
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let ran = self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, !pending);
+        let ran = self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true);
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
-        let ok = matches!(ran, Ok(Value::Boolean(true))) || (pending && ran.is_ok());
-        let failed = !ok;
+        let failed = !matches!(ran, Ok(Value::Boolean(true)));
         if failed && self.store.has_uncommitted() {
             self.rollback_failed_run();
         }
@@ -175,6 +169,7 @@ impl Session {
         self.hub_disabled = parked.hub_disabled;
         self.isolation_from_hub = parked.isolation_from_hub;
         self.error_scopes = parked.error_scopes;
+        self.opening_company = parked.opening_company;
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
         // is not modelled. A session that ends before its Timeout is not stopped (not measured: the probe's session
@@ -191,7 +186,7 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartSessionTimeoutNotReached);
         }
         match ran {
-            Ok(_) if ok => Ok(id),
+            Ok(Value::Boolean(true)) => Ok(id),
             Ok(_) | Err(Signal::Error(_)) => refuse("an error in the new session"),
             Err(other) => Err(other),
         }

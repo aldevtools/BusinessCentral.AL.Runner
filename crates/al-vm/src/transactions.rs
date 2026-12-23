@@ -1016,12 +1016,21 @@ impl Session {
     }
 
     /// Before a step of OnCompanyOpenCompleted in the company the test session opens: unlike OnCompanyOpen's
-    /// subscribers, which share one transaction, it starts with no write transaction and no lock, what was pending
-    /// committed (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+    /// subscribers, which share one transaction and its type, it starts with no write transaction, no lock, no started
+    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2501:"LT COS Tests", assumption
+    /// `company-open-pending-transaction`).
     pub fn commit_before_completed_step(&mut self) {
+        use al_builtins::assumptions::{Assumption, HitBits, assume};
         if self.tx.phase == TxPhase::Write || self.tx.open.locks.any() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+            assume(Assumption::CompanyOpenPendingTransaction);
             self.commit_transaction();
+        }
+        // A read alone leaves nothing to commit: only the start it made ends.
+        self.tx.open.read_started = false;
+        if self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+            let marks = HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
+            self.tx.transaction_type = crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+            self.tx.type_origin = crate::transaction_type::TypeOrigin { marks };
         }
     }
 

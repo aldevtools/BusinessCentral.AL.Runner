@@ -65,12 +65,16 @@ impl Session {
             Some(Value::Option(t, _)) => *t,
             Some(other) => return unsupported(format!("CurrentTransactionType set to {}", other.describe())),
         };
-        // After a lock and no write, at UpdateNoLocks, the set is as after a write: after a Record.LockTable
-        // (`Self::set_after_lock`), and in the company open after any lock. Elsewhere after another lock
-        // (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not pinned.
+        // After a Record.LockTable and no write, at UpdateNoLocks, the set is as after a write (`Self::set_after_lock`).
+        // After another lock (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not
+        // pinned outside the company open (`Self::company_open_set`).
         let locked = self.tx.phase != TxPhase::Write && self.tx.open.locks.any();
-        let measured_lock = (self.tx.open.only_lock_table() || self.opening_company)
-            && self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+        if let Some(done) = self.company_open_set(new) {
+            self.moment_type_set(new, false);
+            return done.map(|()| Value::Null);
+        }
+        let measured_lock =
+            self.tx.open.only_lock_table() && self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS;
         if locked && !measured_lock {
             return unsupported(
                 "Database.CurrentTransactionType set after a locking ReadIsolation or a RecordRef.LockTable, or after a \
@@ -86,18 +90,6 @@ impl Session {
             new,
             fresh || (!locked && self.tx.phase == TxPhase::Fresh && new == self.tx.transaction_type),
         );
-        // In the company open a read of an earlier subscriber leaves nothing that stops a set
-        // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
-        let after_read = self.opening_company
-            && !locked
-            && self.tx.phase == TxPhase::Read
-            && self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS;
-        if after_read && new != self.tx.transaction_type {
-            al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
-            let marks = al_builtins::assumptions::HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
-            (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
-            return Ok(Value::Null);
-        }
         if fresh {
             // After a rollback in a codeunit's first test method the set takes effect as after a Commit
             // (session-system/TxTypeFirstTestMethod.al of corpus pull request 1520, the asserterror cells).
@@ -117,8 +109,61 @@ impl Session {
         Ok(Value::Null)
     }
 
-    /// A set to `new` after a lock with no write, at UpdateNoLocks: as after a write. Update and Snapshot raise, every
-    /// other set has no effect (corpus-pr2501:"LT COS Tests", assumption `transaction-type-set-after-locktable`).
+    /// A set to `new` while the test session opens the company, after a read or a lock and no write (`None`: the rules
+    /// of every other place decide). Measured by the cells of corpus-pr2501:"LT COS Tests", assumption
+    /// `company-open-pending-transaction`:
+    /// - the transaction has started after a locking ReadIsolation or a LockTable on a database table, and after a read
+    ///   of [`Self::note_company_open_read`]. After every other read the set takes effect, any number of times;
+    /// - started at UpdateNoLocks: Update and Snapshot raise, the others have no effect; at Update: UpdateNoLocks and
+    ///   Browse have no effect; at Browse, Snapshot or Report: UpdateNoLocks and Update raise. No cell: `None`.
+    fn company_open_set(&mut self, new: i32) -> Option<Result<(), Signal>> {
+        let open = &self.tx.open;
+        let pending = self.tx.phase == TxPhase::Read || (self.tx.phase == TxPhase::Fresh && open.locks.any());
+        if !(self.opening_company && pending) {
+            return None;
+        }
+        let from = self.tx.transaction_type;
+        let started = open.locks.any() || open.read_started;
+        let done = match (started, from, new) {
+            (false, ..) => {
+                let marks =
+                    al_builtins::assumptions::HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
+                (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
+                Ok(())
+            }
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
+            | (true, BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE) => {
+                Err(cannot_change_type(from, new))
+            }
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT)
+            | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE) => Ok(()),
+            _ => return None,
+        };
+        al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
+        Some(done)
+    }
+
+    /// After a read of a database table while the test session opens the company: whether it started the transaction.
+    /// The one list of the reads that did every time (corpus-pr2501:"LT COS Tests"): a Find('-') and a FindSet that
+    /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
+    /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did or did not
+    /// with the server's data cache, and the runner has none: they start nothing here.
+    pub(crate) fn note_company_open_read(&mut self, method: RecordOp, args: &[Value], read: &Result<Value, Signal>) {
+        if !self.opening_company || !matches!(read, Ok(Value::Boolean(true))) {
+            return;
+        }
+        let first = matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-");
+        self.tx.open.read_started |= match (method, self.tx.transaction_type) {
+            (RecordOp::FindSet, _) => true,
+            (RecordOp::Find, _) => first,
+            (RecordOp::Get, BROWSE | SNAPSHOT | UPDATE) => true,
+            _ => false,
+        };
+    }
+
+    /// A set to `new` after a Record.LockTable with no write, at UpdateNoLocks: as after a write. Update and Snapshot
+    /// raise, every other set has no effect (corpus-pr2501:"LT COS Tests", assumption
+    /// `transaction-type-set-after-locktable`).
     fn set_after_lock(&mut self, new: i32) -> Result<(), Signal> {
         let from = self.transaction_type_seen()?;
         al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterLocktable);

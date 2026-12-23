@@ -137,7 +137,12 @@ impl Session {
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
-        self.record_op_checked(t, method, rec, args)
+        let temporary = rec.borrow().temporary;
+        let done = self.record_op_checked(t, method, rec, args);
+        if !temporary {
+            self.note_company_open_read(method, args, &done);
+        }
+        done
     }
 
     /// The rest of [`Self::record_op_inner`], past the entry of the operation (`begin_operation_of`).

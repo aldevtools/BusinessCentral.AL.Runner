@@ -7,3 +7,4 @@ NB COO Open Tests::PendingInsert_ReachesNextOpenSubscriber	ASSUMED company-open-
 NB COO Open Tests::LockTable_SetBrowse_HasNoEffect	ASSUMED transaction-type-set-after-locktable,company-open-pending-transaction (corpus PR 2501); main does not run it; flag accepted until the bump that pins that PR
 NB COO Open Tests::LockTable_SetUpdate_Raises	ASSUMED transaction-type-set-after-locktable,company-open-pending-transaction (corpus PR 2501); main does not run it; flag accepted until the bump that pins that PR
 NB COO Open Tests::ReadIsolationLock_SetUpdate_Refused	REFUSED Database.CurrentTransactionType set after a locking ReadIsolation
+NB COO Open Tests::Completed_StartsAtUpdateNoLocks_EverySetTakesEffect	ASSUMED company-open-pending-transaction (corpus PR 2501); main refuses the company open (a set after a read); flag accepted until the bump that pins that PR

@@ -122,6 +122,9 @@ pub(crate) struct TxState {
 /// (`Session::end_open_transaction`). A field that must outlive one of them does not belong here.
 #[derive(Default)]
 pub(crate) struct OpenTx {
+    /// A read that starts the transaction ran while the test session opens the company
+    /// (`Session::note_company_open_read`).
+    pub(crate) read_started: bool,
     /// The rows (table object, company, primary key) a Record Modify wrote, or a Get read while its table was locked by
     /// `LockTable`, since the last Commit or rollback: a stale buffer from the Insert of the transaction before may then be
     /// written (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, `Session::stale_verdict`).
@@ -1395,8 +1398,10 @@ impl OpenTx {
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
             runner_tx: _,
+            read_started,
         } = self;
-        rows_touched.is_empty()
+        !read_started
+            && rows_touched.is_empty()
             && tables_inserted.is_empty()
             && locked_tables.is_empty()
             && writes.is_empty()

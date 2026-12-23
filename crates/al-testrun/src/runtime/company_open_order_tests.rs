@@ -298,33 +298,78 @@ fn a_set_of_another_type_after_a_dependency_apps_lock_or_write_is_as_after_a_wri
     }
 }
 
-/// A read of App A leaves nothing that stops B's set: it takes effect (corpus-pr2501:"LT COS Tests").
+/// A read of App A that starts no transaction leaves nothing that stops B's set: it takes effect. A Find('-') and a
+/// FindSet that return a row start it: the set is as after a write (corpus-pr2501:"LT COS Tests").
 #[test]
-fn a_set_of_another_type_after_a_dependency_apps_read_takes_effect() {
-    let acts = [
+fn a_set_of_another_type_after_a_dependency_apps_read_depends_on_the_read() {
+    let starts_nothing = [
         "if L.FindFirst() then;",
-        "if L.FindSet() then;",
-        "Ref.Open(Database::Seen); if Ref.FindSet() then;",
+        "if L.Get(1) then;",
+        "if L.IsEmpty() then;",
+        "if L.Count() = 0 then;",
+        "L.SetRange(Id, 7); if L.FindSet() then;",
+        "Ref.Open(Database::Seen); if Ref.FindLast() then;",
     ];
-    for ty in ["Update", "Snapshot", "Browse", "Report"] {
-        for act in acts {
+    let starts = [
+        "if L.FindSet() then;",
+        "if L.Find('-') then;",
+        "Ref.Open(Database::Seen); if Ref.FindSet() then;",
+        "Ref.Open(Database::Seen); if Ref.Find('-') then;",
+    ];
+    let started = [
+        ("Update", "DB:CannotChangeTransaction"),
+        ("Snapshot", "DB:CannotChangeTransaction"),
+        ("Browse", "set UpdateNoLocks"),
+        ("Report", "set UpdateNoLocks"),
+    ];
+    for (ty, answer) in started {
+        for act in starts_nothing {
             assert_eq!(set_after(act, ty), format!("set {ty}"), "{act}");
+        }
+        for act in starts {
+            assert_eq!(set_after(act, ty), answer, "{ty} {act}");
         }
     }
 }
 
-/// StartSession answers true after App A's lock or write (corpus-pr2501:"LT COS Tests").
+/// A locking ReadIsolation on a temporary record starts nothing: B's set takes effect (corpus-pr2501:"LT COS Tests").
 #[test]
-fn start_session_returns_true_after_a_dependency_apps_lock_or_write() {
-    let ev = "OnCompanyOpen";
-    let call = (
-        "Id: Integer; Ok: Boolean;",
-        "Ok := StartSession(Id, 50905);",
-        "Format(Ok, 0, 9)",
+fn a_set_after_a_locking_isolation_on_a_temporary_record_takes_effect() {
+    let a = step(
+        50990,
+        "A",
+        "T: Record Seen temporary;",
+        "T.ReadIsolation := IsolationLevel::UpdLock; if T.FindSet() then;",
     );
-    for act in [INSERT, LOCK] {
-        assert_eq!(after(ev, act, ev, call), "true", "{act}");
-    }
+    let b = step(
+        50910,
+        "B",
+        "R: Record Seen;",
+        "CurrentTransactionType(TransactionType::Update); R.Id := 10; R.E := Format(CurrentTransactionType) + Format(Database.IsInWriteTransaction(), 0, 9); R.Insert();",
+    );
+    let all = opened(&[("A", &[], &format!("{LOG} {READER} {a}"), true), ("B", &[0], &b, true)]);
+    assert_eq!(all.rsplit_terminator(';').next(), Some("Updatefalse"));
+}
+
+/// Every OnCompanyOpenCompleted subscriber starts at UpdateNoLocks with nothing started, whatever the one before set
+/// and read, and each of its sets takes effect (corpus-pr2501:"LT COS Tests").
+#[test]
+fn a_completed_subscriber_starts_at_update_no_locks_with_nothing_started() {
+    let at_completed = |s: String| s.replace("'OnCompanyOpen'", "'OnCompanyOpenCompleted'");
+    let a = at_completed(step(
+        50990,
+        "A",
+        "L: Record Seen;",
+        "L.Id := 1; L.E := 'A'; L.Insert(); Commit(); CurrentTransactionType(TransactionType::Browse); if L.FindSet() then;",
+    ));
+    let b = at_completed(step(
+        50910,
+        "B",
+        "R: Record Seen; T: Text;",
+        "T := Format(CurrentTransactionType = TransactionType::UpdateNoLocks, 0, 9); CurrentTransactionType(TransactionType::Report); T += Format(CurrentTransactionType); CurrentTransactionType(TransactionType::UpdateNoLocks); R.Id := 10; R.E := T + Format(CurrentTransactionType = TransactionType::UpdateNoLocks, 0, 9); R.Insert();",
+    ));
+    let all = opened(&[("A", &[], &format!("{LOG} {READER} {a}"), true), ("B", &[0], &b, true)]);
+    assert_eq!(all.rsplit_terminator(';').next(), Some("trueReporttrue"));
 }
 
 const ISOLATION_LOCKS: [&str; 4] = [
@@ -371,7 +416,6 @@ fn an_on_company_open_subscriber_meets_every_kind_of_lock() {
         assert_eq!(after_lock(act, ev, TX_TYPE), "UpdateNoLocks", "{act}");
         assert_eq!(after_lock(act, ev, RUN), "false", "{act}");
         assert_eq!(after_lock(act, ev, XML), "false DB:Ok", "{act}");
-        assert_eq!(after_lock(act, ev, SESSION), "true", "{act}");
     }
 }
 
