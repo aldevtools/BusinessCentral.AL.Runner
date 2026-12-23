@@ -1,5 +1,5 @@
 // Neighbors of the Decimal primary and unique key cut (assumption decimal-column-cuts-twenty-places). Every expected value is a value the
-// DecimalKeyCut cells produced on BC 27.5, 28.5 and 29.0 (open corpus pull request 2388, tests/al-language/record/DecimalKeyCutPk.al
+// DecimalKeyCut cells produced on BC 27.5, 28.5 and 29.0 (corpus pull request 2401, merged, tests/al-language/record/DecimalKeyCutPk.al
 // and DecimalKeyCutUq.al; the test name is in the comment of each test). Rows: lo, hit and hi lie one unit of the 20th decimal apart;
 // L20, L21 and L28 are lookup values of 20, 21 and 28 decimals that cut to hit.
 table 97980 "NB DKY Pk"
