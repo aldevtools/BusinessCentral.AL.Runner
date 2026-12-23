@@ -175,7 +175,7 @@ impl Session {
     /// `reread_after_refill_by_validate` over the rows of Rec's view.
     fn reread_view_after_refill_by_validate(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let at_key = |k: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), k));
         let at = match at_key(held) {
@@ -192,7 +192,7 @@ impl Session {
                 }
             }
         };
-        if at > 0 && rows.len() > Self::WINDOW {
+        if at > 0 && exceeds_a_load(rows.len()) {
             return unsupported(
                 "a refill of a temporary Worksheet by a field's OnValidate that keeps the client on a later row of a view longer than a window (not pinned)",
             );
@@ -208,7 +208,7 @@ impl Session {
     /// has, are not pinned.
     pub(super) fn reread_after_refill_by_action(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let now = self.row_key(&rec)?;
         if rows
@@ -222,7 +222,7 @@ impl Session {
         // A view longer than a window refilled while the client stood on its first row: the reads of a later walk differ from
         // the ones built (RmTempRefill.al:798 TD_RefillMany_WithCurrRecord_3To25 `walk log length` 444, :812 _25To22 372);
         // from another row they match (:826 _30To21_FromRow25).
-        if rows.len() > Self::WINDOW
+        if exceeds_a_load(rows.len())
             && self.declares(st, "onaftergetcurrrecord")
             && Self::same_key(&table.primary_key(&rows[0]), held)
         {
@@ -267,7 +267,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         if rows.is_empty() {
             return Ok(false);
         }
@@ -278,7 +278,7 @@ impl Session {
         // on, the rows before it, then the row twice and OnAfterGetCurrRecord, and shows it (corpus:"LT UJ Temp List Tests" UJ_Temp_List_ThreeNewRows
         // `no find` `invoke;R:1;R:23;R:23;R:22;R:21;R:23;R:23;C:23;`, cur 23).
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &now));
-        if list && rows.len() <= Self::WINDOW && self.declares(st, "onaftergetcurrrecord") {
+        if list && !exceeds_a_load(rows.len()) && self.declares(st, "onaftergetcurrrecord") {
             if let Some(at) = at.filter(|a| *a > 0) {
                 self.read_refilled_rows(st, &rows, at)?;
                 return Ok(true);
@@ -289,7 +289,7 @@ impl Session {
                 "an action on a temporary Worksheet that refilled it, a row the client held being gone, and left Rec on a row other than the first of its view (not pinned)",
             );
         }
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "an action on a temporary Worksheet that refilled it with more rows than the client reads at once, a row the client held being gone (not pinned)",
             );
@@ -322,11 +322,11 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             held[0].shown = first.shown;
-            s.window = held.into();
-            s.window_from_start = true;
-            s.window_eof = true;
-            s.window_whole = true;
-            s.view_read_to_end = false;
+            s.window.set_rows(held);
+            s.window.from_start = true;
+            s.window.eof = true;
+            s.window.whole = true;
+            s.window.read_to_end = false;
             s.window_read_up = false;
             s.window_top_unread = false;
             s.read_up_from_last = ReadUpFromLast::Off;
@@ -417,7 +417,7 @@ impl Session {
         st.borrow_mut().reread_at_close = false;
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
-        let window_end = rows.len().min(at + Self::WINDOW);
+        let window_end = rows.len().min(at + load_size());
         // A part with OnFindRecord runs it with '=>' before its first read and with '=' before its last (corpus:"PG R7099 Probe"
         // PG7099_Doc_Line2_Note `F(=>);R2;R3;R2;R1;R2;F(=);R2;C2`, _Line3_ `F(=>);R3;R2;R1;R3;F(=);R3;C3`, on Document, Card and
         // ListPlus hosts; `both_later_row` and the exact issue 7820 later-cursor cell call it with such a part).
@@ -464,17 +464,17 @@ impl Session {
         } else {
             self.read_refilled_row(st, &rec, &rows[at])?
         };
-        let whole = rows.len() <= Self::WINDOW && held.len() == rows.len();
+        let whole = !exceeds_a_load(rows.len()) && held.len() == rows.len();
         {
             let mut s = st.borrow_mut();
             if let Some(w) = held.get_mut(at) {
                 w.shown = current.shown;
             }
-            s.window = held.into();
-            s.window_from_start = true;
-            s.window_eof = whole;
-            s.window_whole = whole;
-            s.view_read_to_end = false;
+            s.window.set_rows(held);
+            s.window.from_start = true;
+            s.window.eof = whole;
+            s.window.whole = whole;
+            s.window.read_to_end = false;
             s.window_read_up = false;
             s.window_top_unread = false;
             s.read_up_from_last = ReadUpFromLast::Off;
@@ -511,7 +511,7 @@ impl Session {
         if st.borrow().host.is_none() || rec.borrow().key == 0 && rec.borrow().adhoc.is_none() {
             return Ok(false);
         }
-        let rows = self.view_rows(rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(rec, load_size() + 1)?;
         let table = self.table(rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
         let once_more = at.is_some_and(|at| self.part_reads_once_more_at(st, rec, rows.len(), at));

@@ -223,6 +223,7 @@ impl Session {
             blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
+            test_method_permissions: _,
             runner_host: _,
             // Set from the run's session flags before any code runs.
             ignore_permission_mock: _,

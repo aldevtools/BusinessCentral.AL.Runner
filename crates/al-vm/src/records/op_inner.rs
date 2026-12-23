@@ -1606,7 +1606,7 @@ impl Session {
             RecordOp::Reset => {
                 // Reset also sets the table's globals back to their initial values (ADR-021
                 // decision 4; corpus probe TableGlobals_Reset_WhatHappensToTheGlobals).
-                self.reset_table_globals(rec);
+                self.reset_table_globals(rec)?;
                 // SetAutoCalcFields survives Reset and Clear (corpus:"Probe CalcFields Truncate":
                 // SetAutoCalcFields_SurvivesResetAndClear).
                 let mut r = rec.borrow_mut();
@@ -1943,16 +1943,7 @@ impl Session {
                 // content from before the Rename, also a write since the last Insert or Modify
                 // (corpus:"LT BW Cross App Tests"/Rename_BlobOnlyExtensionOfAnotherApp_BlobAndOldKey, corpus:"LT BW Cross App Tests"/Rename_UnsavedBlobWrites_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_BlobsWrittenBeforeInsert_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_UnsavedOverwriteOfInsertedBlobs_OwnFieldAndTwoExtensionFields; a table of the caller's
                 // own app: corpus:"LT BW Cross App Tests"/Rename_BlobOfTableOfThisApp_VariableAfterRename).
-                let database_blobs: Vec<usize> = if rec.borrow().temporary {
-                    Vec::new()
-                } else {
-                    t.fields
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| matches!(old.get(*i), Some(Value::Blob(_))))
-                        .map(|(i, _)| i)
-                        .collect()
-                };
+                let database_blobs = Self::renamed_database_blobs(rec, &old);
                 // More values than the primary key has fields (corpus:"LT RfT Write"/Rename_Variants `rename_too_many`).
                 if args.len() > t.keys[0].len() {
                     return Err(Signal::Error(Box::new(AlError {
@@ -2254,7 +2245,7 @@ impl Session {
         let old_row_id = Some(crate::partial::row_id(t, &rec.borrow().fields));
         // Clear sets the table's globals back to their initial values (ADR-021 decision 4;
         // corpus probe TableGlobals_Clear_WhatHappensToTheGlobals).
-        self.reset_table_globals(rec);
+        self.reset_table_globals(rec)?;
         let mut r = rec.borrow_mut();
         r.fields = fresh;
         r.assigned = false;

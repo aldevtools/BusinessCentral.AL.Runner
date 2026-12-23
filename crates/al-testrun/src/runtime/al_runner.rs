@@ -105,6 +105,8 @@ impl Steps {
                 }
                 served.iter().copied().for_each(al_builtins::assumptions::assume);
                 let permissions = test_permissions(obj, routine);
+                // As `RunnerReset::before` does for the built-in steps: the method's own TestPermissions, which `test_method_state` reads.
+                session.test_method_permissions = Some((session.test_object_by_content(), permissions.clone()));
                 before_test_run(session, *runner, instance, obj, &routine.name, &permissions)
             }
         }
