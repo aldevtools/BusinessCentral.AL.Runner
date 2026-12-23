@@ -623,10 +623,15 @@ mod tests {
         let bare = "namespace B;\ntable 20 Pub { }";
         let plain = "namespace B;\ntable 20 Pub { procedure OnX() begin end; }";
         let ext = |id: u32, event: &str| {
-            format!("namespace E{id};\nusing B;\ntableextension {id} X{id} extends Pub {{ [{event}] procedure OnX() begin end; }}")
+            format!(
+                "namespace E{id};\nusing B;\ntableextension {id} X{id} extends Pub {{ [{event}] procedure OnX() begin end; }}"
+            )
         };
         // Two apps cannot both declare it on BC (publish rejects the second); the runner loads them, and picks no twin.
-        let twice = [ext(30, "IntegrationEvent(false, false)"), ext(40, "BusinessEvent(false)")];
+        let twice = [
+            ext(30, "IntegrationEvent(false, false)"),
+            ext(40, "BusinessEvent(false)"),
+        ];
         for (header, b_src, exts, served) in [
             ("namespace A;\nusing B;", public, None, true),
             ("namespace S;\nusing A;\nusing B;", public, None, true),
