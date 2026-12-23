@@ -65,28 +65,86 @@ pub(super) fn param_value(v: &str) -> bool {
     !v.is_empty() && (!v.starts_with('"') || (v.len() >= 2 && v.ends_with('"')))
 }
 
+/// Where the header of `name` stands: the secret entry when there is one. A name has a second, plain entry only after a
+/// content write over a secret Content-Type (`HttpContentState::write_body`).
+fn position(items: &[Header], name: &str) -> Option<usize> {
+    let named = |h: &Header| h.name.eq_ignore_ascii_case(name);
+    items
+        .iter()
+        .position(|h| named(h) && h.secret)
+        .or_else(|| items.iter().position(named))
+}
+
 /// The header of `name`, plain or secret.
 pub(super) fn find<'a>(items: &'a [Header], name: &str) -> Option<&'a Header> {
-    items.iter().find(|h| h.name.eq_ignore_ascii_case(name))
+    position(items, name).map(|at| &items[at])
 }
 
 /// The header of `name` where no value of it is secret: what the text reads see.
 pub(super) fn find_plain<'a>(items: &'a [Header], name: &str) -> Option<&'a Header> {
-    find(items, name).filter(|h| !h.secret)
+    items
+        .iter()
+        .find(|h| !h.secret && h.name.eq_ignore_ascii_case(name))
+}
+
+/// A read that meets a name holding both text and SecretText values runs under its assumption.
+fn assume_if_mixed(items: &[Header], name: &str) {
+    let named = || items.iter().filter(|h| h.name.eq_ignore_ascii_case(name));
+    if named().any(|h| h.secret) && named().any(|h| h.plain) {
+        assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+    }
 }
 
 pub(super) fn push_value(items: &mut Vec<Header>, name: &str, value: String, secret: bool) {
-    match items.iter_mut().find(|h| h.name.eq_ignore_ascii_case(name)) {
-        Some(h) => {
+    match position(items, name) {
+        Some(at) => {
+            let h = &mut items[at];
             h.values.push(value);
             h.secret |= secret;
+            h.plain |= !secret;
         }
         None => items.push(Header {
             name: name.to_string(),
             values: vec![value],
             secret,
+            plain: !secret,
         }),
     }
+}
+
+/// `Add` and `TryAddWithoutValidation` run the rules of a text value for a SecretText too (assumption
+/// http-secret-header-names). A SecretText whose rules are not implemented is stored as written; a call that stores or
+/// raises something else than storing it as written would, runs under the assumption.
+fn add_value(
+    bag: &mut HeaderBag,
+    name: &str,
+    value: &str,
+    secret: bool,
+    add: impl FnOnce(&mut HeaderBag) -> Result<(), Signal>,
+) -> Result<(), Signal> {
+    let before = find(&bag.items, name);
+    let was_secret = before.is_some_and(|h| h.secret);
+    let count = before.map_or(0, |h| h.values.len());
+    let added = add(bag);
+    match &added {
+        Err(Signal::Unsupported(_)) if secret => {
+            push_value(&mut bag.items, name, value.to_string(), true);
+            return Ok(());
+        }
+        Err(Signal::Error(_)) if secret || was_secret => {
+            assume(crate::assumptions::Assumption::HttpSecretHeaderNames)
+        }
+        Ok(()) if secret => {
+            let as_written = find(&bag.items, name)
+                .and_then(|h| h.values.get(count..))
+                .is_some_and(|added| added == [value]);
+            if !as_written {
+                assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+            }
+        }
+        _ => {}
+    }
+    added
 }
 
 /// `HttpHeaders.Add` (corpus:"LT HtT Headers Basic", corpus:"LT HtT Headers Errors", corpus:"LT HtT Headers Secret",
@@ -104,6 +162,13 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
     if value.contains(['\r', '\n']) {
         return header_error("Format");
     }
+    add_value(bag, name, value, secret, |bag| {
+        add_known(bag, name, value, secret)
+    })
+}
+
+/// `add_header` after the checks every value meets.
+fn add_known(bag: &mut HeaderBag, name: &str, value: &str, secret: bool) -> Result<(), Signal> {
     let stored = stored_name(&bag.items, name)?;
     let lower = name.to_ascii_lowercase();
     // A name of the other kind of message is stored as written (corpus:"LT SE Header Values"/SE_RequestHeaders_OnResponse,
@@ -115,7 +180,7 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
             HeaderKind::Default => MEASURED_ON_CLIENT.contains(&lower.as_str()),
             _ => true,
         };
-        if !measured {
+        if !measured && !secret {
             assume(crate::assumptions::Assumption::HttpTypedHeaderValueShapes);
         }
         push_value(&mut bag.items, &stored, value.to_string(), secret);
@@ -134,31 +199,33 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
     };
     // The client's default headers check like request headers (corpus:"LT SE Header Values"/SE_ClientHeaders, corpus bump PR 737); names that
     // file did not add to them follow that rule too.
-    if bag.kind == HeaderKind::Default && !MEASURED_ON_CLIENT.contains(&lower.as_str()) {
+    if !secret && bag.kind == HeaderKind::Default && !MEASURED_ON_CLIENT.contains(&lower.as_str()) {
         assume(crate::assumptions::Assumption::HttpTypedHeaderValueShapes);
     }
     // The value rules of a typed header other than Cache-Control (pinned by network/lt-http-header-names-cache-control/CacheControl*.al)
     // were measured for a few values each (corpus:"LT AY Header Add Result", the P87 files, corpus:"LT SE Header Values"); a value of a shape they did not
     // measure follows the same rule (assumption http-typed-header-value-shapes).
-    if typed.is_some() && lower != "cache-control" {
+    if !secret && typed.is_some() && lower != "cache-control" {
         assume(crate::assumptions::Assumption::HttpTypedHeaderValueShapes);
     }
     match typed {
         Some(t) if t.replace => {
             // The value is replaced where the header stands (corpus:"LT Hdr198 Cache Triples"/P198_InterleavedAndRemoved `keys`).
-            match bag.items.iter().position(|h| h.name.eq_ignore_ascii_case(name)) {
+            match position(&bag.items, name) {
                 Some(at) if t.values.is_empty() => {
                     bag.items.remove(at);
                 }
                 Some(at) => {
                     bag.items[at].values = t.values;
                     bag.items[at].secret |= secret;
+                    bag.items[at].plain |= !secret;
                 }
                 None if t.values.is_empty() => {}
                 None => bag.items.push(Header {
                     name: stored,
                     values: t.values,
                     secret,
+                    plain: !secret,
                 }),
             }
         }
@@ -167,7 +234,7 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
                 push_value(&mut bag.items, &stored, v, secret);
             }
         }
-        None => push_value(&mut bag.items, &stored, value.to_string(), false),
+        None => push_value(&mut bag.items, &stored, value.to_string(), secret),
     }
     Ok(())
 }
@@ -277,6 +344,7 @@ pub(super) fn headers_contains(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
             }
             return unsupported("HttpHeaders.Contains with an empty name on an unmeasured version or header state");
         }
+        assume_if_mixed(&b.items, &name);
         Ok(Value::Boolean(find_plain(&b.items, &name).is_some()))
     })?
 }
@@ -335,10 +403,16 @@ pub(super) fn headers_clear(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Val
 pub(super) fn headers_keys(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let keys = with_bag(r.as_deref(), |b| {
         unnamed_secret_header(b, None)?;
+        if b.items.iter().any(|h| h.secret) {
+            assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+        }
+        // Each name once, where it was first added.
         Ok::<_, Signal>(
             b.items
                 .iter()
-                .map(|h| Value::Text(h.name.clone().into()))
+                .enumerate()
+                .filter(|(i, h)| find(&b.items[..*i], &h.name).is_none())
+                .map(|(_, h)| Value::Text(h.name.clone().into()))
                 .collect::<Vec<_>>(),
         )
     })??;
@@ -359,6 +433,7 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         if restricted_lookup(b, &name).is_err() {
             return Ok::<_, Signal>((None, b.kind, true));
         }
+        assume_if_mixed(&b.items, &name);
         Ok((find_plain(&b.items, &name).map(|h| h.values.clone()), b.kind, false))
     })??;
     let Some(values) = values else {
@@ -440,6 +515,7 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
                 "HttpHeaders.GetSecretValues of `{name}`, a content header or no token (not pinned)"
             ));
         }
+        assume_if_mixed(&b.items, &name);
         Ok(find(&b.items, &name).filter(|h| h.secret).map(|h| h.values.clone()))
     })??;
     let Some(values) = values.filter(|_| !name.is_empty()) else {
@@ -499,24 +575,30 @@ pub(super) fn headers_try_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
             Ok(n) => n,
             Err(e) => return Err(e),
         };
-        match typed_add(b, &name, &value) {
-            Ok(Some(t)) if t.replace => {
-                let secret = secret || find(&b.items, &name).is_some_and(|h| h.secret);
-                b.items.retain(|h| !h.name.eq_ignore_ascii_case(&name));
-                b.items.push(Header {
-                    name: stored,
-                    values: t.values,
-                    secret,
-                });
-            }
-            Ok(Some(t)) => {
-                for v in t.values {
-                    push_value(&mut b.items, &stored, v, secret);
+        add_value(b, &name, &value, secret, |b| {
+            match typed_add(b, &name, &value) {
+                Ok(Some(t)) if t.replace => {
+                    let old = find(&b.items, &name);
+                    let plain = !secret || old.is_some_and(|h| h.plain);
+                    let secret = secret || old.is_some_and(|h| h.secret);
+                    b.items.retain(|h| !h.name.eq_ignore_ascii_case(&name));
+                    b.items.push(Header {
+                        name: stored,
+                        values: t.values,
+                        secret,
+                        plain,
+                    });
                 }
+                Ok(Some(t)) => {
+                    for v in t.values {
+                        push_value(&mut b.items, &stored, v, secret);
+                    }
+                }
+                Err(e @ Signal::Unsupported(_)) => return Err(e),
+                _ => push_value(&mut b.items, &stored, value.clone(), secret),
             }
-            Err(e @ Signal::Unsupported(_)) => return Err(e),
-            _ => push_value(&mut b.items, &stored, value, secret),
-        }
+            Ok(())
+        })?;
         Ok(Value::Boolean(true))
     })?
 }

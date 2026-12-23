@@ -1821,6 +1821,8 @@ pub struct Header {
     /// Some value was added as `SecretText`, which makes the name secret as a whole: only `ContainsSecret`,
     /// `GetSecretValues` and `Keys` see it (`http::headers`).
     pub secret: bool,
+    /// Some value was added as text.
+    pub plain: bool,
 }
 
 /// The headers of a request, response, content or client: names with the casing they were first added with,
@@ -1850,6 +1852,7 @@ impl Header {
             name: "Content-Type".into(),
             values: vec!["text/plain; charset=utf-8".into()],
             secret: false,
+            plain: true,
         }
     }
 }

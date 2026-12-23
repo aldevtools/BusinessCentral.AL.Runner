@@ -116,6 +116,13 @@ pub(super) fn write_from_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
     .map(|()| Value::Null)
 }
 
+/// The Content-Type as the content's own reads see it: its text value, also where a SecretText followed it.
+fn text_content_type(items: &[Header]) -> Option<&[String]> {
+    find(items, "Content-Type")
+        .filter(|h| h.plain)
+        .map(|h| if h.secret { &h.values[..1] } else { &h.values[..] })
+}
+
 /// Whether `WriteFrom(InStream)` keeps the content's Content-Type as it is (assumption
 /// http-stream-write-keeps-removed-content-type) instead of setting the default (`write_body`). The content of a response
 /// a test handler filled is in no measured state, whatever its headers hold: it refuses, also after a `Clear`. A secret content, and a
@@ -135,7 +142,7 @@ fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&V
         return Ok(false);
     }
     let headers = s.headers.borrow();
-    let content_type = find_plain(&headers.items, "Content-Type").map(|h| h.values.as_slice());
+    let content_type = text_content_type(&headers.items);
     if content_type.is_some_and(|v| v == ["text/plain; charset=utf-8"]) {
         return Ok(false);
     }
@@ -192,8 +199,8 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
         );
     }
     let (data, uninit, charset, taken) = with_content(r, |s| {
-        let charset = find_plain(&s.headers.borrow().items, "Content-Type")
-            .and_then(|h| h.values.first().cloned())
+        let charset = text_content_type(&s.headers.borrow().items)
+            .and_then(|v| v.first().cloned())
             .and_then(|t| {
                 t.split(';').skip(1).find_map(|p| {
                     let (k, v) = p.split_once('=')?;
@@ -427,13 +434,14 @@ impl HttpContentState {
                 .iter_mut()
                 .find(|h| h.name.eq_ignore_ascii_case("Content-Type"))
             {
-                Some(h) => {
+                Some(h) if !h.secret => {
                     *h = Header {
                         name: h.name.clone(),
                         ..Header::default_content_type()
                     }
                 }
-                None => bag.items.insert(0, Header::default_content_type()),
+                // Over a secret Content-Type the text one is set beside it (no measured cell writes over one).
+                _ => bag.items.insert(0, Header::default_content_type()),
             }
         }
         self.data = data;
