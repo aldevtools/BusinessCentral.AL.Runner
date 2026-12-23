@@ -82,9 +82,12 @@ NB10643 Format Length Rows::Format_Integer_Std9_Zero	ASSUMED decimal-in-integer-
 NB10643 Format Field Places::Fld_Amt1B_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_Amt1B_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_Amt1B_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
-NB10643 Format Field Places::Fld_Amt1_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
-NB10643 Format Field Places::Fld_Amt1_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
-NB10643 Format Field Places::Fld_Amt1_Zero	REFUSED Format of an amount field (AutoFormatType 1 without AutoFormatExpression)
+NB10643 Format Zero And Amount::Fld_Amt1_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	28
+NB10643 Format Zero And Amount::Fld_Amt1_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	29
+NB10643 Format Zero And Amount::Fld_Amt1_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	28
+NB10643 Format Zero And Amount::Fld_Amt1_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	29
+NB10643 Format Zero And Amount::Fld_Amt1_Zero	REFUSED Format of an amount field (AutoFormatType 1 without AutoFormatExpression)	28
+NB10643 Format Zero And Amount::Fld_Amt1_Zero	REFUSED Format of an amount field (AutoFormatType 1 without AutoFormatExpression)	29
 NB10643 Format Field Places::Fld_Cust10_Neg	ASSUMED decimal-in-integer-parameter,ran-after-refused-step (corpus pull request 2557)
 NB10643 Format Field Places::Fld_Cust10_Pos	ASSUMED decimal-in-integer-parameter,ran-after-refused-step (corpus pull request 2557)
 NB10643 Format Field Places::Fld_Cust10_Zero	ASSUMED decimal-in-integer-parameter,ran-after-refused-step (corpus pull request 2557)
