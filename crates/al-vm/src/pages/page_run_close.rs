@@ -143,6 +143,7 @@ impl PageRun {
         let mut t = trap.borrow_mut();
         t.caught_by_trap = true;
         t.trapped_run = run;
+        t.action_run = None;
     }
 }
 

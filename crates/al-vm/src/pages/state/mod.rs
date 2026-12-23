@@ -717,6 +717,8 @@ pub struct PageState {
     pub close: CloseOutcome,
     /// How the current modal run started (`stages.rs`).
     pub modal_run: ModalRun,
+    /// The RunPageMode of the action whose RunObject opened the page; `None`: AL code or the test opened it.
+    pub action_run: Option<al_ir::RunMode>,
     /// The row the page was left on when it closed with LookupOK (`Page.RunModal(Id, Rec)` hands it back to `Rec`).
     pub selection: Option<Vec<Value>>,
     pub pending: Option<Vec<Value>>,
@@ -1794,6 +1796,7 @@ impl PageState {
     pub fn closed(object: u32) -> PageState {
         PageState {
             object,
+            action_run: None,
             request_editable: true,
             bg_next_id: 1,
             ..Default::default()

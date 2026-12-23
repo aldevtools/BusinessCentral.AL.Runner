@@ -144,6 +144,7 @@ closed_check! {
     refused: !*refused,
     close: untouched(close),
     modal_run: untouched(modal_run),
+    action_run: action_run.is_none(),
     selection: selection.is_none(),
     pending: pending.is_none(),
     modal: !*modal,

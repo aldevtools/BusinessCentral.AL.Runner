@@ -16,7 +16,41 @@ use al_builtins::assumptions::{Assumption, assume};
 /// The page types this module owns.
 pub(super) const DIALOGS: [al_ir::PageType; 2] = [al_ir::PageType::StandardDialog, al_ir::PageType::NavigatePage];
 
+/// How a dialog was opened, as far as the cells of corpus PR 2602 (open) tell the routes apart
+/// (testpage/open-modes/PageOpenModesDialogMatrix.al, the route part of a test's name).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DialogRoute {
+    /// `TestPage.OpenNew`, `OpenEdit`, `OpenView` (cells ON, OE, OV).
+    Test,
+    /// `Page.Run` that a `Trap` caught (TR).
+    Trap,
+    /// `Page.Run` that a PageHandler answers (PH).
+    PageHandler,
+    /// `Page.RunModal` that a ModalPageHandler answers (MH).
+    RunModal,
+    /// An action's RunObject in edit mode (AN, AL, AV).
+    Action,
+    /// An action's RunObject with RunPageMode = Create (AC).
+    CreateAction,
+}
+
 impl Session {
+    /// The route `st` was opened by; `None`: a route no cell measures.
+    fn dialog_route(st: &St) -> Option<DialogRoute> {
+        let s = st.borrow();
+        let trapped = s.caught_by_trap && s.trapped_run.is_some();
+        let modal_run = matches!(s.modal_run, ModalRun::Static | ModalRun::Variable);
+        match (s.opened_by_test, trapped, s.page_run.is_some(), s.modal, s.action_run) {
+            (true, false, false, false, None) => Some(DialogRoute::Test),
+            (false, true, false, false, None) => Some(DialogRoute::Trap),
+            (false, false, true, false, None) => Some(DialogRoute::PageHandler),
+            (false, false, false, true, None) if modal_run => Some(DialogRoute::RunModal),
+            (false, false, false, true, Some(ir::RunMode::Default | ir::RunMode::Edit)) => Some(DialogRoute::Action),
+            (false, false, false, true, Some(ir::RunMode::Create)) => Some(DialogRoute::CreateAction),
+            _ => None,
+        }
+    }
+
     /// A StandardDialog or NavigatePage over a source table.
     pub(super) fn is_source_dialog(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
@@ -29,8 +63,8 @@ impl Session {
 
     /// Whether the open of dialog `st` in `mode` lands on a blank record when its view holds no row: every route in edit
     /// mode, and the test's OpenView (which reads editable, `view_opens_editable`), whatever filters Rec holds, whether the
-    /// source is temporary, and whatever parts or DelayedInsert the page has. Marks on Rec and a record the caller handed
-    /// over are not measured: main's path. The caller checks top level, not a lookup and the repeater.
+    /// source is temporary, and whatever parts or DelayedInsert the page has. Marks on Rec, a record the caller handed over and a
+    /// route without a cell are not measured: main's path. The caller checks top level, not a lookup and the repeater.
     pub(super) fn dialog_lands(&self, st: &St, mode: PageMode) -> bool {
         let unmeasured = {
             let rec = self.page_rec(st);
@@ -38,7 +72,7 @@ impl Session {
             marked || st.borrow().set_record.is_some()
         };
         let mode_lands = mode == PageMode::Edit || (mode == PageMode::View && self.view_opens_editable(st));
-        mode_lands && !unmeasured && self.is_source_dialog(st)
+        mode_lands && !unmeasured && Self::dialog_route(st).is_some() && self.is_source_dialog(st)
     }
 
     /// The landing of a dialog is measured unless the page declares OnFindRecord and runs modally (BC asks OnFindRecord twice

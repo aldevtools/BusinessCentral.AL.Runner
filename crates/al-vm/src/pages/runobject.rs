@@ -175,6 +175,7 @@ impl Session {
         }
         target_state.borrow_mut().modal = modal;
         target_state.borrow_mut().page_run = None;
+        target_state.borrow_mut().action_run = Some(ro.mode);
         // A Create of a page that cannot insert shows a stored row (`open_mode`): the handed one, or the first of its view.
         let mut create_shown_row = false;
         let mode = match self.open_on(&target_state, OpenRoute::CreateAction, mode) {
