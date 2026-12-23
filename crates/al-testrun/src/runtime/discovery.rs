@@ -549,6 +549,7 @@ pub(super) fn run_pass(
         after_refused: None,
         as_started: false,
         hub_disabled: false,
+        followed: Default::default(),
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
     // Each test codeunit has a session of its own here, which the session language and WorkDate the pass set do not

@@ -88,6 +88,15 @@ pub struct DataAccess {
     pub other_calls: u64,
 }
 
+/// Where a `NumberSequence.Insert` and the Commit statement that kept it ran ([`Session::insert_committed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SequenceSite {
+    /// The test codeunit's OnRun trigger.
+    OnRun,
+    /// A test method body.
+    TestBody,
+}
+
 /// The counts behind [`DataAccess`] and when each number sequence was inserted (`tx_changes.rs`).
 #[derive(Debug, Default)]
 pub(crate) struct Notes {
@@ -96,6 +105,15 @@ pub(crate) struct Notes {
     table_depth: u32,
     /// Where in `tx_log` each number sequence was last inserted while the log was kept.
     inserted_at: HashMap<Key, usize>,
+    /// The sequences inserted in the open transaction, each with where the Insert ran.
+    inserts_open: Vec<(Key, SequenceSite)>,
+    /// The sequences whose last Insert a Commit statement kept, with where both ran ([`Session::insert_committed`]).
+    inserts_committed: HashMap<Key, SequenceSite>,
+    /// Where the running code is ([`Session::at_sequence_site`]); `None`: in neither.
+    site: Option<SequenceSite>,
+    /// The sequences the session's baseline holds as a test method of an earlier codeunit inserted them
+    /// (`Baseline::sequences_from_tests`), by their loose key.
+    pub(crate) from_tests: HashSet<Key>,
     /// What the next commit is the commit of ([`Session::commit_as`]).
     pub(crate) commit_by: Option<CommitBy>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
@@ -473,7 +491,27 @@ impl Session {
         if let Some(log) = &self.access_notes.tx_log {
             self.access_notes.inserted_at.insert(key.clone(), log.len());
         }
+        self.access_notes.inserts_committed.remove(&key);
+        if let Some(site) = self.access_notes.site {
+            self.access_notes.inserts_open.push((key.clone(), site));
+        }
         self.sequences.insert(key, sequence);
+    }
+
+    /// Where the last `NumberSequence.Insert` of `key` and the Commit statement that ended its transaction both ran: in
+    /// the codeunit's OnRun trigger, as the Commit of "SQFI Setup F" does (corpus:"SQFI F CM C A"/A_DrawThenCommitKind), or
+    /// in one test method body (corpus-pr2492:"SQDN R W2", assumption `disabled-test-sequence-next-codeunit`). `None`:
+    /// another commit (a test's end, a run's), a rollback, an Insert and a Commit at two sites, or code that is neither.
+    pub(crate) fn insert_committed(&self, key: &Key) -> Option<SequenceSite> {
+        self.access_notes.inserts_committed.get(key).copied()
+    }
+
+    /// Runs `f` as code at `site` (al-testrun: the test codeunit's OnRun trigger, a test method body).
+    pub fn at_sequence_site<V>(&mut self, site: SequenceSite, f: impl FnOnce(&mut Session) -> V) -> V {
+        let before = self.access_notes.site.replace(site);
+        let out = f(self);
+        self.access_notes.site = before;
+        out
     }
 
     /// `NumberSequence.Next` or `Range` took numbers from the sequence `key` ([`Session::take_numbers_taken`]).
@@ -648,6 +686,12 @@ impl Session {
         }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
+        let inserted = std::mem::take(&mut self.access_notes.inserts_open);
+        if commit && by == CommitBy::Statement {
+            let here = self.access_notes.site;
+            let same = inserted.into_iter().filter(|(_, site)| Some(*site) == here);
+            self.access_notes.inserts_committed.extend(same);
+        }
         self.isolated_subscriber_tx_end(commit);
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),

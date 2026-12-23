@@ -1,0 +1,4 @@
+{ "id": "8a3b2c4d-9f65-4a01-9c73-5d40ae6f7b61", "name": "Neighbor Disabled Sequences Review 6 Behind Codeunit 49 No Number", "publisher": "Neighbor 11091", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "application": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 53950, "to": 53959 } ],
+  "dependencies": [] }

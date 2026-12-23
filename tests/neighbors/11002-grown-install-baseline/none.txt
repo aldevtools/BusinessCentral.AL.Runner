@@ -1,1 +1,0 @@
-The change reaches only a pass that grows a kept compile (al-test-cli corpus passes, ADR-063); al-runner never grows one, so no neighbor app sees it. Pinned by crates/al-testrun/tests/install_order_grown.rs and the fresh-versus-grown compare on BC 27, 28 and 29.

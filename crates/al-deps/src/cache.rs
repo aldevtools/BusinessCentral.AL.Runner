@@ -30,24 +30,33 @@ use std::path::{Path, PathBuf};
 
 /// Where the cache lives, first match wins: `--cache-dir`, `ALRUNNER_CACHE` (ADR-016),
 /// `AL_RUNTIME_CACHE` (the name ADR-013 first drafted), `AL_RUNNER_CACHE_ROOT` plus `v3`
-/// (AL Runner v2's variable; v3 keeps its data in a subfolder, ADR-016), and `~/.cache/al-runtime`.
+/// (AL Runner v2's variable; v3 keeps its data in a subfolder, ADR-016), and `~/.cache/al-runtime`. Always
+/// absolute ([`from_start_dir`]).
 pub fn cache_root(flag: Option<&Path>, env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     chosen_cache_root(flag, env)
         .or_else(|| default_cache_root(env))
-        .unwrap_or_else(|| PathBuf::from(".cache").join("al-runtime"))
+        .unwrap_or_else(|| from_start_dir(PathBuf::from(".cache").join("al-runtime")))
+}
+
+/// A path the user or the environment gave, read against the folder the runner was started in (issue 10190). A child
+/// process that starts in a working folder of its own (the .NET helper) would read a relative one against that folder.
+/// An empty path stays as it is.
+pub fn from_start_dir(path: PathBuf) -> PathBuf {
+    std::path::absolute(&path).unwrap_or(path)
 }
 
 /// The cache root the user chose: `--cache-dir` or one of the cache variables of [`cache_root`]; `None` when
-/// neither is given.
+/// neither is given. Absolute, as [`cache_root`].
 pub fn chosen_cache_root(flag: Option<&Path>, env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let var = |k: &str| env(k).filter(|v| !v.trim().is_empty());
-    if let Some(f) = flag {
-        return Some(f.to_path_buf());
-    }
-    if let Some(v) = var("ALRUNNER_CACHE").or_else(|| var("AL_RUNTIME_CACHE")) {
-        return Some(PathBuf::from(v));
-    }
-    var("AL_RUNNER_CACHE_ROOT").map(|v| PathBuf::from(v).join("v3"))
+    flag.map(Path::to_path_buf)
+        .or_else(|| {
+            var("ALRUNNER_CACHE")
+                .or_else(|| var("AL_RUNTIME_CACHE"))
+                .map(PathBuf::from)
+        })
+        .or_else(|| var("AL_RUNNER_CACHE_ROOT").map(|v| PathBuf::from(v).join("v3")))
+        .map(from_start_dir)
 }
 
 /// The default cache root of [`cache_root`]: `$XDG_CACHE_HOME/al-runtime`, else `.cache/al-runtime` under `HOME`
@@ -59,7 +68,7 @@ pub fn default_cache_root(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBu
             .or_else(|| var("USERPROFILE"))
             .map(|h| PathBuf::from(h).join(".cache"))
     })?;
-    Some(base.join("al-runtime"))
+    Some(from_start_dir(base.join("al-runtime")))
 }
 
 /// `cache_root` over the process environment.
@@ -524,6 +533,29 @@ mod tests {
         // An empty variable is unset.
         let e = env(&[("ALRUNNER_CACHE", " "), ("HOME", "/h")]);
         assert_eq!(cache_root(None, &e), PathBuf::from("/h/.cache/al-runtime"));
+    }
+
+    /// Issue 10190: a cache root reaches child processes that start in another working folder (the .NET helper), so a
+    /// relative one is read against the folder the runner was started in, here and nowhere later.
+    #[test]
+    fn a_relative_cache_root_is_read_against_the_start_folder() {
+        let here = std::env::current_dir().unwrap();
+        let none = env(&[]);
+        assert_eq!(cache_root(Some(Path::new("c")), &none), here.join("c"));
+        assert_eq!(cache_root(None, &none), here.join(".cache/al-runtime"));
+        for var in [
+            "ALRUNNER_CACHE",
+            "AL_RUNTIME_CACHE",
+            "XDG_CACHE_HOME",
+            "HOME",
+            "USERPROFILE",
+        ] {
+            let pairs = [(var, "rel")];
+            let root = cache_root(None, &env(&pairs));
+            assert!(root.starts_with(here.join("rel")), "{var}: {}", root.display());
+        }
+        let v2 = env(&[("AL_RUNNER_CACHE_ROOT", "c")]);
+        assert_eq!(cache_root(None, &v2), here.join("c/v3"));
     }
 
     fn b(s: &str) -> BuildId {

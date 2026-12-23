@@ -13,6 +13,7 @@ use crate::blob_transfer::{BlobMove, Holder};
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FilterExpr;
@@ -923,7 +924,6 @@ impl Session {
     /// al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetCallerName.al); its `GetLastErrorObject` is a NavALException
     /// whose Message is the text, on every version (RecordRefGetCallerName.al:160-161, :2150-2151).
     fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
-        use al_builtins::assumptions::{Assumption, assume};
         use al_builtins::native::ExceptionKind;
         assume(Assumption::EvaluateRecordIdUnknownTableNumber);
         assume(Assumption::RecordRefGetRecordIdNoTableError);
@@ -1139,6 +1139,18 @@ impl Session {
             }
         }
         Ok(Value::Boolean(false))
+    }
+
+    /// [`Self::field_not_found`] for `RecordRef.Field(no)`. Below the system fields and not 0 the flag leaves the text
+    /// (corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`: 999, -1 and 999 on a temporary
+    /// record).
+    fn field_number_not_found(&self, t: &TableDef, no: i64) -> Signal {
+        let e = self.field_not_found(t, &no.to_string());
+        if no < i64::from(SYSTEM_FIELD_BASE) && no != 0 {
+            al_builtins::native::flag_same_text(e)
+        } else {
+            e
+        }
     }
 
     /// `The supplied field number '<supplied>' cannot be found in the '<table caption>' table.`, code FieldNotFound
@@ -1511,7 +1523,7 @@ impl Session {
                     // A number no field has: -1, a gap, 99999, the largest Integer and 10000 raise FieldNotFound
                     // (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The rest of the system range is not pinned.
                     None if no < i64::from(SYSTEM_FIELD_BASE) || no == i64::from(i32::MAX) => {
-                        Err(self.field_not_found(&t, &no.to_string()))
+                        Err(self.field_number_not_found(&t, no))
                     }
                     None => unsupported(format!(
                         "RecordRef.Field({no}) on a field {} does not have (error text not pinned yet)",
@@ -1551,12 +1563,16 @@ impl Session {
                 match enumerable_fields(self, &t).at(&t, i) {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
                     // corpus:"Probe RowVer FieldActive"/FieldActive_FalseForADisabledField_TrueForPendingObsolete.
-                    None => Err(Signal::Error(Box::new(al_builtins::native::AlError {
-                        message: "Index out of bounds.".into(),
-                        code: "IndexOutOfBounds".into(),
-                        call_stack: String::new(),
-                        ..Default::default()
-                    }))),
+                    None => {
+                        let e = index_out_of_bounds();
+                        // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`
+                        // `fieldindex_999`; a negative index through assumption `last-error-flag-runtime-errors`.
+                        Err(if i != 0 {
+                            al_builtins::native::flag_same_text(e)
+                        } else {
+                            e
+                        })
+                    }
                 }
             }
             "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
@@ -1603,9 +1619,23 @@ impl Session {
                     .filter(|k| *k < key_count(&self.base_table(&t)))
                 {
                     Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
-                    None => unsupported(format!(
-                        "RecordRef.KeyIndex({i}) out of range (error text not pinned yet)"
-                    )),
+                    // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
+                    // assumption `last-error-flag-runtime-errors`. A table with a `Removed` key (its own or an
+                    // extension's, which are not in `keys`) raises the array error instead.
+                    None => {
+                        assume(Assumption::LastErrorFlagRuntimeErrors);
+                        let removed = self.engine.program.objects[t.object as usize]
+                            .table
+                            .as_ref()
+                            .is_some_and(|d| !d.removed_key_declared_in.is_empty());
+                        let e = if removed {
+                            let (message, code) = al_ir::INDEX_OUTSIDE_ARRAY;
+                            crate::transactions::al_error_code(message, code)
+                        } else {
+                            index_out_of_bounds()
+                        };
+                        Err(al_builtins::native::flag_same_text(e))
+                    }
                 }
             }
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
@@ -1871,7 +1901,14 @@ impl Session {
             _ if matches!(method, "Name" | "Number" | "Type" | "Length" | "Record")
                 || (method == "Value" && args.is_empty()) =>
             {
-                return Err(fieldref_not_initialized());
+                let e = fieldref_not_initialized();
+                // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `FieldRefUninit_AssertError`.
+                let measured = matches!(&*lib.borrow(), LibraryValue::Empty) && matches!(method, "Name" | "Value");
+                return Err(if measured {
+                    al_builtins::native::flag_same_text(e)
+                } else {
+                    e
+                });
             }
             LibraryValue::Empty if unassigned_member_with_args_measured(method, args) => {
                 return Err(fieldref_not_initialized());
@@ -2012,7 +2049,10 @@ impl Session {
                         .as_ref()
                         .is_some_and(|s| s.fields[pos].stored || s.fields[pos].flow_filter);
                 if stored {
-                    return unsupported("FieldRef.CalcField of a field that is not a FlowField (not pinned)");
+                    if !self.field_ref_calc_field_of_normal_measured(t.object as usize, pos) {
+                        return unsupported("FieldRef.CalcField of a field that is not a FlowField (not pinned)");
+                    }
+                    assume(Assumption::LastErrorFlagRuntimeErrors);
                 }
                 // A page background task's repeated FieldRef.CalcField answers from the query cache as Record.CalcFields does.
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
@@ -2112,6 +2152,10 @@ impl Session {
             other => unsupported(format!("FieldRef.{other}")),
         }
     }
+}
+
+fn index_out_of_bounds() -> Signal {
+    crate::transactions::al_error_code("Index out of bounds.", "IndexOutOfBounds")
 }
 
 /// The error of a member called on a FieldRef that holds no field (corpus:"PS FieldRef Probe" UnassignedFieldRef_Members).
