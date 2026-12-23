@@ -78,9 +78,21 @@ page 78642 "NS Api NoVersion"
     layout { area(Content) { repeater(R) { field(number; Rec.Id) { } } } }
 }
 
-page 78643 "NS Api Tied"
+page 78643 "NS Api Minors"
 {
-    PageType = API; APIPublisher = 'NsPub'; APIGroup = 'nsGrp'; APIVersion = 'v1.0', 'v1.5'; EntityName = 'nsTiedsx'; EntitySetName = 'nsTieds'; DelayedInsert = true; ODataKeyFields = SystemId; SourceTable = "NS Row"; 
+    PageType = API; APIPublisher = 'NsPub'; APIGroup = 'nsGrp'; APIVersion = 'v1.0', 'v1.5'; EntityName = 'nsMinorsx'; EntitySetName = 'nsMinors'; DelayedInsert = true; ODataKeyFields = SystemId; SourceTable = "NS Row"; 
+    layout { area(Content) { repeater(R) { field(number; Rec.Id) { } } } }
+}
+
+page 78647 "NS Api Minor Ten"
+{
+    PageType = API; APIPublisher = 'NsPub'; APIGroup = 'nsGrp'; APIVersion = 'v1.10', 'v1.2'; EntityName = 'nsMinorTensx'; EntitySetName = 'nsMinorTens'; DelayedInsert = true; ODataKeyFields = SystemId; SourceTable = "NS Row"; 
+    layout { area(Content) { repeater(R) { field(number; Rec.Id) { } } } }
+}
+
+page 78648 "NS Api Two Majors"
+{
+    PageType = API; APIPublisher = 'NsPub'; APIGroup = 'nsGrp'; APIVersion = 'v2.0', 'v1.0'; EntityName = 'nsTwosx'; EntitySetName = 'nsTwos'; DelayedInsert = true; ODataKeyFields = SystemId; SourceTable = "NS Row"; 
     layout { area(Content) { repeater(R) { field(number; Rec.Id) { } } } }
 }
 
@@ -92,6 +104,34 @@ query 78644 "NS Api Query"
     APIVersion = 'v1.0';
     EntityName = 'nsQ';
     EntitySetName = 'nsQs';
+    elements { dataitem(Row; "NS Row") { column(number; Id) { } } }
+}
+
+page 78646 "NS Api Five"
+{
+    PageType = API; APIPublisher = 'NsPub'; APIGroup = 'nsGrp'; APIVersion = 'v1.0', 'v1.1', 'v3.0', 'v2.0', 'beta'; EntityName = 'nsFivesx'; EntitySetName = 'nsFives'; DelayedInsert = true; ODataKeyFields = SystemId; SourceTable = "NS Row"; 
+    layout { area(Content) { repeater(R) { field(number; Rec.Id) { } } } }
+}
+
+query 78646 "NS Api Five Query"
+{
+    QueryType = API;
+    APIPublisher = 'NsPub';
+    APIGroup = 'nsGrp';
+    APIVersion = 'v1.0', 'v1.1', 'v3.0', 'v2.0', 'beta';
+    EntityName = 'nsFiveQ';
+    EntitySetName = 'nsFiveQs';
+    elements { dataitem(Row; "NS Row") { column(number; Id) { } } }
+}
+
+query 78647 "NS Api Two Query"
+{
+    QueryType = API;
+    APIPublisher = 'NsPub';
+    APIGroup = 'nsGrp';
+    APIVersion = 'v1.0', 'v2.0';
+    EntityName = 'nsTwoQ';
+    EntitySetName = 'nsTwoQs';
     elements { dataitem(Row; "NS Row") { column(number; Id) { } } }
 }
 
@@ -278,6 +318,46 @@ codeunit 78650 "NS Url Tests"
     end;
 
     [Test]
+    procedure ApiPageFiveVersions()
+    begin
+        ApiPage(Page::"NS Api Five", '/api/NsPub/nsGrp/v3.0', 'nsFives');
+    end;
+
+    [Test]
+    procedure ApiQueryFiveVersions()
+    begin
+        Clean();
+        Qy(Query::"NS Api Five Query", 'nsFiveQuery');
+        Ends(GetUrl(ClientType::Api, CompanyName(), ObjectType::Query, Query::"NS Api Five Query"), '/api/NsPub/nsGrp/v3.0' + CompanyPart() + 'nsFiveQs');
+    end;
+
+    [Test]
+    procedure ApiPageMinorsOfOneMajor()
+    begin
+        ApiPage(Page::"NS Api Minors", '/api/NsPub/nsGrp/v1.5', 'nsMinors');
+    end;
+
+    [Test]
+    procedure ApiPageMinorsComparedAsNumbers()
+    begin
+        ApiPage(Page::"NS Api Minor Ten", '/api/NsPub/nsGrp/v1.10', 'nsMinorTens');
+    end;
+
+    [Test]
+    procedure ApiPageTwoMajors()
+    begin
+        ApiPage(Page::"NS Api Two Majors", '/api/NsPub/nsGrp/v2.0', 'nsTwos');
+    end;
+
+    [Test]
+    procedure ApiQueryTwoMajors()
+    begin
+        Clean();
+        Qy(Query::"NS Api Two Query", 'nsTwoQuery');
+        Ends(GetUrl(ClientType::Api, CompanyName(), ObjectType::Query, Query::"NS Api Two Query"), '/api/NsPub/nsGrp/v2.0' + CompanyPart() + 'nsTwoQs');
+    end;
+
+    [Test]
     procedure NormalQueryApi()
     begin
         Clean();
@@ -319,85 +399,5 @@ codeunit 78650 "NS Url Tests"
     procedure ApostropheBesideLetters()
     begin
         First('NG''a', 'NGa', 'NGa');
-    end;
-}
-
-codeunit 78651 "NS Url Refused Tests"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    local procedure Publish(ObjType: Option; ObjId: Integer; Name: Text)
-    var
-        Ws: Record "Tenant Web Service";
-    begin
-        Ws.Init();
-        Ws."Object Type" := ObjType;
-        Ws."Object ID" := ObjId;
-        Ws."Service Name" := CopyStr(Name, 1, MaxStrLen(Ws."Service Name"));
-        Ws.Published := true;
-        Ws.Insert();
-    end;
-
-    local procedure Clean()
-    var
-        Ws: Record "Tenant Web Service";
-        R: Record "NS Row";
-    begin
-        Ws.DeleteAll();
-        R.DeleteAll();
-    end;
-
-    local procedure Cu(Name: Text)
-    var
-        Ws: Record "Tenant Web Service";
-    begin
-        Publish(Ws."Object Type"::Codeunit, Codeunit::"NS Codeunit", Name);
-    end;
-
-    local procedure Pg(ObjId: Integer; Name: Text)
-    var
-        Ws: Record "Tenant Web Service";
-    begin
-        Publish(Ws."Object Type"::Page, ObjId, Name);
-    end;
-
-    local procedure Qy(ObjId: Integer; Name: Text)
-    var
-        Ws: Record "Tenant Web Service";
-    begin
-        Publish(Ws."Object Type"::Query, ObjId, Name);
-    end;
-
-    local procedure Ends(Actual: Text; Suffix: Text)
-    begin
-        if Suffix = '' then begin
-            if Actual <> '' then
-                Error('expected the empty text, got %1', Actual);
-        end else
-            if not Actual.EndsWith(Suffix) then
-                Error('expected ...%1, got %2', Suffix, Actual);
-    end;
-
-    local procedure CompanyPart(): Text
-    var
-        Company: Record Company;
-    begin
-        Company.Get(CompanyName());
-        exit('/companies(' + LowerCase(DelChr(Format(Company.SystemId), '=', '{}')) + ')/');
-    end;
-
-    local procedure ApiPage(ObjId: Integer; Route: Text; EntitySet: Text)
-    begin
-        Clean();
-        Pg(ObjId, 'nsApi');
-        Ends(GetUrl(ClientType::Api, CompanyName(), ObjectType::Page, ObjId), Route + CompanyPart() + EntitySet);
-    end;
-
-
-    [Test]
-    procedure ApiPageTiedMajor()
-    begin
-        ApiPage(Page::"NS Api Tied", '/api/NsPub/nsGrp/v1.5', 'nsTieds');
     end;
 }

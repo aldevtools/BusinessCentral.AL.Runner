@@ -10,7 +10,7 @@ use super::base::Base;
 use super::{encode, member, odata_root, stored_record_var};
 use crate::Session;
 use crate::platform::CompanyRow;
-use crate::platform::objects::{api_version_column, prop, string_lit};
+use crate::platform::objects::{api_versions, prop, string_lit};
 use crate::platform::seed::ServiceTable;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -81,7 +81,7 @@ impl Session {
             (None, None) => "/api".to_string(),
             _ => return ApiRoute::Unmeasured,
         };
-        let (Some(Some(entity_set)), Ok((versions, _))) = (lit("EntitySetName"), api_version_column(o)) else {
+        let (Some(Some(entity_set)), Some(versions)) = (lit("EntitySetName"), api_versions(o)) else {
             return ApiRoute::Unmeasured;
         };
         match api_version(&versions) {
@@ -290,18 +290,18 @@ impl Session {
     }
 }
 
-/// The version of the address from the APIVersion column (versions joined by `,`): the only one, or of several the
-/// `v<major>.<minor>` with the highest major number, compared as numbers, `beta` below every one of them
-/// (GetUrlPublishedShapes `ApiPages_PublishedAddress`). `None` for two versions that share the highest major, which is not measured.
-fn api_version(joined: &str) -> Option<&str> {
-    if !joined.contains(',') {
-        return Some(joined);
+/// The version of the address from the declared versions: the only one, or of several the highest `v<major>.<minor>`,
+/// both compared as numbers, `beta` below every one of them (GetUrlPublishedShapes `ApiPages_PublishedAddress`,
+/// `ApiPages_VersionLists`). `None` for two spellings of the highest version, which is not measured.
+fn api_version(versions: &[String]) -> Option<&str> {
+    if let [only] = versions {
+        return Some(only);
     }
     let mut numbered = Vec::new();
-    for version in joined.split(',').filter(|v| *v != "beta") {
+    for version in versions.iter().filter(|v| *v != "beta") {
         let (major, minor) = version.strip_prefix('v')?.split_once('.')?;
-        minor.parse::<u32>().ok()?;
-        numbered.push((major.parse::<u32>().ok()?, version));
+        let number = (major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?);
+        numbered.push((number, version.as_str()));
     }
     let top = numbered.iter().map(|n| n.0).max()?;
     let mut at_top = numbered.iter().filter(|n| n.0 == top);
@@ -334,10 +334,14 @@ fn odata_path((company, name): (Company, &str), service: &str) -> Result<String,
 mod tests {
     use super::api_version;
 
+    fn picked(versions: &[&str]) -> Option<String> {
+        let versions: Vec<String> = versions.iter().map(|v| v.to_string()).collect();
+        api_version(&versions).map(str::to_string)
+    }
+
     #[test]
-    fn a_shared_highest_major_is_not_picked() {
-        assert_eq!(api_version("v1.0,v1.5"), None);
-        assert_eq!(api_version("v2.0,v1.0,v2.5"), None);
-        assert_eq!(api_version("v1.0,v1.5,v2.0"), Some("v2.0"));
+    fn two_spellings_of_the_highest_version_are_not_picked() {
+        assert_eq!(picked(&["v1.1", "v1.01"]), None);
+        assert_eq!(picked(&["v1.10", "v1.2", "beta"]), Some("v1.10".into()));
     }
 }
