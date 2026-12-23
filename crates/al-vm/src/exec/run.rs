@@ -469,7 +469,6 @@ impl Session {
                 }
                 Op::CharAt { d, a, b } => self.op_char_at(f, d, a, b, nl)?,
                 Op::BlobFieldRead { r, read } => self.op_blob_field_read(f, r, read)?,
-                Op::CrmIntoVariant { i } => self.crm_into_variant_op(&f.locals[i as usize])?,
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
                     if ops::compare(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Equal {
@@ -1043,11 +1042,6 @@ impl Session {
         }
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
-        }
-        for &i in &site.crm_into_variant {
-            if let Some(Value::Record(rec)) = values.get(usize::from(i)) {
-                self.handover_connection_check(rec)?;
-            }
         }
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
         let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
