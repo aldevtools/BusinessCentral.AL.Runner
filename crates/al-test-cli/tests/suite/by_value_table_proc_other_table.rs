@@ -255,8 +255,8 @@ codeunit 50175 "BO Test"
         Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
-    // ReadIsolation on the caller's record is not measured: with no filter and the plain view the copy keeps main's
-    // view, the declared secondary key included.
+    // No cell has a level, no filter and a declared key: the copy keeps main's view, the declared key included (its
+    // ReadIsolation is Default).
     [Test]
     procedure ReadIsolation_SecondaryKey_NoFilter_KeepsMain()
     var
@@ -269,15 +269,16 @@ codeunit 50175 "BO Test"
         Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Item Code,Location Code asc=Yes grp=0');
     end;
 
+    // Served: cells `TableRecCaller_UpdLock` and `TableCallee_Loaded` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
-    procedure FromParameterTableCode_Refused()
+    procedure FromParameterTableCode_Flagged()
     var
         Entry: Record "BO Entry";
     begin
         Seed();
         Entry.SetRange("Item Code", 'ITEM-A');
         Entry.FindFirst();
-        Expect(Entry.ViaBuffer(), '');
+        Expect(Entry.ViaBuffer(), 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
     [Test]
@@ -289,13 +290,14 @@ codeunit 50175 "BO Test"
         Expect(Buffer.FromOwnCode(), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
+    // Served: cells `TableExtCaller_UpdLock` and `TableCallee_Loaded` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
-    procedure FromTableExtension_Refused()
+    procedure FromTableExtension_Flagged()
     var
         Holder: Record "BO Holder";
     begin
         Seed();
-        Expect(Holder.FromExtension(), '');
+        Expect(Holder.FromExtension(), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
     [Test]
@@ -366,11 +368,11 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("NoFilter_KeepsMain", PASS, false),
         ("FlowFieldFilter_Flagged", PASS, true),
         ("ReadIsolation_SecondaryKey_NoFilter_KeepsMain", PASS, false),
-        ("FromParameterTableCode_Refused", VIEW_REFUSED, false),
+        ("FromParameterTableCode_Flagged", PASS, true),
         // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
         ("FromOwnTableCode_Flagged", PASS, true),
-        ("FromTableExtension_Refused", VIEW_REFUSED, false),
+        ("FromTableExtension_Flagged", PASS, true),
         ("TableExtensionProcedure_Refused", VIEW_REFUSED, false),
         ("Group1Filter_Refused", VIEW_REFUSED, false),
         ("Group3Filter_Refused", VIEW_REFUSED, false),

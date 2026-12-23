@@ -365,11 +365,12 @@ fn measured_view(s: &RecordState, state_dropped: bool, item_view: bool) -> bool 
 
 /// Whether the probe measured what else `s` holds that a copy could keep: no SetLoadFields, or one before any read
 /// (`ByValue_SetLoadFields`; [`load_after_read`]), and no SetAutoCalcFields. ReadIsolation is no such state
-/// ([`default_read_isolation`]). Every cell of
+/// ([`default_read_isolation`]) where the record has a filter; one with a level and no filter keeps main's answer, a declared
+/// key included (the cells with a level and no filter, `Iso_*_NoFilter`, stand on the primary key). Every cell of
 /// corpus:"BVV By Value View Tests" has these. SecurityFiltering of a by-value parameter is pinned on its own
 /// (corpus:"LT SF Flow", `RecordState::security_filtering_unpinned`).
 fn measured_state(s: &RecordState) -> bool {
-    !load_after_read(s) && s.auto_calc.is_empty()
+    !load_after_read(s) && s.auto_calc.is_empty() && (s.read_isolation == 0 || !s.filters.is_empty())
 }
 
 /// Whether `s` reads a table of the session company with a view of its own: no ChangeCompany, no CRM table, no link filter of
