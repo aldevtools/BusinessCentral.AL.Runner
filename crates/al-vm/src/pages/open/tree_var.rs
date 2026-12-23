@@ -82,6 +82,7 @@ impl Session {
     ///   Stored_45RowsMixed_OpenViewWalkClose `agr(20-45)`);
     /// - assumed (`tree-page-variable-long-view`): TreeInitialState = CollapseAll, OnAfterGetRecord alone, a part with a
     ///   SubPageLink, filters of the test on primary key fields (corpus PR 2627, 49 to 200 rows).
+    ///
     /// The number of rows is no part of either shape: the same one read on at 25, 45, 49, 50, 51, 60, 70 and 200 rows.
     fn var_tree_reads_on(&mut self, st: &St) -> Result<Option<(usize, bool)>, Signal> {
         const PINNED: PinnedCode = PinnedCode {
