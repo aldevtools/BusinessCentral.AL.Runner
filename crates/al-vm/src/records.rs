@@ -46,7 +46,7 @@ mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
 use delete_all_media::StatementMedia;
-pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
+pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches, lone_insert};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;

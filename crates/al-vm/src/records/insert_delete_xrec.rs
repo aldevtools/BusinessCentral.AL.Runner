@@ -391,6 +391,9 @@ pub(crate) struct LiveCall {
     changed: Cell<bool>,
     /// A row of a `DeleteAll` that runs through the live cursor (`RowOf::Cursor`).
     cursor_row: bool,
+    /// On this version a `Clear(xRec)` in a trigger of such a row lets the statement go on (`al_version::
+    /// xrec_clear_in_cursor_row_goes_on`).
+    clear_goes_on: bool,
     /// A trigger of this cursor row left its xRec with no filter, which cleared the cursor's ([`LiveCall::row_view_cleared`]).
     view_cleared: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
@@ -429,9 +432,10 @@ impl LiveCall {
     /// cursor without its filters, so the statement goes on to the rows after the filtered ones; the row's later
     /// triggers get an xRec with no filter (al-runner PR 11106 review round 2, cells `C_S5_*_5` and `C_S6_*_5`, corpus
     /// PR 2478: with `SetRange(K, 'K1')` the rows K2 and K3 run after K1; `Init`, a `Get` and `TransferFields`, which
-    /// keep the filters, end at K1, `C_S5_EBD_3`, `_4`, `_8`).
+    /// keep the filters, end at K1, `C_S5_EBD_3`, `_4`, `_8`). Measured so on two majors; where the statement ends after that
+    /// row instead (`clear_goes_on`), this answers false and the caller keeps main's refusal.
     fn row_view_cleared(&self, rec: &Rec, x: &RecordState, before: &XrecView) -> bool {
-        let no_filter = (self.statement, self.cursor_row) == (false, true)
+        let no_filter = (self.statement, self.cursor_row, self.clear_goes_on) == (false, true, true)
             && x.filters.is_empty()
             && XrecView::of(x).same_beside_filters(before);
         if !no_filter || self.xfilters.is_empty() {
@@ -821,6 +825,7 @@ impl Session {
             touched,
             changed: Cell::new(false),
             cursor_row: matches!(delete_all, Some(RowOf::Cursor(_))),
+            clear_goes_on: al_version::xrec_clear_in_cursor_row_goes_on(self.engine.target.as_ref()),
             view_cleared: Cell::new(false),
             xrec_named,
             placement_pinned,

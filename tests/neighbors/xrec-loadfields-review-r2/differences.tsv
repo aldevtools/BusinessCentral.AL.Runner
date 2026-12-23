@@ -252,7 +252,8 @@ P Tests::C_S5_EBD_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_EBD_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_EBD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_EBD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S5_EBD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S5_EBD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+P Tests::C_S5_EBD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
 P Tests::C_S5_EBD_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_EBD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_EBD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -265,7 +266,8 @@ P Tests::C_S5_ED_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_ED_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_ED_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_ED_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S5_ED_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S5_ED_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+P Tests::C_S5_ED_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
 P Tests::C_S5_ED_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_ED_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_ED_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -276,7 +278,8 @@ P Tests::C_S5_TD_12	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_TD_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_TD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_TD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S5_TD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S5_TD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+P Tests::C_S5_TD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
 P Tests::C_S5_TD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_TD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S5_TD_9	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -298,7 +301,8 @@ P Tests::C_S6_EBD_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_EBD_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_EBD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_EBD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S6_EBD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S6_EBD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+P Tests::C_S6_EBD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
 P Tests::C_S6_EBD_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_EBD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_EBD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -311,7 +315,8 @@ P Tests::C_S6_ED_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_ED_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_ED_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_ED_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S6_ED_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S6_ED_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+P Tests::C_S6_ED_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
 P Tests::C_S6_ED_6	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_ED_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_ED_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
@@ -322,7 +327,8 @@ P Tests::C_S6_TD_12	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_TD_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_TD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_TD_4	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-P Tests::C_S6_TD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S6_TD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+P Tests::C_S6_TD_5	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
 P Tests::C_S6_TD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_TD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_TD_9	ASSUMED ran-after-refused-step,xrec-insert-delete-call
