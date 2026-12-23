@@ -500,9 +500,21 @@ impl Session {
         };
         earlier.iter().any(|c| match c.call {
             TestCall::Write(i) => matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)),
-            TestCall::Page(m) => matches!(m, al_builtins::page_op::PageMethod::Last | al_builtins::page_op::PageMethod::Next),
+            TestCall::Page(m) => matches!(
+                m,
+                al_builtins::page_op::PageMethod::Last | al_builtins::page_op::PageMethod::Next
+            ),
             _ => false,
         })
+    }
+
+    /// Whether the test called `Last` on page `st` before the running call.
+    pub(super) fn called_last_before(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let earlier = s.tree_calls.split_last().map_or(&[][..], |(_, earlier)| earlier);
+        earlier
+            .iter()
+            .any(|c| c.call == TestCall::Page(al_builtins::page_op::PageMethod::Last))
     }
 
     /// `only_var_control_written`, with the calls of the left-row cells (`validate_left_row.rs`) for the other values of

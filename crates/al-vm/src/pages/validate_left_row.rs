@@ -30,6 +30,34 @@ use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart}
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
+/// Which assumption measured a page property (`LeftRow::assumed` or `LeftRow::any_view`).
+enum Measure {
+    Widened,
+    AnyView,
+}
+
+/// The page property `name` (lower case) with `value`, when the cells measure it: the result is that of the page without it,
+/// but for the triggers InsertAllowed and Editable take away (`refresh_left_row_empty`) and for Last() under OpenEdit with
+/// MultipleNewLines (`left_row_cell`).
+fn measured_page_property(name: &str, value: &str, table: &al_data::TableDef) -> Option<Measure> {
+    let is = |wanted: &str| value.eq_ignore_ascii_case(wanted);
+    match name {
+        // SaveValues = true (SpPropertyTests2.al:197, SpFullTests.al:26): the moves are the plain page's; the header values a
+        // fresh open shows are the runner's store of `save_values` (its own pins; the probe's `reopen` reading is not claimed).
+        "datacaptionexpression" => Some(Measure::Widened),
+        "savevalues" if is("true") => Some(Measure::Widened),
+        "savevalues" if is("false") => Some(Measure::AnyView),
+        "odatakeyfields" | "abouttitle" | "abouttext" | "additionalsearchterms" => Some(Measure::AnyView),
+        "showfilter" if is("true") || is("false") => Some(Measure::AnyView),
+        "linksallowed" | "modifyallowed" | "deleteallowed" | "insertallowed" | "editable" if is("false") => {
+            Some(Measure::AnyView)
+        }
+        "refreshonactivate" | "populateallfields" | "multiplenewlines" if is("true") => Some(Measure::AnyView),
+        "sourcetableview" if crate::views::sorting_only_key(table, value) == Some(0) => Some(Measure::AnyView),
+        _ => None,
+    }
+}
+
 /// The cell a page is in, and whether the cell pins the view left without rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct LeftRow {
@@ -129,8 +157,14 @@ impl Session {
         if !open_edit && !open_view {
             return Ok(None);
         }
-        let (Some((props_assumed, other_control_props)), Some(state_assumed)) = (
-            self.left_row_page_props(st),
+        let table = self.table(&rec)?;
+        // With MultipleNewLines, BC's Last() under OpenEdit reads the empty lines below the rows too (C15_MultiNew_Edit_Last);
+        // the runner's does not, so that order of calls keeps the refusal.
+        if open_edit && self.page_property_true(st, "MultipleNewLines") && self.called_last_before(st) {
+            return Ok(None);
+        }
+        let (Some((props_assumed, props_any_view)), Some(state_assumed)) = (
+            self.left_row_page_props(st, &table),
             self.left_row_page_run_time_state(st, open_edit),
         ) else {
             return Ok(None);
@@ -154,7 +188,6 @@ impl Session {
         {
             return Ok(None);
         }
-        let table = self.table(&rec)?;
         // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
         // not move the view); a Commit or rollback since then emptied the log: not measured.
         let page_table = table.object;
@@ -185,7 +218,7 @@ impl Session {
         };
         Ok(Some(LeftRow {
             assumed: cell.assumed || page_assumed,
-            any_view: cell.any_view || other_control_props || after_var_writes,
+            any_view: cell.any_view || props_any_view || after_var_writes,
             after_var_writes,
             ..cell
         }))
@@ -352,34 +385,45 @@ impl Session {
         Ok(counts[0] == counts[1])
     }
 
-    /// `None` when the page declares a property the cells do not measure; else whether it declares one outside page 88915
-    /// (PageType, SourceTable, ApplicationArea, UsageCategory, DelayedInsert true, the properties of `PLAIN_PROPERTIES`) and
-    /// outside the controls that only show text (`assumed`). Measured by the probe next to those: DelayedInsert false or absent,
-    /// DataCaptionExpression, and on controls Editable, Visible and ShowCaption (SpPropertyTests1.al:425 to SpPropertyTests2.al:140,
-    /// :254 and :311), and SaveValues = true. Not measured: SaveValues = false, Editable, InsertAllowed, ModifyAllowed,
-    /// SourceTableView and every other property (the new line and blank-row reads depend on them). The value of PageType is read
-    /// in `left_row_cell`.
-    fn left_row_page_props(&self, st: &St) -> Option<(bool, bool)> {
+    /// `None` when page `st` declares a property the cells do not measure; else `(assumed, any_view)`, the facts of `LeftRow`.
+    /// Page properties are measured by name and value (`measured_page_property`), control properties by name. Editable = false
+    /// and InsertAllowed = false are each measured alone, not together. `table`: Rec's table.
+    fn left_row_page_props(&self, st: &St, table: &al_data::TableDef) -> Option<(bool, bool)> {
         const SHOWS_TEXT: [&str; 4] = ["applicationarea", "tooltip", "caption", "usagecategory"];
-        const MEASURED_CONTROL: [&str; 3] = ["editable", "visible", "showcaption"];
+        // SpPropertyTests1.al:425 to SpPropertyTests2.al:140, :254 and :311.
+        const WIDENED_CONTROL: [&str; 3] = ["editable", "visible", "showcaption"];
+        // The probe of `list-left-row-settle-any-view`.
+        const ANY_VIEW_CONTROL: [&str; 13] = [
+            "enabled",
+            "optioncaption",
+            "quickentry",
+            "lookup",
+            "importance",
+            "drilldown",
+            "styleexpr",
+            "style",
+            "showmandatory",
+            "hidevalue",
+            "width",
+            "decimalplaces",
+            "blankzero",
+        ];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let mut assumed = !self.page_property_true(st, "DelayedInsert");
-        let mut other_control_props = false;
-        let page_props = &engine.program.objects[object].properties;
-        for (k, _) in page_props {
+        let mut any_view = false;
+        if self.page_property_is(st, "Editable", "false") && self.page_property_is(st, "InsertAllowed", "false") {
+            return None;
+        }
+        for (k, v) in &engine.program.objects[object].properties {
             let k = k.to_ascii_lowercase();
             if PLAIN_PROPERTIES.contains(&k.as_str()) || k == "delayedinsert" {
                 continue;
             }
-            // SaveValues = true (SpPropertyTests2.al:197, SpFullTests.al:26): the moves are the plain page's; the header values a
-            // fresh open shows are the runner's store of `save_values` (its own pins; the probe's `reopen` reading is not claimed).
-            let measured =
-                k == "datacaptionexpression" || (k == "savevalues" && self.page_property_true(st, "SaveValues"));
-            if !measured {
-                return None;
+            match measured_page_property(&k, v.trim(), table)? {
+                Measure::Widened => assumed = true,
+                Measure::AnyView => any_view = true,
             }
-            assumed = true;
         }
         for c in &page_of(&engine, st).controls {
             for (k, _) in &c.props {
@@ -387,14 +431,16 @@ impl Session {
                 if SHOWS_TEXT.contains(&k.as_str()) {
                     continue;
                 }
-                if MEASURED_CONTROL.contains(&k.as_str()) {
+                if WIDENED_CONTROL.contains(&k.as_str()) {
                     assumed = true;
+                } else if ANY_VIEW_CONTROL.contains(&k.as_str()) {
+                    any_view = true;
                 } else {
-                    other_control_props = true;
+                    return None;
                 }
             }
         }
-        Some((assumed, other_control_props))
+        Some((assumed, any_view))
     }
 
     /// `None` when page `st` has a run-time state the cells do not measure: `CurrPage.Editable(false)` in OnOpenPage under
@@ -495,7 +541,8 @@ impl Session {
     }
 
     /// A list in the cell whose filter leaves no row at all: it shows no row and lists no new line; under OpenEdit it reads
-    /// OnAfterGetCurrRecord twice on the blank row, under OpenView never (corpus:"LT RZ Update From Validate"
+    /// OnAfterGetCurrRecord twice on the blank row (once with InsertAllowed = false, never with Editable = false:
+    /// C07_NoInsert_Edit_Empty and C10_NotEditable_Edit_Empty of `list-left-row-settle-any-view`), under OpenView never (corpus:"LT RZ Update From Validate"
     /// RZG_Edit_G2After_B_G9_EmptyView `A:done B;C:;C:`, RZG_View_G2After_B_G9_EmptyView and RZG_View_G0Before_B_G9_EmptyView
     /// `A:done B`; then `current` blank, `first` `No||`, `rows` empty). `false` when the page is not in a cell.
     pub(super) fn refresh_left_row_empty(
@@ -513,9 +560,14 @@ impl Session {
         };
         cell.assume(true);
         self.show_no_row(st, rec);
-        if st.borrow().test_open_edit() {
+        if st.borrow().test_open_edit() && !self.page_property_is(st, "Editable", "false") {
+            let reads = if self.page_property_is(st, "InsertAllowed", "false") {
+                1
+            } else {
+                2
+            };
             let r = (|| {
-                for _ in 0..2 {
+                for _ in 0..reads {
                     self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
                     self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
                 }
