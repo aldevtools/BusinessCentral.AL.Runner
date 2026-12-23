@@ -2018,8 +2018,7 @@ impl Session {
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
-                    rec.borrow_mut().fields = old.clone().into();
-                    rec.borrow_mut().load.write_mark = mark_at_call;
+                    Self::rename_taken_back(rec, old.clone(), mark_at_call);
                     return self.fail_unique(&t, unique_key, &row);
                 }
                 // A temporary row whose Insert stored a FlowFilter value (`flow_filter_positions`): what a Rename keeps is not pinned.
@@ -2137,21 +2136,19 @@ impl Session {
                         if new_rounds
                             || (!rec.borrow().temporary && crate::sqltime::key_rounds(&t.primary_key(&old))) =>
                     {
-                        rec.borrow_mut().fields = old.clone().into();
-                        rec.borrow_mut().load.write_mark = mark_at_call;
+                        Self::rename_taken_back(rec, old.clone(), mark_at_call);
                         unsupported(
                             "a failed Rename of a record whose Time or DateTime key value the SQL column rounds (its error is not pinned)",
                         )
                     }
                     RenameOutcome::NotFound => {
-                        rec.borrow_mut().fields = old.clone().into();
-                        rec.borrow_mut().load.write_mark = mark_at_call;
+                        Self::rename_taken_back(rec, old.clone(), mark_at_call);
                         self.fail(&t, &old, false)
                     }
                     // A rename that cannot be done raises whether or not the Boolean is used (corpus:"LT RfT Write"/Rename_Variants
                     // `rename_existing`: `B := RecRef.Rename('D2')`).
                     RenameOutcome::AlreadyExists => {
-                        rec.borrow_mut().fields = old.into();
+                        Self::rename_taken_back(rec, old, mark_at_call);
                         self.ret_used = false;
                         self.fail(&t, &row, true)
                     }
