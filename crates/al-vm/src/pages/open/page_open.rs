@@ -371,8 +371,13 @@ impl Session {
 
     /// The object index of the source table of the page `st` runs; `None` for a page without one.
     pub(in crate::pages) fn page_source_table(&self, st: &St) -> Option<usize> {
+        self.object_source_table(st.borrow().object as usize)
+    }
+
+    /// The object index of the source table of page object `object`; `None` for a page without one.
+    pub(in crate::pages) fn object_source_table(&self, object: usize) -> Option<usize> {
         let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
+        let o = &engine.program.objects[object];
         o.rec_slot.and_then(|s| match o.globals.get(s).map(|g| &g.ty) {
             Some(al_builtins::value::RtType::Record(t, _)) => Some(*t as usize),
             _ => None,
@@ -421,10 +426,10 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Default::default();
-            s.window_from_start = false;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.window.clear();
+            s.window.from_start = false;
+            s.window.eof = false;
+            s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
             s.temp_reads_once_more = false;
@@ -1150,7 +1155,7 @@ impl Session {
                 st.borrow_mut().landing_first = false;
                 r?;
                 let from_start = self.is_list(st);
-                st.borrow_mut().window_from_start = from_start;
+                st.borrow_mut().window.from_start = from_start;
                 return Ok(());
             }
             if self.handed_or_group_list_on_row(st)? {
@@ -1183,7 +1188,7 @@ impl Session {
                                 let r = self.arrive(st);
                                 st.borrow_mut().landing_first = false;
                                 r?;
-                                st.borrow_mut().window_from_start = true;
+                                st.borrow_mut().window.from_start = true;
                                 return Ok(());
                             }
                             return self.arrive(st);
@@ -1200,7 +1205,7 @@ impl Session {
                             let r = self.arrive(st);
                             st.borrow_mut().landing_first = false;
                             r?;
-                            st.borrow_mut().window_from_start = true;
+                            st.borrow_mut().window.from_start = true;
                             return Ok(());
                         }
                         return self.arrive(st);
@@ -1712,7 +1717,7 @@ impl Session {
             s.open_reads_above = false;
         }
         r?;
-        st.borrow_mut().window_from_start = list;
+        st.borrow_mut().window.from_start = list;
         st.borrow_mut().opened_on_moved_rec = list;
         Ok(())
     }
@@ -1766,6 +1771,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.trapped_empty_part_skipped = false;
     s.host_stored_by_part_access = false;
     s.part_insert_swallowed = false;
+    s.part_save_swallowed = None;
     s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;

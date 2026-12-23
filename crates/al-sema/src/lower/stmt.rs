@@ -84,6 +84,7 @@ impl Lowerer<'_> {
         self.tys_on = true;
         let mut locals = Vec::new();
         let mut by_var = Vec::new();
+        let mut mock_value = Vec::new();
         let add = |lw: &mut Self, name: String, ty: Ty, locals: &mut Vec<ir::Slot>| match lw.rt(&ty) {
             Ok(rt) => {
                 lw.locals.insert(name.to_lowercase(), locals.len());
@@ -96,12 +97,15 @@ impl Lowerer<'_> {
             }
         };
         for p in r.params() {
-            by_var.push(p.is_var());
             let ty = p.type_ref().map(|t| Ty::from_type_ref(&t)).unwrap_or(Ty::Unknown);
+            let mock = !p.is_var() && self.is_mock_graph_query(self.file, &ty);
+            mock_value.push(mock);
+            by_var.push(p.is_var() || mock);
             add(self, p.name(), ty, &mut locals);
         }
         let params = locals.len();
         self.var_params.clone_from(&by_var);
+        self.mock_value_params = mock_value;
         self.reads_var_max_len = false;
         self.has_with = false;
         let ret_ty = r.return_type().map(|t| Ty::from_type_ref(&t));

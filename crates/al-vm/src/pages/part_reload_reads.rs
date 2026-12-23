@@ -135,18 +135,18 @@ impl Session {
             })
             .collect();
         let mut c = child.borrow_mut();
-        c.window = window.into();
-        c.window_from_start = true;
-        c.window_eof = true;
+        c.window.set_rows(window);
+        c.window.from_start = true;
+        c.window.eof = true;
         Ok(())
     }
 
     /// The part's rows read so far are stale: the next move reads them again from the store.
     fn part_window_forget_all(&mut self, child: &St) {
         let mut c = child.borrow_mut();
-        c.window = Default::default();
-        c.window_from_start = false;
-        c.window_eof = false;
+        c.window.set_rows(Vec::new());
+        c.window.from_start = false;
+        c.window.eof = false;
     }
 
     /// A part reads its rows again where it stands: the current row, the rows after it to the end of the view, the rows before
@@ -233,9 +233,9 @@ impl Session {
         self.set_xrec_fields(child, current);
         {
             let mut c = child.borrow_mut();
-            c.window = window.into();
-            c.window_from_start = true;
-            c.window_eof = true;
+            c.window.set_rows(window);
+            c.window.from_start = true;
+            c.window.eof = true;
             c.dirty = false;
         }
         self.part_current_record_triggers(child)?;

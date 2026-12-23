@@ -288,7 +288,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(child);
-        Ok(self.view_rows(&rec, Self::WINDOW)?.len() < Self::WINDOW)
+        Ok(!fills_a_load(self.view_rows(&rec, load_size())?.len()))
     }
 
     /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`).
@@ -385,7 +385,7 @@ impl Session {
         let by_key = |pk: &[Value]| rows.iter().find(|r| Self::same_key(&key(r), pk)).cloned();
         // The pass over the part's rows is the part's own load or a walk of its view: BC loads 40 rows and the runner's window is
         // 20, so views of the window's size or more keep main's answer (S1Counts N20 and N60 ModAll differ in the set log; issue 11066).
-        let pass_ok = placed && rows.len() < Self::WINDOW;
+        let pass_ok = placed && !fills_a_load(rows.len());
         let (own, other): (Vec<&PartStmt>, Vec<&PartStmt>) = why.stmts.iter().partition(|s| s.company == company);
         let read = match (own.as_slice(), other.as_slice()) {
             // A validate that asks `CurrPage.Update` gives one pass over the part's rows whatever it wrote (S5 `PgUpdBefore` and
@@ -428,7 +428,7 @@ impl Session {
                 before.map(|row| PartRead::Replaced { row: row.clone() })
             }
             ([s], []) if s.kind == TxWriteKind::DeleteAll && pass_ok => standing.map(|stand| PartRead::Pass { stand }),
-            ([s], []) if s.kind == TxWriteKind::DeleteAll && rows.len() < Self::WINDOW => rows
+            ([s], []) if s.kind == TxWriteKind::DeleteAll && !fills_a_load(rows.len()) => rows
                 .iter()
                 .find(|r| key_cmp(&key(r), &stand_pk).is_gt())
                 .map(|row| PartRead::Pass { stand: row.clone() }),
