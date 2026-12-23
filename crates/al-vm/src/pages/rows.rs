@@ -1020,7 +1020,7 @@ impl Session {
             crate::pages::part_refill_from_host::HostRefill::Reading
         );
         // A part whose first OnFindRecord the first-row rule asked `=>` and answered from the last row steps back over its
-        // rows (corpus PR 2505 OpenFirstRowAnswers.al:664 Host_OpenView_Part_E_FindLast, `onopenpage-first-row-other-answers`).
+        // rows (corpus PR 2505 OpenFirstRowAnswers.al:1134 ListPart_OpenView_FindLastAnswer_OneAskShowsLastRow, `onopenpage-first-row-other-answers`).
         if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_forward_landing {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",

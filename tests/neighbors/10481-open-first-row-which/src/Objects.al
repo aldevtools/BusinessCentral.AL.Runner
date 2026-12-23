@@ -435,6 +435,27 @@ codeunit 79601 "NB OFR Log"
         Add('F:' + Which + '=' + Format(Found));
     end;
 
+    // Finds with a Which no cell runs.
+    procedure FindMinusForward(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        if Which = '=>' then
+            Found := Row.Find('-')
+        else
+            Found := Row.Find(Which);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    // Finds with the Which, then the last row, then answers false to `=>`.
+    procedure FindTwiceThenMiss(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        Found := Row.Find(Which);
+        if Which = '=>' then begin
+            Row.FindLast();
+            Found := false;
+        end;
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
     // Answers true without a find: Rec stays where OnOpenPage left it.
     procedure FindIgnoring(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
     begin
@@ -3809,6 +3830,196 @@ page 79686 "NB OFR Read WorkDate List"
         Log: Codeunit "NB OFR Log";
     begin
         exit(Log.FindReadingWorkDate(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79649 "NB OFR Real Miss List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Position(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindMissForward(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79800 "NB OFR Minus List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindMinusForward(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79801 "NB OFR Two Finds List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindTwiceThenMiss(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79802 "NB OFR Real Date Filter List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Position(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindReadingDateFilter(Rec, Which));
     end;
 
     trigger OnNextRecord(Steps: Integer): Integer

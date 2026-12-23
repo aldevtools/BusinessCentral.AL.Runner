@@ -1,5 +1,6 @@
 // Each test opens and closes its page once first, as the probe's cells do (corpus PR 2044), then checks the Which of the
-// open's first OnFindRecord. The measured shapes expect BC's `=>`; every neighbor expects main's answer.
+// open's first OnFindRecord. The measured shapes (`_Measured`, and `_Served` of al-runner issue 11156) expect BC's `=>`; every
+// other neighbor expects main's answer.
 codeunit 79620 "NB OFR Tests"
 {
     Subtype = Test;
@@ -1389,8 +1390,9 @@ codeunit 79620 "NB OFR Tests"
     // serves it only when every outcome it can reach is measured; every other code keeps main's `=><`, as main does.
     // H1: a body that answers false to `=>` (corpus PR 2249's false-answer body). No cell of the pinned or merged probes
     // measures a false answer, whatever Rec holds (review round 19, HIGH 3): main's `=><`.
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :836 List_OpenView_AssignedSystemIdFalseAnswer_AsksAgainShowsFirstRow.
     [Test]
-    procedure List_OpenView_AssignSystemId_MissKeepsMain()
+    procedure List_OpenView_AssignSystemId_Miss_Served()
     var
         P: TestPage "NB OFR Miss List";
     begin
@@ -1398,11 +1400,12 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::AssignSystemId);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=No');
     end;
 
+    // al-runner issue 11156: corpus PR 2249 OpenFirstRowConsumers.al ListB_OpenView_CalcLines.
     [Test]
-    procedure List_OpenView_CalcCountTwoLines_MissKeepsMain()
+    procedure List_OpenView_CalcCountTwoLines_Miss_Served()
     var
         P: TestPage "NB OFR Miss List";
         Line: Record "NB OFR Line";
@@ -1415,11 +1418,12 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::CalcCountTwoLines);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=No');
     end;
 
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :704 List_OpenView_FalseAnswer_AsksAgainShowsFirstRow.
     [Test]
-    procedure List_OpenView_FirstRow_MissKeepsMain()
+    procedure List_OpenView_FirstRow_Miss_Served()
     var
         P: TestPage "NB OFR Miss List";
     begin
@@ -1427,11 +1431,12 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::FirstRow);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=No');
     end;
 
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :1006 List_OpenView_FlowFilterFalseAnswer_AsksAgainShowsFirstRow.
     [Test]
-    procedure List_OpenView_AssignFlowFilter_MissKeepsMain()
+    procedure List_OpenView_AssignFlowFilter_Miss_Served()
     var
         P: TestPage "NB OFR Miss List";
     begin
@@ -1439,11 +1444,12 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::AssignFlowFilter);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=No');
     end;
 
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :1048 List_OpenEdit_FalseAnswer_AsksAgainShowsFirstRow.
     [Test]
-    procedure List_OpenEdit_FirstRow_MissKeepsMain()
+    procedure List_OpenEdit_FirstRow_Miss_Served()
     var
         P: TestPage "NB OFR Miss List";
     begin
@@ -1451,7 +1457,7 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::FirstRow);
         P.OpenEdit();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=No');
     end;
 
     // H2: bodies no cell runs. One that answers true without a find (Rec stays on R1) has only measured outcomes: `=>`. One
@@ -1480,8 +1486,9 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :776 List_OpenView_FindPlusAnswer_OneAskShowsLastRow.
     [Test]
-    procedure List_OpenView_FirstRow_FixedWhichBodyKeepsMain()
+    procedure List_OpenView_FirstRow_FixedWhichBody_Served()
     var
         P: TestPage "NB OFR Fixed List";
     begin
@@ -1489,7 +1496,7 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::FirstRow);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -1506,8 +1513,9 @@ codeunit 79620 "NB OFR Tests"
 
     // Review round 18 (HIGH 1): a body that finds and then answers false to `=>`: no cell has one, main's `=><`. And a true
     // answer with no read over a changed Rec (an assigned SystemId): every true answer of the cells came from a find, main's.
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :848 List_OpenView_AssignedSystemIdFindThenFalse_AsksAgainShowsFirstRow.
     [Test]
-    procedure List_OpenView_AssignSystemId_FindThenMissKeepsMain()
+    procedure List_OpenView_AssignSystemId_FindThenMiss_Served()
     var
         P: TestPage "NB OFR Find Miss List";
     begin
@@ -1515,11 +1523,12 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::AssignSystemId);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=No');
     end;
 
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :860 List_OpenView_AssignedSystemIdTrueWithoutFind_OneAskShowsFirstRow.
     [Test]
-    procedure List_OpenView_AssignSystemId_IgnoringBodyKeepsMain()
+    procedure List_OpenView_AssignSystemId_IgnoringBody_Served()
     var
         P: TestPage "NB OFR Ignoring List";
     begin
@@ -1527,14 +1536,15 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::AssignSystemId);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     // The first two entries of the log.
     // Review round 19 (HIGH 1): a `=>` answer the reading does not know (a comparison, a page global) is no false answer of a
     // cell: main's `=><`, in a count and an assigned SystemId.
+    // al-runner issue 11156: true with no find, corpus PR 2505 OpenFirstRowAnswers.al :944 (a calculated count), over this count corpus PR 2249 OpenFirstRowConsumers.al ListB_OpenView_CalcLines (false).
     [Test]
-    procedure List_OpenView_CalcCountTwoLines_ComparedCountKeepsMain()
+    procedure List_OpenView_CalcCountTwoLines_ComparedCount_Served()
     var
         P: TestPage "NB OFR Lines List";
         Line: Record "NB OFR Line";
@@ -1547,11 +1557,12 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::CalcCountTwoLines);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :836 (false) and :860 (true), SystemId.
     [Test]
-    procedure List_OpenView_AssignSystemId_GlobalAnswerKeepsMain()
+    procedure List_OpenView_AssignSystemId_GlobalAnswer_Served()
     var
         P: TestPage "NB OFR Global Answer List";
     begin
@@ -1559,13 +1570,14 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::AssignSystemId);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=No');
     end;
 
     // Review round 19 (HIGH 2): a body that reads the one field Rec's buffer holds apart from its stored row (the Date
     // FlowFilter); no cell's body reads it: main's `=><`.
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :994 List_OpenView_FlowFilterFindAnswer_OneAskShowsFirstRow.
     [Test]
-    procedure List_OpenView_AssignFlowFilter_ReadingBodyKeepsMain()
+    procedure List_OpenView_AssignFlowFilter_ReadingBody_Served()
     var
         P: TestPage "NB OFR Date Filter List";
     begin
@@ -1573,7 +1585,7 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::AssignFlowFilter);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     // Review round 19 (HIGH 4): the find nine procedures deep is the cells' find: `=>`.
@@ -1591,8 +1603,9 @@ codeunit 79620 "NB OFR Tests"
 
     // Review round 19 (HIGH 3): a body that reads the last row, and a count over a Code column outside the counted table's
     // key, are measured only by corpus PR 2249, which this PR does not serve: main's `=><`.
+    // al-runner issue 11156: corpus PR 2249 OpenFirstRowConsumers.al List_OpenView_CalcLines.
     [Test]
-    procedure List_OpenView_CalcCountTwoLines_LastRowBodyKeepsMain()
+    procedure List_OpenView_CalcCountTwoLines_LastRowBody_Served()
     var
         P: TestPage "NB OFR Last List";
         Line: Record "NB OFR Line";
@@ -1605,15 +1618,16 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::CalcCountTwoLines);
         P.OpenView();
         P.Close();
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
+    // al-runner issue 11156: corpus PR 2505 OpenFirstRowAnswers.al :904 (true on the first row over an assigned LinesAlt).
     [Test]
-    procedure List_OpenView_AssignCountAltColumn()
+    procedure List_OpenView_AssignCountAltColumn_Served()
     begin
         Initialize(Mode::AssignCountAltColumn);
         OpenListView(Mode::AssignCountAltColumn);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     // Review round 16 (H2): the R4 target with an AutoIncrement field the database Insert numbers: main's `=><`.
@@ -1765,5 +1779,195 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=>=Yes');
         if WorkDate() <> 20260101D then
             Error('WorkDate %1, log %2', WorkDate(), Log.Dump());
+    end;
+
+    // A changed field is measured on a List opened with OpenView only.
+    [Test]
+    procedure List_OpenEdit_AssignSystemId_MissKeepsMain()
+    var
+        P: TestPage "NB OFR Miss List";
+    begin
+        Initialize(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // As above, a calculated count.
+    [Test]
+    procedure List_OpenEdit_CalcCountTwoLines_MissKeepsMain()
+    var
+        P: TestPage "NB OFR Miss List";
+        Line: Record "NB OFR Line";
+    begin
+        Initialize(Mode::CalcCountTwoLines);
+        Line.DeleteAll();
+        Line."Row No." := 'R1';
+        Line."Line No." := 10;
+        Line.Insert();
+        WarmListIn(Mode::CalcCountTwoLines);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // A false answer over a database source is measured on OpenView only.
+    [Test]
+    procedure RealList_OpenEdit_FirstRow_MissKeepsMain()
+    var
+        Row: Record "NB OFR Row";
+        P: TestPage "NB OFR Real Miss List";
+    begin
+        Initialize(Mode::SecondRow);
+        Log.InsertRows(Row);
+        WarmListIn(Mode::FirstRow);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // A false answer over an assigned Date FlowFilter is measured over a temporary source only.
+    [Test]
+    procedure RealList_OpenView_AssignFlowFilter_MissKeepsMain()
+    var
+        Row: Record "NB OFR Row";
+        P: TestPage "NB OFR Real Miss List";
+    begin
+        Initialize(Mode::SecondRow);
+        Log.InsertRows(Row);
+        WarmListIn(Mode::AssignFlowFilter);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // A false answer in a filtered view is measured on OpenView only.
+    [Test]
+    procedure List_OpenEdit_Filtered_MissKeepsMain()
+    var
+        P: TestPage "NB OFR Miss List";
+    begin
+        Initialize(Mode::Filtered);
+        WarmListIn(Mode::Filtered);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // A find with a Which no cell runs.
+    [Test]
+    procedure List_OpenView_FirstRow_FindMinusBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Minus List";
+    begin
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Two kinds of find on one path: no cell runs them.
+    [Test]
+    procedure List_OpenView_AssignSystemId_TwoFindsThenMissKeepsMain()
+    var
+        P: TestPage "NB OFR Two Finds List";
+    begin
+        Initialize(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // True with no find over a changed Rec, off OpenView.
+    [Test]
+    procedure List_OpenEdit_AssignSystemId_IgnoringBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Ignoring List";
+    begin
+        Initialize(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // A comparison over a count, off OpenView.
+    [Test]
+    procedure List_OpenEdit_CalcCountTwoLines_ComparedCountKeepsMain()
+    var
+        P: TestPage "NB OFR Lines List";
+        Line: Record "NB OFR Line";
+    begin
+        Initialize(Mode::CalcCountTwoLines);
+        Line.DeleteAll();
+        Line."Row No." := 'R1';
+        Line."Line No." := 10;
+        Line.Insert();
+        WarmListIn(Mode::CalcCountTwoLines);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // A global answer over SystemId, off OpenView.
+    [Test]
+    procedure List_OpenEdit_AssignSystemId_GlobalAnswerKeepsMain()
+    var
+        P: TestPage "NB OFR Global Answer List";
+    begin
+        Initialize(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Reading an assigned Date FlowFilter is measured over a temporary source only.
+    [Test]
+    procedure RealList_OpenView_AssignFlowFilter_ReadingBodyKeepsMain()
+    var
+        Row: Record "NB OFR Row";
+        P: TestPage "NB OFR Real Date Filter List";
+    begin
+        Initialize(Mode::SecondRow);
+        Log.InsertRows(Row);
+        WarmListIn(Mode::AssignFlowFilter);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // FindLast over a count, off OpenView.
+    [Test]
+    procedure List_OpenEdit_CalcCountTwoLines_LastRowBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Last List";
+        Line: Record "NB OFR Line";
+    begin
+        Initialize(Mode::CalcCountTwoLines);
+        Line.DeleteAll();
+        Line."Row No." := 'R1';
+        Line."Line No." := 10;
+        Line.Insert();
+        WarmListIn(Mode::CalcCountTwoLines);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // A count outside the counted key, off OpenView.
+    [Test]
+    procedure List_OpenEdit_AssignCountAltColumnKeepsMain()
+    var
+        P: TestPage "NB OFR List";
+    begin
+        Initialize(Mode::AssignCountAltColumn);
+        WarmListIn(Mode::AssignCountAltColumn);
+        P.OpenEdit();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
     end;
 }
