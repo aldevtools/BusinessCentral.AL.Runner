@@ -1,4 +1,4 @@
-codeunit 50164 "Access No Namespace Table Tests"
+codeunit 50164 "Access Bare Table Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;

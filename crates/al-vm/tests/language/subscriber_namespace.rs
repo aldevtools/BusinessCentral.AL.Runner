@@ -315,3 +315,66 @@ fn page_twins_are_not_picked() {
     let why = refused(run(twin_kind("page", "Repro.Copy", ""), "Raise").0);
     assert!(why.contains("Shared Name"), "{why}");
 }
+
+/// A public twin in Repro.Base and an `Access = Internal` one in Repro.Copy, each raised by a public codeunit of its app, and a
+/// subscriber in namespace Repro.Copy with a `using` of Repro.Base (twin access cells, corpus PR 2560, not pinned yet).
+fn access_twins() -> Vec<AppSource> {
+    let twin = |namespace: &str, id: u32, access: &str| {
+        format!(
+            "namespace {namespace};\n\
+             codeunit {id} \"Shared Name\"\n\
+             {{\n\
+                 {access}\n\
+                 procedure Ping() begin OnPing(); end;\n\
+                 [IntegrationEvent(false, false)]\n\
+                 local procedure OnPing() begin end;\n\
+             }}\n"
+        )
+    };
+    let copy = format!(
+        "{}\ncodeunit 51656 \"Raise Copy\"\n{{\n    procedure Ping() var S: Codeunit Repro.Copy.\"Shared Name\"; begin S.Ping(); end;\n}}\n",
+        twin("Repro.Copy", 51655, "Access = Internal;")
+    );
+    let tests = "namespace Repro.Copy;\nusing Repro.Base;\n\
+        codeunit 51660 \"Ns Tests\"\n\
+        {\n\
+            EventSubscriberInstance = Manual;\n\
+            var Ran: Boolean;\n\
+            procedure PingCopy(): Boolean var R: Codeunit \"Raise Copy\"; begin BindSubscription(this); R.Ping(); UnbindSubscription(this); exit(Ran); end;\n\
+            procedure PingBase(): Boolean var S: Codeunit Repro.Base.\"Shared Name\"; begin BindSubscription(this); S.Ping(); UnbindSubscription(this); exit(Ran); end;\n\
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Shared Name\", 'OnPing', '', false, false)]\n\
+            local procedure H() begin Ran := true; end;\n\
+        }\n";
+    vec![
+        app("base", &[], &twin("Repro.Base", 51650, "")),
+        app("copy", &["base"], &copy),
+        app("tests", &["base", "copy"], tests),
+    ]
+}
+
+/// Whether the subscriber of [`access_twins`] runs on `routine`, with the internals grants `grants`.
+fn runs_with_grants(routine: &str, grants: &[(&str, &str)]) -> (bool, Vec<assumptions::Assumption>) {
+    let mut ws = al_sema::workspace::Workspace::load(access_twins(), &Default::default());
+    ws.set_internals_granted(grants.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect());
+    let catalog = al_builtins::catalog::Catalog::load();
+    let (ws, lowered) = al_sema::lower::compile_loaded(ws, Default::default(), &catalog, Default::default());
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let mut b = al_testkit::Built::new(lowered);
+    assumptions::clear_hits();
+    let ran = al_testkit::boolean(b.run_in("Ns Tests", routine));
+    (ran, assumptions::take_hits())
+}
+
+#[test]
+fn an_internal_twin_without_the_grant_is_no_publisher_candidate() {
+    let marked = vec![assumptions::Assumption::SubscriberPublisherTableTwins];
+    assert_eq!(runs_with_grants("PingBase", &[]), (true, marked), "the public twin is bound");
+    assert!(!runs_with_grants("PingCopy", &[]).0);
+}
+
+#[test]
+fn a_granted_internal_twin_of_the_own_namespace_is_bound() {
+    let grant = [("copy", "tests")];
+    assert_eq!(runs_with_grants("PingCopy", &grant), (true, vec![]));
+    assert!(!runs_with_grants("PingBase", &grant).0);
+}

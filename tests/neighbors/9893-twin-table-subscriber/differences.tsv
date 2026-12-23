@@ -13,3 +13,10 @@ Twin Table More Tests::TableExtensionInternalEventOfTwin	ASSUMED subscriber-publ
 Twin Table More Tests::InternalTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnDeltaTests.al, an Access = Internal twin)
 Twin Table Own Using Tests::PingOwnNamespaceOverUsing	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnGammaUsingBetaTests.al, own namespace over a using)
 Twin Table Refused Tests::ModifyEventOfTwin	REFUSED event onaftermodifyevent: codeunit "Twin Table Refused Tests".OnModify subscribes to "Shared Wide"
+# Access = Internal twins (corpus PR 2560). Zeta holds the public twins and grants nothing to anyone; see deps/.
+Access Closed Own Table Tests::ClosedOwnTable	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessClosedOwnTests.al, the internal twin of the file's namespace has no grant, the public table twin is bound)
+Access Closed Own Cu Tests::ClosedOwnCodeunit	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessClosedOwnTests.al, the same for codeunit twins; main bound the inaccessible twin)
+Access Bare Table Tests::NoNamespaceTable	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessNoNamespaceTests.al, a file without a namespace binds the only accessible table twin)
+Access No Namespace Cu Tests::NoNamespaceCodeunit	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessNoNamespaceTests.al, the same for codeunit twins)
+Access Granted Own Table Tests::GrantedOwnTable	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessGrantedOwnTests.al, with the grant the internal table twin of the file's namespace is bound)
+Access Granted Own Cu Tests::GrantedOwnCodeunit	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessGrantedOwnTests.al; the pick is that of the names, the mark comes from the subscriber without the grant to the same event, which the assumption marks on every raise)

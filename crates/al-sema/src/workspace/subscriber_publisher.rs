@@ -93,8 +93,8 @@ impl Workspace {
     }
 
     /// The one of `twins` picked when the twins `file`'s app cannot access are no candidates: alc leaves out an
-    /// `Access = Internal` object of an app without the grant (twin access cells, corpus PR CORPUSPR, not pinned yet;
-    /// BC 28.5 binds the accessible twin). `None` where every twin is accessible, and where the file's names reach no
+    /// `Access = Internal` object of an app without the grant (twin access cells, corpus PR 2560, not pinned yet;
+    /// a local run on BC 28, minor 5, binds the accessible twin). `None` where every twin is accessible, and where the file's names reach no
     /// accessible twin (alc rejects that: AL0161, AL0118), which keeps the pick of the names.
     fn pick_accessible_twin(
         &self,
