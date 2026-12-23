@@ -5,16 +5,15 @@
 //! only then does each part read its rows (`sync_part`). When the host's OnAfterGetRecord calls a procedure of the part that
 //! moves the part's Rec with `Rec.Get` off the row the part's own OnOpenPage left, BC does not start the part's read where
 //! the procedure left Rec: Rec comes back to that row, one OnAfterGetRecord of the part runs on it, and then the part's open
-//! read starts there, and the part shows that row. A Get onto the row OnOpenPage left runs no OnAfterGetRecord of its own;
+//! read starts there, asking OnFindRecord `=>`, and the part shows that row. A Get onto the row OnOpenPage left runs no OnAfterGetRecord of its own;
 //! main's path, which reads from where Rec stands, already gives that.
 //!
-//! Measured on BC 27.5, 28.5 and 29.0 alike, the first OnFindRecord's Which (`=>`) aside, which is not this module's
-//! (`open/landing.rs` `page_first_row` asks it):
+//! Measured on BC 27.5, 28.5 and 29.0 alike:
 //! - corpus PR 2072 (merged as e5f2752), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al at e5f2752,
 //!   :1027 HostMovesPartToSecond_OpenView_PartFirstRow: rows R1, R2, R3, Get onto R2: `open`
 //!   `P:R2=Yes;R:R1;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1` (host page 68781 :529, part
 //!   page 68773 :241, its procedure `MoveToSecond` :289);
-//! - corpus PR 2141 (open), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al at fec092ea: the Get
+//! - corpus PR 2141 (merged as 9a79f35), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al at fec092ea: the Get
 //!   onto R2 and onto R3 over rows R1, R2, R3 (:897, :916) and over R1, R2, R3, R4 (:954, :973), each `P:R<n>=Yes;R:R1;`
 //!   and then the plain host's read from R1 (:840, :859), `current` `R1` (hosts 68840 :392 and 68841 :423, part 68837
 //!   :264); the Get onto R1 (:878, :935) gives `P:R1=Yes;` and then the plain host's read.
@@ -212,7 +211,11 @@ impl Session {
         let mut pk = self.table(&rec)?.primary_key(&open_row);
         self.ret_used = true;
         self.record_op(RecordOp::Get, &rec, &mut pk)?;
-        self.populate_current(child)
+        self.populate_current(child)?;
+        // The cells' first OnFindRecord of this read gets `=>` (`F:=>=Yes`). `first_row_which.rs` does not serve a host whose
+        // OnAfterGetRecord has code, so this module asks for it, for its own shapes only.
+        child.borrow_mut().part_refind_forward = true;
+        Ok(())
     }
 
     /// The facts of the cells, each by equality: the pages, table, code and log mode of one `Cell` (`host_move_cell`); the

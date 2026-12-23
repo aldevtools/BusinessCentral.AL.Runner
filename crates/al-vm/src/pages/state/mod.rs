@@ -985,7 +985,7 @@ pub struct PageState {
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
-    /// issue 7820); taken by `page_first_row`.
+    /// issue 7820; `host_moved_part_rec.rs`, issue 10668); taken by `page_first_row`.
     pub part_refind_forward: bool,
     /// A List with Editable = false opened for view lost its only row to an action and shows no row: a later action is not
     /// pinned and is refused (corpus:"LT RM Ws Gone Row Tests" SH_ListViewNotEditable_, awaiting).

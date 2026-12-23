@@ -1,6 +1,5 @@
 // Each test opens and closes its host once first, as the probe's cell does, then checks the log of the second open and the
-// row the part shows. The measured shapes check BC's log after the part's first OnFindRecord (its Which is al-runner issue
-// 10481's, not this change's) and BC's row; every neighbor expects main's answer.
+// row the part shows. The measured shapes check BC's whole log and BC's row; every neighbor expects main's answer.
 codeunit 79770 "NB HMP Tests"
 {
     Subtype = Test;
@@ -21,17 +20,17 @@ codeunit 79770 "NB HMP Tests"
         Log.SetMode(NewMode);
     end;
 
-    // The log and the row the part shows, around the Which of the part's first find, which this check leaves out.
-    local procedure CheckAroundFirstFind(Got: Text; Before: Text; After: Text)
+    // The log and the row the part shows, BC's in every character.
+    local procedure CheckLog(Got: Text; Want: Text)
     begin
-        if (CopyStr(Got, 1, StrLen(Before)) <> Before) or (CopyStr(Got, StrLen(Got) - StrLen(After) + 1) <> After) then
+        if Got <> Want then
             Error('got %1', Got);
     end;
 
     // BC's log of the cell (corpus PR 2072 HostMovesPartToSecond_OpenView_PartFirstRow) and the row it shows.
     local procedure CheckMeasured(Got: Text)
     begin
-        CheckAroundFirstFind(Got, 'P:R2=Yes;R:R1;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
+        CheckLog(Got, 'P:R2=Yes;R:R1;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
     end;
 
     // Main refuses the shape before this line: the part's open read starts where the procedure left Rec, with rows above it.
@@ -72,7 +71,7 @@ codeunit 79770 "NB HMP Tests"
         H.OpenView();
         Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
-        CheckAroundFirstFind(Got, 'P:R3=Yes;R:R1;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
+        CheckLog(Got, 'P:R3=Yes;R:R1;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
     end;
 
     // Corpus PR 2141 HostMovesPartToSecond_OpenView_PartFirstRow_FourRows: the Get onto R2 of four rows.
@@ -91,7 +90,7 @@ codeunit 79770 "NB HMP Tests"
         H.OpenView();
         Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
-        CheckAroundFirstFind(Got, 'P:R2=Yes;R:R1;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=1;R:R4;N:1=0;R:R1;N:-1=0;|R1');
+        CheckLog(Got, 'P:R2=Yes;R:R1;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=1;R:R4;N:1=0;R:R1;N:-1=0;|R1');
     end;
 
     // Corpus PR 2141 HostMovesPartToThird_OpenView_PartFirstRow_FourRows: the Get onto R3 of four rows.
@@ -110,7 +109,7 @@ codeunit 79770 "NB HMP Tests"
         H.OpenView();
         Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
-        CheckAroundFirstFind(Got, 'P:R3=Yes;R:R1;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=1;R:R4;N:1=0;R:R1;N:-1=0;|R1');
+        CheckLog(Got, 'P:R3=Yes;R:R1;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=1;R:R4;N:1=0;R:R1;N:-1=0;|R1');
     end;
 
     // The same Get onto the last row of the view: not measured.
@@ -209,7 +208,7 @@ codeunit 79770 "NB HMP Tests"
         Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         // Main's answer: the Get found nothing and Rec stayed where OnOpenPage left it.
-        CheckAroundFirstFind(Got, 'P:R9=No;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
+        CheckLog(Got, 'P:R9=No;F:=><=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
     end;
 
     [Test]
@@ -351,7 +350,7 @@ codeunit 79770 "NB HMP Tests"
         H.OpenView();
         Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
-        CheckAroundFirstFind(Got, 'P:R1=Yes;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
+        CheckLog(Got, 'P:R1=Yes;F:=><=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
     end;
 
     // The log in mode GetFirst: the part's OnOpenPage left Rec on R1 by Get, not by FindFirst.
@@ -403,7 +402,7 @@ codeunit 79770 "NB HMP Tests"
         Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         // Main's answer: the part shows no row.
-        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=Yes;|');
+        CheckLog(Got, 'P:R2=Yes;F:=><=Yes;|');
     end;
 
     // The part's OnNextRecord answers 0.
@@ -421,7 +420,7 @@ codeunit 79770 "NB HMP Tests"
         Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         // Main's answer: the read starts at R2, where the procedure left Rec.
-        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=Yes;R:R2;N:1=1;N:-1=-1;|R2');
+        CheckLog(Got, 'P:R2=Yes;F:=><=Yes;R:R2;N:1=1;N:-1=-1;|R2');
     end;
 
     // The part's OnOpenPage also modifies the row it left Rec on.
@@ -552,7 +551,7 @@ codeunit 79770 "NB HMP Tests"
         Got := ValLog.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         // Main's answer: the find runs on a copy, and the part's Rec stays where the procedure left it.
-        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=No;|');
+        CheckLog(Got, 'P:R2=Yes;F:=><=No;|');
     end;
 
     // The log's Next takes the record by value (the cell's: var).
@@ -573,6 +572,6 @@ codeunit 79770 "NB HMP Tests"
         Got := ValLog.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         // Main's answer: the read starts at R2, and the steps run on a copy.
-        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=Yes;R:R2;N:1=0;N:-1=0;|R2');
+        CheckLog(Got, 'P:R2=Yes;F:=><=Yes;R:R2;N:1=0;N:-1=0;|R2');
     end;
 }
