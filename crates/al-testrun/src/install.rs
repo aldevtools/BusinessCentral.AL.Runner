@@ -551,6 +551,7 @@ fn refuse_company_open_elsewhere(
 pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: MethodOrder) -> &'a InstallFacts {
     engine.install_facts.get_or_init(|| {
         let mut f = facts(lowered, &engine.events, order);
+        f.pinned_group1_sets = pinned_group1_sets(lowered, &engine.events);
         assume_by_id_install_tables(engine, lowered, order, &mut f);
         assume_partner_dependency_company_triggers(lowered, &engine.events, order, None, &mut f);
         assume_implied_install_order(engine, lowered, order, &mut f);
@@ -562,6 +563,21 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: Met
         }
         f
     })
+}
+
+/// `InstallFacts::pinned_group1_sets`: every OnInstallAppPerCompany trigger (corpus:"LT G1S XA Install"/OnInstallAppPerCompany)
+/// and every OnAfterLogin subscriber (corpus:"LT G1S XA Log"/OnAfterLogin).
+fn pinned_group1_sets(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+) -> std::collections::HashSet<(usize, usize)> {
+    let objs = &lowered.program.objects;
+    let trigger = |oi: usize| crate::baseline::trigger(&objs[oi], Part::Company.event());
+    (objs.heads().iter().enumerate())
+        .filter(|(_, head)| is_install(head))
+        .filter_map(|(oi, _)| Some((oi, trigger(oi)?)))
+        .chain(crate::login::after_login_subscribers(lowered, events).iter().copied())
+        .collect()
 }
 
 /// The tables `install-company-triggers-all-apps` marks once the install run ended: where it followed the Company Triggers

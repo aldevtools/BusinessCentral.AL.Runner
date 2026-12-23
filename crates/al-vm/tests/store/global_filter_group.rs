@@ -45,6 +45,20 @@ codeunit 70951 C
         exit(R.Count());
     end;
 
+    procedure CopyAfterHolderTookItBack(): Integer
+    var R: Record "LT Glob Row"; Kept: Record "LT Glob Row"; RR: RecordRef;
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 3);
+        R.FilterGroup(0);
+        RR.GetTable(R);
+        RR.SetTable(Kept);
+        R.FilterGroup(1);
+        R.SetRange(Qty);
+        R.FilterGroup(0);
+        exit(Kept.Count());
+    end;
+
     procedure CountFresh(): Integer
     var R: Record "LT Glob Row";
     begin
@@ -223,6 +237,17 @@ fn the_end_of_an_install_session_ends_only_the_sets_made_in_one() {
         assert_eq!(int(b.run_in("C", "CountFresh")), rows, "{install}");
         assert!(!al_builtins::assumptions::take_hits().is_empty(), "{install}");
     }
+}
+
+// The holder took its own set back: the table has no set, and a copy that kept the old filter reads its own, clean.
+#[test]
+fn a_copy_that_kept_the_filter_after_the_holder_took_it_back_reads_its_own() {
+    let mut b = Built::from_source(SRC);
+    b.run_in("C", "Seed").unwrap();
+    al_builtins::assumptions::clear_hits();
+    assert_eq!(int(b.run_in("C", "CopyAfterHolderTookItBack")), 1);
+    let hits = al_builtins::assumptions::take_hits();
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
 #[test]
@@ -538,11 +563,16 @@ fn every_setter_and_reader_kind_shares_the_set() {
     for (p, want) in [
         ("TemporarySetterDeleteAll", 0),
         ("TemporarySetterRecordRefCount", 2),
-        ("RecordRefSetterTemporaryCount", 1),
         ("RecordRefSetterDeleteAll", 0),
     ] {
         assert_eq!(in_other(p), want, "{p}");
     }
+}
+
+// No cell inserts a row into a temporary record while the table holds a set.
+#[test]
+fn an_insert_on_a_temporary_record_keeps_main_s_refusal() {
+    refused_in_other("RecordRefSetterTemporaryCount");
 }
 
 #[test]

@@ -43,8 +43,8 @@ use std::collections::HashMap;
 use std::rc::Weak;
 use worker::WorkerReads;
 
-/// One table's group 1 filters. An entry stays when its last filter goes: a variable that still holds an old filter reads
-/// the set, not its own ([`Session::forms_read`]).
+/// One table's group 1 filters. An entry stays when a variable that did not hold the set takes its last filter back: one
+/// that still holds an old filter reads the set, not its own ([`Session::forms_read`]).
 struct Entry {
     /// The filters, as text to compare ([`group1_signature`]).
     signature: String,
@@ -360,10 +360,11 @@ impl Session {
                 .collect(),
             _ => own.cloned().collect(),
         };
-        if filters.is_empty() && old.is_none() {
+        let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
+        if filters.is_empty() && (old.is_none() || matches!(set, Group1Set::Holder) && !by_rule) {
+            self.global_group1.filters.by_table.remove(&table);
             return;
         }
-        let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
         let setter = VarKind::of(by_record, rec.borrow().temporary);
         let made_in = match self.install_without_client {
             false => MadeIn::Session,
@@ -389,17 +390,16 @@ impl Session {
     }
 
     /// The routine whose body runs now is one of the two whose sets corpus:"LT G1S Install Session Tests" measured, in the
-    /// session company: an install codeunit's OnInstallAppPerCompany trigger (corpus:"LT G1S XA Install"/OnInstallAppPerCompany)
-    /// or an OnAfterLogin subscriber (corpus:"LT G1S XA Log"/OnAfterLogin).
+    /// session company: the runner says which routines those are (`InstallFacts::pinned_group1_sets`).
     fn pinned_install_set(&self) -> bool {
-        let Some((&object, frame)) = self.frames.last().zip(self.call_stack.last()) else {
-            return false;
-        };
-        let routine = &self.engine.program.objects[object].routines[frame.routine];
-        let subscriptions = || self.engine.events.subscriptions_of(object, frame.routine);
+        let innermost = self
+            .frames
+            .last()
+            .zip(self.call_stack.last())
+            .map(|(&o, f)| (o, f.routine));
         self.companies.first().is_some_and(|c| **c == *self.cx.company)
-            && (routine.is_trigger && routine.name.eq_ignore_ascii_case("OnInstallAppPerCompany")
-                || subscriptions().iter().any(|(_, event)| *event == "onafterlogin"))
+            && (innermost.zip(self.engine.install_facts.get()))
+                .is_some_and(|(r, facts)| facts.pinned_group1_sets.contains(&r))
     }
 
     /// An app's install session begins, or the test session follows the install sessions: the sets of the install session
@@ -623,8 +623,11 @@ pub(crate) enum Group1Use {
 /// How a SetFilter or SetRange in filter group 1 changes the session's entry ([`Session::set_global_group_filter`]).
 #[derive(Clone, Copy)]
 enum Group1Set {
-    /// The set becomes the record's own group 1 filters. A database record with no set for its table, or that holds the
-    /// set (corpus:"LT P145 Page Run View"); or a record that holds no group 1 filter takes back the set's one filter
+    /// A record that holds the set changes it (corpus:"LT P145 Page Run View"). When it takes the set back, the entry goes:
+    /// a copy that still holds the old filters reads its own.
+    Holder,
+    /// The set becomes the record's own group 1 filters. A database record with no set for its table; or a record that
+    /// holds no group 1 filter takes back the set's one filter
     /// (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at :748, `ClearGroup1In4` at :793; then a fresh variable reads
     /// every row, :762 and :797, and an empty group 1, :763).
     Setter,
@@ -698,7 +701,12 @@ impl Session {
         let pinned = match entry {
             None => starts_set(),
             Some(e) if own == e.signature && own.is_empty() => starts_set(),
-            Some(e) if own == e.signature => !temporary || set_range && args.len() == 1,
+            Some(e) if own == e.signature => {
+                if !temporary || set_range && args.len() == 1 {
+                    return Ok(Group1Set::Holder);
+                }
+                false
+            }
             Some(e) => {
                 let field = match args {
                     [Value::Integer(p)] if set_range => usize::try_from(*p).ok(),

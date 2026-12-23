@@ -628,7 +628,7 @@ fn a_partner_subscriber_error_in_an_isolated_event_is_rolled_back() {
 // A subscriber the runtime cannot run: the codeunit is not run.
 #[test]
 fn a_partner_subscriber_that_cannot_run_refuses_the_codeunit() {
-    let (o, _) = run("var G: Record Other temporary; begin G.FilterGroup(1); G.SetRange(Blocked, true); end;");
+    let (o, _) = run("var G: Record Other temporary; begin G.FilterGroup(1); G.SetRange(No, 'A'); end;");
     assert!(
         o.iter().all(|(_, x)| not_run_for(x, "partner dependency apps")),
         "{o:?}"

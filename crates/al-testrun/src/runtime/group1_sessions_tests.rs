@@ -105,7 +105,8 @@ fn a_dependency_apps_install_session_ends_its_group1_filter() {
 
 /// Asserts B's tests passed: the set ended with its install session, made in a place no pinned test has (corpus PR 2583).
 /// The mark of the assumption is on the call that reads the table afterwards (al-vm tests/store/global_filter_group.rs
-/// `the_end_of_an_install_session_ends_only_the_sets_made_in_one`); here that is B's install code, not a test.
+/// `the_end_of_an_install_session_ends_only_the_sets_made_in_one`). Here that is B's install code, whose assumptions are
+/// a note of the run (`baseline.rs`), not a mark on a test.
 fn passes(a: &str, b: &str) {
     let (o, _) = run(a, b);
     assert!(o.iter().all(|(_, out)| *out == Outcome::Pass), "{o:?}");
