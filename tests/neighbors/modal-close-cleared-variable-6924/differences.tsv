@@ -12,3 +12,11 @@ CR Tests::Two_Failed_Runs_Then_LookupMode	ASSUMED modal-handler-error-close-outs
 CR Tests::Type_ConfirmationDialog	ASSUMED modal-handler-error-close-outside-lookup
 CR Tests::Type_NavigatePage	ASSUMED modal-handler-error-close-outside-lookup
 CR Tests::Type_StandardDialog	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_And_Global	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Then_LookupMode	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Then_SetRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::SelectionFilter_With_OnInit	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Setting_Wins_Over_OnInit	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Caption_Same	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Editable_Same	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Run_Then_GetRecord	ASSUMED modal-handler-error-close-outside-lookup
