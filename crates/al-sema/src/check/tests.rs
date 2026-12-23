@@ -1792,6 +1792,61 @@ fn modify_all_takes_no_field_of_another_variable() {
     }
 }
 
+/// A `ModifyAll` field is a field of the receiver, named bare or through the receiver itself: every other route is
+/// AL0166, also where the two tables differ (compilers 16.2, 17.0, 18.0 and 30.0, local compiles of al-runner issue
+/// 10437: a variable or a function result of another table as base or as receiver, a `with` receiver, and a bare name
+/// that only the enclosing table has). `U` has `B` at another position than `T`.
+#[test]
+fn modify_all_takes_only_a_field_of_its_receiver() {
+    let tables = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }
+        table 50001 "U" { fields { field(1; "No."; Integer) { } field(2; Pad; Integer) { } field(3; A; Integer) { } field(4; B; Integer) { } field(5; OnlyU; Integer) { }
+        procedure InU() var R: Record T; begin INU; end; } }"#;
+    let call = |bc: &str, call: &str, in_u: &str| {
+        let body = format!(
+            "procedure GetT(): Record T begin end; procedure GetU(): Record U begin end;
+             procedure P() var R: Record T; R2: Record T; O: Record U; begin {call}; end;"
+        );
+        diags_for(bc, &[&tables.replace("INU", in_u), &cu(&body)])
+    };
+    for (bc, text, in_u) in [
+        ("30.0", "R.ModifyAll(O.B, 1, A, 2)", ""),
+        ("30.0", "with R do ModifyAll(O.B, 1, A, 2)", ""),
+        ("30.0", "with R do ModifyAll(R2.B, 1, A, 2)", ""),
+        ("30.0", "GetT().ModifyAll(O.B, 1, A, 2)", ""),
+        ("30.0", "GetT().ModifyAll(R.B, 1, A, 2)", ""),
+        ("30.0", "R.ModifyAll(GetU().B, 1, A, 2)", ""),
+        ("30.0", "R.ModifyAll(GetT().B, 1, A, 2)", ""),
+        ("30.0", "with O do R.ModifyAll(OnlyU, 1, A, 2)", ""),
+        ("30.0", "", "R.ModifyAll(OnlyU, 1, A, 2)"),
+        ("30.0", "", "R.ModifyAll(Rec.B, 1, A, 2)"),
+        ("30.0", "", "ModifyAll(R.B, 1, A, 2)"),
+        ("27.0", "with R do ModifyAll(O.B, 1)", ""),
+        ("27.0", "GetT().ModifyAll(O.B, 1)", ""),
+        ("27.0", "R.ModifyAll(GetU().B, 1)", ""),
+        ("27.0", "", "R.ModifyAll(OnlyU, 1)"),
+        ("27.0", "R.ModifyAll(R2.B, 1)", ""),
+    ] {
+        let found = call(bc, text, in_u);
+        assert!(
+            found.iter().any(|d| d.contains("AL0166")),
+            "{bc} {text} {in_u}: {found:?}"
+        );
+    }
+    for (text, in_u) in [
+        ("GetT().ModifyAll(B, 1, A, 2)", ""),
+        ("GetT().ModifyAll(GetT().B, 1, A, 2)", ""),
+        ("with R do ModifyAll(R.B, 1, A, 2)", ""),
+        ("with R do ModifyAll(B, 1, A, 2)", ""),
+        ("with O do R.ModifyAll(B, 1, A, 2)", ""),
+        ("", "R.ModifyAll(B, 1, A, 2)"),
+        ("", "ModifyAll(Rec.B, 1, A, 2)"),
+        ("", "Rec.ModifyAll(B, 1, A, 2)"),
+    ] {
+        let found = call("30.0", text, in_u);
+        assert!(!found.iter().any(|d| d.contains("AL0166")), "{text} {in_u}: {found:?}");
+    }
+}
+
 #[test]
 fn modify_all_with_several_pairs_takes_a_field_once_in_each_field_position() {
     let table = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }"#;

@@ -58,24 +58,48 @@ impl Checker<'_> {
         }
     }
 
-    /// AL0166 for a `ModifyAll` field named through anything but the receiver: another record variable or another
-    /// table's record, one pair or several (corpus PR 2498, cases 6093 to 6095 and the local compiles of al-runner issue
-    /// 10437). Another element of the receiver's own array compiles and writes the receiver's rows.
+    /// AL0166 for a `ModifyAll` field that is not a field of the receiver, one pair or several. The rule is on the
+    /// resolved field, so no shape of receiver or argument passes it: the field is the receiver table's own field, and a
+    /// qualified one is named through the receiver itself. Measured with the compilers 16.2, 17.0, 18.0 and 30.0 (local
+    /// compiles of al-runner issue 10437; corpus PR 2498, cases 6093 to 6095): AL0166 for a variable or a function result
+    /// of another table or of the same table, as receiver or as base, for a `with` receiver, and for a bare name that only
+    /// the enclosing table or an outer `with` has. The receiver's own name, the same parameterless function and another
+    /// element of the receiver's array compile and write the receiver's rows. A base or receiver that is none of these
+    /// names keeps its result when the tables are equal.
     fn al_modify_all_receiver(&mut self, sc: &Scope, node: &SyntaxNode, nodes: &[SyntaxNode]) {
         let Some(callee) = node.children().next() else { return };
-        let receiver = match callee.kind() {
-            SyntaxKind::MemberExpr => callee.children().next().and_then(|r| variable_name(&r)),
-            // Inside a `with` statement the implicit receiver is the `with` variable.
-            _ => sc.withs.is_empty().then(|| "rec".to_string()),
+        let (ty, receiver) = match callee.kind() {
+            SyntaxKind::MemberExpr => {
+                let Some(base) = callee.children().next() else { return };
+                let r = base.text_range();
+                let ty = self.types.get(&(sc.file, r.start().into(), r.end().into())).cloned();
+                (ty, variable_name(&base))
+            }
+            // The implicit receiver: the record of the innermost `with` that has one, else `Rec`.
+            _ => match sc.withs.iter().rev().find(|(t, _)| matches!(t, Ty::Record { .. })) {
+                Some((t, start)) => (Some(t.clone()), with_base(node, *start).and_then(|b| variable_name(&b))),
+                None => (sc.rec.clone(), Some("rec".to_string())),
+            },
         };
-        let Some(receiver) = receiver else { return };
+        let Some(Ty::Record { table, .. }) = ty else { return };
+        let Some(receiver_table) = self.resolve(sc, ObjKind::Table, &table) else {
+            return;
+        };
         for i in (0..nodes.len() - 1).step_by(2) {
             let arg = &nodes[i];
-            if arg.kind() != SyntaxKind::MemberExpr || !matches!(self.res_at(sc, arg), Some(Res::Field { .. })) {
+            let Some(&Res::Field { table, id }) = self.res_at(sc, arg) else {
                 continue;
-            }
-            let base = arg.children().next().and_then(|b| variable_name(&b));
-            if base.is_some_and(|b| b != receiver) {
+            };
+            let of_receiver_table = self.table_field(receiver_table, id) == Res::Field { table, id };
+            let base = match arg.kind() {
+                SyntaxKind::MemberExpr => arg.children().next().and_then(|b| variable_name(&b)),
+                _ => receiver.clone(),
+            };
+            let through_receiver = match (&base, &receiver) {
+                (Some(b), Some(r)) => b == r,
+                _ => true,
+            };
+            if !of_receiver_table || !through_receiver {
                 self.diag_not_a_member(sc, arg, i);
             }
         }
@@ -200,8 +224,8 @@ impl Checker<'_> {
     }
 }
 
-/// The variable `node` names, lower case: a bare name, `this.` name, or an element of a named array. `None` for every
-/// other expression.
+/// The variable or parameterless function `node` names, lower case: a bare name, `this.` name, an element of a named
+/// array, or a call without arguments. `None` for every other expression.
 fn variable_name(node: &SyntaxNode) -> Option<String> {
     match node.kind() {
         SyntaxKind::NameRef => Some(name_of(node).to_lowercase()),
@@ -209,6 +233,24 @@ fn variable_name(node: &SyntaxNode) -> Option<String> {
         SyntaxKind::MemberExpr if node.children().next().is_some_and(|b| super::is_this_keyword(&b)) => {
             variable_name(&node.children().nth(1)?)
         }
+        SyntaxKind::CallExpr
+            if node
+                .children()
+                .nth(1)
+                .is_none_or(|l| l.kind() == SyntaxKind::ArgList && l.children().next().is_none()) =>
+        {
+            node.children()
+                .next()
+                .filter(|c| c.kind() == SyntaxKind::NameRef)
+                .and_then(|c| variable_name(&c))
+        }
         _ => None,
     }
+}
+
+/// The record expression of the `with` statement that starts at `start` and encloses `node`.
+fn with_base(node: &SyntaxNode, start: usize) -> Option<SyntaxNode> {
+    node.ancestors()
+        .find(|a| a.kind() == SyntaxKind::WithStmt && usize::from(a.text_range().start()) == start)
+        .and_then(|w| w.children().next())
 }
