@@ -14,7 +14,7 @@ table 91600 "LT DK Row"
             OptionMembers = Draft,Posted;
             OptionCaption = 'Draft Cap,Posted Cap';
         }
-        field(4; Txt; Text[20]) { }
+        field(4; MLField; Text[20]) { CaptionML = ENU = 'ML Field', DAN = 'ML Felt'; }
         field(8; NoUnit; Option)
         {
             OptionMembers = One,Two;
