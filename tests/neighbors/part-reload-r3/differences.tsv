@@ -35,6 +35,22 @@ PR3 HiddenWS::WS_HT_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
 PR3 HiddenWS::WS_HT_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
 PR3 HiddenWS::WS_HT_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
 PR3 HiddenWS::WS_HT_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HH_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HH_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HH_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HH_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HH_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HH_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HH_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HH_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HH_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HH_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HH_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HH_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HH_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HH_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HH_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HH_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
 PR3 KeyCard::Card_Key_KEYNEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
 PR3 KeyCard::Card_Key_KEYOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
 PR3 KeyDoc::Doc_Key_KEYNEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)

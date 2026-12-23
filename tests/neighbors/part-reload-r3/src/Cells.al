@@ -1159,6 +1159,130 @@ page 94836 "PR3 Card NbHidRows"
         Multi: Boolean;
 }
 
+page 94837 "PR3 Card HH"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PR3 Head";
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Link No."; Rec."Link No.") { }
+                field(Op; Rec.Op) { }
+            }
+            part(P1; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+            }
+            part(P2; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+                Visible = Multi;
+            }
+        }
+    }
+    var
+        Multi: Boolean;
+}
+
+page 94838 "PR3 LP HH"
+{
+    PageType = ListPlus;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PR3 Head";
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Link No."; Rec."Link No.") { }
+                field(Op; Rec.Op) { }
+            }
+            part(P1; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+            }
+            part(P2; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+                Visible = Multi;
+            }
+        }
+    }
+    var
+        Multi: Boolean;
+}
+
+page 94839 "PR3 WS HH"
+{
+    PageType = Worksheet;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PR3 Head";
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Link No."; Rec."Link No.") { }
+                field(Op; Rec.Op) { }
+            }
+            part(P1; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+            }
+            part(P2; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+                Visible = Multi;
+            }
+        }
+    }
+    var
+        Multi: Boolean;
+}
+
+page 94840 "PR3 Doc HH"
+{
+    PageType = Document;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PR3 Head";
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Link No."; Rec."Link No.") { }
+                field(Op; Rec.Op) { }
+            }
+            part(P1; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+            }
+            part(P2; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("No.");
+                Visible = Multi;
+            }
+        }
+    }
+    var
+        Multi: Boolean;
+}
+
 codeunit 94830 "PR3 HiddenCard"
 {
     Subtype = Test;
@@ -1567,6 +1691,167 @@ codeunit 94830 "PR3 HiddenCard"
         if Host.P1.First() then
             repeat
                 Rows += Txt1_Card_HT_DEL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Card_HH_MODALL()
+    var
+        Host: TestPage "PR3 Card HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MODALL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Card_HH_MODALL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Card_HH_MODALL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;F/NEW/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;H2/F/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Card_HH_MODALL(var Host: TestPage "PR3 Card HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Card_HH_MODALL(var Host: TestPage "PR3 Card HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Card_HH_MODALL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Card_HH_INS()
+    var
+        Host: TestPage "PR3 Card HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('INS');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Card_HH_INS(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Card_HH_INS(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 H;r1 H;c1 H;r1 H;r1 H;c1 H;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/OLD/11;F/OLD/14;H/NEW/9;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;r1 H;r1 H;c1 H;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/H/NEW;|13');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Card_HH_INS(var Host: TestPage "PR3 Card HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Card_HH_INS(var Host: TestPage "PR3 Card HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Card_HH_INS(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Card_HH_MOD()
+    var
+        Host: TestPage "PR3 Card HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOD');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Card_HH_MOD(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Card_HH_MOD(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/NEW/11;F/OLD/14;//0;');
+        // Main logs one more read of row D in this walk than BC does: not part of this change.
+        Observer.Ignore('p1 rlog');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/D/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Card_HH_MOD(var Host: TestPage "PR3 Card HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Card_HH_MOD(var Host: TestPage "PR3 Card HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Card_HH_MOD(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Card_HH_DEL()
+    var
+        Host: TestPage "PR3 Card HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('DEL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Card_HH_DEL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Card_HH_DEL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'D/OLD/11');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'D/OLD/11;F/OLD/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;||11');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Card_HH_DEL(var Host: TestPage "PR3 Card HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Card_HH_DEL(var Host: TestPage "PR3 Card HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Card_HH_DEL(Host) + ';';
             until not Host.P1.Next();
     end;
 }
@@ -1981,6 +2266,167 @@ codeunit 94831 "PR3 HiddenLP"
                 Rows += Txt1_LP_HT_DEL(Host) + ';';
             until not Host.P1.Next();
     end;
+
+    [Test]
+    procedure LP_HH_MODALL()
+    var
+        Host: TestPage "PR3 LP HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MODALL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_LP_HH_MODALL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_LP_HH_MODALL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;F/NEW/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;H2/F/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_LP_HH_MODALL(var Host: TestPage "PR3 LP HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_LP_HH_MODALL(var Host: TestPage "PR3 LP HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_LP_HH_MODALL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure LP_HH_INS()
+    var
+        Host: TestPage "PR3 LP HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('INS');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_LP_HH_INS(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_LP_HH_INS(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 H;r1 H;c1 H;r1 H;r1 H;c1 H;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/OLD/11;F/OLD/14;H/NEW/9;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;r1 H;r1 H;c1 H;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/H/NEW;|13');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_LP_HH_INS(var Host: TestPage "PR3 LP HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_LP_HH_INS(var Host: TestPage "PR3 LP HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_LP_HH_INS(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure LP_HH_MOD()
+    var
+        Host: TestPage "PR3 LP HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOD');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_LP_HH_MOD(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_LP_HH_MOD(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/NEW/11;F/OLD/14;//0;');
+        // Main logs one more read of row D in this walk than BC does: not part of this change.
+        Observer.Ignore('p1 rlog');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/D/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_LP_HH_MOD(var Host: TestPage "PR3 LP HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_LP_HH_MOD(var Host: TestPage "PR3 LP HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_LP_HH_MOD(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure LP_HH_DEL()
+    var
+        Host: TestPage "PR3 LP HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('DEL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_LP_HH_DEL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_LP_HH_DEL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'D/OLD/11');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'D/OLD/11;F/OLD/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;||11');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_LP_HH_DEL(var Host: TestPage "PR3 LP HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_LP_HH_DEL(var Host: TestPage "PR3 LP HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_LP_HH_DEL(Host) + ';';
+            until not Host.P1.Next();
+    end;
 }
 
 codeunit 94832 "PR3 HiddenWS"
@@ -2393,6 +2839,167 @@ codeunit 94832 "PR3 HiddenWS"
                 Rows += Txt1_WS_HT_DEL(Host) + ';';
             until not Host.P1.Next();
     end;
+
+    [Test]
+    procedure WS_HH_MODALL()
+    var
+        Host: TestPage "PR3 WS HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MODALL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_WS_HH_MODALL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_WS_HH_MODALL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;F/NEW/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;H2/F/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_WS_HH_MODALL(var Host: TestPage "PR3 WS HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_WS_HH_MODALL(var Host: TestPage "PR3 WS HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_WS_HH_MODALL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure WS_HH_INS()
+    var
+        Host: TestPage "PR3 WS HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('INS');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_WS_HH_INS(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_WS_HH_INS(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 H;r1 H;c1 H;r1 H;r1 H;c1 H;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/OLD/11;F/OLD/14;H/NEW/9;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;r1 H;r1 H;c1 H;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/H/NEW;|13');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_WS_HH_INS(var Host: TestPage "PR3 WS HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_WS_HH_INS(var Host: TestPage "PR3 WS HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_WS_HH_INS(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure WS_HH_MOD()
+    var
+        Host: TestPage "PR3 WS HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOD');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_WS_HH_MOD(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_WS_HH_MOD(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/NEW/11;F/OLD/14;//0;');
+        // Main logs one more read of row D in this walk than BC does: not part of this change.
+        Observer.Ignore('p1 rlog');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/D/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_WS_HH_MOD(var Host: TestPage "PR3 WS HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_WS_HH_MOD(var Host: TestPage "PR3 WS HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_WS_HH_MOD(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure WS_HH_DEL()
+    var
+        Host: TestPage "PR3 WS HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('DEL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_WS_HH_DEL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_WS_HH_DEL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'D/OLD/11');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'D/OLD/11;F/OLD/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;||11');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_WS_HH_DEL(var Host: TestPage "PR3 WS HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_WS_HH_DEL(var Host: TestPage "PR3 WS HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_WS_HH_DEL(Host) + ';';
+            until not Host.P1.Next();
+    end;
 }
 
 codeunit 94833 "PR3 HiddenDoc"
@@ -2803,6 +3410,167 @@ codeunit 94833 "PR3 HiddenDoc"
         if Host.P1.First() then
             repeat
                 Rows += Txt1_Doc_HT_DEL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Doc_HH_MODALL()
+    var
+        Host: TestPage "PR3 Doc HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MODALL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Doc_HH_MODALL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Doc_HH_MODALL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;F/NEW/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;H2/F/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Doc_HH_MODALL(var Host: TestPage "PR3 Doc HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Doc_HH_MODALL(var Host: TestPage "PR3 Doc HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Doc_HH_MODALL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Doc_HH_INS()
+    var
+        Host: TestPage "PR3 Doc HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('INS');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Doc_HH_INS(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Doc_HH_INS(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 H;r1 H;c1 H;r1 H;r1 H;c1 H;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/OLD/11;F/OLD/14;H/NEW/9;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 F;r1 F;c1 F;r1 H;r1 H;c1 H;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/H/NEW;|13');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Doc_HH_INS(var Host: TestPage "PR3 Doc HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Doc_HH_INS(var Host: TestPage "PR3 Doc HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Doc_HH_INS(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Doc_HH_MOD()
+    var
+        Host: TestPage "PR3 Doc HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOD');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Doc_HH_MOD(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Doc_HH_MOD(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/NEW/11;F/OLD/14;//0;');
+        // Main logs one more read of row D in this walk than BC does: not part of this change.
+        Observer.Ignore('p1 rlog');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/D/NEW;|12');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Doc_HH_MOD(var Host: TestPage "PR3 Doc HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Doc_HH_MOD(var Host: TestPage "PR3 Doc HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Doc_HH_MOD(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    [Test]
+    procedure Doc_HH_DEL()
+    var
+        Host: TestPage "PR3 Doc HH";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('DEL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Doc_HH_DEL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Doc_HH_DEL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o1;c1 ;c1 ;c1 ;c1 ;c1 ;c1 ;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;r1 B;r1 D;r1 F;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r1 D;r1 D;c1 D;');
+        Observer.Expect('p1', 'D/OLD/11');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'D/OLD/11;F/OLD/14;//0;');
+        Observer.Expect('p1 rlog', 'r1 F;r1 F;c1 F;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;||11');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Doc_HH_DEL(var Host: TestPage "PR3 Doc HH"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Doc_HH_DEL(var Host: TestPage "PR3 Doc HH") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Doc_HH_DEL(Host) + ';';
             until not Host.P1.Next();
     end;
 }

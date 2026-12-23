@@ -149,7 +149,8 @@ impl Session {
     /// The source table object of the second part `second` of a host when it is the probe's hidden one: hidden from the open
     /// on, after the visible part `first`, a measured part with both row triggers and no row of its view before the one it
     /// holds, both parts linked
-    /// by the same single `field(HostField)` entry (corpus-pr2470:"LT PRH Hidden Card").
+    /// by the same single `field(HostField)` entry. It may use the visible part's page or another one, on every host type
+    /// (corpus-pr2470:"LT PRH Hidden Card" and the same codeunits of the other three: cells HS, HT, HH).
     fn hidden_second(&mut self, host: &St, first: (usize, &St), second: &(usize, St)) -> Result<Option<u32>, Signal> {
         let (control, part) = second;
         let at_open = {

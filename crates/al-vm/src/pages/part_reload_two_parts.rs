@@ -16,8 +16,12 @@
 //!
 //! Not served, main's path stays: a validate that asked `CurrPage.Update` or `CurrPage.SaveRecord` (not measured with two
 //! parts), a host with a third part or a part over a view of other than two rows, a part standing on its second row, a Document
-//! host with the same page in both parts when they declare the triggers (the probe cell DocSame logs 2 groups, the one-part probe's Doc1 to Doc3 log 3: not
-//! settled), a ListPlus or Worksheet host with a hidden part, parts linked by other than one `field(HostField)` entry.
+//! host with the same page in both parts when they declare the triggers and the second one is shown (the probe cell DocSame
+//! logs 2 groups, the one-part probe's Doc1 to Doc3 log 3: not settled), parts linked by other than one `field(HostField)`
+//! entry.
+//!
+//! A second part hidden from the open on is decided by entry `host-validate-writes-part-rows` where this rule does not serve
+//! the host (a ListPlus or Worksheet host, or one page in both parts on a Document): see `hidden_second`.
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
