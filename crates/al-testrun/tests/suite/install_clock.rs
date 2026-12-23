@@ -223,7 +223,7 @@ table 50300 "Row" { fields { field(1; Id; Integer) { } field(2; Day; Date) { } }
 codeunit 50301 "First"
 {
     Subtype = Install;
-    trigger OnInstallAppPerCompany() var R: Record "Row"; begin R.Id := 1; R.Day := Today; R.Insert(); end;
+    trigger OnInstallAppPerCompany() var R: Record "Row"; begin R.Id := 1; R.Day := Today; if R.Insert() then; end;
 }
 codeunit 50310 "Clock Tests"
 {
