@@ -52,8 +52,13 @@ fn host_and_port(url: &str) -> Option<(String, Option<&str>)> {
     Some((host.to_ascii_lowercase(), port))
 }
 
-fn never_resolves(host: &str) -> bool {
-    host.len() > ".invalid".len() && host.ends_with(".invalid")
+/// The dot-separated parts of a host that is written as numbers.
+fn octets(host: &str) -> Option<Vec<u8>> {
+    host.split('.').map(|p| p.parse::<u8>().ok()).collect()
+}
+
+fn is_loopback(host: &str) -> bool {
+    host == "localhost" || host == "[::1]" || matches!(octets(host).as_deref(), Some([127, _, _, _]))
 }
 
 /// How a real request to `url` fails before any connection is made, as (error text, error code), or None when its outcome
@@ -67,21 +72,14 @@ fn never_resolves(host: &str) -> bool {
 /// 0.0.0.0 raises HttpRequest:Argument with a text no test pins: None.
 pub fn failure_without_connection(url: &str) -> Option<(&'static str, &'static str)> {
     let (host, _) = host_and_port(url)?;
-    let octets: Option<Vec<u8>> = host.split('.').map(|p| p.parse::<u8>().ok()).collect();
-    let internal = match octets.as_deref() {
-        Some([127, _, _, _] | [10, _, _, _] | [192, 168, _, _] | [172, 16, _, _] | [169, 254, 169, 254]) => true,
-        Some(_) => false,
-        None => host == "localhost" || host == "[::1]",
-    };
-    if internal {
+    let private = matches!(
+        octets(&host).as_deref(),
+        Some([10, _, _, _] | [192, 168, _, _] | [172, 16, _, _] | [169, 254, 169, 254])
+    );
+    if is_loopback(&host) || private {
         return Some((SECURITY, "HttpRequest:Security"));
     }
-    never_resolves(&host).then_some((SOCKET, "HttpRequest:Socket"))
-}
-
-fn is_loopback(host: &str) -> bool {
-    let octets: Option<Vec<u8>> = host.split('.').map(|p| p.parse::<u8>().ok()).collect();
-    host == "localhost" || host == "[::1]" || matches!(octets.as_deref(), Some([127, _, _, _]))
+    (host.len() > ".invalid".len() && host.ends_with(".invalid")).then_some((SOCKET, "HttpRequest:Socket"))
 }
 
 /// The failure of a request to `url` that goes out with no prompt and reaches nothing; None when its outcome needs the network.
