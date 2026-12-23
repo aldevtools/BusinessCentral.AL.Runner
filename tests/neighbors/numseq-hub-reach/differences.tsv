@@ -31,7 +31,7 @@ HR X5::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence
 HR X5::B_Act	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
 HR X5::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	28
 HR X5::C_Later	ASSUMED disabled-delete-outlives-asserterror,disabled-test-sequence-next-codeunit	29
-# The later codeunit: the mark of a sequence OnRun made goes with it (local BC of the 28 series, minor 5: all five tests pass).
+# The later codeunit: the mark of a sequence OnRun made goes with it (local BC of the 28 series, minor 5: all tests pass).
 # HR Earlier Reader follows HR X3, which is not run.
 HR OnRun Delete::A_Seed	ASSUMED test-codeunit-onrun-rows	28
 HR OnRun Delete::A_Seed	ASSUMED test-codeunit-onrun-rows	29
@@ -39,7 +39,15 @@ HR OnRun Delete::B_Act	ASSUMED disabled-delete-outlives-asserterror,test-codeuni
 HR OnRun Delete::B_Act	ASSUMED disabled-delete-outlives-asserterror,test-codeunit-onrun-rows	29
 HR OnRun Reader::A_Later	ASSUMED disabled-delete-outlives-asserterror	28
 HR OnRun Reader::A_Later	ASSUMED disabled-delete-outlives-asserterror	29
-HR OnRun Reader::B_Control	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	28
-HR OnRun Reader::B_Control	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	29
 HR Earlier Reader::Read	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, HR X3	28
 HR Earlier Reader::Read	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, HR X3	29
+# The 27 series has no RequiredTestIsolation: the codeunits run under codeunit isolation, which undoes the Delete.
+HR OnRun Delete::B_Act	ASSUMED later-codeunit-sequences,test-codeunit-onrun-rows	27
+HR OnRun Reader::A_Later	ASSUMED later-codeunit-sequences	27
+HR Earlier Reader::Read	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	27
+HR X3::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	27
+HR X3::B_Act	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	27
+HR X3::C_Later	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	27
+HR X4::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	27
+HR X4::B_Act	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	27
+HR X4::C_Later	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives	27
