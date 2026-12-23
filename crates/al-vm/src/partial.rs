@@ -78,6 +78,28 @@ pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
     r.load.partial = false;
 }
 
+/// An `Insert` stored the row of the partial record `r`: the row it holds is the inserted one, so a read of a field that
+/// is not loaded loads it from that row, under its key, and no longer from the row fetched before (al-runner PR 11106
+/// review round 2, cells `C_S29`, `C_S30`, `C_S49`, `C_S50`, corpus PR 2478: after `K := 'K9'; Insert` and a change of
+/// the fetched row K1 through another variable the read gives the inserted value; before the insert it follows K1,
+/// `C_S28`, `C_S48`).
+pub(crate) fn note_inserted(t: &TableDef, r: &mut al_builtins::value::RecordState) {
+    let row = row_id(t, &r.fields);
+    let fields = r.fields.to_vec();
+    if let Some(b) = &mut r.load.buffer
+        && r.load.partial
+        && !b.cleared
+        && !b.init
+        && b.fetched.0.is_some()
+    {
+        if b.row.as_ref() != Some(&row) {
+            assume(Assumption::XRecInsertDeleteCall);
+        }
+        b.fetched = al_builtins::value::FetchedRow(Some(std::rc::Rc::new(fields)));
+        b.row = Some(row);
+    }
+}
+
 /// The rows a full `Get` read in the running test: (table, SystemRowVersion, commits, rollbacks) at that Get
 /// (`Session::row_cache_get`). Cleared at each test method's start, by `SelectLatestVersion` and by `restore_baseline`.
 pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;
@@ -406,17 +428,10 @@ impl Session {
         // A Time a database column holds past the day loads as 00:00:00 (`sqltime::read_back`).
         let mut stored = stored;
         crate::sqltime::read_back(&mut stored);
-        if let Some(p) = read {
-            if let Some(e) = self.jit_inconsistent_read(&t, &fields, &stored, p)? {
-                // Under a key changed since the fetch, the row read is the fetched one, so its SystemId is compared with
-                // the one fetched: an `Insert` gave the buffer a new one for the new key, and BC still reads the field
-                // from the fetched row with no error (al-runner PR 11106 review round 1, cells `C_S1I_*`,
-                // corpus PR 2478; `xrec-insert-delete-call`).
-                if !key_changed || self.jit_inconsistent_read(&t, &fetched, &stored, p)?.is_some() {
-                    return Err(e);
-                }
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecInsertDeleteCall);
-            }
+        if let Some(p) = read
+            && let Some(e) = self.jit_inconsistent_read(&t, (&fields, &fetched, &have), &stored, p)?
+        {
+            return Err(e);
         }
         let mut merged = fields;
         for p in 0..t.fields.len() {
@@ -452,10 +467,18 @@ impl Session {
         if let Some(b) = &mut r.load.buffer {
             match only {
                 Some(o) => {
+                    // The fields a `LoadFields` statement loads were fetched now: a later read of a missing field
+                    // compares them as loaded now (`partial_gone.rs` `jit_inconsistent_read`), so it raises nothing
+                    // for a change made before this load, as on main (not measured).
+                    let mut fetched_now = b.fetched.0.take().map(|f| f.to_vec());
                     for &p in o {
                         b.have.add(p);
                         b.unsure.remove(p);
+                        if let Some(f) = fetched_now.as_mut().filter(|_| !matches!(stored[p], Value::Blob(_))) {
+                            f[p] = stored[p].clone();
+                        }
                     }
+                    b.fetched.0 = fetched_now.map(std::rc::Rc::new);
                 }
                 None => {
                     b.have = FieldSet::Of((0..t.fields.len()).collect());
