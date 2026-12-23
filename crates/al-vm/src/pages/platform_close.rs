@@ -46,7 +46,7 @@ impl Session {
             let s = st.borrow();
             (s.close.vetoed(), s.close.error())
         };
-        if !modal && vetoed && !error && self.refused_run_measured(st, vetoed_in_handler)? {
+        if !modal && vetoed && !error && self.refused_run_measured(st, vetoed_in_handler) {
             self.refuse_unpinned_modal_veto(st)?;
             assume(Assumption::DialogCloseRefused);
             self.mark_closed(st);
@@ -77,7 +77,7 @@ impl Session {
     }
 
     /// The page type of `st`, lower case, if it has no source table and no part; else empty.
-    pub(super) fn bare_page_type(&self, st: &St) -> String {
+    fn bare_page_type(&self, st: &St) -> String {
         let s = st.borrow();
         if self.has_source(st) || !s.parts.is_empty() || !s.hidden_parts.is_empty() {
             return String::new();
@@ -90,18 +90,18 @@ impl Session {
     /// A Page variable's `Run()` with no other call on the page, of a StandardDialog (whatever its handler did,
     /// DialogCloseRefused.al:164 _HandlerNone, :187 _HandlerOk, :210 _HandlerCancel) or of a Card whose handler invoked no
     /// action (:603 Card_Run_CloseVetoed_HandlerNone).
-    fn refused_run_measured(&self, st: &St, vetoed_in_handler: bool) -> Result<bool, Signal> {
+    fn refused_run_measured(&self, st: &St, vetoed_in_handler: bool) -> bool {
         let variable_run = st.borrow().page_run.as_ref().is_some_and(|r| r.is_variable_run_only());
-        Ok(variable_run
+        variable_run
             && match self.bare_page_type(st).as_str() {
                 "standarddialog" => true,
                 "card" => !vetoed_in_handler,
                 _ => false,
-            })
+            }
     }
 
-    /// A Page variable's `RunModal()` of a StandardDialog, not in lookup mode (DialogCloseRefused.al:699).
-    fn refused_run_modal_measured(&self, st: &St) -> bool {
+    /// A Page variable's `RunModal()` of a StandardDialog, not in lookup mode (DialogCloseRefused.al:531, :699).
+    pub(super) fn refused_run_modal_measured(&self, st: &St) -> bool {
         let shape = {
             let s = st.borrow();
             s.modal_run == ModalRun::Variable && !s.lookup

@@ -2905,9 +2905,7 @@ impl Session {
                 .page_type_lower()
                 .to_string();
             // The Page variable's run of a StandardDialog: DialogCloseRefused.al:531 (`dialog-close-refused`).
-            let variable_dialog = st.borrow().modal_run == ModalRun::Variable
-                && !st.borrow().lookup
-                && self.bare_page_type(&st) == "standarddialog";
+            let variable_dialog = self.refused_run_modal_measured(&st);
             if variable_dialog {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
             }
