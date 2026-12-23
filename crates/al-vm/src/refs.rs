@@ -425,7 +425,7 @@ impl Session {
             "FieldRef" => {
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
                 if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
-                    self.held_options_into_field(rec, *pos, args)?;
+                    self.held_options_into_field(rec, *pos, sig.name == "SetRange", args)?;
                 }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;

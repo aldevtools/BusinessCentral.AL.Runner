@@ -10,22 +10,47 @@ use al_builtins::value::{LibraryValue, RtType, Value};
 
 impl Session {
     /// The `FieldRef.Value` of an Option held by an argument of a `SetRange`, `SetFilter` or `Validate` of field `pos`, as a
-    /// field of that type takes it (`option_field_variant::into_field`).
+    /// field of that type takes it (`option_field_variant::into_field`). `setrange`: the method is `SetRange`, where an Enum
+    /// value goes into a Text or Code field as the text of its caption (assumption `translated-option-fieldref-value-text`).
     #[cold]
-    pub(crate) fn held_options_into_field(&self, rec: &Rec, pos: usize, args: &mut [Value]) -> Result<(), Signal> {
+    pub(crate) fn held_options_into_field(
+        &self,
+        rec: &Rec,
+        pos: usize,
+        setrange: bool,
+        args: &mut [Value],
+    ) -> Result<(), Signal> {
         let ty = &self.table(rec)?.fields[pos].ty;
-        for a in args.iter_mut().filter(|a| matches!(a, Value::CaptionedOption(_))) {
-            *a = al_builtins::conv::option_field_variant::into_field(self, ty, std::mem::replace(a, Value::Null));
+        let text = matches!(ty, RtType::Text(_) | RtType::Code(_));
+        for a in args.iter_mut() {
+            match a {
+                Value::CaptionedOption(_) => {
+                    let held = std::mem::replace(a, Value::Null);
+                    *a = al_builtins::conv::option_field_variant::into_field(self, ty, held);
+                }
+                Value::Enum(id, v) if setrange && text => {
+                    let caption = al_builtins::format::FormatCtx::enum_name(self, *id, *v);
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText,
+                    );
+                    *a = Value::Text(caption.as_str().into());
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
 
     /// [`Self::held_options_into_field`] for a Record method called from AL, whose first argument is the field.
     #[inline]
-    pub(crate) fn held_options_into_record(&self, rec: &Rec, args: &mut [Value]) -> Result<(), Signal> {
+    pub(crate) fn held_options_into_record(&self, rec: &Rec, setrange: bool, args: &mut [Value]) -> Result<(), Signal> {
         match args {
-            [Value::Integer(pos), values @ ..] if values.iter().any(|v| matches!(v, Value::CaptionedOption(_))) => {
-                self.held_options_into_field(rec, *pos as usize, values)
+            [Value::Integer(pos), values @ ..]
+                if values
+                    .iter()
+                    .any(|v| matches!(v, Value::CaptionedOption(_)) || (setrange && matches!(v, Value::Enum(..)))) =>
+            {
+                self.held_options_into_field(rec, *pos as usize, setrange, values)
             }
             _ => Ok(()),
         }

@@ -445,11 +445,12 @@ impl Session {
     }
 
     /// The caption of value `ordinal` of enum `id` in the language in force, when a translation file can give it: `Ok(None)`
-    /// for the source caption. A value without a declared caption, an extended enum outside [`Self::extended_enum_unit`], or
+    /// for the source caption. Where the language in force reads as the source, the en-US file of the enum's app gives the
+    /// unit of a value of an enum no extension extends (assumption `translated-option-fieldref-value-text`). A value without a declared caption, an extended enum outside [`Self::extended_enum_unit`], or
     /// an enum with no XLIFF name keeps the step 1 refusal.
     pub(crate) fn enum_caption_translated(&self, id: u32, ordinal: i32) -> Result<Option<String>, String> {
         let Some(why) = self.enum_caption_refusal(id, Some(ordinal)) else {
-            return Ok(None);
+            return Ok(self.enum_caption_enu(id, ordinal));
         };
         let o = &self.engine.program.objects[id as usize];
         let Some(name) = o
@@ -473,6 +474,21 @@ impl Session {
         };
         self.app_translation(app, &xliff, &|| {
             format!("the caption of value {name} of enum {}", o.name)
+        })
+    }
+
+    /// The en-US file's unit of value `ordinal` of enum `id`, where it gives another text than the value's source caption.
+    fn enum_caption_enu(&self, id: u32, ordinal: i32) -> Option<String> {
+        let o = self.engine.program.objects.get(id as usize)?;
+        if o.kind != al_ir::ObjKind::Enum || self.extended(id as usize) {
+            return None;
+        }
+        let (_, name) = o.enum_values.iter().find(|(v, _)| *v == ordinal)?;
+        let source = o.enum_captions.iter().find(|(v, _)| *v == ordinal).map(|(_, c)| c)?;
+        let text = self.enu_unit(o.app as usize, &enum_value_unit("Enum", &o.name, name))?;
+        (text != *source).then(|| {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+            text
         })
     }
 
