@@ -271,7 +271,10 @@ impl Session {
         let descr = match typed_ctl.map(|d| (d, &part_page.controls[d].binding)) {
             None => None,
             Some((d, &ir::Binding::Field(f)))
-                if f != field && self.control_field(st, d).is_some_and(|c| matches!(c.ty, RtType::Text(_))) =>
+                if f != field
+                    && self
+                        .control_field(st, d)
+                        .is_some_and(|c| matches!(c.ty, RtType::Text(_))) =>
             {
                 Some(f)
             }
@@ -286,9 +289,9 @@ impl Session {
         let held_ok = matches!(held, Value::Enum(id, v) if id == enum_id
             && v == if line == LinePosition::Existing { 1 } else { 0 });
         // The Text control's value is empty exactly when the line is still clean.
-        let descr_ok = descr.is_none_or(|f| {
-            matches!(&rec.borrow().fields[f], Value::Text(t) if t.is_empty() == (line == LinePosition::NewClean))
-        });
+        let descr_ok = descr.is_none_or(
+            |f| matches!(&rec.borrow().fields[f], Value::Text(t) if t.is_empty() == (line == LinePosition::NewClean)),
+        );
         let filters = rec.borrow().filters.clone();
         let cell = held_ok && descr_ok && self.stored_rows_passing(&rec, filters.to_vec())? == moves;
         // The pin types 'H1'; the empty key is the assumption's.
@@ -346,13 +349,20 @@ impl Session {
         use PageMethod as M;
         use PartStep::{Host, Own, OwnNo};
         use TestCall::{Page, Write};
-        if from_variant || !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean {
+        if from_variant || !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean
+        {
             return Ok(false);
         }
         let Some(steps) = Self::part_steps(st) else {
             return Ok(false);
         };
-        let [Host(Write(k)), OwnNo(Page(M::Last)), OwnNo(Page(M::Next)), Own(Write(w))] = steps.as_slice() else {
+        let [
+            Host(Write(k)),
+            OwnNo(Page(M::Last)),
+            OwnNo(Page(M::Next)),
+            Own(Write(w)),
+        ] = steps.as_slice()
+        else {
             return Ok(false);
         };
         let (host, _) = Self::tree_root(st);
