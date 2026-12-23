@@ -728,7 +728,6 @@ impl Session {
             .collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
-        self.tx.batch_views.clear();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.

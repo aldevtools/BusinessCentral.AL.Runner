@@ -443,7 +443,6 @@ pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> 
 fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     let crate::state::TxState {
         tx_world,
-        batch_views,
         commit_behavior,
         phase: _,
         transaction_type: _,
@@ -487,7 +486,6 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     let fresh = crate::state::TxState::fresh();
     vec![
         reads::as_new(*tx_world == fresh.tx_world, "tx.tx_world"),
-        reads::as_new(batch_views.is_empty(), "tx.batch_views"),
         reads::as_new(!test_ended, "tx.test_ended"),
         reads::as_new(!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
         reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),

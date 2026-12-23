@@ -118,6 +118,14 @@ tableextension 50105 "NB RV Ext Ext" extends "NB RV Ext"
     fields { field(50105; Extra; Text[30]) { } }
 }
 
+table 50107 "NB RV Stale"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; Id; Integer) { } field(2; Note; Text[30]) { } field(3; Qty; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+    trigger OnDelete() begin end;
+}
+
 codeunit 50106 "NB RV Tests"
 {
     Subtype = Test;
@@ -688,5 +696,322 @@ codeunit 50106 "NB RV Tests"
         if W1.SystemRowVersion = V then
             Error('the two versions are the same');
         Clean();
+    end;
+
+    // A Get sent the batch; the first variable then writes its own row.
+    [Test]
+    procedure GetSend_WriteFirst()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        G.Get(2);
+        N1.Modify();
+        N1.Delete(true);
+        if G.Get(1) then
+            Error('the first row is still there');
+        Clean();
+    end;
+
+    // The second variable's own read sent the batch; the first variable then writes its own row.
+    [Test]
+    procedure OwnReadSend_WriteFirst()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        N1.Modify();
+        N1.Delete(true);
+        if G.Get(1) then
+            Error('the first row is still there');
+        Clean();
+    end;
+
+    // The full buffer sent the batch; the first variable then writes its own row.
+    [Test]
+    procedure FullSend_WriteFirst()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        for I := 2 to 5 do begin
+            N2.Id := I;
+            N2.Insert();
+        end;
+        N1.Modify();
+        N1.Delete(true);
+        if G.Get(1) then
+            Error('the first row is still there');
+        Clean();
+    end;
+
+    // The first variable showed the batch's last version, then writes its own row.
+    [Test]
+    procedure ShownThenWriteFirst()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        if N1.SystemRowVersion <> V then
+            Error('the two versions differ');
+        N1.Modify();
+        N1.Delete(true);
+        if G.Get(1) then
+            Error('the first row is still there');
+        Clean();
+    end;
+
+    // The first variable reads its own row again: the shown version ends.
+    [Test]
+    procedure AfterSend_GetSameRow()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        N1.Get(1);
+        if N1.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
+
+    // The first variable's key field is assigned: the shown version ends.
+    [Test]
+    procedure AfterSend_KeyChanged()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        N1.Id := 9;
+        if N1.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
+
+    // A Commit after the send: the shown version ends.
+    [Test]
+    procedure AfterSend_Commit()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        Commit();
+        if N1.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
+
+    // The first variable's Modify gives it a new version.
+    [Test]
+    procedure AfterSend_ModifyThenRead()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        N1.Modify();
+        if N1.SystemRowVersion = V then
+            Error('the two versions are the same');
+        Clean();
+    end;
+
+    // Two reads of the first variable show the same version.
+    [Test]
+    procedure AfterSend_ShownTwice()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        V: BigInteger;
+        I: Integer;
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N2.SystemRowVersion;
+        if N1.SystemRowVersion <> V then
+            Error('the two versions differ');
+        if N1.SystemRowVersion <> V then
+            Error('the two versions differ');
+        Clean();
+    end;
+
+    // A Get sent the batch, another variable modified the first row and a Commit followed: the first variable's stale Modify.
+    [Test]
+    procedure StaleAfterSend_Modify()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        G.Get(1);
+        G.Modify();
+        Commit();
+        N1.Modify();
+        Clean();
+    end;
+
+    // The same, with the first variable's stale Delete(true).
+    [Test]
+    procedure StaleAfterSend_Delete()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        G.Get(1);
+        G.Modify();
+        Commit();
+        N1.Delete(true);
+        Clean();
+    end;
+
+    // A Get sent the batch of two own Inserts; seven Commits and writes of other variables later, the first variable is a
+    // stale own-Insert buffer (the shape of corpus:"LT WB P5 Stale Delete"): its Delete(true) after a Delete of the other row.
+    [Test]
+    procedure StaleOwnInsert_DeleteTrue()
+    var
+        Row: Record "NB RV Stale";
+        Another: Record "NB RV Stale";
+    begin
+        PrepareStale(Row);
+        Another.Get(2);
+        Another.Delete(false);
+        Row.Delete(true);
+        if Row.Get(1) then
+            Error('the first row is still there');
+    end;
+
+    // The same buffer, with a Delete(false).
+    [Test]
+    procedure StaleOwnInsert_DeleteFalse()
+    var
+        Row: Record "NB RV Stale";
+        Another: Record "NB RV Stale";
+    begin
+        PrepareStale(Row);
+        Another.Get(2);
+        Another.Delete(false);
+        Row.Delete(false);
+        if Row.Get(1) then
+            Error('the first row is still there');
+    end;
+
+    // The same buffer, with a Modify.
+    [Test]
+    procedure StaleOwnInsert_Modify()
+    var
+        Row: Record "NB RV Stale";
+    begin
+        PrepareStale(Row);
+        Row.Note := 'mine';
+        Row.Modify();
+    end;
+
+    local procedure PrepareStale(var Row: Record "NB RV Stale")
+    var
+        Another: Record "NB RV Stale";
+        Changer: Record "NB RV Stale";
+        Reader: Record "NB RV Stale";
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        Commit();
+        Row.Id := 1;
+        Row.Note := 'start';
+        Row.Insert(true);
+        Another.Id := 2;
+        Another.Insert(true);
+        Changer.Get(1);
+        Changer.Note := 'other';
+        Changer.Modify(false);
+        Commit();
+        Commit();
+        Commit();
+        Reader.LockTable();
+        Reader.FindSet();
+        Another.Get(2);
+        Another.Qty := 3;
+        Another.Modify(false);
+        for I := 4 to 7 do
+            Commit();
     end;
 }

@@ -1811,8 +1811,8 @@ impl Session {
     fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
         let field = &t.fields[pos];
         // As a Record field read, before the value is taken: a RecordRef read of a waiting row's version sends it.
-        self.send_on_version_read(rec, pos);
-        let v = rec.borrow().fields[pos].clone();
+        let shown = self.send_on_version_read(rec, pos);
+        let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
         // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
         if let Value::Unknown(why) = &v {
             return unsupported(why.to_string());

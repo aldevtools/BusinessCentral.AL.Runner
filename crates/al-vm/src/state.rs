@@ -13,9 +13,6 @@ pub(crate) struct TxState {
     /// Nesting depth of constructs that begin a transaction of their own (`Codeunit.Run`,
     /// a TestPage operation); a `TransactionModel::None` test may write inside them.
     pub(crate) tx_world: usize,
-    /// The buffers a send wrote a batch's last row version into. They outlive the transaction, as the variables do; a
-    /// baseline restore clears them.
-    pub(crate) batch_views: Vec<BatchView>,
     /// The `[CommitBehavior]` of the innermost procedure that declares one.
     pub(crate) commit_behavior: transactions::CommitBehavior,
     /// How far the transaction has started since the test method began or the last `Commit()`: nothing yet, a read call or a
@@ -303,14 +300,17 @@ pub(crate) struct BulkEnd {
     pub(crate) counter: u64,
 }
 
-/// A buffer a send wrote a batch's last row version into (`Session::show_batch_version`), told from a fresh read of that
-/// version's own row by its primary key.
+/// A Record buffer of a sent batch of Inserts: a read of its SystemRowVersion shows the batch's `last` row version while the
+/// buffer still is the one its Insert left (`Session::shown_row_version`). The buffer itself keeps its row's `own` version,
+/// which the writes through it compare.
 #[derive(Clone, Debug)]
-pub(crate) struct BatchView {
-    pub(crate) table: u32,
-    pub(crate) company: Option<String>,
-    pub(crate) version: i64,
+pub(crate) struct ShownVersion {
+    pub(crate) buffer: InsertBuffer,
+    pub(crate) own: i64,
+    pub(crate) last: i64,
     pub(crate) key: Vec<al_builtins::value::Value>,
+    /// The length of `OpenTx::writes` at the send.
+    pub(crate) writes: usize,
 }
 
 /// The Record buffer an Insert ran on (`RowVersionTx::insert_buffers`).
@@ -337,8 +337,11 @@ pub(crate) struct RowVersionTx {
     /// (`Session::note_row_versions`); `Session::last_used_row_version` marks the answer.
     pub(crate) assumed_write: bool,
     /// A full insert buffer sent its rows (`Session::send_full_buffer`, assumption `insert-buffer-version-read`): the reads of
-    /// `Database.LastUsedRowVersion` mark the answer (a SystemRowVersion read, only of a `BatchView`).
+    /// `Database.LastUsedRowVersion` mark the answer (a SystemRowVersion read, only of a buffer of `shown`).
     pub(crate) assumed_full_send: bool,
+    /// The buffers of the batches sent in the open transaction that show their batch's last row version
+    /// (`Session::send_entry`). They end with the transaction.
+    pub(crate) shown: Vec<ShownVersion>,
 }
 
 /// The rows of `table` whose SystemRowVersion lies in (`from`, `to`], in any company: the open transaction inserted them, and a row
@@ -552,7 +555,6 @@ impl TxState {
     pub(crate) fn fresh() -> TxState {
         TxState {
             tx_world: 0,
-            batch_views: Vec::new(),
             commit_behavior: Default::default(),
             phase: crate::transactions::TxPhase::Fresh,
             transaction_type: 0,
