@@ -5,7 +5,7 @@
 //! run none. `Insert(true)` with an empty Guid key also assigns one.
 //!
 //! The write runs only in that shape ([`Session::crm_trigger_unpinned`]): the statement form with one argument, on a Record variable that
-//! belongs to the default connection, of a new row (Insert) or of a stored one. The cells read no more than that, so while the
+//! belongs to the default connection, of a new key (Insert, Rename) and a stored row (Modify, Delete, Rename). The cells read no more than that, so while the
 //! trigger runs these refuse:
 //!
 //! - xRec ([`XREC_OF_CRM_TRIGGER`]);
@@ -73,16 +73,23 @@ impl Session {
         }
         let cx = self.cx_for(rec, t)?;
         let pk = t.primary_key(&rec.borrow().fields);
-        let stored = self
-            .store_for(rec)?
-            .get(&cx, t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some();
-        Ok(match (method == RecordOp::Insert, stored) {
-            (true, true) => Some("whether the table's triggers run before a duplicate key fails is not pinned"),
-            (false, false) => Some("whether the table's triggers run before a missing row fails is not pinned"),
-            _ => None,
-        })
+        let store = self.store_for(rec)?;
+        let stored = |key: &[Value]| match store.get(&cx, t, key) {
+            Ok(row) => Ok(row.is_some()),
+            Err(e) => Err(Signal::unsupported(format!("{e}"))),
+        };
+        // The key the write gives the row is new, and every write but an Insert has a stored row.
+        if method != RecordOp::Insert && !stored(&pk)? {
+            return Ok(Some(
+                "whether the table's triggers run before a missing row fails is not pinned",
+            ));
+        }
+        let taken = match method {
+            RecordOp::Insert => stored(&pk)?,
+            RecordOp::Rename => !matches!(args, [Value::Guid(_)]) || stored(args)?,
+            _ => false,
+        };
+        Ok(taken.then_some("whether the table's triggers run for a key that is stored already is not pinned"))
     }
 
     /// Whether `routine` of `object`, called on `rec`, is a write trigger of a CRM table that runs through its connection.

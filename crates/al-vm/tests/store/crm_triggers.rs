@@ -46,7 +46,7 @@ codeunit 50100 C {
     begin
         Connect('A');
         R.K := CreateGuid(); R.Name := 'a';
-        if How in ['modify', 'rename', 'delete all', 'duplicate'] then R.Insert(false);
+        if How in ['modify', 'rename', 'rename to itself', 'delete all', 'duplicate'] then R.Insert(false);
         R.SetAct(Act);
         case How of
             'insert', 'duplicate': R.Insert(true);
@@ -57,6 +57,7 @@ codeunit 50100 C {
             'other default': begin Connect('B'); R.Insert(true); end;
             'modify', 'missing': R.Modify(true);
             'rename': R.Rename(CreateGuid());
+            'rename to itself': R.Rename(R.K);
             'delete all': R.DeleteAll(true);
             'extension': begin E.K := CreateGuid(); E.Insert(true); end;
         end;
@@ -95,7 +96,8 @@ fn a_statement_outside_the_pinned_shape_is_refused() {
         ("ref", "on a Record variable"),
         ("delete all", "on a Record variable"),
         ("other default", "a connection that is not the default"),
-        ("duplicate", "before a duplicate key fails"),
+        ("duplicate", "for a key that is stored already"),
+        ("rename to itself", "for a key that is stored already"),
         ("missing", "before a missing row fails"),
         ("extension", "a table extension's triggers"),
     ] {

@@ -2,29 +2,7 @@ codeunit 50910 "NCT Tests"
 {
     Subtype = Test;
 
-    // Served: the pinned statements, and trigger code that reads and writes the variable.
-    [Test] procedure Insert_True() begin Stored('Insert', '', 'insert trigger'); end;
-    [Test] procedure Insert_True_EmptyKey() begin Stored('Insert empty', '', 'insert trigger'); end;
-    [Test] procedure Modify_True() begin Stored('Modify', '', 'modify trigger'); end;
-    [Test] procedure Rename_InTryFunction() begin Stored('Try rename', '', 'rename trigger'); end;
-    [Test] procedure Rename_Statement() begin Stored('Rename', '', 'rename trigger'); end;
-    [Test] procedure Insert_ReadsName() begin Stored('Insert', 'read name', '<a>'); end;
-    [Test] procedure Insert_ReadsPresetKey() begin Stored('Insert', 'read key', 'No'); end;
-    [Test] procedure Modify_ReadsKey() begin Stored('Modify', 'read key', 'No'); end;
-    [Test] procedure Insert_WritesOrdinaryTable() begin Stored('Insert', 'ordinary table', '1'); end;
-
-    [Test]
-    procedure Delete_True()
-    var R: Record "NCT Row";
-    begin
-        Connect(); NewRow(R); R.Insert(false);
-        R.Delete(true);
-        Same(R.GetLog(), 'delete;');
-        Same(Format(R.Count()), '0');
-        Disconnect();
-    end;
-
-    // Kept: no trigger runs, or the record is temporary.
+    // Kept: no trigger runs, or the record is temporary. First, because a pass after a refused test is flagged on main.
     [Test] procedure Insert_False() begin Stored('Insert false', '', ''); end;
     [Test] procedure Modify_False() begin Stored('Modify false', '', ''); end;
 
@@ -62,10 +40,33 @@ codeunit 50910 "NCT Tests"
         Disconnect();
     end;
 
+    // Served: the pinned statements, and trigger code that reads and writes the variable.
+    [Test] procedure Insert_True() begin Stored('Insert', '', 'insert trigger'); end;
+    [Test] procedure Insert_True_EmptyKey() begin Stored('Insert empty', '', 'insert trigger'); end;
+    [Test] procedure Modify_True() begin Stored('Modify', '', 'modify trigger'); end;
+    [Test] procedure Rename_InTryFunction() begin Stored('Try rename', '', 'rename trigger'); end;
+    [Test] procedure Rename_Statement() begin Stored('Rename', '', 'rename trigger'); end;
+    [Test] procedure Insert_ReadsName() begin Stored('Insert', 'read name', '<a>'); end;
+    [Test] procedure Insert_ReadsPresetKey() begin Stored('Insert', 'read key', 'No'); end;
+    [Test] procedure Modify_ReadsKey() begin Stored('Modify', 'read key', 'No'); end;
+    [Test] procedure Insert_WritesOrdinaryTable() begin Stored('Insert', 'ordinary table', '1'); end;
+
+    [Test]
+    procedure Delete_True()
+    var R: Record "NCT Row";
+    begin
+        Connect(); NewRow(R); R.Insert(false);
+        R.Delete(true);
+        Same(R.GetLog(), 'delete;');
+        Same(Format(R.Count()), '0');
+        Disconnect();
+    end;
+
     // Refused, on main too: what the cells do not measure.
     [Test] procedure Insert_ReturnValueUsed() begin Stored('Insert guarded', '', 'insert trigger'); end;
     [Test] procedure Insert_WithSystemId() begin Stored('Insert with id', '', 'insert trigger'); end;
     [Test] procedure Insert_Duplicate() begin Stored('Insert twice', '', 'insert trigger'); end;
+    [Test] procedure Rename_ToTheSameKey() begin Stored('Rename to itself', '', 'rename trigger'); end;
     [Test] procedure Modify_MissingRow() begin Stored('Modify missing', '', 'modify trigger'); end;
     [Test] procedure Insert_ByRecordRef() begin Stored('Insert by ref', '', 'insert trigger'); end;
     [Test] procedure DeleteAll_True() begin Stored('DeleteAll', '', '<none>'); end;
@@ -126,6 +127,7 @@ codeunit 50910 "NCT Tests"
             'Modify false': begin R.Name := 'b'; R.Modify(false); end;
             'Modify missing': R.Modify(true);
             'Rename': R.Rename(CreateGuid());
+            'Rename to itself': R.Rename(R.K);
             'Try rename': if not TryRename(R) then Error(GetLastErrorText());
             'DeleteAll': R.DeleteAll(true);
         end;
