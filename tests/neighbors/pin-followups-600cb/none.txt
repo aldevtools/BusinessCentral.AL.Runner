@@ -1,1 +1,0 @@
-Assumption marks deleted for cells the corpus pin now covers, and comments: every run gives the outcome main gives, only without the flag, which AL code cannot see.

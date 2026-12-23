@@ -285,6 +285,12 @@ const MEASURED_ATTR_COUNTS: [i32; 4] = [0, 1, 2, 3];
 /// PR 1856) for the counts [`MEASURED_ATTR_COUNTS`] and the indexes of [`is_measured_get_index`]. Every other count or index keeps
 /// its refusal.
 pub(super) fn attrs_get_index(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let res = attrs_get_index_lookup(c, r, a);
+    marked_on_miss(&res, &a[1]);
+    res
+}
+
+fn attrs_get_index_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let Value::Integer(i) = a[0] else {
         return unsupported("attribute index that is not an Integer");
@@ -310,6 +316,12 @@ pub(super) fn attrs_get_index(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
 }
 
 pub(super) fn attrs_get_name(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let res = attrs_get_name_lookup(c, r, a);
+    marked_on_miss(&res, &a[1]);
+    res
+}
+
+fn attrs_get_name_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let name = arg_text(a, 0)?;
     // An attribute SetAttribute made with a namespace is not found by its plain name (`set_by_set_attribute`).
@@ -335,6 +347,14 @@ pub(super) fn attrs_get_name(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
         None => unsupported(
             "XmlAttributeCollection.Get of a missing qualified name, result unused (error text not pinned yet)",
         ),
+    }
+}
+
+/// A Get that found nothing leaves its XmlAttribute variable empty and marked, so a later SelectNodes on it is told
+/// apart from one on a never-assigned variable (`attr_context.rs`).
+fn marked_on_miss(res: &NResult, out: &Value) {
+    if !matches!(res, Ok(Value::Boolean(true))) {
+        emptied::mark_not_found(out, false);
     }
 }
 
@@ -374,6 +394,12 @@ pub(super) fn attr_not_found(name: &str) -> Signal {
 /// namespace (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_wrong_ns' `get_wrong_ns`), and an unprefixed attribute is not in the default namespace (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling
 /// `get_a_default_ns`). An empty namespace URI or a qualified name is not pinned.
 pub(super) fn attrs_get_name_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let res = attrs_get_name_ns_lookup(c, r, a);
+    marked_on_miss(&res, &a[2]);
+    res
+}
+
+fn attrs_get_name_ns_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let (name, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     // An empty namespace URI finds the attribute of that name that has no namespace (corpus:"LT WD Xml Empty Ns"
