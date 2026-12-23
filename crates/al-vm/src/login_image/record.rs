@@ -220,6 +220,8 @@ impl Walker<'_> {
             company,
             change_company_called,
             crm,
+            // Only a record of a CRM table is opened, and those are refused.
+            crm_opened: _,
             fields,
             filters,
             filter_generation,
@@ -588,6 +590,7 @@ impl Maker<'_> {
             company: company.clone(),
             change_company_called: *change_company_called,
             crm: false,
+            crm_opened: false,
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
             fields: self.field_values(fields).into(),
             filters: {
