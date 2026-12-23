@@ -22,7 +22,8 @@ impl Session {
     /// after ChangeCompany (assumption `by-value-session-company`): `bound` is what `call_inner` bound to a by-value
     /// parameter, `param` its declared type: a record or an array of records. It has the view of a fresh record (no filters, the primary key
     /// ascending, no marks), and a field the caller did not load is loaded with the default of its type. Exceptions: `Codeunit.Run` hands the record itself and no parameter, and a subscriber's
-    /// copy (`subscriber`) has its own rule, `subscriber_view`. A copy of a caller in the session company is not touched.
+    /// copy (`subscriber`) has its own rule, `subscriber_view`. A copy of a caller in the session company is not touched,
+    /// and neither is a record that stands elsewhere without an AL `ChangeCompany`.
     /// A `Variant` parameter is not touched either: what was measured of it (`RecordRef.GetTable`) drops the company anyway.
     pub(crate) fn by_value_session_company(
         &mut self,
@@ -46,7 +47,12 @@ impl Session {
     }
 
     fn copy_into_session_company(&mut self, copy: &Rc<RefCell<RecordState>>) -> Result<(), Signal> {
-        if copy.borrow().company.is_none() {
+        // Only AL's ChangeCompany was measured. A record the platform itself puts in another company (company copy) keeps it.
+        let changed = {
+            let c = copy.borrow();
+            c.company.is_some() && c.change_company_called
+        };
+        if !changed {
             return Ok(());
         }
         if copy.borrow().load.partial {
