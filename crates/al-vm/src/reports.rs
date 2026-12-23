@@ -2414,6 +2414,9 @@ impl Session {
                 }
             }
         }
+        if format == "Excel" && custom.is_some() {
+            self.excel_sheets_merger_refused(&inst, &schema)?;
+        }
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
             let xml = (format == "Xml").then_some(stream);

@@ -1,11 +1,11 @@
 //! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issues 7836, 10589).
 //!
-//! The property matters only for an Excel file made from a layout. Everywhere else the report runs as it would without it,
-//! through [`Assumption::ReportExcelMultipleDataSheets`]. The static calls corpus:"LT XMS Multiple Data Sheets" pins
+//! The property matters only for the content of an Excel file made from a layout. Every other answer of the report is that
+//! of the report without it, through [`Assumption::ReportExcelMultipleDataSheets`]. The static calls corpus:"LT XMS Multiple Data Sheets" pins
 //! (corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsXml_SameDatasetAsWithoutProperty, corpus:"LT XMS Multiple Data Sheets"/RunFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_Run_NoRequestPage, corpus:"LT XMS Multiple Data Sheets"/ExcelFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsExcel) stay
 //! clean: such a call admits the report it asks for ([`Session::report_call`]), and the instance it makes for that report
-//! claims the admission ([`Session::claim_excel_sheets`]). An Excel file made from a layout by any other instance is
-//! refused ([`Session::excel_sheets_file_refused`]).
+//! claims the admission ([`Session::claim_excel_sheets`]). An Excel file of any other instance that is handed to a custom
+//! layout merger is refused ([`Session::excel_sheets_merger_refused`]): no cell ran one.
 //!
 //! SubstituteReport: the probe ran with subscribers that leave NewReportId as it is (Base Application's ReportManagement; the
 //! corpus app's codeunit 79254, corpus:"LT AM Subscribers"). Run and RunModal raise it before they make the
@@ -162,6 +162,19 @@ impl Session {
         if declared.is_some_and(|r| r.excel_multiple_data_sheets) && !self.excel_sheets_claimed(inst) {
             assume(Assumption::ReportExcelMultipleDataSheets);
         }
+    }
+
+    /// Refuses an Excel file of `inst`, a report with the property, that a custom layout merger is about to get, outside the
+    /// pinned calls: what the file holds is not measured.
+    pub(crate) fn excel_sheets_merger_refused(&self, inst: &super::Inst, schema: &super::Schema) -> Result<(), Signal> {
+        if !schema.report().excel_multiple_data_sheets || self.excel_sheets_claimed(inst) {
+            return Ok(());
+        }
+        Err(Signal::unsupported(format!(
+            "Report \"{}\": an Excel file with ExcelLayoutMultipleDataSheets = true handed to a custom layout merger (not \
+             pinned)",
+            schema.name()
+        )))
     }
 }
 
