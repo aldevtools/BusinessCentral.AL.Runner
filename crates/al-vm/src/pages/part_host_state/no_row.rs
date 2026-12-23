@@ -21,8 +21,8 @@
 //!   (Ctl_Empty_OpenEdit `CardTrue`). Field-linked and plain unlinked ones are `part_host_says_no`'s.
 
 use super::*;
-use crate::pages::parts::LINK_GROUP;
 use crate::pages::array_element_editable::NewLineEntry;
+use crate::pages::parts::LINK_GROUP;
 use al_builtins::page_op::PageMethod;
 
 /// The part page's triggers that see at the open that the link is not applied: they run on another record, or not at all.
@@ -94,8 +94,15 @@ impl Session {
     /// Whether part `child` still stands without its link on a host that has its first record now: it applies the link and
     /// reads its rows (`H1_*_Gain` cells). Flags the test.
     pub(in crate::pages) fn gains_its_link(&self, child: &St) -> bool {
-        let gains = self.part_with_cells(child).is_some_and(|pc| pc.host.borrow().cursor == Cursor::Row)
-            && !self.page_rec(child).borrow().filters.iter().any(|f| f.group == LINK_GROUP);
+        let gains = self
+            .part_with_cells(child)
+            .is_some_and(|pc| pc.host.borrow().cursor == Cursor::Row)
+            && !self
+                .page_rec(child)
+                .borrow()
+                .filters
+                .iter()
+                .any(|f| f.group == LINK_GROUP);
         if gains {
             assume(Assumption::ConstPartShowsNoRow);
         }
@@ -112,9 +119,7 @@ impl Session {
         };
         untouched
             && self.part_without_link(st).is_some_and(|pc| match entry {
-                NewLineEntry::Moved | NewLineEntry::OpenOverEmptyTable | NewLineEntry::BelowStoredRow => {
-                    pc.list_part
-                }
+                NewLineEntry::Moved | NewLineEntry::OpenOverEmptyTable | NewLineEntry::BelowStoredRow => pc.list_part,
                 NewLineEntry::Started => !pc.list_part,
                 NewLineEntry::None => false,
             })

@@ -141,6 +141,14 @@ page 77303 "NB CN Card"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(Upd) { ApplicationArea = All; trigger OnAction() begin CurrPage.Update(false); end; }
+        }
+    }
+
     var
         Flag: Boolean;
 }
@@ -701,7 +709,7 @@ codeunit 77300 "NB CN Tests"
     begin
         Lines();
         TP.OpenEdit();
-        Check(TP.Find.First(), true);
+        Check(TP.Find.First(), false);
     end;
 
     [Test]
@@ -732,7 +740,7 @@ codeunit 77300 "NB CN Tests"
         Lines();
         TP.Trap();
         Page.Run(Page::"NB CN Card");
-        Check(TP.Cst.First(), true);
+        Check(TP.Cst.First(), false);
     end;
 
     [Test]
@@ -927,25 +935,25 @@ codeunit 77300 "NB CN Tests"
     end;
 
     [Test]
-    procedure NoHost_GetCurrRecordUntouched()
+    procedure NoHost_GetCurrRecordRuns()
     var
         TP: TestPage "NB CN Curr Card";
     begin
         Lines();
         NoLog();
         TP.OpenEdit();
-        Check(Logged('OnAfterGetCurrRecord') = 0, true);
+        Check(Logged('OnAfterGetCurrRecord') > 0, true);
     end;
 
     [Test]
-    procedure NoHost_NewRecordUntouched()
+    procedure NoHost_NewRecordRuns()
     var
         TP: TestPage "NB CN New Card";
     begin
         Lines();
         NoLog();
         TP.OpenEdit();
-        Check(Logged('OnNewRecord') = 0, true);
+        Check(Logged('OnNewRecord') > 0, true);
     end;
 
     [Test]
@@ -978,7 +986,7 @@ codeunit 77300 "NB CN Tests"
         Lines();
         NoLog();
         TP.OpenEdit();
-        Check(Logged('0') = 1, true);
+        Check(Logged('1') = 1, true);
     end;
 
     [Test]
@@ -1014,6 +1022,169 @@ codeunit 77300 "NB CN Tests"
         TP.OpenEdit();
         TP.Close();
         Check(Logged('') = 1, true);
+    end;
+
+    [Test]
+    procedure NoHost_SetValueList()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst.Qty.SetValue(5);
+        Check(TP.Cst.First(), true);
+        Check(TP.Cst.Qty.AsDecimal() = 5, true);
+        Check(Line.Get('', ''), true);
+        Line.Get('H1', 'L1');
+        Check(Line.Qty = 0, true);
+    end;
+
+    [Test]
+    procedure NoHost_SetValueCard()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        asserterror TP.CCst.Qty.SetValue(5);
+        Line.Get('H1', 'L1');
+        Check(Line.Qty = 0, true);
+        Check(Line.Get('', ''), false);
+    end;
+
+    [Test]
+    procedure NoHost_LateLine()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        DeleteLines();
+        TP.OpenEdit();
+        Lines();
+        Check(TP.Cst.First(), false);
+    end;
+
+    [Test]
+    procedure NoHost_ListLast()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        Check(TP.Cst.Last(), false);
+    end;
+
+    [Test]
+    procedure NoHost_ListNext()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        Check(TP.Cst.Next(), false);
+    end;
+
+    [Test]
+    procedure NoHost_ListGoToKey()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        Check(TP.Cst.GoToKey('H1', 'L1'), false);
+    end;
+
+    [Test]
+    procedure NoHost_CardLast()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        Check(TP.CCst.Last(), false);
+    end;
+
+    [Test]
+    procedure NoHost_CardNext()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        Check(TP.CCst.Next(), true);
+    end;
+
+    [Test]
+    procedure NoHost_CardGoToKey()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        Check(TP.CCst.GoToKey('H1', 'L1'), true);
+    end;
+
+    [Test]
+    procedure NoHost_UpdateSaves()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst.New();
+        TP.Cst.Qty.SetValue(5);
+        TP.Upd.Invoke();
+        Check(Line.Get('', ''), true);
+        Check(Line.Qty = 5, true);
+        Check(TP.Cst.Qty.AsDecimal() = 0, true);
+    end;
+
+    [Test]
+    procedure NoHost_RunWithRecord()
+    var
+        TP: TestPage "NB CN Card";
+        Head: Record "NB CN Head";
+    begin
+        Lines();
+        TP.Trap();
+        Page.Run(Page::"NB CN Card", Head);
+        Check(TP.Cst.First(), false);
+    end;
+
+    [Test]
+    procedure NoHost_GainedHost()
+    var
+        TP: TestPage "NB CN Curr Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        WithHead();
+        Check(TP.First(), true);
+        Check(TP.Cst.First(), true);
+    end;
+
+    [Test]
+    procedure NoRow_OpenNew_Editable()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenNew();
+        Check(TP.CCstN.Qty.Editable(), false);
+    end;
+
+    [Test]
+    procedure NoRow_PageRun_Editable()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.Trap();
+        Page.Run(Page::"NB CN Card");
+        Check(TP.CCstN.Qty.Editable(), false);
     end;
 
     local procedure DeleteLines()
