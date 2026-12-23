@@ -16,6 +16,7 @@
 mod meter;
 
 use al_test_cli::runtime;
+use al_testrun::runtime::SLOWEST;
 use meter::Meter;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -224,7 +225,8 @@ const WITH_APPS_RUNS: usize = 3;
 /// before. The time of a codeunit is its wall time without the sidecar start, the lowest over the samples of the run (a
 /// shared runner slows one sample by 1.3 to 1.4x, so the lowest is the one that measures the code). A codeunit over the
 /// limit there is measured again alone (`--codeunit`, at most `WITH_APPS_RUNS` runs, the lowest counts), where no other
-/// codeunit runs beside it, and it fails only when it is over the same limit there too. In the parallel run the time is
+/// codeunit runs beside it, and it fails only when it is over the same limit there too. Only the listed codeunits can be measured, so a list that is full and all over the limit in every run fails
+/// (`more_can_be_over`). In the parallel run the time is
 /// that of the machine and its load: codeunit 75953 measured 4.08, 5.99, 6.33 and 8.43 s on different CI machines over
 /// one commit range. It stays wall time: `Meter` counts the whole child process, loading and compile included, and has no
 /// number for one codeunit.
@@ -390,6 +392,17 @@ fn over_the_limit_alone(name: &str, parallel: f64, alone: f64) -> Option<String>
     })
 }
 
+/// Whether a codeunit that no line of `lines` (the `slowest test codeunits:` line of each run) lists can be over the limit
+/// too. A line holds at most `SLOWEST` codeunits, ordered by the time with the sidecar start: when all of a full line are
+/// over the limit, the next one can be as well, and it would never be measured alone. One other run is enough to clear
+/// it: the lowest time counts.
+fn more_can_be_over(lines: &[&str]) -> bool {
+    lines.iter().all(|line| {
+        let listed = parse_slowest(line);
+        listed.len() >= SLOWEST && listed.iter().all(|c| c.took > SLOWEST_CODEUNIT_SECS)
+    })
+}
+
 /// The `al-test-cli` run of the budget: the corpus with the Microsoft apps, plus `extra` arguments.
 fn corpus_run(extra: &[&str]) -> std::process::Command {
     let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
@@ -421,6 +434,30 @@ fn codeunit_alone_secs(name: &str) -> f64 {
     secs
 }
 
+/// Why the codeunits of the parallel runs are over the limit, empty when none is. `runs`: the `--timings` output of
+/// each run.
+fn slow_codeunits(runs: &[&str]) -> Vec<String> {
+    let lines: Vec<&str> = runs.iter().map(|e| slowest_line(e)).collect();
+    let mut failures: Vec<String> = over_the_codeunit_limit(lowest_per_codeunit(&lines))
+        .iter()
+        .filter_map(|(name, parallel, _)| {
+            eprintln!(
+                "{name} took {parallel:.2} s in the parallel run, over {SLOWEST_CODEUNIT_SECS} s: measuring it alone"
+            );
+            let alone = lowest_alone(|| codeunit_alone_secs(name));
+            over_the_limit_alone(name, *parallel, alone)
+        })
+        .collect();
+    if more_can_be_over(&lines) {
+        failures.push(format!(
+            "all {SLOWEST} listed codeunits are over {SLOWEST_CODEUNIT_SECS} s in every run, so one that is not \
+             listed can be too and was not measured alone. The first run: {}",
+            lines[0]
+        ));
+    }
+    failures
+}
+
 #[test]
 fn every_codeunit_over_the_limit_is_measured_again() {
     let line = |name: &str, secs: f64| (name.to_string(), secs, 0.0);
@@ -450,6 +487,23 @@ fn a_codeunit_fails_only_when_it_is_over_the_limit_alone_too() {
     for part in ["75953 R", "8.43 s", "6.50 s", "6 s"] {
         assert!(text.contains(part), "{part}: {text}");
     }
+}
+
+#[test]
+fn a_full_list_with_every_codeunit_over_the_limit_can_hide_another() {
+    let line = |secs: &[&str]| {
+        let entries: Vec<String> = secs.iter().enumerate().map(|(i, s)| format!("{i} C {s} s")).collect();
+        entries.join("; ")
+    };
+    let over = line(&["6.01"; SLOWEST]);
+    assert!(more_can_be_over(&[&over, &over]));
+    let mut one_within = ["7.00"; SLOWEST];
+    one_within[SLOWEST - 1] = "6.00";
+    let within = line(&one_within);
+    assert!(!more_can_be_over(&[&within]));
+    assert!(!more_can_be_over(&[&over, &within]), "a later run clears the first");
+    let short = line(&["7.00"; SLOWEST - 1]);
+    assert!(!more_can_be_over(&[&short]), "a shorter list is complete");
 }
 
 #[test]
@@ -528,16 +582,8 @@ fn a_full_corpus_run_with_the_microsoft_apps_stays_within_its_budget() {
     // The limit is on the runtime. Starting a .NET helper process is not the runtime and varies
     // with the machine (a cold runner took 1 to 7 s for it), so it is taken off a codeunit's time
     // and checked on its own.
-    let lines: Vec<&str> = runs.iter().map(|(_, _, e)| slowest_line(e)).collect();
-    let failures: Vec<String> = over_the_codeunit_limit(lowest_per_codeunit(&lines))
-        .iter()
-        .filter_map(|(name, parallel, _)| {
-            eprintln!(
-                "{name} took {parallel:.2} s in the parallel run, over {SLOWEST_CODEUNIT_SECS} s: measuring it alone"
-            );
-            over_the_limit_alone(name, *parallel, lowest_alone(|| codeunit_alone_secs(name)))
-        })
-        .collect();
+    let timings: Vec<&str> = runs.iter().map(|(_, _, e)| e.as_str()).collect();
+    let failures = slow_codeunits(&timings);
     assert!(failures.is_empty(), "{}\n{err}", failures.join("\n"));
     if let Some(d) = err.lines().find_map(|l| l.strip_prefix("dotnet: ")) {
         let max = number_before(d, " s at most").expect("the longest sidecar start in the dotnet line");
