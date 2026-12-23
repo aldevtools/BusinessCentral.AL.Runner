@@ -28,3 +28,8 @@ NB Blob Holders::Blob_LoadedValueHandedOverAndSavedByTheTarget_SourceStaysLoaded
 NB Blob Holders::Blob_SavedRecordCopied_EachVariableEndsOnlyItsOwnState	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Holders::Blob_SavedValueHandedOver_WholeRecordKeepsTheStateFieldWriteDoesNot	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Holders::Blob_TemporaryHandedOverAndInserted_TargetOnlyIsSaved	ASSUMED blob-compare-record-states (corpus PR 2497)
+NB Blob Second::Blob_Second_SetTableWithoutShare	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
+NB Blob Second::Blob_Second_GetTableOfVariantRecordRef	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
+NB Blob Second::Blob_Second_Duplicate	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
+NB Blob Second::Blob_Second_PageGetRecord	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
+NB Blob Second::Blob_Second_PageModifiesItsRec	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
