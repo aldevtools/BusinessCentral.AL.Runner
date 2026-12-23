@@ -328,8 +328,9 @@ fn text_arg(a: &[Value], i: usize) -> Result<String, Signal> {
     }
 }
 
-/// The bytes of an `InStream` from its position on, which an import takes without moving the stream (corpus-pr2577:"LT MSP
-/// Position", assumption `media-import-keeps-position`; a reader that followed a replaced Blob: InStreamBeforeBlobWriteCells.al:2452).
+/// The bytes of an `InStream` from its position on, which an import takes without moving the stream
+/// (corpus-pr2577:"LT MSP Position", assumption `media-import-keeps-position`; a reader that followed a replaced Blob:
+/// InStreamBeforeBlobWriteCells.al:2452).
 fn import_rest(v: &Value) -> Result<Vec<u8>, Signal> {
     let Value::Library(_, h) = v else {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
