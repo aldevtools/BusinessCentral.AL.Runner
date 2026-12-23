@@ -204,7 +204,7 @@ impl Session {
         typed_text
             && only(host, "onmodifyrecord")
             && only(child, "onopenpage")
-            && engine.object_facts[c].page_type == Some(al_ir::PageType::CardPart)
+            && engine.object_facts[c].page_type == Some(al_ir::PageType::Other("cardpart".into()))
             && table.extensions.is_empty()
             && !program.objects[t].routines.iter().any(|r| r.is_trigger)
             && ![h, c, t].iter().any(|&o| engine.events.any_subscriber_of(o))
