@@ -216,6 +216,11 @@ impl Session {
     pub(super) fn note_code_close_veto(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         {
             let s = st.borrow();
+            if s.open && s.close.error() && s.close_rereads_row {
+                return unsupported(
+                    "a CurrPage.Close() whose OnQueryClosePage raised an error after the shown row was put back (not pinned)",
+                );
+            }
             if !(s.open && s.close.vetoed() && !s.close.error()) {
                 return Ok(());
             }

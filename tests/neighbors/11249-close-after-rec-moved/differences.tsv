@@ -5,3 +5,4 @@ NB CIA FilterWalk::FilterWalk	ASSUMED close-in-action-restores-row (corpus PR 25
 NB CIA CloseThenError::CloseThenError	ASSUMED close-in-action-restores-row (corpus PR 2589, then the action raises)
 NB CIA CloseTwice::CloseTwice	REFUSED CurrPage.Close() in an action that left another row in Rec
 NB CIA Veto::Veto	REFUSED a CurrPage.Close() that OnQueryClosePage refused
+NB CIA QueryCloseError::QueryCloseError	REFUSED a CurrPage.Close() whose OnQueryClosePage raised an error

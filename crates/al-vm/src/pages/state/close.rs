@@ -19,6 +19,8 @@ pub fn veto_error() -> al_builtins::native::AlError {
 /// (`pages/close_in_action.rs`).
 #[derive(Debug, Clone)]
 pub struct ShownRow {
+    /// CurrPage.SaveRecord or Update saved in the running action (`pages/close_in_action.rs`).
+    pub saved: bool,
     pub fields: Vec<al_builtins::value::Value>,
     pub filters: al_builtins::filter_set::FilterSet,
     pub decimal_cut_filters: Vec<al_builtins::filter::FieldFilter>,
@@ -31,6 +33,7 @@ pub struct ShownRow {
 impl ShownRow {
     pub fn of(rec: &al_builtins::value::RecordState) -> Box<Self> {
         Box::new(Self {
+            saved: false,
             fields: rec.fields.to_vec(),
             filters: rec.filters.clone(),
             decimal_cut_filters: rec.decimal_cut_filters.clone(),

@@ -1149,7 +1149,11 @@ impl Session {
             let shown_outer = {
                 let shown = (before.is_some() && self.is_list(st) && st.borrow().host.is_none())
                     .then(|| ShownRow::of(&self.page_rec(st).borrow()));
-                std::mem::replace(&mut st.borrow_mut().action_shown_row, shown)
+                let mut s = st.borrow_mut();
+                // A close in an earlier action that failed must not leak into this one.
+                s.close_restored_row = false;
+                s.close_rereads_row = false;
+                std::mem::replace(&mut s.action_shown_row, shown)
             };
             let outer_tally = self.begin_action_tally(empty == Some(EmptyShape::EditList));
             let r = self.run_action_body(st, idx, r, &element, &before_ext, &after, shown_outer, no_edit);

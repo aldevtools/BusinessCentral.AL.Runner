@@ -26,7 +26,7 @@ impl Session {
 
     /// The facts the cells of corpus-pr2589:"TPG CAM Tests" vary or keep fixed: a top-level List or Worksheet, also with a temporary source,
     /// with any of OnAfterGetRecord, OnAfterGetCurrRecord, OnQueryClosePage and OnClosePage, no OnFindRecord or OnNextRecord,
-    /// no page extension, subscriber, part or tree, no `SetAscending`, the first close of the action, and a shown row that is still in the table.
+    /// no page extension, subscriber, part or tree, no `SetAscending`, not opened by OpenNew, no filter set by the test, no save in the action, the first close of the action, and a shown row that is still in the table.
     fn close_in_action_measured(&mut self, st: &St, rec: &Rec, shown: &ShownRow) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
         let page_type = &self.engine.object_facts[object].page_type;
@@ -35,10 +35,16 @@ impl Session {
             || self.declares(st, "onnextrecord")
             // A second close in the same action is not measured.
             || st.borrow().close_rereads_row
+            // Nor are OpenNew, a filter the test set, and a save by CurrPage.SaveRecord or Update in the action.
+            || st.borrow().mode == PageMode::New
+            || !st.borrow().card_set_filter_fields.is_empty()
+            || shown.saved
             || !self.unextended_unsubscribed(st)
             || !st.borrow().parts.is_empty()
+            || !st.borrow().hidden_parts.is_empty()
             || self.tree_indentation(st).is_some()
-            || rec.borrow().field_descending != shown.field_descending
+            || rec.borrow().field_descending != 0
+            || shown.field_descending != 0
         {
             return Ok(false);
         }
