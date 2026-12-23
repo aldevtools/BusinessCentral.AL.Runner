@@ -49,6 +49,7 @@ use std::sync::Arc;
 
 mod after_assign;
 mod assigned;
+mod broken_document;
 mod builtin_calls;
 mod container_tree;
 mod einvoice_shapes;
@@ -523,10 +524,7 @@ impl Session {
         {
             let bytes = self.xp_read_source_bytes(inst, schema.xp())?;
             if bytes.is_empty() {
-                return Err(xerr(
-                    "Cannot import the specified XML document because the file is empty.",
-                    "XmlPortData",
-                ));
+                return Err(import_xml::empty_source_error());
             }
             import_encoding::stash_raw(inst, &bytes)?;
         } else if dir == Dir::Import && schema.xp().format != ir::XmlFormat::Xml {
@@ -539,13 +537,12 @@ impl Session {
                 other => other?,
             };
             if text.is_empty() {
-                return Err(xerr(
-                    "Cannot import the specified XML document because the file is empty.",
-                    "XmlPortData",
-                ));
+                return Err(import_xml::empty_source_error());
             }
             inst.borrow_mut().xp_text.retain(|(k, _)| *k != 12);
             inst.borrow_mut().xp_text.push((12, text));
+        } else if dir == Dir::Import && !ret_used && self.xp_empty_source_first(inst, &schema) {
+            return Err(import_xml::empty_source_error());
         }
         let mark = |inst: &Inst| {
             inst.borrow_mut()
