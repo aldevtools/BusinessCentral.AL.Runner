@@ -1,6 +1,7 @@
-//! The caption of a field with a `CaptionClass` under a session language (al-runner issue 11286, assumption
-//! `caption-class-field-language`): the CaptionClass result wins over the Caption and its translation; an empty result or
-//! an empty property leaves the field's translated Caption.
+//! The caption of a table field in the session language (`FieldCaption`, `FieldRef.Caption`, the error texts), with or without
+//! a `CaptionClass` (al-runner issue 11286, assumption `caption-class-field-language`): a CaptionClass result that is not
+//! empty wins in every language, also over `CaptionML`; an empty result and the empty property leave the field's own caption
+//! (`field_own_caption`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -10,11 +11,6 @@ use al_builtins::native::unsupported;
 pub(crate) const UNDER_CLASS: bool = true;
 
 impl Session {
-    /// Whether field `pos` declares a `CaptionClass` and no `CaptionML` (the pair is not measured).
-    pub(crate) fn caption_class_field(&self, t: &al_data::TableDef, pos: usize) -> bool {
-        self.field_property(t, pos, "CaptionClass").is_some() && self.field_property(t, pos, "CaptionML").is_none()
-    }
-
     /// Whether a translated caption refuses the read of CaptionClass field `pos` without this module: only then is the
     /// CaptionClass result a new answer that carries the assumption. A table whose own app ships no file of the language
     /// and that only other apps' extensions translate is read without it (corpus:"LT R7187 Page Caption"/R7187_SalesLineCaptionClassField_Dutch).
@@ -22,57 +18,74 @@ impl Session {
         self.field_caption_translation(t, pos, false).is_err()
     }
 
-    /// The Caption of CaptionClass field `pos` in the session's language.
-    pub(crate) fn field_fallback_caption(&self, t: &al_data::TableDef, pos: usize) -> Result<String, Signal> {
+    /// The caption of field `pos` in the session language without its CaptionClass: the unit of its Caption, the entry of its
+    /// CaptionML, else the name, also translated by a unit.
+    pub(crate) fn field_own_caption(&self, t: &al_data::TableDef, pos: usize) -> Result<String, Signal> {
         match self.field_caption_translation_of(t, pos, true, UNDER_CLASS) {
             Err(why) => unsupported(why),
             Ok(Some(text)) => Ok(text),
+            Ok(None) if t.fields[pos].id >= 2_000_000_000 && self.field_property(t, pos, "Caption").is_none() => {
+                unsupported(format!("the caption of system field {}", t.fields[pos].name))
+            }
             Ok(None) => Ok(self.field_caption(t, pos)),
         }
     }
 
     /// `FieldCaption` / `FieldRef.Caption`: refused for a system field whose caption the corpus does not pin. `rec` is the
-    /// record whose caption is read; without one (a query column) a CaptionClass expression is refused.
+    /// record whose caption is read; without one (a query column) a CaptionClass expression is refused. An expression runs
+    /// once per read, with the record that reads it (corpus:"LT QD CaptionClass Areas" Expression_PerRead_CallCount,
+    /// Expression_ChangesRec), and its result is read as a literal of the same text (Expressions_FieldCaption).
     pub(crate) fn field_caption_checked(
         &mut self,
         t: &al_data::TableDef,
         pos: usize,
         rec: Option<&Rc<RefCell<RecordState>>>,
     ) -> Result<String, Signal> {
-        if !self.caption_class_field(t, pos) {
-            return self.field_caption_resolved(t, pos, rec);
+        if let Some(why) = self.field_caption_class_refusal(t, pos) {
+            return unsupported(why);
         }
-        let caption = self.in_current_language_cache(|s| s.field_caption_resolved(t, pos, rec))?;
-        let new_answer = self.class_caption_was_refused(t, pos);
-        let caption = match caption.is_empty() {
-            true => self.field_fallback_caption(t, pos)?,
-            false => caption,
+        let Some(raw) = self.field_property(t, pos, "CaptionClass") else {
+            return self.field_own_caption(t, pos);
         };
-        if new_answer {
+        let literal = crate::recmeta::string_literal(&raw);
+        let expression = literal.is_none();
+        let class = match literal {
+            Some(class) => class,
+            None => self.field_caption_class_value(t, pos, rec, &raw)?,
+        };
+        let listens = self.after_resolve_subscribed();
+        let result = match class.strip_prefix("3,") {
+            // FieldCaption raises no CaptionClassTranslate of UI Helper Triggers (corpus:"LT W Pt Observe"/Captions `fieldcap` log=[]).
+            Some(text) if text.is_empty() || !listens => text.to_string(),
+            Some(_) if !expression => self.caption_class_translate_silent(&class)?,
+            _ => self.caption_class_translate(&class)?,
+        };
+        let comma = class.contains(',');
+        // What the corpus pins: `3,`, an empty expression, the empty answer to an own area of an expression
+        // (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms), and a text with no comma of an expression, or of a
+        // literal while a subscriber listens (corpus:"LT WC Ext Caption Resolve").
+        let pinned = match (result.is_empty(), expression) {
+            (true, true) => {
+                class.is_empty()
+                    || class == "3,"
+                    || comma && matches!(crate::recmeta::expression_class(&class), crate::recmeta::ExprCaption::Plain)
+            }
+            (true, false) => class == "3,",
+            (false, true) => comma || result == class,
+            (false, false) => comma || listens,
+        };
+        if !pinned || self.class_caption_was_refused(t, pos) {
             assume(Assumption::CaptionClassFieldLanguage);
         }
-        Ok(caption)
-    }
-
-    /// BC translates a field's CaptionClass anew under a new language: what the session kept for other languages is set
-    /// aside for the read and put back after it.
-    pub(crate) fn in_current_language_cache<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let language = self.global_language();
-        let (current, other): (Vec<_>, Vec<_>) = std::mem::take(&mut self.caption_translations)
-            .into_iter()
-            .partition(|(_, l, _)| *l == language);
-        self.caption_translations = current;
-        if !other.is_empty() {
-            assume(Assumption::CaptionClassFieldLanguage);
+        match result.is_empty() {
+            true => self.field_own_caption(t, pos),
+            false => Ok(result),
         }
-        let result = read(self);
-        self.caption_translations.extend(other);
-        result
     }
 
     /// The name the relation, `FieldError` and `TestField` (blank and mismatch) error texts give field `pos`: a
-    /// CaptionClass field's caption as `FieldCaption` reads it. A read the runner refuses keeps the Caption,
-    /// but for a literal text with no comma.
+    /// CaptionClass field's caption as `FieldCaption` reads it, for every kind of class (corpus-pr2612:"LT CapErr Caption").
+    /// A read the runner refuses keeps `declared`, main's answer.
     pub(crate) fn error_text_name(
         &mut self,
         t: &al_data::TableDef,
@@ -80,7 +93,7 @@ impl Session {
         rec: &Rc<RefCell<RecordState>>,
         declared: String,
     ) -> Result<String, Signal> {
-        if !self.caption_class_field(t, pos) {
+        if self.field_property(t, pos, "CaptionClass").is_none() {
             return Ok(declared);
         }
         match self.field_caption_checked(t, pos, Some(rec)) {
@@ -90,18 +103,7 @@ impl Session {
                 }
                 Ok(name)
             }
-            // A literal text with no comma and no subscriber: the caption read is refused, the error texts name the text
-            // itself (corpus-pr2612:"LT CapErr Caption").
-            Err(Signal::Unsupported(_)) => match self
-                .field_property(t, pos, "CaptionClass")
-                .and_then(|v| crate::recmeta::string_literal(&v))
-            {
-                Some(class) if !class.is_empty() && !class.contains(',') => {
-                    assume(Assumption::CaptionClassFieldLanguage);
-                    Ok(class)
-                }
-                _ => Ok(declared),
-            },
+            Err(Signal::Unsupported(_)) => Ok(declared),
             Err(e) => Err(e),
         }
     }

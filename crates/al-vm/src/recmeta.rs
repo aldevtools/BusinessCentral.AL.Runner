@@ -268,97 +268,15 @@ impl Session {
         Ok(parts.join("\t"))
     }
 
-    pub(crate) fn field_caption_resolved(
-        &mut self,
-        t: &TableDef,
-        pos: usize,
-        rec: Option<&Rc<RefCell<RecordState>>>,
-    ) -> Result<String, Signal> {
-        let written = self.field_caption_written(t, pos, true)?;
-        // With an OnAfterCaptionClassResolve subscriber an area 3 CaptionClass is translated as well, which raises the event
-        // (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030; FieldCaption: corpus:"LT WC Ext Caption Resolve"
-        // WcExtField_Area3_FieldCaption). `3,` alone raises nothing and gives the Caption (WcExtField_ThreeAlone_FieldCaption).
-        if matches!(written, WrittenCaption::Text(_)) && self.after_resolve_subscribed() {
-            if let Some(class) = self
-                .field_property(t, pos, "CaptionClass")
-                .and_then(|v| string_literal(&v))
-            {
-                if class.len() > 2 && class.starts_with("3,") {
-                    // FieldCaption raises no CaptionClassTranslate of UI Helper Triggers (events/platform-triggers/
-                    // corpus:"LT W Pt Observe"/Captions `Captions`, `fieldcap` log=[]).
-                    return self.caption_class_translate_silent(&class);
-                }
-            }
-        }
-        match written {
-            WrittenCaption::Text(caption) => Ok(caption),
-            WrittenCaption::Class(class) => {
-                if !class.contains(',') && !self.after_resolve_subscribed() {
-                    return unsupported(format!(
-                        "FieldCaption of a field whose CaptionClass `{class}` has no comma (not pinned)"
-                    ));
-                }
-                self.caption_class_translate(&class)
-            }
-            // A CaptionClass that is an expression runs once per read, with the record that reads it (record/lt-qd-captionclass-
-            // areas/QdCaptionClassAreas.al:323-347 Expression_PerRead_CallCount, :350-372 Expression_ChangesRec), and its
-            // result goes through the same resolvers as a literal (:262-296 Expressions_FieldCaption, :376-418
-            // Expressions_FieldRefCaption).
-            WrittenCaption::Expr(expr) => {
-                let class = self.field_caption_class_value(t, pos, rec, &expr)?;
-                match expression_class(&class) {
-                    ExprCaption::FieldCaption if self.caption_class_field(t, pos) => Ok(String::new()),
-                    ExprCaption::FieldCaption => Ok(self.field_caption(t, pos)),
-                    ExprCaption::Text(c) => self.expression_text_caption(&class, c),
-                    // An empty answer of a subscriber leaves the Caption (`field_caption_checked`).
-                    ExprCaption::Translate => {
-                        let caption = self.caption_class_translate(&class)?;
-                        if caption.is_empty() && self.caption_class_field(t, pos) {
-                            al_builtins::assumptions::assume(
-                                al_builtins::assumptions::Assumption::CaptionClassFieldLanguage,
-                            );
-                        }
-                        Ok(caption)
-                    }
-                    // A subscriber that resolves the text to the empty caption leaves the field's Caption on a table read
-                    // (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms FieldCaption, corpus:"CCA Own Area Tests"/OwnArea_FieldRefCaption_TextForms FieldRef.Caption, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `fc` after the Card;
-                    // a control shows the empty text, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `cap1`).
-                    ExprCaption::Plain => {
-                        match self.expression_plain_caption(&t.fields[pos].name, &class, |_| Ok(true))? {
-                            // A CaptionML field keeps the source Caption here; `field_caption_checked` reads the others'.
-                            caption
-                                if caption.is_empty() && class.contains(',') && !self.caption_class_field(t, pos) =>
-                            {
-                                Ok(self.field_caption(t, pos))
-                            }
-                            caption => Ok(caption),
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// The caption of field `pos` that its declaration gives, a literal CaptionClass the platform translates, or the
     /// CaptionClass expression.
-    /// `caption_read`: the read is `FieldCaption` or `FieldRef.Caption` (`field_caption_translation`).
-    pub(crate) fn field_caption_written(
-        &self,
-        t: &TableDef,
-        pos: usize,
-        caption_read: bool,
-    ) -> Result<WrittenCaption, Signal> {
+    /// For the readers other than `FieldCaption` and `FieldRef.Caption` (`Session::field_caption_checked`).
+    pub(crate) fn field_caption_written(&self, t: &TableDef, pos: usize) -> Result<WrittenCaption, Signal> {
         if let Some(why) = self.field_caption_class_refusal(t, pos) {
             return unsupported(why);
         }
-        // A translation file of the table's app gives the caption in another language (ADR-053 step 2). `FieldCaption` of a
-        // CaptionClass field reads the class first; its translated Caption is only the fallback.
-        let class_read = caption_read && self.caption_class_field(t, pos);
-        let translation = match class_read {
-            true => Ok(None),
-            false => self.field_caption_translation(t, pos, caption_read),
-        };
-        match translation {
+        // A translation file of the table's app gives the caption in another language (ADR-053 step 2).
+        match self.field_caption_translation(t, pos, false) {
             Err(why) => return unsupported(why),
             Ok(Some(text)) => return Ok(WrittenCaption::Text(text)),
             Ok(None) => {}
@@ -384,12 +302,6 @@ impl Session {
         }
         if let Some(class) = declared.and_then(|v| string_literal(&v)) {
             return match class.split_once(',') {
-                // Empty: the caller reads the translated Caption.
-                _ if class_read && class.is_empty() => {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-                    Ok(WrittenCaption::Text(String::new()))
-                }
-                _ if class_read && class == "3," => Ok(WrittenCaption::Text(String::new())),
                 Some(("3", "")) => Ok(WrittenCaption::Text(self.field_caption(t, pos))),
                 Some(("3", rest)) => Ok(WrittenCaption::Text(rest.to_string())),
                 Some(_) => Ok(WrittenCaption::Class(class)),

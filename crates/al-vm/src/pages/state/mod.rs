@@ -986,6 +986,8 @@ pub struct PageState {
     pub row_before_write: Option<Vec<Value>>,
     /// Why a translation file refuses the caption the SetValue in progress read (`Session::write_caption`).
     pub write_caption_refusal: Option<String>,
+    /// The session language the page opened in: the language of its captions until it closes (`Session::control_caption`).
+    pub open_language: Option<i32>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
     /// issue 7820; `host_moved_part_rec.rs`, issue 10668); taken by `page_first_row`.
     pub part_refind_forward: bool,
@@ -1701,7 +1703,8 @@ impl PageState {
     }
 
     /// The page opens: the captions its controls and fields resolved on the last run are gone.
-    pub(crate) fn forget_captions_at_open(&mut self) {
+    pub(crate) fn forget_captions_at_open(&mut self, language: i32) {
+        self.open_language = Some(language);
         self.control_captions = Vec::new();
         self.literal_field_caption_contexts.clear();
         self.literal_classes_at_open = LiteralClassesAtOpen::Unchecked;

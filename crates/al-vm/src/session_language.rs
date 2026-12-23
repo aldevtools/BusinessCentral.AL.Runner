@@ -36,4 +36,13 @@ impl Session {
         al_builtins::ops::set_turkic_code(al_builtins::native::is_turkic_language(language));
         al_builtins::filter::set_filter_language(language);
     }
+
+    /// Runs `f` with `language` as the session language, then sets the language it had.
+    pub(crate) fn in_language<T>(&mut self, language: i32, f: impl FnOnce(&mut Self) -> T) -> T {
+        let session = self.global_language();
+        self.set_language(language);
+        let result = f(self);
+        self.set_language(session);
+        result
+    }
 }

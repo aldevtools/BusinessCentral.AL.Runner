@@ -591,7 +591,7 @@ impl Session {
     ) -> Result<Option<String>, String> {
         let Some(why) = self.field_caption_translated(t, pos) else {
             return Ok(caption_read
-                .then(|| self.implicit_field_caption_translation(t, pos))
+                .then(|| self.implicit_field_caption_translation(t, pos, under_class))
                 .flatten());
         };
         let object = t.object as usize;
@@ -656,16 +656,22 @@ impl Session {
     /// Field <field> - Property Caption` the app's file gives (assumption `xliff-implicit-field-caption`, corpus PR 1862
     /// TranslatedCaptionsDa.al FieldCaptions: `UdenTekst`, `Valgfelt`, `Opregning`). `None` keeps the field name, main's
     /// answer: no unit, a unit the lookup refuses, any other language and any other shape.
-    fn implicit_field_caption_translation(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+    /// Another language and a field with a CaptionClass that gave no text: assumption `caption-class-field-language`.
+    fn implicit_field_caption_translation(
+        &self,
+        t: &al_data::TableDef,
+        pos: usize,
+        under_class: bool,
+    ) -> Option<String> {
         let object = t.object as usize;
         let o = self.engine.program.objects.get(object)?;
         let declares = |k: &str| self.field_property(t, pos, k).is_some();
-        let shape = self.under_probe_language()
-            && o.kind == al_ir::ObjKind::Table
+        let class = declares("CaptionClass");
+        let shape = o.kind == al_ir::ObjKind::Table
             && t.fields[pos].id < 2_000_000_000
             && !declares("Caption")
             && !declares("CaptionML")
-            && !declares("CaptionClass")
+            && (under_class || !class)
             && self.declaring_extension(t, pos).is_none()
             && !self.extended(object)
             && self.translated_read_refusal(object, String::new).is_some();
@@ -675,7 +681,10 @@ impl Session {
         let text = self
             .app_translation(o.app as usize, &field_caption_unit(o, t, pos), &String::new)
             .ok()??;
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffImplicitFieldCaption);
+        al_builtins::assumptions::assume(match self.under_probe_language() && !class {
+            true => al_builtins::assumptions::Assumption::XliffImplicitFieldCaption,
+            false => al_builtins::assumptions::Assumption::CaptionClassFieldLanguage,
+        });
         Some(text)
     }
 
@@ -686,10 +695,7 @@ impl Session {
     /// literals, and any other language.
     fn caption_ml_without_unit(&self, t: &al_data::TableDef, pos: usize, ml: &str) -> Option<String> {
         let o = self.engine.program.objects.get(t.object as usize)?;
-        let shape = self.under_probe_language()
-            && self.field_property(t, pos, "Caption").is_none()
-            && !self.extended(t.object as usize);
-        if !shape {
+        if self.field_property(t, pos, "Caption").is_some() || self.extended(t.object as usize) {
             return None;
         }
         if self
@@ -699,9 +705,14 @@ impl Session {
         {
             return None;
         }
-        let (entry, _) = al_builtins::format::ml_entry_in_language(ml, TRANSLATED_CAPTIONS_PROBE_LANGUAGE).ok()?;
+        let language = al_builtins::format::FormatCtx::language(self);
+        let (entry, _) = al_builtins::format::ml_entry_in_language(ml, language).ok()?;
         let text = entry.unwrap_or_else(|| t.fields[pos].name.clone());
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionMlWithoutUnit);
+        let class = self.field_property(t, pos, "CaptionClass").is_some();
+        al_builtins::assumptions::assume(match self.under_probe_language() && !class {
+            true => al_builtins::assumptions::Assumption::XliffCaptionMlWithoutUnit,
+            false => al_builtins::assumptions::Assumption::CaptionClassFieldLanguage,
+        });
         Some(text)
     }
 

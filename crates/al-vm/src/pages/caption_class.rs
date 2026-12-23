@@ -214,25 +214,12 @@ impl Session {
     /// session language, and comes back unchanged when no subscriber resolves it (corpus the file header of corpus:"PS Caption Probe",
     /// CaptionClassTranslate_Expressions).
     /// The session keeps what it translated: the same text a second time comes back as before and raises no event, claimed or
-    /// not, until `SelectLatestVersion` (types/PSCaptionClass.al:94-115). Whether the kept caption holds after GlobalLanguage
-    /// changed is not pinned: refused.
+    /// not, until `SelectLatestVersion` (types/PSCaptionClass.al:94-115), per language (`kept_translation`).
     pub(crate) fn caption_class_translate(&mut self, text: &str) -> Result<String, Signal> {
         match self.caption_class_translate_deferring(text)? {
             (caption, None) => Ok(caption),
             (_, Some(why)) => unsupported(why),
         }
-    }
-
-    /// Whether `caption_class_translate` of `text`, a text `format::raises_resolve` holds for, would refuse before it raises an
-    /// event: a subscriber of UI Helper Triggers' CaptionClassTranslate (`caption_class_translate_refusal`), or a translation of
-    /// `text` the session made under another language (`caption_class_translate_unrefused`). Its other refusal is for a numeric
-    /// area (`setup_caption_refusal`).
-    pub(super) fn caption_class_translate_refuses_now(&self, text: &str) -> bool {
-        self.caption_class_translate_refusal().is_err()
-            || self
-                .caption_translations
-                .iter()
-                .any(|(t, language, _)| t == text && *language != self.global_language())
     }
 
     /// `caption_class_translate` with the refusal of `setup_caption_refusal` returned beside the caption.
@@ -246,50 +233,57 @@ impl Session {
     pub(super) fn caption_class_translate_unrefused(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
         let after = self.after_resolve_subscribed();
         let Some((area, expr)) = text.split_once(',') else {
-            if after {
-                return self.raise_unclaimed_after_resolve(text);
-            }
-            return Ok((text.to_string(), None));
+            // The empty text comes back unchanged (the file header of corpus:"PS Caption Probe"); that it raises no event is an
+            // assumption (docs/probes-needed.md).
+            return match after && !text.is_empty() {
+                true => self.raise_unclaimed_after_resolve(text).map(|caption| (caption, None)),
+                false => Ok((text.to_string(), None)),
+            };
         };
-        if area == "3" && !after {
-            return Ok((expr.to_string(), None));
-        }
-        // An area 3 text is kept per language: a language that has not translated it yet raises the event again
-        // (corpus:"LT Y71 Caption Class Events" CaptionClass_LanguageChangedBetweenOpens: `lang_1036_second|log`, `lang_1031_third|log` empty).
         if area == "3" {
-            let language = self.global_language();
-            if let Some((_, _, caption)) = self
-                .caption_translations
-                .iter()
-                .find(|(t, l, _)| t == text && *l == language)
-            {
-                return Ok((caption.clone(), None));
-            }
-            let caption = self.raise_after_caption_class_resolve(text, expr.to_string())?;
-            self.caption_translations
-                .push((text.to_string(), language, caption.clone()));
+            // Area 3 raises only OnAfterCaptionClassResolve, with the text after the comma (corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange
+            // `area3_x3|log`, kept for the session: `area3_x3_again|log` empty).
+            let caption = match after {
+                true => self.kept_translation(text, |s| s.raise_after_caption_class_resolve(text, expr.to_string()))?,
+                false => expr.to_string(),
+            };
             return Ok((caption, None));
         }
-        if let Some((_, language, caption)) = self.caption_translations.iter().find(|(t, _, _)| t == text) {
-            if *language != self.global_language() {
-                return unsupported(
-                    "CaptionClassTranslate of a text translated before GlobalLanguage changed (whether BC translates it again is not pinned)",
-                );
+        let caption = self.kept_translation(text, |s| {
+            if matches!(area.trim(), "1" | "101") && !s.gl_setup_written {
+                s.setup_caption_read_early = true;
             }
-            let caption = caption.clone();
-            let why = self.setup_caption_refusal(area, text, &caption);
-            return Ok((caption, why));
-        }
-        if matches!(area.trim(), "1" | "101") && !self.gl_setup_written {
-            self.setup_caption_read_early = true;
-        }
-        // Area 3 raises only OnAfterCaptionClassResolve, with the text after the comma (corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange
-        // `area3_x3|log`, kept for the session: `area3_x3_again|log` empty).
-        let caption = self.raise_resolve_caption_class(area, expr, text)?;
-        self.caption_translations
-            .push((text.to_string(), self.global_language(), caption.clone()));
+            s.raise_resolve_caption_class(area, expr, text)
+        })?;
         let why = self.setup_caption_refusal(area, text, &caption);
         Ok((caption, why))
+    }
+
+    /// The session's translation of `text` in the session language, else the one `translate` gives, which the session keeps: per
+    /// text and language, so another language raises the event again and the first one's caption stays
+    /// (corpus:"LT Y71 Caption Class Events" CaptionClass_LanguageChangedBetweenOpens for area 3: `lang_1036_second|log`,
+    /// `lang_1031_third|log` empty; every other area: assumption `caption-class-field-language`).
+    fn kept_translation(
+        &mut self,
+        text: &str,
+        translate: impl FnOnce(&mut Self) -> Result<String, Signal>,
+    ) -> Result<String, Signal> {
+        let language = self.global_language();
+        let of_text = |s: &Self| -> Vec<(i32, String)> {
+            let kept = s.caption_translations.iter().filter(|(t, ..)| t == text);
+            kept.map(|(_, l, caption)| (*l, caption.clone())).collect()
+        };
+        let kept = of_text(self);
+        if !text.starts_with("3,") && kept.iter().any(|(l, _)| *l != language) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        }
+        if let Some((_, caption)) = kept.into_iter().find(|(l, _)| *l == language) {
+            return Ok(caption);
+        }
+        let caption = translate(self)?;
+        self.caption_translations
+            .push((text.to_string(), language, caption.clone()));
+        Ok(caption)
     }
 
     /// A table field's CaptionClass with no comma while a subscriber listens to OnAfterCaptionClassResolve: the first read raises
@@ -298,24 +292,8 @@ impl Session {
     /// OnResolveCaptionClass is not raised for it (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms `CCAOCA` ev=none, with the static
     /// OnAfterCaptionClassResolve subscriber of corpus:"LT WC Ext Caption Resolve" in the same run). An empty area raises both events
     /// (`caption_class_translate_unrefused`).
-    fn raise_unclaimed_after_resolve(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
-        if text.is_empty() {
-            // The empty text comes back unchanged (the file header of corpus:"PS Caption Probe"); that it raises no event is an assumption
-            // (docs/probes-needed.md).
-            return Ok((String::new(), None));
-        }
-        if let Some((_, language, caption)) = self.caption_translations.iter().find(|(t, _, _)| t == text) {
-            if *language != self.global_language() {
-                return unsupported(
-                    "CaptionClassTranslate of a text translated before GlobalLanguage changed (whether BC translates it again is not pinned)",
-                );
-            }
-            return Ok((caption.clone(), None));
-        }
-        let caption = self.raise_after_caption_class_resolve(text, text.to_string())?;
-        self.caption_translations
-            .push((text.to_string(), self.global_language(), caption.clone()));
-        Ok((caption, None))
+    fn raise_unclaimed_after_resolve(&mut self, text: &str) -> Result<String, Signal> {
+        self.kept_translation(text, |s| s.raise_after_caption_class_resolve(text, text.to_string()))
     }
 
     /// Base Application resolves areas 1 (dimensions) and 101 (currencies) from General Ledger Setup. The corpus database

@@ -240,6 +240,7 @@ closed_check! {
     empty_selection_given: !*empty_selection_given,
     row_before_write: row_before_write.is_none(),
     write_caption_refusal: write_caption_refusal.is_none(),
+    open_language: open_language.is_none(),
     part_refind_forward: !*part_refind_forward,
     gone_view_list: !*gone_view_list,
     gone_temp_list: !*gone_temp_list,
