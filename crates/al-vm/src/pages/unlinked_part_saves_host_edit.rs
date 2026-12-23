@@ -342,16 +342,13 @@ impl Session {
             return Ok(None);
         }
         let hrec = self.page_rec(host);
-        let Some(stored) = self.gate_read(|s| s.stored_row(&hrec))? else {
+        let Some(stored) = self.stored_row(&hrec)? else {
             return Ok(None);
         };
         let fields = hrec.borrow().fields.to_vec();
         let key_blank = matches!(stored.first(), Some(Value::Code(k)) if k.is_empty());
         let changed: Vec<usize> = (0..fields.len().max(stored.len()))
-            // The test-suite table has a Blob field, which no value compare reads.
-            .filter(|&i| {
-                !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_but_unwritten_blobs(a, b))
-            })
+            .filter(|&i| !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_values(a, b)))
             .collect();
         Ok((key_blank && changed == [NAME]).then_some(typed))
     }
