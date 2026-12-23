@@ -50,6 +50,8 @@ pub(crate) enum LibraryNode {
     },
     ErrorInfo(Box<ErrorInfoNode>),
     Json(Box<super::json::JsonFrozen>),
+    /// A Json variable object over the node it is on.
+    JsonVar(NodeId),
     Owned(OwnedLibrary),
 }
 
@@ -180,8 +182,7 @@ impl Walker<'_> {
             | L::TestHttpRequest(_)
             | L::TestHttpResponse(_) => return Err(deferred(path, &kind.to_string())),
             L::FilterPageBuilder(_) => return Err(deferred(path, "FilterPageBuilder")),
-            // A variable of its own over a node a copy shares (`json::wrapper_copy`): the image has no form for it yet.
-            L::JsonVar(_) => return Err(deferred(path, "Json variable over a shared node")),
+            L::JsonVar(node) => N::JsonVar(self.json_var(node, path)?),
             L::DataTransferPlan(_) => return Err(deferred(path, "DataTransfer plan")),
             L::HttpClient(_) => return Err(never(path, "HttpClient")),
             L::File(_) => return Err(never(path, "File")),
@@ -278,6 +279,7 @@ impl Maker<'_> {
             },
             N::ErrorInfo(e) => L::ErrorInfo(self.error_info(e)),
             N::Json(j) => self.json(j),
+            N::JsonVar(node) => L::JsonVar(self.json_var_node(*node)),
             N::Owned(o) => match o {
                 OwnedLibrary::EmptiedRef(e) => L::EmptiedRef(*e),
                 OwnedLibrary::HandlerContext(c) => L::HandlerContext(c.clone()),

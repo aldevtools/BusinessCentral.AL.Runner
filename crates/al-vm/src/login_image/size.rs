@@ -173,6 +173,7 @@ fn library_heap(l: &LibraryNode) -> usize {
         LibraryNode::UserNameFieldRef { value, .. } => value.as_ref().map_or(0, String::len),
         LibraryNode::Json(j) => j.heap_bytes(),
         LibraryNode::Empty(_)
+        | LibraryNode::JsonVar(_)
         | LibraryNode::ClearedStream
         | LibraryNode::XmlNodeOfUnassignedElement
         | LibraryNode::ClosedRecordRef
