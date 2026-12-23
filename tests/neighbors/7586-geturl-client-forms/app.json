@@ -1,0 +1,10 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-758600000001",
+  "name": "Neighbors 7586 GetUrl client forms",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50200, "to": 50249 }]
+}
