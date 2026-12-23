@@ -97,9 +97,21 @@ codeunit 69351 "Neighbors Prompt Kept Main"
     begin
         Prompts := 0;
         Chosen := 1;
-        if not TrySend('https://lt-n.invalid') then
-            Error('try failed');
-        Expect('none', Row());
+        if TrySend('https://lt-n.invalid') then
+            Error('try succeeded');
+        Expect('HttpRequest:Socket none', GetLastErrorCode() + ' ' + Row());
+    end;
+
+    [Test]
+    [HandlerFunctions('Menu')]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure BlockAlways_InTryFunction_HandlerStaysUnrun()
+    begin
+        Prompts := 0;
+        Chosen := 3;
+        if TrySend('https://lt-n.invalid') then
+            Error('try succeeded');
+        Expect('HttpRequest:Socket none', GetLastErrorCode() + ' ' + Row());
     end;
 
     [Test]

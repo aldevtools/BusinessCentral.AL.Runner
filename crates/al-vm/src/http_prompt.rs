@@ -3,16 +3,14 @@
 //! The row is an ordinary transactional write, so rollback, Commit and later tests follow from the store. The texts and what
 //! each answer leaves are `al_builtins::http`'s. Entry point: `Session::prompted_request`.
 //!
-//! Unpinned: corpus PR 1958 and its follow-up (assumption `http-outbound-prompt`).
+//! Unpinned: corpus PRs 1958 and 2565 (assumption `http-outbound-prompt`).
 
 use crate::Session;
 use crate::http::{failed_response, real_request};
 use crate::platform::{blank, pos};
 use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
-use al_builtins::http::{
-    PROMPT_OPTIONS, blocked, failed_after_allow, failure_without_connection, prompt_instruction,
-};
+use al_builtins::http::{PROMPT_OPTIONS, blocked, failed_after_allow, failure_without_connection, prompt_instruction};
 use al_builtins::native::Signal;
 use al_builtins::value::{TestHttpResponseState, Value};
 use al_data::Store;
@@ -68,24 +66,22 @@ impl Session {
             3 => (false, true),
             _ => (false, false),
         };
-        let failed = if allow {
-            // "Allow Always" inside a TryFunction is a lock timeout on BC, not served.
-            let served = if always && self.tx.try_depth > 0 {
-                None
-            } else {
-                let target = self.engine.target.as_ref();
-                let connection = al_version::prompt_allow_once_connection_error(target);
-                failed_after_allow(url, !always, inherited_in(target, connection))
-            };
-            let Some(failed) = served else {
-                if !ran_before {
-                    self.ui_handler_not_run(UiKind::StrMenu);
-                }
-                return real_request(url);
-            };
-            failed
+        // An "Always" answer inside a TryFunction is not served: on BC "Allow Always" is a lock timeout there, and "Block Always"
+        // gave that in one run and wrote the row in another (corpus PR 2565).
+        let served = if always && self.tx.try_depth > 0 {
+            None
+        } else if allow {
+            let target = self.engine.target.as_ref();
+            let connection = al_version::prompt_allow_once_connection_error(target);
+            failed_after_allow(url, !always, inherited_in(target, connection))
         } else {
-            blocked()
+            Some(blocked())
+        };
+        let Some(failed) = served else {
+            if !ran_before {
+                self.ui_handler_not_run(UiKind::StrMenu);
+            }
+            return real_request(url);
         };
         if always {
             let mut row = blank(&setting);

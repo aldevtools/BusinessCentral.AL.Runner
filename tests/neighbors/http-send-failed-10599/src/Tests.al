@@ -208,18 +208,6 @@ codeunit 69350 "Neighbors Send Prompt"
     end;
 
     [Test]
-    [HandlerFunctions('Menu')]
-    [TransactionModel(TransactionModel::AutoRollback)]
-    procedure BlockAlways_InTryFunction_WritesRow()
-    begin
-        Prompts := 0;
-        Chosen := 3;
-        if not TrySend('https://lt-n.invalid') then
-            Error('try failed');
-        Expect('false', Row());
-    end;
-
-    [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure RowBlock_NoHandler()
     begin
