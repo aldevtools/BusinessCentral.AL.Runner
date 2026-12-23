@@ -64,6 +64,10 @@ codeunit 50904 "NBC Tests"
     [Test] procedure V17_RecordToArrayElement() begin Raises('V17', false); end;
     [Test] procedure V18_RecordToInterface() begin Raises('V18', false); end;
     [Test] procedure V20_TemporaryRecord() begin Runs('V20', false); end;
+    [Test] procedure V22_ExitRecordDiscarded() begin Raises('V22', true); end;
+    [Test] procedure V23_ExitFilledDiscarded() begin Raises('V23', true); end;
+    [Test] procedure V24_FilledToValueRecordParameter() begin Raises('V24', false); end;
+    [Test] procedure V25_TemporaryRecordToPublisher() begin Runs('V25', true); end;
 
     [Test]
     procedure V19_RecordToUsedTryFunction()
@@ -139,6 +143,10 @@ codeunit 50904 "NBC Tests"
             'V17': Holders[1] := Row;
             'V18': begin Taker := Callee; Taker.Take(Row); end;
             'V20': begin Dest := TemporaryRow; Held := Dest; end;
+            'V22': ReturnRow();
+            'V23': ReturnSource();
+            'V24': IgnoreRecord(Source);
+            'V25': Callee.OnTake(TemporaryRow);
         end;
     end;
 

@@ -19,3 +19,6 @@ NBC Tests::V16_ExitFilledIntoLocalVariant	ASSUMED recordref-gettable-crm-connect
 NBC Tests::V17_RecordToArrayElement	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V17)
 NBC Tests::V18_RecordToInterface	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V18)
 NBC Tests::V19_RecordToUsedTryFunction	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V19)
+NBC Tests::V22_ExitRecordDiscarded	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V22)
+NBC Tests::V23_ExitFilledDiscarded	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V23)
+NBC Tests::V24_FilledToValueRecordParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V24)
