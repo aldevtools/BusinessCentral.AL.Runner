@@ -49,15 +49,15 @@ impl Session {
         let Some(classes) = self.literal_field_classes_at_open(st) else {
             return Ok(());
         };
-        if self.global_language() != 1033 {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        // The literal Card of corpus PR 1942 (`note_own_area_bindings`); an open carries no other mark (`note_translation_read`).
+        let table = self.page_rec(st).borrow().table as usize;
+        if self.table_code_is(table, &[]) && self.own_area_pinned_page(st)? == Some(PageType::Card) {
+            self.note_own_area_bindings();
         }
-        self.note_own_area_bindings();
         // With an expression beside them the literals wait for the passes that run it (`caption_open_pass`). A control with a
         // CaptionClass of its own keeps the literals first: its place in that order is not measured.
         let engine = self.engine();
         let own_class = (page_of(&engine, st).controls.iter()).any(|c| c.prop("captionclass").is_some());
-        let table = self.page_rec(st).borrow().table as usize;
         let expression = (engine.program.objects[table].table.iter().flat_map(|t| &t.fields)).any(|f| {
             (f.properties.iter())
                 .any(|(k, raw)| k.eq_ignore_ascii_case("CaptionClass") && crate::recmeta::string_literal(raw).is_none())
@@ -77,9 +77,15 @@ impl Session {
             return Ok(());
         }
         // The pin's subscriber shows no dialog and raises no error; what BC does with one at the open is not measured.
+        let kept = self.kept_caption(class).is_some();
         let (caption, unknown) = self.with_caption_dialogs(CaptionDialogs::Refused, |this| {
-            this.caption_class_translate_deferring(class)
+            this.refuse_caption_class_translate(class)?;
+            this.translated_class(class)
         })?;
+        if !kept {
+            let language = self.global_language();
+            self.pages.open_translations.push((class.to_string(), language));
+        }
         // A caption the runtime cannot know is refused where it is read.
         if unknown.is_some() || pos.is_none() {
             return Ok(());

@@ -150,6 +150,12 @@ impl Session {
     /// `caption_class_translate_deferring` without the refusal for a `UI Helper Triggers` subscriber: for the callers that
     /// pin what that event does (`ui_caption_translate.rs`).
     pub(super) fn caption_class_translate_unrefused(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
+        self.note_translation_read(text);
+        self.translated_class(text)
+    }
+
+    /// The session's translation of `text`, for a reader (`caption_class_translate_unrefused`) or a page open (`translate_at_open`).
+    pub(super) fn translated_class(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
         let after = self.after_resolve_subscribed();
         let Some((area, expr)) = text.split_once(',') else {
             // The empty text comes back unchanged (the file header of corpus:"PS Caption Probe"); that it raises no event is an
@@ -187,25 +193,53 @@ impl Session {
         text: &str,
         translate: impl FnOnce(&mut Self) -> Result<String, Signal>,
     ) -> Result<String, Signal> {
-        let language = self.global_language();
-        let of_text = |s: &Self| -> Vec<(i32, String)> {
-            let kept = s.caption_translations.iter().filter(|(t, ..)| t == text);
-            kept.map(|(_, l, caption)| (*l, caption.clone())).collect()
-        };
-        let kept = of_text(self);
-        if !text.starts_with("3,") && kept.iter().any(|(l, _)| *l != language) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-        }
-        if let Some((_, caption)) = kept.into_iter().find(|(l, _)| *l == language) {
-            if (self.pages.unraised_translations.iter()).any(|(t, l)| t == text && *l == language) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-            }
+        if let Some(caption) = self.kept_caption(text) {
             return Ok(caption);
         }
         let caption = translate(self)?;
+        let language = self.global_language();
         self.caption_translations
             .push((text.to_string(), language, caption.clone()));
         Ok(caption)
+    }
+
+    /// The caption the session keeps for `text` in the session language.
+    pub(super) fn kept_caption(&self, text: &str) -> Option<String> {
+        let language = self.global_language();
+        let mut kept = self.caption_translations.iter();
+        (kept.find(|(t, l, _)| t == text && *l == language)).map(|(_, _, caption)| caption.clone())
+    }
+
+    /// A reader takes the translation of `text`, with the assumption `caption-class-field-language` for a text first read under
+    /// another language and for one an open kept without asking an OnAfterCaptionClassResolve subscriber that listens now. The
+    /// translations only a page open made (`Pages::open_translations`) count from their first reader on: the open itself
+    /// carries no mark, a test that reads no caption does not depend on them.
+    pub(super) fn note_translation_read(&mut self, text: &str) {
+        let language = self.global_language();
+        let by_open = |s: &Self, l: i32| (s.pages.open_translations.iter()).any(|(t, o)| t == text && *o == l);
+        let first_read = (self.caption_translations.iter())
+            .find(|(t, l, _)| t == text && !by_open(self, *l))
+            .map(|(_, l, _)| *l);
+        let own_by_open = by_open(self, language);
+        let unasked = own_by_open && !super::format::raises_resolve(text) && self.after_resolve_subscribed();
+        if unasked || !text.starts_with("3,") && first_read.is_some_and(|l| l != language) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        }
+        if own_by_open {
+            let this = |t: &String, l: i32| t == text && l == language;
+            self.pages.open_translations.retain(|(t, l)| !this(t, *l));
+            // In the order of the first reads.
+            if let Some(at) = self.caption_translations.iter().position(|(t, l, _)| this(t, *l)) {
+                let kept = self.caption_translations.remove(at);
+                self.caption_translations.push(kept);
+            }
+        }
+    }
+
+    /// SelectLatestVersion drops every kept translation, of every language (corpus:"PS Caption Probe"/CY_CaptionClassTranslate_Cache_And_SelectLatestVersion).
+    pub(crate) fn drop_caption_translations(&mut self) {
+        self.caption_translations.clear();
+        self.pages.open_translations.clear();
     }
 
     /// A page open keeps a text of area 3 or with no comma like any other translation, so an OnAfterCaptionClassResolve
@@ -219,13 +253,12 @@ impl Session {
         };
         let declared = (self.engine.events).is_subscribed(crate::events::CAPTION_CLASS, "onaftercaptionclassresolve");
         let language = self.global_language();
-        let kept = |s: &Self| (s.caption_translations.iter()).any(|(t, l, _)| t == text && *l == language);
-        if caption.is_empty() || !declared || self.after_resolve_subscribed() || kept(self) {
+        if caption.is_empty() || !declared || self.after_resolve_subscribed() || self.kept_caption(text).is_some() {
             return;
         }
         let caption = caption.to_string();
         self.caption_translations.push((text.to_string(), language, caption));
-        self.pages.unraised_translations.push((text.to_string(), language));
+        self.pages.open_translations.push((text.to_string(), language));
     }
 
     /// A table field's CaptionClass with no comma while a subscriber listens to OnAfterCaptionClassResolve: the first read raises

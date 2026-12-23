@@ -202,6 +202,7 @@ impl Session {
         // and raise nothing (corpus:"REC LiteralFieldCapti Tests"/LiteralFieldCaptionReadsUseOneResolution).
         let prior = st.borrow().control_captions.iter().find(|(i, ..)| *i == idx).cloned();
         if let Some((_, _, caption)) = prior {
+            self.note_translation_read(&class);
             return Ok(caption);
         }
         let caption = self.caption_class_text(st, &class)?;

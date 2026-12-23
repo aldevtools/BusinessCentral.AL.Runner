@@ -352,7 +352,8 @@ impl Session {
 
     /// One pass of a page open over the CaptionClass fields of the source table: `run` runs an expression with the empty record.
     /// With literals waiting (`PageState::open_pass_literals`) the pass goes in field order, a literal is translated and so is
-    /// the text an expression gave; a text the session keeps raises nothing (assumption `caption-class-field-language`).
+    /// the text an expression gave; a text the session keeps raises nothing (assumption `caption-class-field-language`, whose mark
+    /// a reader of a caption sets: `note_translation_read`).
     fn caption_open_pass(
         &mut self,
         st: &St,
@@ -361,9 +362,6 @@ impl Session {
     ) -> Result<(), Signal> {
         let waiting = st.borrow().open_pass_literals.clone();
         let mut literals = waiting.iter().flat_map(|l| l.iter()).peekable();
-        if waiting.is_some() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
-        }
         for (pos, expr) in exprs {
             while let Some((at, class)) = literals.next_if(|(at, _)| at < pos) {
                 self.translate_at_open(st, Some(*at), class)?;
