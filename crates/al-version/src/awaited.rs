@@ -52,6 +52,20 @@ pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
+/// (code `Evaluate:Argument`): `false` on 27, which raises `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` with
+/// code `Argument`, `true` on 28 and 29 (open corpus PR 2531,
+/// tests/al-language/recordref-fieldref/fieldref/FieldRefMediaWrittenForms.al `AssertEvaluate`). A major the probe did not
+/// measure inherits the nearest one ([`resolve_for`]).
+pub fn fieldref_media_variant_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
 /// emptied it and left it hidden (corpus:"PG6 HJ Journal Shape", the `#if BC29PLUS` guards of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose,
@@ -326,6 +340,19 @@ mod tests {
 
     fn target(v: &str) -> Target {
         Target::for_bc(crate::BcVersion::parse(v).unwrap())
+    }
+
+    #[test]
+    fn a_variant_into_a_media_field_raises_the_evaluate_error_from_28() {
+        let at = |v: &str| {
+            let r = fieldref_media_variant_evaluate_error(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (false, false));
+        assert_eq!(at("28.5"), (true, false));
+        assert_eq!(at("29.0"), (true, false));
+        assert_eq!(at("30.0"), (true, true));
+        assert!(fieldref_media_variant_evaluate_error(None).value);
     }
 
     #[test]

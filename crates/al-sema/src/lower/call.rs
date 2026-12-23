@@ -366,11 +366,11 @@ impl Lowerer<'_> {
     }
 
     /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant, then the
-    /// value of `FieldRef.Value(X)` with its `receiver` ([`Self::fieldref_value_written_id`]).
+    /// value of `FieldRef.Value(X)` or `FieldRef.Validate(X)` with its `receiver` ([`Self::fieldref_written_id`]).
     fn typed_argument_id(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> Option<&'static str> {
         self.record_id_argument_id(id, args)
             .or_else(|| self.variant_argument_id(id, args))
-            .or_else(|| (id == "FieldRef.Value#1").then(|| self.fieldref_value_written_id(receiver, args.first()))?)
+            .or_else(|| self.fieldref_written_id(id, receiver, args.first()))
     }
 
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
@@ -395,8 +395,40 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by how the
-    /// write is written (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
+    /// The id for a write of `value` through `FieldRef.Value#1` (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`)
+    /// or `FieldRef.Validate#1` (`FR.Validate(X)`, and `FR.Validate := X`, which lowers as the call: `is_assign_call`) by how
+    /// the value is written, `None` for a written form no rule reads. A `FieldRef.Value()`
+    /// call is told apart first (BC reads it as the value of its field, although it types like a Variant), then a Variant, then
+    /// a Text, Code or Label (al-vm `fieldref_media_text`); an Integer named alone goes to [`Self::fieldref_value_written_id`].
+    pub(super) fn fieldref_written_id(
+        &self,
+        id: &str,
+        receiver: Option<&SyntaxNode>,
+        value: Option<&SyntaxNode>,
+    ) -> Option<&'static str> {
+        let setter = match id {
+            "FieldRef.Value#1" => true,
+            "FieldRef.Validate#1" => false,
+            _ => return None,
+        };
+        let mut written = value?.clone();
+        while written.kind() == SyntaxKind::ParenExpr {
+            written = written.children().next()?;
+        }
+        let ids = if self.is_fieldref_value(&written) {
+            ["FieldRef.ValueFieldRefValue#1", "FieldRef.ValidateFieldRefValue#1"]
+        } else {
+            match self.ty_of(&written) {
+                Ty::Variant => ["FieldRef.ValueVariant#1", "FieldRef.ValidateVariant#1"],
+                Ty::Text(_) | Ty::Code(_) | Ty::Label => ["FieldRef.ValueText#1", "FieldRef.ValidateText#1"],
+                _ if setter => return self.fieldref_value_written_id(receiver, value),
+                _ => return None,
+            }
+        };
+        Some(ids[usize::from(!setter)])
+    }
+
+    /// The id for the `FieldRef.Value#1` setter of an Integer written as such (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
     /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
     ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
     ///   FvcIntegerIntoDateRecordStates.al:39-47),
