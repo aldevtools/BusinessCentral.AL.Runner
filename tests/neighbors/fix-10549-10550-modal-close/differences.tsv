@@ -37,3 +37,4 @@ NB Marked Tests 64766::Marked_GoToUnmarkedAfterAction	ASSUMED marked-only-after-
 NB Marked Tests 64767::Marked_ZeroMarks_First	ASSUMED marked-only-after-action (corpus PR 2412)
 NB Marked Tests 64768::Marked_ZeroMarks_New	ASSUMED marked-only-after-action (corpus PR 2412)
 NB Marked Tests 64769::Marked_NineteenMarks	ASSUMED marked-only-after-action (corpus PR 2412)
+CRD Close Tests 64722::Dialog_RunModal_Vetoed_SecondRunAfterHandlerReturned	ASSUMED dialog-close-refused (corpus PR 2412)

@@ -88,8 +88,8 @@ impl Session {
     }
 
     /// A Page variable's `Run()` with no other call on the page, of a StandardDialog (whatever its handler did,
-    /// DialogCloseRefused.al:164 _HandlerNone, :187 _HandlerOk, :210 _HandlerCancel) or of a Card whose handler invoked no
-    /// action (:603 Card_Run_CloseVetoed_HandlerNone).
+    /// DialogCloseRefused.al:164 _HandlerNone, :187 _HandlerOk, :210 _HandlerCancel) or of a Card whose handler had no close
+    /// of its own refused (:603 Card_Run_CloseVetoed_HandlerNone).
     fn refused_run_measured(&self, st: &St, vetoed_in_handler: bool) -> bool {
         let variable_run = st.borrow().page_run.as_ref().is_some_and(|r| r.is_variable_run_only());
         variable_run
