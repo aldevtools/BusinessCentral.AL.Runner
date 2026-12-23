@@ -1,5 +1,0 @@
-# key	entry
-TR Rename Tests::EmptyReferencingTableRenames	PINNED corpus:"LT Y65 Rename Const Relation"/Y65_Rename_Reporter_Item no referencing row, so nothing to rewrite
-TR Rename Tests::FieldRowOtherColumnReads	PINNED corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_FilterAndGetBySystemId the other columns of the row read
-TR Empty Holder Tests::BothKeysFitTheShortFieldRenames	PINNED corpus:"LT Y65 Rename Const Relation"/Y65_Rename_Reporter_Item no referencing row, both keys fit the field, so neither relation error can come
-TR Empty Holder Tests::RecordRefRenames	PINNED corpus:"LT Y65 Rename Const Relation"/Y65_Rename_Reporter_Item no referencing row, the same Rename through a RecordRef
