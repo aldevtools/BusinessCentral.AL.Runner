@@ -103,8 +103,9 @@ pub(crate) struct EventStats {
     /// How far before the run clock the session logged in, while it runs install code, else 0
     /// (`Session::move_install_clock`, its one writer).
     pub install_lead_ms: std::cell::Cell<i64>,
-    /// The end of the install code the session's data comes from (`Session::move_install_clock`, `Baseline::install_end`).
-    pub install_end: std::cell::Cell<Option<i64>>,
+    /// The start of the first and the end of the last install code the session's data comes from (`Session::move_install_clock`,
+    /// `Baseline::install_span`): every row install code wrote is stamped in it.
+    pub install_span: std::cell::Cell<Option<(i64, i64)>>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
     /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
@@ -118,7 +119,7 @@ impl EventStats {
     /// else after the install code its data comes from (ADR-045 amendment 2026-12-23).
     pub fn login_millis(&self, start: i64) -> i64 {
         match self.install_lead_ms.get() {
-            0 => self.install_end.get().map_or(start, |end| start.max(end + 1)),
+            0 => self.install_span.get().map_or(start, |(_, end)| start.max(end + 1)),
             lead => start - lead,
         }
     }

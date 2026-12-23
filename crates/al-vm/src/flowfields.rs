@@ -782,8 +782,6 @@ impl Session {
         // The source table is read even when the record holding the FlowField is temporary.
         self.note_indirect_read(src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
-        let read = calc.field.into_iter().chain(filters.iter().map(|f| f.field));
-        self.mark_created_read(&src_t, read);
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
         self.note_indirect_read_of_queue(calc.table, rec.borrow().company.as_deref(), true, "a FlowField read")?;
@@ -792,6 +790,8 @@ impl Session {
             self.permission_gate_flowfield(rec, calc.table, stack)?;
         }
         let cx = self.cx_for(rec, &src_t)?;
+        let read = calc.field.into_iter().chain(filters.iter().map(|f| f.field));
+        self.mark_created_read(&cx, &src_t, read);
         self.refuse_filter_over_rolled(&cx, &src_t, &filters)?;
         let src_fields = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
         let (stored, flow): (Vec<FieldFilter>, Vec<FieldFilter>) = filters

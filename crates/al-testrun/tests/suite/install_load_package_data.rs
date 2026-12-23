@@ -187,10 +187,9 @@ fn load_package_data_inserts_the_rows_of_the_data_file_without_the_table_trigger
     assert_eq!(out, Outcome::Pass);
 }
 
-/// A second install routine adds rows to the table, so its order rests on assumption `install-row-created-at`: a row the load
-/// added keeps the refusal of SystemCreatedAt, the row the routine added is served.
+/// A row the load added is stamped at the load, as a row an Insert adds (assumption `install-row-created-at`).
 #[test]
-fn created_at_of_a_loaded_row_stays_refused_where_the_other_rows_are_served() {
+fn created_at_of_a_loaded_row_is_served_and_marked() {
     const MORE: &str = r#"
 codeunit 50204 "LD Second"
 {
@@ -205,18 +204,15 @@ codeunit 50205 "LD Stamp Tests"
 }
 "#;
     let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
-    let added = with_data(file.clone(), MORE, "Added");
-    assert_eq!(added.outcome, Outcome::Pass);
-    assert_eq!(
-        added.assumptions,
-        vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt]
-    );
-    let loaded = with_data(file, MORE, "Loaded");
-    assert!(
-        matches!(&loaded.outcome, Outcome::NotRun(why) if why.contains("SystemCreatedAt of a row of LD Row")),
-        "{:?}",
-        loaded.outcome
-    );
+    for test in ["Added", "Loaded"] {
+        let r = with_data(file.clone(), MORE, test);
+        assert_eq!(r.outcome, Outcome::Pass, "{test}");
+        assert_eq!(
+            r.assumptions,
+            vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt],
+            "{test}"
+        );
+    }
 }
 
 #[test]

@@ -67,9 +67,13 @@ impl Session {
             let lead = INSTALL_LEAD_MS.min(now.rem_euclid(MS_PER_DAY)).min(since_stamp);
             stats.install_lead_ms.set(lead);
             self.waited_ms -= lead;
+            // The end is not known yet: nothing older than the clock logs in after it.
+            let span = stats.install_span.get().unwrap_or((now - lead, i64::MIN));
+            stats.install_span.set(Some(span));
         } else {
             self.last_stamp = self.last_stamp.max(now);
-            stats.install_end.set(Some(self.last_stamp));
+            let from = stats.install_span.get().map_or(now, |(from, _)| from);
+            stats.install_span.set(Some((from, self.last_stamp)));
             self.waited_ms += stats.install_lead_ms.take();
             self.start_after_last_stamp();
         }

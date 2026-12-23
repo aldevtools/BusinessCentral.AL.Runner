@@ -302,11 +302,68 @@ fn result_with_platform(src: &str, test: &str) -> TestResult {
     )
 }
 
-/// With one install routine the order of the rows is known: a sort on the stamp says nothing the lead could change.
+/// How many install routines the app has does not matter: the mark follows the stamp.
 #[test]
-fn a_sort_on_the_stamp_of_a_one_routine_table_is_a_clean_pass() {
-    let r = one_routine("Sorted");
-    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
+fn a_sort_on_the_stamp_of_a_one_routine_table_is_marked() {
+    passes_marked(&one_routine("Sorted"));
+}
+
+/// The result of a test with the body `body` (variables: A of table Row, T temporary, Q of query Joined).
+fn body(body: &str) -> TestResult {
+    let more = format!(
+        r#"
+table 50314 "Free" {{ fields {{ field(1; Id; Integer) {{ }} field(2; At; DateTime) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+query 50315 "Filtered" {{ elements {{ dataitem(R; "Row") {{ DataItemTableFilter = SystemCreatedAt = filter(<> ''); column(Id; Id) {{ }} }} }} }}
+query 50316 "Linked" {{ elements {{ dataitem(F; "Free") {{ column(FreeId; Id) {{ }}
+    dataitem(R; "Row") {{ DataItemLink = SystemCreatedAt = F.At; column(Id; Id) {{ }} }} }} }} }}
+query 50317 "Up" {{ elements {{ dataitem(R; "Row") {{ column(Id; Id) {{ }}
+    dataitem(F; "Free") {{ DataItemLink = At = R.SystemCreatedAt; column(FreeId; Id) {{ }} }} }} }} }}
+codeunit 50318 "Body Tests"
+{{
+    Subtype = Test;
+    [Test] procedure Body() var A: Record "Row"; T: Record "Row" temporary; F: Record "Free"; Q1: Query "Filtered"; Q2: Query "Linked"; Q3: Query "Up"; begin {body} end;
+}}
+"#
+    );
+    with(CHECKED, CHECKED, &more, "Body")
+}
+
+/// The stamp tells who wrote the row: also in a temporary copy, and after the test changed the row.
+#[test]
+fn the_stamp_of_a_copied_or_changed_install_row_is_marked() {
+    for read in [
+        "A.Get(1); T := A; T.Insert(); T.Get(1); if T.SystemCreatedAt = 0DT then Error('blank');",
+        "A.Get(1); T := A; T.Insert(); T.SetCurrentKey(SystemCreatedAt); T.FindFirst();",
+        "A.Get(1); T := A; T.Insert(); T.SetFilter(SystemCreatedAt, '<>%1', 0DT); if T.Count = 0 then Error('none');",
+        "A.Get(1); A.Login := CurrentDateTime; A.Modify(); A.Get(1); if A.SystemCreatedAt = 0DT then Error('blank');",
+        "A.Get(1); A.Login := CurrentDateTime; A.Modify(); A.SetCurrentKey(SystemCreatedAt); A.FindFirst();",
+    ] {
+        passes_marked(&body(read));
+    }
+}
+
+/// Rows of the test in the same table, or in another one, have stamps of the test.
+#[test]
+fn the_stamp_of_a_row_the_test_added_is_a_clean_pass() {
+    for read in [
+        "A.Id := 9; A.Insert(); A.Get(9); if A.SystemCreatedAt = 0DT then Error('blank');",
+        "A.DeleteAll(); A.Id := 9; A.Insert(); A.SetCurrentKey(SystemCreatedAt); A.FindFirst();",
+        "F.Id := 9; F.Insert(); F.SetCurrentKey(SystemCreatedAt); F.FindFirst(); if F.Next() <> 0 then Error('two');",
+    ] {
+        let r = body(read);
+        assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]), "{read}");
+    }
+}
+
+#[test]
+fn a_query_filtered_or_linked_on_the_stamp_is_marked() {
+    for read in [
+        "Q1.Open(); if Q1.Read() then;",
+        "Q2.Open(); if Q2.Read() then;",
+        "Q3.Open(); if Q3.Read() then;",
+    ] {
+        passes_marked(&body(read));
+    }
 }
 
 /// The row is older than the login only because install code ran before the run clock.

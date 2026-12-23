@@ -38,6 +38,7 @@ mod row_changes_tests;
 mod source_stamps;
 #[cfg(test)]
 mod source_stamps_tests;
+mod stamp_range;
 #[cfg(test)]
 mod storage_tests;
 pub use export::ExportedTable;
@@ -215,6 +216,7 @@ pub struct MemStore {
     /// The rows that pass one set of filters, in the order of one key, for scans whose filters bound the leading
     /// fields of another key (see `alt_next`).
     alt_cache: std::cell::RefCell<alt_cache::AltCache>,
+    stamp_ranges: std::cell::RefCell<stamp_range::StampRanges>,
     /// The stamp of the store's last write (`next_stamp`); never goes back, so a stamp is never reused.
     counter: u64,
     /// Tables that have no stored rows (ADR-019).
