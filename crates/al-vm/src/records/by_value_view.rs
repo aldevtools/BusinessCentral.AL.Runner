@@ -852,7 +852,6 @@ impl Session {
             };
             copy.borrow_mut().version_entry.now_via(via);
             self.by_value_view(rc, copy, param, call, index);
-            self.by_value_session_company(&mut copy.borrow_mut(), call.callee, call.dispatch);
             self.ref_source_step(
                 &rc.borrow(),
                 &mut copy.borrow_mut(),
@@ -1715,7 +1714,6 @@ impl Session {
         let mut st = rc.borrow().copy_as_new_variable();
         st.temporary = false;
         st.temp_id = None;
-        self.by_value_session_company(&mut st, call.callee, call.dispatch);
         let unmarked = st.unpinned_buffer.is_none();
         let arg = call.event_arg(index);
         if call.dispatch == Dispatch::Subscriber && arg != EventArg::Main {

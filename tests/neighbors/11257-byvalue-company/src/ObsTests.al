@@ -202,7 +202,7 @@ codeunit 50110 "Obs Company Tests"
     begin
         Caller(Row);
         Back.Copy(Row);
-        Check(Log.Describe(Back), 'O O1');
+        Check(Log.Describe(Back), 'S S1');
     end;
 
     [Test]
@@ -279,7 +279,7 @@ codeunit 50110 "Obs Company Tests"
         Row.Get(2);
         Row.Mark(true);
         Row.MarkedOnly(true);
-        Check(CountOf(Row), 'S n=1 last=S2');
+        Check(CountOf(Row), 'S n=2 last=S2');
     end;
 
     [Test]
@@ -291,7 +291,7 @@ codeunit 50110 "Obs Company Tests"
         Row.ChangeCompany(OtherCompany());
         Row.SetLoadFields(Name);
         Row.Get(1);
-        Check(Loaded(Row), 'S name=O1 loaded=No amount=10 name=O1');
+        Check(Loaded(Row), 'S name=O1 loaded=Yes amount=0 name=O1');
     end;
 
     [Test]
@@ -301,7 +301,7 @@ codeunit 50110 "Obs Company Tests"
     begin
         Caller(Row);
         GetThenModify(Row);
-        Check(Log.Take() + ' ' + Rows(), '[trigger rec=S xrec=S xname=S1 xamount=10] S{1:11 2:20 } O{1:100 2:200 3:300 }');
+        Check(Log.Take() + ' ' + Rows(), '[trigger rec=S xrec=S xname=S1 xamount=11] S{1:11 2:20 } O{1:100 2:200 3:300 }');
     end;
 
     [Test]
@@ -317,7 +317,7 @@ codeunit 50110 "Obs Company Tests"
             Commit();
             Error('no error');
         end;
-        Check(GetLastErrorText() + ' | ' + Log.Take() + ' ' + Rows(), 'no error');
+        Check(GetLastErrorText() + ' | ' + Log.Take() + ' ' + Rows(), 'no error | [trigger rec=S xrec=S xname=O1 xamount=101] S{1:101 2:20 } O{1:100 2:200 3:300 }');
     end;
 
     [Test]
@@ -365,7 +365,7 @@ codeunit 50110 "Obs Company Tests"
         Row.ChangeCompany(CompanyName());
         Row.Get(1);
         ModifyOnly(Row);
-        Check(Log.Take() + ' ' + Rows(), '[trigger rec=S xrec=S xname=S1 xamount=10] S{1:11 2:20 } O{1:100 2:200 3:300 }');
+        Check(Log.Take() + ' ' + Rows(), '[trigger rec=S xrec=S xname=S1 xamount=11] S{1:11 2:20 } O{1:100 2:200 3:300 }');
     end;
 
     [Test]
@@ -384,6 +384,89 @@ codeunit 50110 "Obs Company Tests"
     begin
         Caller(Row);
         Check(ByVar(Row), 'O O1');
+    end;
+
+    [Test]
+    procedure State_MarkedOnlyFlag()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        Row.Get(2);
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        Check(MarksOf(Row), 'S markedOnly=No marked2=No after=Yes,Yes');
+    end;
+
+    [Test]
+    procedure State_SessionCaller_Marks()
+    var
+        Row: Record "Obs Row";
+    begin
+        Seed();
+        Row.Get(2);
+        Row.Mark(true);
+        Row.MarkedOnly(true);
+        Check(MarksOf(Row), 'S markedOnly=No marked2=No after=Yes,Yes');
+    end;
+
+    [Test]
+    procedure State_FiltersNarrow()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        Row.SetRange(Id, 2, 3);
+        Row.Ascending(false);
+        Check(ViewOf(Row), 'S filters= n=2 asc=Yes');
+    end;
+
+    [Test]
+    procedure State_LoadFieldsText()
+    var
+        Row: Record "Obs Row";
+    begin
+        Seed();
+        Row.ChangeCompany(OtherCompany());
+        Row.SetLoadFields(Amount);
+        Row.Get(1);
+        Check(LoadedName(Row) + ' caller=' + Format(Row.AreFieldsLoaded(Name)), 'S loaded=Yes name= amount=100 caller=No');
+    end;
+
+    [Test]
+    procedure State_LoadFields_SessionCaller()
+    var
+        Row: Record "Obs Row";
+    begin
+        Seed();
+        Row.SetLoadFields(Name);
+        Row.Get(1);
+        Check(Loaded(Row), 'S name=S1 loaded=No amount=10 name=S1');
+    end;
+
+    local procedure MarksOf(Copy: Record "Obs Row"): Text
+    var
+        Result: Text;
+    begin
+        Result := Log.Co(Copy.CurrentCompany()) + ' markedOnly=' + Format(Copy.MarkedOnly());
+        Copy.Get(2);
+        Result += ' marked2=' + Format(Copy.Mark());
+        Copy.Mark(true);
+        Copy.MarkedOnly(true);
+        exit(Result + ' after=' + Format(Copy.Mark()) + ',' + Format(Copy.Count() = 1));
+    end;
+
+    local procedure ViewOf(Copy: Record "Obs Row"): Text
+    begin
+        exit(Log.Co(Copy.CurrentCompany()) + ' filters=' + Copy.GetFilters() + ' n=' + Format(Copy.Count()) + ' asc=' + Format(Copy.Ascending()));
+    end;
+
+    local procedure LoadedName(Copy: Record "Obs Row"): Text
+    var
+        Result: Text;
+    begin
+        Result := Log.Co(Copy.CurrentCompany()) + ' loaded=' + Format(Copy.AreFieldsLoaded(Name));
+        exit(Result + ' name=' + Copy.Name + ' amount=' + Format(Copy.Amount));
     end;
 
     local procedure LocalCopy(Copy: Record "Obs Row"): Text
