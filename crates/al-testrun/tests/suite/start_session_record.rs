@@ -86,6 +86,34 @@ codeunit 50787 "SR Read"
         if Info.Name() = '' then;
     end;
 }
+codeunit 50790 "SR Number Then Error"
+{
+    TableNo = "SR Row";
+    trigger OnRun()
+    var
+        Res: Record "SR Result";
+    begin
+        Res.Name := 'number';
+        Res.Insert();
+        if NumberSequence.Next('SR-NUMBERS') = 0 then;
+        Error('plain');
+    end;
+}
+codeunit 50791 "SR Number Then Read"
+{
+    TableNo = "SR Row";
+    trigger OnRun()
+    var
+        Res: Record "SR Result";
+        Info: ModuleInfo;
+    begin
+        Res.Name := 'number';
+        Res.Insert();
+        if NumberSequence.Next('SR-NUMBERS') = 0 then;
+        if NavApp.GetModuleInfo('{0D6F1E2A-0000-4000-8000-0000000000AB}', Info) then;
+        if Info.Name() = '' then;
+    end;
+}
 codeunit 50785 "SR Tests"
 {
     Subtype = Test;
@@ -186,6 +214,32 @@ codeunit 50785 "SR Tests"
         Seed();
         Row.Get(10);
         StartSession(Sid, Codeunit::"SR Sleeper", CompanyName(), Row);
+    end;
+    local procedure Sequence()
+    begin
+        Seed();
+        if NumberSequence.Exists('SR-NUMBERS') then
+            NumberSequence.Delete('SR-NUMBERS');
+        NumberSequence.Insert('SR-NUMBERS', 1, 1);
+        Commit();
+    end;
+    [Test] procedure NumberThenError()
+    var
+        Row: Record "SR Row";
+        Sid: Integer;
+    begin
+        Sequence();
+        Row.Get(10);
+        if not StartSession(Sid, Codeunit::"SR Number Then Error", CompanyName(), Row) then Error('not started');
+    end;
+    [Test] procedure NumberThenRead()
+    var
+        Row: Record "SR Row";
+        Sid: Integer;
+    begin
+        Sequence();
+        Row.Get(10);
+        if not StartSession(Sid, Codeunit::"SR Number Then Read", CompanyName(), Row) then Error('not started');
     end;
     [Test] procedure ReadAfterFailedLookup()
     var
@@ -298,6 +352,21 @@ fn an_al_error_with_the_text_of_the_module_info_read_is_not_that_error() {
     assert!(read.2.contains(&"failed-session-rolls-back"), "{read:?}");
     assert!(
         matches!(&of(&r, "ErrorWithTheReadsText").1, Outcome::NotRun(m) if m.contains("an error in the new session")),
+        "{r:?}"
+    );
+}
+
+/// A number taken in a session that fails stays taken for the error kinds BgSessionBoundaries.al S05-S07 measured. No cell
+/// has a number and the `ModuleInfo` read's error in one session, so that session stays refused (assumption
+/// `failed-session-number-stays`).
+#[test]
+fn a_number_taken_in_a_session_that_ends_with_the_module_info_read_is_refused() {
+    let r = results();
+    let error = of(&r, "NumberThenError");
+    assert_eq!(error.1, Outcome::Pass, "{r:?}");
+    assert!(error.2.contains(&"failed-session-number-stays"), "{error:?}");
+    assert!(
+        matches!(&of(&r, "NumberThenRead").1, Outcome::NotRun(m) if m.contains("an error in the new session")),
         "{r:?}"
     );
 }

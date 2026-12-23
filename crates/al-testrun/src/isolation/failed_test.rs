@@ -101,7 +101,11 @@ pub fn noting_body<V>(
     // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (runtime/numbers_taken.rs).
     let body = |s: &mut Session| s.at_sequence_site(al_vm::SequenceSite::TestBody, body);
     let Some(sequences) = sequences else {
-        return body(session);
+        // Under Disabled isolation the transaction ends and bodies are noted alone (`runtime/run.rs` `start_isolation`).
+        session.note_body(true);
+        let out = body(session);
+        session.note_body(false);
+        return out;
     };
     let before = session.sequences_at_start();
     let (commits, access) = (session.commits, session.data_access());
