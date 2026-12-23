@@ -15,9 +15,10 @@ use al_builtins::value::RtType;
 /// - each side against a buffer on the other :523-:1335, the Rec of the triggers :1355-:1402, the chain of an inserted source
 ///   :1548-:1795, the real Customer and Contact :2170-:2218;
 /// - a stored row on both sides :2791 seeded, :3600 unseeded; stored and temporary :2811, :2833, both temporary :2853; unseeded :4175-:4215;
-/// - the chains of a Modify trigger :3619-:3664 and the real Customer.Modify(true) :3679-:3758;
+/// - the chains of a Modify trigger :3619-:3664 and the real Customer.Modify(true) :3732, :3758;
 /// - frames: the Rec or xRec of a trigger as the source or the target, a page's Rec, the Rec of a codeunit with TableNo,
-///   a by-value parameter (:2915-:3253, :3785-:4160).
+///   a by-value parameter (:2915-:3253, :3785-:4160), a report, an XMLport, a table extension, another subscriber (:4446-:4500);
+/// - the origins RecordRef, Page and Variant :4238-:4350, a caught error before the call :4372-:4421, Integer keys :4519.
 ///
 /// Only stored fields are asked: a FlowField or FlowFilter field of either side is no stored field and never reaches this rule
 /// (`transfer_fields` has its own rule for them).
