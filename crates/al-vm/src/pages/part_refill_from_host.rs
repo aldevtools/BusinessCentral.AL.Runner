@@ -931,15 +931,12 @@ impl Session {
             HostRefill::Done(from, _) => Some(from),
             _ => None,
         };
-        let moved_rec_parts = parts
-            .iter()
-            .filter(|(_, p)| refilled(p).is_some_and(RefillFrom::moved_rec))
-            .count();
         let moved: Vec<(usize, St)> = parts
             .iter()
             .filter(|(_, p)| refilled(p).is_some_and(RefillFrom::moved_rec))
             .cloned()
             .collect();
+        let moved_rec_parts = moved.len();
         let multi_calls_measured = moved_rec_parts < 2
             || Self::moved_rec_set_calls_measured(host)
             || self.moved_rec_steps_measured(host, &moved);

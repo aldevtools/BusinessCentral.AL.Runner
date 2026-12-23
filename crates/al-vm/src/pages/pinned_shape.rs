@@ -541,6 +541,9 @@ impl Session {
                 p.borrow_mut().client_row = None;
             }
         }
+        if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
+            r.calls_after_open.leave_steps();
+        }
         r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {

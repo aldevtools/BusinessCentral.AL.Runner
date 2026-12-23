@@ -3080,7 +3080,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Expect('open', '2/2|O2;R2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;');
         Observer.Expect('partnext', 'Yes|3|');
         Observer.Expect('next', 'Yes|B|3|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'Q2;P3;');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -3360,8 +3360,8 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
-        Observer.Expect('setvalue', '1|P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('setvalue', '2|P2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
+        Observer.Expect('close', 'P2;');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -3666,7 +3666,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 1: host sets the order (kind 2) before a part where the part's OnOpenPage gets row 1 (Rec stays on the first row): main.
+    // HIGH 1: host sets the order (kind 2) before a part where the part's OnOpenPage gets row 1 (Rec stays on the first row): the OnOpenPage starts in the primary key ascending (probe PR 2516).
     [Test]
     procedure OpenEdit_OpenFirstHost_HostOrderKind2()
     var
@@ -3674,7 +3674,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Host: TestPage "NB534E OpenFirst Host";
     begin
         Observer.Start();
-        Observer.Expect('open', '7|K;O1;P7;P6;P5;P4;P3;P2;P1;P7;');
+        Observer.Expect('open', '1|K;O1;P1;P2;P3;P4;P5;P6;P7;P1;');
         Observer.Expect('close', '');
         InitM(7, 5, 2);
         Host.OpenEdit();
@@ -3688,7 +3688,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 1: host sets the order (kind 2) before a part where the part's OnOpenPage gets row 5 and deletes it: main.
+    // HIGH 1: host sets the order (kind 2) before a part where the part's OnOpenPage gets row 5 and deletes it: the OnOpenPage starts in the primary key ascending (probe PR 2516).
     [Test]
     procedure OpenEdit_DeleteRowHost_HostOrderKind2()
     var
@@ -3696,7 +3696,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Host: TestPage "NB534E DeleteRow Host";
     begin
         Observer.Start();
-        Observer.Expect('open', '7|K;O5;P7;P6;P4;P3;P2;P1;P7;');
+        Observer.Expect('open', '1|K;O5;P1;P2;P3;P4;P6;P7;P1;');
         Observer.Expect('close', '');
         InitM(7, 5, 2);
         Host.OpenEdit();
@@ -3920,7 +3920,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: a value typed into the part field with row 25 of 60 (the cells measured row 2 of 30): main.
+    // HIGH 2: a value typed into the part field with row 25 of 60 (probe PR 2516: the row and the row count do not change these reads).
     [Test]
     procedure OpenEdit_ValidateHost_Rows60_Row25_PartEmptyOnValidate_ThenClose()
     var
@@ -3929,7 +3929,7 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '25|O25;P25;P26;P27;P28;P29;P30;P31;P32;P33;P34;P35;P36;P37;P38;P39;P40;P41;P42;P43;P44;P25;P24;P23;P22;P21;P20;P19;P18;P17;P16;P15;P14;P13;P12;P11;P10;P9;P8;P7;P6;P5;');
-        Observer.Expect('setvalue', '25|');
+        Observer.Expect('setvalue', '25|P25;');
         Observer.Expect('close', '');
         InitA(60, 25, 0);
         Host.OpenEdit();
@@ -3945,7 +3945,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: Cancel with the part on row 25 of 60: main.
+    // HIGH 2: Cancel with the part on row 25 of 60: the close reads that row, as on row 2 (probe PR 2516).
     [Test]
     procedure OpenEdit_ListHost_Rows60_Row25_HostCancel_ThenClose()
     var
@@ -3955,7 +3955,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '25|O25;P25;P26;P27;P28;P29;P30;P31;P32;P33;P34;P35;P36;P37;P38;P39;P40;P41;P42;P43;P44;P25;P24;P23;P22;P21;P20;P19;P18;P17;P16;P15;P14;P13;P12;P11;P10;P9;P8;P7;P6;P5;');
         Observer.Expect('cancel', 'The built-in action = Cancel is not found on the page.|25|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'P25;');
         InitA(60, 25, 0);
         Host.OpenEdit();
         Host.Close();
@@ -3995,7 +3995,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: a value typed into the part field with row 3 of 30 (the cells measured row 2 of 30): main.
+    // HIGH 2: a value typed into the part field with row 3 of 30 (probe PR 2516: the row and the row count do not change these reads).
     [Test]
     procedure OpenEdit_ValidateHost_Rows30_Row3_PartEmptyOnValidate_ThenClose()
     var
@@ -4004,7 +4004,7 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '3|O3;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P3;P2;P1;');
-        Observer.Expect('setvalue', '3|');
+        Observer.Expect('setvalue', '3|P3;');
         Observer.Expect('close', '');
         InitA(30, 3, 0);
         Host.OpenEdit();
@@ -4030,7 +4030,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '3|O3;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P3;P2;P1;');
         Observer.Expect('cancel', 'The built-in action = Cancel is not found on the page.|3|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'P3;');
         InitA(30, 3, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4070,7 +4070,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Finish();
     end;
 
-    // HIGH 2: a value typed into the part field with row 2 of 10 (the cells measured row 2 of 30): main.
+    // HIGH 2: a value typed into the part field with row 2 of 10 (probe PR 2516: the row and the row count do not change these reads).
     [Test]
     procedure OpenEdit_ValidateHost_Rows10_Row2_PartEmptyOnValidate_ThenClose()
     var
@@ -4079,7 +4079,7 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
-        Observer.Expect('setvalue', '2|');
+        Observer.Expect('setvalue', '2|P2;');
         Observer.Expect('close', '');
         InitA(10, 2, 0);
         Host.OpenEdit();
@@ -4105,7 +4105,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
         Observer.Expect('cancel', 'The built-in action = Cancel is not found on the page.|2|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'P2;');
         InitA(10, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4592,7 +4592,7 @@ codeunit 70700 "NB534E Round8 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '2/2/2|O2;R2;T2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;S2;S3;S4;S5;S6;S7;S8;S9;S10;S11;S12;S13;S14;S15;S16;S17;S18;S19;S20;S21;S2;S1;');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'S2;Q2;P2;');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4621,6 +4621,84 @@ codeunit 70700 "NB534E Round8 Tests"
         Walker.Take();
         Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '/' + Host.Lines2."No.".Value() + '/' + Host.Lines3."No.".Value() + '/' + Host.Lines4."No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Finish();
+    end;
+
+    // Round 11: the third part's Next is no measured step.
+    [Test]
+    procedure OpenEdit_ThreePartHost_Part3Next_HostNext_ThenClose()
+    var
+        Walker: Codeunit "NB534A Walker";
+        Host: TestPage "NB534E Three Part Host";
+    begin
+        Observer.Start();
+        Observer.Expect('open', '2|O2;R2;T2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;S2;S3;S4;S5;S6;S7;S8;S9;S10;S11;S12;S13;S14;S15;S16;S17;S18;S19;S20;S21;S2;S1;');
+        Observer.Expect('partnext', 'Yes|');
+        Observer.Expect('hostnext', 'Yes|');
+        Observer.Expect('close', '');
+        InitA(30, 2, 0);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Observer.Observe('partnext', Format(Host.Lines3.Next()) + '|' + Walker.Take());
+        Observer.Observe('hostnext', Format(Host.Next()) + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Finish();
+    end;
+
+    // Round 11: the second part's Previous is no measured step.
+    [Test]
+    procedure OpenEdit_TwoPartHost_Part2Previous_HostNext_ThenClose()
+    var
+        Walker: Codeunit "NB534A Walker";
+        Host: TestPage "NB534A Two Part Host";
+    begin
+        Observer.Start();
+        Observer.Expect('open', '2|O2;R2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;');
+        Observer.Expect('partprevious', 'Yes|');
+        Observer.Expect('hostnext', 'Yes|');
+        Observer.Expect('close', '');
+        InitA(30, 2, 0);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Observer.Observe('partprevious', Format(Host.Lines2.Previous()) + '|' + Walker.Take());
+        Observer.Observe('hostnext', Format(Host.Next()) + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Finish();
+    end;
+
+    // Round 11: four parts were measured on one host Next only.
+    [Test]
+    procedure OpenEdit_FourPartHost_HostNextTwice_ThenClose()
+    var
+        Walker: Codeunit "NB534A Walker";
+        Host: TestPage "NB534E Four Part Host";
+    begin
+        Observer.Start();
+        Observer.Expect('open', '2|O2;R2;T2;W2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;S2;S3;S4;S5;S6;S7;S8;S9;S10;S11;S12;S13;S14;S15;S16;S17;S18;S19;S20;S21;S2;S1;V2;V3;V4;V5;V6;V7;V8;V9;V10;V11;V12;V13;V14;V15;V16;V17;V18;V19;V20;V21;V2;V1;');
+        Observer.Expect('hostnext1', 'Yes|');
+        Observer.Expect('hostnext2', 'Yes|');
+        Observer.Expect('close', '');
+        InitA(30, 2, 0);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Observer.Observe('hostnext1', Format(Host.Next()) + '|' + Walker.Take());
+        Observer.Observe('hostnext2', Format(Host.Next()) + '|' + Walker.Take());
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
@@ -4703,7 +4781,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '2/2/2|O2;R2;T2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;S2;S3;S4;S5;S6;S7;S8;S9;S10;S11;S12;S13;S14;S15;S16;S17;S18;S19;S20;S21;S2;S1;');
         Observer.Expect('first', 'Yes|A|2|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'S2;Q2;P2;');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4727,7 +4805,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '2/2/2|O2;R2;T2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;S2;S3;S4;S5;S6;S7;S8;S9;S10;S11;S12;S13;S14;S15;S16;S17;S18;S19;S20;S21;S2;S1;');
         Observer.Expect('last', 'Yes|C|2|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'S2;Q2;P2;');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4775,7 +4853,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '2/2|O2;R2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;');
         Observer.Expect('first', 'Yes|A|2|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'Q2;P2;');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4799,7 +4877,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '2/2|O2;R2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;');
         Observer.Expect('last', 'Yes|C|2|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'Q2;P2;');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();

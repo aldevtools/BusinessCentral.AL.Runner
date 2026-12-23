@@ -374,8 +374,14 @@ impl Session {
             Some(al_ir::PageType::ListPlus)
         );
         let rec = self.page_rec(st);
+        // Each cell has its host's one part.
+        let one_part = (page_of(&self.engine(), &host).controls.iter())
+            .filter(|c| c.kind == ir::ControlKind::Part)
+            .count()
+            == 1;
         list_part
             && list_plus
+            && one_part
             && host.borrow().test_open_edit()
             && page_of(&self.engine(), &host).controls[control].part_unlinked()
             && rec.borrow().temporary

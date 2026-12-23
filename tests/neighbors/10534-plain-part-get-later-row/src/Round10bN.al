@@ -214,8 +214,8 @@ codeunit 70975 "NB534W Flip Tests"
         Observer.Observe('close', Walker.Take());
         Cleanup();
         Observer.Expect('open', '58|O58;P58;P59;P60;P58;P57;P56;P55;P54;P53;P52;P51;P50;P49;P48;P47;P46;P45;P44;P43;P42;P41;P40;P39;P38;');
-        Observer.Expect('call', '58|V58;');
-        Observer.Expect('close', '');
+        Observer.Expect('call', '58|P58;V58;P58;P59;P60;P58;P57;P56;P55;P54;P53;P52;P51;P50;P49;P48;P47;P46;P45;P44;P43;P42;P41;P40;P39;P38;');
+        Observer.Expect('close', 'P58;');
         Observer.Verify();
     end;
 
@@ -236,8 +236,8 @@ codeunit 70975 "NB534W Flip Tests"
         Observer.Observe('close', Walker.Take());
         Cleanup();
         Observer.Expect('open', '58|O58;P58;P59;P60;P58;P57;P56;P55;P54;P53;P52;P51;P50;P49;P48;P47;P46;P45;P44;P43;P42;P41;P40;P39;P38;');
-        Observer.Expect('call', '58|V58;');
-        Observer.Expect('close', '');
+        Observer.Expect('call', '58|P58;V58;P58;P59;P60;P58;P57;P56;P55;P54;P53;P52;P51;P50;P49;P48;P47;P46;P45;P44;P43;P42;P41;P40;P39;P38;');
+        Observer.Expect('close', 'P58;');
         Observer.Verify();
     end;
 

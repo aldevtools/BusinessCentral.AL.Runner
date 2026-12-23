@@ -162,7 +162,7 @@ impl CallsAfterOpen {
         let Some(call) = self.running.take() else {
             return;
         };
-        self.off_step |= !Self::is_step(call, no, failed);
+        self.off_step |= !Self::is_step(call, no, failed) || (!no && self.lands_first(call));
         match call {
             Read | HostOkAction => {}
             _ if failed => self.unmeasured = true,
@@ -204,9 +204,24 @@ impl CallsAfterOpen {
         }
     }
 
+    /// The calls of the test are no steps any more (`only_steps`); every other count stays.
+    pub fn leave_steps(&mut self) {
+        self.off_step = true;
+    }
+
+    /// `call` is the page's own Previous with no move before it: a landed one as the first call was not measured (probe PR
+    /// 2516 pages/parts/PartOpenMovedRecPartCounts.al:41).
+    fn lands_first(&self, call: AfterOpenCall) -> bool {
+        call == AfterOpenCall::HostPrevious && self.moves == Moves::default()
+    }
+
     /// Every call of the test so far, the running one too, is a step (`is_step`), or a move that runs now.
     pub fn only_steps(&self) -> bool {
-        !self.unmeasured && !self.off_step && self.running.is_none_or(|c| Self::is_step(c, false, false))
+        !self.unmeasured
+            && !self.off_step
+            && self
+                .running
+                .is_none_or(|c| Self::is_step(c, false, false) && !self.lands_first(c))
     }
 
     /// Something no cell measured happened: the test wrote to the store between two calls (the calls no longer tell what the
@@ -283,6 +298,26 @@ mod tests {
         c.ended(false, false, false);
         c.started(AfterOpenCall::Close, false);
         assert_eq!(c.moves(), one_part_move);
+    }
+
+    #[test]
+    fn a_host_previous_is_a_step_after_a_move_and_as_the_first_call_only_when_it_answers_no() {
+        let call = |c: &mut CallsAfterOpen, kind, no| {
+            c.started(kind, false);
+            c.ended(no, false, false);
+        };
+        let mut first = CallsAfterOpen::default();
+        first.started(AfterOpenCall::HostPrevious, false);
+        assert!(!first.only_steps());
+        first.ended(false, false, false);
+        assert!(!first.only_steps());
+        let mut no = CallsAfterOpen::default();
+        call(&mut no, AfterOpenCall::HostPrevious, true);
+        assert!(no.only_steps());
+        let mut later = CallsAfterOpen::default();
+        call(&mut later, AfterOpenCall::HostMove, false);
+        call(&mut later, AfterOpenCall::HostPrevious, false);
+        assert!(later.only_steps());
     }
 
     #[test]

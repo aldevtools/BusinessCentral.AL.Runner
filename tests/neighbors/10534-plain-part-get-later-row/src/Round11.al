@@ -1,5 +1,5 @@
 // Neighbors of the step model (review of runner PR 10543, round 11): one fact away from the sequences probe PR 2516 measured.
-// Every test expects main's values: none of these sequences is measured, so the head keeps main's path.
+// None of these sequences is measured: the head opens the part on its row and then keeps main's path for the calls.
 
 // The part of the hosts below that moved no row: its OnOpenPage fills its rows and leaves Rec on row 1 of them.
 page 70980 "NB534R11 Still Part"
@@ -100,13 +100,20 @@ codeunit 70980 "NB534R11 Step Tests"
     begin
         Initialize(2);
         Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('partnext', Format(Host.Lines.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('hostnext', Format(Host.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '2|O2;P2;');
+        Observer.Expect('partnext', 'Yes|3|P3;');
+        Observer.Expect('hostnext', 'Yes|3|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -116,13 +123,20 @@ codeunit 70980 "NB534R11 Step Tests"
     begin
         Initialize(2);
         Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('partnext', Format(Host.Lines.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('hostnext', Format(Host.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
+        Observer.Expect('partnext', 'Yes|3|');
+        Observer.Expect('hostnext', 'Yes|3|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -131,6 +145,9 @@ codeunit 70980 "NB534R11 Step Tests"
         Host: TestPage "NB534R11 Card Type Host";
     begin
         Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
         Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('partnext', Format(Host.Lines.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
@@ -148,6 +165,9 @@ codeunit 70980 "NB534R11 Step Tests"
     begin
         Initialize(2);
         Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('previous1', Format(Host.Lines.Previous()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('previous2', Format(Host.Lines.Previous()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
@@ -155,7 +175,12 @@ codeunit 70980 "NB534R11 Step Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
+        Observer.Expect('previous1', 'Yes|1|');
+        Observer.Expect('previous2', 'No|1|');
+        Observer.Expect('hostnext', 'Yes|1|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -165,13 +190,20 @@ codeunit 70980 "NB534R11 Step Tests"
     begin
         Initialize(2);
         Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('first', Format(Host.Lines.First()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('hostnext', Format(Host.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
+        Observer.Expect('first', 'Yes|1|');
+        Observer.Expect('hostnext', 'Yes|1|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -181,12 +213,19 @@ codeunit 70980 "NB534R11 Step Tests"
     begin
         Initialize(2);
         Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('partnext', Format(Host.Lines.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Observer.Observe('hostnext', Format(Host.Next()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
+        Observer.Expect('partnext', 'Yes|3|');
+        Observer.Expect('hostnext', 'Yes|3|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 }

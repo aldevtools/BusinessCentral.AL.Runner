@@ -548,7 +548,7 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Observe('close', WalkerP.Take());
         CleanupP();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
-        Observer.Expect('call', '2|V2;');
+        Observer.Expect('call', '2|P2;V2;');
         Observer.Expect('close', '');
         Observer.Verify();
     end;
@@ -688,8 +688,8 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Observe('close', WalkerS.Take());
         CleanupS();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
-        Observer.Expect('setvalue', 'A|1|P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('setvalue', 'A|2|P2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
+        Observer.Expect('close', 'P2;');
         Observer.Verify();
     end;
 
@@ -757,8 +757,8 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Observe('close', WalkerS.Take());
         CleanupS();
         Observer.Expect('open', '2|O2;U(G);P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;P2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
-        Observer.Expect('action', 'A|1|U(G);A;U(G);U(G);P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('action', 'A|2|P2;U(G);A;U(G);P2;U(G);P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
+        Observer.Expect('close', 'P2;');
         Observer.Verify();
     end;
 
@@ -831,7 +831,7 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Expect('partnext1', 'Yes|3|');
         Observer.Expect('partnext2', 'Yes|4|');
         Observer.Expect('hostnext', 'Yes|B|4|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'P4;');
         Observer.Verify();
     end;
 
@@ -857,7 +857,7 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Expect('partnext', 'Yes|3|');
         Observer.Expect('hostnext1', 'Yes|B|3|');
         Observer.Expect('hostnext2', 'Yes|C|3|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'P3;');
         Observer.Verify();
     end;
 
@@ -883,7 +883,7 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Expect('hostnext1', 'Yes|B|2|');
         Observer.Expect('partnext', 'Yes|3|');
         Observer.Expect('hostnext2', 'Yes|C|3|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'P3;');
         Observer.Verify();
     end;
 
@@ -907,7 +907,7 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
         Observer.Expect('partnext', 'Yes|3|');
         Observer.Expect('hostlast', 'Yes|C|3|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'P3;');
         Observer.Verify();
     end;
 
@@ -956,8 +956,8 @@ codeunit 70960 "NB534R Flip Tests"
         Observer.Expect('open', '2|O2;U(G);P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;P2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
         Observer.Expect('partnext1', 'Yes|3|');
         Observer.Expect('partnext2', 'Yes|4|');
-        Observer.Expect('hostnext', 'Yes|B|1|U(G);P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('hostnext', 'Yes|B|4|U(G);P4;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P23;P4;P3;P2;P1;');
+        Observer.Expect('close', 'P4;');
         Observer.Verify();
     end;
 
@@ -1024,7 +1024,7 @@ codeunit 70960 "NB534R Flip Tests"
         Host.Close();
         Observer.Observe('close', WalkerX.Take());
         CleanupX();
-        Observer.Expect('open', '7|K;S(No.,Yes);O1;E(No.,Yes);P7;P6;P5;P4;P3;P2;P1;P7;');
+        Observer.Expect('open', '1|K;S(No.,Yes);O1;E(No.,Yes);P1;P2;P3;P4;P5;P6;P7;P1;');
         Observer.Expect('close', '');
         Observer.Verify();
     end;
@@ -1044,7 +1044,7 @@ codeunit 70960 "NB534R Flip Tests"
         Host.Close();
         Observer.Observe('close', WalkerX.Take());
         CleanupX();
-        Observer.Expect('open', '7|K;S(No.,Yes);O1;E(No.,Yes);Z;P7;P6;P5;P4;P3;P2;P1;P7;');
+        Observer.Expect('open', '1|K;S(No.,Yes);O1;E(No.,Yes);Z;P1;P2;P3;P4;P5;P6;P7;P1;');
         Observer.Expect('close', '');
         Observer.Verify();
     end;

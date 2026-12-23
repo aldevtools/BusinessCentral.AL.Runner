@@ -290,8 +290,8 @@ codeunit 70823 "NB534F Body Update Tests"
         Observer.Observe('close', Walker.Take());
         Steps.Cleanup();
         Observer.Expect('open', '2|O2;' + Steps.Reads('P', 2, 21) + 'P2;P1;');
-        Observer.Expect('action', '1|A;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
-        Observer.Expect('close', '');
+        Observer.Expect('action', '2|P2;A;' + Steps.Reads('P', 2, 21) + 'P2;P1;');
+        Observer.Expect('close', 'P2;');
         Observer.Verify();
     end;
 }

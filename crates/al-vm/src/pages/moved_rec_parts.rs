@@ -174,10 +174,22 @@ impl Session {
         asks.is_empty() || ask_flags(asks, &order).is_some_and(|flags| row.asks.contains(&flags.as_slice()))
     }
 
+    /// The part's Next or Previous `call` on control `part` of a host with the parts `parts` is a step probe PR 2516 measured
+    /// (pages/parts/PartOpenMovedRecPartCounts.al:40): the first part's Next and Previous and the second part's Next; not the
+    /// third part's Next, nor the second or third part's Previous.
+    pub(super) fn moved_rec_part_step_measured(parts: &[(usize, St)], part: Option<usize>, call: TestCall) -> bool {
+        match parts.iter().position(|(i, _)| Some(*i) == part) {
+            Some(0) => true,
+            Some(1) => call == TestCall::Page(PageMethod::Next),
+            _ => false,
+        }
+    }
+
     /// The host `host`, its moved-Rec parts `moved` and the test's calls so far are ones probe PR 2516 composed from single
     /// steps (pages/parts/PartOpenMovedRecPartCounts.al:42-48, the same on 27.5, 28.5 and 29.0): a ListPlus host the test's
     /// OpenEdit opened, whose parts are all of them ListParts over temporary sources that opened on the row their OnOpenPage left
-    /// Rec on, one part or a set `ROWS` lists; every call a value read, a part's Next or Previous that landed, the host's
+    /// Rec on, one part or a set of two or three `ROWS` lists (four parts were measured on one host Next only, the set path);
+    /// every call a value read, a part's Next or Previous that landed, the host's
     /// First, Last, Next or GoToRecord that landed, its Previous, or its Close (`CallsAfterOpen::only_steps`). Each step gives
     /// the same whatever came before it: a part's moves that part and reads nothing; a host move that lands reads nothing on a
     /// host that asks nothing, and on one whose read asks each part's `Update(false)` reads each part again from the row it
@@ -195,7 +207,8 @@ impl Session {
             && self.moved_rec_host_kind(host) == Some(HostKind::ListPlus)
             && self.moved_rec_shapes(host, moved).is_some_and(|shapes| {
                 shapes.iter().all(|s| *s == Shape::ListTemp)
-                    && (shapes.len() == 1 || ROWS.iter().any(|r| r.host == HostKind::ListPlus && r.shapes == shapes))
+                    && (shapes.len() == 1
+                        || shapes.len() <= 3 && ROWS.iter().any(|r| r.host == HostKind::ListPlus && r.shapes == shapes))
             })
     }
 
@@ -208,6 +221,23 @@ impl Session {
 
     /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing else
     /// (`moved_rec_set_calls_measured` for the Next; `moved_rec_linked.rs` for the GoToRecord).
+    /// The GoToRecord or GoToKey that starts on host `host` goes to `want`. Among the steps only the host's second row was
+    /// measured (probe PR 2516 pages/parts/PartOpenMovedRecPartCounts.al:41, "a host GoToRecord to another row than B" is not):
+    /// any other target ends the steps.
+    pub(super) fn note_go_to_target(&mut self, host: &St, want: &[Value]) -> Result<(), Signal> {
+        let moved = (host.borrow().parts.iter()).any(|(_, p)| p.borrow().part_opened_on_moved_rec.is_some());
+        if !moved {
+            return Ok(());
+        }
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let rows = self.view_rows(&rec, 2)?;
+        if !rows.get(1).is_some_and(|r| Self::same_key(&table.primary_key(r), want)) {
+            host.borrow_mut().calls_after_open.leave_steps();
+        }
+        Ok(())
+    }
+
     pub(super) fn moved_rec_one_host_move(host: &St, method: PageMethod) -> bool {
         let h = host.borrow();
         let calls: Vec<_> = (h.tree_calls.iter())
