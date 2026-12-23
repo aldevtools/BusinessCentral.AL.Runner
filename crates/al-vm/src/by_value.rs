@@ -20,16 +20,17 @@ impl Session {
 
     /// A by-value parameter copy stands in the session company, also where the caller's record stands in another one
     /// after ChangeCompany (assumption `by-value-session-company`): `bound` is what `call_inner` bound to a by-value
-    /// parameter, a record or an array of records. It has the view of a fresh record (no filters, the primary key
+    /// parameter, `param` its declared type: a record or an array of records. It has the view of a fresh record (no filters, the primary key
     /// ascending, no marks), and a field the caller did not load is loaded with the default of its type. Exceptions: `Codeunit.Run` hands the record itself and no parameter, and a subscriber's
     /// copy (`subscriber`) has its own rule, `subscriber_view`. A copy of a caller in the session company is not touched.
-    pub(crate) fn by_value_session_company(&mut self, bound: &Value, subscriber: bool) -> Result<(), Signal> {
+    /// A `Variant` parameter is not touched either: what was measured of it (`RecordRef.GetTable`) drops the company anyway.
+    pub(crate) fn by_value_session_company(&mut self, bound: &Value, param: &RtType, subscriber: bool) -> Result<(), Signal> {
         if subscriber {
             return Ok(());
         }
-        match bound {
-            Value::Record(rc) => self.copy_into_session_company(rc),
-            Value::Array(a) => a.borrow().iter().try_for_each(|v| match v {
+        match (bound, param) {
+            (Value::Record(rc), RtType::Record(..)) => self.copy_into_session_company(rc),
+            (Value::Array(a), RtType::Array(_, e)) if matches!(**e, RtType::Record(..)) => a.borrow().iter().try_for_each(|v| match v {
                 Value::Record(rc) => self.copy_into_session_company(rc),
                 _ => Ok(()),
             }),

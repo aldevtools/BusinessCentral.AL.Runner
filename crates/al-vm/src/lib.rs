@@ -2671,7 +2671,7 @@ impl Session {
                 (a, _) => ops::convert_plain(a, &r.locals[i].ty)?,
             };
             if !by_var {
-                self.by_value_session_company(&bound, subscriber)?;
+                self.by_value_session_company(&bound, &r.locals[i].ty, subscriber)?;
             }
             locals[i] = self.bind_blobs(argument, bound)?;
         }
