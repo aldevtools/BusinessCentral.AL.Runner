@@ -1,6 +1,6 @@
 //! An `Editable = false` part linked through a Provider that shows no row does not select a blank-key detail
 //! (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey).
-//! The editable part of such a chain and a new host with it are refused: refusal plumbing, corpus pull request 2515 measures them.
+//! A CardPart as the linked part there and a new host with such a chain are refused: refusal plumbing.
 
 use al_testkit::{refusal, run, text};
 
@@ -81,6 +81,17 @@ codeunit 69977 C
 }
 "#;
 
+/// `src` with the Provider-linked part a ListPart.
+fn list_details(src: &str) -> String {
+    let card = "PageType = CardPart";
+    let fields = "layout { area(Content) { field(Note; Rec.Note) { } } }";
+    assert!(src.contains(card) && src.contains(fields));
+    src.replace(card, "PageType = ListPart").replace(
+        fields,
+        "layout { area(Content) { repeater(R) { field(Note; Rec.Note) { } } } }",
+    )
+}
+
 /// `src` with the page of the Provider-linked part `Editable = false`.
 fn read_only_details(src: &str) -> String {
     let at = "SourceTable = \"PF Detail\";";
@@ -90,9 +101,19 @@ fn read_only_details(src: &str) -> String {
 
 #[test]
 fn an_empty_provider_excludes_the_blank_key_detail_of_a_read_only_part() {
-    assert_eq!(text(run(&read_only_details(SOURCE), "EmptyProvider")), "/ten");
-    // An editable linked part of the Content area shows no row either.
-    assert_eq!(text(run(SOURCE, "EmptyProvider")), "/ten");
+    let list = list_details(SOURCE);
+    assert_eq!(text(run(&read_only_details(&list), "EmptyProvider")), "/ten");
+    // An editable linked part shows no row either.
+    assert_eq!(text(run(&list, "EmptyProvider")), "/ten");
+}
+
+#[test]
+fn an_empty_provider_with_a_cardpart_linked_part_is_refused() {
+    let why = refusal(run(SOURCE, "EmptyProvider"));
+    assert!(
+        why.contains("a part other than a ListPart linked through a Provider part"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -103,13 +124,8 @@ fn a_new_host_with_a_factbox_provider_chain_is_refused() {
 
 #[test]
 fn an_extension_linked_listpart_does_not_match_a_blank_key_detail() {
-    let src = SOURCE
+    let src = list_details(SOURCE)
         .replace("area(FactBoxes)", "area(Content)")
-        .replace("PageType = CardPart", "PageType = ListPart")
-        .replace(
-            "layout { area(Content) { field(Note; Rec.Note) { } } }",
-            "layout { area(Content) { repeater(R) { field(Note; Rec.Note) { } } } }",
-        )
         .replace(
             "trigger OnAfterGetCurrRecord() var Log: Codeunit \"PF Log\"; begin Log.Add('line=' + Format(Rec.\"Line No.\")); end;",
             "",
