@@ -1513,4 +1513,55 @@ codeunit 51613 "NB NSI Tests"
         Trace += 'close=' + Log.Take() + ' rows=' + Rows();
         Error('%1', Trace);
     end;
+
+    [Test]
+    procedure Served_Card_PartReadAfterBlankName()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Name.SetValue('');
+        Log.Take();
+        Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Served_Card_PartReadAfterTooLongName()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Name.SetValue(PadStr('', 31, 'x'));
+        Log.Take();
+        Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Refused_Card_PartReadAfterEnabled()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        if P.Code2.Enabled() then;
+        Log.Take();
+        Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
 }

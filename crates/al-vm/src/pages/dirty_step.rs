@@ -432,6 +432,9 @@ impl Session {
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
         self.before_call_after_new(st, Some((&c.target, args)), method.method());
         let read = args.is_empty() && Self::field_read(method.method());
+        if self.too_long_text_after_typed_new_row(c, method.method(), args) {
+            return Ok(Value::Null);
+        }
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
         self.note_control_call_before_new(c, method.method(), read, result.is_ok());
         if let Some(next) = scan {

@@ -128,6 +128,37 @@ codeunit 52825 C
         H.FindFirst();
         exit(H.Name);
     end;
+    procedure PartReadAfterEnabled(): Text
+    var P: TestPage "NRF Card Lines"; b: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        b := P.Code2.Enabled();
+        exit(P.Lines.Note.Value());
+    end;
+    procedure PartReadAfterBlankName(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Name.SetValue('');
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit('<' + H.Name + '>');
+    end;
+    procedure PartReadAfterTooLongName(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Name.SetValue(PadStr('', 200, 'x'));
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit('<' + H.Name + '>');
+    end;
     procedure UnlinkedPartReadAfterCaption(): Text
     var P: TestPage "NRF Card Unlinked"; H: Record "NRF Host"; s: Text;
     begin
@@ -657,6 +688,12 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
         ("PartReadAfterSecondTyped", "N1"),
         ("PartReadAfterActivateAndType", "N1"),
         ("PartReadAfterActivateAndRetype", "N2"),
+        // Corpus PR 2610, *_PageEditable_PartValue and *_NameBlank_PartValue.
+        ("PartReadAfterEditable", "N1"),
+        ("UnlinkedPartReadAfterCaption", "N1"),
+        ("PartReadAfterBlankName", "<>"),
+        // *_NameTooLong_PartValue: no error, and the pending edit is dropped.
+        ("PartReadAfterTooLongName", "<>"),
     ] {
         assert_eq!(
             al_testkit::text(al_testkit::run_in(SRC, "C", routine)),
@@ -666,12 +703,11 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
     }
 }
 
-/// No cell reads Editable(), or a part without a link after a call: the read saves and refuses nothing.
+/// No cell reads a control's Enabled(): whether the part read saves then is not measured.
 #[test]
-fn an_unmeasured_call_before_the_part_read_saves_nothing() {
-    for routine in ["PartReadAfterEditable", "UnlinkedPartReadAfterCaption"] {
-        assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", routine)), "", "{routine}");
-    }
+fn an_unmeasured_call_before_the_part_read_is_refused() {
+    let e = al_testkit::run_in(SRC, "C", "PartReadAfterEnabled").unwrap_err();
+    assert!(format!("{e:?}").contains("no corpus cell"), "{e:?}");
 }
 
 /// No cell calls the filter before New().
