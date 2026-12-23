@@ -350,4 +350,20 @@ codeunit 63545 "NB LL Walk"
         CheckNoFunctionColumn('GoToKey');
         Check('shown', '30', P.Id.Value());
     end;
+
+    // A move after a step the cells did not measure runs no function column: main's code.
+    [Test]
+    procedure FnC_OpenView_39Rows_Last_GoToKey_Previous()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(39);
+        P.OpenView();
+        Moved := P.Last();
+        Moved := P.GoToKey(30);
+        Log.Take();
+        Moved := P.Previous();
+        CheckNoFunctionColumn('Previous after GoToKey');
+        Check('shown', '29', P.Id.Value());
+    end;
 }

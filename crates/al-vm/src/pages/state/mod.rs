@@ -363,7 +363,7 @@ pub struct LastWalk {
     /// column whose value was not noted, a second Last, GoToKey, GoToRecord and the way back of FindFirstField, FindNextField and
     /// FindPreviousField wait for what the cells do not measure.
     pub past_main_block: bool,
-    /// A Previous, Next or First is running: only these run the columns after the row's reads (LastOnLongListFnColumnCounts.al);
+    /// A Previous, Next or First is running, with no unmeasured call since the walk: only these run the columns after the row's reads (LastOnLongListFnColumnCounts.al);
     /// GoToKey, GoToRecord and a second Last keep the reads of a page without a walk, or refuse (`past_main_block`).
     pub on_move: bool,
 }

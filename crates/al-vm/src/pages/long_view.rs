@@ -513,10 +513,12 @@ impl Session {
         Ok(crate::pages::WindowRow { key, stored, shown })
     }
 
-    /// Runs `f` with the function columns of the page's `Last` walk running on every row it reads (`runs`), or none.
+    /// Runs `f` with the function columns of the page's `Last` walk running on every row it reads (`runs`), or none. None also
+    /// after a call the cells do not measure between `Last` and the move (`row_exprs_live`, dropped by `row_exprs_kept`).
     pub(super) fn with_walk_columns<T>(&mut self, st: &St, runs: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+        let live = st.borrow().row_exprs_live;
         if let Some(w) = st.borrow_mut().last_walk.as_mut() {
-            w.on_move = runs;
+            w.on_move = runs && live;
         }
         let r = f(self);
         if let Some(w) = st.borrow_mut().last_walk.as_mut() {

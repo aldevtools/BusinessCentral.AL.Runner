@@ -93,6 +93,7 @@ NB LL Walk::FnC_OpenView_21Rows_Last_FindFirstField_Miss	ASSUMED last-long-list-
 NB LL Walk::FnC_OpenView_41Rows_Last_FindFirstField_Miss	REFUSED FindFirstField, FindNextField or FindPreviousField after Last walked a list with a function column
 NB LL Walk::FnC_OpenView_39Rows_Last_Last	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al, 20 to 60 rows; the step is main's, no function column)
 NB LL Walk::FnC_OpenView_39Rows_Last_GoToKey	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al, 20 to 60 rows; the step is main's, no function column)
+NB LL Walk::FnC_OpenView_39Rows_Last_GoToKey_Previous	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al, 20 to 60 rows; GoToKey and the Previous after it run no function column, as on main)
 NB LL Walk::FnC_OpenView_41Rows_Last_Last	REFUSED Last, GoToKey or GoToRecord after Last walked a list with a function column
 NB LL Walk::FnC_OpenView_41Rows_Last_GoToKey	REFUSED Last, GoToKey or GoToRecord after Last walked a list with a function column
 NB LL Walk::FnC_OpenView_41Rows_Last_GoToRecord	REFUSED Last, GoToKey or GoToRecord after Last walked a list with a function column
