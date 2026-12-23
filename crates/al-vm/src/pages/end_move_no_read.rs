@@ -1,6 +1,7 @@
 //! `First()` and `Last()` that read nothing: they stand on the row they would go to already, or the view holds no row. The
 //! pinned shapes, each with its own predicate (`end_move_without_read`, asked by `page_move`). `Previous()` on the only row of a
-//! view after a new line the table code inserted (`previous_on_code_inserted_row`).
+//! view after a new line the table code inserted (`previous_on_code_inserted_row`). `Previous()` on the first row of an unlinked
+//! part right after its host's served open on no row (`unlinked_part_previous_at_open`, `open/unlinked_part.rs`).
 //!
 //! `First()` and `Last()` that read nothing (the row they would go to is the one they stand on, or
 //! the view holds no row): such a find ListPart's window after the pinned calls (`find_part_calls`),
@@ -16,6 +17,9 @@ impl Session {
     pub(super) fn end_move_without_read(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         if let Some(answer) = self.previous_on_code_inserted_row(st, how)? {
             return Ok(Some(answer));
+        }
+        if how == PageMethod::Previous && self.unlinked_part_previous_at_open(st)? {
+            return Ok(Some(false));
         }
         if !matches!(how, PageMethod::First | PageMethod::Last) {
             return Ok(None);

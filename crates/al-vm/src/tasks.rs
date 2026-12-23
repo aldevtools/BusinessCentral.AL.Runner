@@ -77,6 +77,9 @@ impl Session {
                 .task_id(args, "TaskExists")
                 .map(|t| Value::Boolean(self.task_exists(t))),
             ids::TASKSCHEDULER_CANCELTASK_1 => self.task_id(args, "CancelTask").and_then(|t| {
+                // A cancel followed by a Commit in a failed background session reads differently in the runner than on BC
+                // (cell K05c of BgSessionMatrix.al: BC 0 tasks, the runner 1): such a session keeps main's refusal.
+                self.note_background_unmeasured();
                 let removed = self.task_exists(t);
                 if removed {
                     self.tasks.open.remove(&t);
@@ -154,6 +157,7 @@ impl Session {
             // Nothing in the program reads the table.
             return Ok(());
         };
+        self.bg_task_row_write();
         let whose = "a task created by TaskScheduler.CreateTask";
         let mut row: al_data::Row = t
             .fields
@@ -202,6 +206,7 @@ impl Session {
         }
         let cx = self.cx.clone();
         al_data::Store::insert(&mut self.store, &cx, &t, row)?;
+        self.bg_write_done();
         Ok(())
     }
 

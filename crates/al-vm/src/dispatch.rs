@@ -435,7 +435,7 @@ impl Session {
             self.events.next_decimal_fields =
                 self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
             self.events.next_is_subscriber = true;
-            self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), &s, &map, subscribers);
+            self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), object, &s, &map, subscribers);
             self.events.next_blob_event = crate::blob_transfer::measured_subscriber(blob_publisher, s.manual);
             let manual_inst = s.manual.then(|| inst.clone());
             // What the event recursion error would name (see `Session::call`): the publisher and the subscriber routine, for the
@@ -448,7 +448,9 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
+            self.isolated_subscriber_enter(before);
             let called = self.call(s.object, s.routine, inst, call_args);
+            let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
             self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
@@ -465,7 +467,11 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    self.undo_isolated_subscriber(before.expect("snapshot taken when isolating"), phase);
+                    // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
+                    // is put back, a nested one's too).
+                    let restored =
+                        self.isolated_subscriber_restore(isolated_frame.expect("frame pushed when isolating"));
+                    self.undo_isolated_subscriber(restored, phase);
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }

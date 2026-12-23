@@ -126,7 +126,15 @@ impl Session {
             return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
         }
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
+        // While the company opens it is the stopped transaction's error (corpus-pr2501:"LT COS Tests", assumption
+        // `company-open-pending-transaction`).
         self.last_error = al_builtins::native::unpinned_error();
+        if self.opening_company {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+            if let Signal::Error(e) = crate::transactions::transaction_stopped() {
+                self.last_error = *e;
+            }
+        }
         Ok(true)
     }
 
@@ -230,6 +238,11 @@ impl Session {
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
+            None if unused_prefix_port(xp)
+                && !al_builtins::xmlport::unused_prefix_document_measured(&text, &xp.namespaces) =>
+            {
+                return unsupported(al_builtins::xmlport::UNUSED_PREFIX_DOCUMENT_OTHER);
+            }
             None => al_builtins::xmlport::parse(&text),
             Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, &text, ns)?,
         };
@@ -346,6 +359,12 @@ impl Session {
                     "XmlPort import of a document that uses the prefix {prefix} without declaring it on the root (not pinned)"
                 ));
             }
+        }
+        // A root of another name in the port's namespace is not measured for such a port (corpus PR 2280 cells W1 to W3).
+        if unused_prefix_port(xp) && root.name != xp.nodes[top].xml_name {
+            return unsupported(
+                "XmlPort import of a root element of another name, for a port whose Namespaces no element uses (not pinned)",
+            );
         }
         if root.name != xp.nodes[top].xml_name {
             return Err(schema_error(format!("The '{}' element is not declared.", root.name)));
@@ -1530,8 +1549,8 @@ fn declares_latin1(bytes: &[u8]) -> bool {
             .is_some_and(|(decl, _)| decl.contains("encoding=\"iso-8859-1\"") || decl.contains("encoding='iso-8859-1'"))
 }
 
-/// A port whose Namespaces no element uses, in a layout corpus PR 1663 measures (al-sema xmlports/measured_shapes.rs
-/// `unused_prefixes`, which gives the port this assumption): its import reads only the documents
+/// A port whose Namespaces no element uses, in a layout the assumption `xmlport-unused-namespace-prefix` measures (corpus PR 1663 and
+/// 2280; al-sema xmlports/namespaces.rs gives the port this assumption): its import reads only the documents
 /// XpUnusedNsPrefix.al XUP_Both_ExportImport :486 measures (`xml::read_tree_in`) and refuses every error after the root.
 fn unused_prefix_port(xp: &ir::XmlPort) -> bool {
     xp.assumes

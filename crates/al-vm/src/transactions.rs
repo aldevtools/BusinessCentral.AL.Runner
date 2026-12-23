@@ -201,6 +201,14 @@ impl Session {
         {
             return Ok(true);
         }
+        // In the company open a locking RecordRef.ReadIsolation read of an earlier subscriber leaves a write transaction
+        // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+        if self.opening_company
+            && (self.tx.open.locks).first_unpinned_is(crate::state::UnpinnedLock::RecordRefReadIsolation)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+            return Ok(true);
+        }
         // Only reads under a locking isolation set in an earlier transaction whose effect is pinned: no write transaction
         // (corpus:"LT NP4 Misc Tests" Y9_*_SetBeforeCommit_FirstRead, corpus PR 896).
         let unpinned = match self.tx.open.locks.lock_unpinned {
@@ -298,7 +306,9 @@ impl Session {
     /// the error is raised with an unpinned text.
     pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
         let base = self.test_frame_base();
+        let handler = self.snapshot_handler_scope();
         let scope = match self.call_stack.len() - base {
+            _ if handler.is_some() => handler,
             // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
             0 | 1 => {
                 let name = al_version::test_runner_root_scope(self.engine.target.as_ref());
@@ -587,6 +597,12 @@ impl Session {
         r
     }
 
+    /// Whether the innermost TryFunction whose result is used runs in the transaction world of the running code, not around a run that
+    /// started a world of its own.
+    pub(crate) fn used_try_in_this_world(&self) -> bool {
+        (self.tx.used_tries.last()).is_some_and(|t| t.world == self.tx.tx_world)
+    }
+
     /// Whether a TryFunction whose result is used is running, also one `outside_used_tries` set aside: it still traps
     /// an error raised inside (a TestPage action or a report merger subscriber called from it).
     pub(crate) fn used_try_running(&self) -> bool {
@@ -798,7 +814,10 @@ impl Session {
         // Codeunit.Run begins a transaction of its own, so a write is allowed inside it even
         // under TransactionModel::None, and the transaction ends with the run
         // (codeunits/TestWriteTxTestBoundary.al:Test10_ARunCodeunitMayWriteUnderNone).
-        let began_world = self.tx_model == TxModel::None && self.tx.tx_world == 0;
+        // So it is in the request page handler of a Snapshot report: the run's row stays when the handler's own write is refused
+        // later (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_CodeunitRunThenInsert_*).
+        let from_handler = self.in_snapshot_handler();
+        let began_world = from_handler || self.no_transaction();
         let marks_before = if guarded { self.mark_snapshot() } else { Vec::new() };
         let commits_before = self.commits;
         let run_arg = RunArg::of(record_arg, &self.engine.field_facts, &self.engine.tables);
@@ -893,6 +912,9 @@ impl Session {
             }
             Ok(_) => {
                 if began_world {
+                    if from_handler {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+                    }
                     self.refuse_inconsistent_end("Codeunit.Run")?;
                     self.commit_as(crate::CommitBy::Other);
                 }
@@ -936,7 +958,17 @@ impl Session {
     /// the other writes are refused as unsupported rather than given a guessed outcome.
     pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
         if !self.no_transaction() && !self.report.request_only_page {
-            return Ok(());
+            if !self.in_snapshot_handler() {
+                return Ok(());
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+            // In a TryFunction of the handler the write raises that error, not this one (`gate_used_try_write`), unless writes are
+            // allowed there.
+            if !self.engine.write_in_try_allowed
+                && self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world)
+            {
+                return Ok(());
+            }
         }
         match method {
             RecordOp::Insert
@@ -975,20 +1007,35 @@ impl Session {
 
     /// The transaction of an isolated event's subscriber that raised is gone with its writes (corpus
     /// al-language/codeunits/TestIsolatedEventSubscriberError.al:47, asserted :56), and so are its writes of demo tables
-    /// (al-runner issue 9277). The store and the demo rows are put back as `before` holds them, not rolled back to the last
-    /// commit: the event is isolated only when nothing is pending (`dispatch.rs`).
+    /// (al-runner issue 9277). The store and the demo rows are put back as `restored` holds them: the save at the last Commit
+    /// that ran while the subscriber ran, or at its start (`Session::isolated_subscriber_restore`).
     ///
     /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3), so
     /// `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
-    pub(crate) fn undo_isolated_subscriber(
-        &mut self,
-        before: (al_data::memory::MemStore, crate::records::demo_written::DemoWritten),
-        phase: TxPhase,
-    ) {
-        (self.store, self.demo_written) = before;
+    pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
+        let (store, demo_written) = restored;
+        self.store = store;
+        self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
+    }
+
+    /// Before a step of OnCompanyOpenCompleted in the company the test session opens: unlike OnCompanyOpen's
+    /// subscribers, which share one transaction and its type, it starts with no write transaction, no lock, no started
+    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2501:"LT COS Tests", assumption
+    /// `company-open-pending-transaction`).
+    pub fn commit_before_completed_step(&mut self) {
+        use al_builtins::assumptions::{Assumption, assume};
+        if self.tx.phase == TxPhase::Write || self.tx.open.locks.any() {
+            assume(Assumption::CompanyOpenPendingTransaction);
+            self.commit_transaction();
+        }
+        // A read alone leaves nothing to commit: only the start it made ends.
+        self.tx.open.read_started = false;
+        if self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+            self.set_company_open_type(crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS);
+        }
     }
 
     /// Makes every change so far durable (and a Truncate of this transaction final).
@@ -1008,6 +1055,7 @@ impl Session {
         self.truncate_undo.clear();
         // Rows at or below this rowversion are durable: a buffer older than one of them is stale.
         self.tx.committed_row_version = self.next_row_version;
+        self.note_restamped_committed();
         // A transaction a lock opened counts as one that wrote: MinimumActiveRowVersion after it is not pinned.
         self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write || self.tx.open.locks.lock_tx;
         self.tx.last_commit = Some(crate::state::LastCommit {

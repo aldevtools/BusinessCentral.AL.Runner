@@ -141,7 +141,7 @@ codeunit 50166 "BD Test"
     end;
 
     [Test]
-    procedure TemporaryToSubscriber_Refused()
+    procedure TemporaryToSubscriber_FreshView()
     var
         Line: Record "BD Row" temporary;
     begin
@@ -149,7 +149,7 @@ codeunit 50166 "BD Test"
         Line.Insert();
         Line.SetRange(Code, 'A');
         Publisher.Raise(Line);
-        Expect(Subscriber.Take(), '');
+        Expect(Subscriber.Take(), 'temp=No f={}');
     end;
 
     [Test]
@@ -190,7 +190,7 @@ codeunit 50166 "BD Test"
 
     // The copy does not keep the caller's SetLoadFields after a read: its own FindFirst loads every field (corpus PR 1543,
     // record/filters/ByValueLoadFieldsAfterRead.al:194-209 ByValueLoad_LoadFieldsThenFindFirst, `amount loaded=Yes` after the
-    // copy's read); the refused neighbors of that rule are in tests/neighbors/8839-setloadfields-byvalue-copy.
+    // copy's read); the refused neighbors of that rule are in 8839-setloadfields-byvalue-copy of runner PR 8855.
     [Test]
     procedure SetLoadFields_AfterARead_Flagged()
     var
@@ -275,8 +275,8 @@ fn by_value_copies_outside_the_measured_calls_and_record_state_refuse_or_keep_ma
     let o = run(DISPATCH, "BD Test");
     let want = [
         ("Codeunit_Group0Filter_Pinned", PASS, false),
-        // A subscriber's copy of a temporary record with a filter is not measured (al-runner issue 8295): its view reads refuse.
-        ("TemporaryToSubscriber_Refused", VIEW_REFUSED, false),
+        // A subscriber's copy of a temporary record handed to a stored parameter is a fresh record (`by-value-subscriber-view`).
+        ("TemporaryToSubscriber_FreshView", PASS, true),
         ("Interface_Group0Filter_Refused", VIEW_REFUSED, false),
         ("Interface_NoFilter_KeepsMain", PASS, false),
         ("TemporaryToInterface_Refused", VIEW_REFUSED, false),
