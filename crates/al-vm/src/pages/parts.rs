@@ -1225,6 +1225,8 @@ impl Session {
             r.filters
                 .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
             r.filters.extend(fresh);
+            drop(r);
+            self.keep_no_row_on_recordless_host(child, fields.first().copied())?;
         }
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened on a
         // record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2 out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2`
