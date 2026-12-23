@@ -298,9 +298,7 @@ fn a_declaring_report_answers_the_same_under_the_shadow_run() {
         "RunId_Measured",
         "RunIdFalse_Disabled",
     );
-    let refused = |o: &Outcome| {
-        matches!(o, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet")
-    };
+    let refused = |o: &Outcome| matches!(o, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet");
     // A served run ends in the test's own error, which names the log rows.
     let served = |o: &Outcome| matches!(o, Outcome::Fail(m) if m.contains("entries=1"));
     let (saveas_off, measured_off) = (run(MAIN, saveas), run(MEASURED, measured));
