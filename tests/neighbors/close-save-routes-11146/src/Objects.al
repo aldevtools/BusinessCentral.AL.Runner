@@ -1668,3 +1668,136 @@ page 50136 "MC Std N"
         Log.Add('cp');
     end;
 }
+
+page 50137 "MC ConfigDlg N"
+{
+    PageType = ConfigurationDialog;
+    SourceTable = "MC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "MC Log";
+    begin
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('pi');
+        exit(true);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('pm');
+        exit(true);
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('pd');
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('qc:' + Format(CloseAction));
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('cp');
+    end;
+}
+
+page 50138 "MC Headline N"
+{
+    PageType = HeadlinePart;
+    SourceTable = "MC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "MC Log";
+    begin
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('pi');
+        exit(true);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('pm');
+        exit(true);
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('pd');
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('qc:' + Format(CloseAction));
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "MC Log";
+    begin
+        Log.Add('cp');
+    end;
+}
