@@ -430,7 +430,11 @@ mod tests {
     fn a_qualified_name_in_a_file_without_a_namespace_picks_the_named_twin() {
         for (parts, want_a) in [(&["A", "Pub"][..], true), (&["B", "Pub"][..], false)] {
             let (got, a, b) = resolve("", parts);
-            assert_eq!(picked(&got), Some((if want_a { a } else { b }, true)), "{parts:?} {got:?}");
+            assert_eq!(
+                picked(&got),
+                Some((if want_a { a } else { b }, true)),
+                "{parts:?} {got:?}"
+            );
         }
     }
 
