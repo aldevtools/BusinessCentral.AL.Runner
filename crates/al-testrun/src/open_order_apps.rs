@@ -3,8 +3,8 @@
 //!
 //! BC raises OnCompanyOpen and OnCompanyOpenCompleted to the subscribers of one app after the other, the apps in
 //! dependency order, and to the subscribers of one app in ascending codeunit id
-//! (corpus:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence and SystemInitialization_Login_SameAfterTests,
-//! tests/al-language/events/subscriber-by-id/SbiCodeunitTests.al:149 and :168: XApp A, B, C and the app under test
+//! (corpus PR 2092, merged after the pin: codeunit LT SBC Codeunit Tests, SystemInitialization_Login_Sequence and
+//! SystemInitialization_Login_SameAfterTests, SbiCodeunitTests.al:149 and :168: XApp A, B, C and the app under test
 //! depend on each other in that order and subscribe with codeunit ids of B, A and the app under test below C's). Served
 //! only for apps under test that depend on one another in a chain, the shape pinned. Every other shape keeps the order by
 //! codeunit id: apps that do not all depend on one another (BC's order for them is not measured here), every subscriber

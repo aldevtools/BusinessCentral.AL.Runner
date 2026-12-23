@@ -1,6 +1,6 @@
 //! The order of the Company Triggers subscribers of apps under test in the test session's company open
 //! (`open_order_apps.rs`). The corpus pins the order for a chain of apps under test
-//! (corpus:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence); these tests pin its edges: which apps are
+//! (corpus PR 2092, merged after the pin: SystemInitialization_Login_Sequence); these tests pin its edges: which apps are
 //! ordered and which keep the order by codeunit id.
 use super::*;
 use al_sema::workspace::{AppKind, AppSource};
