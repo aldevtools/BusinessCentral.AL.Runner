@@ -255,3 +255,76 @@ fn profile_lists_the_record_operations_with_the_statement_that_made_them() {
         "the tree keeps its shape"
     );
 }
+
+const DATA_SRC: &str = "table 50690 \"Prof Row\"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+
+interface ITestContext
+{
+}
+
+interface ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text];
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext;
+}
+
+codeunit 50692 \"Prof Case\" implements ITestContext
+{
+}
+
+codeunit 50693 \"Prof Source\" implements ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var
+        Cases: List of [Text];
+    begin
+        Cases.Add('one');
+        Cases.Add('two');
+        exit(Cases);
+    end;
+
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var
+        TestCase: Codeunit \"Prof Case\";
+    begin
+        exit(TestCase);
+    end;
+}
+
+codeunit 50691 \"Prof Tests\"
+{
+    Subtype = Test;
+
+    [TestDataSource(50693, 'Set')]
+    procedure Rows(Context: Interface ITestContext)
+    var
+        r: Record \"Prof Row\";
+    begin
+        if r.Get(1) then;
+    end;
+}
+";
+
+/// Al-runner issue 10781: `test` is the name in `alRunner.codeunits[].tests`, also for the cases of a
+/// `[TestDataSource]` procedure, so two cases at one statement are two entries.
+#[test]
+fn the_record_operations_name_each_case_of_a_data_driven_test() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = app(d.path());
+    write(&dir, "src/Tests.al", DATA_SRC);
+    let out = d.path().join("out");
+    let o = run(&dir, &["--profile", out.to_str().unwrap()], &[]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    let v = read(&out.join("50691-Prof Tests.alcpuprofile"));
+    let names: Vec<_> = v["alRunner"]["recordOperations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["test"].clone())
+        .collect();
+    assert_eq!(names, ["Rows[one]", "Rows[two]"], "{}", text(&o));
+}

@@ -143,7 +143,7 @@ its own.
 ### Record operations as data: `alRunner.recordOperations`
 
 The `alRunner` block of each file also has `recordOperations`, a list with one entry per
-statement, operation, table and shape of the call (the tree above keeps its shape; a
+test, statement, operation, table (temporary records apart) and shape of the call (the tree above keeps its shape; a
 client that reads only the tree sees no change). A client can print a statement-like line
 from an entry without parsing the node names. There is no SQL text: the database is in
 memory, so none exists. `serve` names this list in its `capabilities` answer as
@@ -156,8 +156,10 @@ Each entry has:
 - `declaringApplication`: the app of that code, as the tree names it. A dependency or the
   test runner has `file: null` and its own app here.
 - `routine`, `objectType`, `objectId`.
-- `test`: the `[Test]` method the call ran under, as in `alRunner.codeunits[].tests`;
-  `null` when no test method was on the call stack. `testCodeunit`: the codeunit of the file.
+- `test`: the test that was running, by its name in `alRunner.codeunits[].tests`
+  (`Procedure[identifier]` for a case of a data-driven test); `null` for a call outside a
+  test, such as in `OnRun` or in a test runner's own code. `testCodeunit`: the codeunit of
+  the file.
 - `operation`, `tableId`, `tableName`, `temporary`, `count`.
 - `totalUs`: as the tree's time, exact in instrumentation and sampled in sampling mode.
 - The shape: `filters` (`field` id and name, `group`), `key` (the fields of the current
@@ -170,7 +172,7 @@ Each entry has:
   true, Next one row when it moved, Count its answer. `null` for FindSet, ModifyAll,
   DeleteAll and the other operations.
 
-Calls of one statement that differ in a filtered field or group, the key, the loaded fields
+Calls of one statement that differ in the test, in a temporary record, in a filtered field or group, the key, the loaded fields
 or an argument are separate entries. Calls that differ only in a filter value are one entry.
 With `--profile-filter-values` (in `serve`: `"filterValues": true` in `profile`) each filter
 also has `filter`, the text `GetFilter` writes at the call (`null` where the runner cannot

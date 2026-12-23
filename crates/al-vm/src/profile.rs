@@ -571,11 +571,7 @@ impl Session {
         if let (Some(p), Some(mark)) = (self.coverage.profiler.as_deref_mut(), mark) {
             let ns = p.db_end(mark, method, table, temporary);
             let frame = p.current_frame();
-            let test = self.running_test_method().map(|(object, call)| ProfFrame {
-                object,
-                routine: call.routine,
-                event: false,
-            });
+            let test = p.ops.running;
             if let Some(frame) = frame {
                 let pos = self.call_stack.last().map_or(al_ir::NO_POS, |f| f.pos);
                 self.note_op(

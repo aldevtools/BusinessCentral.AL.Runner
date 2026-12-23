@@ -19,6 +19,7 @@ use crate::profile::ProfFrame;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// A field by its id and name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,8 +45,8 @@ pub struct OpStat {
     pub frame: ProfFrame,
     /// The statement position id (`Program::positions`) running in `frame`; `al_ir::NO_POS` when there is none.
     pub pos: u32,
-    /// The `[Test]` method the call ran under, whoever called it (a test runner or not).
-    pub test: Option<ProfFrame>,
+    /// The name of the test that was running ([`Session::profile_test`]); `None` outside a test.
+    pub test: Option<Arc<str>>,
     pub op: RecordOp,
     /// Object index of the table (`Program::objects`) and its name.
     pub table_object: u32,
@@ -97,7 +98,8 @@ struct Shape {
 pub(crate) struct Site {
     pub frame: ProfFrame,
     pub pos: u32,
-    pub test: Option<ProfFrame>,
+    /// Index into `Ops::tests`.
+    pub test: Option<u32>,
     pub op: RecordOp,
     pub table: u32,
     pub temporary: bool,
@@ -116,6 +118,9 @@ struct Agg {
 pub(crate) struct Ops {
     /// Filter values are part of each shape ([`Session::profile_filter_values`]).
     filter_values: bool,
+    /// The names of the tests that ran, and which of them runs now.
+    tests: Vec<Arc<str>>,
+    pub(crate) running: Option<u32>,
     by_site: HashMap<Site, HashMap<Shape, Agg>>,
     /// The order the sites first ran, so the list is the same on every run.
     order: Vec<Site>,
@@ -143,6 +148,17 @@ impl Session {
     pub fn profile_filter_values(&mut self) {
         if let Some(p) = self.coverage.profiler.as_deref_mut() {
             p.ops.filter_values = true;
+        }
+    }
+
+    /// The test that runs from here on, by the name its result gets (`None`: no test runs). The host that runs the
+    /// tests says so: a data-driven case has a name no frame on the call stack carries.
+    pub fn profile_test(&mut self, name: Option<&str>) {
+        if let Some(p) = self.coverage.profiler.as_deref_mut() {
+            p.ops.running = name.map(|n| {
+                p.ops.tests.push(n.into());
+                (p.ops.tests.len() - 1) as u32
+            });
         }
     }
 
@@ -190,12 +206,16 @@ impl Session {
             Some(Value::Boolean(b)) => Some(*b),
             _ => None,
         };
+        let table = self.engine.tables.get(r.table as usize).and_then(Option::as_ref);
         // Writing a filter's text is not the test's own call: it must not mark the test as passed through an assumption.
         let marks = filter_values.then(al_builtins::assumptions::take_hit_bits);
         let mut filters: Vec<_> = r
             .filters
             .iter()
-            .map(|f| (f.field, f.group, filter_values.then(|| self.filter_text(&f.expr).ok())))
+            .map(|f| {
+                let text = filter_values.then(|| table.and_then(|t| self.filter_get_text(t, f).ok()));
+                (f.field, f.group, text)
+            })
             .collect();
         if let Some(marks) = marks {
             al_builtins::assumptions::take_hit_bits();
@@ -239,7 +259,12 @@ impl Session {
                 .map_or_else(|| format!("field #{p}"), |f| f.name.clone()),
         };
         let mut out = Vec::new();
-        let Ops { mut by_site, order, .. } = ops;
+        let Ops {
+            mut by_site,
+            order,
+            tests,
+            ..
+        } = ops;
         for site in order {
             let table = def(site.table).map_or_else(|| format!("table #{}", site.table), |d| d.name.clone());
             let mut shapes: Vec<(Shape, Agg)> = by_site.remove(&site).unwrap_or_default().into_iter().collect();
@@ -255,7 +280,7 @@ impl Session {
                 out.push(OpStat {
                     frame: site.frame,
                     pos: site.pos,
-                    test: site.test,
+                    test: site.test.and_then(|i| tests.get(i as usize).cloned()),
                     op: site.op,
                     table_object: site.table,
                     table: table.clone(),

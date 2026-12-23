@@ -157,6 +157,7 @@ table 50713 "Ops Row"
     {
         field(1; "No."; Code[20]) { }
         field(2; Kind; Enum "Ops Kind") { }
+        field(3; State; Option) { OptionMembers = Open,Done; OptionCaption = 'First,Second'; }
     }
     keys { key(PK; "No.") { } }
     trigger OnModify()
@@ -165,28 +166,13 @@ table 50713 "Ops Row"
         if r.IsEmpty() then;
     end;
 }
-codeunit 50714 "Ops Helper"
-{
-    procedure Seed()
-    var r: Record "Ops Row";
-    begin
-        r."No." := '1';
-        r.Insert();
-    end;
-}
-codeunit 50715 "Ops Tests"
-{
-    Subtype = Test;
-    [Test] procedure TestA() var h: Codeunit "Ops Helper"; begin h.Seed(); asserterror Error(''); end;
-    [Test] procedure TestB() var h: Codeunit "Ops Helper"; begin h.Seed(); asserterror Error(''); end;
-}
 codeunit 50716 "Ops Runner"
 {
-    procedure Run()
-    var t: Codeunit "Ops Tests";
+    procedure Captions()
+    var r: Record "Ops Row";
     begin
-        t.TestA();
-        t.TestB();
+        r.SetRange(State, r.State::Done);
+        if r.FindFirst() then;
     end;
 
     procedure Rows()
@@ -239,12 +225,24 @@ fn more(procedure: &str, filter_values: bool) -> Vec<OpStat> {
 }
 
 #[test]
-fn each_test_method_has_its_own_entry_under_a_runner() {
-    let v = more("Run", false);
-    let ins = of(&v, "Insert");
-    assert_eq!(ins.len(), 2, "one per test: {ins:#?}");
-    let tests: Vec<_> = ins.iter().map(|o| o.test.expect("a test method")).collect();
-    assert_ne!(tests[0].routine, tests[1].routine);
+fn the_entries_of_two_tests_are_apart_and_carry_the_name_the_host_gave() {
+    let mut b = Built::from_source(MORE);
+    b.session
+        .start_profiler(ProfileMode::Instrumentation { statement_times: false });
+    for test in [Some("Rows[one]"), Some("Rows[two]"), None] {
+        b.session.profile_test(test);
+        b.run_in("Ops Runner", "Kinds").unwrap();
+    }
+    let v = b.session.take_profile().expect("a profile").ops;
+    let tests: Vec<_> = of(&v, "FindFirst").iter().map(|o| o.test.as_deref()).collect();
+    assert_eq!(tests, [Some("Rows[one]"), Some("Rows[two]"), None]);
+}
+
+/// The filter text is the one `GetFilter` writes: an option field by its caption.
+#[test]
+fn a_filter_on_an_option_field_shows_its_caption() {
+    let v = more("Captions", true);
+    assert_eq!(of(&v, "FindFirst")[0].filters[0].text, Some(Some("Second".into())));
 }
 
 #[test]

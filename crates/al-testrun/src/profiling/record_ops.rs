@@ -2,8 +2,8 @@
 //! run with the statement that made the call, its table and its shape (filters, key, loaded fields, lock, rows), as
 //! structured data beside the call tree, which keeps its shape. Tooling output, not BC behavior (ADR-009): there is no
 //! SQL text, the database is in memory. [`resolve`] puts `al_vm::OpStat`s against the program (file, 0-based line and
-//! column of the statement, routine, object, test); [`set_absolute`] lets the front end name the files; [`json`] is the
-//! list. Entry points: `resolve`, `set_absolute`, `json`.
+//! column of the statement, routine, object); [`set_absolute`] lets the front end name the files; `entries` is the
+//! list. Entry points: `resolve`, `set_absolute`, `entries`.
 
 use super::{AppRef, CodeunitProfile, Collected, Interner};
 use al_ir::Program;
@@ -24,7 +24,6 @@ pub struct RecordOperation {
     pub object_type: &'static str,
     pub object_id: u32,
     pub table_id: u32,
-    pub test: Option<Arc<str>>,
     pub stat: al_vm::OpStat,
 }
 
@@ -41,7 +40,6 @@ pub(crate) fn resolve(tree: &al_vm::ProfileTree, program: &Program, interner: &m
         .iter()
         .map(|s| {
             let r = label(s.frame, interner);
-            let test = s.test.map(|t| label(t, interner).function);
             let at = program.pos(s.pos);
             let (file, line, column) = match at {
                 Some(p) => (
@@ -65,7 +63,6 @@ pub(crate) fn resolve(tree: &al_vm::ProfileTree, program: &Program, interner: &m
                     .get(s.table_object as usize)
                     .and_then(|o| o.id)
                     .unwrap_or(0),
-                test,
                 stat: s.clone(),
             }
         })
@@ -103,7 +100,7 @@ fn entry(codeunit: u32, o: &RecordOperation) -> Value {
         "routine": &*o.routine,
         "objectType": o.object_type,
         "objectId": o.object_id,
-        "test": o.test.as_deref(),
+        "test": s.test.as_deref(),
         "testCodeunit": codeunit,
         "operation": s.op.name(),
         "declaringApplication": super::alcpuprofile::application(&o.app),
@@ -125,11 +122,8 @@ fn entry(codeunit: u32, o: &RecordOperation) -> Value {
     })
 }
 
-/// The `recordOperations` list of the codeunits `ps`.
-pub(super) fn json(ps: &[CodeunitProfile]) -> Value {
-    Value::Array(
-        ps.iter()
-            .flat_map(|p| p.ops.iter().map(|o| entry(p.codeunit, o)))
-            .collect(),
-    )
+/// The entries of the `recordOperations` list of the codeunits `ps`, each built when it is asked for: the list of a
+/// large run is many times the size of its entries, so the file writer holds one at a time (`stream.rs`).
+pub(super) fn entries(ps: &[CodeunitProfile]) -> impl Iterator<Item = Value> {
+    ps.iter().flat_map(|p| p.ops.iter().map(|o| entry(p.codeunit, o)))
 }
