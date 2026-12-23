@@ -354,8 +354,8 @@ fn pending_of(v: Option<&Value>) -> Option<std::sync::Arc<str>> {
     }
 }
 
-/// The media an ImportStream makes, or `None` when it makes none (`media_word_package::StreamImport::Nothing`, only into an empty
-/// Media: `empty_media`).
+/// The media an ImportStream makes, or `None` when it makes none and the field stays as it is
+/// (`media_word_package::StreamImport::Nothing`, only into an empty Media: `empty_media`; or `media_image_mime::check`).
 fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Option<Id>, Signal> {
     // ImportStream(Stream, Description[, MimeType[, FileName]]).
     let pending = pending_of(a.first());
@@ -385,8 +385,8 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         Some(_) => text_arg(a, 3)?,
     };
     crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
-    if pending.is_none() && a.len() == 3 {
-        crate::media_image_mime::check(c, &bytes, &mime)?;
+    if pending.is_none() && a.len() == 3 && !crate::media_image_mime::check(c, &bytes, &mime)? {
+        return Ok(None);
     }
     let file_name_given = !matches!(a.get(3), None | Some(Value::Null));
     let stream_call = StreamCall {
@@ -479,15 +479,14 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         }
         return Ok(Value::Guid([0; 16]));
     }
-    let id = import_object(c, a, empty)?.unwrap_or([0; 16]);
+    let Some(id) = import_object(c, a, empty)? else {
+        return Ok(Value::Guid([0; 16]));
+    };
     if let Some(slot) = r {
         *slot = Value::Guid(id);
     }
     Ok(Value::Guid(id))
 }
-
-/// `import_object` answers `None` only for an empty Media.
-const IMPORT_INTO_A_SET: &str = "an import into a MediaSet always makes a media";
 
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let current = id_of(&r)?;
@@ -497,7 +496,9 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         if !store(c)?.sets.borrow().contains_key(&current) {
             return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
         }
-        let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
+        let Some(member) = import_object(c, a, false)? else {
+            return Ok(Value::Guid([0; 16]));
+        };
         store(c)?
             .sets
             .borrow_mut()
@@ -508,7 +509,9 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
     // (corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId).
-    let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
+    let Some(member) = import_object(c, a, false)? else {
+        return Ok(Value::Guid([0; 16]));
+    };
     let set = c.new_guid();
     store(c)?.sets.borrow_mut().insert(set, vec![member]);
     if let Some(slot) = r {

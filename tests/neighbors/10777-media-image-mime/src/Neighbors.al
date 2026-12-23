@@ -2,6 +2,7 @@ table 50100 "NB Row"
 {
     fields
     {
+        field(4; Src; Blob) { }
         field(1; Id; Integer) { }
         field(2; Pic; Media) { }
         field(3; Pics; MediaSet) { }
@@ -33,6 +34,7 @@ codeunit 50100 "NB10777 Mime"
 
     local procedure NewRow(var Row: Record "NB Row")
     begin
+        Row.DeleteAll();
         Row.Init();
         Row.Id := 1;
         Row.Insert();
@@ -56,8 +58,15 @@ codeunit 50100 "NB10777 Mime"
             if Row.Pic.HasValue() then
                 Error('Media field has a value');
         end;
+        AssertNotAnImage();
+    end;
+
+    local procedure AssertNotAnImage()
+    begin
         if GetLastErrorText() <> NotAnImage then
             Error('error was: %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'ImageLoadError:Argument' then
+            Error('error code was: %1', GetLastErrorCode());
     end;
 
     // The import is accepted and Tenant Media keeps the MIME type as given (empty: octet-stream or the picture's own).
@@ -89,6 +98,15 @@ codeunit 50100 "NB10777 Mime"
     end;
 
     var
+        Pemf: Label 'AQAAAFgAAAAAAAAAAAAAAAoAAAAKAAAAAAAAAAAAAAAIAQAACAEAACBFTUYAAAEAbAAAAAIAAAABAAAAAAAAAAAAAAAAAAAAAAQAAAADAABAAQAA8AAAAA4AAAAUAAAAAAAAABAAAAAUAAAA', Locked = true;
+        Pwmfpl: Label '183GmgAAAAAAAAoACgCgBQAAAACxUgEACQAAAwwAAAAAAAMAAAAAAAMAAAAAAA==', Locked = true;
+        Pwmfstd: Label 'AQAJAAADDAAAAAAAAwAAAAAAAwAAAAAA', Locked = true;
+        Ppcx: Label 'CgUBCAAAAAABAAEAZABkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////////////////////wADAgABAAIAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADC/8IAwgDC/8IAwgA=', Locked = true;
+        Pbom: Label '77u/aGVsbG8gd29ybGQ=', Locked = true;
+        Pspacepng: Label 'IIlQTkcNChoKAAAADUlIRFIAAAACAAAAAggCAAAA/dSacwAAABZJREFUeJxj/M/AwMDAwMTAwMDAwAAADR0BA2rCm+kAAAAASUVORK5CYII=', Locked = true;
+        Pgifsig: Label 'R0lGODlh', Locked = true;
+        Pbmsig: Label 'Qk0=', Locked = true;
+        Ppngtwo: Label 'iVA=', Locked = true;
         Pbadjpeg: Label '/9j/4GdhcmJhZ2UgZ2FyYmFnZSBnYXJiYWdl', Locked = true;
         Pbmp: Label 'Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAADEDgAAxA4AAAAAAAAAAAAAPB7IPB7IAAA8Hsg8HsgAAA==', Locked = true;
         Pbmtext: Label 'Qk1XIGlzIGEgY2FyIG1ha2VyLCBub3QgYSBiaXRtYXA=', Locked = true;
@@ -292,5 +310,213 @@ codeunit 50100 "NB10777 Mime"
         Row.Modify();
         if not Row.Pic.HasValue() then
             Error('Media field has no value');
+    end;
+
+    [Test]
+    procedure A_Media_Emf_ImagePng()
+    begin
+        ImportAccepted(Pemf, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_PlaceableWmf_ImagePng()
+    begin
+        ImportAccepted(Pwmfpl, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_PlainWmf_ImagePng()
+    begin
+        ImportRaises(Pwmfstd, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_Pcx_ImagePng()
+    begin
+        ImportRaises(Ppcx, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_BomText_ImagePng()
+    begin
+        ImportRaises(Pbom, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_SpaceBeforePng_ImagePng()
+    begin
+        ImportRaises(Pspacepng, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_Gif89aAlone_ImagePng()
+    begin
+        ImportRaises(Pgifsig, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_BmAlone_ImagePng()
+    begin
+        ImportRaises(Pbmsig, 'image/png', false);
+    end;
+
+    [Test]
+    procedure A_Media_TwoBytesOfPngSignature_ImagePng()
+    begin
+        ImportAccepted(Ppngtwo, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_ReturnUsed_Text_ImagePng()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Id: Guid;
+    begin
+        NewRow(Row);
+        Stream(Ptext, TempBlob, InS);
+        ClearLastError();
+        Id := Row.Pic.ImportStream(InS, 'd', 'image/png');
+        if not IsNullGuid(Id) or Row.Pic.HasValue() then
+            Error('the import made a media');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_Media_ReturnUsed_EmptyDescription_ImagePng()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Id: Guid;
+    begin
+        NewRow(Row);
+        Stream(Ptext, TempBlob, InS);
+        ClearLastError();
+        Id := Row.Pic.ImportStream(InS, '', 'image/png');
+        if not IsNullGuid(Id) or Row.Pic.HasValue() then
+            Error('the import made a media');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_Media_FieldHoldsPng_KeepsIt()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        TextBlob: Codeunit "Temp Blob";
+        TextS: InStream;
+        Old: Guid;
+    begin
+        NewRow(Row);
+        Stream(Ppng, TempBlob, InS);
+        Row.Pic.ImportStream(InS, 'd', 'image/png');
+        Old := Row.Pic.MediaId();
+        Stream(Ptext, TextBlob, TextS);
+        asserterror Row.Pic.ImportStream(TextS, 'd', 'image/png');
+        if (Row.Pic.MediaId() <> Old) or not Row.Pic.HasValue() then
+            Error('the field changed');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_MediaSet_FieldHoldsPng_KeepsIt()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        TextBlob: Codeunit "Temp Blob";
+        TextS: InStream;
+        Old: Guid;
+    begin
+        NewRow(Row);
+        Stream(Ppng, TempBlob, InS);
+        Row.Pics.ImportStream(InS, 'd', 'image/png');
+        Old := Row.Pics.MediaId();
+        Stream(Ptext, TextBlob, TextS);
+        asserterror Row.Pics.ImportStream(TextS, 'd', 'image/png');
+        if (Row.Pics.MediaId() <> Old) or (Row.Pics.Count() <> 1) then
+            Error('the field changed');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_Media_TemporaryRecord_Text_ImagePng()
+    var
+        Row: Record "NB Row" temporary;
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+    begin
+        Row.Id := 1;
+        Row.Insert();
+        Stream(Ptext, TempBlob, InS);
+        asserterror Row.Pic.ImportStream(InS, 'd', 'image/png');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_Media_UninsertedRecord_Text_ImagePng()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+    begin
+        Row.Id := 44;
+        Stream(Ptext, TempBlob, InS);
+        asserterror Row.Pic.ImportStream(InS, 'd', 'image/png');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_Media_BlobFieldInStream_ImagePng()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        NewRow(Row);
+        Row.Src.CreateOutStream(OutS);
+        OutS.WriteText('plain words');
+        Row.Src.CreateInStream(InS);
+        asserterror Row.Pic.ImportStream(InS, 'd', 'image/png');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_Media_HttpContentInStream_ImagePng()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Content: HttpContent;
+    begin
+        NewRow(Row);
+        Content.WriteFrom('plain words');
+        Content.ReadAs(InS);
+        asserterror Row.Pic.ImportStream(InS, 'd', 'image/png');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_Media_PartlyReadStream_JunkLeft_ImagePng()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Base64: Codeunit "Base64 Convert";
+        OutS: OutStream;
+        B: Byte;
+    begin
+        NewRow(Row);
+        TempBlob.CreateOutStream(OutS);
+        Base64.FromBase64(Ppng, OutS);
+        OutS.WriteText('tail');
+        TempBlob.CreateInStream(InS);
+        InS.Read(B);
+        asserterror Row.Pic.ImportStream(InS, 'd', 'image/png');
+        AssertNotAnImage();
     end;
 }
