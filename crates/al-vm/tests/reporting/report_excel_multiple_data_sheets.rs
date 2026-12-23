@@ -1,6 +1,6 @@
 //! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issue 7836): the calls corpus:"LT XMS Multiple Data Sheets" pins run as
 //! the same report without the property and unflagged. Every other use runs the same way under the assumption
-//! report-excel-multiple-data-sheets; an Excel file made from a layout is refused.
+//! report-excel-multiple-data-sheets. An Excel file handed to a custom layout merger is refused (report_custom_layout.rs).
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -577,9 +577,6 @@ fn multiple_data_sheets_pinned_calls_are_not_assumed() {
     }
 }
 
-/// The shapes of this list whose call makes an Excel file from a layout.
-const EXCEL_FILES: [&str; 1] = ["SaveExcelLayoutCaption"];
-
 #[test]
 fn multiple_data_sheets_other_calls_run_as_without_the_property() {
     for p in [
@@ -638,12 +635,7 @@ fn multiple_data_sheets_other_calls_run_as_without_the_property() {
         "SaveExcelAnswerDropped",
         "SaveXmlOptionFormat",
     ] {
-        if EXCEL_FILES.contains(&p) {
-            let why = outcome(&src(), "XMS Tests", p).0;
-            assert!(why.contains("an Excel file from a layout"), "{p}: {why}");
-        } else {
-            assert_as_without_the_property(&src(), "XMS Tests", p);
-        }
+        assert_as_without_the_property(&src(), "XMS Tests", p);
     }
 }
 

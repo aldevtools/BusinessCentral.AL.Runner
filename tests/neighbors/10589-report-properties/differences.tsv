@@ -19,6 +19,9 @@ NB RP Tests::LimitExcelFromLayoutOver	ASSUMED report-maximum-dataset-size (corpu
 NB RP Tests::LimitRenderingExecuteOver	ASSUMED report-maximum-dataset-size,report-run-without-output (corpus PR 2582)
 NB RP Tests::LimitRenderingRunModalUnder	ASSUMED report-maximum-dataset-size,report-run-without-output (corpus PR 2582)
 NB RP Tests::LimitRequestPageSaveAsPdfOver	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitRequestPageSaveAsPdfUnder	ASSUMED report-maximum-dataset-size,report-pdf-placeholder (corpus PR 2582)
+NB RP Tests::LimitRequestPageSaveAsExcelOver	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitRequestPageCaughtRefused	REFUSED a request page handler that catches the cancel of its save
 NB RP Tests::PrintOnlyIfDetailBareChild	ASSUMED report-maximum-dataset-size (corpus PR 2582)
 NB RP Tests::LimitZeroExtensionColumn	ASSUMED report-maximum-dataset-size (corpus PR 2582)
 NB RP Tests::LimitRequestPageSaveAsXmlRefused	REFUSED Report "NB RP Paged": report property maximumdatasetsize
@@ -29,3 +32,4 @@ NB RP Tests::MultiSheetsVariableExcelFromLayout	ASSUMED ran-after-refused-step,r
 # No row, because main refuses them too (only the text may differ): InherentStaticSaveAsRuntimeId,
 # InherentVariableRun, InherentRestrictiveMethod and "NB RP No Property Tests"::InherentRunWithoutTestPermissions. The four
 # inherent ones state BC's value and are refused until InherentPermissions on reports is served (runner issue 10589).
+NB RP Tests::LimitRequestPageOtherErrorRefused	REFUSED an error in a request page save run

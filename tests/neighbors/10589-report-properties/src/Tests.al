@@ -237,8 +237,46 @@ codeunit 77204 "NB RP Tests"
     procedure LimitRequestPageSaveAsPdfOver()
     begin
         Seed(3, 0, 0);
+        Commit();
         asserterror Report.Run(Report::"NB RP Paged");
         CheckCancel();
+    end;
+
+    [Test]
+    [HandlerFunctions('SavePdfHandler')]
+    procedure LimitRequestPageSaveAsPdfUnder()
+    begin
+        Seed(2, 0, 0);
+        Commit();
+        Report.Run(Report::"NB RP Paged");
+    end;
+
+    [Test]
+    [HandlerFunctions('SaveExcelHandler')]
+    procedure LimitRequestPageSaveAsExcelOver()
+    begin
+        Seed(3, 0, 0);
+        Commit();
+        asserterror Report.Run(Report::"NB RP Paged Excel");
+        CheckCancel();
+    end;
+
+    [Test]
+    [HandlerFunctions('CatchPdfHandler')]
+    procedure LimitRequestPageCaughtRefused()
+    begin
+        Seed(3, 0, 0);
+        Commit();
+        Report.Run(Report::"NB RP Paged");
+    end;
+
+    [Test]
+    [HandlerFunctions('SaveErrorHandler')]
+    procedure LimitRequestPageOtherErrorRefused()
+    begin
+        Seed(1, 0, 0);
+        Commit();
+        asserterror Report.Run(Report::"NB RP Paged Error");
     end;
 
     [Test]
@@ -252,6 +290,24 @@ codeunit 77204 "NB RP Tests"
 
     [RequestPageHandler]
     procedure SavePdfHandler(var RequestPage: TestRequestPage "NB RP Paged")
+    begin
+        RequestPage.SaveAsPdf('nb.pdf');
+    end;
+
+    [RequestPageHandler]
+    procedure SaveExcelHandler(var RequestPage: TestRequestPage "NB RP Paged Excel")
+    begin
+        RequestPage.SaveAsExcel('nb.xlsx');
+    end;
+
+    [RequestPageHandler]
+    procedure CatchPdfHandler(var RequestPage: TestRequestPage "NB RP Paged")
+    begin
+        asserterror RequestPage.SaveAsPdf('nb.pdf');
+    end;
+
+    [RequestPageHandler]
+    procedure SaveErrorHandler(var RequestPage: TestRequestPage "NB RP Paged Error")
     begin
         RequestPage.SaveAsPdf('nb.pdf');
     end;

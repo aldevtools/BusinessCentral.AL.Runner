@@ -817,8 +817,7 @@ impl Session {
         match &schema.engine.program.objects[object].report {
             Some(r) => match r.run_refusal() {
                 None => {
-                    self.dataset_limit_assumed(inst);
-                    self.excel_sheets_assumed(inst);
+                    self.report_property_uses_assumed(inst);
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }
@@ -876,8 +875,7 @@ impl Session {
 
     /// First use of an instance: its globals are made and, for a report, `OnInitReport` runs once.
     pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
-        self.dataset_limit_assumed(inst);
-        self.excel_sheets_assumed(inst);
+        self.report_property_uses_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
