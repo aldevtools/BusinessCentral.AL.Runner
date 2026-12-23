@@ -1,4 +1,5 @@
 // The shapes the two rules serve, and what follows them in the same codeunit.
+// X4 and X3 have the last ids: a cell the runner does not run stops every cell after it.
 codeunit 50110 "HR Make"
 {
     Subtype = Test;
@@ -134,7 +135,7 @@ codeunit 50114 "HR X2"
 }
 
 // A second write and asserterror after the one that left the Delete.
-codeunit 50115 "HR X3"
+codeunit 50122 "HR X3"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -168,7 +169,7 @@ codeunit 50115 "HR X3"
 }
 
 // A Commit() after the asserterror that left the Delete.
-codeunit 50116 "HR X4"
+codeunit 50121 "HR X4"
 {
     Subtype = Test;
     TestPermissions = Disabled;
