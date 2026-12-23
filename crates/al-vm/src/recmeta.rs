@@ -1129,6 +1129,7 @@ impl Session {
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
+        d.take_buffer_marks(&s);
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
@@ -1172,7 +1173,6 @@ impl Session {
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
-        d.holds_own_insert = s.holds_own_insert;
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
@@ -1687,10 +1687,11 @@ impl Session {
             }
         }
         // With the key, the source's row version comes over (above), and what a find from the buffer starts at with it.
-        let own_insert = init_pk && src_table == t.object as usize && src.borrow().holds_own_insert;
         let mut r = rec.borrow_mut();
-        r.holds_own_insert |= own_insert;
         let same_table = src_table == t.object as usize;
+        if init_pk && same_table {
+            r.take_buffer_marks(&src.borrow());
+        }
         crate::platform::relation_field_no_readers::transferred(
             &engine,
             t.object as usize,

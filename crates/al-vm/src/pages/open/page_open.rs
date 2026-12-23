@@ -167,7 +167,7 @@ impl Session {
         if view {
             rec.filters = given.filters.clone();
         } else {
-            rec.fields = given.fields.clone();
+            rec.take_buffer(&given);
         }
     }
 
@@ -517,7 +517,7 @@ impl Session {
             let rec = self.page_rec(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            dst.fields = src.fields.clone();
+            dst.take_buffer(&src);
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();

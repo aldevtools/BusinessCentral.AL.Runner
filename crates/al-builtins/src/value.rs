@@ -1393,6 +1393,18 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
+    /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
+    pub fn take_buffer(&mut self, src: &RecordState) {
+        self.fields = src.fields.clone();
+        self.take_buffer_marks(src);
+    }
+
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`).
+    pub fn take_buffer_marks(&mut self, src: &RecordState) {
+        self.holds_own_insert = src.holds_own_insert;
+    }
+
     /// Takes the record's filters off as a write of them (`Page.SetSelectionFilter` into a record, Rec of a list page included).
     pub fn clear_filters(&mut self) {
         self.filters.clear();

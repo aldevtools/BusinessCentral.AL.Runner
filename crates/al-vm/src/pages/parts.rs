@@ -1728,8 +1728,9 @@ impl Session {
         ) {
             return Ok(());
         }
-        let fields = b.borrow().fields.clone();
-        a.borrow_mut().fields = fields;
+        if !Rc::ptr_eq(&a, &b) {
+            a.borrow_mut().take_buffer(&b.borrow());
+        }
         let r = (|| {
             self.populate_current(&host)?;
             self.page_trigger(&host, "onaftergetcurrrecord", vec![])?;

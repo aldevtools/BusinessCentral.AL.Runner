@@ -607,4 +607,259 @@ codeunit 98304 "CR Find Tests"
         Row.CalcSums(Amount);
         Scenario.Check('calcsums', Format(Row.Amount), '5');
     end;
+
+    [Test]
+    [HandlerFunctions('CardOpen')]
+    procedure OneSend_InsertBuffer_PageRun()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+        Last: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Page.Run(Page::"CR Card", Ins);
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_SetRecord_PageNext()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+        Last: Record "CR Row";
+        Card: Page "CR Card";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Card.SetRecord(Ins);
+        Scenario.Check('set record', Card.DoNext(), '1 10');
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_SetRecord_SetTableView_PageNext()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+        Last: Record "CR Row";
+        Card: Page "CR Card";
+        View: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Card.SetRecord(Ins);
+        View.SetCurrentKey(SystemRowVersion);
+        Card.SetTableView(View);
+        Scenario.Check('set table view', Card.DoNext(), '1 10');
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_GetRecord_Next()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+        Last: Record "CR Row";
+        Card: Page "CR Card";
+        Got: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Card.SetRecord(Ins);
+        Card.GetRecord(Got);
+        Got.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('get record', Format(Got.Next()) + ' ' + Format(Got.Id), '1 10');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardOpen')]
+    procedure SentAlone_InsertBuffer_PageRun()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Page.Run(Page::"CR Card", Ins);
+    end;
+
+    [Test]
+    procedure SentAlone_InsertBuffer_SetRecord_PageNext()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+        Card: Page "CR Card";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Card.SetRecord(Ins);
+        Scenario.Check('set record', Card.DoNext(), '1 10');
+    end;
+
+    [Test]
+    procedure SentAlone_InsertBuffer_SetRecord_SetTableView_PageNext()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+        Card: Page "CR Card";
+        View: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Card.SetRecord(Ins);
+        View.SetCurrentKey(SystemRowVersion);
+        Card.SetTableView(View);
+        Scenario.Check('set table view', Card.DoNext(), '1 10');
+    end;
+
+    [Test]
+    procedure SentAlone_InsertBuffer_GetRecord_Next()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+        Card: Page "CR Card";
+        Got: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Card.SetRecord(Ins);
+        Card.GetRecord(Got);
+        Got.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('get record', Format(Got.Next()) + ' ' + Format(Got.Id), '1 10');
+    end;
+
+    [Test]
+    procedure Report_Above_Mark2()
+    var
+        Row: Record "CR Row";
+        Walk: Report "CR Walk";
+    begin
+        Setup();
+        Row.SetCurrentKey(SystemRowVersion);
+        Row.SetFilter(SystemRowVersion, '>%1', Mark0);
+        Walk.SetTableView(Row);
+        Walk.UseRequestPage(false);
+        Walk.RunModal();
+        Scenario.Check('report', Walk.Result(), '20,10,5,');
+    end;
+
+    [PageHandler]
+    procedure CardOpen(var Card: TestPage "CR Card")
+    begin
+        Scenario.Check('page run', Card.Id.Value(), '20');
+    end;
+}
+
+page 98305 "CR Card"
+{
+    PageType = Card;
+    SourceTable = "CR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+
+    procedure DoNext(): Text
+    begin
+        Rec.SetCurrentKey(SystemRowVersion);
+        exit(Format(Rec.Next()) + ' ' + Format(Rec.Id));
+    end;
+}
+
+report 98306 "CR Walk"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(Row; "CR Row")
+        {
+            trigger OnAfterGetRecord()
+            begin
+                Ids += Format(Id) + ',';
+            end;
+        }
+    }
+
+    procedure Result(): Text
+    begin
+        exit(Ids);
+    end;
+
+    var
+        Ids: Text;
 }
