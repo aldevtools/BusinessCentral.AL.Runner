@@ -637,7 +637,7 @@ impl Render<'_> {
             }
             L::Json(_) | L::Xml(_) => self.tree(kind, &lv, depth).map(|t| format!("{kind} {t}")),
             // A variable of its own over a node a copy shares (`json::wrapper_copy`): the node, numbered when shared.
-            L::JsonWrapper(node) => self
+            L::JsonVar(node) => self
                 .top_node(kind, node, depth)
                 .map(|t| format!("{kind} variable over {t}")),
             L::XmlList(nodes, _) => {

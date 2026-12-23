@@ -43,7 +43,7 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
 /// also once a method touched it (`handle_of` then wrote a null, `JsonCell::unassigned_null`).
 fn assigned(v: &Value) -> bool {
     match v {
-        Value::Library(kind, h) => match &*h.borrow() {
+        Value::Library(kind, h) => match &*super::node_handle(h).borrow() {
             // Every kind: a JsonValue that `AsValue` took from an untouched or touched token shares its handle and mark.
             LibraryValue::Json(c) => !c.unassigned_null,
             LibraryValue::Empty => matches!(kind, K::JsonObject | K::JsonArray | K::JsonValue),

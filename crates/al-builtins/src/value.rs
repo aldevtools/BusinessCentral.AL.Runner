@@ -2392,11 +2392,11 @@ pub enum LibraryValue {
     Version([i32; 4]),
     /// An `ErrorInfo` (the zero-argument `Create` and `Create(Message, ...)` build one).
     ErrorInfo(ErrorInfoState),
-    /// A JSON node behind a JsonObject / JsonArray / JsonToken / JsonValue handle.
+    /// A JSON node: the content that Json variables and containers point at. Never the cell of a `Value::Library` itself.
     Json(crate::json::JsonCell),
-    /// A Json variable of its own over a node another variable also holds: what a copy of an array makes of each element
-    /// (`json::wrapper_copy`). Every Json method reaches the node through `json::node_handle`.
-    JsonWrapper(crate::json::Handle),
+    /// The value of a JsonObject / JsonArray / JsonToken / JsonValue variable: a variable object that points at its node
+    /// (`json/var.rs`, the owner). Names that share the cell are one object; two cells on one node are two objects.
+    JsonVar(crate::json::Handle),
     /// A node behind an Xml* handle.
     Xml(crate::xml::XmlCell),
     /// An XmlNodeList: a snapshot of nodes and the call that made it (`ListOrigin`).

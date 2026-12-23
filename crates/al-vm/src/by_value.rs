@@ -85,7 +85,10 @@ impl Session {
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
-    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
+    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, param: &RtType) -> Value {
+        // An element of an array of a Json type is a new object on the same node; an array of Variant keeps the object
+        // (al-builtins `json/var.rs`).
+        let json = crate::json_array::is_json_array(param);
         let items: Vec<Value> = a
             .borrow()
             .iter()
@@ -97,7 +100,8 @@ impl Session {
                     }
                     copy
                 }
-                other => al_builtins::json::wrapper_copy(other),
+                other if json => al_builtins::json::array_element_copy(other),
+                other => other.clone(),
             })
             .collect();
         Value::Array(Rc::new(RefCell::new(items)))

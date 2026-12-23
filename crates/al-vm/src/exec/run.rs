@@ -1541,7 +1541,15 @@ impl Session {
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
-                    if let al_builtins::value::RtType::Array(d, el) = self.place_type(base, f) {
+                    let base_type = self.place_type(base, f);
+                    // `Clear` of an element of an array of a Json type changes nothing (`json_array.rs`).
+                    if idx.len() == 1 && crate::json_array::is_json_array(&base_type) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::JsonVariableObjectAndNode,
+                        );
+                        return Ok(Value::Null);
+                    }
+                    if let al_builtins::value::RtType::Array(d, el) = base_type {
                         if idx.len() < d.len() {
                             // The cells of that row become the default of their type and the other rows stay (misc/lt-probes-needed-6/
                             // corpus:"LT PnF Array Row Clear"/Array_ClearRow, an Integer array[3, 4]; corpus:"LT Clear Array Row":
@@ -1605,6 +1613,16 @@ impl Session {
                 Some(ir::Arg::Ref(p)) => multi(self, p, f),
                 _ => false,
             };
+            // The elements of an array of a Json type are copied as new objects on the same nodes (`json_array.rs`): the
+            // native copies from an array of those.
+            let src_json = match site.args.get(1) {
+                Some(ir::Arg::Ref(p)) => crate::json_array::is_json_array(&self.place_type(p, f)),
+                _ => false,
+            };
+            if let (true, Some(Value::Array(src))) = (src_json, values.get(1)) {
+                let copies: Vec<Value> = src.borrow().iter().map(al_builtins::json::array_element_copy).collect();
+                values[1] = Value::Array(std::rc::Rc::new(std::cell::RefCell::new(copies)));
+            }
             if src_multi {
                 return al_builtins::native::raise(
                     "CopyArray: The source array must be one dimensional.",

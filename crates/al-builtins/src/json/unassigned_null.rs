@@ -25,8 +25,15 @@ use crate::value::LibraryValue;
 
 /// The mark of the null `handle_of` writes into the never-used variable of type `type_name`: a JsonToken only. A
 /// JsonObject, JsonArray or JsonValue never filled is in the cells (`search_eq::assigned`).
-pub(super) fn on_first_use(type_name: &str) -> bool {
-    type_name.eq_ignore_ascii_case("jsontoken")
+pub(super) fn on_first_use(kind: &crate::library_kind::LibraryKind) -> bool {
+    matches!(kind, crate::library_kind::LibraryKind::JsonToken)
+}
+
+/// `read`, the node a `ReadFrom` gives the never-used variable `var` as its first content, takes the mark of a first use.
+pub(super) fn first_use_read(var: &crate::value::Value, read: &Handle) {
+    if let crate::value::Value::Library(kind, _) = var {
+        set_mark(read, on_first_use(kind));
+    }
 }
 
 fn mark(h: &Handle) -> bool {
@@ -51,9 +58,4 @@ pub(super) fn assigned_from(src: &Handle, dst: &Handle) {
     if mark(src) {
         set_mark(dst, true);
     }
-}
-
-/// After a `ReadFrom` read into `h`, a cell of its own the read moved the variable to: it now holds an assigned value.
-pub(super) fn read_into_own_cell(h: &Handle) {
-    set_mark(h, false);
 }

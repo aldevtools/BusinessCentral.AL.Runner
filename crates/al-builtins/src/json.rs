@@ -36,6 +36,9 @@ mod tolerant;
 use scalars::*;
 mod text_number;
 mod used_return;
+mod var;
+pub use var::{array_element_copy, node_handle};
+use var::{handle_of, object_on};
 mod walk;
 mod yaml;
 use yaml::{read_from_yaml, write_to_yaml};
@@ -103,7 +106,7 @@ pub fn unpinned_object(why: &'static str) -> Value {
         unpinned: Some(why),
         unassigned_null: false,
     })));
-    Value::Library("JsonObject".into(), h)
+    object_on("JsonObject", h)
 }
 
 fn new_handle(node: JsonNode) -> Handle {
@@ -115,105 +118,11 @@ fn new_handle(node: JsonNode) -> Handle {
     })))
 }
 
-/// The handle of a JSON-family value, giving a never-used JsonObject / JsonArray /
-/// JsonValue variable its empty content on first use.
-fn handle_of(v: &Value) -> Result<Handle, Signal> {
-    let Value::Library(name, h) = v else {
-        return unsupported(format!("{} used as a JSON handle", v.describe()));
-    };
-    if matches!(&*h.borrow(), LibraryValue::Empty) {
-        let node = match name.to_ascii_lowercase().as_str() {
-            "jsonobject" => JsonNode::Object(Vec::new()),
-            "jsonarray" => JsonNode::Array(Vec::new()),
-            // A cleared JsonValue is null, not undefined (corpus:"Probe Type Forms":
-            // Clear_JsonTypes_GiveFreshUnassigned, BC 27.5); a never-used one is the same state (assumed).
-            "jsonvalue" => JsonNode::Scalar(Scalar::Null),
-            // An unassigned JsonToken acts as a JSON null (corpus:"Probe JsonToken Unassigned").
-            "jsontoken" => JsonNode::Scalar(Scalar::Null),
-            other => return unsupported(format!("use of an unassigned {other}")),
-        };
-        *h.borrow_mut() = LibraryValue::Json(JsonCell {
-            node,
-            parent: None,
-            unpinned: None,
-            unassigned_null: unassigned_null::on_first_use(name),
-        });
-    }
-    let node = node_handle(h);
-    match &*node.borrow() {
-        LibraryValue::Json(JsonCell {
-            unpinned: Some(why), ..
-        }) => unsupported(*why),
-        LibraryValue::Json(_) => Ok(node.clone()),
-        other => unsupported(format!("{name} handle holding {}", other.describe())),
-    }
-}
-
-/// The cell that holds the node of the Json variable cell `h`: the node of a [`LibraryValue::JsonWrapper`], else `h`.
-pub fn node_handle(h: &Handle) -> Handle {
-    match &*h.borrow() {
-        LibraryValue::JsonWrapper(node) => node.clone(),
-        _ => h.clone(),
-    }
-}
-
-/// Gives the variable cell `var`, a variable of its own over a node that a copy shares ([`wrapper_copy`]), a new node with
-/// `content`: the other variables keep `old`. The mark goes with the variable, as in a write in place. Answers the new node.
-fn rewrap(var: &Handle, old: &Handle, content: JsonNode) -> Handle {
-    let own = new_handle(content);
-    unassigned_null::copied(old, &own);
-    if let LibraryValue::JsonWrapper(node) = &mut *var.borrow_mut() {
-        *node = own.clone();
-    }
-    own
-}
-
-/// The copy `CopyArray` and an array passed by value make of the Json element `v`: a variable of its own over the same
-/// node. A member added through the copy shows in the source and the other way round; `ReadFrom` and `SetValue` on one of
-/// them give that one a new node and leave the other (assumption json-array-element-copy-own-variable). `v` becomes such
-/// a variable too, so a `ReadFrom` on the source leaves the copy. Another value, and a Json value whose content is not
-/// pinned ([`unpinned_object`]), is cloned as before.
-pub fn wrapper_copy(v: &Value) -> Value {
-    let Value::Library(name, var) = v else {
-        return v.clone();
-    };
-    let Ok(node) = handle_of(v) else {
-        return v.clone();
-    };
-    crate::assumptions::assume(crate::assumptions::Assumption::JsonArrayElementCopyOwnVariable);
-    if Rc::ptr_eq(var, &node) {
-        // The variable cell is the node itself: move the node into a cell of its own, where its container and its
-        // children find it, and leave the variable as the first wrapper over it.
-        let split = Rc::new(RefCell::new(std::mem::take(&mut *var.borrow_mut())));
-        if let Some(container) = parent_of(&split) {
-            with_node(&container, |n| match n {
-                JsonNode::Object(kids) => kids
-                    .iter_mut()
-                    .filter(|(_, c)| Rc::ptr_eq(c, var))
-                    .for_each(|(_, c)| *c = split.clone()),
-                JsonNode::Array(kids) => kids
-                    .iter_mut()
-                    .filter(|c| Rc::ptr_eq(c, var))
-                    .for_each(|c| *c = split.clone()),
-                JsonNode::Scalar(_) => {}
-            });
-        }
-        adopt_children(&split);
-        *var.borrow_mut() = LibraryValue::JsonWrapper(split.clone());
-        return Value::Library(name.clone(), Rc::new(RefCell::new(LibraryValue::JsonWrapper(split))));
-    }
-    Value::Library(name.clone(), Rc::new(RefCell::new(LibraryValue::JsonWrapper(node))))
-}
-
 fn recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
     match r {
         Some(v) => handle_of(v),
         None => unsupported("JSON method without a receiver"),
     }
-}
-
-fn tagged(name: &str, h: Handle) -> Value {
-    Value::Library(name.into(), h)
 }
 
 fn with_node<T>(h: &Handle, f: impl FnOnce(&mut JsonNode) -> T) -> T {
@@ -644,7 +553,7 @@ fn object_values(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Res
     let values = with_node(&h, |n| match n {
         JsonNode::Object(kids) => Ok(kids
             .iter()
-            .map(|(_, c)| tagged("JsonToken", c.clone()))
+            .map(|(_, c)| object_on("JsonToken", c.clone()))
             .collect::<Vec<_>>()),
         _ => unsupported("JsonObject.Values on a JSON value that is not an object"),
     })?;
@@ -691,7 +600,7 @@ fn object_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result
     let h = recv(r)?;
     match object_get_child(&h, &a[0])? {
         Some(child) => {
-            a[1] = tagged("JsonToken", child);
+            a[1] = object_on("JsonToken", child);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
@@ -912,7 +821,7 @@ fn child_as(child: Handle, want: &str, tag: &str) -> Result<Value, Signal> {
         )
     });
     if ok {
-        Ok(tagged(tag, child))
+        Ok(object_on(tag, child))
     } else {
         unsupported(format!(
             "{tag} requested from {} (error text not pinned yet)",
@@ -934,7 +843,7 @@ fn obj_get_kind(r: Option<&mut Value>, a: &mut [Value], want: &str, tag: &str, t
                 )
             });
             if ok {
-                Ok(tagged(tag, c))
+                Ok(object_on(tag, c))
             } else {
                 Err(conversion(token_type_name(&c)?, to))
             }
@@ -1179,7 +1088,7 @@ pub fn array_items(v: &Value) -> Option<Vec<Value>> {
         return None;
     }
     with_node(h, |n| match n {
-        JsonNode::Array(kids) => Some(kids.iter().map(|k| tagged("JsonToken", k.clone())).collect()),
+        JsonNode::Array(kids) => Some(kids.iter().map(|k| object_on("JsonToken", k.clone())).collect()),
         _ => None,
     })
 }
@@ -1196,7 +1105,7 @@ fn array_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
     let h = recv(r)?;
     match array_get_child(&h, &a[0])? {
         Some(child) => {
-            a[1] = tagged("JsonToken", child);
+            a[1] = object_on("JsonToken", child);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
@@ -1312,29 +1221,23 @@ fn read_text_into(
     want: Option<&str>,
     reader: Reader,
 ) -> Result<Value, Signal> {
-    let mut r = r;
-    let mut h = recv(r.as_deref_mut())?;
-    let mut moved = false;
-    // A variable of its own over a shared node ([`wrapper_copy`]): it takes a new node when the text reads.
-    let wrapper = match &r {
-        Some(Value::Library(_, var)) if !Rc::ptr_eq(var, &h) => Some(var.clone()),
-        _ => None,
+    let Some(var) = r else {
+        return unsupported("JSON method without a receiver");
     };
-    // A variable whose node sits inside a container (it was added) reads into a new node of its own: the container keeps what it
-    // holds (corpus:"LT P101 Array Add"/P101_Add_JsonToken, `Tk.ReadFrom(..)` after `A.Add(Tk)` leaves `A` as it was).
-    if wrapper.is_none() && parent_link(&h).and_then(|w| w.upgrade()).is_some() {
-        if let Some(slot @ Value::Library(..)) = r {
-            let Value::Library(name, _) = &*slot else {
-                unreachable!()
-            };
-            let fresh = new_handle(JsonNode::Scalar(Scalar::Null));
-            unassigned_null::copied(&h, &fresh);
-            *slot = Value::Library(name.clone(), fresh.clone());
-            h = fresh;
-            moved = true;
+    // A variable never used takes the node that was read as its first content; a text that does not read leaves it with
+    // the empty content of a first use, as any other method does.
+    let before = if var::never_used(var) {
+        None
+    } else {
+        Some(var::before_repoint(var)?)
+    };
+    let syntax = match parse_by(text, reader, Some(ReadInto::of(want))) {
+        Ok(syntax) => syntax,
+        Err(e) => {
+            read_failed(var, before.as_ref())?;
+            return Err(e);
         }
-    }
-    let syntax = parse_by(text, reader, Some(ReadInto::of(want)))?;
+    };
     let parsed = syntax.clone().filter(|p| {
         with_node(p, |n| {
             matches!(
@@ -1347,6 +1250,7 @@ fn read_text_into(
         })
     });
     let Some(parsed) = parsed else {
+        read_failed(var, before.as_ref())?;
         return if ret_used {
             Ok(Value::Boolean(false))
         } else if syntax.is_none() {
@@ -1377,29 +1281,27 @@ fn read_text_into(
             ))
         };
     };
-    let LibraryValue::Json(JsonCell { node, .. }) = std::mem::take(&mut *parsed.borrow_mut()) else {
-        unreachable!("parse builds JSON nodes")
-    };
-    if let Some(var) = &wrapper {
-        h = rewrap(var, &h, JsonNode::Scalar(Scalar::Null));
+    // The object takes the node that was read (`var.rs`). The mark: `unassigned_null` decides.
+    match &before {
+        None => unassigned_null::first_use_read(var, &parsed),
+        Some(b) if b.in_container => {}
+        Some(b) => unassigned_null::copied(&b.old, &parsed),
     }
-    if let LibraryValue::Json(cell) = &mut *h.borrow_mut() {
-        // The mark stays as it is: `unassigned_null` decides (`read_into_own_cell`).
-        cell.node = node;
-        cell.unpinned = None;
-    }
-    if moved {
-        unassigned_null::read_into_own_cell(&h);
-    }
-    // The children were adopted by the temporary root; re-point them at the receiver.
-    adopt_children(&h);
+    var::repoint(var, parsed);
     Ok(Value::Boolean(true))
 }
 
-fn parent_link(h: &Handle) -> Option<Weak<RefCell<LibraryValue>>> {
-    match &*h.borrow() {
-        LibraryValue::Json(c) => c.parent.clone(),
-        _ => None,
+/// A `ReadFrom` whose text does not read leaves the object on its node, also a node that sits in a container: the names
+/// of the object and the container show what they did (assumption `json-variable-object-and-node`, the cells with a
+/// text that is not Json after a member was added). A variable never used gets the content of a first use.
+fn read_failed(var: &Value, before: Option<&var::Repoint>) -> Result<(), Signal> {
+    match before {
+        None => handle_of(var).map(|_| ()),
+        Some(b) if b.in_container => {
+            crate::assumptions::assume(crate::assumptions::Assumption::JsonVariableObjectAndNode);
+            Ok(())
+        }
+        Some(_) => Ok(()),
     }
 }
 
@@ -1438,7 +1340,7 @@ fn write_to_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
 }
 
 fn as_token(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    Ok(tagged("JsonToken", recv(r)?))
+    Ok(object_on("JsonToken", recv(r)?))
 }
 
 /// AsObject / AsArray of a token that holds a value raise a conversion error between the .NET token
@@ -1469,7 +1371,7 @@ fn token_as_array(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Re
 fn token_as_value(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     if with_node(&h, |n| matches!(n, JsonNode::Scalar(_))) {
-        Ok(tagged("JsonValue", h))
+        Ok(object_on("JsonValue", h))
     } else {
         // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode. GetLastErrorText(true) leaves the text for an object
         // (corpus:"ERR LastErr Codes Test" InvalidOperationSites_ExcludeFlag `asvalue_true`; corpus pull request
@@ -1499,7 +1401,7 @@ fn token_is_value(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Re
 }
 
 fn clone_token(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    Ok(tagged("JsonToken", deep_clone(&recv(r)?)))
+    Ok(object_on("JsonToken", deep_clone(&recv(r)?)))
 }
 
 fn path(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
@@ -1526,29 +1428,27 @@ fn set_scalar(h: &Handle, s: Scalar) -> Result<Value, Signal> {
     })
 }
 
-/// `SetValue` on a value that sits in an object or array leaves that tree as it is: the variable takes a value of its own
-/// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`). Answers the handle written.
+/// `SetValue`: the object takes a new node with the scalar `s`, so a tree that holds the old node stays as it is
+/// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`) and so does another object on it
+/// (`var.rs`). Answers the node written. A node that nothing else holds is written in place: no one can tell.
 fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
     let Some(v) = r else {
         return unsupported("JSON method without a receiver");
     };
-    let h = handle_of(v)?;
-    // A variable of its own over a shared node ([`wrapper_copy`]) takes a new node.
-    if let Value::Library(_, var) = &*v {
-        if !Rc::ptr_eq(var, &h) && with_node(&h, |n| matches!(n, JsonNode::Scalar(_))) {
-            return Ok(rewrap(var, &h, JsonNode::Scalar(s)));
-        }
+    let before = var::before_repoint(v)?;
+    if !with_node(&before.old, |n| matches!(n, JsonNode::Scalar(_))) {
+        return unsupported("SetValue on a JSON node that is not a value");
     }
-    let attached = matches!(&*h.borrow(), LibraryValue::Json(c) if c.parent.is_some());
-    if attached {
-        if let Value::Library(name, _) = v {
-            let fresh = new_handle(JsonNode::Scalar(s));
-            *v = Value::Library(name.clone(), fresh.clone());
-            return Ok(fresh);
-        }
+    if before.sole {
+        set_scalar(&before.old, s)?;
+        return Ok(before.old);
     }
-    set_scalar(&h, s)?;
-    Ok(h)
+    let fresh = new_handle(JsonNode::Scalar(s));
+    if !before.in_container {
+        unassigned_null::copied(&before.old, &fresh);
+    }
+    var::repoint(v, fresh.clone());
+    Ok(fresh)
 }
 
 fn value_set(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
@@ -2058,7 +1958,7 @@ fn select_tokens(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Res
         return unsupported("SelectTokens into a read-only list");
     }
     l.clear();
-    l.extend(cur.into_iter().map(|t| tagged("JsonToken", t)));
+    l.extend(cur.into_iter().map(|t| object_on("JsonToken", t)));
     Ok(Value::Boolean(true))
 }
 
