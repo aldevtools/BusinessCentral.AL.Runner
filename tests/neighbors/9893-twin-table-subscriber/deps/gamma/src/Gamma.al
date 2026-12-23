@@ -33,3 +33,16 @@ table 50110 "Shared Wide"
     begin
     end;
 }
+
+codeunit 50111 "Shared Pub Cu"
+{
+    procedure Ping()
+    begin
+        OnCuPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCuPing()
+    begin
+    end;
+}

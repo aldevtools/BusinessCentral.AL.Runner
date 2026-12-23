@@ -93,4 +93,49 @@ codeunit 50142 "Raise Zeta"
     begin
         Publisher.Ping();
     end;
+
+    procedure BareTable()
+    var
+        Row: Record "Bare Row";
+    begin
+        Row.Ping();
+    end;
+
+    procedure BareCu()
+    var
+        Publisher: Codeunit "Bare Cu";
+    begin
+        Publisher.Ping();
+    end;
+}
+
+table 50145 "Bare Row"
+{
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 50146 "Bare Cu"
+{
+    procedure Ping()
+    begin
+        OnCuPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCuPing()
+    begin
+    end;
 }

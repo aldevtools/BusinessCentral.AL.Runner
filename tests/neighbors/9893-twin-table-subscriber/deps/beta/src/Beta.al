@@ -101,3 +101,16 @@ table 50103 "Shared Internal"
     begin
     end;
 }
+
+codeunit 50104 "Shared Pub Cu"
+{
+    procedure Ping()
+    begin
+        OnCuPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCuPing()
+    begin
+    end;
+}
