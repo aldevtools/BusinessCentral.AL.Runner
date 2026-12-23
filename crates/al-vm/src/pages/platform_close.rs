@@ -109,7 +109,17 @@ impl Session {
         if !st.borrow().open {
             return Ok(());
         }
-        let a = self.unattended_action(st);
+        let mut a = self.unattended_action(st);
+        // A StandardDialog run non-modal in lookup mode is asked with LookupCancel (2nd_D_vr_lookon).
+        let (lookup, object) = {
+            let s = st.borrow();
+            (s.lookup, s.object as usize)
+        };
+        if !modal && lookup && self.engine.object_facts[object].page_type_lower() == "standarddialog" && self.without_parts(st)
+        {
+            assume(Assumption::DialogCloseRefused);
+            a = "LookupCancel";
+        }
         self.close_modal_left_open(st, a)?;
         if !st.borrow().open {
             return Ok(());
@@ -154,6 +164,22 @@ impl Session {
         } else {
             al_builtins::native::unpinned_error()
         };
+    }
+
+    /// A List without parts that a Page variable runs modal, not in lookup mode. Its `TestPage.Close()` asks with OK
+    /// (assumption `dialog-close-refused`).
+    pub(super) fn variable_modal_list(&self, st: &St) -> bool {
+        let shape = {
+            let s = st.borrow();
+            s.modal && !s.lookup && s.modal_run == ModalRun::Variable
+        };
+        let list = shape
+            && self.engine.object_facts[st.borrow().object as usize].page_type_lower() == "list"
+            && self.without_parts(st);
+        if list {
+            assume(Assumption::DialogCloseRefused);
+        }
+        list
     }
 
     /// `answer_page`: TestPage.Close() in the handler of a modal run, refused (`vetoed`) or allowed: RunModal raises

@@ -30,9 +30,11 @@ impl Session {
                 self.engine.object_facts[object].page_type_lower(),
                 "navigatepage" | "cardpart" | "listpart"
             );
+        // A List a Page variable runs modal without lookup is asked with OK (h_L_vm_close).
+        let variable_modal_list = self.variable_modal_list(st);
         let action = if let Some(action) = self.saves_nothing_at_close(st, Route::TestClose) {
             action
-        } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
+        } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part || variable_modal_list {
             "OK"
         } else {
             "Cancel"
