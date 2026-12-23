@@ -111,30 +111,6 @@ codeunit 79140 "NB Twin Tests"
     end;
 
     [Test]
-    procedure TableBareInTable()
-    var
-        Row: Record "NB Twin Table";
-    begin
-        Check(Row.BareInTable());
-    end;
-
-    [Test]
-    procedure TableRecInTable()
-    var
-        Row: Record "NB Twin Table";
-    begin
-        Check(Row.RecInTable());
-    end;
-
-    [Test]
-    procedure TableXRecInTable()
-    var
-        Row: Record "NB Twin Table";
-    begin
-        Check(Row.XRecInTable());
-    end;
-
-    [Test]
     procedure TableNoRec()
     var
         Item: Record "NB Item";

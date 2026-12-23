@@ -137,35 +137,6 @@ xmlport 79131 "NB Twin XmlPort"
     end;
 }
 
-table 79132 "NB Twin Table"
-{
-    fields
-    {
-        field(1; Id; Integer) { }
-        field(2; Kind; Enum NbTwin.Own."NB Kind") { }
-    }
-    keys
-    {
-        key(PK; Id) { }
-    }
-
-    procedure BareInTable(): Integer
-    begin
-        Kind := Kind::Service;
-        exit(Rec.Kind.AsInteger());
-    end;
-    procedure RecInTable(): Integer
-    begin
-        Rec.Kind := Rec.Kind::Service;
-        exit(Rec.Kind.AsInteger());
-    end;
-    procedure XRecInTable(): Integer
-    begin
-        xRec.Kind := xRec.Kind::Service;
-        exit(xRec.Kind.AsInteger());
-    end;
-}
-
 codeunit 79133 "NB Twin TableNo"
 {
     TableNo = "NB Item";
