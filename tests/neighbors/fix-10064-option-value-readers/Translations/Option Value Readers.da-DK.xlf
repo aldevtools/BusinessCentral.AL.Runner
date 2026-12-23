@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="da-DK" original="Option Value Readers">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 1451235535 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TC Row Cap</source>
+          <target>TC Række</target>
+        </trans-unit>
+        <trans-unit id="Table 1451235535 - Field 1726892861 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TC Key Cap</source>
+          <target>Nøgle</target>
+        </trans-unit>
+        <trans-unit id="Table 1451235535 - Field 3698291261 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Opt</source>
+          <target>Valgfelt</target>
+        </trans-unit>
+        <trans-unit id="Table 1451235535 - Field 3698291261 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Draft Cap,Posted Cap</source>
+          <target>Kladde,Bogført</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>
