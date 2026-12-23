@@ -6,7 +6,6 @@ at-sign-alone-database-blank
 autorollback-commit-error-code
 autorollback-end-drops-deferred-duplicate
 background-task-query-cache
-base-convert-line-breaks-temporary-table-blob
 bg-task-insert-queue
 bg-task-readisolation-lock
 bg-task-worker-filter-group-one

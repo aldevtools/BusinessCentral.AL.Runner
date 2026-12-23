@@ -1,7 +1,6 @@
-//! `Base64Convert.ToBase64(InStream, true[, OutStream])` runs only on the streams and targets
-//! tests/al-language/streams/Base64LineBreaks.al measured (al-builtins `stream_line_breaks`): the one InStream on the Blob
-//! of "Temp Blob Impl." after one `WriteText`, used only by `ReadText(Text, 10)` (:53-61, :186-189), and a target that is
-//! empty, holds one `WriteText`, or has an unused InStream (:284-286, :364-367, :385-389). Each neighbor refuses.
+//! `Base64Convert.ToBase64(InStream, true[, OutStream])` runs only on the streams and targets corpus:"B64 LineBreaks InStream",
+//! corpus:"STR B64 Blob Holders" and corpus:"STR B64 Blob Stream History" measured (al-builtins `stream_line_breaks`). Each
+//! neighbor refuses.
 //!
 //! The app is named "System Application" and holds a "Temp Blob Impl." shaped as System Application's (its temporary record's
 //! Blob field takes the streams) and an impl that asks the stream what "Base64 Convert Impl." asks (Length, EOS, Length,
@@ -19,6 +18,7 @@ codeunit 50101 Base64Convert
 }
 table 50102 "Temp Blob" { fields { field(1; "Primary Key"; Integer) { } field(2; Blob; Blob) { } } keys { key(PK; "Primary Key") { } } }
 table 50103 "Plain Blob" { fields { field(1; Id; Integer) { } field(2; B; Blob) { } } keys { key(PK; Id) { } } }
+table 50106 "Own Temporary" { TableType = Temporary; fields { field(1; Id; Integer) { } field(2; B; Blob) { } } keys { key(PK; Id) { } } }
 codeunit 50104 "Temp Blob Impl."
 {
     var TempBlob: Record "Temp Blob" temporary;
@@ -113,6 +113,41 @@ codeunit 50100 C
         Row.B.CreateInStream(InS);
         exit(Impl.ToBase64(InS));
     end;
+    procedure LineReadBefore(): Text
+    var Row: Record "Plain Blob" temporary; OutS: OutStream; InS: InStream; T: Text;
+    begin
+        Row.B.CreateOutStream(OutS);
+        OutS.WriteText('one');
+        OutS.WriteText();
+        OutS.WriteText('two');
+        Row.B.CreateInStream(InS);
+        InS.ReadText(T);
+        exit(Impl.ToBase64(InS));
+    end;
+    procedure ClearedRecord(): Text
+    var Row: Record "Plain Blob" temporary; OutS: OutStream; InS: InStream;
+    begin
+        Row.B.CreateOutStream(OutS);
+        OutS.WriteText(Digits());
+        Row.B.CreateInStream(InS);
+        Clear(Row);
+        exit(Impl.ToBase64(InS));
+    end;
+    procedure WrittenAfterCreate(): Text
+    var Blob: Codeunit "Temp Blob Impl."; OutS: OutStream; InS: InStream;
+    begin
+        Fill(Blob, InS);
+        Blob.CreateOutStream(OutS);
+        exit(Impl.ToBase64(InS));
+    end;
+    procedure RecordTarget(Temporary: Boolean): Text
+    var Source: Codeunit "Temp Blob Impl."; Own: Record "Own Temporary"; Plain: Record "Plain Blob" temporary; InS: InStream; OutS: OutStream;
+    begin
+        Fill(Source, InS);
+        if Temporary then Own.B.CreateOutStream(OutS) else Plain.B.CreateOutStream(OutS);
+        Impl.ToBase64Out(InS, OutS);
+        exit(Format(Own.B.Length()));
+    end;
     local procedure Target(var OutS: OutStream; Shape: Integer): Integer
     var Source: Codeunit "Temp Blob Impl."; Dest: Codeunit "Temp Blob Impl."; InS: InStream; TIn: InStream; T: Text;
     begin
@@ -167,31 +202,50 @@ fn the_pinned_stream_converts_the_whole_stream() {
     assert!(matches!(&r, Ok(Value::Text(t)) if &**t == "138"), "{r:?}");
 }
 
+/// The measured neighbors of the first pin: each gives the 138 characters of the 100 bytes.
 #[test]
-fn a_stream_used_by_anything_but_read_text_with_a_length_refuses() {
-    refused(session().run_in("C", "EosBefore"), "EOS before the call");
+fn the_measured_histories_and_holders_convert_the_whole_blob() {
+    for (routine, pin) in [
+        ("EosBefore", "ToBase64_EosBeforeCall_LineBreaks"),
+        ("AssignedStream", "ToBase64_AssignedInStream_LineBreaks"),
+        ("TwoWrites", "ToBase64_TwoWriteTexts_LineBreaks"),
+        ("SecondInStream", "ToBase64_SecondCreateInStream_LineBreaks"),
+        (
+            "TempRecordOutsideTheImpl",
+            "ToBase64_TemporaryVariableNotInserted_LineBreaks",
+        ),
+    ] {
+        let r = session().run_in("C", routine);
+        assert!(matches!(&r, Ok(Value::Text(t)) if t.len() == 138), "{pin}: {r:?}");
+    }
+}
+
+#[test]
+fn a_stream_moved_by_an_unmeasured_read_refuses() {
     refused(session().run_in("C", "BinaryRead"), "a binary Read");
-}
-
-#[test]
-fn a_stream_given_to_another_variable_refuses() {
-    refused(session().run_in("C", "AssignedStream"), "InS2 := InS");
-}
-
-#[test]
-fn a_blob_written_twice_or_read_by_a_second_stream_refuses() {
-    refused(session().run_in("C", "TwoWrites"), "two WriteText calls");
-    refused(session().run_in("C", "SecondInStream"), "a second InStream on the Blob");
-}
-
-#[test]
-fn a_blob_no_temp_blob_impl_of_the_system_application_holds_refuses() {
     refused(
-        session().run_in("C", "TempRecordOutsideTheImpl"),
-        "a temporary record of the test",
+        session().run_in("C", "LineReadBefore"),
+        "ReadText that stops at a line feed",
     );
-    let mut other_app = Built::new(compile_apps(vec![system_app("Other App")]));
-    refused(other_app.run_in("C", "Pinned"), "\"Temp Blob Impl.\" of another app");
+}
+
+#[test]
+fn a_blob_changed_after_the_stream_was_made_refuses() {
+    refused(session().run_in("C", "ClearedRecord"), "Clear of the record");
+    refused(session().run_in("C", "WrittenAfterCreate"), "a CreateOutStream after");
+}
+
+#[test]
+fn a_record_target_needs_a_temporary_table() {
+    let call = |temporary: bool| {
+        let mut b = session();
+        let (oi, ri) = b.routine_in("C", "RecordTarget");
+        b.call(oi, ri, vec![Value::Boolean(temporary)]).map(|(v, _)| v)
+    };
+    // corpus:"STR B64 Blob Stream History"/ToBase64_OutStreamFormToTempTableBlob_LineBreaks.
+    let r = call(true);
+    assert!(matches!(&r, Ok(Value::Text(t)) if &**t == "138"), "{r:?}");
+    refused(call(false), "a temporary variable of a normal table");
 }
 
 #[test]

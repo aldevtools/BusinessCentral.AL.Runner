@@ -424,12 +424,8 @@ impl al_builtins::native::Ctx for Session {
     fn held_by_temp_blob_impl(&self, b: &al_builtins::stream::BlobRef) -> bool {
         self.temp_blob_impl_fields.holds(b)
     }
-    fn held_by_temporary_table_test_local(&self, b: &al_builtins::stream::BlobRef) -> bool {
-        self.test_local_blob_fields.holds(b)
-    }
-    fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        let target = self.engine.target.as_ref();
-        al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
+    fn is_temporary_table(&self, table: u32) -> bool {
+        self.engine.object_facts[table as usize].table_type == Some(ir::TableType::Temporary)
     }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
