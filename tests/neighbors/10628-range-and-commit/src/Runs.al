@@ -638,3 +638,32 @@ codeunit 55716 "RC Nested Guarded F"
         Calls.Expect('Nested Guarded F', 5);
     end;
 }
+
+// The run takes a record (step g, codeunit "RC Row Run" with TableNo), as the J and P cells of corpus PR 2341 and U1 to U5 of corpus
+// PR 2260.
+codeunit 55759 "RC Range Record Run C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Range Record Run C', 'R3 g');
+    end;
+
+    [Test]
+    procedure B_ReadsNext()
+    begin
+        Calls.Expect('Range Record Run C', 3);
+        Calls.TakeNext('Range Record Run C');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Range Record Run C', 4);
+    end;
+}

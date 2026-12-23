@@ -48,7 +48,27 @@ page 50755 "RR Card"
 }
 codeunit 50756 "RR Empty" { trigger OnRun() begin end; }
 codeunit 50757 "RR No OnRun" { procedure Nothing() begin end; }
-codeunit 50758 "RR Fails" { trigger OnRun() begin Error('the run fails'); end; }
+report 50758 "RR Commits"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset { dataitem(R; "Row") { } }
+    trigger OnPostReport() begin Commit(); end;
+}
+report 50762 "RR Report Fails"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset { dataitem(R; "Row") { } }
+    trigger OnPostReport() begin Error('the report fails'); end;
+}
+report 50763 "RR With Page"
+{
+    ProcessingOnly = true;
+    dataset { dataitem(R; "Row") { } }
+}
+report 50764 "RR Renders" { dataset { dataitem(R; "RR Blob") { column(K; K) { } } } }
+report 50765 "RR Renders No Page" { UseRequestPage = false; dataset { dataitem(R; "RR Blob") { column(K; K) { } } } }
 codeunit 50759 "RR Traps Inside" { trigger OnRun() begin asserterror Error('inside'); end; }
 codeunit 50760 "RR Twice"
 {
@@ -67,10 +87,6 @@ codeunit 50761 "RR Steps"
 
     procedure Throw(): Integer begin Error('in the arguments'); end;
 
-    procedure Nested() begin asserterror Error('inner'); Error('outer'); end;
-
-    procedure RunFailsThenErrors() begin if Codeunit.Run(Codeunit::"RR Fails") then; Error('outer'); end;
-
     [TryFunction]
     procedure TryBlockedCommit() begin BlockedCommit(); end;
 
@@ -82,7 +98,20 @@ codeunit 50761 "RR Steps"
 /// Each cell: its number, the OnRun of the codeunit, the steps of test A before its Next, and the expected end of the text.
 const CELLS: &[(u32, &str, &str, &str)] = &[
     (1, "", "Pub.OnPing();", "an isolated event's subscriber"),
-    (2, "", "Report.Run(Report::\"RR Report\", false);", "a report run"),
+    (
+        2,
+        "",
+        "Report.Run(Report::\"RR Commits\", false);",
+        "a Commit(), a Codeunit.Run, a trapped error or another report inside a report",
+    ),
+    (
+        11,
+        "",
+        "asserterror Report.Run(Report::\"RR Report Fails\", false);",
+        "a report that raised an error",
+    ),
+    // The codeunit's OnRun runs a report and only reads: the report is named, not the OnRun (review of PR 10910, MED 1).
+    (24, "Report.Run(Report::\"RR Report\", false);", "", "a report run"),
     (
         3,
         "",
@@ -106,13 +135,7 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
         10,
         "",
         "Codeunit.Run(Codeunit::\"RR Traps Inside\");",
-        "an error trapped inside a Codeunit.Run, a report, an XMLport or a page",
-    ),
-    (
-        11,
-        "",
-        "asserterror Steps.Nested();",
-        "an error trapped inside another asserterror",
+        "an asserterror inside a Codeunit.Run, an XMLport or a page",
     ),
     (
         12,
@@ -140,12 +163,6 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
     ),
     (16, "", "NumberSequence.Restart('RR 16');", "a NumberSequence.Restart"),
     (19, "Rows.Put('ONRUN');", "", "an OnRun that did more than read"),
-    (
-        20,
-        "",
-        "asserterror Steps.RunFailsThenErrors();",
-        "a guarded Codeunit.Run that failed inside an asserterror",
-    ),
     // Pull request 10827, review round 2.
     (21, "", "", "a draw from a sequence with a negative increment"),
     (
@@ -157,7 +174,9 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
 ];
 
 /// The sequences of the cells, of every company, made before the tests by an install codeunit.
-const SEQUENCES: &[u32] = &[1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23];
+const SEQUENCES: &[u32] = &[
+    1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26,
+];
 
 fn cell(n: u32, on_run: &str, a: &str) -> String {
     format!(
@@ -186,9 +205,39 @@ codeunit {id} "RR Cell {n}"
     )
 }
 
-/// The cells whose test A is not the plain one: a TransactionModel (9), a failed test (17), an earlier test (18), an earlier
-/// test under AutoRollback that only writes a row (23, pull request 10827, review round 2).
+/// The cells whose test A is not the plain one: a TransactionModel (9), a failed test (17), an earlier test (18), a report that
+/// a handler answers, with its request page (20) and without it (25, 26), an earlier test under AutoRollback that only writes a row (23, pull request 10827, review round 2).
 const OWN_CELLS: &str = r#"
+codeunit 50820 "RR Cell 20"
+{
+    Subtype = Test;
+    [Test]
+    [HandlerFunctions('Answer')]
+    procedure A_Draws() begin Report.Run(Report::"RR With Page"); if NumberSequence.Range('RR 20', 2) = 0 then; end;
+    [Test] procedure B_Reads() begin NumberSequence.Next('RR 20'); end;
+    [ReportHandler]
+    procedure Answer(var R: Report "RR With Page") begin end;
+}
+codeunit 50825 "RR Cell 25"
+{
+    Subtype = Test;
+    [Test]
+    [HandlerFunctions('Answer')]
+    procedure A_Draws() begin Report.Run(Report::"RR Renders", false); if NumberSequence.Range('RR 25', 2) = 0 then; end;
+    [Test] procedure B_Reads() begin NumberSequence.Next('RR 25'); end;
+    [ReportHandler]
+    procedure Answer(var R: Report "RR Renders") begin end;
+}
+codeunit 50826 "RR Cell 26"
+{
+    Subtype = Test;
+    [Test]
+    [HandlerFunctions('Answer')]
+    procedure A_Draws() begin Report.Run(Report::"RR Renders No Page"); if NumberSequence.Range('RR 26', 2) = 0 then; end;
+    [Test] procedure B_Reads() begin NumberSequence.Next('RR 26'); end;
+    [ReportHandler]
+    procedure Answer(var R: Report "RR Renders No Page") begin end;
+}
 codeunit 50809 "RR Cell 9"
 {
     Subtype = Test;
@@ -298,7 +347,7 @@ fn an_isolated_event() {
 }
 
 #[test]
-fn a_report() {
+fn a_commit_inside_a_report() {
     cell_names(2);
 }
 
@@ -333,7 +382,7 @@ fn a_trap_inside_a_run() {
 }
 
 #[test]
-fn a_trap_inside_another_asserterror() {
+fn a_report_that_failed() {
     cell_names(11);
 }
 
@@ -382,8 +431,29 @@ fn an_on_run_that_writes() {
 }
 
 #[test]
-fn a_guarded_run_that_failed_inside_an_asserterror() {
-    cell_names(20);
+fn a_report_in_on_run() {
+    cell_names(24);
+}
+
+#[test]
+fn a_report_that_a_handler_answers() {
+    names(
+        20,
+        "A_Draws",
+        "a report run that shows a request page or that a handler answers",
+    );
+}
+
+/// A `[ReportHandler]` also takes a run that shows no request page (review of PR 11075, round 1).
+#[test]
+fn a_report_without_a_page_that_a_handler_answers() {
+    for n in [25, 26] {
+        names(
+            n,
+            "A_Draws",
+            "a report run that shows a request page or that a handler answers",
+        );
+    }
 }
 
 #[test]

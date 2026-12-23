@@ -140,6 +140,9 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         call: Some(call),
         record,
         relation,
+        // Not read: the gate answers an error that left an error-collection scope as before the report column PR.
+        collection: _,
+        handler: _,
     } = e.raised_by
     else {
         return false;
@@ -750,7 +753,7 @@ impl Session {
             let mut p = part.borrow_mut();
             p.cursor = Cursor::None;
             p.window.clear();
-            p.window_from_start = false;
+            p.window.from_start = false;
             p.stale = false;
             // Also after a refill before it: the host's Next (probe PR 2117
             // `WD_DayReadHost_OpenEdit_Refill_ThenHostNext_NoFindFinds_Close` `close` `XC;`), or the second read at the open
@@ -768,7 +771,7 @@ impl Session {
         let r = self.populate_window(part);
         let mut p = part.borrow_mut();
         p.landing_first = false;
-        p.window_from_start = true;
+        p.window.from_start = true;
         // An error of the part's triggers ends the refill: no read after it counts as the refill's.
         p.host_refill = if r.is_ok() {
             HostRefill::Done(from, AsksInHostCall::default())

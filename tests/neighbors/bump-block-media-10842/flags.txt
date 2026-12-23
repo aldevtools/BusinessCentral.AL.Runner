@@ -1,0 +1,3 @@
+# Two companies, so Holders_OtherCompany can write the table of another company (the companies as the cells of corpus PR 2262 have them: the session company first).
+--companies
+CRONUS International Ltd.,LT DMH Other Co
