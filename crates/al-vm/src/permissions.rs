@@ -1605,8 +1605,8 @@ impl Session {
     /// filter that matches no row: `permission_bulk_no_match.rs`), RecordRef writes the same (Y19_P6_RecordRef),
     /// trigger writes (Y19_P3_*);
     /// `Indirect<Op>` when the code's object grants the access (Y19_P4_IndirectDeleteAndModify, corpus:"LT P116 Indirect"/P116_CodeunitWithPermissionsProperty, corpus:"LT P116 Indirect"/P116_CodeunitWithoutPermissionsProperty);
-    /// `<app>` the app of the code (corpus:"LT Y19 Perm Cross App"). DeleteAll and ModifyAll without triggers on an empty table raise
-    /// nothing (corpus:"LT P116 Mock Basics"/P116_ReadOnlySet). A read of a system table: `permission_system_table_reads.rs` in its measured
+    /// `<app>` the app of the code (corpus:"LT Y19 Perm Cross App"). DeleteAll and ModifyAll on an empty table raise nothing
+    /// (without triggers corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, else assumed). A read of a system table: `permission_system_table_reads.rs` in its measured
     /// shape, else the refusal.
     #[allow(clippy::too_many_arguments)]
     fn write_denied(
@@ -1689,12 +1689,23 @@ impl Session {
                     R::ModifyAll => args.len() > 2 && matches!(args.last(), Some(Value::Boolean(true))),
                     _ => matches!(args.last(), Some(Value::Boolean(true))),
                 };
+                let op = if method == R::ModifyAll {
+                    GlobalOp::Modify
+                } else {
+                    GlobalOp::Delete
+                };
                 if rows == 0 {
-                    return if triggers {
-                        refuse("on an empty table with triggers (TestMockBasics.al:47-50 pins it without)")
-                    } else {
-                        Ok(())
-                    };
+                    // Over an empty table BC raises nothing without Read, also row by row and with RunTrigger (corpus PR
+                    // 2487). Without either, corpus:"LT P116 Mock Basics"/P116_ReadOnlySet pins it.
+                    if triggers && (indirect || caller != crate::permission_bulk_no_match::RecordCaller::Record) {
+                        return refuse(
+                            "on an empty table with triggers, through a RecordRef or with the object's Permissions",
+                        );
+                    }
+                    if triggers || self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)? {
+                        assume(Assumption::InherentPermissionsLowerCaseLetters);
+                    }
+                    return Ok(());
                 }
                 let filters = rec.borrow().filters.clone();
                 let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
@@ -1702,16 +1713,18 @@ impl Session {
                 // A bulk write that goes row by row reads first, so over no row it raises a denied read and nothing
                 // else: a subscriber of the table's events (also an unbound manual one), the table's trigger with
                 // RunTrigger, or database events on (corpus PR 2487).
-                if matching == 0 {
-                    let op = if method == R::ModifyAll {
-                        GlobalOp::Modify
-                    } else {
-                        GlobalOp::Delete
-                    };
-                    if self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)? {
-                        self.row_state_write_denial(access, caller, false)?;
-                        return self.permission_gate_record(R::Count, rec, &[], caller);
+                if matching == 0 && (self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)?) {
+                    self.row_state_write_denial(access, caller, false)?;
+                    let read = self.permission_gate_record(R::Count, rec, &[], caller);
+                    // In a TryFunction whose result is used, no cell says whether this raises the read denial or the
+                    // write error.
+                    let name = method.name().to_ascii_uppercase();
+                    if matches!(read, Err(Signal::Error(_))) && self.gate_used_try_write(&name).is_err() {
+                        return refuse(
+                            "a row-by-row bulk write over no matching row without Read in a used TryFunction",
+                        );
                     }
+                    return read;
                 }
                 if matching == 0 && !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
                     self.row_state_write_denial(access, caller, triggers)?;
