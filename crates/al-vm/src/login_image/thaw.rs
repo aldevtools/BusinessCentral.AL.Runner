@@ -335,9 +335,9 @@ fn make_shells(m: &mut Maker<'_>, session: &mut Session) {
             Node::Dictionary(_) => Some(Made::Dictionary(Rc::default())),
             Node::Library(kind, _) => Some(Made::Library(kind.clone(), Rc::default())),
             Node::Query(q) => Some(Made::Query(Rc::new(RefCell::new(QueryState::new(q.object))))),
-            Node::Blob(buf) => Some(Made::Blob(al_builtins::stream::BlobRef::of(al_builtins::stream::BlobCell::new(
-                buf.clone(),
-            )))),
+            Node::Blob(buf) => Some(Made::Blob(al_builtins::stream::BlobRef::of(
+                al_builtins::stream::BlobCell::new(buf.clone()),
+            ))),
             Node::TempTable(_) => Some(Made::TempTable(session.new_temp_id())),
             Node::Globals { .. } => Some(Made::Globals(TableGlobals::new_shared())),
             Node::DotNet(d) => Some(Made::DotNet(Rc::new(al_builtins::value::DotNetObject::new(match d {

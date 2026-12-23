@@ -382,7 +382,10 @@ mod tests {
         // The fields `copy_blob` does not carry over; every other one it keeps. A new `BlobBuf` field shows up here until
         // `copy_blob` decides whether a copy keeps it.
         let a = every_field_set();
-        let copy = crate::stream::copy_blob(&crate::stream::BlobRef::of(crate::stream::BlobCell::new(a.clone())), false);
+        let copy = crate::stream::copy_blob(
+            &crate::stream::BlobRef::of(crate::stream::BlobCell::new(a.clone())),
+            false,
+        );
         let dropped = a.differing_fields(&copy.borrow());
         assert_eq!(
             dropped,

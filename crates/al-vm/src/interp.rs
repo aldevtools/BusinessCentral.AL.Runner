@@ -2016,8 +2016,8 @@ impl Session {
                             .map(|f| match f {
                                 Value::Blob(slot) => {
                                     let b = slot.borrow();
-                                    let mut copy = al_builtins::stream::BlobRef::of(al_builtins::stream::BlobCell::new(
-                                        al_builtins::stream::BlobBuf {
+                                    let mut copy = al_builtins::stream::BlobRef::of(
+                                        al_builtins::stream::BlobCell::new(al_builtins::stream::BlobBuf {
                                             bytes: b.bytes.clone(),
                                             write_pos: 0,
                                             // A copy shows the bytes (and a stream over it reads them, streams/
@@ -2043,8 +2043,8 @@ impl Session {
                                             utf16_binary: b.utf16_binary,
                                             // Every other field starts as a new buffer's (not persisted, no stream).
                                             ..Default::default()
-                                        },
-                                    ));
+                                        }),
+                                    );
                                     // corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow.
                                     copy.set_saved(slot.saved());
                                     Value::Blob(copy)

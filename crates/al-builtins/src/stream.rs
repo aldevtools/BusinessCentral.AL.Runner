@@ -468,7 +468,10 @@ impl std::ops::Deref for BlobRef {
 
 impl BlobRef {
     pub fn of(cell: BlobCell) -> BlobRef {
-        BlobRef { cell: std::sync::Arc::new(cell), saved_at: None }
+        BlobRef {
+            cell: std::sync::Arc::new(cell),
+            saved_at: None,
+        }
     }
 
     /// The buffer was loaded when this variable's `Insert` or `Modify` stored it, and neither a `CalcFields` of this
@@ -1336,10 +1339,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         line_breaks: Default::default(),
         live_view: Default::default(),
     });
-    set_stream(
-        &a[0],
-        LibraryValue::InStream(InState::live(BlobRef::of(b), enc)),
-    )
+    set_stream(&a[0], LibraryValue::InStream(InState::live(BlobRef::of(b), enc)))
 }
 
 fn blob_has_value(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
