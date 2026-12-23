@@ -242,9 +242,23 @@ pub fn is_size_text(v: &Value) -> bool {
         return false;
     }
     match v {
-        Value::Text(t) | Value::Code(t) => t.has_marker() && t.as_str().contains(crate::native::SIZE_TEXT_MARK),
+        Value::Text(t) | Value::Code(t) => t.has_marker() && holds_size_text(t.as_str()),
         _ => false,
     }
+}
+
+/// Whether `text` holds a size text ([`size_text`]).
+#[inline]
+fn holds_size_text(text: &str) -> bool {
+    text.contains(crate::native::SIZE_TEXT_MARK)
+}
+
+/// Refuses `what`, a place a test can see `text` at, when it holds a size text ([`size_text`]).
+pub fn size_text_seen(text: &str, what: &str) -> Result<(), Signal> {
+    if sizes_made() && holds_size_text(text) {
+        return Err(size_text_refusal(what));
+    }
+    Ok(())
 }
 
 /// Whether either side is a size text ([`size_text`]): no evidence measures a comparison or a join of it.
@@ -358,6 +372,7 @@ pub fn size_refusal_text(mark: &str, what: &str) -> String {
 pub fn size_read(v: &Value, what: &str) -> Result<(), Signal> {
     match v {
         Value::PlaceholderSize(n) => Err(size_refusal(&n.mark, what)),
+        v if is_size_text(v) => Err(size_text_refusal(what)),
         _ => Ok(()),
     }
 }

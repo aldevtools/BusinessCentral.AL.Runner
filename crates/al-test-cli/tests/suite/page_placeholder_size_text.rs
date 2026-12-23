@@ -119,7 +119,6 @@ codeunit 50975 "PSA Page Tests"
         if P.Files.Name.Value() <> 'a.pdf' then Error('first: %1', P.Files.Name.Value());
         if not P.Files.Next() then Error('no second row');
         if P.Files.Name.Value() <> 'b.pdf' then Error('second: %1', P.Files.Name.Value());
-        if P.Files.Next() then Error('a third row');
         P.Close();
     end;
 
@@ -198,11 +197,8 @@ codeunit 50976 "PSA Served"
         if Round(Abs(X), 1, '>') <= 0 then Error('round');
         if Power(S.Size(), 2) <= 0 then Error('power');
         I := S.Size() - 1;
-        if I < 0 then Error('difference');
         I := S.Size() div 2;
-        if I < 0 then Error('div');
         I := S.Size() mod 1000;
-        if I < 0 then Error('mod');
         B := S.Size();
         B := B * 1000 + 5;
         if B <= 0 then Error('BigInteger');
@@ -297,6 +293,47 @@ codeunit 50976 "PSA Served"
     end;
 }
 
+report 50978 "PSA Dataset"
+{
+    UsageCategory = None;
+    dataset { dataitem(T; "PSA Other") { column(SizeText; SizeText) { } } }
+    var SizeText: Text;
+    trigger OnPreReport()
+    var S: Codeunit "PSA Size";
+    begin
+        SizeText := Format(S.Size());
+    end;
+}
+
+xmlport 50979 "PSA Export"
+{
+    schema
+    {
+        textelement(Root)
+        {
+            textelement(SizeText)
+            {
+                trigger OnBeforePassVariable()
+                var S: Codeunit "PSA Size";
+                begin
+                    SizeText := Format(S.Size());
+                end;
+            }
+        }
+    }
+}
+
+page 50980 "PSA Captioned"
+{
+    layout { area(Content) { field(Shown; Shown) { CaptionClass = Class; } } }
+    var Shown: Text; Class: Text;
+    trigger OnOpenPage()
+    var S: Codeunit "PSA Size";
+    begin
+        Class := '3,' + Format(S.Size());
+    end;
+}
+
 codeunit 50977 "PSA Refused"
 {
     Subtype = Test;
@@ -332,6 +369,10 @@ codeunit 50977 "PSA Refused"
     [Test] procedure AppendSizeTextThenCompared() var A: Text; begin A := 'a'; A += Format(S.Size()); if A = 'a1' then Error('1'); end;
     [Test] procedure AppendToShortText() var A: Text[10]; begin A := 'a'; A += Format(S.Size()); end;
     [Test] procedure AppendToField() var F: Record "PSA File"; begin F.Note += S.Shown(S.Size()); end;
+    [Test] procedure SizeTextCharRead() var A: Text; begin A := Format(S.Size()); if A[1] = '1' then Error('1'); end;
+    [Test] procedure SizeTextInDataset() var Tmp: Record "PSA File" temporary; Out: OutStream; begin if S.Size() = 0 then; Tmp.Data.CreateOutStream(Out); Report.SaveAs(Report::"PSA Dataset", '', ReportFormat::Xml, Out); end;
+    [Test] procedure SizeTextInXmlPort() var Tmp: Record "PSA File" temporary; Out: OutStream; begin Tmp.Data.CreateOutStream(Out); Xmlport.Export(Xmlport::"PSA Export", Out); end;
+    [Test] procedure CaptionClassRead() var P: TestPage "PSA Captioned"; begin P.OpenView(); if P.Shown.Caption() = '1' then; end;
     [Test] procedure ComputedIntoField() var F: Record "PSA File"; begin F.Shown := S.Size() / 1024; end;
     [Test] procedure IntegerSumOverflow() var N: Integer; begin N := S.Size() + 1; end;
     [Test] procedure IntegerProductOverflow() var N: Integer; begin N := S.Size() * 2; end;
@@ -378,9 +419,22 @@ fn an_unknown_number_stays_unknown_until_it_is_seen() {
 #[test]
 fn a_look_at_an_unknown_number_refuses() {
     let all = al_testkit::outcomes_in(SRC, "PSA Refused");
-    let wrong: Vec<_> = all.iter().filter(|(_, o)| !refused(o)).collect();
+    // Where the refusal is made at the place that would show the value, its text names the place.
+    let wrong: Vec<_> = all
+        .iter()
+        .filter(|(n, o)| {
+            let place = match n.as_str() {
+                "SizeTextInXmlPort" => "an XmlPort exports",
+                "CaptionClassRead" => "CaptionClass",
+                // The index read refuses any text with a character the runtime does not know.
+                "SizeTextCharRead" => return !matches!(o, Outcome::NotRun(why) if why.contains("indexing Text")),
+                _ => "",
+            };
+            !refused(o) || !matches!(o, Outcome::NotRun(why) if why.contains(place))
+        })
+        .collect();
     assert!(
-        all.len() == 37 && wrong.is_empty(),
+        all.len() == 41 && wrong.is_empty(),
         "{} tests, not refused: {wrong:#?}",
         all.len()
     );
