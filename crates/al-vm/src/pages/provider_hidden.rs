@@ -345,7 +345,11 @@ impl Session {
         st: &St,
         how: al_builtins::page_op::PageMethod,
     ) -> Result<bool, Signal> {
-        if !st.borrow().provider_loaded_no_row || !self.has_repeater(st) {
+        if !st.borrow().provider_loaded_no_row {
+            return Ok(false);
+        }
+        if !self.has_repeater(st) {
+            self.refuse_card_part_provider_move(st, how)?;
             return Ok(false);
         }
         use al_builtins::page_op::PageMethod as M;
@@ -361,6 +365,95 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
         Ok(true)
+    }
+
+    /// A CardPart Provider in `area(FactBoxes)` that loaded no row, where the move's answer differs from BC's. With a row
+    /// stored behind it, BC answers No to Last() and finds the row with Next(). With none, First() and GoToKey run the
+    /// CardPart's blank record triggers again. Neither is modelled; the other moves answer as on any empty part (state table
+    /// group B, `FBCP_*` and `FBCW_*`, assumption provider-empty-shows-no-row).
+    fn refuse_card_part_provider_move(&mut self, st: &St, how: al_builtins::page_op::PageMethod) -> Result<(), Signal> {
+        use al_builtins::page_op::PageMethod as M;
+        let Some((host, idx)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
+        else {
+            return Ok(());
+        };
+        let card_part = self.engine.object_facts[st.borrow().object as usize].page_type_lower() == "cardpart";
+        if !(card_part
+            && page_of(&self.engine(), &host).controls[idx].factbox
+            && self.chain_outside_pinned_areas(&host)
+            && self.standing_pass(st) == Some(ProviderPass::NoRow))
+        {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let filters = rec.borrow().filters.iter().cloned().collect();
+        let stored = self.stored_rows_passing(&rec, filters)? != 0;
+        match (how, stored) {
+            (M::Last | M::Next, true) => unsupported(
+                "Last() or Next() on a CardPart Provider part in area(FactBoxes) that loaded no row, after a row was stored behind \
+                 it (BC answers No to Last and finds the row with Next; not modelled)",
+            ),
+            (M::First | M::GoToKey, false) => unsupported(
+                "First() or GoToKey on a CardPart Provider part in area(FactBoxes) that shows no row (BC runs its blank record \
+                 triggers again; not modelled)",
+            ),
+            _ => Ok(()),
+        }
+    }
+
+    /// SetValue on a linked part that a page extension added outside FactBoxes, whose Provider passes no row, where the line
+    /// typed on is a new one of a repeater or one `New()` started: BC inserts it at once, the runner only at Close (state
+    /// table group E, `XC*_Set` and `XC*_NewSet`).
+    pub(super) fn refuse_line_typed_under_provider_without_row(&self, st: &St) -> Result<(), Signal> {
+        let Some((host, idx, ProviderPass::NoRow)) = self.linked_provider_passes(st) else {
+            return Ok(());
+        };
+        let line = st.borrow().new_by_call || self.has_repeater(st);
+        if line
+            && self.extension_chain_part(&host, idx)
+            && !page_of(&self.engine(), &host).controls[idx].factbox
+            && !self.says_editable_false(st)
+        {
+            return unsupported(
+                "SetValue on a new line of a part that a page extension added outside FactBoxes, linked through a Provider part \
+                 that shows no row (BC inserts the line at once; not modelled)",
+            );
+        }
+        Ok(())
+    }
+
+    /// Provider part `control` of `host` loaded no row while a CardPart linked through it holds a typed value: BC then runs
+    /// that CardPart's new record triggers, which the runner does not. Read-only repeater Provider on a chain
+    /// `chain_outside_pinned_areas` names (state table group D, `FBROCW_HostGo` and `XCROCW_HostGo`).
+    pub(super) fn refuse_typed_card_left_without_provider_row(
+        &self,
+        host: &St,
+        control: usize,
+        provider: &St,
+    ) -> Result<(), Signal> {
+        if !(self.says_editable_false(provider) && self.has_repeater(provider) && self.chain_outside_pinned_areas(host)) {
+            return Ok(());
+        }
+        let typed = Self::open_parts_with_hidden(host).into_iter().any(|(i, part)| {
+            page_of(&self.engine(), host).controls[i]
+                .part_link
+                .as_ref()
+                .is_some_and(|l| l.provider == Some(control))
+                && part.borrow().dirty
+                && !self.has_repeater(&part)
+                && !self.says_editable_false(&part)
+        });
+        if typed {
+            return unsupported(
+                "a Provider part that is left without a row while a linked CardPart holds a typed value (BC runs the \
+                 CardPart's new record triggers; not modelled)",
+            );
+        }
+        Ok(())
     }
 
     /// Whether an empty Provider of `link` is the shape corpus:"LT PX Provider Outside FB" pins: a read-only repeater part

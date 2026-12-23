@@ -1276,6 +1276,9 @@ impl Session {
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
         }
+        if no_row && loaded.is_ok() {
+            self.refuse_typed_card_left_without_provider_row(host, control, child)?;
+        }
         loaded
     }
 
