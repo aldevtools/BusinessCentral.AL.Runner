@@ -10,7 +10,7 @@ use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::http::{PROMPT_OPTIONS, blocked, in_prompt_cells, prompt_instruction};
-use al_builtins::native::{Signal, unsupported};
+use al_builtins::native::Signal;
 use al_builtins::value::TestHttpResponseState;
 
 /// An "Allow Always" or "Block Always" answer. BC keeps it in the database.
@@ -52,7 +52,11 @@ impl Session {
         match &self.http_outbound_answer {
             None => {}
             Some(a) if !a.earlier_test && a.app == app && a.url == url => {
-                return if a.allow { real_request(url, true) } else { Ok(failed_response(blocked())) };
+                return if a.allow {
+                    real_request(url, true)
+                } else {
+                    Ok(failed_response(blocked()))
+                };
             }
             // Whether a stored answer covers another target or app, or reaches a later test, is not measured.
             Some(_) => return real_request(url, false),
@@ -70,7 +74,8 @@ impl Session {
             2 => (true, false),
             3 => (false, true),
             4 => (false, false),
-            _ => return unsupported("the outbound-request prompt answered with none of its options (not measured)"),
+            // Not measured: the request goes out as with no prompt, which is main's answer (no interim refusal).
+            _ => return real_request(url, false),
         };
         if always {
             self.http_outbound_answer = Some(StoredAnswer {

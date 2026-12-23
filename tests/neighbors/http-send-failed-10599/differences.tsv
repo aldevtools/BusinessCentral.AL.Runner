@@ -13,12 +13,12 @@ Neighbors Send Prompt::Loopback_AllowOnce_Statement	ASSUMED http-outbound-prompt
 Neighbors Send Prompt::Loopback_BlockAlways	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::Loopback_BlockOnce	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::Loopback_BlockOnce_Statement	ASSUMED http-outbound-prompt (corpus PR 1958)
-Neighbors Send Prompt::NoChoice	REFUSED the outbound-request prompt answered with none of its options
+Neighbors Send Prompt::NoChoice	ASSUMED http-outbound-prompt (corpus PR 1958); the request keeps main's answer
 Neighbors Send Prompt::NoPromptHandler_Loopback_TextTrue	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::NoPromptHandler_Unresolvable	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::NoPromptHandler_Unresolvable_Statement_TextTrue	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::NoPromptHandler_Unresolvable_TextTrue	ASSUMED http-outbound-prompt (corpus PR 1958)
-Neighbors Send Prompt::Stored_A_LeavesAnswer	ASSUMED http-outbound-prompt (corpus PR 1958)
+Neighbors Send Kept Main::Stored_A_LeavesAnswer	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::Unresolvable_AllowAlways	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::Unresolvable_AllowOnce	ASSUMED http-outbound-prompt (corpus PR 1958)
 Neighbors Send Prompt::Unresolvable_AllowOnce_Statement	ASSUMED http-outbound-prompt (corpus PR 1958)

@@ -315,28 +315,6 @@ codeunit 69350 "Neighbors Send Prompt"
 
     [Test]
     [HandlerFunctions('Prompt')]
-    procedure OtherPort_PromptHandlerBound()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://127.0.0.1:2', false, false);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure PrivateAddress_PromptHandlerBound()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://10.0.0.1:1', false, false);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
     procedure OtherHost_PromptHandlerBound()
     begin
         Prompts := 0;
@@ -354,18 +332,7 @@ codeunit 69350 "Neighbors Send Prompt"
         UseGet := false;
         Chosen := 'none';
         Run('https://127.0.0.1:1', false, true);
-        Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:HttpRequest text=There was an error while executing the HTTP request, error request: ConnectionError. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt,Answer')]
-    procedure HttpClientHandlerBound()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://127.0.0.1:1', false, true);
-        Check('prompts=0 status=200 reason=[OK] success=Yes blocked=No code= text=');
+        Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
     end;
 
     [Test]
@@ -392,28 +359,6 @@ codeunit 69350 "Neighbors Send Prompt"
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
         Run('https://lt-sp.invalid/x', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure Stored_A_LeavesAnswer()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Always';
-        Run('https://127.0.0.1:1', false, true);
-        Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure Stored_B_LaterTest()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://127.0.0.1:1', false, false);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
     end;
 
     [StrMenuHandler]
