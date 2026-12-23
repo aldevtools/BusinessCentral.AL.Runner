@@ -20,6 +20,17 @@ impl Session {
         Ok(())
     }
 
+    /// [`Self::held_options_into_field`] for a Record method called from AL, whose first argument is the field.
+    #[inline]
+    pub(crate) fn held_options_into_record(&self, rec: &Rec, args: &mut [Value]) -> Result<(), Signal> {
+        match args {
+            [Value::Integer(pos), values @ ..] if values.iter().any(|v| matches!(v, Value::CaptionedOption(_))) => {
+                self.held_options_into_field(rec, *pos as usize, values)
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Replaces each FieldRef argument of `method` on the FieldRef `target` by the value of the field it points to.
     pub(super) fn fieldref_arg_values(&mut self, method: &str, target: &Lib, args: &mut [Value]) -> Result<(), Signal> {
         if !matches!(method, "Validate" | "Value" | "SetRange" | "SetFilter") {

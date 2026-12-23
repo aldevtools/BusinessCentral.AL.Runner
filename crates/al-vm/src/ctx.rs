@@ -298,7 +298,10 @@ impl al_builtins::native::Ctx for Session {
                     op: crate::sequence_start::RecordCall::Other,
                     temporary: rc.borrow().temporary,
                 };
-                self.al_table_call(kind, |s| Session::record_validate_variant(s, &rc, args))
+                self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, args)?;
+                    Session::record_validate_variant(s, &rc, args)
+                })
             }
             other => Err(Signal::unsupported(format!("Record.Validate on {}", other.describe()))),
         }
@@ -1112,6 +1115,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }

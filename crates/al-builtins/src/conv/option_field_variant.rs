@@ -100,8 +100,8 @@ pub fn call_on_receiver(
 
 /// Whether builtin `name` reads argument `i` itself when it is a `CaptionedOption`: the three `Format` builtins read their
 /// first argument (`format`), `Clear(V)` empties the Variant whatever it holds, and `Variant.Into#1` is the lowering's read
-/// into a typed slot (`variant_into`, which calls [`read`]). `FieldRef.Value :=` reads its value by the field's type
-/// (al-vm `refs.rs`).
+/// into a typed slot (`variant_into`, which calls [`read`]). `FieldRef.Value :=` and the `SetRange`, `SetFilter` and
+/// `Validate` of a Record or FieldRef read their values by the field's type (al-vm `refs.rs`, `refs/fieldref_arg.rs`).
 pub(super) fn reads_itself(name: &str, i: usize) -> bool {
     matches!(
         (name, i),
@@ -112,9 +112,11 @@ pub(super) fn reads_itself(name: &str, i: usize) -> bool {
             "Variant.Into#1" | "FieldRef.Value#1" | "FieldRef.ValueVariant#1" | "FieldRef.ValueFieldRefValue#1",
             _
         )
-    ) || ["FieldRef.SetRange", "FieldRef.SetFilter", "FieldRef.Validate"]
-        .iter()
-        .any(|m| name.starts_with(m))
+    ) || ["SetRange", "SetFilter", "Validate"].iter().any(|m| {
+        ["FieldRef.", "Record."]
+            .iter()
+            .any(|t| name.strip_prefix(t).is_some_and(|n| n.starts_with(m)))
+    })
 }
 
 /// `v`, the value of a `SetRange`, `SetFilter` or `Validate` of a field of type `ty`: a `FieldRef.Value` goes into a Text or
