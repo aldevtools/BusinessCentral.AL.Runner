@@ -33,3 +33,15 @@ BVM Loaded Field Tests::C16_AutoCalcSetting_ByValue	ASSUMED by-value-subscriber-
 BVM Loaded Field Tests::C16_LoadFields_ByValue	ASSUMED by-value-subscriber-view (corpus PR 2500)
 BVM Page Link Tests::C18_RunPageLink_ByValue	ASSUMED by-value-subscriber-view,ran-after-refused-step (corpus PR 2500, the subscriber copy has no link filter)
 BVM Temp To Plain Tests::C13_TempToPlainParameter_ByValue	ASSUMED by-value-subscriber-view (corpus PR 2500)
+BVC Crm By Value Tests::Conn_TempRec_ByValuePub_PlainSub_CurrentKey	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_ByValuePub_PlainSub_Descending	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_ByValuePub_PlainSub_Group0	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_ByValuePub_PlainSub_Group2	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_ByValuePub_PlainSub_LoadFields	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_ByValuePub_PlainSub_Mark	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_CurrentKey	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_Descending	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_Group0	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_Group2	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_LoadFields	REFUSED MarkedOnly on a TableType = CRM table
+BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_Mark	REFUSED MarkedOnly on a TableType = CRM table

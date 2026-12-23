@@ -5,7 +5,8 @@
 //! `dispatch.rs` `raise_to_subscribers` asks [`Session::event_args`] what each parameter gets).
 //!
 //! A subscriber of a codeunit's or a table's event, custom or platform, gets a new record variable with the publisher
-//! record's fields, loaded fields and temporary-ness on a fresh view ([`subscriber_view`], the one rule).
+//! record's fields and loaded fields on a fresh view ([`subscriber_view`], the one rule). The subscriber parameter's
+//! declaration decides whether the record is temporary, not the publisher's record.
 //!
 //! What a copy whose view is not pinned
 //! answers afterwards (a procedure's parameter, or a subscriber of a page's or report's event): its own record methods (`Session::by_value_view_runs`, by `record_op_inner`), and every hand-off of it to
@@ -130,16 +131,6 @@ pub(crate) enum EventArg {
     /// Every other parameter (not a by-value Record, the sender, or a page's or report's event with a `var` publisher
     /// parameter or raised by the platform): the copy keeps the caller's view. Not measured.
     Main,
-}
-
-impl EventArg {
-    /// The publisher's parameter is a by-value Record of a codeunit's event.
-    fn codeunit_publisher_by_value(self) -> bool {
-        matches!(
-            self,
-            EventArg::OneParameterCell | EventArg::CodeunitEvent | EventArg::PublisherByValue
-        )
-    }
 }
 
 /// The publisher routine of one raise (`publish` sets it) and whether its own facts are the measured cell's. Made once per
@@ -469,7 +460,8 @@ fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
 
 /// What a by-value record parameter of an event subscriber holds, for the subscriber parameter `arg` of the raise: `s` is
 /// the publisher's record, `c` the copy made of it. One rule for every served publisher (assumption
-/// `by-value-subscriber-view`, corpus PR 2500, record/filters/ByValueSubscriberViewTests.al): the fields, the loaded
+/// `by-value-subscriber-view`, corpus PR 2500, record/filters/ByValueSubscriberViewTests.al; the pinned
+/// record/filters/ByValueSubscriberView.al:38-59 measures part of it): the fields, the loaded
 /// fields and the row stay, the view is a fresh record's (filter group 0, the primary key ascending, no filters, no marks),
 /// the company the session's, without SetAutoCalcFields, ReadIsolation, a pending SetLoadFields or a page link. A filter
 /// in group 1 is the session's on the table, not the variable's, and stays. `pinned`: the caller's view is one the merged
@@ -1475,12 +1467,15 @@ impl Session {
         let s = source.borrow();
         let stored_table = matches!(param, RtType::Record(t, false) if *t == s.table
                 && !self.engine.object_facts[*t as usize].temporary())
-            && !s.temporary
-            && !s.crm;
+            && !s.temporary;
         if !stored_table {
             return;
         }
         if call.dispatch == Dispatch::Subscriber {
+            // A CRM record of a page's or report's event keeps the caller's view, unmarked (main): no cell has that shape.
+            if s.crm && call.event_arg(index) == EventArg::PublisherByValueOther {
+                return;
+            }
             let table = self.engine.program.objects[s.table as usize].table.as_ref();
             let pinned = event_view_measured(table, &s);
             let cell = self.cell_record(&s);
@@ -1723,7 +1718,6 @@ impl Session {
         if call.dispatch == Dispatch::Subscriber && arg != EventArg::Main {
             let source = st.clone();
             subscriber_view(&source, &mut st, arg, false, false);
-            self.ref_source_step(&rc.borrow(), &mut st, RefStep::TemporaryParam { call, index });
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         let shape = self.engine.program.objects[call.callee].kind == ObjKind::Codeunit
