@@ -243,7 +243,7 @@ codeunit 70776 "N10770 Tests"
         Check('NN', L(TP.Editable()) + L(TP.NoteField.Editable()));
     end;
 
-    // Editable(true): not measured through Trap, main's answer stays.
+    // Editable(true): BC leaves the trapped page editable.
     [Test]
     procedure NoSrc_Trap_EditableTrue()
     var
@@ -270,7 +270,7 @@ codeunit 70776 "N10770 Tests"
         Check('YY', L(TP.Editable()) + L(TP.NoteField.Editable()));
     end;
 
-    // A List: only a Card is measured through Trap; main's answer stays.
+    // A List reads as a Card does (corpus PR 2511, Pre_List_F_Trap).
     [Test]
     procedure List_Trap_EditableFalse()
     var
@@ -281,10 +281,10 @@ codeunit 70776 "N10770 Tests"
         TP.Trap();
         ListPage.Editable(false);
         ListPage.Run();
-        Check('YY', L(TP.Editable()) + L(TP."No.".Editable()));
+        Check('NN', L(TP.Editable()) + L(TP."No.".Editable()));
     end;
 
-    // A Card with a part is not measured through Trap: main's answer stays.
+    // A Card with a part: the part reads No too (this app on BC 28.5).
     [Test]
     procedure Host_Trap_EditableFalse()
     var
@@ -295,10 +295,10 @@ codeunit 70776 "N10770 Tests"
         TP.Trap();
         HostPage.Editable(false);
         HostPage.Run();
-        Check('YYY', L(TP.Editable()) + L(TP."No.".Editable()) + L(TP.P.Editable()));
+        Check('NNN', L(TP.Editable()) + L(TP."No.".Editable()) + L(TP.P.Editable()));
     end;
 
-    // A second trapped run of the same Page variable is not measured: main's answer stays.
+    // A second trapped run of the same Page variable opens as the page says.
     [Test]
     procedure NoSrc_Trap_SecondRunAfterClose()
     var
@@ -346,7 +346,7 @@ codeunit 70776 "N10770 Tests"
         Row := TP.NoteField.Value();
     end;
 
-    // A Card with an action is not measured through Trap: main's answer stays.
+    // A Card with an action reads as a plain Card does (corpus PR 2511, Pre_Act_F_Trap).
     [Test]
     procedure Act_Trap_EditableFalse()
     var
@@ -356,7 +356,7 @@ codeunit 70776 "N10770 Tests"
         TP.Trap();
         CardPage.Editable(false);
         CardPage.Run();
-        Check('YY', L(TP.Editable()) + L(TP.NoteField.Editable()));
+        Check('NN', L(TP.Editable()) + L(TP.NoteField.Editable()));
     end;
 
     // The modal route: a RunModal is handled by a handler, never trapped.

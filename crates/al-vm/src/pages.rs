@@ -150,19 +150,28 @@ fn effective_prop(engine: &Engine, object: usize, name: &str) -> Result<Option<S
     }
 }
 
-/// Whether the page says `Editable = false`: the property is the page's and its extensions', and an extension's value wins
-/// (assumption trap-page-editable-preset, the `XT` and `XF` cells). Several extensions that set it are not pinned: the page's
-/// own value then, as before.
+/// Whether the page says `Editable = false`. On a Card, List or Worksheet one extension's value wins over the page's own
+/// (assumption page-extension-editable-wins). Elsewhere, and when several extensions set it, the page's own value.
 fn editable_says_false(engine: &Engine, object: usize) -> bool {
+    use al_ir::PageType as T;
     let is_false = |v: &str| v.trim().eq_ignore_ascii_case("false");
-    match effective_prop(engine, object, "Editable") {
+    let own = engine.program.objects[object]
+        .properties
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && is_false(v));
+    let effective = match effective_prop(engine, object, "Editable") {
         Ok(v) => v.is_some_and(|v| is_false(&v)),
-        Err(_) => {
-            let own = &engine.program.objects[object].properties;
-            own.iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && is_false(v))
-        }
+        Err(_) => own,
+    };
+    let measured = matches!(
+        engine.object_facts[object].page_type,
+        Some(T::Card | T::List | T::Worksheet)
+    );
+    if effective == own || !measured {
+        return own;
     }
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageExtensionEditableWins);
+    effective
 }
 
 /// Whether the page declares InsertAllowed or ModifyAllowed as false, extensions counted

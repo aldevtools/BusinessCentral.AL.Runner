@@ -1,5 +1,6 @@
 // Neighbors of the open-mode rules (al-runner issues 10768 and 10776): shapes next to the ones the corpus probes pin. Each
-// test writes what it saw into one line and compares it with `Expected`; the expected line is what main answers.
+// test writes what it saw into one line and compares it with `Expected`; the expected line is what BC 28.5 answers, but
+// OpenEdit_ModOff_List_NewThenNext keeps main's answer (BC reads No twice there).
 // Not a pin.
 table 81736 "LT OMN Row"
 {
@@ -408,17 +409,17 @@ codeunit 81747 "LT OMN Tests"
             'Create_RunPageLink_InsOffCard':
                 exit('No=R1 editable=Yes');
             'OpenNew_EditableFalse_WithPart':
-                exit('No= editable=No');
+                exit('No=R1 editable=No');
             'OpenNew_InsOffAndModOff_Card':
-                exit('No= editable=Yes');
+                exit('error: Sorry, the current permissions prevented the action. (Page 81740 LT OMN InsOff ModOff Card Insert: AL Language Coverage Tests)');
             'OpenNew_InsOff_Worksheet':
                 exit('error: The view mode ''Create'' is not supported by the page ID ''81741''.');
             'OpenNew_InsOff_ListPlus':
-                exit('No= editable=Yes');
+                exit('error: Sorry, the current permissions prevented the action. (Page 81742 LT OMN InsOff ListPlus Insert: AL Language Coverage Tests)');
             'OpenEdit_ModOff_List_NewThenNext':
                 exit('No= editable=Yes next= editable=Yes');
             'OpenNew_ExtEditableTrueOverOwnFalse':
-                exit('No= editable=No');
+                exit('No= editable=Yes');
         end;
         exit('?' + Name);
     end;
