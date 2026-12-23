@@ -129,6 +129,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dialog.ErrorGlobalTextPinned#1", error_text_global_text_pinned),
     ("Record.FieldErrorConstant#1", field_error_constant),
     ("Record.FieldErrorComputed#1", field_error_computed),
+    ("FieldRef.FieldErrorLiteral#1", field_error_literal),
     ("ErrorInfo.CreateLiteral#1", crate::errorinfo::create_literal),
     ("Dialog.Error#1", crate::errorinfo::raise),
     ("Session.GetExecutionContext#1", execution_context),

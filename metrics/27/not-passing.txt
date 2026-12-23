@@ -5092,7 +5092,6 @@
 81079 BdFilter_DateTime_4
 81086 BdDefaultNamespace_InheritedFromParent
 81086 BdDefaultNamespace_OnRoot
-81086 BdNamespaces_PrefixNoNodeUses
 81086 BdUnbound_TableElement_ExportAndImport
 81096 BdTwoExtensions_DelFT
 81096 BdTwoExtensions_DelTF
