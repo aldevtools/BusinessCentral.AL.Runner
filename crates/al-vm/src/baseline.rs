@@ -226,7 +226,6 @@ impl Baseline {
             put_u32(&mut out, r.table);
             put_i64(&mut out, r.from);
             put_i64(&mut out, r.to);
-            out.push(u8::from(r.insert_value_read));
             out.push(u8::from(r.alone));
             put_i64(&mut out, r.committed_at);
         }
@@ -347,7 +346,6 @@ impl Baseline {
                 table,
                 from,
                 to,
-                insert_value_read: r.u8()? == 1,
                 alone: r.u8()? == 1,
                 committed_at: r.i64()?,
             });
@@ -822,7 +820,6 @@ mod tests {
                 table: 50000,
                 from: 1_000_000_002,
                 to: 1_000_000_004,
-                insert_value_read: true,
                 alone: true,
                 committed_at: 1_000_000_009,
             }],
