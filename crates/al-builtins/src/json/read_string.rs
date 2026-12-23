@@ -234,8 +234,8 @@ mod tests {
             assert!(kept(text, S, into), "{text:?} {into:?}");
         }
         for (text, into) in [
-            ("[\01\0]\0", Array),
-            ("\0[\01\0]", Array),
+            ("[\u{0}1\0]\0", Array),
+            ("\0[\u{0}1\0]", Array),
             ("[1]\0", Array),
             ("{\0\"a\":1}", Object),
             ("{\"a\":\"x\0y\"}\0", Object),
