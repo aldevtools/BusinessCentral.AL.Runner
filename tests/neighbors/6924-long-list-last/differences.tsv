@@ -48,10 +48,15 @@ NB LL Tests::NoPart_OpenView_41Rows_TwoNextThenLast	ASSUMED last-long-list-code,
 NB LL Refused::FnC_OpenView_41Rows_LastThenPrevious	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows: Previous and a read of the column after Last log and show what the cell shows)
 NB LL Refused::FnC_OpenView_41Rows_LastThenReadCalc	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows: Previous and a read of the column after Last log and show what the cell shows)
 # Counts.al: the cells of LastOnLongListFnColumnCounts.al (20 to 60 rows, own and extension function column, editable list, no OnAfterGetCurrRecord), identical on BC 27.5, 28.5 and 29.0.
-NB LL Counts::Edit_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_20Rows)
-NB LL Counts::Edit_OpenEdit_21Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_21Rows)
-NB LL Counts::Edit_OpenEdit_39Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_39Rows)
-NB LL Counts::Edit_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_41Rows)
+# The 28 series, minor 5: main serves these through list-moves-grow-one-block and the head keeps that answer.
+NB LL Counts::Edit_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_20Rows)	27
+NB LL Counts::Edit_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_20Rows)	29
+NB LL Counts::Edit_OpenEdit_21Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_21Rows)	27
+NB LL Counts::Edit_OpenEdit_21Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_21Rows)	29
+NB LL Counts::Edit_OpenEdit_39Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_39Rows)	27
+NB LL Counts::Edit_OpenEdit_39Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_39Rows)	29
+NB LL Counts::Edit_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_41Rows)	27
+NB LL Counts::Edit_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_41Rows)	29
 NB LL Counts::EditNoC_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al EditNoC_OpenEdit_20Rows)
 NB LL Counts::EditNoC_OpenEdit_21Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al EditNoC_OpenEdit_21Rows)
 NB LL Counts::EditNoC_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al EditNoC_OpenEdit_41Rows)
