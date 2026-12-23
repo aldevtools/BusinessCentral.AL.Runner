@@ -13,6 +13,7 @@
 //! OnFindRecord or OnNextRecord, a whole view of fewer rows than a window, exactly one row gone, `c` alive. Anything else
 //! keeps the old refusal (`reread_held_row`). A block of a load or more has its own measured shape (`block_onto_gone`).
 
+use super::state::row_block::LoadRows;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -37,7 +38,8 @@ impl Session {
     }
 
     /// Puts the row held at `idx` into Rec and reads it again.
-    fn hold_row(&mut self, st: &St, rec: &Rec, idx: usize) -> Result<(), Signal> {
+    pub(super) fn hold_row(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
         let stored = st.borrow().window[idx].stored.clone();
         rec.borrow_mut().fields = stored.into();
         self.reread_held_row(st, idx)
@@ -79,9 +81,16 @@ impl Session {
                 gone.push(i);
             }
         }
-        let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
-        self.hold_row(st, &rec, at)?;
+        // `Next` onto the last row held, gone, with the end of the view not known: the client loads the rows after it first.
+        if how == PageMethod::Next
+            && target + 1 == len
+            && !st.borrow().window.eof
+            && self.load_past_last_held(st, LoadRows::ALoad)? > 0
+        {
+            return self.stay_after_load_past_gone(st, at, target, before);
+        }
+        self.hold_row(st, at)?;
         self.populate_current(st)?;
         self.current_record_trigger(st, before.clone())?;
         // Rows drop one at a time, so the indexes above a dropped row move down.
@@ -97,12 +106,35 @@ impl Session {
             match lands {
                 Some(to) if n + 1 == gone.len() => self.read_client_row(st, shift(to, &dropped))?,
                 _ => {
-                    self.hold_row(st, &rec, at)?;
+                    self.hold_row(st, at)?;
                     self.populate_current(st)?;
                     self.current_record_trigger(st, before.clone())?;
                 }
             }
         }
+        Ok(Some(true))
+    }
+
+    /// The end of `Next` onto a gone last row held after the load past it brought rows: the last of them is populated and
+    /// runs OnAfterGetCurrRecord (xRec the cursor row), then the gone row drops and the cursor row is read again, with the
+    /// gone row as xRec (assumption `list-moves-grow-one-block`).
+    fn stay_after_load_past_gone(
+        &mut self,
+        st: &St,
+        at: usize,
+        target: usize,
+        before: Option<Vec<Value>>,
+    ) -> Result<Option<bool>, Signal> {
+        let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
+            return Ok(None);
+        };
+        self.page_rec(st).borrow_mut().fields = last.into();
+        self.populate_current(st)?;
+        self.current_record_trigger(st, before)?;
+        let gone = st.borrow().window[target].stored.clone();
+        st.borrow_mut().window.drop_gone(target);
+        st.borrow_mut().agcr_xrec = Some(gone);
+        self.read_client_row(st, at)?;
         Ok(Some(true))
     }
 
@@ -208,8 +240,7 @@ impl Session {
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
         // The client re-reads the row the cursor stands on.
-        let on_row = |s: &mut Self, rec: &Rec| s.hold_row(st, rec, at);
-        on_row(self, &rec)?;
+        self.hold_row(st, at)?;
         if !line_ran {
             self.populate_current(st)?;
             self.current_record_trigger(st, before.clone())?;
@@ -218,7 +249,7 @@ impl Session {
         if stays {
             st.borrow_mut().window.remove(target);
             if how == PageMethod::Next {
-                on_row(self, &rec)?;
+                self.hold_row(st, at)?;
                 self.populate_current(st)?;
                 self.current_record_trigger(st, before)?;
                 return Ok(Some(true));
@@ -248,7 +279,7 @@ impl Session {
             if expect == 0 {
                 return Ok(rows);
             }
-            on_row(s, &rec)?;
+            s.hold_row(st, at)?;
             s.populate_current(st)?;
             while s.nav_next(st, if up { -1 } else { 1 })? {
                 let key = s.row_key(&rec)?;
@@ -269,7 +300,7 @@ impl Session {
         };
         let after = read_from_c(self, false, kept.len() - 1 - c_in_kept)?;
         let above = read_from_c(self, true, c_in_kept)?;
-        on_row(self, &rec)?;
+        self.hold_row(st, at)?;
         self.populate_current(st)?;
         self.populate_current(st)?;
         let shown = rec.borrow().fields.to_vec();

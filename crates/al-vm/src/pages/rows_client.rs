@@ -166,9 +166,9 @@ impl Session {
                 };
                 continue;
             }
-            // The end of the block is the end of the view: the scan asks no further. When the table lost the last row
-            // held, BC drops it without reading the cursor row again (not served, assumption
-            // `list-moves-grow-one-block`): the refusal of a gone row stays.
+            // The end of the block is the end of the view: the scan asks no further. A gone last row held reaches this
+            // only behind another gone row, which is not measured (assumption `list-moves-grow-one-block`): the refusal
+            // of a gone row stays.
             if grows && idx + 1 == st.borrow().window.len() {
                 if !self.held_row_alive(st, idx)? {
                     return gone_held_row();

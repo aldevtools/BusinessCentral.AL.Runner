@@ -126,14 +126,29 @@ impl Session {
     pub(super) fn grow_block_last(&mut self, st: &St, by_last: bool) -> Result<(), Signal> {
         assume(Assumption::ListMovesGrowOneBlock);
         let left = self.xrec_before_move(st);
+        // The gone rows the move dropped from the end of the block, and whether it read any row before the blank line.
+        let (mut gone, mut read) = (Vec::new(), false);
         if !st.borrow().window.eof {
-            self.load_after_last_held(st, LoadRows::ToEnd)?;
+            match self.cursor_before_one_gone_last(st)? {
+                Some(at) => {
+                    let last = st.borrow().window.len() - 1;
+                    for idx in at + 1..last {
+                        self.hold_row(st, idx)?;
+                        self.populate_current(st)?;
+                    }
+                    read = self.load_past_last_held(st, LoadRows::ToEnd)? > 0 || at + 1 < last;
+                    gone.push(st.borrow().window[last].stored.clone());
+                    st.borrow_mut().window.drop_gone(last);
+                }
+                None => read = self.load_after_last_held(st, LoadRows::ToEnd)? > 0,
+            }
         }
         while st.borrow().window.len() > 1 {
             let last = st.borrow().window.len() - 1;
             if self.held_row_alive(st, last)? {
                 break;
             }
+            gone.push(st.borrow().window[last].stored.clone());
             st.borrow_mut().window.pop();
         }
         if self.declares(st, "onnewrecord") {
@@ -152,10 +167,38 @@ impl Session {
             s.agr_xrec = None;
         }
         self.set_xrec(st);
+        // With no row read on the way, OnAfterGetCurrRecord sees the one gone row as xRec, not the row left.
+        let before = match (read, gone.as_slice()) {
+            (false, [row]) => Some(row.clone()),
+            _ => left,
+        };
         let target = st.borrow().window.len() - 1;
-        self.read_client_row_from(st, target, false, left)?;
+        self.read_client_row_from(st, target, false, before)?;
         st.borrow_mut().window.by_last = true;
         Ok(())
+    }
+
+    /// Where the cursor row stands when exactly the last row held is gone and every row between the two is there: the
+    /// shape whose `Last` is measured (assumption `list-moves-grow-one-block`).
+    fn cursor_before_one_gone_last(&mut self, st: &St) -> Result<Option<usize>, Signal> {
+        let len = st.borrow().window.len();
+        if len < 2 || self.held_row_alive(st, len - 1)? {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
+            return Ok(None);
+        };
+        if at + 1 >= len {
+            return Ok(None);
+        }
+        for idx in at..len - 1 {
+            if !self.held_row_alive(st, idx)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(at))
     }
 
     /// `New()` on a page `grows_one_block` holds for (corpus PR 2470): with exactly one load held and the end of the view
@@ -179,12 +222,21 @@ impl Session {
     ///
     /// Answers how many rows were new.
     pub(super) fn load_after_last_held(&mut self, st: &St, rows: LoadRows) -> Result<usize, Signal> {
+        let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
+            return Ok(0);
+        };
+        self.page_rec(st).borrow_mut().fields = last.into();
+        self.populate_current(st)?;
+        self.load_past_last_held(st, rows)
+    }
+
+    /// The rows of `load_after_last_held` without the read of the last row held, for one the table no longer has.
+    pub(super) fn load_past_last_held(&mut self, st: &St, rows: LoadRows) -> Result<usize, Signal> {
         let rec = self.page_rec(st);
         let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
             return Ok(0);
         };
         rec.borrow_mut().fields = last.into();
-        self.populate_current(st)?;
         let mut new_rows = 0;
         while rows.reads_on(new_rows) && self.nav_next(st, 1)? {
             let key = self.row_key(&rec)?;
