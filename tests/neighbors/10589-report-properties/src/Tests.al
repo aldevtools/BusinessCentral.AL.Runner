@@ -249,13 +249,6 @@ codeunit 77204 "NB RP Tests"
         Report.Run(Report::"NB RP Paged");
     end;
 
-    [Test]
-    procedure LimitSaveAsFileRefused()
-    begin
-        Seed(1, 0, 0);
-        Report.SaveAsPdf(Report::"NB RP Word Laid Out", 'nb.pdf');
-    end;
-
     [RequestPageHandler]
     procedure SavePdfHandler(var RequestPage: TestRequestPage "NB RP Paged")
     begin

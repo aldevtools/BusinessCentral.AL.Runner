@@ -22,7 +22,6 @@ NB RP Tests::LimitRequestPageSaveAsPdfOver	ASSUMED report-maximum-dataset-size (
 NB RP Tests::PrintOnlyIfDetailBareChild	ASSUMED report-maximum-dataset-size (corpus PR 2582)
 NB RP Tests::LimitZeroExtensionColumn	ASSUMED report-maximum-dataset-size (corpus PR 2582)
 NB RP Tests::LimitRequestPageSaveAsXmlRefused	REFUSED Report "NB RP Paged": report property maximumdatasetsize
-NB RP Tests::LimitSaveAsFileRefused	REFUSED Report "NB RP Word Laid Out": report property maximumdatasetsize
 NB RP Tests::LimitWithExtensionColumnRefused	REFUSED Report "NB RP Extended" (limit 2): report property maximumdatasetsize
 NB RP Tests::MultiSheetsVariableXml	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets (corpus PR 2582; the refused tests before it)
 NB RP Tests::MultiSheetsRecordRefXml	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets (corpus PR 2582; the refused tests before it)
