@@ -12,21 +12,58 @@
 //!
 //! What depends on the untracked frames is refused here: a stream length, a byte count, and EOS, Position or a read once the
 //! read position may be inside them.
+//!
+//! Binary content can hold the bytes of the mark by chance (al-runner issue 9584), so the bytes alone never decide: the
+//! content remembers that a call stack text was written into it (`BlobBuf::call_stack_text`). A write of a Text that holds the
+//! mark sets it, and so does a write of bytes that read as such a text ([`text_holds_mark`]: a copy, a serialized document,
+//! decoded Base64). A copy of the buffer keeps it, and `CopyStream` carries it from its source.
 
 use crate::native::{CALL_STACK_MARK, Signal};
-use crate::stream::{Encoding, InState};
+use crate::stream::{Encoding, InState, Source};
 
 /// Whether `t` holds the mark of untracked call stack frames.
 pub(crate) fn holds_mark(t: &str) -> bool {
     t.contains(CALL_STACK_MARK)
 }
 
-/// Whether stream bytes hold the mark: its UTF-8 bytes (what a UTF-8, Windows and MS-DOS stream write for it, see
-/// `Encoding::encode`), or the bytes are UTF-16 text that holds it. Arbitrary binary content is almost never valid UTF-16, so
-/// the length of an image is still answered.
-pub(crate) fn bytes_hold_mark(b: &[u8]) -> bool {
+/// Whether `b`, as a whole, is text that holds the mark: it holds the mark ([`bytes_hold_mark`]) and no control character
+/// that binary data has and a text written by AL code has not (every one below U+0020 but NUL, the terminator `Write` adds,
+/// tab, line feed and carriage return). One byte or a few bytes of binary data written on their own never qualify.
+pub(crate) fn text_holds_mark(b: &[u8]) -> bool {
+    let binary = |u: u16| matches!(u, 0x01..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F);
+    if holds_utf8_mark(b) {
+        return !b.iter().any(|&x| binary(u16::from(x)));
+    }
+    bytes_hold_mark(b) && !b.chunks_exact(2).any(|p| binary(u16::from_le_bytes([p[0], p[1]])))
+}
+
+fn holds_utf8_mark(b: &[u8]) -> bool {
     let utf8 = Encoding::Utf8.encode(&CALL_STACK_MARK.to_string());
-    if b.windows(utf8.len()).any(|w| w == utf8.as_slice()) {
+    b.windows(utf8.len()).any(|w| w == utf8.as_slice())
+}
+
+impl InState {
+    /// Whether a call stack text was written into the content the stream reads. A stream over bytes of its own (no Blob
+    /// buffer) has only its bytes to go by.
+    pub(crate) fn holds_call_stack_text(&self) -> bool {
+        match &self.source {
+            Source::Live(b) => b.borrow().call_stack_text,
+            Source::Snapshot(d) => text_holds_mark(d),
+        }
+    }
+
+    /// The text of bytes read from the stream. The mark's bytes are the mark only in content a call stack text was written
+    /// into; in other content a single-byte encoding reads them as the three characters they are.
+    pub(crate) fn decode(&self, b: &[u8]) -> String {
+        self.enc.decode_content(b, self.holds_call_stack_text())
+    }
+}
+
+/// Whether stream bytes hold the mark: its UTF-8 bytes (what a UTF-8, Windows and MS-DOS stream write for it, see
+/// `Encoding::encode`), or the bytes are UTF-16 text that holds it. Asked only of content a call stack text was written into
+/// ([`refuse_length`]): a buffer whose content was replaced since no longer holds the mark.
+fn bytes_hold_mark(b: &[u8]) -> bool {
+    if holds_utf8_mark(b) {
         return true;
     }
     b.len() % 2 == 0 && {
@@ -40,8 +77,8 @@ pub(crate) fn bytes_hold_mark(b: &[u8]) -> bool {
 }
 
 /// `Blob.Length` and `InStream.Length` of content that holds the mark: StrLen of the untracked frames is not known.
-pub(crate) fn refuse_length(b: &[u8], what: &str) -> Result<(), Signal> {
-    if bytes_hold_mark(b) {
+pub(crate) fn refuse_length(call_stack_text: bool, b: &[u8], what: &str) -> Result<(), Signal> {
+    if call_stack_text && bytes_hold_mark(b) {
         return Err(Signal::unsupported(format!(
             "{what} of a stream that holds a call stack text (the length of its untracked frames is not known)"
         )));
@@ -59,7 +96,7 @@ pub(crate) fn refuse_count(what: &str) -> Result<(), Signal> {
 /// Whether the read position of `s` may be inside the untracked frames of a call stack text: a ReadText already returned
 /// the mark, or the rest of the stream is the mark alone (the untracked frames may be empty, so EOS is not known).
 pub(crate) fn position_unknown(s: &InState) -> bool {
-    s.past_call_stack_mark || s.rest() == s.enc.encode(&CALL_STACK_MARK.to_string())
+    s.past_call_stack_mark || (s.holds_call_stack_text() && s.rest() == s.enc.encode(&CALL_STACK_MARK.to_string()))
 }
 
 /// EOS, Position, ReadText and Read where `position_unknown`.

@@ -36,6 +36,7 @@ const UTF16_BINARY: u32 = 1 << 14;
 const DOTNET_REWRITTEN: u32 = 1 << 15;
 const NEVER_LOADED_INSERT: u32 = 1 << 16;
 const TEMP_READ: u32 = 1 << 17;
+const CALL_STACK_TEXT: u32 = 1 << 18;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -64,6 +65,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         never_loaded_insert,
         temp_read,
         utf16_binary,
+        call_stack_text,
         unicode_read,
         content_edits,
         shared_pos,
@@ -93,6 +95,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*never_loaded_insert, NEVER_LOADED_INSERT),
         (*temp_read, TEMP_READ),
         (*utf16_binary, UTF16_BINARY),
+        (*call_stack_text, CALL_STACK_TEXT),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
     ];
     put_u32(out, flags.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum());
@@ -173,6 +176,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         unread_content: on(UNREAD_CONTENT),
         never_loaded_insert: on(NEVER_LOADED_INSERT),
         temp_read: on(TEMP_READ),
+        call_stack_text: on(CALL_STACK_TEXT),
         utf16_binary: on(UTF16_BINARY),
         unicode_read,
         content_edits: r.u32()?,
@@ -256,6 +260,7 @@ impl BlobBuf {
             never_loaded_insert,
             temp_read,
             utf16_binary,
+            call_stack_text,
             unicode_read,
             content_edits,
             shared_pos,
@@ -292,6 +297,7 @@ impl BlobBuf {
             ("never_loaded_insert", *never_loaded_insert == other.never_loaded_insert),
             ("temp_read", *temp_read == other.temp_read),
             ("utf16_binary", *utf16_binary == other.utf16_binary),
+            ("call_stack_text", *call_stack_text == other.call_stack_text),
             ("unicode_read", *unicode_read == other.unicode_read),
             ("content_edits", *content_edits == other.content_edits),
             ("shared_pos", *shared_pos == other.shared_pos),
@@ -347,6 +353,7 @@ mod tests {
             never_loaded_insert: true,
             temp_read: true,
             utf16_binary: true,
+            call_stack_text: true,
             unicode_read: Some(Encoding::Windows),
             content_edits: 7,
             shared_pos: SharedPos::from_parts(7, 3, 2, 1),
