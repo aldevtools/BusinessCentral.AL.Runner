@@ -9,7 +9,7 @@
 //! raised with an unpinned text.
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, assume, inherited_in};
+use al_builtins::assumptions::{Assumption, HitBits, inherited_in};
 use al_ir::ObjKind;
 
 /// The name a TryFunctionWrite error gives.
@@ -20,12 +20,17 @@ pub(crate) struct TryScope {
 }
 
 impl TryScope {
-    /// The name, for the text of an error that is raised.
     pub(crate) fn name(&self) -> &str {
-        if self.assumed {
-            assume(Assumption::TryFunctionWriteCallerName);
-        }
         &self.name
+    }
+
+    /// The marks of an error whose text holds the name (`AlError::read_hits`): a pass that never reads the error stays clean.
+    pub(crate) fn read_hits(&self) -> HitBits {
+        if self.assumed {
+            HitBits::EMPTY.with(Assumption::TryFunctionWriteCallerName)
+        } else {
+            HitBits::EMPTY
+        }
     }
 }
 

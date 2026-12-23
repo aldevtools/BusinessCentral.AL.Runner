@@ -375,6 +375,7 @@ impl Session {
                     scope.name()
                 ),
                 code: TRY_FUNCTION_WRITE.into(),
+                read_hits: scope.read_hits(),
                 ..Default::default()
             })),
             None => Signal::Error(Box::new(AlError {
@@ -903,6 +904,10 @@ impl Session {
                 Err(Signal::Error(e))
             }
             Err(Signal::Error(mut e)) if guarded => {
+                // That the run traps a TryFunctionWrite rests on its name too (the arm above).
+                if e.code == TRY_FUNCTION_WRITE {
+                    e.mark_read();
+                }
                 self.add_top_frame(&mut e);
                 // The run's writes since its last Commit are undone, the error becomes the last
                 // error and the call returns false (corpus:"Test Codeunit Run Guard"/GuardedRun_TrapsInnerError_ReturnsFalse,
