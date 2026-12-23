@@ -144,6 +144,27 @@ codeunit 50136 "TR Empty Holder Tests"
         Target.Get("To");
     end;
 
+    // The two renames that pass come first: after a refused test a pass is flagged ran-after-refused-step.
+    [Test]
+    procedure BothKeysFitTheShortFieldRenames()
+    begin
+        RenameShortTarget('AB', 'CD');
+    end;
+
+    [Test]
+    procedure RecordRefRenames()
+    var
+        Target: Record "TR Blank Target";
+        Ref: RecordRef;
+    begin
+        Target.DeleteAll();
+        Target.Code := 'OLD';
+        Target.Insert();
+        Ref.GetTable(Target);
+        Ref.Rename('NEW');
+        Target.Get('NEW');
+    end;
+
     [Test]
     procedure KeyFromBlankRefuses()
     begin
@@ -166,26 +187,6 @@ codeunit 50136 "TR Empty Holder Tests"
     procedure OldKeyLongerThanTheFieldRefuses()
     begin
         RenameShortTarget('ABCDEFGHIJ', 'AB');
-    end;
-
-    [Test]
-    procedure BothKeysFitTheShortFieldRenames()
-    begin
-        RenameShortTarget('AB', 'CD');
-    end;
-
-    [Test]
-    procedure RecordRefRenames()
-    var
-        Target: Record "TR Blank Target";
-        Ref: RecordRef;
-    begin
-        Target.DeleteAll();
-        Target.Code := 'OLD';
-        Target.Insert();
-        Ref.GetTable(Target);
-        Ref.Rename('NEW');
-        Target.Get('NEW');
     end;
 
     [Test]
