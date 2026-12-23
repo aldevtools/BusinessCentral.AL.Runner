@@ -1229,7 +1229,8 @@ fn run_codeunit_inner(
                                     &mut cases_ok,
                                     |session| {
                                         crate::isolation::noting_body(session, sequences.as_mut(), model, |session| {
-                                            match &case {
+                                            session.profile_test(Some(&name));
+                                            let result = match &case {
                                                 None => session.call(object, r, instance.clone(), Vec::new()),
                                                 Some((source, index, id)) => data_driven::run_case(
                                                     session,
@@ -1241,7 +1242,9 @@ fn run_codeunit_inner(
                                                     *index,
                                                     id,
                                                 ),
-                                            }
+                                            };
+                                            session.profile_test(None);
+                                            result
                                         })
                                     },
                                 )
@@ -2557,6 +2560,10 @@ fn start_isolation(
     session.stop_noting_tx_ends();
     let sequences = (isolation == TestIsolation::Codeunit)
         .then(|| crate::isolation::CodeunitSequences::begin(session, measured_runner));
+    // What an asserterror leaves of a Delete there reads them (al-vm `sequence_start/tx_changes.rs` `disabled_step_fate`).
+    if isolation == TestIsolation::Disabled {
+        session.note_tx_ends(false);
+    }
     session.begin_codeunit_row_locks(isolation == TestIsolation::Codeunit && !execute, onrun_from);
     (checkpoint, sequences)
 }

@@ -84,6 +84,7 @@ pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
+pub use profile_ops::{FieldName, OpFilter, OpStat};
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
@@ -131,6 +132,7 @@ mod globaltriggers;
 pub mod group1_sessions;
 mod hostvalues;
 mod http;
+mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
@@ -160,6 +162,7 @@ mod permission_triggers;
 mod permissions;
 mod platform;
 mod profile;
+mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
@@ -991,10 +994,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
-    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
-    pub(crate) background_unmeasured: bool,
     /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
     pub(crate) background_measured_at: u64,
+    /// What decides the end of that session when it fails (`bgsession.rs`).
+    pub(crate) background_notes: bgsession::BgNotes,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1006,9 +1009,9 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
-    /// The sequences whose calls in a later codeunit pass through assumption `later-codeunit-sequences`: those of the
-    /// baseline the session started from and those `later_read_step_fate` answered (`Baseline::later_codeunit_sequences`).
-    pub(crate) later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
+    /// The sequences whose calls in a later codeunit pass through the assumption beside them: those of the baseline the
+    /// session started from and those a rollback's rule answered (`Baseline::later_codeunit_sequences`).
+    pub(crate) later_codeunit_sequences: baseline::LaterCodeunitMarks,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1020,8 +1023,8 @@ pub struct Session {
     /// Registered table connections by (type member, lower-case name), and the default name per type.
     pub(crate) table_connections: std::collections::HashSet<(i32, String)>,
     pub(crate) default_table_connection: std::collections::HashMap<i32, String>,
-    /// The rows of each registered CRM table connection, by lower-case name (`crm.rs`).
-    pub(crate) crm_stores: std::collections::HashMap<String, crm::CrmStore>,
+    /// The CRM table connections and their rows (`crm.rs`).
+    pub(crate) crm_stores: crm::CrmConnections,
     /// Number sequences by (company, name); a global sequence has an empty company.
     pub(crate) sequences: std::collections::HashMap<(String, String), sessionops::Sequence>,
     /// Each sequence this session restarted or deleted, as it was just before the first of those (`numbers_taken.rs` in
@@ -1513,6 +1516,13 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
+/// The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
+fn too_many_registers(routine: &str) -> Signal {
+    Signal::unsupported(format!(
+        "routine `{routine}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them"
+    ))
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1684,8 +1694,8 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
-            background_unmeasured: false,
             background_measured_at: 0,
+            background_notes: Default::default(),
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
@@ -1874,9 +1884,9 @@ impl Session {
         al_data::Store::rollback(&mut self.store);
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
+        self.crm_rolled_back();
         self.sequence_tx_rollback();
         self.note_tx_end(false);
-        self.crm_rolled_back();
         self.sql.rolled_back();
         let runner_tx = self.tx.open.runner_tx;
         self.end_open_transaction();
@@ -2539,6 +2549,7 @@ impl Session {
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
             blob_transfer::Argument::measured_call(engine.program.objects[object].kind, r, measured_event);
+        let mut entry = Ok(());
         for (i, a) in args.drain(..).enumerate().take(r.params) {
             // No arm below is for these pairs, and the last one hands them back unchanged.
             if passed_unchanged(&a, &r.locals[i].ty) {
@@ -2546,6 +2557,7 @@ impl Session {
                 continue;
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
+            entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
             let argument =
                 blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
@@ -2728,7 +2740,9 @@ impl Session {
             Form::Captured => engine.exec.captured_chunk(&engine.program, object, routine),
             Form::Debug => engine.exec.debug_chunk(&engine.program, object, routine),
         };
-        let mut outcome = if let Some(chunk) = chunk {
+        let mut outcome = if entry.is_err() {
+            entry
+        } else if let Some(chunk) = chunk {
             if exec::counting() {
                 exec::STATS
                     .bytecode_calls
@@ -2739,12 +2753,9 @@ impl Session {
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
             self.run_chunk(chunk, &mut frame)
         } else {
-            // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
-            Err(Signal::unsupported(format!(
-                "routine `{}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them",
-                r.name
-            )))
+            Err(too_many_registers(&r.name))
         };
+        outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {
             self.cap_leave_frame(&outcome);
         }

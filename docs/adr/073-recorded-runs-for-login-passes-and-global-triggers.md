@@ -627,3 +627,11 @@ change tests and documents only. Every run: cores 0-3, 24 GB memory limit, the c
   does not read the clock. A probe that noted every read of the session clock (`now_millis`, so every stamp) between the
   codeunit's entry and the end of the login found a read in every one of 3719 first logins of a BC 27 run. The parts stay in
   the key.
+
+### Amendment (Accepted, 2026-12-23): the corpus gives the codeunits of one day one clock start
+
+Status of this section: Accepted (2026-12-23), on [al-runner issue 11268](https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/11268).
+It changes one sentence of the 2026-12-19 amendment: "The corpus starts each codeunit's clock at the oracle's JUnit
+timestamp, so a start serves the sessions with the same start second". The corpus now starts it at the run clock's time of
+day of the oracle's day (ADR-045, amendment 2026-12-23), so a start serves the sessions of that day. `Key::clock` and
+`last_stamp` stay in the key: the login reads the clock, so a start is never moved to another clock.
