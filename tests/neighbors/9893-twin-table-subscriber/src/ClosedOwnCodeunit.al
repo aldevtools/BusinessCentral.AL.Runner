@@ -20,9 +20,10 @@ codeunit 50161 "Access Closed Own Cu Tests"
         Log := '';
         BindSubscription(this);
         Named.Cu();
+        Log += '|';
         Other.Cu();
         UnbindSubscription(this);
-        if Log <> 'hit;' then
+        if Log <> 'hit;|' then
             Error('log: %1', Log);
     end;
 

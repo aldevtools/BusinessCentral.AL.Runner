@@ -16,9 +16,10 @@ codeunit 50164 "Access Bare Table Tests"
         Log := '';
         BindSubscription(this);
         Named.LoneTable();
+        Log += '|';
         Other.LoneTable();
         UnbindSubscription(this);
-        if Log <> 'hit;' then
+        if Log <> 'hit;|' then
             Error('log: %1', Log);
     end;
 

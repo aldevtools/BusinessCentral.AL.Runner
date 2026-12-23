@@ -20,9 +20,10 @@ codeunit 50162 "Access Granted Own Table Tests"
         Log := '';
         BindSubscription(this);
         Named.Table();
+        Log += '|';
         Other.Table();
         UnbindSubscription(this);
-        if Log <> 'hit;' then
+        if Log <> 'hit;|' then
             Error('log: %1', Log);
     end;
 

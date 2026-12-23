@@ -16,9 +16,10 @@ codeunit 50165 "Access No Namespace Cu Tests"
         Log := '';
         BindSubscription(this);
         Named.LoneCu();
+        Log += '|';
         Other.LoneCu();
         UnbindSubscription(this);
-        if Log <> 'hit;' then
+        if Log <> 'hit;|' then
             Error('log: %1', Log);
     end;
 
