@@ -1,0 +1,16 @@
+{
+  "id": "6924a0b0-5d3e-4b6d-9d8e-692400000b0d",
+  "name": "Neighbors 6924 xmlport root Once with lines, trigger bodies",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 88900,
+      "to": 88949
+    }
+  ],
+  "dependencies": []
+}
