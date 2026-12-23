@@ -5,7 +5,7 @@
 //!
 //! `scan_order_measured` is the one predicate for the record and table facts the probe measured, for this path and the
 //! cursor's; everything else keeps main's refusal. While it runs, the row code of each row may read no stored row of any table (a record read, or a read
-//! without a record operation: `Session::note_row_code_read`) but the one `IsEmpty` of the probe's own row code
+//! without a record operation: `Session::note_row_code_read`) but the one `IsEmpty` Base App makes
 //! (`webhook_is_empty_in_database_delete`), may write no row of the table in any company but the row's
 //! own Delete, may write another table only by an Insert into a database table in the session's company, and may not
 //! commit, roll back or raise an error (none of that is measured): else the run refuses with main's text, and the
@@ -16,6 +16,7 @@
 
 use super::insert_delete_xrec::RowOf;
 use super::*;
+use crate::permission_trigger_setup::API_WEBHOOK_SUBSCRIPTION;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// The running rows of descending DeleteAlls, innermost last (`Session::row_code_unmeasured`). Empty outside such a row.
@@ -29,10 +30,6 @@ pub(crate) struct RunningRow {
     /// The subscribers of its OnDatabaseDelete are running.
     in_database_delete: bool,
 }
-
-/// Table "API Webhook Subscription" of the platform, the one table the probe's row code reads
-/// ([`Session::webhook_is_empty_in_database_delete`]).
-const API_WEBHOOK_SUBSCRIPTION: u32 = 2_000_000_095;
 
 /// Main's refusal, kept for every shape the probe did not measure.
 pub(super) const UNMEASURED: &str = "DeleteAll with delete events, database triggers or OnDelete over two or more rows of a record sorted \
@@ -78,7 +75,8 @@ impl Session {
     /// the primary key inside equal key values too, the `SetAscending` of the key field only that field (:345-349); with a
     /// filter, MarkedOnly, a temporary record and a RecordRef alike (:301-307, :394-399). The probe's row code reads no
     /// row of any table but by Base App's one `IsEmpty` ([`Self::webhook_is_empty_in_database_delete`]): it logs to a
-    /// SingleInstance codeunit and reads the field values of its own row, writes no row of the table and does not commit; an Insert into another table in the session's company is measured on corpus master
+    /// SingleInstance codeunit and reads the field values of its own row, writes no row of the table and does not commit;
+    /// an Insert into another table in the session's company is measured on corpus master
     /// (record/crud/RecordPathsUnpinned.al:41-47, :195-241). So once a row's code read a stored row of any table, wrote one
     /// of the table in any company (the row itself, one it has still to visit or one outside the filter), wrote another
     /// table but by that Insert (a Delete, Modify, Rename, bulk write, a write in another company or of a temporary
@@ -159,6 +157,7 @@ impl Session {
     /// `wrote_measured` reads).
     pub(super) fn read_checks_noted(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         if self.webhook_is_empty_in_database_delete(method, t, rec) {
+            assume(Assumption::DeleteAllWebhookIsEmpty);
             // The checks note every read too; this one leaves the mark as it was.
             let before = (self.row_code_unmeasured.borrow().last()).is_some_and(|row| row.unmeasured);
             let checked = self.read_checks(method, rec, t);
@@ -174,11 +173,12 @@ impl Session {
         self.read_checks(method, rec, t)
     }
 
-    /// The one read of a stored table in the probe's row code: Base App's subscriber of OnDatabaseDelete (codeunit 49, then
-    /// "API Webhook Notification Mgt.") asks `IsEmpty` of a Record "API Webhook Subscription" without filters, in the one
-    /// DeleteAll that runs, and the probe's tables with OnDatabaseDelete give the scan order all the same
-    /// (corpus:"DRO Probe"/DatabaseTriggerOnly_Order, corpus:"DRO Probe"/AllRowCode_PrimaryKey_Order). There the table
-    /// is empty: a table that holds a row is noted by [`Self::note_row_code_not_empty`].
+    /// The one read of a stored table that row code may make (assumption `delete-all-webhook-is-empty`): an OnDatabaseDelete
+    /// subscriber asks `IsEmpty` of a Record "API Webhook Subscription" without filters, in the one DeleteAll that runs.
+    /// Measured by corpus-pr2642:"DRO Webhook Probe"/RowCodeReads_WebhookIsEmpty_Order. Base App's own subscriber (codeunit
+    /// 49, then "API Webhook Notification Mgt.") asks it for every deleted row, so also in
+    /// corpus:"DRO Probe"/DatabaseTriggerOnly_Order. There the table is empty: a table that holds a row is noted by
+    /// [`Self::note_row_code_not_empty`].
     fn webhook_is_empty_in_database_delete(&self, method: RecordOp, t: &TableDef, rec: &Rec) -> bool {
         method == RecordOp::IsEmpty
             && matches!(self.row_code_unmeasured.borrow().as_slice(), [row] if row.in_database_delete)

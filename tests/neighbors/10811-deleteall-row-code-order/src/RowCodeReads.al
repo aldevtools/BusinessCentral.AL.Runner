@@ -1,4 +1,4 @@
-// Reads the probe's row code does not make: refused, as on main.
+// Reads in the row code that no assumption covers: refused, as on main.
 codeunit 50111 "DN Row Code Reads"
 {
     Subtype = Test;

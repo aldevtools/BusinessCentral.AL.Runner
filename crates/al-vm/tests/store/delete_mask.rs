@@ -177,10 +177,13 @@ fn other_writes_and_setups_under_the_mask_4_are_refused() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Base App's own read in the row code of corpus:"DRO Probe"/DatabaseTriggerOnly_Order.
+/// The read of corpus-pr2642:"DRO Webhook Probe"/RowCodeReads_WebhookIsEmpty_Order runs under its own assumption.
 #[test]
 fn a_webhook_is_empty_in_on_database_delete_keeps_the_scan_order() {
+    al_builtins::assumptions::take_hits();
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Webhook")), "d3d2d1");
+    let hits = al_builtins::assumptions::take_hits();
+    assert!(hits.contains(&al_builtins::assumptions::Assumption::DeleteAllWebhookIsEmpty));
 }
 
 #[test]
