@@ -205,10 +205,11 @@ impl al_builtins::native::Ctx for Session {
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
     }
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        Session::source_option_captions_in_force(self, table)
-    }
-    fn option_captions_in_force(&self, table: i32, field: i32) -> Option<std::sync::Arc<[String]>> {
+    fn option_captions_in_force(
+        &self,
+        table: i32,
+        field: i32,
+    ) -> Result<Option<al_builtins::conv::option_field_variant::CaptionsInForce>, Signal> {
         Session::option_captions_in_force(self, table, field)
     }
 

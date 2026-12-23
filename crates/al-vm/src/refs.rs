@@ -1900,14 +1900,17 @@ impl Session {
         Ok(self.fieldref_option_value(v, t, pos))
     }
 
-    /// `v`, what `FieldRef.Value` reads from the field at `pos` of `t`: an Option whose caption a translation file may change
+    /// `v`, what `FieldRef.Value` reads from the field at `pos` of `t`: the value of an Option field without OptionCaptionML
     /// carries its field, so that a reader shows the caption in the language in force at the read
     /// (`al_builtins::conv::option_field_variant`).
     fn fieldref_option_value(&self, v: Value, t: &al_data::TableDef, pos: usize) -> Value {
         let table = self.engine.program.objects[t.object as usize].id;
         let numbers = table.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
         match (v, numbers) {
-            (Value::Option(ordinal, members), Some((table, field))) if self.option_caption_may_change(t, pos) => {
+            (Value::Option(ordinal, members), Some((table, field)))
+                if matches!(t.fields[pos].ty, RtType::Option(_))
+                    && self.field_property(t, pos, "OptionCaptionML").is_none() =>
+            {
                 Value::CaptionedOption(Box::new(CaptionedOption {
                     ordinal,
                     members,

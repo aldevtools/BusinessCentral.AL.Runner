@@ -410,6 +410,26 @@ impl Session {
         }
     }
 
+    /// The target of unit `xliff` in app `app`'s en-US file; `None` without exactly one readable file of that culture, or
+    /// without the unit (the source text then holds).
+    pub(crate) fn enu_unit(&self, app: usize, xliff: &str) -> Option<String> {
+        let a = self.engine.program.apps.get(app).filter(|a| a.translations)?;
+        let mut enu = a
+            .translation_heads()
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.target_language.eq_ignore_ascii_case("en-US"))
+            .map(|(i, _)| i);
+        let (Some(i), None) = (enu.next(), enu.next()) else {
+            return None;
+        };
+        let file = a.translation_file(i);
+        if file.error.is_some() {
+            return None;
+        }
+        unit_text(file.unit(xliff)).ok().flatten()
+    }
+
     /// Whether an extension of object `object` exists: the texts it adds or changes (`modify`) are the extension's units, or
     /// texts of an app with no file, which are not looked up; such reads keep the step 1 refusal.
     pub(crate) fn page_extended(&self, object: usize) -> bool {
@@ -959,115 +979,6 @@ impl Session {
                     family(&h.target_language) == family(culture) && a.translation_file(i).unit(&xliff).is_some()
                 })
             })
-    }
-
-    /// The OptionCaption of field `pos` of `t` in the language in force, for a read step 1 refuses with `why`: `Ok(None)` for
-    /// the source captions. The unit `Table <table> - Field <field> - Property OptionCaption` of the table's app gives the list
-    /// (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options FieldRef.OptionCaption `Eerste,Tweede,Derde` under 1043; corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File the source under
-    /// 1031). Refused when a unit exists: a field with OptionCaptionML, a field a table extension declares (unit `TableExtension
-    /// <ext> - Field <field> - Property OptionCaption` of the extension's app), and a field of a table an extension extends.
-    pub(crate) fn option_caption_translation(
-        &self,
-        t: &al_data::TableDef,
-        pos: usize,
-        why: String,
-    ) -> Result<Option<String>, String> {
-        let object = t.object as usize;
-        let Some(o) = self.engine.program.objects.get(object) else {
-            return Err(why);
-        };
-        if o.kind != al_ir::ObjKind::Table {
-            return Err(why);
-        }
-        // The unit is looked up first: a field without one keeps its own text (a value without a unit keeps its source,
-        // corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate), whether it is Locked, has OptionCaptionML, or its table is extended.
-        let declaring = self.declaring_extension(t, pos);
-        let (app, kind, owner) = match declaring.and_then(|e| self.engine.program.objects.get(e)) {
-            Some(e) => (e.app, "TableExtension", &e.name),
-            None => (o.app, "Table", &o.name),
-        };
-        let xliff = format!(
-            "{} - {} - {}",
-            al_ir::xliff_part(kind, owner),
-            al_ir::xliff_part("Field", &t.fields[pos].name),
-            al_ir::xliff_part("Property", "OptionCaption")
-        );
-        let unit = self.app_translation(app as usize, &xliff, &|| {
-            format!("the OptionCaption of field {} of table {}", t.fields[pos].name, t.name)
-        })?;
-        // With a unit, not pinned: a field a table extension declares, a field of a table an extension extends, and a field
-        // with OptionCaptionML (which keeps its own text of the language without a unit, format-evaluate/
-        // corpus:"LT EL Evaluate Language" EL_Option_NLB_2067, EL_Option_NLD_1043).
-        if unit.is_some()
-            && (declaring.is_some()
-                || self.extended(object)
-                || self.field_property(t, pos, "OptionCaptionML").is_some())
-        {
-            return Err(why);
-        }
-        Ok(unit)
-    }
-
-    /// [`Self::option_caption_translation`] of field number `field` of table number `table`, for Format and Evaluate: `None`
-    /// keeps the source captions (1033, an app without a file of the language).
-    pub(crate) fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
-        let t = u32::try_from(table).ok().and_then(|n| self.table_def(n));
-        let Some(t) = t else {
-            return Err(Signal::unsupported(format!(
-                "the OptionCaption of a field of table {table}: the table is not known"
-            )));
-        };
-        let Some(pos) = t.fields.iter().position(|f| i64::from(f.id) == i64::from(field)) else {
-            return Err(Signal::unsupported(format!(
-                "the OptionCaption of field {field} of table {}: no such field",
-                t.name
-            )));
-        };
-        let Some(why) = self.translated_read_refusal(t.object as usize, || {
-            format!("the OptionCaption of field {} of table {}", t.fields[pos].name, t.name)
-        }) else {
-            return Ok(None);
-        };
-        self.option_caption_translation(&t, pos, why)
-            .map_err(Signal::unsupported)
-    }
-
-    /// `Ctx::source_option_captions_in_force`: the language in force is 1033, the language corpus PR 1861 measured
-    /// (format-evaluate/OptionEnumTextConversion.al:147-205), and the app of table number `table` ships no translation file of
-    /// 1033 (`app_translates_into`).
-    pub(crate) fn source_option_captions_in_force(&self, table: i32) -> bool {
-        let Some(t) = u32::try_from(table).ok().and_then(|n| self.table_def(n)) else {
-            return false;
-        };
-        al_builtins::format::FormatCtx::language(self) == 1033 && !self.app_translates_into(t.object as usize, 1033)
-    }
-
-    /// `Ctx::option_captions_in_force`: the captions of a unit of the language in force, or the source captions where no unit
-    /// gives others (1033, a field without a unit, a language without a file: corpus PR 2594). Not known, so `None`: every
-    /// read [`Self::translated_option_caption`] or `members_of_field_in` refuses.
-    pub(crate) fn option_captions_in_force(&self, table: i32, field: i32) -> Option<std::sync::Arc<[String]>> {
-        let known = self.translated_option_caption(table, field).is_ok();
-        let t = self.table_def(u32::try_from(table).ok().filter(|_| known)?)?;
-        let pos = t.fields.iter().position(|f| i64::from(f.id) == i64::from(field))?;
-        match self.members_of_field_in(&t, pos, true) {
-            Ok(Some((false, members))) => Some(crate::refs::member_captions(&members)),
-            _ => None,
-        }
-    }
-
-    /// Whether the value `FieldRef.Value` reads from the Option field at `pos` of `t` can show another caption later
-    /// (`conv::option_field_variant`): the field has an OptionCaption, no OptionCaptionML, and the table's app ships a
-    /// translation file.
-    pub(crate) fn option_caption_may_change(&self, t: &al_data::TableDef, pos: usize) -> bool {
-        let p = &self.engine.program;
-        let translated = p
-            .objects
-            .get(t.object as usize)
-            .and_then(|o| p.apps.get(o.app as usize))
-            .is_some_and(|a| a.translations);
-        translated
-            && self.field_property(t, pos, "OptionCaption").is_some()
-            && self.field_property(t, pos, "OptionCaptionML").is_none()
     }
 
     /// A Label of app `app` whose XLIFF unit is `xliff`, in the language in force (`System.TranslatedText#1` with an id).

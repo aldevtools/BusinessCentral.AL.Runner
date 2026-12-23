@@ -360,13 +360,13 @@ impl Session {
 
     /// `e` as `GetFilter` and `GetFilters` write a filter on field `pos`: the Option values show the captions in force at the
     /// call, however the filter was set (corpus PR 2594, localization/app-xliff/TranslatedOptionFiltersDa.al; assumption
-    /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` shows both ends, `SetRange(F, X, X)` one value;
-    /// an Option field whose caption no translation can change keeps the one value for both, which nothing measures.
+    /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` of an Option field shows both ends,
+    /// `SetRange(F, X, X)` one value.
     fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
         let pos = f.field;
-        let may_change = matches!(t.fields[pos].ty, RtType::Option(_)) && self.option_caption_may_change(t, pos);
+        let option = matches!(t.fields[pos].ty, RtType::Option(_));
         let both_ends = match (f.equal_ends, &f.expr) {
-            (Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_))) if may_change => {
+            (Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_))) if option => {
                 assume(Assumption::TranslatedOptionFieldrefValueText);
                 Some(FilterExpr::RangeSame(end.clone()))
             }
@@ -376,13 +376,13 @@ impl Session {
         let source = self.filter_text(&self.with_option_captions(t, pos, e))?;
         let id = self.engine.program.objects[t.object as usize].id;
         let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
-        let Some(captions) = numbers
-            .filter(|_| may_change)
-            .and_then(|(table, field)| self.option_captions_in_force(table, field))
+        let Some(shown_captions) = numbers
+            .filter(|_| option)
+            .and_then(|(table, field)| self.option_captions_in_force(table, field).ok().flatten())
         else {
             return Ok(source);
         };
-        let shown = self.filter_text(&Self::with_captions(&captions, e))?;
+        let shown = self.filter_text(&Self::with_captions(&shown_captions.texts, e))?;
         if shown != source {
             assume(Assumption::TranslatedOptionFieldrefValueText);
         }
@@ -393,8 +393,12 @@ impl Session {
     /// gives it (corpus PR 2594), else [`Self::field_caption`].
     fn filter_field_caption(&self, t: &TableDef, pos: usize) -> String {
         let source = self.field_caption(t, pos);
-        match self.field_caption_translation(t, pos, true) {
-            Ok(Some(caption)) if caption != source => {
+        let translated = match self.field_caption_translation(t, pos, true) {
+            Ok(Some(caption)) => Some(caption),
+            _ => self.filter_caption_unit(t, pos),
+        };
+        match translated {
+            Some(caption) if caption != source => {
                 assume(Assumption::TranslatedOptionFieldrefValueText);
                 caption
             }

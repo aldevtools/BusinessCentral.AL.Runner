@@ -136,6 +136,7 @@ mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
+mod option_captions;
 mod page_held_bindings;
 mod raise_watch;
 pub mod stop_left;

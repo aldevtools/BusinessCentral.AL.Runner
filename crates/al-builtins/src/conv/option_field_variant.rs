@@ -1,12 +1,13 @@
 //! An Option field with an OptionCaption that a Variant holds (`Value::CaptionedOption`, made by
 //! `Variant.FromOptionField#1` where the lowering says: al-sema `lower/option_field_variant.rs`, and by `FieldRef.Value` of
-//! a field whose app ships a translation file: al-vm `refs.rs`): what a reader of the Variant gets. The one owner of that
+//! an Option field without OptionCaptionML: al-vm `refs.rs`): what a reader of the Variant gets. The one owner of that
 //! rule (assumption `variant-of-option-field-caption`, corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:55-75,
 //! :147-205, :330-370; corpus:"LT DK Tests"/OptionFieldFormats; assumption `translated-option-fieldref-value-text`, corpus
 //! PR 2594, localization/app-xliff/TranslatedOptionValueReadersDa.al).
 //!
-//! - The captions are those in force when the Variant is read, not when it was filled (`Ctx::option_captions_in_force`).
-//! - `StrSubstNo`, `Error`, `Message` and a Text or Code target read the caption of a `FieldRef.Value`: [`read_text`].
+//! - The captions are those in force when the Variant is read, not when it was filled (`Ctx::option_captions_in_force`);
+//!   the text of a list entry that is missing or empty is the member name ([`member_texts`]).
+//! - `StrSubstNo`, `Error`, `Message` and a Text or Code target read the caption: [`read_text`].
 //! - `Format` of the Variant (`System.Format#1`, `System.Format#2`, `System.FormatVariant#1`) reads the captions in the
 //!   forms the probe measured, under the language it measured: [`format`]. Where that gives another result than the member
 //!   names give, the run marks the assumption. Every other form and language gives the result of
@@ -16,7 +17,7 @@
 //! - Into another Variant it stays as it is.
 //! - Every other reader gets the Option with the member names: [`read`].
 //!
-//! Entry points: `from_builtin`, `read`, `call_on_receiver`, `format`.
+//! Entry points: `from_builtin`, `read`, `call_on_receiver`, `format`, `member_texts`.
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
@@ -49,21 +50,39 @@ pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
     }
 }
 
-/// `c` as the Option with the captions in the language in force; `None` where they are not known
-/// (`Ctx::option_captions_in_force`) or give the same text as the names `c` was read with.
-fn in_force(ctx: &dyn Ctx, c: &CaptionedOption) -> Option<Value> {
-    let captions = ctx.option_captions_in_force(c.table, c.field)?;
-    let i = usize::try_from(c.ordinal).ok()?;
-    (captions.get(i)? != c.members.get(i)?).then(|| Value::Option(c.ordinal, captions.clone()))
+/// The captions of an Option field as a reader sees them (`Ctx::option_captions_in_force`).
+pub struct CaptionsInForce {
+    pub texts: std::sync::Arc<[String]>,
+    /// A corpus case pins them; a reader that shows another text from them marks its assumption.
+    pub pinned: bool,
 }
 
-/// `v` as a reader measured to show the caption of a `FieldRef.Value` gets it
-/// (localization/app-xliff/TranslatedOptionValueReadersDa.al `ReadersDanish`, `MessageAndError`, `StoredRowAndWrites`):
-/// the Option with the captions in force. A field named in the code (`V := Row.Opt`) keeps its member names: not measured.
+/// The text of each member of an Option field with the OptionCaption list `list`: its entry, or the member name where the
+/// list has no entry or an empty one; entries past the members are cut (assumption
+/// `translated-option-fieldref-value-text`).
+pub fn member_texts(names: &[String], list: &str) -> Vec<String> {
+    let mut entries = list.split(',');
+    names
+        .iter()
+        .map(|name| entries.next().filter(|e| !e.is_empty()).unwrap_or(name).to_string())
+        .collect()
+}
+
+/// `c` as the Option with the captions in the language in force, and whether they are pinned; `None` where they are not
+/// known (`Ctx::option_captions_in_force`) or give the same text as the names `c` was read with.
+fn in_force(ctx: &dyn Ctx, c: &CaptionedOption) -> Option<(Value, bool)> {
+    let captions = ctx.option_captions_in_force(c.table, c.field).ok().flatten()?;
+    let i = usize::try_from(c.ordinal).ok()?;
+    (captions.texts.get(i)? != c.members.get(i)?)
+        .then(|| (Value::Option(c.ordinal, captions.texts.clone()), captions.pinned))
+}
+
+/// `v` as a reader measured to show the caption of a held field gets it (localization/app-xliff/
+/// TranslatedOptionValueReadersDa.al `ReadersDanish`, `MessageAndError`, `StoredRowAndWrites`; assumption
+/// `translated-option-fieldref-value-text`): the Option with the captions in force.
 pub fn read_text(ctx: &dyn Ctx, v: Value) -> Value {
     if let Value::CaptionedOption(c) = &v
-        && matches!(c.source, OptionSource::FieldRef { .. })
-        && let Some(captioned) = in_force(ctx, c)
+        && let Some((captioned, _)) = in_force(ctx, c)
     {
         assume(Assumption::TranslatedOptionFieldrefValueText);
         return captioned;
@@ -119,13 +138,12 @@ pub(super) fn reads_itself(name: &str, i: usize) -> bool {
     })
 }
 
-/// `v`, the value of a `SetRange`, `SetFilter` or `Validate` of a field of type `ty`: a `FieldRef.Value` goes into a Text or
+/// `v`, the value of a `SetRange`, `SetFilter` or `Validate` of a field of type `ty`: a held field goes into a Text or
 /// Code field as the text of its caption in force and stays that text (corpus PR 2594,
 /// localization/app-xliff/TranslatedOptionFiltersDa.al, TranslatedOptionConversionsDa.al). Every other value and field:
 /// [`read`].
 pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
-    let from_fieldref = matches!(&v, Value::CaptionedOption(c) if matches!(c.source, OptionSource::FieldRef { .. }));
-    if !(from_fieldref && matches!(ty, RtType::Text(_) | RtType::Code(_))) {
+    if !(matches!(v, Value::CaptionedOption(_)) && matches!(ty, RtType::Text(_) | RtType::Code(_))) {
         return read(v, false);
     }
     match read_text(ctx, v) {
@@ -225,27 +243,40 @@ impl Translated {
     }
 }
 
-/// What `Format` of `c` shows instead of the names it was read with, and the assumption that covers it (`None`: pinned).
-fn formatted(ctx: &dyn Ctx, c: &CaptionedOption, args: &[Value], string: bool) -> Option<(Value, Option<Assumption>)> {
-    match &c.source {
-        OptionSource::Field { captions, assigned } => {
-            let captioned = if ctx.source_option_captions_in_force(c.table) {
-                measured_form(args, string).then(|| Value::Option(c.ordinal, captions.clone()))?
+/// What `Format` of a held field shows instead of the names it was read with.
+struct Formatted {
+    value: Value,
+    /// The assumption that covers the `Format` form (`None`: pinned).
+    form: Option<Assumption>,
+    /// The captions themselves are pinned.
+    pinned_captions: bool,
+}
+
+fn formatted(ctx: &dyn Ctx, c: &CaptionedOption, args: &[Value], string: bool) -> Option<Formatted> {
+    let fieldref = matches!(c.source, OptionSource::FieldRef { .. });
+    let form = match &c.source {
+        OptionSource::Field { assigned, .. } => {
+            if ctx.language() == 1033 {
+                measured_form(args, string).then_some(())?;
             } else {
-                Translated::of(args, string, false)?;
-                in_force(ctx, c)?
-            };
-            let pinned = *assigned && Translated::of(args, string, false) == Some(Translated::Pinned);
-            Some((captioned, (!pinned).then_some(Assumption::VariantOfOptionFieldCaption)))
+                Translated::of(args, string, fieldref)?;
+            }
+            let pinned = *assigned && Translated::of(args, string, fieldref) == Some(Translated::Pinned);
+            (!pinned).then_some(Assumption::VariantOfOptionFieldCaption)
         }
         // The pinned case reads and formats in one language; a language set between the two is measured by the probe only
         // (TranslatedOptionValueReadersDa.al `LanguageSwitchAfterRead`).
         OptionSource::FieldRef { language } => {
-            let pinned = Translated::of(args, string, true)? == Translated::Pinned && *language == ctx.language();
-            let assumed = (!pinned).then_some(Assumption::TranslatedOptionFieldrefValueText);
-            Some((in_force(ctx, c)?, assumed))
+            let pinned = Translated::of(args, string, fieldref)? == Translated::Pinned && *language == ctx.language();
+            (!pinned).then_some(Assumption::TranslatedOptionFieldrefValueText)
         }
-    }
+    };
+    let (value, pinned_captions) = in_force(ctx, c)?;
+    Some(Formatted {
+        value,
+        form,
+        pinned_captions,
+    })
 }
 
 /// Whether two results of `Format` are the same: the same text, or an error with the same text and code.
@@ -273,18 +304,21 @@ pub fn format(
     let c = c.clone();
     args[0] = c.members_value();
     let main = inner(ctx, r.as_deref_mut(), args);
-    let Some((captioned, assumed)) = formatted(ctx, &c, args, string) else {
+    let Some(shown) = formatted(ctx, &c, args, string) else {
         args[0] = Value::CaptionedOption(c);
         return main;
     };
-    args[0] = captioned;
+    args[0] = shown.value;
     let head = inner(ctx, r, args);
     args[0] = Value::CaptionedOption(c);
     if same(&main, &head) {
         return main;
     }
-    if let Some(a) = assumed {
+    if let Some(a) = shown.form {
         assume(a);
+    }
+    if !shown.pinned_captions {
+        assume(Assumption::TranslatedOptionFieldrefValueText);
     }
     head
 }
