@@ -735,15 +735,15 @@ codeunit 94875 "RM GP"
     end;
 
     [Test]
-    procedure P_40_w10_del2_next()
-    begin
-        Cell(40, 'w10', 'del2', 'next', 'open=r1..20x0..19;r1x20;r1x1;c1x0|state=@10|move=1 @10 r10x10;c10x10;r10x10;c10x11|then=1 @10 r10x10;c10x10;r10x10;c10x12|');
-    end;
-
-    [Test]
     procedure P_40_w10_del2_prev()
     begin
         Cell(40, 'w10', 'del2', 'prev', 'open=r1..20x0..19;r1x20;r1x1;c1x0|state=@10|move=1 @9 r9x10;r9x9;c9x10|then=1 @10 r10x9;r10x10;c10x9|');
+    end;
+
+    [Test]
+    procedure P_40_w10_del2_next()
+    begin
+        Cell(40, 'w10', 'del2', 'next', 'open=r1..20x0..19;r1x20;r1x1;c1x0|state=@10|move=1 @10 r10x10;c10x10;r10x10;c10x11|then=1 @10 r10x10;c10x10;r10x10;c10x12|');
     end;
 
     [Test]

@@ -30,8 +30,7 @@ impl Session {
         Ok(matches!(found?, Value::Boolean(true)))
     }
 
-    /// Whether this version stays after a move onto a gone row instead of reading its rows again. The block's moves onto a
-    /// gone row are measured where it does; elsewhere they keep the earlier path.
+    /// Whether this version stays after a move onto a gone row instead of reading its rows again.
     pub(super) fn stays_after_gone_move(&self) -> bool {
         self.has(al_version::Gate::MovedOntoDeletedStaysFrom28)
             && !self.has(al_version::Gate::MovedOntoDeletedRefreshesAgainFrom29)
@@ -53,7 +52,6 @@ impl Session {
         let len = st.borrow().window.len();
         let walks = matches!(how, PageMethod::Previous | PageMethod::First);
         if !(walks || how == PageMethod::Next)
-            || !self.stays_after_gone_move()
             || self.still_reads_once_more(st)
             || at >= len
             || target >= len
@@ -113,7 +111,13 @@ impl Session {
     /// side when there is none. OnAfterGetCurrRecord sees as xRec the gone row the move passed last: the target for a
     /// `Previous` that goes back, else the cursor row. Measured with the landing row next to the two gone ones; else the
     /// earlier path.
-    fn block_leaves_gone(&mut self, st: &St, how: PageMethod, at: usize, target: usize) -> Result<Option<bool>, Signal> {
+    fn block_leaves_gone(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+        at: usize,
+        target: usize,
+    ) -> Result<Option<bool>, Signal> {
         let len = st.borrow().window.len();
         let (low, high) = (at.min(target), at.max(target));
         let next = how == PageMethod::Next;

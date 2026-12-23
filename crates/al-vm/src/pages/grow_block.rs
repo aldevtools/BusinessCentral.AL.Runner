@@ -31,7 +31,9 @@ impl Session {
     ///   OnAfterGetRecord and OnAfterGetCurrRecord, with or without OnNewRecord; a repeater of fields of Rec; no part, no
     ///   action, no page extension, no subscriber; not a tree; on its own, not a part of a host; a stored table without
     ///   code, in its primary key, ascending, no filter, no marks;
-    /// - how it opened: `TestPage.OpenEdit`, so it shows the blank line.
+    /// - how it opened: `TestPage.OpenEdit`, so it shows the blank line;
+    /// - the version: one that stays after a move onto a gone row (`stays_after_gone_move`). The block's moves onto gone
+    ///   rows are measured there only, so every other version keeps the earlier moves for the whole list.
     fn page_grows_one_block(&mut self, st: &St) -> Result<bool, Signal> {
         const CODE: PinnedCode = PinnedCode {
             triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
@@ -62,6 +64,7 @@ impl Session {
             _ => false,
         };
         Ok(opened
+            && self.stays_after_gone_move()
             && list_or_list_part
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()

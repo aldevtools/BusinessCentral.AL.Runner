@@ -128,7 +128,11 @@ impl Session {
             let from = origin.unwrap_or(0);
             let gone_first = grows && !self.held_row_alive(st, 0)?;
             let rows = st.borrow().window.len();
-            if gone_first && self.moved_onto_deleted(st, PageMethod::First, from, 0, false)?.is_some() {
+            if gone_first
+                && self
+                    .moved_onto_deleted(st, PageMethod::First, from, 0, false)?
+                    .is_some()
+            {
                 origin = Some(from - (rows - st.borrow().window.len()));
             } else {
                 let r = self.arrive_held(st, 0);

@@ -1509,12 +1509,7 @@ impl Session {
             return Ok(None);
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
-        let mut grows = self.grows_one_block(st)?;
-        // `Last` over a gone last row keeps the earlier path where the block's moves onto gone rows are not measured.
-        if grows && how == PageMethod::Last && !self.stays_after_gone_move() {
-            let last = st.borrow().window.len() - 1;
-            grows = self.held_row_alive(st, last)?;
-        }
+        let grows = self.grows_one_block(st)?;
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
