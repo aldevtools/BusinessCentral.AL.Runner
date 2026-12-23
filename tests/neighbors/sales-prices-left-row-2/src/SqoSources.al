@@ -11,7 +11,7 @@
 //   Rows 1 to 6 with Tag A to F. Calls in a test name and CLAIM: L Last, N Next, P Previous, F First, G GoToKey(3), R a value read,
 //   W another header SetValue, X DeleteAll of the log table, K... an earlier header control. Log: M = the measured OnValidate, C = OnAfterGetCurrRecord.
 // Not measured: other page types; a measured OnValidate other than the one above; OpenNew; page parts; page extensions;
-//   OpenView crossed with the filter sources and, for most cells, with earlier controls and log gaps; a case that tells whether an OnValidate that
+//   OpenView crossed, for most cells, with earlier controls and log gaps; a case that tells whether an OnValidate that
 //   leaves the filters as they were makes the page read its rows again.
 
 // local object: probe shape of its own (row triggers, header controls and source filters vary per cell)
@@ -726,6 +726,105 @@ codeunit 50974 "NB SQO Source Tests"
         Observer.Verify();
     end;
 
+    [Test]
+    procedure SQ_B_OnOpen0_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 1, 0, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=C|v=<>C|log=M:start C;M:done C;C:D|cur=D|first=true:B:C:B|rows=BDEF|next=true:E:C:E|next2=true:F:C:F');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_OnOpen2_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 1, 2, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=C|v=<>C|log=M:start C;M:done C;C:D|cur=D|first=true:B:C:B|rows=BDEF|next=true:E:C:E|next2=true:F:C:F');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_OnInit2_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 2, 2, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=C|v=<>C|log=M:start C;M:done C;C:D|cur=D|first=true:B:C:B|rows=BDEF|next=true:E:C:E|next2=true:F:C:F');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_Sub0_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 3, 0, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=C|v=<>C|log=M:start C;M:done C;C:D|cur=D|first=true:B:C:B|rows=BDEF|next=true:E:C:E|next2=true:F:C:F');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_Sub2_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 3, 2, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=C|v=<>C|log=M:start C;M:done C;C:D|cur=D|first=true:B:C:B|rows=BDEF|next=true:E:C:E|next2=true:F:C:F');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_RowTrig0_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 4, 0, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=B|v=<>B|log=M:start B;M:done B;C:C|cur=C|first=true:C:|rows=CDEF|next=true:D:C:D|next2=true:E:C:E');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_RowTrig2_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 4, 2, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=B|v=<>B|log=M:start B;M:done B;C:C|cur=C|first=true:C:|rows=CDEF|next=true:D:C:D|next2=true:E:C:E');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_TestFilter0_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 0, 0, true, true, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=C|v=<>C|log=M:start C;M:done C;C:D|cur=D|first=true:B:C:B|rows=BDEF|next=true:E:C:E|next2=true:F:C:F');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure OnInit0_OnOpenRemoves_none_empty_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 5, 0, false, false, '', 'empty'));
+        Observer.Expect('cell', 'at=A|v=Q|log=M:start A;M:done A|cur=|first=false::|rows=|next=false::|next2=false::');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure OnInit0_OnOpenRemoves_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 5, 0, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=B|v=<>B|log=M:start B;M:done B;C:C|cur=C|first=true:A:C:A|rows=ACDEF|next=true:D:C:D|next2=true:E:C:E');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SQ_B_OnInit0_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 2, 0, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=B|v=<>B|log=M:start B;M:done B;C:C|cur=C|first=true:A:C:A|rows=ACDEF|next=true:D:C:D|next2=true:E:C:E');
+        Observer.Verify();
+    end;
+
     local procedure Steps(var P: TestPage "NB SQO List"; Ops: Text)
     var
         Op: Text;
@@ -886,6 +985,15 @@ codeunit 50975 "NB SQO Table View Tests"
     end;
 
 
+
+    [Test]
+    procedure SQ_B_TableView0_N_leaves_View()
+    begin
+        Observer.Discard();
+        Observer.Observe('cell', Cell(true, 0, 0, true, false, 'N', 'leaves'));
+        Observer.Expect('cell', 'at=C|v=<>C|log=M:start C;M:done C;C:D|cur=D|first=true:B:C:B|rows=BDEF|next=true:E:C:E|next2=true:F:C:F');
+        Observer.Verify();
+    end;
 
     local procedure Steps(var P: TestPage "NB SQO List View"; Ops: Text)
     var

@@ -727,9 +727,8 @@ pub struct PageState {
     /// The filters OnOpenPage left on the page's record, when none stood before it (`None`: OnInit or a handed record set some, or
     /// the page has no source). Whether a filter that stands at an OnValidate came from OnOpenPage (`validate_left_row.rs`).
     pub open_page_filters: Option<Vec<al_builtins::filter::FieldFilter>>,
-    /// A filter in filter group 0 stood on the page's record before OnOpenPage, on a page that declares OnInit
-    /// (`Session::no_filters_before_open`).
-    pub init_group_0_filters: Vec<al_builtins::filter::FieldFilter>,
+    /// The page read its first row with a group 0 filter of OnInit standing (`Session::note_open_page_filters`).
+    pub read_with_init_filter: bool,
     /// AL code called a method but `Caption` on the page, for any number of calls (`code_calls` keeps only the first).
     pub code_called_but_caption: bool,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.

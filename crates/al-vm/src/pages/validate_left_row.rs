@@ -97,6 +97,12 @@ pub(super) struct LeftRow {
     any_view: bool,
 }
 
+/// The filters of a page's record before its OnOpenPage (`filters_before_open`).
+pub(super) struct BeforeOpen {
+    none: bool,
+    init_group_0: Vec<FieldFilter>,
+}
+
 impl LeftRow {
     /// Marks the run with the assumptions the cell runs through; `end`: the row settled on is the first of the view, or the view
     /// is empty (pinned only in the `ends_pinned` cells; an `any_view` cell has its own measure of the two ends).
@@ -229,15 +235,11 @@ impl Session {
         {
             return Ok(None);
         }
-        // BC drops the group 0 filter OnInit set before the page shows its rows, the runner keeps it (corpus pull request 2568,
-        // SqoTests.al:1889 SQ_B_OnInit0_none_first_Edit): while that filter still stands, the page keeps main's answer.
-        let init_filter_stands = st.borrow().init_group_0_filters.iter().any(|i| {
-            start
-                .filters
-                .iter()
-                .any(|f| crate::records::same_filters(std::slice::from_ref(i), std::slice::from_ref(f)))
-        });
-        if init_filter_stands {
+        // BC drops the group 0 filter OnInit set before the page reads its first row, the runner keeps it: a page that read it
+        // with that filter standing stands on another row than BC's, whenever the filter is taken away later, so it keeps main's
+        // answer (corpus pull request 2568, SqcClear.al SQ_C_OnInit0, SQ_C_OnOpen0 and SQ_C_Ctl0). A group 2 filter BC keeps, and
+        // taking it away later leaves the page on the row it read (SQ_C_Ctl2): no fact of the settle.
+        if st.borrow().read_with_init_filter {
             return Ok(None);
         }
         // The view the cells read: primary key ascending, no marks, filter group 0 (SetGroupFilter puts it back).
@@ -421,28 +423,37 @@ impl Session {
             })
     }
 
-    /// Whether the page's record has no filter before OnOpenPage runs (a page with a source table). Notes the filters in filter
-    /// group 0 of a page that declares OnInit (`init_group_0_filters`).
-    pub(super) fn no_filters_before_open(&self, st: &St) -> bool {
+    /// The filters of the page's record before OnOpenPage runs, for `note_open_page_filters` (a page with a source table).
+    pub(super) fn filters_before_open(&self, st: &St) -> Option<BeforeOpen> {
         if !self.has_source(st) {
-            return false;
+            return None;
         }
         let rec = self.page_rec(st);
-        let group_0 = if self.declares_or_ext_declares(st, "oninit") {
-            let r = rec.borrow();
+        let r = rec.borrow();
+        let init_group_0 = if self.declares_or_ext_declares(st, "oninit") {
             r.filters.iter().filter(|f| f.group == 0).cloned().collect()
         } else {
             Vec::new()
         };
-        st.borrow_mut().init_group_0_filters = group_0;
-        rec.borrow().filters.is_empty()
+        Some(BeforeOpen {
+            none: r.filters.is_empty(),
+            init_group_0,
+        })
     }
 
-    /// After OnOpenPage: the filters it left, kept only when none stood before it (`no_filters_before_open`), so that the key
-    /// filter of `left_row_cell` is known to come from OnOpenPage and not from OnInit.
-    pub(super) fn note_open_page_filters(&self, st: &St, none_before: bool) {
-        let filters = none_before.then(|| self.page_rec(st).borrow().filters.to_vec());
-        st.borrow_mut().open_page_filters = filters;
+    /// After OnOpenPage, before the page reads its first row: the filters OnOpenPage left, kept only when none stood before it,
+    /// so that the key filter of `left_row_cell` is known to come from OnOpenPage and not from OnInit; and whether a group 0
+    /// filter that stood before it (OnInit's) still stands for that read.
+    pub(super) fn note_open_page_filters(&self, st: &St, before: BeforeOpen) {
+        let filters = self.page_rec(st).borrow().filters.to_vec();
+        let read_with_init_filter = before.init_group_0.iter().any(|i| {
+            filters
+                .iter()
+                .any(|f| crate::records::same_filters(std::slice::from_ref(i), std::slice::from_ref(f)))
+        });
+        let mut s = st.borrow_mut();
+        s.read_with_init_filter = read_with_init_filter;
+        s.open_page_filters = before.none.then_some(filters);
     }
 
     /// Whether `filter` alone leaves every row of the table in the view of `rec` (counted from the table).

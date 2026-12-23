@@ -341,7 +341,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
-        let none_before = self.no_filters_before_open(st);
+        let filters_before = self.filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
@@ -349,8 +349,8 @@ impl Session {
             st.borrow_mut().caption_set.changed_by_on_open_page();
         }
         self.pages.run_page_link_opening -= u32::from(linked);
-        if self.has_source(st) {
-            self.note_open_page_filters(st, none_before);
+        if let Some(filters_before) = filters_before {
+            self.note_open_page_filters(st, filters_before);
         }
         self.note_handed_rec_moved(st, before)?;
         opened
