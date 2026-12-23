@@ -1501,6 +1501,9 @@ pub fn first_difference(a: &Program, b: &Program) -> Option<String> {
     if a.uncompiled_subscribers != b.uncompiled_subscribers {
         return Some("uncompiled_subscribers".into());
     }
+    if a.table_extension_order != b.table_extension_order {
+        return Some("table_extension_order".into());
+    }
     if a.enum_value_order != b.enum_value_order {
         return Some("enum_value_order".into());
     }
@@ -1822,6 +1825,7 @@ mod tests {
                     key_props: vec![vec![]],
                     key_declared_in: vec![None],
                     removed_key_declared_in: vec![],
+                    removed_keys: vec![],
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],

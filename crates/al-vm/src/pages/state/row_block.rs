@@ -1,5 +1,9 @@
 //! The rows the client holds of a list's view (`PageState::window`) and every question about how the client loaded them.
-//! Entry point: `RowBlock`. No reader outside this module knows how many rows a load reads.
+//! Entry point: `RowBlock`. The load size constant is private here; most questions about it are asked by name. Callers that
+//! still compute with one fixed load take `load_size()`: the open and arrival reads (`rows.rs`), GoToKey (`gotokey_find.rs`),
+//! the reads past the window (`long_view.rs`), a list's refresh and refill and a part's own reads (`list_refresh.rs`,
+//! `refill.rs`, `parts.rs`, `part_host_update.rs`, `part_find_again_at_open.rs`, `part_tree_typed.rs`) and the walk of
+//! `actions.rs`.
 //!
 //! The load is 20 rows: the corpus pins it only between 20 and 24 (the file header of corpus:"AFT Expression Timing Tests":
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
@@ -29,6 +33,28 @@ pub fn exceeds_a_load(rows: usize) -> bool {
     rows > LOAD
 }
 
+/// How far a load that starts again at the last row held reads on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LoadRows {
+    /// Up to one load of new rows: a move onto the last row held.
+    ALoad,
+    /// Every row to the end of the view, in one load: `Last`.
+    ToEnd,
+}
+
+impl LoadRows {
+    /// Whether the load reads one more row after `new_rows` new ones.
+    pub fn reads_on(self, new_rows: usize) -> bool {
+        self == LoadRows::ToEnd || !fills_a_load(new_rows)
+    }
+
+    /// Whether a load that brought `new_rows` new rows showed the end of the view: `ToEnd` always, `ALoad` when fewer
+    /// rows came than a load reads (a full load leaves the end open, also when the view ends with its last row).
+    pub fn shows_the_end(self, new_rows: usize) -> bool {
+        self.reads_on(new_rows)
+    }
+}
+
 /// The loaded rows, read as a `Window`, and what the reads that loaded them showed about the view.
 #[derive(Default)]
 pub struct RowBlock {
@@ -44,6 +70,11 @@ pub struct RowBlock {
     /// ends inside one load, a GoToKey that read on to the end): Next on the last row then answers false without asking the
     /// page (see `move_in_client_rows`).
     pub read_to_end: bool,
+    /// The cursor stands on the last row because `Last` put it there (`grow_block_last`). Every move, New and every new
+    /// set of rows clears it.
+    pub by_last: bool,
+    /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
+    dropped: usize,
 }
 
 impl Deref for RowBlock {
@@ -63,6 +94,8 @@ impl RowBlock {
     /// Replaces the rows. What the reads showed about the view stays as it is.
     pub fn set_rows(&mut self, rows: Vec<WindowRow>) {
         self.rows = rows.into();
+        self.by_last = false;
+        self.dropped = 0;
     }
 
     /// Whether no row is held and no read showed anything about the view.
@@ -70,14 +103,31 @@ impl RowBlock {
         self.rows.is_empty() && !self.from_start && !self.eof && !self.whole && !self.read_to_end
     }
 
+    /// A read showed the end of the view at the last row held, with every row from the first load on held.
+    pub fn mark_end_known(&mut self) {
+        self.eof = true;
+        self.whole = true;
+    }
+
+    /// Drops the last row held (the table no longer has it).
+    pub fn pop(&mut self) {
+        self.rows.pop();
+    }
+
     /// The last row of the first load. The block holds at least a load (`holds_a_load`).
     pub fn last_of_first_load(&self) -> &WindowRow {
         &self.rows[LOAD - 1]
     }
 
+    /// Drops the row at `idx`, which the table no longer has.
+    pub fn drop_gone(&mut self, idx: usize) {
+        self.rows.remove(idx);
+        self.dropped += 1;
+    }
+
     /// The block holds as many rows as a load reads, or more.
     pub fn holds_a_load(&self) -> bool {
-        fills_a_load(self.rows.len())
+        !self.rows.is_empty() && fills_a_load(self.rows.len() + self.dropped)
     }
 
     /// The block holds exactly the rows of one load.
@@ -143,6 +193,21 @@ mod tests {
         assert_eq!(answers(21), (true, false, true));
         assert!(held(21).loads_on_at(20));
         assert!(!held(19).loads_on_at(18));
+    }
+
+    #[test]
+    fn a_load_at_the_last_row_held() {
+        assert!(LoadRows::ALoad.reads_on(19));
+        assert!(!LoadRows::ALoad.reads_on(20));
+        assert!(LoadRows::ToEnd.reads_on(180));
+        assert!(LoadRows::ALoad.shows_the_end(1));
+        assert!(!LoadRows::ALoad.shows_the_end(20));
+        assert!(LoadRows::ToEnd.shows_the_end(20));
+        let mut block = held(20);
+        assert!(block.loads_on_at(19));
+        block.mark_end_known();
+        assert!(!block.loads_on_at(19));
+        assert!(block.short_or_whole());
     }
 
     #[test]
