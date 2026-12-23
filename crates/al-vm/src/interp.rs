@@ -2479,14 +2479,21 @@ impl Session {
 
     /// One dimension of the flat position of an element: `flat` so far, the dimension's length `d`, the 1-based index `i`.
     /// An index below 1, or past `d` in an array of more dimensions, raises BC's index error.
-    fn flat_step(flat: usize, d: u32, i: i64, ndims: usize) -> Result<usize, Signal> {
+    fn flat_step(flat: usize, d: u32, i: i64, ndims: usize, value_read: bool) -> Result<usize, Signal> {
         // A one-dimensional array is measured by the array the variable holds: a parameter declared `array[3]` takes the caller's
         // array of any length and indexes within it (corpus:"W7 Var Array"; Tests-Bank, Tests-Cash Flow and Tests-SCM-Manufacturing
         // index a parameter within the argument's length), so the check against the length follows (`cell_in_range`).
         if i < 1 || (ndims > 1 && i > i64::from(d)) {
             // Index out of bounds.: corpus:"LT ARR Tests", corpus:"LT ErT Runtime Errors"/IndexAndRangeErrors
             // (zero, negative and too high), corpus:"LT P129 Array Index".
-            return al_builtins::native::raise("Index out of bounds.", "IndexOutOfBounds");
+            let e = al_builtins::native::raise::<()>("Index out of bounds.", "IndexOutOfBounds");
+            // The flag leaves the text of a read of element 0 (corpus PR 2462, LTExRaiseSitesExcludeFlag.al
+            // `ArrayIndex_AssertError` `read_zero`).
+            return Err(match e {
+                Err(e) if i == 0 && value_read && ndims == 1 => al_builtins::native::flag_same_text(e),
+                Err(e) => e,
+                Ok(()) => unreachable!("raise is an error"),
+            });
         }
         Ok(flat * d as usize + (i as usize - 1))
     }
@@ -2523,7 +2530,7 @@ impl Session {
         };
         let mut flat = 0usize;
         for (d, i) in dims.iter().zip(ints) {
-            flat = Self::flat_step(flat, *d, *i, dims.len())?;
+            flat = Self::flat_step(flat, *d, *i, dims.len(), false)?;
         }
         let cells = a.borrow();
         Self::cell_in_range(flat, cells.len(), dims)?;
@@ -2596,7 +2603,7 @@ impl Session {
                 }
                 _ => int(&at)?,
             };
-            flat = Self::flat_step(flat, *d, i, dims.len())?;
+            flat = Self::flat_step(flat, *d, i, dims.len(), value_read)?;
         }
         Self::cell_in_range(flat, arr.borrow().len(), dims)?;
         Ok((arr, flat))

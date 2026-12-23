@@ -1,5 +1,5 @@
 // The two cells past 60000 filters of al-runner issue 8637, run here and not in the neighbor app
-// tests/neighbors/8637-bg-cache-filtered-reads: on the CI runners main's al-runner (with #8490) runs each past the neighbor
+// 8637-bg-cache-filtered-reads of runner PR 8656: on the CI runners main's al-runner (with #8490) runs each past the neighbor
 // check's 20 s CPU limit, so the check could not compare that folder. BgQueryCache_Run_AllForms_100000Filters_FirstAnswer is
 // open corpus PR 1495, BgTaskQueryCache.al:5564 at 37bffb8a (BQ Tests 9; the cache answers all four reads for 100000 filters
 // on table 97596); Filters100001_InsertAfterFirstRead is the neighbor one filter past it (on table 97532 of 503 fields BC

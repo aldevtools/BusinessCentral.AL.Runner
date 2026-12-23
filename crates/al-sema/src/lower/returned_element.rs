@@ -115,4 +115,17 @@ impl Lowerer<'_> {
     pub(super) fn is_record_value(&self, n: &SyntaxNode) -> bool {
         n.kind() == SyntaxKind::CallExpr || self.returned_array_element(n).is_some()
     }
+
+    /// `GetLocation(Code)."Bin Mandatory"`, `P.GetRecs()[2].Name`: a field of a record value. The value is evaluated and the field
+    /// read off the record it gives. No corpus test reads a field of a returned record (docs/probes-needed.md).
+    pub(super) fn field_of_record_value(&mut self, base: &SyntaxNode, table: usize, id: u32) -> L<ir::Expr> {
+        self.readable_field_pos(table, id)?;
+        if self.is_coverage_test_id(table, id) {
+            return Err(al_builtins::platform::coverage_test_id_refusal(
+                "the Test ID of a record a procedure returns",
+            ));
+        }
+        let field = self.field_ref(table, id);
+        Ok(ir::Expr::FieldOf(Box::new(self.expr(base)?), field))
+    }
 }

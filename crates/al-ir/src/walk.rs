@@ -638,6 +638,7 @@ pub fn walk_table_contribution<V: RefVisitor>(c: &mut crate::sym::TableContribut
         keys,
         modifies,
         properties: _,
+        declares_removed_key: _,
     } = c;
     for f in fields {
         walk_field(f, v);
@@ -672,11 +673,15 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
         unique_keys: _,
         key_props: _,
         key_declared_in,
+        removed_key_declared_in,
         per_company: _,
         extensions,
         unsupported: _,
     } = t;
     for d in key_declared_in.iter_mut().flatten() {
+        object32(v, d);
+    }
+    for d in removed_key_declared_in {
         object32(v, d);
     }
     for k in keys {
@@ -1096,6 +1101,7 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
         xml_utf8: _,
         namespaces: _,
         default_ns: _,
+        default_ns_declared: _,
         udn_root_prefix: _,
         inline_schema: _,
         use_lax: _,

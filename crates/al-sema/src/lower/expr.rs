@@ -1398,19 +1398,10 @@ impl Lowerer<'_> {
                         ret_used: true,
                     })
                 }
-                // `GetLocation(Code)."Bin Mandatory"`, `P.GetRecs()[2].Name`: a field of a record that is a value, not a place. No
-                // corpus test reads a field of a returned record; the element of a returned array has its own entry.
                 Some(Res::Field { table, id })
                     if n.kind() == MemberExpr && kids.first().is_some_and(|b| self.is_record_value(b)) =>
                 {
-                    self.readable_field_pos(table, id)?;
-                    if self.is_coverage_test_id(table, id) {
-                        return Err(al_builtins::platform::coverage_test_id_refusal(
-                            "the Test ID of a record a procedure returns",
-                        ));
-                    }
-                    let field = self.field_ref(table, id);
-                    Ok(ir::Expr::FieldOf(Box::new(self.expr(&kids[0])?), field))
+                    self.field_of_record_value(&kids[0], table, id)
                 }
                 _ => {
                     let place = self.place(n)?;
@@ -1662,9 +1653,10 @@ fn char_at_expr(base: ir::Expr, index: ir::Expr) -> ir::Expr {
     if let (ir::Expr::Const(ir::Const::Text(t)), ir::Expr::Const(ir::Const::Integer(i))) = (&base, &index)
         && !(1..=t.encode_utf16().count() as i64).contains(&i64::from(*i))
     {
+        let (message, code) = ir::INDEX_OUTSIDE_ARRAY;
         return ir::Expr::Fail {
-            message: "Index was outside the bounds of the array.".into(),
-            code: "AL:IndexOutOfRange".into(),
+            message: message.into(),
+            code: code.into(),
         };
     }
     ir::Expr::CharAt(Box::new(base), Box::new(index))
