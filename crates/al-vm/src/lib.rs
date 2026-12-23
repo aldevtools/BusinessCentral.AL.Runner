@@ -2741,6 +2741,7 @@ impl Session {
                 r.name
             )))
         };
+        outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {
             self.cap_leave_frame(&outcome);
         }
@@ -2794,7 +2795,6 @@ impl Session {
             }
         };
         self.exited_with_value = ret.is_some();
-        self.exit_connection_check(r, ret.as_ref())?;
         let value = match (&r.ret, ret, r.ret_local) {
             (Some(t), Some(v), _) => ops::convert_plain(v, t)?,
             (Some(_), None, Some(l)) => frame.locals[l].clone(),

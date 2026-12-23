@@ -158,13 +158,14 @@ impl Session {
         }
     }
 
-    /// [`Session::handover_connection_check`] for the value an `exit` gives as the Variant result of routine `r` (V15, V16, V22 and V23 of
-    /// corpus PR 2527). A result of a Record type is not measured.
-    pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, given: Option<&Value>) -> Result<(), Signal> {
-        match (&r.ret, given) {
-            (Some(RtType::Variant), Some(Value::Record(rc))) => self.handover_connection_check(rc),
-            _ => Ok(()),
+    /// How the body of routine `r` ended, with [`Session::handover_connection_check`] for the value an `exit` gives as its Variant result
+    /// (V15, V16, V22 and V23 of corpus PR 2527). The error is one of the routine: it is raised before the routine's frame is left, so its
+    /// `var` parameters keep what they got and the call stack names it. A result of a Record type is not measured.
+    pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, ended: Result<(), Signal>) -> Result<(), Signal> {
+        if let (Some(RtType::Variant), Err(Signal::Exit(Some(Value::Record(rc))))) = (&r.ret, &ended) {
+            self.handover_connection_check(rc)?;
         }
+        ended
     }
 
     /// A record method on a record of a CRM table through its connection: the pinned ones run, the rest is refused (module

@@ -80,6 +80,32 @@ codeunit 50904 "NBC Tests"
         Check(false);
     end;
 
+    // The error an `exit` raises is an error of its procedure: what the procedure gave its var parameter stays, and the call stack names it.
+    [Test]
+    procedure V15_ExitRecord_VarParameterKeepsItsValue()
+    var
+        Dest: Variant;
+        Number: Integer;
+    begin
+        Start();
+        asserterror Dest := CountAndReturnRow(Number);
+        Check(true);
+        if Number <> 1 then
+            Error('number: %1', Number);
+    end;
+
+    [Test]
+    procedure V15_ExitRecord_CallStackNamesTheProcedure()
+    var
+        Dest: Variant;
+        Number: Integer;
+    begin
+        Start();
+        asserterror Dest := CountAndReturnRow(Number);
+        if StrPos(GetLastErrorCallStack(), 'CountAndReturnRow') = 0 then
+            Error('call stack: %1', GetLastErrorCallStack());
+    end;
+
     // The controls: a default test connection, so every move runs.
     [Test] procedure Connected_ToLocalVariant() begin Start(); Connect(); Act('V7'); end;
     [Test] procedure Connected_ToOtherCodeunit() begin Start(); Connect(); Act('V9'); if not Log.Get() then Error('it did not run'); end;
@@ -158,6 +184,7 @@ codeunit 50904 "NBC Tests"
     local procedure AssignFromParameter(var Row: Record "NBC Row") var Dest: Variant; begin Log.Set(true); Dest := Row; end;
     local procedure DisconnectThenCopy(Value: Variant) var Copied: Variant; begin Log.Set(true); Disconnect(); Copied := Value; end;
     local procedure ReturnRow(): Variant var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
+    local procedure CountAndReturnRow(var Number: Integer): Variant var Row: Record "NBC Row"; begin Log.Set(true); Number := 1; exit(Row); end;
     local procedure ReturnSource(): Variant begin Log.Set(true); exit(Source); end;
     [TryFunction] local procedure TryTake(Value: Variant) begin Log.Set(true); end;
 

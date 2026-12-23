@@ -33,7 +33,7 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         "Connected_ToOtherCodeunit",
     ];
     let results = rt.results();
-    assert_eq!(results.len(), 26);
+    assert_eq!(results.len(), 28);
     let mut wrong = Vec::new();
     for r in results {
         let flagged = r.assumptions.iter().any(|a| a.info().id == id);

@@ -22,3 +22,5 @@ NBC Tests::V19_RecordToUsedTryFunction	ASSUMED recordref-gettable-crm-connection
 NBC Tests::V22_ExitRecordDiscarded	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V22)
 NBC Tests::V23_ExitFilledDiscarded	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V23)
 NBC Tests::V24_FilledToValueRecordParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V24)
+NBC Tests::V15_ExitRecord_VarParameterKeepsItsValue	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V15)
+NBC Tests::V15_ExitRecord_CallStackNamesTheProcedure	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V15)
