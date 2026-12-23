@@ -22,8 +22,8 @@
 //! The cells measure them on a Card (with and without a source table), a Document and a ListPlus that has not switched its
 //! mode since it opened, opened by the test's OpenEdit, OpenView or OpenNew, or by Run of a trapped Page variable, alone
 //! (Card_PageRun) or after SetRecord; with a ListPart or a CardPart outside the FactBoxes area. A host that
-//! `CurrPage.Editable(false)` locked or whose page says `Editable = false` is measured only by the OpenView rules
-//! (CardLocked_OpenView, CardEdFalse_OpenView). No cell calls `CurrPage.Editable(..)` on the host after it opened, or on the
+//! `CurrPage.Editable(false)` locked is measured only by the OpenView rules (CardLocked_OpenView); one whose page says
+//! `Editable = false` only by them and `sourceless_says_editable_false`. No cell calls `CurrPage.Editable(..)` on the host after it opened, or on the
 //! part page. Each rule takes only the part controls its cells have (`PartControl`):
 //! - the group: unlinked or linked by `field(..)` entries, a part a page extension adds among them; for `Editable()` a part
 //!   control without Editable or Enabled, with `Editable = true` (PartUnderGroupNeighbours.al `OffCtlTrue`) or with an
