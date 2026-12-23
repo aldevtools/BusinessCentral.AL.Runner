@@ -833,7 +833,11 @@ mod tests {
             (&date, -30, "2024-01-15"),
         ] {
             let got = fmt_string_hits(v, length, nine);
-            assert_eq!(got, (Ok(want.to_string()), vec![FormatLengthNineString]), "{v:?} {length}");
+            assert_eq!(
+                got,
+                (Ok(want.to_string()), vec![FormatLengthNineString]),
+                "{v:?} {length}"
+            );
         }
         for (v, length) in [(&closing, 5), (&undefined, 2), (&date, -5)] {
             assert!(refused_by_string(&fmt_string(v, length, nine)), "{v:?} {length}");
