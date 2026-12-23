@@ -107,7 +107,9 @@ impl Session {
         };
         let own = self.in_request_handler();
         let in_try = own && !self.engine.write_in_try_allowed && self.used_try_in_this_world();
-        let as_before = own == handler.run_request_page;
+        // On `main` the isolated subscriber of a Snapshot report's handler finds no transaction; it writes (corpus PR 2504, A4).
+        let snapshot = self.report.report_running.last().is_some_and(|r| r.is_snapshot());
+        let as_before = own == handler.run_request_page && !(snapshot && self.isolated_subscriber_in_own_world());
         if in_try || !(as_before || own && self.pinned_handler_write(method, &handler)) {
             assume(Assumption::RequestPageHandlerNoTransaction);
         }

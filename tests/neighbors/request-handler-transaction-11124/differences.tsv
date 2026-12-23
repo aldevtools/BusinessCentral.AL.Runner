@@ -43,3 +43,4 @@ RN Tests::Test_FieldTrigger	ASSUMED try-function-write-caller-name (corpus PR 25
 RN Tests::Handler_FilterPage	ASSUMED request-page-handler-no-transaction (corpus PR 2523 H1)
 RN Tests::Handler_SessionSettings	ASSUMED request-page-handler-no-transaction (corpus PR 2523 H3)
 RN Tests::Handler_ReportHandler	ASSUMED request-page-handler-no-transaction (corpus PR 2523 H4)
+NB RH Tests::Snapshot_Isolated	ASSUMED request-page-handler-no-transaction (corpus PR 2504 A4 Isolated_Snapshot_KeepsSubscriberRow)

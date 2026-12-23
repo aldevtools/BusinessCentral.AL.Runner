@@ -33,6 +33,13 @@ pub(super) fn typed_world(schema: &Schema, enters: bool, world: usize) -> Option
     }
 }
 
+impl crate::state::RunningReport {
+    /// The run entered the world of its `TransactionType = Snapshot`.
+    pub(super) fn is_snapshot(&self) -> bool {
+        matches!(self.typed_world, Some((SNAPSHOT, _)))
+    }
+}
+
 impl Session {
     /// Sets who has control in the request page of the innermost report run and returns who had it.
     pub(crate) fn request_page_phase(&mut self, phase: RequestPagePhase) -> RequestPagePhase {

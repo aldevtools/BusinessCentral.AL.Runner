@@ -81,6 +81,11 @@ impl Session {
         in_try
     }
 
+    /// Whether the innermost isolated subscriber runs in a transaction world of its own.
+    pub(crate) fn isolated_subscriber_in_own_world(&self) -> bool {
+        self.events.isolated_subscribers.last().is_some_and(|f| f.own_world)
+    }
+
     /// The subscriber [`Session::isolated_subscriber_enter`] pushed (`isolate`) returned: its frame.
     pub(crate) fn isolated_subscriber_leave(&mut self, isolate: bool) -> Option<IsolatedFrame> {
         if !isolate {
