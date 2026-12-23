@@ -12,9 +12,9 @@ use al_ir::ObjKind;
 
 /// What the copy drops and keeps of `st`: no filters outside filter group 1, filter group 0, the primary key ascending, no
 /// marks, MarkedOnly off, ReadIsolation Default, no SetAutoCalcFields and no SetLoadFields request. Filters in group 1
-/// stay. Cells of corpus PR 2591 (aldevtools/BusinessCentral.AL.Language.Tests, open), record/filters/ByValueCompanyRoutes.al,
-/// for a caller in another company and in the session company (`O_Group1`, `S_Group1`: `g0={} g1={Id: 2..4}`;
-/// `O_AutoCalc`: `auto=0`; `O_LoadRead`: every field loaded).
+/// stay. Cells of corpus PR 2591 (aldevtools/BusinessCentral.AL.Language.Tests, open), record/filters/ByValueCompanyState.al,
+/// for a caller in another company and in the session company (`Group1`: `g0={} g1={Id: 2..4}`; `AutoCalc`: `auto=0`), and
+/// ByValueCompanyRoutes.al (a field the caller did not load is loaded).
 pub(crate) fn fresh_copy(st: &mut RecordState) {
     let kept = st.filters.iter().filter(|f| f.group == 1).cloned().collect();
     primary_view(st);
@@ -134,7 +134,10 @@ impl Session {
         let table = objects[s.table as usize].table.as_ref();
         direct
             && objects[callee].kind == ObjKind::Codeunit
-            && self.frames.last().is_some_and(|&o| objects[o].kind == ObjKind::Codeunit)
+            && self
+                .frames
+                .last()
+                .is_some_and(|&o| objects[o].kind == ObjKind::Codeunit)
             && s.filters
                 .iter()
                 .all(|f| matches!(f.group, 0 | 1 | 2 | 10) && normal_field(table, f.field))
