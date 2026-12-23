@@ -1,0 +1,24 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-109930000004",
+  "name": "Neighbors 10993-bg-session-rollback-link-rename",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50199
+    },
+    {
+      "from": 64200,
+      "to": 64299
+    },
+    {
+      "from": 69160,
+      "to": 69163
+    }
+  ],
+  "dependencies": []
+}
