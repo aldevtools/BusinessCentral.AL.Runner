@@ -692,6 +692,7 @@ impl Session {
             let same = inserted.into_iter().filter(|(_, site)| Some(*site) == here);
             self.access_notes.inserts_committed.extend(same);
         }
+        self.isolated_subscriber_tx_end(commit);
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,

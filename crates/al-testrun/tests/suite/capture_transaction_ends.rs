@@ -376,6 +376,30 @@ fn a_failing_isolated_subscriber_is_a_rollback_of_its_writes() {
     assert_eq!(line_of(&r, &events_of(&r).ends[0]), line_in(&objects, "OnWork();"));
 }
 
+/// Corpus PR 2400 (merged, not pinned yet), TransactionEndShapes.al CommitThenError_RowsAfterTheEvent, through the assumption
+/// `isolated-subscriber-commit-kept`: the row an isolated subscriber committed stays, and its error undoes only the write
+/// after the Commit.
+#[test]
+fn a_failing_isolated_subscriber_keeps_what_it_committed() {
+    let body = "B.Id := 1; B.Insert(); Commit(); B.Id := 2; B.Insert(); Error('subscriber fails');";
+    let objects = isolated_event(body).replacen(
+        "begin\n        OnWork();",
+        "var Kept: Record Box;\n    begin\n        OnWork(); if not Kept.Get(1) then Error('row 1 is gone'); if Kept.Get(2) then Error('row 2 is there');",
+        1,
+    );
+    let r = run_on_run(&objects);
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        [
+            "0 Insert Box[Int(1)]",
+            "1 Commit Statement",
+            "2 Insert Box[Int(2)]",
+            "3 Rollback IsolatedSubscriber undone=[2]",
+        ]
+    );
+}
+
 /// corpus pin: al-language/codeunits/TestIsolatedEventSubscriberError.al:60 (asserted :69-71): an isolated subscriber that
 /// returns keeps its write: its own transaction commits.
 #[test]

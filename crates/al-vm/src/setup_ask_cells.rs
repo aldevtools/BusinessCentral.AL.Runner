@@ -52,7 +52,7 @@ impl Session {
         }
         // The probe's nested Inserts run in asks raised while the test session opens the company (LoginA.al:393, :473,
         // :553: each holder acts on the first ask of its phase around A's OnAfterLogin).
-        if self.events.db_setup_table.is_some() && self.opening_company {
+        if self.events.db_setup_ask.is_some() && self.opening_company {
             assume(Assumption::SetupAskInsertInsideAsk);
             // Noted as asked with no event on, as main's nested ask noted it: no subscriber can turn one on here.
             self.events.global_setups.insert(table, GlobalSetup::default());
