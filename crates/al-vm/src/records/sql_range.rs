@@ -307,7 +307,11 @@ impl Session {
         };
         // A row of a `ModifyAll` with several pairs: it raises here, after the Before event and the triggers, with
         // RunTrigger true and false (assumption `modifyall-several-pairs`, al-runner issue 10437).
-        if self.several_pairs_row.as_ref().is_some_and(|r| std::rc::Rc::ptr_eq(r, rec)) {
+        if self
+            .several_pairs_row
+            .as_ref()
+            .is_some_and(|r| std::rc::Rc::ptr_eq(r, rec))
+        {
             return Err(Signal::Error(Box::new(bad.error)));
         }
         let measured = self.sql_range_write_measured(rec)
@@ -378,7 +382,13 @@ impl Session {
         let caption = self.caption(t);
         let mut bad = None;
         for (pos, value) in writes {
-            bad = bad.or(crate::sqltime::bad_field(t, *pos, value, &|i| self.field_caption(t, i), &caption)?);
+            bad = bad.or(crate::sqltime::bad_field(
+                t,
+                *pos,
+                value,
+                &|i| self.field_caption(t, i),
+                &caption,
+            )?);
         }
         let Some(bad) = bad else { return Ok(()) };
         if no_row {

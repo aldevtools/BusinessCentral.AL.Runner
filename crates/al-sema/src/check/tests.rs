@@ -1768,7 +1768,8 @@ fn a_recordref_that_is_not_a_local_as_the_record_of_page_run_below_runtime_17_co
 fn modify_all_takes_no_field_of_another_variable() {
     let table = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }"#;
     let call = |bc: &str, call: &str| {
-        let body = format!("procedure P() var R: Record T; Other: Record T; Rs: array[2] of Record T; begin {call}; end;");
+        let body =
+            format!("procedure P() var R: Record T; Other: Record T; Rs: array[2] of Record T; begin {call}; end;");
         diags_for(bc, &[table, &cu(&body)])
     };
     for (bc, text) in [

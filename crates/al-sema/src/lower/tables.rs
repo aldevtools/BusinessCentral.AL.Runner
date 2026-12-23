@@ -590,7 +590,14 @@ impl Lowerer<'_> {
             f.class == crate::members::FieldClass::Normal
                 && matches!(
                     f.ty,
-                    Ty::Text(_) | Ty::Code(_) | Ty::Integer | Ty::Decimal | Ty::Boolean | Ty::Option(_) | Ty::Date | Ty::DateTime
+                    Ty::Text(_)
+                        | Ty::Code(_)
+                        | Ty::Integer
+                        | Ty::Decimal
+                        | Ty::Boolean
+                        | Ty::Option(_)
+                        | Ty::Date
+                        | Ty::DateTime
                 )
         });
         let normal_table = self.ws.object_ast(table).properties().all(|p| {
