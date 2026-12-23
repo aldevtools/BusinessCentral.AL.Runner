@@ -325,7 +325,7 @@ page 70906 "NB534R13 Restore Read Part"
     var
         No: Integer;
     begin
-        for No := 1 to 7 do begin
+        for No := 7 downto 1 do begin
             Rec.Init();
             Rec."No." := No;
             Rec.Seq := No;
@@ -542,7 +542,9 @@ codeunit 70989 "NB534R13 Order Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -559,7 +561,9 @@ codeunit 70989 "NB534R13 Order Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -576,6 +580,8 @@ codeunit 70989 "NB534R13 Order Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 }
