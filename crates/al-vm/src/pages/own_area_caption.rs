@@ -10,8 +10,8 @@
 //!   fact of the pin by equality (`own_area_pinned_page`, `own_area_session_pinned`, `own_area_calls_pinned`); any other page
 //!   carries the assumption `caption-class-field-language` (`control_expression_caption`).
 //!
-//! Entry points: `resolve_literal_field_classes_at_open` (by `populate_expressions`), `own_area_control_caption_pinned` (by
-//! `control_expression_caption`).
+//! Entry points: `resolve_literal_field_classes_at_open` (by `populate_expressions`), `note_literal_read` (by
+//! `source_class_caption`), `note_own_area_expression` (by `control_expression_caption` and `source_class_caption`).
 
 use super::pinned_shape::TestCall;
 use super::state::LiteralClassesAtOpen;

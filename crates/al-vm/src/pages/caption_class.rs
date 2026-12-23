@@ -212,8 +212,8 @@ impl Session {
 
     /// A reader takes the translation of `text`, with the assumption `caption-class-field-language` for a text first read under
     /// another language and for one an open kept without asking an OnAfterCaptionClassResolve subscriber that listens now. The
-    /// translations only a page open made (`Pages::open_translations`) count from their first reader on: the open itself
-    /// carries no mark, a test that reads no caption does not depend on them.
+    /// translations only a page open made (`Pages::open_translations`) count from their first reader on: a test that
+    /// reads no caption depends on them only through what a subscriber leaves behind (`translate_at_open`).
     pub(super) fn note_translation_read(&mut self, text: &str) {
         let language = self.global_language();
         let by_open = |s: &Self, l: i32| (s.pages.open_translations.iter()).any(|(t, o)| t == text && *o == l);

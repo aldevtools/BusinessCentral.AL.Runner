@@ -295,7 +295,7 @@ impl Session {
         // CaptionClassTranslate (corpus branch al-runtime-rs-staging-r6985, corpus:"R6985 FieldCaption Area":
         // FieldCaption_ClaimedArea, _SecondRead, _UnclaimedArea, FieldRefCaption_ClaimedArea, FieldCaption_ThenCaptionClassTranslate,
         // FieldCaption_InOnValidate; on master corpus:"LT AN TestPage Tests"/An19_TableFieldCaptionClass_NonNumericArea,
-        // 'X,Y' unclaimed). A text with no comma is pinned only with an OnAfterCaptionClassResolve subscriber: refused otherwise.
+        // 'X,Y' unclaimed). A text with no comma is pinned only with an OnAfterCaptionClassResolve subscriber: else an assumption.
         let declared = self.field_property(t, pos, "CaptionClass");
         if let Some(v) = declared.as_ref().filter(|v| string_literal(v).is_none()) {
             return Ok(WrittenCaption::Expr(v.clone()));
@@ -306,7 +306,7 @@ impl Session {
                 Some(("3", rest)) => Ok(WrittenCaption::Text(rest.to_string())),
                 Some(_) => Ok(WrittenCaption::Class(class)),
                 // With an OnAfterCaptionClassResolve subscriber the read raises the event (`FieldCaption`'s Class arm;
-                // WcExtField_NoComma_FieldCaption); without one the shape stays refused.
+                // WcExtField_NoComma_FieldCaption); without one the caption is the assumption's.
                 None => Ok(WrittenCaption::Class(class)),
             };
         }
