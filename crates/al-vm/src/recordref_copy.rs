@@ -6,7 +6,7 @@
 //! (corpus:"LT Y51 RecRef Copy Temp"/RecRefCopy_RecordIntoTemporary_LoopInsert,
 //! RecRefCopy_MarkedTemporaryRecordIntoTemporary, RecRefCopy_RecordIntoTemporary_NoArgument, RecRefCopy_RecordIntoTemporary_ShareTableTrue).
 //! A temporary Record into a non-temporary RecordRef is not pinned and is refused, but for a table with TableType = CRM, where the ref takes
-//! the record's fields and stays non-temporary (Copy_RefBound_FromTemp of corpus PR 2590; assumption
+//! the record's fields and stays non-temporary (RecordRef_Copy_RefBound_FromTemp of corpus PR 2590; assumption
 //! `recordref-gettable-crm-connection`, which `Session::crm_method_check` marks).
 
 use al_builtins::describe::Describe;

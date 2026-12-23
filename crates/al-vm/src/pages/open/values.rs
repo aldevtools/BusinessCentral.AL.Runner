@@ -2,10 +2,15 @@ use super::*;
 
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
 /// filters the report body sets after the page closed do not change what is stored, and an edit on a later page does not change
-/// it before an OK (al-runner issue 6065). Other values are copied as they are.
+/// it before an OK (al-runner issue 6065). The copy is a value of an earlier run, so it holds no CRM table connection: a record that takes
+/// it over belongs to the default connection from its first use (not measured). Other values are copied as they are.
 fn detached(v: &Value) -> Value {
     match v {
-        Value::Record(r) => Value::Record(Rc::new(RefCell::new(r.borrow().clone()))),
+        Value::Record(r) => {
+            let mut copy = r.borrow().clone();
+            copy.crm_opened = Default::default();
+            Value::Record(Rc::new(RefCell::new(copy)))
+        }
         v => v.clone(),
     }
 }
@@ -182,7 +187,9 @@ impl Session {
             let cur = inst.borrow().globals[slot].clone();
             match (&cur, &v) {
                 (Value::Record(c), Value::Record(s)) => {
-                    let stored = s.borrow().clone();
+                    let mut stored = s.borrow().clone();
+                    // The record of this run keeps the connection it was opened under in this run.
+                    stored.crm_opened = c.borrow().crm_opened.clone();
                     *c.borrow_mut() = stored;
                 }
                 _ => inst.borrow_mut().globals[slot] = detached(&v),
