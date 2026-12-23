@@ -58,6 +58,21 @@ codeunit 78635 "MI Session Same Text"
     end;
 }
 
+// A number taken in the session, then the read's error: no cell measured both, so this session is refused.
+codeunit 78636 "MI Session Number"
+{
+    TableNo = "MI Ses Row";
+
+    trigger OnRun()
+    var
+        W: Codeunit "MI Ses Writes";
+    begin
+        W.Add('NUM-GONE');
+        if NumberSequence.Next('MI-SES-NUMBERS') = 0 then;
+        W.FailedRead();
+    end;
+}
+
 codeunit 78634 "MI Session Tests"
 {
     Subtype = Test;
@@ -86,5 +101,18 @@ codeunit 78634 "MI Session Tests"
         Id: Integer;
     begin
         StartSession(Id, Codeunit::"MI Session Same Text");
+    end;
+
+    [Test]
+    procedure Session_NumberThenRead_Refused()
+    var
+        Row: Record "MI Ses Row";
+        Id: Integer;
+    begin
+        if NumberSequence.Exists('MI-SES-NUMBERS') then
+            NumberSequence.Delete('MI-SES-NUMBERS');
+        NumberSequence.Insert('MI-SES-NUMBERS', 1, 1);
+        Commit();
+        StartSession(Id, Codeunit::"MI Session Number", CompanyName(), Row);
     end;
 }
