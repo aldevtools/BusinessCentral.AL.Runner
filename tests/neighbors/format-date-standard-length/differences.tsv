@@ -46,5 +46,4 @@ NB FD Tests::Served_Blank7_Negative	ASSUMED format-length-date-standard (corpus 
 NB FD Tests::Served_Blank8_Positive	ASSUMED format-length-date-standard (corpus PR 2601)
 NB FD Tests::Served_Blank8_Negative	ASSUMED format-length-date-standard (corpus PR 2601)
 NB FD Tests::Served_StrSubstNo	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Other Tests::Template_StandardFormat1_Longer	REFUSED Format of Date (day 738157) with length 10 and the format string <Standard Format,1>
 NB FD Other Tests::Template_StandardFormat6	REFUSED Format of Date (day 738157) with length 6 and the format string <Standard Format,6>
