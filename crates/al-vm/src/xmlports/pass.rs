@@ -302,6 +302,7 @@ impl Session {
                 },
             };
             self.load(&rec, row)?;
+            Self::mark_pass_read(&rec);
             if matches!(
                 rec.borrow().unpinned_buffer,
                 Some(crate::records::XP_ROW_AFTER_ONCE | crate::records::XP_NESTED_ROW_AFTER_ONCE)

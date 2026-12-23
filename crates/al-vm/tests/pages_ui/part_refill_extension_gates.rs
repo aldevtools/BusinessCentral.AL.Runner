@@ -52,7 +52,7 @@ fn a_host_next_with_a_host_extensions_on_after_get_record_keeps_mains_path() {
     assert!(!moved(&observed).contains("F(=>)"), "{observed}");
 }
 
-/// `MORE` without page extension 50160: the part of corpus PR 2007's shape, refilled under `part-refill-from-host-variable`.
+/// `MORE` without page extension 50160: the part of corpus PR 2007's shape, refilled as corpus:"PAG RH Refill Tests".
 fn plain() -> String {
     let start = MORE.find("pageextension 50160").expect("extension 50160");
     let end = start + MORE[start..].find("\n}\n").expect("its end") + 3;
