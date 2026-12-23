@@ -59,9 +59,10 @@ const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     // R1_ cells (the Card of codeunit "LT Y67 CS Tests"); B_Card_TableInsertError_SecondClose; Y67CloseSaveError.al:244 pins the Card's existing row.
     // New() after OpenView: corpus PR 2507 TC_Card_N_N_DLG_NONE_V; after OpenView and Edit: TC_Card_N_I_DLG_SET_VE.
     ("card", &[EDIT, VIEW, VIEW_EDIT, NEW, VIEW_NEW, VIEW_EDIT_NEW]),
-    // List_TableModifyError_SecondClose, C_List_ViewMode_*, B_List_*; TC_List_N_I_DLG_SET_V; after the Edit action:
-    // TC_List_N_C_DLG_SET_VE, TC_List_N_I_DLG_SET_VE
-    ("list", &[EDIT, VIEW, VIEW_EDIT, NEW, VIEW_NEW, VIEW_EDIT_NEW]),
+    // List_TableModifyError_SecondClose, C_List_ViewMode_*, B_List_*; TC_List_N_I_DLG_SET_V. No state after the Edit
+    // action: the measured cells (TC_List_N_C_DLG_SET_VE) call Edit on a list without a card opened with OpenView, which
+    // `switch_list_without_card` refuses, and a list with a card opens the card. OpenView, View, Edit is refused the same way.
+    ("list", &[EDIT, VIEW, NEW, VIEW_NEW]),
     // Worksheet_*, B_Worksheet_*
     ("worksheet", &[EDIT, VIEW, NEW]),
     // ListPlus_*, B_ListPlus_*
@@ -378,7 +379,9 @@ impl Session {
 
     /// A new row of a Card or List the test opened with OpenView is not inserted when the test moves to its next control:
     /// the insert is still pending at Close (corpus PR 2507 TC_Card_N_N_DLG_NONE_V, TC_List_N_N_DLG_SET_V). After the Edit
-    /// action it is inserted at that control, as after OpenEdit (TC_Card_N_N_DLG_NONE_VE, TC_List_N_N_DLG_SET_VE).
+    /// action it is inserted at that control, as after OpenEdit (TC_Card_N_N_DLG_NONE_VE, TC_List_N_N_DLG_SET_VE). After the
+    /// View action, also following the Edit action, it waits for the Close again (close-save-error-page-types, corpus PR
+    /// 2507; BC 28.5 standalone run, Card: TC_Card_N_N_DLG_NONE_VV and _VEV), so the mode alone decides.
     pub(super) fn insert_waits_for_close(&self, st: &St) -> bool {
         let (object, by_view) = {
             let s = st.borrow();
