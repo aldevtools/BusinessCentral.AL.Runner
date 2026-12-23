@@ -2213,10 +2213,6 @@ pub fn write_text(h: &Handle, out: &mut String) -> Result<(), Signal> {
 mod tests {
     use super::*;
 
-    fn json_variable(node: Handle) -> Value {
-        Value::Library(crate::library_kind::LibraryKind::JsonObject, node)
-    }
-
     fn cell_of(v: &Value) -> &Handle {
         match v {
             Value::Library(_, h) => h,

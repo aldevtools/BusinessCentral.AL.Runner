@@ -11,13 +11,13 @@ codeunit 50100 Marks {
     var V: JsonValue; T: JsonToken; R: JsonObject;
     begin
         V.SetValue('b'); T := V.AsToken(); R.Add('g', V); V.SetValue('m');
-        exit(Format(V) + Format(T) + Format(R));
+        exit(Format(V) + TextOf(T) + Format(R));
     end;
     procedure WriteWithTokenTakenAfter(): Text
     var V: JsonValue; T: JsonToken; R: JsonObject;
     begin
         V.SetValue('b'); R.Add('g', V); T := V.AsToken(); T.ReadFrom('"m"');
-        exit(Format(V) + Format(T) + Format(R));
+        exit(Format(V) + TextOf(T) + Format(R));
     end;
     procedure PathOfAdded(): Text
     var V: JsonValue; R: JsonObject;
@@ -37,6 +37,16 @@ codeunit 50100 Marks {
         R.ReadFrom('{"g":"b"}'); R.Get('g', T); V := T.AsValue(); V.SetValue('m');
         exit(Format(V) + T.Path() + Format(R));
     end;
+    procedure WriteAMemberWithTwoNames(): Text
+    var T: JsonToken; Same: JsonToken; R: JsonObject;
+    begin
+        R.ReadFrom('{"g":"b"}'); R.Get('g', T); Same := T; T.ReadFrom('"m"');
+        exit(TextOf(T) + TextOf(Same) + Format(R));
+    end;
+    local procedure TextOf(T: JsonToken) Out: Text
+    begin
+        T.WriteTo(Out);
+    end;
 }
 "#;
 
@@ -52,6 +62,11 @@ fn a_write_to_an_added_value_with_another_object_on_its_node_is_flagged() {
     let flagged = |out: &str| (out.to_string(), true);
     assert_eq!(run("WriteWithTokenTakenBefore"), flagged(r#""m""b"{"g":"b"}"#));
     assert_eq!(run("WriteWithTokenTakenAfter"), flagged(r#""b""m"{"g":"b"}"#));
+}
+
+#[test]
+fn a_write_to_a_member_that_two_names_share_is_flagged() {
+    assert_eq!(run("WriteAMemberWithTwoNames"), (r#""m""m"{"g":"b"}"#.into(), true));
 }
 
 #[test]

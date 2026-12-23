@@ -135,6 +135,10 @@ pub(super) fn place_read(node: &Handle) {
     }
 }
 
+/// The names of a variable object during a call on it: the variable, and the copy of the receiver the VM gives the native
+/// (al-vm `exec/run.rs` `take`). A call on a return value has the copy only, so there one other name is not seen.
+const RECEIVER_HOLDERS: usize = 2;
+
 /// What a write that gives the object of `v` another node ([`repoint`]) finds: the node the object is on, and whether
 /// the result is one only the model measures.
 pub(super) struct Repoint {
@@ -159,7 +163,7 @@ pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
     let in_container = in_container(&old);
     // The object's cell holds one strong reference to the node, `old` here is a second, a container holds a third.
     let other_objects = Rc::strong_count(&old) > 2 + usize::from(in_container);
-    let other_names = Rc::strong_count(cell) > 1;
+    let other_names = Rc::strong_count(cell) > RECEIVER_HOLDERS;
     let only_the_model_measures = if in_container {
         other_names || (other_objects && is_added_scalar(&old))
     } else {
