@@ -4,6 +4,7 @@
 //! that cannot insert shows a stored row, editable. `OpenNew` of a page that is not editable shows its first stored row; of a
 //! page that cannot insert it fails. `OpenNew` of a StandardDialog or NavigatePage shows its first stored row. A page that cannot modify takes the new record with read-only fields (`modify_locks_fields`). Every other
 //! page, route and property value keeps the mode the caller asked for.
+use super::dialog_open::DIALOGS;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -34,7 +35,6 @@ const CARD_DOC_LIST: [al_ir::PageType; 4] = [
     al_ir::PageType::List,
     al_ir::PageType::ListPlus,
 ];
-const DIALOGS: [al_ir::PageType; 2] = [al_ir::PageType::StandardDialog, al_ir::PageType::NavigatePage];
 
 /// What a page property says, read as the literal `true` or `false` (page and page extension, `effective_prop`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

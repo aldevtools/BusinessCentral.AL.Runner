@@ -333,6 +333,7 @@ mod data_caption_open;
 mod data_caption_run;
 mod delayed_blank_key_save;
 mod dev_endpoint;
+mod dialog_open;
 mod dirty_step;
 mod draft;
 mod open_mode;

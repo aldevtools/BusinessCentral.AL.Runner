@@ -30,7 +30,7 @@ impl Session {
 
     /// [`Session::control_value`] for a read of kind `read`.
     pub(super) fn control_value_read(&mut self, st: &St, idx: usize, read: rfn::ControlRead) -> Result<Value, Signal> {
-        if let Some(held) = Self::deferred_value_read(st, idx) {
+        if let Some(held) = Self::deferred_value_read(st, idx).or_else(|| self.held_dialog_control(st, idx)) {
             return Ok(held);
         }
         let engine = self.engine();
@@ -1356,10 +1356,10 @@ impl Session {
         let caption = self.shown_page_caption(st)?;
         // The stored row a Create action shows keeps `New - ` in front, on a list too, but not on a NavigatePage or a
         // StandardDialog (assumption run-page-mode-create-insert-off-first-row).
-        let dialog = matches!(
-            self.engine.object_facts[st.borrow().object as usize].page_type,
-            Some(al_ir::PageType::NavigatePage | al_ir::PageType::StandardDialog)
-        );
+        let dialog = self.engine.object_facts[st.borrow().object as usize]
+            .page_type
+            .as_ref()
+            .is_some_and(|t| super::dialog_open::DIALOGS.contains(t));
         Ok(match st.borrow().create_shown_row && !dialog {
             true => format!("New - {caption}"),
             false => caption,
@@ -1426,6 +1426,10 @@ impl Session {
         // A ListPart page opened by itself reads as a Card on the shapes `listpart_own_caption.rs` measures.
         if let Some(caption) = self.listpart_own_caption(st, &base)? {
             return Ok(caption);
+        }
+        if self.repeater_dialog_shows_data_caption(st) {
+            assume(Assumption::OpenNewDialogFirstRow);
+            return self.card_caption(st, base);
         }
         if self.is_list(st) {
             // A list (or worksheet, or list part) adds the one value its record is filtered to on each field the PAGE's

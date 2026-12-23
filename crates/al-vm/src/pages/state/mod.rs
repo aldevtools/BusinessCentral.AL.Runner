@@ -682,6 +682,8 @@ pub struct PageState {
     /// the save raises). The control shows the text; the next SetValue of the control drops it; the Close raises the error
     /// (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_*).
     pub deferred_overlong: Option<(usize, String, String)>,
+    /// What the page-variable controls of a dialog showed before the landing whose error it holds (`dialog_open.rs`).
+    pub held_dialog_controls: Vec<(usize, Value)>,
     /// The control and the list row (its key) where a control's ValuesAllowed refused an entry: a Value read of that control on
     /// another row is not pinned (corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField).
     pub values_allowed_refused_row: Option<(usize, Vec<Value>)>,

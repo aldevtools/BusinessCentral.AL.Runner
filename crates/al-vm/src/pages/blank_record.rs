@@ -39,7 +39,7 @@ enum Kind {
     Worksheet,
     /// ListPlus with a repeater.
     ListPlus,
-    /// StandardDialog or NavigatePage without a repeater, opened by the test's own OpenEdit or OpenNew (`facts`).
+    /// StandardDialog or NavigatePage without a repeater, however it is opened (`dialog_open.rs`).
     Dialog,
 }
 
@@ -68,9 +68,8 @@ const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
     (Kind::ListPlus, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlusPlain, BRY XFind_PageRun_Quiet_First
     (Kind::ListPlus, false, RepeaterLine::Free, Some(false), 1), // TestBlankRowListPlusInsertNotAllowed
     (Kind::ListPlus, false, RepeaterLine::Denied, None, 1),     // TestBlankRowListPlusEditableLiteralFalse
-    // corpus PR 2550 (open), testpage/open-modes/: Empty_OpenEdit_Dlg, Empty_OpenNew_Dlg, Empty_OpenEdit_Nav, Empty_OpenNew_Nav and
-    // the InsOff and ModOff pages (assumption open-new-dialog-first-row).
-    (Kind::Dialog, false, RepeaterLine::Free, None, 1),
+    // corpus PR 2550 (open), testpage/open-modes/: the Empty_* cells of every open route (assumption open-new-dialog-first-row).
+    (Kind::Dialog, true, RepeaterLine::Free, None, 1),
 ];
 
 /// BC's count for `f`: `Some(0)` for a page that is not editable as a whole (TestBlankRow*PageEditableFalse, BRY CPgEd_*
@@ -119,7 +118,10 @@ impl Session {
             return self.landing_as_main_ran(st);
         };
         let main = main_runs(&f, cause);
-        let measured = self.blank_row_measured(st);
+        let measured = match f.kind {
+            Kind::Dialog => self.dialog_landing_measured(st),
+            _ => self.blank_row_measured(st),
+        };
         let served = bc_runs(&f).filter(|bc| *bc == main || measured);
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
@@ -135,7 +137,10 @@ impl Session {
         if runs == 0 {
             return Ok(served.is_some());
         }
-        let held = self.land_blank_record(st, cause, served.is_some() && measured)?;
+        let held = match f.kind {
+            Kind::Dialog => self.land_blank_dialog_record(st, cause)?,
+            _ => self.land_blank_record(st, cause, served.is_some() && measured)?,
+        };
         if runs == 1 || held {
             st.borrow_mut()
                 .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
@@ -195,20 +200,21 @@ impl Session {
             Some(al_ir::PageType::Worksheet) if list => Kind::Worksheet,
             Some(al_ir::PageType::ListPlus) => Kind::ListPlus,
             Some(al_ir::PageType::StandardDialog | al_ir::PageType::NavigatePage)
-                if !list && self.test_opened_dialog_on_plain_view(st) =>
+                if !list && self.dialog_lands(st, mode) =>
             {
                 Kind::Dialog
             }
             _ => return Ok(None),
         };
-        let mode_lands = mode == PageMode::Edit || (mode == PageMode::View && kind == Kind::Worksheet);
+        let mode_lands =
+            mode == PageMode::Edit || kind == Kind::Dialog || (mode == PageMode::View && kind == Kind::Worksheet);
         if !top_level
             || lookup
             || !mode_lands
             || (new_line && failed_step)
             || !self.has_source(st)
             || self.tree_indentation(st).is_some()
-            || (kind != Kind::Card && self.page_property_true(st, "DelayedInsert"))
+            || (![Kind::Card, Kind::Dialog].contains(&kind) && self.page_property_true(st, "DelayedInsert"))
         {
             return Ok(None);
         }
@@ -226,15 +232,6 @@ impl Session {
             new_line,
             repeater_declares_editable: self.repeater_says_editable(st),
         }))
-    }
-
-    /// The dialog cells' facts beyond the page type: the test's own `Open*`, not modal, a database table, no filter and no
-    /// marks on Rec (the cells empty the table).
-    fn test_opened_dialog_on_plain_view(&self, st: &St) -> bool {
-        let rec = self.page_rec(st);
-        let rec = rec.borrow();
-        let s = st.borrow();
-        s.opened_by_test && !s.modal && !rec.temporary && rec.filters.is_empty() && !rec.marked_only
     }
 
     /// The one gate of `blank-record-landing`, `new-record-error-held` and `new-record-abort`: every fact the cells hold beyond the
@@ -275,6 +272,20 @@ impl Session {
             Ok(Landing::NewRecordFailed(e)) => self.hold_or_abort(st, cause, serve, e),
             Ok(Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
                 Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false)
+            }
+            Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
+        }
+    }
+
+    /// The one landing of a dialog's blank record; `dialog_open.rs` owns what an error does.
+    fn land_blank_dialog_record(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
+        self.pages.failed_trigger = None;
+        let shown = self.dialog_controls_before_landing(st)?;
+        match self.land_on_new_line_staged(st, false) {
+            Ok(landing) => {
+                let held = self.dialog_landing_error(st, cause, landing)?;
+                st.borrow_mut().held_dialog_controls = if held { shown } else { Vec::new() };
+                Ok(held)
             }
             Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
         }
