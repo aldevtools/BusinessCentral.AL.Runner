@@ -48,7 +48,10 @@ impl Session {
     pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>) {
         if let Some(start) = start {
             let demo_notes = self.demo_written.notes();
-            let began_tx_at = self.no_transaction().then(|| self.store.writes());
+            // Raised in a TryFunction whose result is used, the subscriber writes in the try, which refuses it (corpus PR 2514, T5;
+            // under TransactionModel::None as `main`, until its cell T6 is read).
+            let own_transaction = !self.used_try_in_this_world();
+            let began_tx_at = (own_transaction && self.no_transaction()).then(|| self.store.writes());
             self.tx.tx_world += usize::from(began_tx_at.is_some());
             self.events.isolated_subscribers.push(IsolatedFrame {
                 start,
