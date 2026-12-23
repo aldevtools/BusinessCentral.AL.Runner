@@ -39,6 +39,8 @@ enum Kind {
     Worksheet,
     /// ListPlus with a repeater.
     ListPlus,
+    /// StandardDialog or NavigatePage without a repeater, opened by the test's own OpenEdit or OpenNew (`facts`).
+    Dialog,
 }
 
 /// The facts of a page the landing rules read.
@@ -66,6 +68,9 @@ const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
     (Kind::ListPlus, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlusPlain, BRY XFind_PageRun_Quiet_First
     (Kind::ListPlus, false, RepeaterLine::Free, Some(false), 1), // TestBlankRowListPlusInsertNotAllowed
     (Kind::ListPlus, false, RepeaterLine::Denied, None, 1),     // TestBlankRowListPlusEditableLiteralFalse
+    // corpus PR @R3@ (open), testpage/open-modes/: Empty_OpenEdit_Dlg, Empty_OpenNew_Dlg, Empty_OpenEdit_Nav, Empty_OpenNew_Nav and
+    // the InsOff and ModOff pages (assumption open-new-dialog-first-row).
+    (Kind::Dialog, false, RepeaterLine::Free, None, 1),
 ];
 
 /// BC's count for `f`: `Some(0)` for a page that is not editable as a whole (TestBlankRow*PageEditableFalse, BRY CPgEd_*
@@ -107,7 +112,10 @@ impl Session {
     /// The landing of a page over an empty view (`Ok(true)`: it ran or BC runs none, the caller reads the expressions;
     /// `Ok(false)`: main's later branches follow). A shape BC's count of which no cell measures lands main's count.
     pub(super) fn land_over_empty_view(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
-        let Some(f) = self.facts(st)? else {
+        let Some(f) = self
+            .facts(st)?
+            .filter(|f| f.kind != Kind::Dialog || cause == Cause::Open)
+        else {
             return self.landing_as_main_ran(st);
         };
         let main = main_runs(&f, cause);
@@ -115,7 +123,13 @@ impl Session {
         let served = bc_runs(&f).filter(|bc| *bc == main || measured);
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
-        if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
+        let differs = served.is_some_and(|bc| bc != main);
+        if f.kind == Kind::Dialog {
+            // Its fields read No on the blank record, whatever the landing runs (assumption open-new-dialog-first-row).
+            if differs {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDialogFirstRow);
+            }
+        } else if differs && self.landing_dispatches_a_body(st) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
         }
         if runs == 0 {
@@ -180,6 +194,11 @@ impl Session {
             Some(al_ir::PageType::List) if list => Kind::List,
             Some(al_ir::PageType::Worksheet) if list => Kind::Worksheet,
             Some(al_ir::PageType::ListPlus) => Kind::ListPlus,
+            Some(al_ir::PageType::StandardDialog | al_ir::PageType::NavigatePage)
+                if !list && self.test_opened_dialog_on_plain_view(st) =>
+            {
+                Kind::Dialog
+            }
             _ => return Ok(None),
         };
         let mode_lands = mode == PageMode::Edit || (mode == PageMode::View && kind == Kind::Worksheet);
@@ -207,6 +226,15 @@ impl Session {
             new_line,
             repeater_declares_editable: self.repeater_says_editable(st),
         }))
+    }
+
+    /// The dialog cells' facts beyond the page type: the test's own `Open*`, not modal, a database table, no filter and no
+    /// marks on Rec (the cells empty the table).
+    fn test_opened_dialog_on_plain_view(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let s = st.borrow();
+        s.opened_by_test && !s.modal && !rec.temporary && rec.filters.is_empty() && !rec.marked_only
     }
 
     /// The one gate of `blank-record-landing`, `new-record-error-held` and `new-record-abort`: every fact the cells hold beyond the
@@ -274,6 +302,10 @@ impl Session {
         let Some(f) = self.facts(st)? else {
             return Ok(None);
         };
+        // A dialog's First on its blank record is not measured: main's path.
+        if f.kind == Kind::Dialog {
+            return Ok(None);
+        }
         match (f.kind == Kind::Card, found) {
             (false, None) => Ok(Some(false)),
             (true, Some(false)) => {

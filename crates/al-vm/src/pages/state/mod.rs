@@ -1563,7 +1563,13 @@ impl PageState {
     /// The `Editable` preset this run takes, leaving none for the next one (assumption trap-page-editable-preset).
     /// Marked where the taking is read: `editable_after_init`, `run_preset` and the Page variable's `Editable()`.
     pub(crate) fn take_editable_preset(&mut self) -> Option<bool> {
-        let preset = self.editable_preset.take();
+        // A RunModal leaves the value on the variable: its next RunModal opens locked again
+        // (corpus PR @R3@ (open), testpage/open-modes/: Seq_Dlg_ModalFalseThenReuse, Seq_Nav_ModalFalseThenReuse).
+        let preset = if self.modal {
+            self.editable_preset
+        } else {
+            self.editable_preset.take()
+        };
         if preset.is_some() {
             self.open_preset = preset;
         }
