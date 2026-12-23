@@ -5,27 +5,34 @@
 //! TV_GetRecord_AfterLookupCancel_FilteredToNoRow, a filter on Grp gives `grp=`). A Page-typed handler, which opens no page,
 //! hands back the blank record (corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupCancel_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_EditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_Card, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_RowsInView_NonEditableList).
 
+use super::platform_close::VariableForm;
 use super::*;
 use crate::records::WholeWriter;
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
     pub(super) fn page_get_record(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
-        // A run released the form: GetRecord reads the new one.
-        if matches!(
-            st.borrow().variable_form,
-            crate::pages::platform_close::VariableForm::Released { .. }
-        ) {
-            self.construct_page(st)?;
+        let (released, kept, instance) = {
+            let s = st.borrow();
+            let released = matches!(s.variable_form, VariableForm::Released { .. } | VariableForm::Renewed);
+            (released, s.released_rec.clone(), s.instance.clone())
+        };
+        if released && kept.is_none() {
+            return unsupported("Page.GetRecord after a Run whose close was refused (not pinned)");
         }
-        let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
+        let (Some(Value::Record(dst)), true) = (args.first(), released || instance.is_some()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
         };
         let object = st.borrow().object as usize;
         let Some(slot) = self.engine.program.objects[object].rec_slot else {
             return unsupported("Page.GetRecord of a page without a source table (not pinned)");
         };
-        let Value::Record(src) = inst.borrow().globals[slot].clone() else {
+        // After a release: the Rec of the instance that ran.
+        let src = match instance {
+            Some(inst) if !released => Some(inst.borrow().globals[slot].clone()),
+            _ => kept,
+        };
+        let Some(Value::Record(src)) = src else {
             return unsupported("Page.GetRecord: the page's Rec is no record");
         };
         if src.borrow().table != dst.borrow().table {

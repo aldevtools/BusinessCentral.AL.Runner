@@ -2827,20 +2827,12 @@ impl Session {
             s.cursor = Cursor::Row;
         }
         let (hobject, hroutine, hinst) = handler;
-        let none = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == "None")
-            .unwrap_or(0) as i32;
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
         self.ui_state.page_handler_depth += 1;
         let handled = self.call(
             hobject,
             hroutine,
             hinst,
-            vec![page_value(st), Value::Option(none, members)],
+            vec![page_value(st), crate::pages::platform_close::action_value("None")],
         );
         self.ui_state.page_handler_depth -= 1;
         {
@@ -2911,15 +2903,7 @@ impl Session {
             return Ok(Value::Null);
         }
         let name = result.unwrap_or_else(|| "None".into());
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == name)
-            .unwrap_or(0) as i32;
-        Ok(Value::Option(ordinal, members))
+        Ok(crate::pages::platform_close::action_value(&name))
     }
 
     // ---- writing ------------------------------------------------------------------------

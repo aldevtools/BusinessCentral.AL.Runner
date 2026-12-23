@@ -50,11 +50,19 @@ impl Session {
     /// The form of `st` is gone: the next use of the variable makes a new one, with blank variables, and runs OnInit.
     pub(crate) fn release_page_variable(&mut self, st: &St) {
         let dropped = self.holds_state(st);
+        let rec = self.instance_rec(st);
         let mut s = st.borrow_mut();
+        s.released_rec = rec;
         s.instance = None;
         s.ext_instances.clear();
         s.inited = false;
         s.variable_form = VariableForm::Released { dropped };
+    }
+
+    fn instance_rec(&self, st: &St) -> Option<Value> {
+        let s = st.borrow();
+        let slot = self.engine.program.objects[s.object as usize].rec_slot?;
+        s.instance.as_ref().map(|inst| inst.borrow().globals[slot].clone())
     }
 
     /// Whether a variable of the page, or its Rec, differs from a new instance's: what a release can be seen by.
@@ -99,11 +107,14 @@ impl Session {
     /// End of a Page variable's `Run()` that returned Ok (`run_page_var`, `if variable_run`). No instance: a Trap() took it, or a
     /// Page-typed handler's site released it; both keep main.
     pub(crate) fn end_variable_run(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.without_parts(st) {
-            return self.empty_temp_rec_after_variable_run(st);
-        }
-        if st.borrow().instance.is_some() {
+        self.empty_temp_rec_after_variable_run(st)?;
+        if self.without_parts(st) && st.borrow().instance.is_some() {
             self.release_page_variable(st);
+            // GetRecord after a refused Run is not measured.
+            let mut s = st.borrow_mut();
+            if s.close.vetoed() || s.close.vetoed_by_subscriber() {
+                s.released_rec = None;
+            }
         }
         Ok(())
     }
@@ -175,7 +186,7 @@ impl Session {
             assume(Assumption::DialogCloseRefused);
         }
         if vetoed {
-            self.last_error = veto_error(); // main == false: with read_hits DialogCloseRefused
+            self.last_error = veto_error();
         }
         self.mark_closed(st);
         let mut s = st.borrow_mut();
@@ -194,8 +205,10 @@ impl Session {
         self.last_error = if self.ui_state.page_handler_depth == 0 {
             veto_error()
         } else if st.borrow().page_run.is_some() && self.without_parts(st) {
-            assume(Assumption::DialogCloseRefused);
-            veto_error()
+            // Main passes a test that never reads it: the mark goes with the error to its readers (`AlError::read_hits`).
+            let mut e = veto_error();
+            e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
+            e
         } else {
             al_builtins::native::unpinned_error()
         };
@@ -263,14 +276,7 @@ impl Session {
 
     /// The page's Rec becomes a blank record without filters.
     fn blank_page_rec(&mut self, st: &St) {
-        let Some(inst) = st.borrow().instance.clone() else {
-            return;
-        };
-        let object = st.borrow().object as usize;
-        let Some(slot) = self.engine.program.objects[object].rec_slot else {
-            return;
-        };
-        if let Value::Record(r) = inst.borrow().globals[slot].clone() {
+        if let Some(Value::Record(r)) = self.instance_rec(st) {
             let initial = self.initial_fields(r.borrow().table as usize);
             let mut r = r.borrow_mut();
             r.fields = initial;
