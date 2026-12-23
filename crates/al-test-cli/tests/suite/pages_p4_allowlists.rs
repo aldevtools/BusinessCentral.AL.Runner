@@ -21,6 +21,9 @@
 //! `Last` past a full window on any list that starts from the state of `long_view.rs` `last_walks_to_end` (assumption
 //! `last-long-list-code`, corpus PR 2357: the walk does not read the row count, the page's code, parts, extensions,
 //! actions, subscribers or properties) also runs: View40_T, ExtPage45View_T, SubPage45View_T, View101_T, NSub45_T, NMan45_T,
+//! A function column on a page with OnAfterGetRecord, without OnAfterGetCurrRecord and without parts, runs after every row the walk
+//! reads but the first (NFn45_T, NFn25_T; corpus PR 2406, LastOnLongListAfterLastMatrix.al: Shape_NoCurrFn_25Rows_View_LL `s1Log`
+//! = `R20;R21;F21;..;R25;F25`).
 //! NPart45_T, NView101_T, Act45View_T, Cap45View_T, LookupVar101_T, LookupVarEditable45_T, StaticModal45_T. A function column on a page with OnAfterGetCurrRecord and no part runs too (NFnC41_T, NFnFind41_T, NFnCLookup41_T; NFnCPrevious41_T runs the Previous after it, read from the values the walk noted); one on a page without it (NFn45_T), a row trigger
 //! that changes a row of the first window (it shows another value than stored), a control with StyleExpr, and a move before
 //! `Last` on a page with a function column or a part keep main's refusal; an action since the open and a table the
