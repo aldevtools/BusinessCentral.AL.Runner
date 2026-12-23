@@ -6,6 +6,11 @@ table 50100 "NB Row"
     {
         field(1; Id; Integer) { }
         field(2; Name; Text[30]) { }
+        field(3; Total; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NB Line".Qty where(RowId = field(Id)));
+        }
     }
 
     keys

@@ -1,7 +1,7 @@
 //! By-value copies of records and arrays (ADR-010): what a record or array passed by value, or handed to an event,
 //! StartSession or a Variant, becomes. Entry: `Session::record_by_value`.
 
-use crate::{Session, records};
+use crate::{records, Session};
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
@@ -74,11 +74,36 @@ impl Session {
         v
     }
 
+    /// A record a procedure returns does not answer UpdLock after a `FindSet(true)` (corpus-pr2621:"LT FSU Read Isolation
+    /// Tests"). Only a record with that note is copied; every other one is handed back as before.
+    pub(crate) fn returned_record(ret: &Option<RtType>, value: Value) -> Value {
+        match value {
+            Value::Record(rc)
+                if matches!(ret, Some(RtType::Record(..))) && rc.borrow().read_isolation.found_for_update() =>
+            {
+                let mut st = rc.borrow().clone();
+                st.read_isolation.forget_find_for_update();
+                Value::Record(Rc::new(RefCell::new(st)))
+            }
+            other => other,
+        }
+    }
+
+    /// The copy of `rc` a Variant takes: assigned to a Variant, or handed to a Variant parameter of a procedure or an
+    /// event. It alone keeps what ReadIsolation answers after `FindSet(true)` (corpus-pr2621:"LT FSU Read Isolation Tests").
+    pub(crate) fn record_into_variant(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
+        let v = self.record_by_value_unmeasured(rc);
+        if let Value::Record(copy) = &v {
+            copy.borrow_mut().read_isolation = rc.borrow().read_isolation;
+        }
+        v
+    }
+
     /// The by-value copy of `rc` for a parameter of type `param`: a Variant parameter's copy is one whose SecurityFiltering
     /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
     pub(crate) fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
         if matches!(param, RtType::Variant) {
-            let copy = self.record_by_value_unmeasured(rc);
+            let copy = self.record_into_variant(rc);
             crate::consistent_marks::page_view_into_variant(rc, &copy);
             copy
         } else {
@@ -89,13 +114,18 @@ impl Session {
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
-    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
+    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, ty: &RtType) -> Value {
+        let variants = matches!(ty, RtType::Array(_, item) if matches!(**item, RtType::Variant));
         let items: Vec<Value> = a
             .borrow()
             .iter()
             .map(|v| match v {
                 Value::Record(rc) => {
-                    let copy = self.record_by_value_unmeasured(rc);
+                    let copy = if variants {
+                        self.record_into_variant(rc)
+                    } else {
+                        self.record_by_value_unmeasured(rc)
+                    };
                     if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
                         c.borrow_mut().security_filtering_not_measured();
                     }

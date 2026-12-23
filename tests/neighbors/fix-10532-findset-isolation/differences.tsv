@@ -28,7 +28,6 @@ NB FindSet Isolation Tests::SetReadCommittedThenFindSetTrue	ASSUMED findset-for-
 NB FindSet Isolation Tests::SetReadUncommittedThenFindSetTrue	ASSUMED findset-for-update-read-isolation (corpus PR 2621)
 NB FindSet Isolation Tests::SetRepeatableReadThenFindSetTrue	ASSUMED findset-for-update-read-isolation (corpus PR 2621)
 NB FindSet Isolation Tests::SetTableAfterRecordRefFindSetTrue	ASSUMED findset-for-update-read-isolation (corpus PR 2621)
-NB FindSet Isolation Tests::SetUpdLockThenFindSetTrue	ASSUMED findset-for-update-read-isolation (corpus PR 2621)
 NB FindSet Isolation Tests::WriteTxAfterFindSetTrue	ASSUMED findset-for-update-read-isolation (corpus PR 2621)
 NB FindSet Isolation Tests::WriteTxFindSetTrueCommitFindFirst	ASSUMED findset-for-update-read-isolation (corpus PR 2621)
 NB FindSet Isolation Tests::WriteTxFindSetTrueCommitFindSet	ASSUMED findset-for-update-read-isolation (corpus PR 2621)

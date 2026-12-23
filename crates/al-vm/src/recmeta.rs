@@ -565,7 +565,10 @@ impl Session {
                 let i = if is_iso && r.read_isolation.found_for_update() {
                     // A FindSet(true) on a database table answers UpdLock from then on, whatever level was assigned before
                     // (corpus PR 2060, record/filters/ByValueHandOnView.al `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop`).
-                    assume(Assumption::FindsetForUpdateReadIsolation);
+                    // A record whose assigned level is UpdLock answers it without the assumption.
+                    if r.read_isolation.assigned() != ISOLATION_UPDLOCK {
+                        assume(Assumption::FindsetForUpdateReadIsolation);
+                    }
                     ISOLATION_UPDLOCK
                 } else if is_iso {
                     r.read_isolation.assigned()
