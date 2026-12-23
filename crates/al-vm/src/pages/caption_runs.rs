@@ -1,12 +1,9 @@
 //! How many times a page open runs the CaptionClass expressions of its source table's fields with an empty record (al-runner
-//! issue 5870), where the corpus pins it.
-//!
-//! How many times a page open runs the CaptionClass expressions with an empty record, where the
-//! corpus pins it, and the runs where it does not (refused when an expression leaves a trace:
-//! `effects.rs`, a dialog, an error or a let-through Record write raised in a run,
-//! `caption_dialog_refusal` and `caption_write_refusal`, the latter called by the Record method path
-//! in `ctx.rs`; one refusal text, `caption_count_refusal`). Entries: `caption_empty_runs_pinned`,
-//! `run_caption_empty_unpinned`.
+//! issues 5870 and 11286): what the corpus pins (`caption_empty_runs_pinned`), else the measured cell of the page type, way to
+//! open it and place of a part (`caption_open_cell`), else 20. A run that can leave a trace is refused without a pin
+//! (`effects.rs`; a dialog, an error or a let-through Record write raised in a run, `caption_dialog_refusal` and
+//! `caption_write_refusal`, the latter called by the Record method path in `ctx.rs`; one refusal text,
+//! `caption_count_refusal`). Entries: `run_caption_open_empty_runs`, `run_caption_empty_unpinned`.
 
 use super::*;
 
