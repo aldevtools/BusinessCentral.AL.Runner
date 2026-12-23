@@ -49,6 +49,7 @@ pub(crate) struct RecordNode {
     assigned: bool,
     inserted: bool,
     holds_own_insert: bool,
+    row_id: Option<[u8; 16]>,
     fields_from_other: bool,
     copied_in: bool,
     array_element: bool,
@@ -148,7 +149,6 @@ struct BufferNode {
 struct VersionNode {
     version: i64,
     key: Vec<Frozen>,
-    system_id: Option<[u8; 16]>,
     how: al_builtins::value::VersionHow,
     table_written: al_builtins::value::TableWritten,
     company: Option<String>,
@@ -162,7 +162,6 @@ struct VersionNode {
     failed_insert_hook: al_builtins::value::DatabaseHookEffect,
     failed_insert_before_copy: bool,
     deleted: bool,
-    cleared: bool,
     fields_replaced: bool,
     carried_from: Option<al_builtins::value::VersionVia>,
 }
@@ -245,6 +244,7 @@ impl Walker<'_> {
             assigned,
             inserted,
             holds_own_insert,
+            row_id,
             fields_from_other,
             copied_in,
             array_element,
@@ -368,6 +368,7 @@ impl Walker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             holds_own_insert: *holds_own_insert,
+            row_id: *row_id,
             fields_from_other: *fields_from_other,
             copied_in: *copied_in,
             array_element: *array_element,
@@ -459,14 +460,12 @@ impl Walker<'_> {
             failed_insert_hook,
             failed_insert_before_copy,
             deleted,
-            cleared,
             fields_replaced,
             carried_from,
         } = e;
         let VersionSource {
             version,
             key,
-            system_id,
             how,
             table_written,
             company,
@@ -479,7 +478,6 @@ impl Walker<'_> {
         Ok(VersionNode {
             version: *version,
             key: self.field_values(key, &format!("{path} row version key"))?,
-            system_id: *system_id,
             how: *how,
             table_written: *table_written,
             company: company.clone(),
@@ -493,7 +491,6 @@ impl Walker<'_> {
             failed_insert_hook: *failed_insert_hook,
             failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
-            cleared: *cleared,
             fields_replaced: *fields_replaced,
             carried_from: *carried_from,
         })
@@ -562,6 +559,7 @@ impl Maker<'_> {
             assigned,
             inserted,
             holds_own_insert,
+            row_id,
             fields_from_other,
             copied_in,
             array_element,
@@ -619,6 +617,7 @@ impl Maker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             holds_own_insert: *holds_own_insert,
+            row_id: *row_id,
             fields_from_other: *fields_from_other,
             copied_in: *copied_in,
             array_element: *array_element,
@@ -687,7 +686,6 @@ impl Maker<'_> {
             source: Rc::new(VersionSource {
                 version: e.version,
                 key: Rc::from(self.field_values(&e.key)),
-                system_id: e.system_id,
                 how: e.how,
                 table_written: e.table_written,
                 company: e.company.clone(),
@@ -702,7 +700,6 @@ impl Maker<'_> {
             failed_insert_hook: e.failed_insert_hook,
             failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
-            cleared: e.cleared,
             fields_replaced: e.fields_replaced,
             carried_from: e.carried_from,
         }

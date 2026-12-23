@@ -1697,7 +1697,12 @@ impl Session {
         let mut r = rec.borrow_mut();
         let same_table = src_table == t.object as usize;
         if init_pk && same_table {
+            // The version comes over, not the SystemId of its row: BC compares Rec's with the one of the row the buffer held
+            // before, and with none when the source holds no version (corpus PR 2555, not yet pinned: `GetTfKey`,
+            // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
+            let row_id = r.row_id.filter(|_| crate::version_entry::row_version(&t, &src_fields) != 0);
             r.take_buffer_marks(&src.borrow());
+            r.row_id = row_id;
         }
         crate::platform::relation_field_no_readers::transferred(
             &engine,
@@ -2482,6 +2487,8 @@ impl Session {
             let copy = {
                 let r = rec.borrow();
                 RecordState {
+                    row_id: (self.engine.tables[r.table as usize].as_deref())
+                        .and_then(|t| crate::version_entry::held_row_id(t, &row)),
                     fields: row.into(),
                     // The caller's filters and current key stay: the Rec and xRec of the modify events show them (corpus
                     // corpus:"LT K12 XRec Modify Event"/Y7408_Matrix_ModifyFalse_ModifyAll_Rename#'ModifyAll(true) under a filter' `ModifyAll(true) under a filter`, al-runner issue 7408).

@@ -439,14 +439,12 @@ impl<'a> Render<'a> {
             failed_insert_hook,
             failed_insert_before_copy,
             deleted,
-            cleared,
             fields_replaced,
             carried_from,
         } = h;
         let al_builtins::value::VersionSource {
             version,
             key,
-            system_id,
             how,
             table_written,
             company,
@@ -483,14 +481,13 @@ impl<'a> Render<'a> {
             failed_insert_hook,
             failed_insert_before_copy,
             deleted,
-            cleared,
             fields_replaced,
             carried_from,
         );
         format!(
             "{} {}",
             self.version_of(temp, *version),
-            content(&((key, system_id, how, table_written, company), stamped, held)),
+            content(&((key, how, table_written, company), stamped, held)),
         )
     }
 

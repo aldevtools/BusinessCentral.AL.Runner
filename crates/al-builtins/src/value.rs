@@ -762,6 +762,10 @@ pub struct RecordState {
     /// it, and `:=`, `Copy`, RecordRef.SetTable and every clone carry it. Read only by al-vm `records/restamped.rs`
     /// `committed_find_served`.
     pub holds_own_insert: bool,
+    /// The SystemId of the row whose version the buffer holds, `None` when it holds none (al-vm `version_entry.rs`
+    /// `held_row_id`). A read or write of a row sets it, a copy of the buffer brings the source's, `Clear` ends it, `Init`
+    /// keeps it. Read only by al-vm `Session::modify_before_insert_write`.
+    pub row_id: Option<[u8; 16]>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
@@ -1043,7 +1047,6 @@ impl VersionEntry {
             failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: false,
             deleted: false,
-            cleared: false,
             fields_replaced: false,
             carried_from: None,
         }))
@@ -1059,7 +1062,6 @@ impl VersionEntry {
             failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
-            cleared: h.cleared,
             fields_replaced: h.fields_replaced,
             carried_from: Some(h.via),
         }))
@@ -1096,9 +1098,6 @@ pub struct HeldVersion {
     pub failed_insert_before_copy: bool,
     /// The variable deleted its row since.
     pub deleted: bool,
-    /// `Clear` ran on the variable since. Read only by al-vm `Session::modify_before_insert_write`; every other reader
-    /// of the version still sees it.
-    pub cleared: bool,
     /// Another record's fields replaced the buffer's since it got the version, by a writer that keeps the version
     /// (al-vm `Session::note_fields_from_other_record`: RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter, TransferFields; a copy keeps it).
     pub fields_replaced: bool,
@@ -1113,8 +1112,6 @@ pub struct VersionSource {
     pub version: i64,
     /// The primary key of the row it is the version of, at the read or write (the buffer's key may move since).
     pub key: Rc<[Value]>,
-    /// The SystemId of that row (`None`: the null Guid).
-    pub system_id: Option<[u8; 16]>,
     /// The read or the write that gave it.
     pub how: VersionHow,
     /// What the open transaction had written to the table then (the buffer's own write included).
@@ -1407,9 +1404,10 @@ impl RecordState {
         self.take_buffer_marks(src);
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`).
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
         self.holds_own_insert = src.holds_own_insert;
+        self.row_id = src.row_id;
     }
 
     /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
@@ -2882,7 +2880,6 @@ mod version_entry_tests {
         let mut e = VersionEntry::own(VersionSource {
             version: 7,
             key: key.into(),
-            system_id: None,
             how: VersionHow::Get,
             table_written: TableWritten::Written,
             company: Some("CRONUS".into()),

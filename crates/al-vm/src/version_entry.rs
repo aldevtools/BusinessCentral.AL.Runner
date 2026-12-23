@@ -91,6 +91,13 @@ pub(crate) fn system_id_of(t: &TableDef, row: &[Value]) -> Option<[u8; 16]> {
     }
 }
 
+/// [`RecordState::row_id`] of a buffer that just read or wrote `row` of table `t`: `None` for a row without a row version,
+/// which a temporary table holds after the Insert of a buffer that never held one (corpus PR 2555, not yet pinned:
+/// `TmpIns` holds none, `TmpGet` holds the version `:=` brought into the temporary record).
+pub(crate) fn held_row_id(t: &TableDef, row: &[Value]) -> Option<[u8; 16]> {
+    system_id_of(t, row).filter(|_| row_version(t, row) != 0)
+}
+
 impl Session {
     /// A LockTable of `table` through `rec` counts as a write of the table (R1 :621, R1b :643; through a Record
     /// variable).
@@ -130,14 +137,13 @@ impl Session {
         &self,
         table: u32,
         company: &Option<String>,
-        (version, key, system_id): (i64, Rc<[Value]>, Option<[u8; 16]>),
+        (version, key): (i64, Rc<[Value]>),
         how: VersionHow,
         table_written: TableWritten,
     ) -> VersionSource {
         VersionSource {
             version,
             key,
-            system_id,
             how,
             table_written,
             company: company.clone(),
@@ -203,12 +209,11 @@ impl Session {
         &self,
         t: &TableDef,
         rec: &Rec,
-        row: &[Value],
+        version: Option<&Value>,
         read: (bool, bool, Option<VersionHow>),
         pk: &Rc<[Value]>,
     ) -> VersionEntry {
         let r = rec.borrow();
-        let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let Some(Value::BigInteger(v)) = version else {
             return VersionEntry::default();
         };
@@ -223,13 +228,7 @@ impl Session {
             _ => VersionHow::OtherRead,
         };
         let written = self.tx.open.table_writes.of(t.object, &r.company);
-        VersionEntry::own(self.stamp(
-            t.object,
-            &r.company,
-            (*v, Rc::clone(pk), system_id_of(t, row)),
-            how,
-            written,
-        ))
+        VersionEntry::own(self.stamp(t.object, &r.company, (*v, Rc::clone(pk)), how, written))
     }
 
     /// Stamps the version the variable's own write `how` just gave `rec`. `before`: the table's verdict before the
@@ -239,6 +238,7 @@ impl Session {
             return;
         };
         let mut r = rec.borrow_mut();
+        r.row_id = held_row_id(t, &r.fields);
         let Value::BigInteger(v) = r.fields[i] else {
             return;
         };
@@ -257,8 +257,7 @@ impl Session {
             None => self.tx.open.table_writes.of(t.object, &company),
         };
         let key = t.primary_key_shared(&r.fields);
-        let id = system_id_of(t, &r.fields);
-        r.version_entry = VersionEntry::own(self.stamp(t.object, &company, (v, key, id), how, written));
+        r.version_entry = VersionEntry::own(self.stamp(t.object, &company, (v, key), how, written));
     }
 
     /// The variable's own Modify of `rec` was written: the row it wrote (`last_modify`) and its version's entry.

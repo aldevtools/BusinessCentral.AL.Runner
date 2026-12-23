@@ -1812,7 +1812,8 @@ impl Session {
         let passes = self.row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
-        let entry = self.load_version_entry(&t, rec, &row, (via_get, via_sysid, find_how), &pk);
+        let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
+        let row_id = crate::version_entry::held_row_id(&t, &row);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
         let company = rec.borrow().company.clone();
@@ -1831,6 +1832,7 @@ impl Session {
             self.relation_field_no_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
+            r.row_id = row_id;
             r.own_read = own_read;
         }
         self.note_replayed_load(rec);

@@ -1146,8 +1146,7 @@ impl Session {
                 e.source.how == VersionHow::OwnInsert
                     || table.is_some_and(|t| same_key(&e.source.key, &t.primary_key(&r.fields)))
             };
-            let held = r.version_entry.0.as_ref().is_some_and(|e| !e.cleared);
-            (held, own.is_some_and(deletes))
+            (r.row_id.is_some(), own.is_some_and(deletes))
         };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
@@ -1897,8 +1896,7 @@ impl Session {
         let d = self.frames.len().checked_sub(1);
         let another_id = {
             let r = rec.borrow();
-            let held = r.version_entry.0.as_ref().and_then(|e| e.source.system_id);
-            system_id_of(t, &r.fields).is_some_and(|id| held != Some(id))
+            system_id_of(t, &r.fields).is_some_and(|id| r.row_id.is_some_and(|held| held != id))
         };
         let raises = (self.write_calls.borrow().iter()).any(|c| {
             let open = c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get();
