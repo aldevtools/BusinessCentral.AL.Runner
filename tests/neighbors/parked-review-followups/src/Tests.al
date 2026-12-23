@@ -1,0 +1,793 @@
+table 50780 "NHL Line"
+{
+    fields { field(1; "No."; Code[10]) { } field(2; Head; Code[10]) { } field(3; Quantity; Decimal) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 50781 "NHL Head"
+{
+    fields { field(1; "No."; Code[10]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 50780 "NHL Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NHL Line";
+    layout { area(Content) { repeater(Rows) { field(Quantity; Rec.Quantity) { } field(Note; NoteText) { } } } }
+    var NoteText: Text[30];
+}
+
+page 50781 "NHL Line Card"
+{
+    PageType = CardPart;
+    SourceTable = "NHL Line";
+    layout { area(Content) { field(Quantity; Rec.Quantity) { } field(Note; NoteText) { } } }
+    var NoteText: Text[30];
+}
+
+page 50782 "NHL Card"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+    layout
+    {
+        area(Content)
+        {
+            group(Off)
+            {
+                Editable = false;
+                part(Const1; "NHL Lines") { SubPageLink = Head = const('H1'); }
+                part(View1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = sorting("No."); }
+                part(CardView1; "NHL Line Card") { SubPageLink = Head = field("No."); SubPageView = sorting("No."); }
+                part(EnTrue; "NHL Lines") { SubPageLink = Head = field("No."); Enabled = true; }
+                part(ConstEdTrue; "NHL Lines") { SubPageLink = Head = const('H1'); Editable = true; }
+                part(CardConst; "NHL Line Card") { SubPageLink = Head = const('H1'); }
+                part(CardEnTrue; "NHL Line Card") { SubPageLink = Head = field("No."); Enabled = true; }
+            }
+            group(En)
+            {
+                Enabled = false;
+                part(Const2; "NHL Lines") { SubPageLink = Head = const('H1'); }
+                part(View2; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = sorting("No."); }
+                part(CardView2; "NHL Line Card") { SubPageLink = Head = field("No."); SubPageView = sorting("No."); }
+                part(EdTrue; "NHL Lines") { SubPageLink = Head = field("No."); Editable = true; }
+                part(ConstEnTrue; "NHL Lines") { SubPageLink = Head = const('H1'); Enabled = true; }
+            }
+        }
+    }
+}
+
+page 50783 "NHL Doc"
+{
+    PageType = Document;
+    SourceTable = "NHL Head";
+    layout
+    {
+        area(Content)
+        {
+            group(Off)
+            {
+                Editable = false;
+                part(Const1; "NHL Lines") { SubPageLink = Head = const('H1'); }
+                part(View1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = sorting("No."); }
+            }
+        }
+    }
+}
+
+page 50784 "NHL NoSrc"
+{
+    PageType = Card;
+    layout
+    {
+        area(Content)
+        {
+            group(Off)
+            {
+                Editable = false;
+                part(Const1; "NHL Lines") { SubPageLink = Head = const('H1'); }
+                part(Expr1; "NHL Lines") { Editable = Flag; }
+                part(CardConst; "NHL Line Card") { SubPageLink = Head = const('H1'); }
+                part(ExprLinked; "NHL Lines") { SubPageLink = Head = const('H1'); Editable = Flag; }
+                part(Both; "NHL Lines") { Editable = Flag; Enabled = true; }
+            }
+            group(En)
+            {
+                Enabled = false;
+                part(Const2; "NHL Lines") { SubPageLink = Head = const('H1'); }
+            }
+        }
+    }
+    trigger OnOpenPage() begin Flag := true; end;
+    var Flag: Boolean;
+}
+
+page 50785 "NHL EdF Card"
+{
+    PageType = Card;
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NHL Lines") {  }
+            part(CardP; "NHL Line Card") {  }
+            part(LinesTrue; "NHL Lines") { Editable = true; }
+            part(CardTrue; "NHL Line Card") { Editable = true; }
+            part(Const; "NHL Lines") { SubPageLink = Head = const('H1'); }
+            part(LinesEn; "NHL Lines") { Enabled = true; }
+        }
+    }
+}
+
+page 50786 "NHL EdF Doc"
+{
+    PageType = Document;
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NHL Lines") {  }
+            part(CardP; "NHL Line Card") {  }
+            part(LinesTrue; "NHL Lines") { Editable = true; }
+            part(CardTrue; "NHL Line Card") { Editable = true; }
+            part(Const; "NHL Lines") { SubPageLink = Head = const('H1'); }
+            part(LinesEn; "NHL Lines") { Enabled = true; }
+        }
+    }
+}
+
+page 50787 "NHL EdF Plus"
+{
+    PageType = ListPlus;
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NHL Lines") {  }
+            part(CardP; "NHL Line Card") {  }
+            part(LinesTrue; "NHL Lines") { Editable = true; }
+            part(CardTrue; "NHL Line Card") { Editable = true; }
+            part(Const; "NHL Lines") { SubPageLink = Head = const('H1'); }
+            part(LinesEn; "NHL Lines") { Enabled = true; }
+        }
+    }
+}
+
+page 50788 "NHL EdF Locked"
+{
+    PageType = Card;
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NHL Lines") {  }
+        }
+    }
+    trigger OnOpenPage() begin CurrPage.Editable(false); end;
+}
+
+page 50789 "NHL EdF Src"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NHL Lines") {  }
+        }
+    }
+}
+
+// Parts a page extension adds: no cell measures them, main's answer stays.
+page 50791 "NHL Ext Card"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+    layout { area(Content) { group(Off) { Editable = false; field(No; Rec."No.") { } } } }
+}
+
+pageextension 50792 "NHL Ext Card Parts" extends "NHL Ext Card"
+{
+    layout { addlast(Off) { part(Added; "NHL Lines") { SubPageLink = Head = const('H1'); } } }
+}
+
+page 50793 "NHL EdF Ext"
+{
+    PageType = Card;
+    Editable = false;
+    layout { area(Content) { group(G) { } } }
+}
+
+pageextension 50794 "NHL EdF Ext Parts" extends "NHL EdF Ext"
+{
+    layout { addlast(Content) { part(Added; "NHL Lines") { } } }
+}
+
+codeunit 50790 "NHL Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Init()
+    var
+        Line: Record "NHL Line";
+        Head: Record "NHL Head";
+    begin
+        Line.DeleteAll();
+        Head.DeleteAll();
+        Head."No." := 'H1';
+        Head.Insert();
+        Line."No." := 'L1';
+        Line.Head := 'H1';
+        Line.Quantity := 8;
+        Line.Insert();
+    end;
+
+    [Test]
+    procedure Off_Card_Const1()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const1.Quantity.Editable()) <> 'No' then
+            Error('Off_Card_Const1: got %1, want No', Format(TP.Const1.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Card_Const1_Note()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const1.Note.Editable()) <> 'No' then
+            Error('Off_Card_Const1_Note: got %1, want No', Format(TP.Const1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Card_View1()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.View1.Quantity.Editable()) <> 'No' then
+            Error('Off_Card_View1: got %1, want No', Format(TP.View1.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Card_View1_Note()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.View1.Note.Editable()) <> 'No' then
+            Error('Off_Card_View1_Note: got %1, want No', Format(TP.View1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Card_CardView1()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardView1.Quantity.Editable()) <> 'No' then
+            Error('Off_Card_CardView1: got %1, want No', Format(TP.CardView1.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Card_CardView1_Note()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardView1.Note.Editable()) <> 'No' then
+            Error('Off_Card_CardView1_Note: got %1, want No', Format(TP.CardView1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Card_EnTrue()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnTrue.Quantity.Editable()) <> 'No' then
+            Error('Off_Card_EnTrue: got %1, want No', Format(TP.EnTrue.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Card_EnTrue_Note()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnTrue.Note.Editable()) <> 'No' then
+            Error('Off_Card_EnTrue_Note: got %1, want No', Format(TP.EnTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_NoSrc_Const1()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const1.Quantity.Editable()) <> 'No' then
+            Error('Off_NoSrc_Const1: got %1, want No', Format(TP.Const1.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Off_NoSrc_Const1_Note()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const1.Note.Editable()) <> 'No' then
+            Error('Off_NoSrc_Const1_Note: got %1, want No', Format(TP.Const1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_NoSrc_Expr1()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Expr1.Quantity.Editable()) <> 'No' then
+            Error('Off_NoSrc_Expr1: got %1, want No', Format(TP.Expr1.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Off_NoSrc_Expr1_Note()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Expr1.Note.Editable()) <> 'No' then
+            Error('Off_NoSrc_Expr1_Note: got %1, want No', Format(TP.Expr1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure En_Const2()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const2.Quantity.Enabled()) <> 'No' then
+            Error('En_Const2: got %1, want No', Format(TP.Const2.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure En_View2()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.View2.Quantity.Enabled()) <> 'No' then
+            Error('En_View2: got %1, want No', Format(TP.View2.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure En_CardView2()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardView2.Quantity.Enabled()) <> 'No' then
+            Error('En_CardView2: got %1, want No', Format(TP.CardView2.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure En_EdTrue()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EdTrue.Quantity.Enabled()) <> 'No' then
+            Error('En_EdTrue: got %1, want No', Format(TP.EdTrue.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure EdF_Card_Lines_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Lines.Note.Editable()) <> 'No' then
+            Error('EdF_Card_Lines_OpenEdit: got %1, want No', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Card_Lines_OpenView()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.Lines.Note.Editable()) <> 'No' then
+            Error('EdF_Card_Lines_OpenView: got %1, want No', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Card_CardP_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardP.Note.Editable()) <> 'No' then
+            Error('EdF_Card_CardP_OpenEdit: got %1, want No', Format(TP.CardP.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Card_CardP_OpenView()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CardP.Note.Editable()) <> 'No' then
+            Error('EdF_Card_CardP_OpenView: got %1, want No', Format(TP.CardP.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Card_LinesTrue_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'No' then
+            Error('EdF_Card_LinesTrue_OpenEdit: got %1, want No', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Card_LinesTrue_OpenView()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'No' then
+            Error('EdF_Card_LinesTrue_OpenView: got %1, want No', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Doc_Lines_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Lines.Note.Editable()) <> 'No' then
+            Error('EdF_Doc_Lines_OpenEdit: got %1, want No', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Doc_Lines_OpenView()
+    var
+        TP: TestPage "NHL EdF Doc";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.Lines.Note.Editable()) <> 'No' then
+            Error('EdF_Doc_Lines_OpenView: got %1, want No', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Doc_CardP_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardP.Note.Editable()) <> 'No' then
+            Error('EdF_Doc_CardP_OpenEdit: got %1, want No', Format(TP.CardP.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Doc_CardP_OpenView()
+    var
+        TP: TestPage "NHL EdF Doc";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CardP.Note.Editable()) <> 'No' then
+            Error('EdF_Doc_CardP_OpenView: got %1, want No', Format(TP.CardP.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Doc_LinesTrue_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'No' then
+            Error('EdF_Doc_LinesTrue_OpenEdit: got %1, want No', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Doc_LinesTrue_OpenView()
+    var
+        TP: TestPage "NHL EdF Doc";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'No' then
+            Error('EdF_Doc_LinesTrue_OpenView: got %1, want No', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Plus_Lines_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Plus";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Lines.Note.Editable()) <> 'No' then
+            Error('EdF_Plus_Lines_OpenEdit: got %1, want No', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Plus_Lines_OpenView()
+    var
+        TP: TestPage "NHL EdF Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.Lines.Note.Editable()) <> 'No' then
+            Error('EdF_Plus_Lines_OpenView: got %1, want No', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Plus_CardP_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Plus";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardP.Note.Editable()) <> 'No' then
+            Error('EdF_Plus_CardP_OpenEdit: got %1, want No', Format(TP.CardP.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Plus_CardP_OpenView()
+    var
+        TP: TestPage "NHL EdF Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CardP.Note.Editable()) <> 'No' then
+            Error('EdF_Plus_CardP_OpenView: got %1, want No', Format(TP.CardP.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Plus_LinesTrue_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Plus";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'No' then
+            Error('EdF_Plus_LinesTrue_OpenEdit: got %1, want No', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure EdF_Plus_LinesTrue_OpenView()
+    var
+        TP: TestPage "NHL EdF Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'No' then
+            Error('EdF_Plus_LinesTrue_OpenView: got %1, want No', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Off_ConstEdTrue()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.ConstEdTrue.Note.Editable()) <> 'Yes' then
+            Error('Keep_Off_ConstEdTrue: got %1, want Yes', Format(TP.ConstEdTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Off_CardConst()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardConst.Note.Editable()) <> 'Yes' then
+            Error('Keep_Off_CardConst: got %1, want Yes', Format(TP.CardConst.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Off_CardEnTrue()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardEnTrue.Note.Editable()) <> 'Yes' then
+            Error('Keep_Off_CardEnTrue: got %1, want Yes', Format(TP.CardEnTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_En_ConstEnTrue()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.ConstEnTrue.Quantity.Enabled()) <> 'Yes' then
+            Error('Keep_En_ConstEnTrue: got %1, want Yes', Format(TP.ConstEnTrue.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Keep_Doc_Const1()
+    var
+        TP: TestPage "NHL Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const1.Note.Editable()) <> 'Yes' then
+            Error('Keep_Doc_Const1: got %1, want Yes', Format(TP.Const1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Doc_View1()
+    var
+        TP: TestPage "NHL Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.View1.Note.Editable()) <> 'Yes' then
+            Error('Keep_Doc_View1: got %1, want Yes', Format(TP.View1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_NoSrc_CardConst()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardConst.Note.Editable()) <> 'Yes' then
+            Error('Keep_NoSrc_CardConst: got %1, want Yes', Format(TP.CardConst.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_NoSrc_ExprLinked()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.ExprLinked.Note.Editable()) <> 'Yes' then
+            Error('Keep_NoSrc_ExprLinked: got %1, want Yes', Format(TP.ExprLinked.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_NoSrc_Both()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Both.Note.Editable()) <> 'Yes' then
+            Error('Keep_NoSrc_Both: got %1, want Yes', Format(TP.Both.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_NoSrc_Enabled()
+    var
+        TP: TestPage "NHL NoSrc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const2.Quantity.Enabled()) <> 'Yes' then
+            Error('Keep_NoSrc_Enabled: got %1, want Yes', Format(TP.Const2.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Keep_EdF_CardTrue()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CardTrue.Note.Editable()) <> 'Yes' then
+            Error('Keep_EdF_CardTrue: got %1, want Yes', Format(TP.CardTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_EdF_Const()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Const.Note.Editable()) <> 'Yes' then
+            Error('Keep_EdF_Const: got %1, want Yes', Format(TP.Const.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_EdF_LinesEn()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.LinesEn.Note.Editable()) <> 'Yes' then
+            Error('Keep_EdF_LinesEn: got %1, want Yes', Format(TP.LinesEn.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_EdF_Locked()
+    var
+        TP: TestPage "NHL EdF Locked";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Lines.Note.Editable()) <> 'Yes' then
+            Error('Keep_EdF_Locked: got %1, want Yes', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_EdF_SourceTable()
+    var
+        TP: TestPage "NHL EdF Src";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Lines.Note.Editable()) <> 'Yes' then
+            Error('Keep_EdF_SourceTable: got %1, want Yes', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Off_ExtensionPart()
+    var
+        TP: TestPage "NHL Ext Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Added.Note.Editable()) <> 'Yes' then
+            Error('Keep_Off_ExtensionPart: got %1, want Yes', Format(TP.Added.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_EdF_ExtensionPart()
+    var
+        TP: TestPage "NHL EdF Ext";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Added.Note.Editable()) <> 'Yes' then
+            Error('Keep_EdF_ExtensionPart: got %1, want Yes', Format(TP.Added.Note.Editable()));
+    end;
+}
