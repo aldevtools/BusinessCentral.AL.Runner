@@ -467,6 +467,123 @@ codeunit 50110 "BVR Tests"
     end;
 
     [Test]
+    procedure DataItem_Own_Plain_Key()
+    begin
+        Cell := 'DataItem_Own_Plain_Key';
+        DataItemOwn('', false);
+    end;
+
+    [Test]
+    procedure DataItem_Own_Plain_UpdLock_Key()
+    begin
+        Cell := 'DataItem_Own_Plain_UpdLock_Key';
+        DataItemOwn('UpdLock', false);
+    end;
+
+    [Test]
+    procedure DataItem_Own_Loaded_Key()
+    begin
+        Cell := 'DataItem_Own_Loaded_Key';
+        DataItemOwn('', true);
+    end;
+
+    [Test]
+    procedure DataItem_Own_Loaded_UpdLock_Key()
+    begin
+        Cell := 'DataItem_Own_Loaded_UpdLock_Key';
+        DataItemOwn('UpdLock', true);
+    end;
+
+    [Test]
+    procedure DataItem_OtherInstance_Loaded_Key()
+    begin
+        Cell := 'DataItem_OtherInstance_Loaded_Key';
+        DataItemOther('', true);
+    end;
+
+    [Test]
+    procedure DataItem_OtherInstance_Loaded_UpdLock_Key()
+    begin
+        Cell := 'DataItem_OtherInstance_Loaded_UpdLock_Key';
+        DataItemOther('UpdLock', true);
+    end;
+
+    [Test]
+    procedure DataItem_Nested_Loaded_Key()
+    begin
+        Cell := 'DataItem_Nested_Loaded_Key';
+        NestedItem('', true);
+    end;
+
+    [Test]
+    procedure DataItem_Nested_Own_Plain_Key()
+    begin
+        Cell := 'DataItem_Nested_Own_Plain_Key';
+        NestedOwn('', false);
+    end;
+
+    [Test]
+    procedure DataItem_Nested_Own_Loaded_Key()
+    begin
+        Cell := 'DataItem_Nested_Own_Loaded_Key';
+        NestedOwn('', true);
+    end;
+
+    [Test]
+    procedure DataItem_Nested_Own_Loaded_UpdLock_Key()
+    begin
+        Cell := 'DataItem_Nested_Own_Loaded_UpdLock_Key';
+        NestedOwn('UpdLock', true);
+    end;
+
+    local procedure DataItemOwn(Level: Text; Loaded: Boolean)
+    var
+        Log: Codeunit "BVR Log";
+        CallerReport: Report "BVR Report";
+    begin
+        Seed();
+        Log.Start('Key', Level, Loaded);
+        Log.SetOwn();
+        CallerReport.Run();
+        Show(Log.Get());
+    end;
+
+    local procedure DataItemOther(Level: Text; Loaded: Boolean)
+    var
+        Log: Codeunit "BVR Log";
+        CallerReport: Report "BVR Report";
+    begin
+        Seed();
+        Log.Start('Key', Level, Loaded);
+        Log.SetOther();
+        CallerReport.Run();
+        Show(Log.Get());
+    end;
+
+    local procedure NestedItem(Level: Text; Loaded: Boolean)
+    var
+        Log: Codeunit "BVR Log";
+        CallerReport: Report "BVR Nested Report";
+    begin
+        Seed();
+        Log.Start('Key', Level, Loaded);
+        CallerReport.Run();
+        Show(Log.Get());
+    end;
+
+    local procedure NestedOwn(Level: Text; Loaded: Boolean)
+    var
+        Log: Codeunit "BVR Log";
+        CallerReport: Report "BVR Nested Report";
+    begin
+        Seed();
+        Log.Start('Key', Level, Loaded);
+        Log.SetOwn();
+        CallerReport.Run();
+        Show(Log.Get());
+    end;
+
+    [Test]
     procedure DataItem_Plain()
     begin
         Cell := 'DataItem_Plain';
