@@ -444,6 +444,7 @@ impl Session {
 
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
+        let tree_stood_on = self.var_tree_stood_on(st)?;
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
         st.borrow_mut().window.eof = false;
@@ -613,6 +614,13 @@ impl Session {
         if opening && walked == 0 && end_reached && !moved_open && self.opens_on_the_last_row_reading_up(st)? {
             return self.read_rows_up_from_the_landed_last_row(st, keys, start);
         }
+        let long_tree_short = match &tree_stood_on {
+            Some(row) if end_reached => {
+                Self::var_tree_short_view(row, &keys)?;
+                true
+            }
+            _ => false,
+        };
         // Back on the row the cursor is on. A page that serves its rows from triggers steps back
         // through them: the row is not necessarily in the table.
         if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
@@ -735,6 +743,7 @@ impl Session {
         if (end_reached || (opening && self.declares(st, "onaftergetcurrrecord")))
             && !self.reads_as_part(st)
             && !one_row_read_once
+            && !long_tree_short
             && !st.borrow().lookup_left.next_plain()
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -2350,6 +2359,7 @@ impl Session {
                     at = self.nav_next(st, 1)?;
                 }
             }
+            self.var_tree_parts_after_miss(st)?;
             rec.borrow_mut().fields = before_fields.into();
             let mut s = st.borrow_mut();
             s.cursor = before_cursor;

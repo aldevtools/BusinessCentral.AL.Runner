@@ -1,0 +1,396 @@
+table 50200 "TV Row"
+{
+    fields
+    {
+        field(1; "Group Code"; Code[10]) { }
+        field(2; "Entry No."; Integer) { }
+        field(3; Level; Integer) { }
+        field(4; Name; Text[30]) { }
+    }
+    keys { key(PK; "Group Code", "Entry No.") { Clustered = true; } }
+}
+codeunit 50201 "TV Log"
+{
+    SingleInstance = true;
+    var
+        Reads: Integer;
+    procedure Add()
+    begin
+        Reads += 1;
+    end;
+    procedure Take() Result: Integer
+    begin
+        Result := Reads;
+        Reads := 0;
+    end;
+}
+page 50202 "TV Facts"
+{
+    PageType = CardPart;
+    SourceTable = "TV Row";
+    layout { area(Content) { field(Name; Rec.Name) { } } }
+}
+
+page 50203 "TV Tree"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+    
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = CollapseAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+            area(FactBoxes)
+            {
+                part(Facts; "TV Facts") { SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No."); }
+            }
+    }
+    var
+        IndentVar: Integer;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        Log.Add();
+    end;
+}
+
+page 50204 "TV Tree ExpandAll"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+    
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = ExpandAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+            area(FactBoxes)
+            {
+                part(Facts; "TV Facts") { SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No."); }
+            }
+    }
+    var
+        IndentVar: Integer;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        Log.Add();
+    end;
+}
+
+page 50205 "TV Tree No Part"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+    
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = CollapseAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    var
+        IndentVar: Integer;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        Log.Add();
+    end;
+}
+
+page 50206 "TV Tree Current"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+    
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = CollapseAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+            area(FactBoxes)
+            {
+                part(Facts; "TV Facts") { SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No."); }
+            }
+    }
+    var
+        IndentVar: Integer;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        Log.Add();
+    end;
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+
+page 50207 "TV Tree Pinned"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    var
+        IndentVar: Integer;
+        Log: Codeunit "TV Log";
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        Log.Add();
+    end;
+}
+
+codeunit 50208 "TV Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "TV Log";
+
+    local procedure Seed(GroupCode: Code[10]; FirstEntry: Integer; Count: Integer; Every: Integer)
+    var
+        Row: Record "TV Row";
+        i: Integer;
+    begin
+        if FirstEntry = 1 then
+            Row.DeleteAll();
+        for i := 1 to Count do begin
+            Row.Init();
+            Row."Group Code" := GroupCode;
+            Row."Entry No." := FirstEntry + i - 1;
+            Row.Level := 1;
+            if (i - 1) mod Every = 0 then
+                Row.Level := 0;
+            Row.Name := 'N' + Format(Row."Entry No.", 0, 9);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('expected %1, was %2', Expected, Actual);
+    end;
+
+    [Test]
+    procedure ShortView_AsBefore()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 10, 5);
+        P.OpenView();
+        Check(Format(Log.Take()), '11');
+    end;
+
+    [Test]
+    procedure Served_GoToMissShowsTheLastRow()
+    var
+        P: TestPage "TV Tree";
+        Row: Record "TV Row";
+    begin
+        Seed('G', 1, 51, 5);
+        P.OpenView();
+        Row.Get('G', 46);
+        P.GoToRecord(Row);
+        Row.Get('G', 47);
+        if P.GoToRecord(Row) then
+            Error('found');
+        Check(P.Facts.Name.Value(), 'N51');
+    end;
+
+    [Test]
+    procedure Served_ShortFilterWithoutTheRow()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 60, 5);
+        Seed('H', 1001, 10, 5);
+        P.OpenView();
+        Log.Take();
+        P.Filter.SetFilter("Group Code", 'H');
+        Check(Format(Log.Take()), '10');
+    end;
+
+    [Test]
+    procedure Served_TwentyOneRows()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 21, 5);
+        P.OpenView();
+        Check(Format(Log.Take()), '23');
+    end;
+
+    [Test]
+    procedure Served_PinnedShapeWalk()
+    var
+        P: TestPage "TV Tree Pinned";
+    begin
+        Seed('G', 1, 25, 5);
+        P.OpenView();
+        Log.Take();
+        P.First();
+        while P.Next() do;
+        P.Close();
+        Check(Format(Log.Take()), '1');
+    end;
+
+    [Test]
+    procedure Refused_NextAfterLongView()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 51, 5);
+        P.OpenView();
+        P.Next();
+    end;
+
+    [Test]
+    procedure Refused_ExpandFalse()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 51, 5);
+        P.OpenView();
+        P.Expand(false);
+    end;
+
+    [Test]
+    procedure Refused_ShortFilterKeepsTheRow()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 51, 5);
+        P.OpenView();
+        P.Filter.SetFilter("Entry No.", '1..10');
+    end;
+
+    [Test]
+    procedure Refused_GoToKeyOnThePinnedShape()
+    var
+        P: TestPage "TV Tree Pinned";
+    begin
+        Seed('G', 1, 25, 5);
+        P.OpenView();
+        P.GoToKey('G', 6);
+    end;
+
+    [Test]
+    procedure Refused_AllLevelZero()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 45, 1);
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_OtherLevels()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 45, 3);
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_ExactlyOneWindow()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 20, 5);
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_ExpandAll()
+    var
+        P: TestPage "TV Tree ExpandAll";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_NoPart()
+    var
+        P: TestPage "TV Tree No Part";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_CurrRecordTrigger()
+    var
+        P: TestPage "TV Tree Current";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+    end;
+}

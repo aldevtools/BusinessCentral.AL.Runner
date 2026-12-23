@@ -126,6 +126,7 @@ impl Session {
                 part_steps: &[],
                 reopen: false,
                 steps_assumption: None,
+                calls: &[],
             });
         }
         Ok(true)

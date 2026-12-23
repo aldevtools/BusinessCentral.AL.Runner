@@ -18,6 +18,19 @@ impl Session {
             })
     }
 
+    /// The TreeInitialState of the page's repeater, as written.
+    pub(in crate::pages) fn tree_initial_state(&self, st: &St) -> Option<String> {
+        let engine = self.engine();
+        page_of(&engine, st)
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Repeater)
+            .find_map(|c| match c.prop("treeinitialstate") {
+                Some(ir::PropVal::Lit(v)) => Some(unquote(v)),
+                _ => None,
+            })
+    }
+
     /// A tree page (ShowAsTree) whose repeater says TreeInitialState = ExpandAll or CollapseAll and whose page declares
     /// OnAfterGetRecord or OnAfterGetCurrRecord. When it opens it reads the rows below the level-0 rows too, though it shows only the
     /// level-0 rows (al-runner issue 6119; corpus writer TW, branch al-runtime-rs-staging-tw, corpus:"LT TW Tree Expand Tests"/ExpandRowWithChildThenWalk; the reporter's run on real BC: rows 1, 2, 3 (a child of 2) and 4 with Rec on 4 read `R4;R3;R2;R1;R4;
@@ -259,6 +272,9 @@ impl Session {
             // on the blank record (corpus:"LT Y72 Tree Default State" TreeDefault_ExpandOnEmptyTree `open log` =
             // `agcr 0`); the runtime's open of an empty tree runs no trigger, so the case stays refused.
             return unsupported("Expand on a tree page that stands on no stored row (not pinned)");
+        }
+        if !on {
+            Self::var_tree_refuse_collapse(st)?;
         }
         let level = self.tree_level_field(st)?;
         let rec = self.page_rec(st);

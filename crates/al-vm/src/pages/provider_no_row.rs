@@ -39,6 +39,7 @@ const LANDED_END: PinnedEnd = PinnedEnd {
     part_steps: &[],
     reopen: false,
     steps_assumption: None,
+    calls: &[],
 };
 
 /// The globals the compiler gives every page; a page of the probe declares no other.

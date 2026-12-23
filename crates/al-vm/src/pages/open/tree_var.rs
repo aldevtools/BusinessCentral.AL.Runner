@@ -2,9 +2,42 @@
 //! collapsed: it reads every row of its view once (each row's level is the variable's value after OnAfterGetRecord ran for it), then
 //! shows the rows without a parent, and Expand, Next and the other moves work on those levels as on a tree over an Integer field
 //! (corpus:"LT Y72 Tree Default State" header: `agr 10 .. agr 60;agr 10;agr 10;agcr 10`, the walk 10, 40, 60, Expand
-//! on 10 adds 20 and 30). The levels are those of the rows the open read; a row it did not read is refused.
+//! on 10 adds 20 and 30). The levels are those of the rows the open read; a row it did not read is refused. A view longer than
+//! the window is read to its end on the shapes `var_tree_reads_on` states.
 
+use super::super::WindowRow;
+use super::super::pinned_shape::{PinnedCode, PinnedEnd, Reads, TestCall};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
+
+const LONG_VIEW: &str = "a tree over a page variable whose view is longer than the rows its open reads (not pinned)";
+
+/// What a page lets through once it read a long tree: the calls the cells of its shape make after the open.
+const PINNED_END: PinnedEnd = PinnedEnd {
+    reads: Reads::Any,
+    close: true,
+    one_action: false,
+    calls: &[TestCall::Page(PageMethod::First), TestCall::Page(PageMethod::Next)],
+    ..PinnedEnd::after_ok(
+        "a call on a tree over a page variable that read a long view, which no cell of the shape makes (not pinned)",
+    )
+};
+const ASSUMED_END: PinnedEnd = PinnedEnd {
+    part_reads: true,
+    calls: &[
+        TestCall::Page(PageMethod::Filter),
+        TestCall::Other(PageMethod::SetFilter),
+        TestCall::Page(PageMethod::GoToRecord),
+        TestCall::Page(PageMethod::Expand),
+    ],
+    ..PINNED_END
+};
+
+/// Whether the rows' levels are the measured ones: every fifth row from the first at level 0, the four after it at level 1.
+fn measured_levels(levels: impl Iterator<Item = Option<i32>>) -> bool {
+    levels.enumerate().all(|(i, l)| l == Some(i32::from(i % 5 != 0)))
+}
 
 impl Session {
     /// The slot of the page variable a tree repeater indents by, when its IndentationColumn names an Integer variable of the page and
@@ -37,6 +70,182 @@ impl Session {
         let mut s = st.borrow_mut();
         s.tree_levels.insert(key, level);
         Ok(())
+    }
+
+    /// The rows a tree over a page variable reads past its window when it opens or a test filter reads its view again (the
+    /// last row of the window, then every row after it), when the page is one of the two measured shapes, else `None`. Both:
+    /// PageType List, a stored table without code, in its primary key, ascending, no marks, not a part, `TestPage.OpenView`;
+    /// every row of the first window on Rec's first row, levels 0,1,1,1,1 repeated (with every row at level 0 BC reads no
+    /// further, corpus:"PG6 TR Tree Open Rows"/Stored_45RowsLevelZero_OpenViewWalkClose, which stays refused).
+    /// - pinned: no TreeInitialState, Editable = false, no part, no filter, the triggers OnOpenPage, OnAfterGetRecord and
+    ///   OnClosePage (corpus:"PG6 TR Tree Open Rows"/Stored_25RowsMixed_OpenViewWalkClose `open agr(1-20) agr(1) agr(20-25)`,
+    ///   Stored_45RowsMixed_OpenViewWalkClose `agr(20-45)`);
+    /// - assumed (`tree-page-variable-long-view`): TreeInitialState = CollapseAll, OnAfterGetRecord alone, a part with a
+    ///   SubPageLink, filters of the test on primary key fields (corpus PR 2627, 49 to 200 rows).
+    /// The number of rows is no part of either shape: the same one read on at 25, 45, 49, 50, 51, 60, 70 and 200 rows.
+    fn var_tree_reads_on(&mut self, st: &St) -> Result<Option<(usize, bool)>, Signal> {
+        const PINNED: PinnedCode = PinnedCode {
+            triggers: &["onopenpage", "onaftergetrecord", "onclosepage"],
+            control_triggers: &[],
+            properties: &["editable"],
+            action_props: None,
+            part_props: None,
+            table_triggers: &[],
+            action_groups: false,
+        };
+        const ASSUMED: PinnedCode = PinnedCode {
+            triggers: &["onaftergetrecord"],
+            properties: &[],
+            part_props: Some(&["applicationarea", "subpagelink"]),
+            ..PINNED
+        };
+        const CALLS: [TestCall; 5] = [
+            TestCall::Page(PageMethod::OpenView),
+            TestCall::Page(PageMethod::Filter),
+            TestCall::Other(PageMethod::SetFilter),
+            TestCall::Page(PageMethod::GoToRecord),
+            TestCall::Read,
+        ];
+        let rec = self.page_rec(st);
+        let object = st.borrow().object as usize;
+        let opened = {
+            let s = st.borrow();
+            s.opened_by_test
+                && s.mode == PageMode::View
+                && !s.modal
+                && !s.lookup
+                && s.host.is_none()
+                && s.expanded.is_empty()
+                && !s.draft
+                && !s.dirty
+        };
+        if !(opened && self.is_list_page(st) && !rec.borrow().temporary && Self::long_tree_calls_only(st, &CALLS)) {
+            return Ok(None);
+        }
+        let plain_view = {
+            let r = rec.borrow();
+            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only
+        };
+        let state = self.tree_initial_state(st);
+        let pinned = state.is_none()
+            && self.rec_view_is(st, 0)
+            && super::flag_denied(&self.engine(), object, "Editable")?
+            && self.page_code_is(st, &PINNED)?;
+        let assumed = !pinned
+            && state.is_some_and(|s| s.eq_ignore_ascii_case("collapseall"))
+            && plain_view
+            && self.has_one_linked_part(st)
+            && self.filters_on_primary_key(&rec)?
+            && self.page_code_is(st, &ASSUMED)?;
+        let first_window = {
+            let s = st.borrow();
+            measured_levels(s.window.iter().map(|w| s.tree_levels.get(&w.key).copied()))
+        };
+        if !(pinned || assumed) || !first_window || !self.window_is_start_of_unread_view(st)? {
+            return Ok(None);
+        }
+        let held = st.borrow().window.len();
+        Ok(Some((self.view_row_count(st)? as usize - held, assumed)))
+    }
+
+    /// Whether every call the test made since the open is one of `calls` on the page, or a value read of a part.
+    fn long_tree_calls_only(st: &St, calls: &[TestCall]) -> bool {
+        let s = st.borrow();
+        !s.tree_call_set.written_between()
+            && s.tree_call_set.all(|part, c| match part {
+                None => calls.contains(&c),
+                Some(_) => c == TestCall::Read,
+            })
+    }
+
+    fn has_one_linked_part(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let mut parts = page_of(&engine, st)
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Part);
+        matches!((parts.next(), parts.next()), (Some(p), None) if p.prop("subpagelink").is_some())
+    }
+
+    /// `Expand(false)` on a page that read a long tree: no cell collapses one.
+    pub(in crate::pages) fn var_tree_refuse_collapse(st: &St) -> Result<(), Signal> {
+        if Self::read_assumed_long_tree(st) {
+            return unsupported("Expand(false) on a tree over a page variable that read a long view (not pinned)");
+        }
+        Ok(())
+    }
+
+    /// Whether every filter on Rec is on a field of its primary key.
+    fn filters_on_primary_key(&self, rec: &Rec) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
+        Ok(rec.borrow().filters.iter().all(|f| table.keys[0].contains(&f.field)))
+    }
+
+    /// Reads a long view of a tree over a page variable to its end where the shape is measured (`tree_open_reads_on`), and
+    /// from then on lets through only the calls the shape's cells make.
+    pub(in crate::pages) fn read_long_var_tree(&mut self, st: &St) -> Result<(), Signal> {
+        let Some((rows, assumed)) = self.var_tree_reads_on(st)? else {
+            return Ok(());
+        };
+        if assumed {
+            assume(Assumption::TreePageVariableLongView);
+        }
+        self.read_long_tree_to_end(st, rows)?;
+        let rec = self.page_rec(st);
+        let levels = self.tree_rows_of(st, &rec, None)?;
+        if !measured_levels(levels.iter().map(|(_, l)| Some(*l))) {
+            return unsupported(LONG_VIEW);
+        }
+        st.borrow_mut().pinned_end = Some(if assumed { ASSUMED_END } else { PINNED_END });
+        Ok(())
+    }
+
+    /// Whether `st` read a long tree of the assumed shape.
+    fn read_assumed_long_tree(st: &St) -> bool {
+        st.borrow().pinned_end == Some(ASSUMED_END)
+    }
+
+    /// The key of the row a page that read a long tree stands on, taken before a test filter reads its view again; `None` on
+    /// every other page.
+    pub(in crate::pages) fn var_tree_stood_on(&self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        if !Self::read_assumed_long_tree(st) {
+            return Ok(None);
+        }
+        let stored = self.page_xrec_fields(st);
+        Ok(Some(self.table(&self.page_rec(st))?.primary_key(&stored)))
+    }
+
+    /// A test filter left fewer rows than a window of a long tree: the rows are read once, the first not again, where the new
+    /// view does not hold the row the page stood on (corpus PR 2627 TwoGroups_FilterShorterThenLonger_Reads
+    /// `H[10: 1001..1010]`). A view that keeps it is not measured.
+    pub(in crate::pages) fn var_tree_short_view(stood_on: &[Value], new: &[WindowRow]) -> Result<(), Signal> {
+        if new.iter().any(|w| Self::same_key(stood_on, &w.key)) {
+            return unsupported(
+                "a tree over a page variable: a filter after a long view that leaves fewer rows than a window and keeps the row the page stood on (not pinned)",
+            );
+        }
+        assume(Assumption::TreePageVariableLongView);
+        Ok(())
+    }
+
+    /// A GoToRecord that finds no row on a long tree leaves the page on its row and the parts on the last row the walk passed
+    /// (corpus PR 2627 Rows51_Rows `hidden=No/46/N51`, Rows53_Rows).
+    pub(in crate::pages) fn var_tree_parts_after_miss(&mut self, st: &St) -> Result<(), Signal> {
+        if !Self::read_assumed_long_tree(st) {
+            return Ok(());
+        }
+        assume(Assumption::TreePageVariableLongView);
+        self.sync_parts(st)
+    }
+
+    /// The close of a page that read a long tree of the pinned shape reads the row it stands on once, before OnClosePage
+    /// (corpus:"PG6 TR Tree Open Rows"/Stored_45RowsMixed_OpenViewClose `closed` `[agr(1) close]`,
+    /// Stored_45RowsMixed_OpenViewWalkClose `[agr(41) close]`).
+    pub(in crate::pages) fn var_tree_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().pinned_end != Some(PINNED_END) {
+            return Ok(());
+        }
+        self.populate_current(st)
     }
 
     /// The level of each row of Rec's view, the tree's own cut left out, in the page's order: from the Integer field at `level`, or
@@ -117,10 +326,12 @@ impl Session {
         if rec.borrow().filters.iter().any(|f| f.group == TREE_GROUP) {
             return Ok(());
         }
-        if !st.borrow().window.eof && st.borrow().window.holds_a_load() {
-            return unsupported(
-                "a tree over a page variable whose view is longer than the rows its open reads (not pinned)",
-            );
+        let long = |st: &St| !st.borrow().window.eof && st.borrow().window.holds_a_load();
+        if long(st) {
+            self.tree_open_reads_on(st)?;
+        }
+        if long(st) {
+            return unsupported(LONG_VIEW);
         }
         let rows = self.tree_rows_of(st, &rec, None)?;
         if rows.is_empty() {

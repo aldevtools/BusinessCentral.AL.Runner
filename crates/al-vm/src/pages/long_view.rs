@@ -5,7 +5,8 @@
 //! Reads past the window of 20 rows that run to the end of a long view: `Last` past a full window
 //! (one block, or the whole view on the scenario corpus:"PNL Last On Long List" pins,
 //! `last_reads_long_view_pinned`), the read `New` makes on a long list, and the open of a collapsed
-//! tree over a temporary source longer than a window. Entry points: `last_past_the_window`,
+//! tree over a temporary source longer than a window, or of a tree over a page variable (`open/tree_var.rs` states the
+//! shapes). Entry points: `last_past_the_window`,
 //! `read_block_past_the_window`, `tree_open_reads_on`.
 
 use super::pinned_shape::{PinnedCode, TestCall};
@@ -174,7 +175,7 @@ impl Session {
 
     /// Whether the window is the first 20 rows of the view, each as it is stored now, with rows left to read, and Rec is on the
     /// first of them.
-    fn window_is_start_of_unread_view(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn window_is_start_of_unread_view(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let on_first = {
             let s = st.borrow();
@@ -210,9 +211,15 @@ impl Session {
     /// `opened on` 1; the walk then goes over the 12 rows without a parent and reads nothing). Only on that scenario
     /// (`tree_open_reads_on_pinned`); every other tree keeps the open window only, as before.
     pub(super) fn tree_open_reads_on(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(rows) = self.tree_open_reads_on_pinned(st)? else {
-            return Ok(());
-        };
+        match self.tree_open_reads_on_pinned(st)? {
+            Some(rows) => self.read_long_tree_to_end(st, rows),
+            None => self.read_long_var_tree(st),
+        }
+    }
+
+    /// The read of a tree's open past the window: the last row of the window again, then the `rows` rows after it, with Rec
+    /// left as it was.
+    pub(super) fn read_long_tree_to_end(&mut self, st: &St, rows: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let opened_on = rec.borrow().fields.clone();
         self.read_block_past_the_window(st, Some(rows))?;

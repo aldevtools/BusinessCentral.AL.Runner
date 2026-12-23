@@ -570,6 +570,7 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     part_steps: OPEN_ENDS,
     reopen: true,
     steps_assumption: Some(Assumption::NoRowHostUnlinkedPartCalls),
+    calls: &[],
 };
 
 /// The refusal of a served read of a log that an open of its part, not served, wrote into: before the served open
