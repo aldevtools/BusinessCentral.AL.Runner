@@ -1,6 +1,6 @@
-// Neighbor rows that keep main's answer: a Modify(true) before the row is written that does not run on the inserting Rec
-// itself (a RecordRef, a Variant copy): no cell measures them. And an Insert through a RecordRef taken from a read record,
-// where the Modify runs on Rec (corpus PR 2555 SidHeld_RefTab).
+// Neighbor rows of a Modify(true) before the row is written that does not run on the inserting Rec itself (a RecordRef, a
+// Variant copy): they raise the SystemId error as one on Rec does (xrec-copy-at-call, corpus PR 2555 SidBuffer_*,
+// SidMatrix_*). And an Insert through a RecordRef taken from a read record, where the Modify runs on Rec (SidHeld_RefTab).
 table 50140 "XWP Row"
 {
     DataClassification = SystemMetadata;

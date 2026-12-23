@@ -1,8 +1,9 @@
-// Neighbor rows that keep main's answer (rounds 1 and 2 of PR 11114): a table procedure on Rec called from the subscriber
-// of an integration event that a trigger raised with Rec is served only under an Insert of a normal record with a
-// static subscriber that calls it itself; a Modify before the row is written is served only as a statement of a trigger
-// or of a measured subscriber. Mode: 1 = the static subscriber calls ReadX, 2 = it calls its own procedure that calls
-// ReadX, 3 = the manually bound subscriber calls ReadX, 4 = the table's OnInsert calls a table procedure that modifies.
+// Neighbor rows of rounds 1 and 2 of PR 11114: a table procedure on Rec called from the subscriber of an integration event
+// that a trigger raised with Rec is served only under an Insert of a normal record with a static subscriber that calls it
+// itself, the other shapes keep main's answer. A Modify before the row is written raises the SystemId error wherever it
+// stands (xrec-copy-at-call, corpus PR 2555 SidMatrix_*). Mode: 1 = the static subscriber calls ReadX, 2 = it calls its
+// own procedure that calls ReadX, 3 = the manually bound subscriber calls ReadX, 4 = the table's OnInsert calls a table
+// procedure that modifies.
 table 50130 "XNK Row"
 {
     DataClassification = SystemMetadata;

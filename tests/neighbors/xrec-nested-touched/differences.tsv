@@ -143,3 +143,14 @@ LT XN7T Tests::SidTriggerActs_Get_TfSrc	ASSUMED xrec-copy-at-call corpus PR 2555
 LT XN7T Tests::SidTriggerActs_Get_TfSrcNoKey	ASSUMED xrec-copy-at-call corpus PR 2555
 LT XN7T Tests::SidTriggerActs_Subscriber_RenameIf	ASSUMED xrec-copy-at-call corpus PR 2555
 LT XN7T Tests::SidTriggerActs_Subscriber_RenameRaw	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_CalledFresh_GetNewSid	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: where the statement stands is no fact
+LT XN7T Tests::SidTriggerActs_CalledGet_RenameRaw	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: where the statement stands is no fact
+LT XN7T Tests::SidTriggerActs_SubscriberCalledGet_RenameRaw	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: where the statement stands is no fact
+XNK Tests::Keep_TableProc_Modify	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: a table procedure is a place like any other
+XWP Tests::Keep_RecordRef_ModifyTrue	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_RefPlain, SidMatrix_*: GetTable keeps the held row, the place is no fact
+XWP Tests::Keep_VariantCopy_ModifyTrue	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_Variant, SidMatrix_*: a Variant copy keeps the held row, the place is no fact
+XSP Tests::CardAction_HoldsSystemIdError	ASSUMED xrec-copy-at-call corpus PR 2555 StepSave_*: an action of a Card holds the error and does not run
+XSP Tests::CardNext_HoldsSystemIdError	ASSUMED xrec-copy-at-call corpus PR 2555 StepSave_*: Next of a Card holds the error and answers No
+XSP Tests::CardPrevious_HoldsSystemIdError	ASSUMED xrec-copy-at-call corpus PR 2555 StepSave_*: Previous of a Card holds the error and answers No
+XSP Tests::CardTypedKey_CloseKeepsRefusal	REFUSED as on main: a save whose row is not stored (pages/draft.rs); only the flag is new
+XSP Tests::ListNext_DoesNotHold	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: the Modify raises it. Not served: BC holds it at the Next of a List (probe4), head raises it out of Next (al-runner issue 11381); main writes the row silently
