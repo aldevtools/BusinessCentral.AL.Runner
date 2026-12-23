@@ -1,4 +1,0 @@
-{ "id": "4d0a9227-18f3-4da4-85d2-9e4b6f2325f2", "name": "Neighbor Disabled Rollback commit-fails", "publisher": "Neighbor 11091", "version": "1.0.0.0",
-  "platform": "27.0.0.0", "runtime": "16.0",
-  "idRanges": [ { "from": 53940, "to": 53959 } ],
-  "dependencies": [] }

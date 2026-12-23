@@ -1,6 +1,0 @@
-# key	entry
-# BC 27 has no TestRunnerHub: it runs these under Codeunit isolation, and nothing differs there.
-ND Reads Inserted::ReadsInserted	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
-ND Reads Inserted::ReadsInserted	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29
-ND Reads Inserted Wide::ReadsInsertedWide	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
-ND Reads Inserted Wide::ReadsInsertedWide	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29
