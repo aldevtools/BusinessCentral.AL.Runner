@@ -1,0 +1,39 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-10802000a001",
+  "name": "Neighbors 10802 Key table row of a Removed key",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 71120,
+      "to": 71129
+    },
+    {
+      "from": 71300,
+      "to": 71319
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "5e1c9a07-3f42-4b6d-9d8e-108030000001",
+      "name": "KPBase",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "5e1c9a07-3f42-4b6d-9d8e-108030000002",
+      "name": "KPExtA",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "5e1c9a07-3f42-4b6d-9d8e-108030000003",
+      "name": "KPExtB",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

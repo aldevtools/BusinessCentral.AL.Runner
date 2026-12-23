@@ -11,6 +11,7 @@
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
+use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{Field, ObjectHead as Object};
@@ -732,6 +733,79 @@ fn field_row(
     super::field_relation::relation_columns(c, table, f, t, r)
 }
 
+/// One row of the Key table: a declared key with its fields and properties. `no` is its place among all the declared
+/// keys, the Removed ones included (assumption `key-table-removed-key-row`).
+#[allow(clippy::too_many_arguments)]
+fn key_row(
+    blank: &Blank,
+    t: &TableDef,
+    (tid, table): (u32, &str),
+    schema: &al_ir::Table,
+    no: i32,
+    key: &[usize],
+    props: &[(String, String)],
+    clustered_first: bool,
+    unique: bool,
+    measured_type: bool,
+) -> Entry {
+    let kprop = |name: &str| {
+        props
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.trim())
+    };
+    let mut r = blank.row();
+    r[pos(t, 1)] = Value::Integer(tid as i32);
+    r[pos(t, 2)] = Value::Integer(no);
+    // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
+    r[pos(t, 4)] = Value::Text(
+        key.iter()
+            .map(|&f| schema.fields[f].name.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+            .into(),
+    );
+    // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
+    // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
+    if let (Some(col), Some(sum)) = (
+        t.fields.iter().position(|x| x.name == "SumIndexFields"),
+        kprop("SumIndexFields"),
+    ) {
+        let names: Vec<String> = sum.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect();
+        r[col] = Value::Text(names.join(",").into());
+    }
+    let enabled = kprop("Enabled").is_none_or(truthy);
+    r[pos(t, 7)] = Value::Boolean(enabled);
+    r[pos(t, 10)] = Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy));
+    // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
+    // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration), and that is not
+    // disabled (assumption key-table-disabled-key-sift).
+    let declared_sift = kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy);
+    let disabled_sift = declared_sift && !enabled && measured_type;
+    r[pos(t, 9)] = Value::Boolean(declared_sift && !disabled_sift);
+    let state = match kprop("ObsoleteState") {
+        None => 0,
+        Some(v) => match ordinal_of(OBSOLETE_STATES, v) {
+            Some(i) => i,
+            None => {
+                let mut k = blank.row();
+                k[pos(t, 1)] = Value::Integer(tid as i32);
+                k[pos(t, 2)] = Value::Integer(no);
+                return Entry::poisoned(
+                    k,
+                    format!("key {no} of table '{table}': ObsoleteState `{v}` is not understood"),
+                );
+            }
+        },
+    };
+    r[pos(t, 11)] = blank.option(t, 11, state);
+    r[pos(t, 13)] = Value::Boolean(unique);
+    match disabled_sift {
+        true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
+        false => Entry::ok(r),
+    }
+}
+
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let engine = p.engine();
     let c = Catalog::new(&engine);
@@ -747,74 +821,73 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             }));
             continue;
         };
-        for (n, key) in schema.keys.iter().enumerate() {
-            let props = schema.key_props.get(n).map_or(&[][..], Vec::as_slice);
-            let kprop = |name: &str| {
-                props
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(name))
-                    .map(|(_, v)| v.trim())
-            };
-            let mut r = blank.row();
-            r[pos(t, 1)] = Value::Integer(tid as i32);
-            r[pos(t, 2)] = Value::Integer(n as i32 + 1);
-            // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
-            r[pos(t, 4)] = Value::Text(
-                key.iter()
-                    .map(|&f| schema.fields[f].name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(",")
-                    .into(),
-            );
-            // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
-            // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
-            if let (Some(col), Some(sum)) = (
-                t.fields.iter().position(|x| x.name == "SumIndexFields"),
-                kprop("SumIndexFields"),
-            ) {
-                let names: Vec<String> = sum.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect();
-                r[col] = Value::Text(names.join(",").into());
+        let measured_type = al_ir::key_rows_measured(prop(o, "TableType"));
+        // Every declared key in declaration order, the Removed ones at their place.
+        let mut removed = schema.removed_keys.iter().peekable();
+        let mut no = 0;
+        for n in 0..=schema.keys.len() {
+            while let Some(rk) = removed.next_if(|r| r.before as usize == n) {
+                no += 1;
+                let row = key_row(
+                    &blank,
+                    t,
+                    (tid, &o.name),
+                    schema,
+                    no,
+                    &rk.fields,
+                    &rk.props,
+                    false,
+                    rk.unique,
+                    measured_type,
+                );
+                out.push(row.assuming(Assumption::KeyTableRemovedKeyRow));
             }
-            r[pos(t, 7)] = Value::Boolean(kprop("Enabled").is_none_or(truthy));
-            r[pos(t, 10)] = Value::Boolean(n == 0 || kprop("Clustered").is_some_and(truthy));
-            // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
-            // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
-            r[pos(t, 9)] =
-                Value::Boolean(kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy));
-            let state = match kprop("ObsoleteState") {
-                None => 0,
-                Some(v) => match ordinal_of(OBSOLETE_STATES, v) {
-                    Some(i) => i,
-                    None => {
-                        out.push(Entry::poisoned(
-                            {
-                                let mut k = blank.row();
-                                k[pos(t, 1)] = Value::Integer(tid as i32);
-                                k[pos(t, 2)] = Value::Integer(n as i32 + 1);
-                                k
-                            },
-                            format!(
-                                "key {} of table '{}': ObsoleteState `{v}` is not understood",
-                                n + 1,
-                                o.name
-                            ),
-                        ));
-                        continue;
-                    }
-                },
+            let Some(key) = schema.keys.get(n) else {
+                break;
             };
-            r[pos(t, 11)] = blank.option(t, 11, state);
-            r[pos(t, 13)] = Value::Boolean(schema.unique_keys.get(n).copied().unwrap_or(false));
-            out.push(Entry::ok(r));
+            no += 1;
+            let props = schema.key_props.get(n).map_or(&[][..], Vec::as_slice);
+            let unique = schema.unique_keys.get(n).copied().unwrap_or(false);
+            let row = key_row(
+                &blank,
+                t,
+                (tid, &o.name),
+                schema,
+                no,
+                key,
+                props,
+                n == 0,
+                unique,
+                measured_type,
+            );
+            // Its No. counts the Removed keys before it.
+            out.push(match no as usize > n + 1 {
+                true => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                false if schema.key_order_assumed => row.assuming(Assumption::TableExtensionKeyOrder),
+                false => row,
+            });
+        }
+        // A table with `TableType = Temporary` has no SystemId key (`Session::system_key`). The last declared key's row
+        // carries the mark, and so does a scan of the table's rows that asks for a column the missing row would answer.
+        if engine.object_facts[i].temporary() {
+            if let Some(last) = out.last_mut().filter(|row| row.assumed.is_none()) {
+                last.assumed = Some(Assumption::TemporaryTableNoSystemidKey);
+                last.assumed_cols = [2, 4, 7, 13].map(|n| pos(t, n)).to_vec();
+            }
+            continue;
         }
         // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
         let mut r = blank.row();
         r[pos(t, 1)] = Value::Integer(tid as i32);
-        r[pos(t, 2)] = Value::Integer(schema.keys.len() as i32 + 1);
+        r[pos(t, 2)] = Value::Integer(no + 1);
         r[pos(t, 4)] = Value::Text("$systemId".into());
         r[pos(t, 7)] = Value::Boolean(true);
         r[pos(t, 13)] = Value::Boolean(true);
-        out.push(Entry::ok(r));
+        let row = Entry::ok(r);
+        out.push(match schema.removed_keys.is_empty() {
+            true => row,
+            false => row.assuming(Assumption::KeyTableRemovedKeyRow),
+        });
     }
     out
 }

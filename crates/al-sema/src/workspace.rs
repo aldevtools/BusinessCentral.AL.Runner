@@ -978,6 +978,16 @@ impl Workspace {
         self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
     }
 
+    /// The app id and source path of object `o`, as BC orders the keys of one app's table extensions: the path
+    /// upper-cased (assumption `table-extension-key-order`).
+    pub fn key_order_path(&self, o: usize) -> (String, String) {
+        let file = &self.files[self.objects[o].file];
+        (
+            self.apps[file.app].id.clone(),
+            file.path.replace('\\', "/").to_uppercase(),
+        )
+    }
+
     /// The extensions of object `i`, in object order.
     pub fn extensions_of(&self, i: usize) -> &[usize] {
         self.ext_of.get(&i).map_or(&[], Vec::as_slice)

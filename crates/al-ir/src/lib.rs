@@ -1843,6 +1843,11 @@ impl Control {
     }
 }
 
+/// Whether the Key virtual table rows of a table with this `TableType` value were measured for Removed and disabled
+/// keys: none written, Normal and Temporary.
+pub fn key_rows_measured(table_type: Option<&str>) -> bool {
+    table_type.is_none_or(|v| ["Normal", "Temporary"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)))
+}
 /// The message and code of an index outside an array, as BC words them.
 pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of the array.", "AL:IndexOutOfRange");
 
@@ -1879,6 +1884,8 @@ pub struct Table {
     /// `KeyCount`, `KeyIndex`), but the Key virtual table has a row for each.
     #[serde(default)]
     pub removed_keys: Vec<RemovedKey>,
+    /// The order of `keys` rests on assumption `table-extension-key-order`: its readers flag it.
+    pub key_order_assumed: bool,
     pub per_company: bool,
     /// Object index of each table extension (their triggers are not run yet).
     pub extensions: Vec<usize>,

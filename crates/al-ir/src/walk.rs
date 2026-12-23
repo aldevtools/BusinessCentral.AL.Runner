@@ -632,6 +632,7 @@ pub fn walk_table_contribution<V: RefVisitor>(c: &mut crate::sym::TableContribut
     let crate::sym::TableContribution {
         fields,
         keys,
+        file_order: _,
         modifies,
         properties: _,
         declares_removed_key: _,
@@ -670,7 +671,8 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
         key_props: _,
         key_declared_in,
         removed_key_declared_in,
-        removed_keys: _,
+        removed_keys,
+        key_order_assumed: _,
         per_company: _,
         extensions,
         unsupported: _,
@@ -681,7 +683,7 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
     for d in removed_key_declared_in {
         object32(v, d);
     }
-    for k in keys {
+    for k in keys.iter_mut().chain(removed_keys.iter_mut().map(|r| &mut r.fields)) {
         for f in k {
             fld(v, f, TableOf::Own);
         }
