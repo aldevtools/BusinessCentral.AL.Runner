@@ -21,10 +21,10 @@
 //! CommitBehavior, and its outer run's ends, of corpus PR 2340 (merged, pin pending) run through
 //! `guarded-run-nested-drop-cells` (`nested_drop.rs`).
 //!
-//! A caller mark held as a guarded run by id starts raises before OnRun runs (`run_start.rs`).
+//! A mark still held ends a guarded run before OnRun, and a Commit (`held.rs`).
 //!
 //! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start`,
-//! `raise_held_mark_at_run_start` and `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
+//! `guarded_run_end_marks` (by `codeunit_run`), `held.rs` (run start, Commit); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
 //! TestPage operation); `inconsistent_table` (the test runner's commit at the end of a test).
 
 use crate::Session;
@@ -40,13 +40,13 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod arg_facts;
+mod held;
 mod nested_drop;
 mod other_vars;
 mod page_args;
 mod page_view;
 mod posting_entry;
 mod preview_args;
-mod run_start;
 mod set_site;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use nested_drop::DropCells;
@@ -712,26 +712,6 @@ impl Session {
     /// The name of the marked table `table`, for a refusal text.
     fn table_name(&self, table: u32) -> &str {
         &self.engine.program.objects[table as usize].name
-    }
-
-    /// The error of a Commit while a mark is set, `None` without one (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit). After
-    /// `Consistent(true)` on another variable the Commit raises it too (ConsistentGuardedRunEnd.al
-    /// Commit_FalseOnOneVariable_TrueOnAnother, Commit_StateStartedAndStopped), and so after every other call that leaves
-    /// the mark held (corpus PR 2622, GCMStart.Codeunit.al M_*_u); a mark `held_mark` does not give is refused.
-    pub(crate) fn commit_mark_error(&self) -> Option<Signal> {
-        let first = self.tx.open.inconsistent.first()?;
-        let Some(m) = self.held_mark() else {
-            return Some(Signal::unsupported(format!(
-                "Commit after another variable of table {} called Consistent on its Consistent(false) mark (not measured)",
-                self.table_name(first.table)
-            )));
-        };
-        match m.state {
-            MarkState::Marked => {}
-            MarkState::ReleasedByAnother => assume(Assumption::GuardedRunConsistentEnd),
-            MarkState::MarkedAgainByAnother | MarkState::Unmeasured => assume(Assumption::GuardedRunConsistentStart),
-        }
-        Some(self.inconsistent_error(m.table as usize))
     }
 
     /// The inconsistency error of table `table` (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit, code DB:TableInConsistent). It names

@@ -1,6 +1,7 @@
-// Neighbors of the guarded-run start check (al-vm consistent_marks/run_start.rs): a guarded Codeunit.Run(Id[, Rec]) that
-// starts while the caller holds one Consistent(false) mark raises before OnRun runs (corpus PR 1658, GRA Tests). Each test
-// reads the run's error and the log OnRun writes into a SingleInstance codeunit (not rolled back).
+// Neighbors of the held-mark check (al-vm consistent_marks/held.rs): a guarded Codeunit.Run that starts while a
+// Consistent(false) mark is held raises before OnRun runs. The starts corpus codeunit "GRA Tests" pins pass clean; every
+// other one carries the assumption guarded-run-consistent-start (corpus PR 2622). Each test reads the run's error and the
+// log OnRun writes into a SingleInstance codeunit (not rolled back).
 
 table 50140 "GCS X"
 {
@@ -268,7 +269,7 @@ codeunit 50150 "GCS Tests"
         Error(Msg);
     end;
 
-    // ---- neighbors: each keeps main's answer ----
+    // ---- neighbors of the pinned starts ----
 
     // Released by the same variable: no mark, OnRun runs.
     [Test]
@@ -462,6 +463,93 @@ codeunit 50150 "GCS Tests"
         asserterror Ok := Codeunit.Run(Codeunit::"GCS Inner Z", Z);
         Msg := Outcome();
         Error(Msg);
+    end;
+
+    // The two pinned filters, set in the other order.
+    [Test]
+    procedure RecZ_TwoFiltersReversed_DbMarkHeld_Ends()
+    var
+        X: Record "GCS X";
+        Z: Record "GCS Z";
+        Ok: Boolean;
+    begin
+        Init(false);
+        Z.Get(1);
+        Z.SetRange(Name, 'caller');
+        Z.SetRange(Id, 1);
+        X.Consistent(false);
+        asserterror Ok := Codeunit.Run(Codeunit::"GCS Inner Z", Z);
+        Msg := Outcome();
+        Error(Msg);
+    end;
+
+    // An argument that read no row.
+    [Test]
+    procedure RecZ_NoRow_DbMarkHeld_Ends()
+    var
+        X: Record "GCS X";
+        Z: Record "GCS Z";
+        Ok: Boolean;
+    begin
+        Init(false);
+        X.Consistent(false);
+        asserterror Ok := Codeunit.Run(Codeunit::"GCS Inner Z", Z);
+        Msg := Outcome();
+        Error(Msg);
+    end;
+
+    // An argument with a descending key.
+    [Test]
+    procedure RecZ_Descending_DbMarkHeld_Ends()
+    var
+        X: Record "GCS X";
+        Z: Record "GCS Z";
+        Ok: Boolean;
+    begin
+        Init(false);
+        Z.Get(1);
+        Z.Ascending(false);
+        X.Consistent(false);
+        asserterror Ok := Codeunit.Run(Codeunit::"GCS Inner Z", Z);
+        Msg := Outcome();
+        Error(Msg);
+    end;
+
+    // A codeunit with TableNo run without a record.
+    [Test]
+    procedure NoRec_TableNo_DbMarkHeld_Ends()
+    var
+        X: Record "GCS X";
+        Z: Record "GCS Z";
+        Ok: Boolean;
+    begin
+        Init(false);
+        X.Consistent(false);
+        asserterror Ok := Codeunit.Run(Codeunit::"GCS Inner Z");
+        Msg := Outcome();
+        Error(Msg);
+    end;
+
+    // The start inside a TryFunction.
+    [Test]
+    procedure NoRec_InTryFunction_DbMarkHeld_Ends()
+    var
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        Init(false);
+        X.Consistent(false);
+        Ok := TryRunN();
+        Msg := 'try=' + Format(Ok) + ' ' + Outcome();
+        Error(Msg);
+    end;
+
+    [TryFunction]
+    local procedure TryRunN()
+    var
+        Ok: Boolean;
+    begin
+        Ok := RunN();
     end;
 
     // A Variant that holds a RecordRef of the argument's table.

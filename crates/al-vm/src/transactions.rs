@@ -779,8 +779,7 @@ impl Session {
             .routines
             .iter()
             .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
-        // A held mark ends a guarded run before OnRun, with or without one (consistent_marks/run_start.rs).
-        self.raise_held_mark_at_run_start(guarded, on_run.is_some(), record_arg)?;
+        self.raise_held_mark_at_run_start(id, guarded, on_run.is_some(), has_property("TableNo"), record_arg)?;
         // A codeunit without an OnRun runs as a no-op and succeeds
         // (corpus:"Test Language Edge Cases"/CodeunitRun_Success_ReturnsTrue,
         // corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure).
