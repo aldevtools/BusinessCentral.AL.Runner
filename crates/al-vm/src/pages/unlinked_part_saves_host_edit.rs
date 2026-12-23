@@ -235,13 +235,19 @@ impl Session {
             let text = table.fields.get(pos).is_some_and(|f| {
                 matches!(f.ty, RtType::Text(_)) && f.on_validate.is_none() && f.ext_before_validate.is_empty()
             });
-            if !key_is_integer || !text || !table.extensions.is_empty() || object.routines.iter().any(|r| r.is_trigger)
-            {
+            if !key_is_integer || !text {
                 return Ok(false);
             }
             pos
         };
-        if !self.source_table_holds(host, 1) {
+        let plain = {
+            let engine = self.engine();
+            let object = &engine.program.objects[t];
+            object.table.as_ref().is_some_and(|s| s.extensions.is_empty())
+                && !object.routines.iter().any(|r| r.is_trigger)
+                && !engine.events.any_subscriber_of(t)
+        };
+        if !(plain || self.universal_fixture_code(t)) || !self.source_table_holds(host, 1) {
             return Ok(false);
         }
         let hrec = self.page_rec(host);
