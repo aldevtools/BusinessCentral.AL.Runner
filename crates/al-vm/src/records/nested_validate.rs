@@ -786,7 +786,7 @@ impl Session {
             && Self::buffer_of_own_insert(&rec.borrow())
             && self.buffer_version_measured(&rec.borrow(), first.depth, runs)
             && (super::XrecView::of(&rec.borrow()).untouched()
-                || rec.borrow().view_assumption == Some(Assumption::XRecRecOneView))
+                || rec.borrow().view_assumptions.contains(&Assumption::XRecRecOneView))
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)

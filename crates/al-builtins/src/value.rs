@@ -815,9 +815,9 @@ pub struct RecordState {
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
-    /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
-    /// keep it; `Reset`, `SetView` and `Clear` end it.
-    pub view_assumption: Option<crate::assumptions::Assumption>,
+    /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
+    /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.
+    pub view_assumptions: std::collections::BTreeSet<crate::assumptions::Assumption>,
     /// An xRec a test can read only on an assumption: `xrec-copy-at-call` (the copy of Rec at the call that al-vm
     /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
     /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
