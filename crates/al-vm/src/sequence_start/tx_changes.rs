@@ -262,7 +262,8 @@ impl Session {
     /// Current and Next of it since, each Next before any table is reached (R1, D3, O5 take it before the write; cell N1
     /// of corpus PR 2458 takes one after it, measured by that PR's CI on every supported major: the shape stays refused as
     /// on main). A Record write between the step and the asserterror undoes it; with nothing reached it is
-    /// kept. Every fact is read by equality.
+    /// kept. A sequence an earlier Disabled codeunit's test method inserted and committed (`access_notes.from_tests`) is
+    /// taken the same way (corpus-pr2549:"NSQD Reader"), so the gate does not read that set. Every fact is read by equality.
     fn later_read_step_fate(&self, key: &Key, c: &TxChange, by: RollbackBy) -> Option<Fate> {
         let notes = &self.access_notes;
         let log = notes.tx_log.as_deref()?;
