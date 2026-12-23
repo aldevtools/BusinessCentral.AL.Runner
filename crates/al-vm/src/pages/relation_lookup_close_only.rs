@@ -52,7 +52,8 @@ impl Session {
     /// OnValidate (:5091 HW_NewUntouched_WholeShape, :6695 HV_NoteValidate_NewUntouched), FlowFields (:6571
     /// HF_FlowFields_NewUntouched). The source table is a Normal table with no table extension and no event subscriber: no
     /// table of these hosts is otherwise. The page is editable at the lookup (no cell calls `CurrPage.Editable(false)`), and a
-    /// stored row holds no unsaved change (on a stored row the cells only go to it: :4106 S_B0_Rows1_Blank_Existing).
+    /// stored row holds no unsaved change: the one cell with one (:6804 HV_NoteValidate_NoteTypedBeforeLookup, a new row with
+    /// its key and then another field typed) does not read whether Lookup() saves that field.
     fn close_only_host_is(&self, st: &St, idx: usize) -> bool {
         if self.relation_host(st) != Some(RelationOrigin::List) || !self.relation_control_plain(st, idx) {
             return false;
