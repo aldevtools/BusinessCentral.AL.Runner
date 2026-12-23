@@ -58,7 +58,7 @@ impl Session {
     }
 
     fn part_without_link(&self, child: &St) -> Option<PartControl> {
-        self.measured_host_part(child, false).filter(|pc| {
+        self.host_part(child, false).filter(|pc| {
             pc.const_cells()
                 && pc.host_has_source
                 && pc.host.borrow().cursor == Cursor::None
@@ -66,14 +66,42 @@ impl Session {
         })
     }
 
-    /// Whether part `st` stands on the blank line of its open, not one New() started, while its link is not applied: a field
-    /// outside the key typed there stores the blank row at once (Q1 cells `Dir_Qty` `set tbl=//0/`).
+    /// Whether part `st` stands, while its link is not applied, on a blank line that is stored at once when a field outside
+    /// the key is typed: the line a ListPart shows (Q1 cells `Qty_*_Dir` `set tbl=//0/`) and the one New() started on a CardPart
+    /// (`Qty_*_New`). The line New() started on a ListPart is stored when the test leaves it (`KL1_Qty_*_New`).
     pub(in crate::pages) fn on_blank_line_without_link(&self, st: &St) -> bool {
-        let on_it = {
+        let (untouched, entry) = {
             let s = st.borrow();
-            s.cursor == Cursor::NewLine && s.draft && !s.dirty && s.new_line_entry == NewLineEntry::Moved
+            (
+                s.cursor != Cursor::None && s.draft && !s.dirty,
+                s.new_line_entry,
+            )
         };
-        on_it && self.link_not_applied(st)
+        untouched
+            && self.part_without_link(st).is_some_and(|pc| match entry {
+                NewLineEntry::Moved | NewLineEntry::OpenOverEmptyTable => pc.list_part,
+                NewLineEntry::Started => !pc.list_part,
+                NewLineEntry::None => false,
+            })
+    }
+
+    /// `CurrPage.Update` of host `host`, which stands on no record and refreshes its parts too where `parts` says so: a
+    /// CardPart whose link is not applied and that a call moved onto a row shows the blank record again (Q3 cells `ReadUpd`,
+    /// `after[raw ///`).
+    pub(in crate::pages) fn refresh_card_parts_without_link(&mut self, host: &St, parts: bool) -> Result<(), Signal> {
+        if !parts {
+            return Ok(());
+        }
+        for (i, child) in Self::open_parts_with_hidden(host) {
+            let on_row = {
+                let c = child.borrow();
+                c.open && c.cursor == Cursor::Row && !c.draft
+            };
+            if on_row && self.part_without_link(&child).is_some_and(|pc| !pc.list_part) {
+                self.sync_part(host, i, &child)?;
+            }
+        }
+        Ok(())
     }
 
     /// First, Next, Previous or Last on a part whose link is not applied. `None` for any other part, and for a step from a
@@ -199,8 +227,9 @@ impl Session {
         drop(engine);
         record_field
             && st.borrow().cursor == Cursor::None
-            && self
-                .measured_host_part(st, false)
-                .is_some_and(|pc| !pc.list_part && (pc.const_cells() || pc.unlinked_true_cells()))
+            && (self.part_without_link(st).is_some_and(|pc| !pc.list_part)
+                || self
+                    .measured_host_part(st, false)
+                    .is_some_and(|pc| !pc.list_part && (pc.const_cells() || pc.unlinked_true_cells())))
     }
 }

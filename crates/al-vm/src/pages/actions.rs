@@ -2518,7 +2518,7 @@ impl Session {
             return self.sync_parts(st);
         }
         if !st.borrow().open || !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().draft {
-            return Ok(());
+            return self.refresh_card_parts_without_link(st, by_update && !without_parts);
         }
         // A page that serves its rows from OnFindRecord asks the trigger to settle the client on a row
         // again (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnFindRecord_PicksTheRow pins the Which strings of a deleted

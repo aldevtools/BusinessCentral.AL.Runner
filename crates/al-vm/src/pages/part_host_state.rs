@@ -86,6 +86,8 @@ struct PartControl {
     document_host: bool,
     list_part: bool,
     host_has_source: bool,
+    /// The host is one `Page.Run(Page::"..")` without a record opened under a trap: only `link_not_applied` has cells for it.
+    run_by_id: bool,
 }
 
 impl PartControl {
@@ -215,6 +217,11 @@ impl Session {
     /// The host of part `st` and its part control, when the cells measure them (see the module header). A host that
     /// `CurrPage.Editable(false)` locked in its OnOpenPage counts only where `locked_measured`.
     fn measured_host_part(&self, st: &St, locked_measured: bool) -> Option<PartControl> {
+        self.host_part(st, locked_measured).filter(|pc| !pc.run_by_id)
+    }
+
+    /// `measured_host_part`, also of a host that `Page.Run(Page::"..")` without a record opened under a trap.
+    fn host_part(&self, st: &St, locked_measured: bool) -> Option<PartControl> {
         let (host, idx) = st.borrow().host.clone()?;
         let host = host.upgrade()?;
         let engine = self.engine();
@@ -233,15 +240,16 @@ impl Session {
         drop(engine);
         let host_has_source = self.has_source(&host);
         let h = host.borrow();
+        let trapped_run = h.trapped_run.filter(|_| h.caught_by_trap && !h.modal);
+        let run_by_id = trapped_run == Some(PageRunCall::StaticWithoutRecord);
         let route = h.test_open_edit()
             || h.test_open_view()
             || h.test_open_new()
-            || (h.caught_by_trap
-                && !h.modal
-                && matches!(
-                    h.trapped_run,
-                    Some(PageRunCall::VariableAfterSetRecord | PageRunCall::VariableRunOnly)
-                ));
+            || run_by_id
+            || matches!(
+                trapped_run,
+                Some(PageRunCall::VariableAfterSetRecord | PageRunCall::VariableRunOnly)
+            );
         let locked = h.editable_off && !locked_measured;
         // No cell calls `CurrPage.Editable(..)` on the host after it opened (an action or a validate), nor on the part
         // page at all: those keep the earlier answer.
@@ -260,6 +268,7 @@ impl Session {
             document_host,
             list_part,
             host_has_source,
+            run_by_id,
         })
     }
 }
