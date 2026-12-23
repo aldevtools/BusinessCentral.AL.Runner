@@ -35,8 +35,7 @@
 //! - the part keeps its view at such an Update, asked from a host control's OnValidate or a host action (`keep_part_view`,
 //!   by `pageops.rs` `ask_update_refresh`);
 //! - after a host field's OnValidate, the host's refresh applies the link to its parts again
-//!   (`part_reads_again.rs` `relink_parts_after_validate`), under assumption
-//!   `part-link-again-after-host-refill` on the logging cards' pages and route;
+//!   (`part_reads_again.rs` `relink_parts_after_validate`), on the logging cards' pages and route;
 //! - a test call that types into the part, filters it or runs its action marks what it holds as touched, since the last keep
 //!   and since the open; the part's own moves and reads leave it untouched (`note_kept_view_touch`, by `dirty_step.rs`). A
 //!   value typed into the part before its first keep changes nothing on the logging cards, in either of its controls: its
@@ -47,13 +46,12 @@
 //!   "untouched since the open but for such writes";
 //! - at the open of a host that declares OnAfterGetCurrRecord, or of either logging card over the part without the Update, the
 //!   part gets the view it opened with back (`opened_view_at_host_open`; the latter, and the same view at the refresh after
-//!   the field's OnValidate, under assumption `part-opened-view-without-update`, on the trapped route only, the part untouched
+//!   the field's OnValidate, on the trapped route only, the part untouched
 //!   since the open at the refresh), and at a move it gets the kept view back, or the opened one where nothing was kept
-//!   (`kept_view_at_host_move`), before it follows the link (by `parts.rs` `sync_parts_with`). The kept view runs under
-//!   assumption `part-view-kept-at-host-move`: only an untouched part, on the probe's pages and tables line for line
+//!   (`kept_view_at_host_move`), before it follows the link (by `parts.rs` `sync_parts_with`). The kept view comes back
+//!   only for an untouched part, on the probe's pages and tables line for line
 //!   (`part_kept_view_pins.rs`), on a measured route and move. A GoToRecord onto the row the host stands on, in such a cell,
-//!   is refused: BC shows no row there, which main's path does not. The opened view runs under assumption
-//!   `part-opened-view-at-host-open`, on the logging card's pages only: at the open on either measured route, at a move by
+//!   is refused: BC shows no row there, which main's path does not. The opened view comes back on the logging card's pages only: at the open on either measured route, at a move by
 //!   GoToRecord on the trapped route with the part untouched since the open. On the logging card the kept view comes back
 //!   only at a GoToRecord on the trapped route. Every other such part keeps main's path. What runs after the move runs as on main.
 //!
@@ -67,14 +65,8 @@ use super::parts::LINK_GROUP;
 use super::pinned_shape::TestCall;
 use super::state::KeptPartView;
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
-
-const ENTRY: Assumption = Assumption::PartViewKeptAtHostMove;
-const OPENED_ENTRY: Assumption = Assumption::PartOpenedViewAtHostOpen;
-const LINK_ENTRY: Assumption = Assumption::PartLinkAgainAfterHostRefill;
-const QUIET_ENTRY: Assumption = Assumption::PartOpenedViewWithoutUpdate;
 
 /// The refusal of a GoToRecord onto the row the host stands on, in a measured cell: BC shows no row
 /// (`GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow`). On the logging card that move reruns the host's
@@ -153,9 +145,7 @@ impl Session {
             return Ok(());
         };
         let (fresh, fields) = self.link_filters(host, idx, child, link)?;
-        assume(LINK_ENTRY);
         if let Some(opened) = quiet.then(|| self.opened_view_if_changed(child)).flatten() {
-            assume(QUIET_ENTRY);
             self.set_part_view(child, opened);
         }
         let rec = self.page_rec(child);
@@ -210,7 +200,6 @@ impl Session {
             CellMove::Refused => return unsupported(REFUSAL),
             CellMove::Unmeasured => return Ok(false),
         }
-        assume(if opened { OPENED_ENTRY } else { ENTRY });
         Self::set_view_outside_link(&mut rec.borrow_mut(), view);
         Ok(true)
     }
@@ -229,17 +218,13 @@ impl Session {
             return Ok(false);
         };
         let (_, quiet_cells) = self.log_cells(host);
-        let entry = if self.declares(host, "onaftergetcurrrecord")
+        let measured = (self.declares(host, "onaftergetcurrrecord")
             && Self::measured_route(host)
-            && self.part_cell_pages(host, idx, child, PartCells::LogCard)
-        {
-            OPENED_ENTRY
-        } else if Self::trapped_route(host) && self.part_cell_pages(host, idx, child, quiet_cells) {
-            QUIET_ENTRY
-        } else {
+            && self.part_cell_pages(host, idx, child, PartCells::LogCard))
+            || (Self::trapped_route(host) && self.part_cell_pages(host, idx, child, quiet_cells));
+        if !measured {
             return Ok(false);
-        };
-        assume(entry);
+        }
         self.set_part_view(child, opened);
         Ok(true)
     }
@@ -360,7 +345,12 @@ impl Session {
     /// more, and the part follows each row (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`
     /// `again:AGR(I1);RF(I1)[g4=I2,...];AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];...`,
     /// `GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow`). Every other stayed move keeps main's path.
-    pub(super) fn goto_again_reads_parts(&mut self, host: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
+    pub(super) fn goto_again_reads_parts(
+        &mut self,
+        host: &St,
+        stood_on: &[Value],
+        want: &[Value],
+    ) -> Result<bool, Signal> {
         let child = {
             let h = host.borrow();
             match h.parts.as_slice() {

@@ -25,21 +25,14 @@ fn outcome_of<'a>(list: &'a Outcomes, name: &str) -> &'a (String, Outcome, Vec<A
         .unwrap_or_else(|| panic!("no test {name} in {list:#?}"))
 }
 
-fn assert_flagged_pass(list: &Outcomes, name: &str) {
+fn assert_pass(list: &Outcomes, name: &str) {
     let (_, o, marks) = outcome_of(list, name);
-    assert!(
-        *o == Outcome::Pass && marks.as_slice() == [Assumption::PartLeftViewTestFilter],
-        "{name}: {o:?} {marks:?}"
-    );
+    assert!(*o == Outcome::Pass && marks.is_empty(), "{name}: {o:?} {marks:?}");
 }
 
 /// The controls never meet the refusal: a pass that runs through no part refill assumption, as on main.
 fn assert_control_pass(list: &Outcomes, name: &str) {
-    let (_, o, marks) = outcome_of(list, name);
-    assert!(
-        *o == Outcome::Pass && !marks.contains(&Assumption::PartLeftViewTestFilter),
-        "{name}: {o:?} {marks:?}"
-    );
+    assert_pass(list, name);
 }
 
 fn assert_refused(list: &Outcomes, name: &str, how: &str) {
@@ -55,7 +48,7 @@ fn assert_refused(list: &Outcomes, name: &str, how: &str) {
 }
 
 /// The Card and the Select Card of PartRefillCardAction.al opened by a trapped Page variable Run() or a trapped static
-/// Page.Run: the tests that filter the part before the action meet the refusal and pass through the assumption; the control
+/// Page.Run: the tests that filter the part before the action meet the refusal and pass; the control
 /// without that filter (in the copy's codeunit "LT PFT Route Controls") never meets it.
 #[test]
 fn issue_10407_the_trapped_routes_find_the_filtered_row() {
@@ -69,7 +62,7 @@ fn issue_10407_the_trapped_routes_find_the_filtered_row() {
         "TrappedPageVarRun_SetValueBeforeAction_FirstFindsFilteredRow",
         "TrappedStaticRun_SetValueBeforeAction_FirstFindsFilteredRow",
     ] {
-        assert_flagged_pass(&list, name);
+        assert_pass(&list, name);
     }
     let controls = outcomes(PROBE, "LT PFT Route Controls");
     assert_control_pass(
@@ -79,7 +72,7 @@ fn issue_10407_the_trapped_routes_find_the_filtered_row() {
 }
 
 /// The header card, opened with OpenEdit and by a trapped Page variable Run(), its part filled by the header's SetValues:
-/// both actions, without a write and with Selected set on the held row before the action, pass through the assumption; the
+/// both actions, without a write and with Selected set on the held row before the action, pass; the
 /// control without the test's filter before the action, the reads after each header SetValue, the test's filter and First
 /// without an action, and Propose without a header SetValue, each on both routes (in the copy's codeunit "LT PFT Header
 /// Controls"), never meet the refusal.
@@ -96,7 +89,7 @@ fn issue_10407_the_header_card_finds_the_filtered_row() {
         "OpenEdit_HeaderSetValues_HostUpdateOnly_SelectedKept",
         "OpenEdit_HeaderSetValues_HostUpdateOnly_FirstFindsFilteredRow",
     ] {
-        assert_flagged_pass(&list, name);
+        assert_pass(&list, name);
     }
     let controls = outcomes(PROBE, "LT PFT Header Controls");
     for name in [
@@ -114,7 +107,7 @@ fn issue_10407_the_header_card_finds_the_filtered_row() {
 
 /// A host step in place of the action (the copy of pages/parts/PartRefillHostStep.al): the Card's GoToRecord on OpenEdit and
 /// OpenView, main's path, and a second Demand Date SetValue on the header card, on OpenEdit and the trapped Page variable
-/// Run(), without a write and after Selected set on the held row, pass through the assumption.
+/// Run(), without a write and after Selected set on the held row, pass.
 #[test]
 fn issue_10407_a_measured_host_step_in_place_of_the_action_finds_the_filtered_row() {
     let list = outcomes(PROBE, "LT PFS Host Step Tests");
@@ -124,7 +117,7 @@ fn issue_10407_a_measured_host_step_in_place_of_the_action_finds_the_filtered_ro
         "OpenEdit_HeaderSetValues_DemandDateInPlaceOfAction_FirstFindsFilteredRow",
         "TrappedPageVarRun_HeaderSetValues_DemandDateInPlaceOfAction_FirstFindsFilteredRow",
     ] {
-        assert_flagged_pass(&list, name);
+        assert_pass(&list, name);
     }
     // The Selected write on the part's row, then the host's Demand Date SetValue: the part's edited row is saved before the
     // host field validates (`part-row-saved-before-host-set-value`), a step of its own in the chain.
@@ -134,12 +127,7 @@ fn issue_10407_a_measured_host_step_in_place_of_the_action_finds_the_filtered_ro
     ] {
         let (_, o, marks) = outcome_of(&list, name);
         assert!(
-            *o == Outcome::Pass
-                && marks.as_slice()
-                    == [
-                        Assumption::PartLeftViewTestFilter,
-                        Assumption::PartRowSavedBeforeHostSetValue
-                    ],
+            *o == Outcome::Pass && marks.as_slice() == [Assumption::PartRowSavedBeforeHostSetValue],
             "{name}: {o:?} {marks:?}"
         );
     }

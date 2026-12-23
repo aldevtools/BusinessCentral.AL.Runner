@@ -1,6 +1,5 @@
 //! A part's view kept from its own `CurrPage.Update` in a host field's OnValidate or action, set back when the host, which
-//! declares OnAfterGetCurrRecord, moves (al-runner issue 10255, `pages::part_kept_view`, assumption
-//! `part-view-kept-at-host-move`; corpus probe pages/parts/PartRefillCurrRec.al). The probe's cards and part serve the
+//! declares OnAfterGetCurrRecord, moves (al-runner issue 10255, `pages::part_kept_view`; corpus probe pages/parts/PartRefillCurrRec.al). The probe's cards and part serve the
 //! measured cells, and the part's own moves and reads after the move run as on main. A part the test typed into before the
 //! move and a part table that something subscribes to keep main's path; a GoToRecord onto the row the host stands on, which
 //! BC measured but the runner cannot yet serve, is refused.

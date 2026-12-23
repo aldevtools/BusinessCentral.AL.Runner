@@ -22,7 +22,7 @@
 //! `Filter.SetFilter` can read rows with the keys of the held rows (al-runner issue 8537: the host's OnAfterGetCurrRecord makes a
 //! ListPart on a temporary table delete and insert its rows, each step ending with the part's `CurrPage.Update(false)`, and the
 //! test filters the part to one day before and after). In the cells the probe measured (`part_refill_pins.rs`), the calls a cell
-//! made after that filter answer from the rows it read, as main does, under assumption `part-left-view-test-filter`
+//! made after that filter answer from the rows it read, as main does
 //! (pages/parts/PartRefillTestFilter.al, corpus PR 1474, pinned; its two-field key cell
 //! PartRefill_TypedKeyTriggerPartActionThenFilterFirst_FindsRefilledRow is in corpus PR 1475, merged; the styled part of al-runner
 //! issue 8704 in corpus PR 1534, pinned): `TestFilterReread` admits
@@ -36,7 +36,7 @@
 //! when the property it reads is an expression: `reads_no_row`) is refused, which rows BC shows is
 //! not pinned; a part with OnFindRecord or OnNextRecord is not compared. After the test's own
 //! `Filter.SetFilter` read the part's rows again (al-runner issue 8537), the calls a probe cell made
-//! take main's answer under assumption `part-left-view-test-filter`, one `TestFilterReread` step at a
+//! take main's answer, one `TestFilterReread` step at a
 //! time (`PageState::left_view_test_filter`, set by `filter.rs` `filter_changed` in the cells of
 //! `part_refill_pins.rs`, ended by a test call on another page through `Session::test_filter_steps`
 //! in `dirty_step.rs`). Entry points: `note_part_update_left_view` (by `ask_update_refresh`),
@@ -47,7 +47,6 @@ use super::part_kept_view_pins::PartCells;
 use super::part_refill_pins::{Cell, MeasuredWrite};
 use super::pinned_shape::TestCall;
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -147,7 +146,12 @@ impl Session {
         if !(at_field && Self::trapped_route(&host)) {
             return Ok(false);
         }
-        let idx = host.borrow().parts.iter().find(|(_, c)| Rc::ptr_eq(c, st)).map(|(i, _)| *i);
+        let idx = host
+            .borrow()
+            .parts
+            .iter()
+            .find(|(_, c)| Rc::ptr_eq(c, st))
+            .map(|(i, _)| *i);
         Ok(idx.is_some_and(|idx| {
             [PartCells::LogCard, PartCells::LogPlainCard]
                 .into_iter()
@@ -273,7 +277,6 @@ impl Session {
             return Ok(());
         }
         if let Some(next) = self.measured_step_after_test_filter(st, m, target, field_read) {
-            assume(Assumption::PartLeftViewTestFilter);
             st.borrow_mut().left_view_test_filter = next;
             return Ok(());
         }

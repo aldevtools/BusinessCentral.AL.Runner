@@ -12,7 +12,7 @@
 //!
 //! A cell is one host with one part, as measured: another combination of a host and a part from different cells is no cell.
 //!
-//! The objects of the cells of `part-left-view-test-filter` (al-runner issue 8537), line for line
+//! The objects of the cells measured for a filtered part whose view its own CurrPage.Update left (al-runner issue 8537), line for line
 //! through `pinned_body.rs`: the probe's hosts with their parts, tables, part procedures, calculation
 //! and background task, and the reporter's repro; the Card cells of issues 10256 and 10407. Entry points: `refill_cell` (by
 //! `part_update_left_view.rs` `measured_reread`).

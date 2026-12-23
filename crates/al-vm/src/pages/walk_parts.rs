@@ -27,7 +27,12 @@ pub(super) enum WalkParts {
 
 impl Session {
     /// Whether the parts of `st` read again at each row the walk passes, and in which shape (see the module).
-    pub(super) fn walk_reads_parts(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<Option<WalkParts>, Signal> {
+    pub(super) fn walk_reads_parts(
+        &mut self,
+        st: &St,
+        stood_on: &[Value],
+        want: &[Value],
+    ) -> Result<Option<WalkParts>, Signal> {
         let document = {
             let object = st.borrow().object as usize;
             self.engine.object_facts[object].page_type == Some(al_ir::PageType::Document)
