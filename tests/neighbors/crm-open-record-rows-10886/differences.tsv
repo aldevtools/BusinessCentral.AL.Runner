@@ -27,6 +27,7 @@ NBW Tests::OtherDefault_FindSetNext	ASSUMED recordref-gettable-crm-connection (c
 NBW Tests::OtherDefault_Get	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 G1 to G12 and 2598, the OtherDefault and BoundA tests)
 NBW Tests::OtherDefault_Insert	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 G1 to G12 and 2598, the OtherDefault and BoundA tests)
 NBW Tests::OtherDefault_Delete	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 G1 to G12 and 2598, the OtherDefault and BoundA tests)
+NBW Tests::OtherDefault_DeleteAll	ASSUMED recordref-gettable-crm-connection (corpus PR 2598, Record_DeleteAll_BoundA_AReg_Runs)
 NBW Tests::OtherDefault_RefCount	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 G1 to G12 and 2598, the OtherDefault and BoundA tests)
 NBW Tests::OtherDefault_OtherRecord	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 G1 to G12 and 2598, the OtherDefault and BoundA tests)
 NBW Tests::SameNameAgain_Count	ASSUMED recordref-gettable-crm-connection (corpus PR 2581 G1 to G12 and 2598, the OtherDefault and BoundA tests)

@@ -43,6 +43,9 @@ impl Clone for CrmOpened {
 
 impl std::fmt::Debug for CrmOpened {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "CrmOpened({:?})", self.registration().map(|r| r.id))
+        match self.registration() {
+            Some(r) => write!(f, "CrmOpened({})", r.id),
+            None => f.write_str("CrmOpened"),
+        }
     }
 }
