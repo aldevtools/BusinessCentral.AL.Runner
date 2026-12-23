@@ -487,6 +487,14 @@ impl Session {
         })
     }
 
+    /// Whether the table holds `rec`'s row with exactly the values `rec` holds.
+    pub(super) fn row_stored_unchanged(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let fields = rec.borrow().fields.clone();
+        Ok(self
+            .stored_row(rec)?
+            .is_some_and(|stored| Self::same_values(&stored, &fields)))
+    }
+
     /// A new record on the page: xRec stays on the row the cursor was on, Rec starts from the table's
     /// defaults, OnNewRecord runs with BelowxRec true (corpus
     /// corpus:"ARPX Tests"/OpenNew_TableWithRows, corpus:"ARPX Tests"/OpenNew_EmptyTable), then the row is populated

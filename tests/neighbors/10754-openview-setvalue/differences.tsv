@@ -1,7 +1,6 @@
 # key	entry
 NB Tests::CodeKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2506; issue 10754: the key of a loaded row keeps its value)
 NB Tests::CodeKeyTooLongServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2506; issue 10754: a longer value raises nothing)
-NB Tests::InitEditableKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2631; issue 10754: the key of a loaded row keeps its value)
 NB Tests::ListKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2631; issue 10754: the key of a loaded row keeps its value)
-NB Tests::ModifyTriggerKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2631; issue 10754: the key of a loaded row keeps its value)
-NB Tests::TempPartKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2631; issue 10754: the key of a loaded row keeps its value)
+NB Tests::TempCardKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2506; issue 10754: the key of a loaded row keeps its value)
+NB Tests::TempHostWithPartKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2506; issue 10754: the key of a loaded row keeps its value)

@@ -4,14 +4,12 @@
 //! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests"; corpus:"RBK Rename Blank Shapes"/PageClose_FromBlank). The
 //! deciding fact is the key: a field outside it is written.
 //!
-//! Only the measured shapes are served; every other one keeps the ordinary write. Measured: a single Code key; a Card or
-//! List over a stored or temporary table, or a ListPart over a temporary one on a Card; a row under the cursor; a page the test opened with
-//! OpenView or OpenEdit; no edit pending on the page, its host or parts; no new row or built-in mode switch since it
-//! opened; no page property beyond the plain ones; no
-//! page trigger beyond the ones measured for that kind of page (`*_TRIGGERS`); a `CurrPage.Editable` call only as measured on
-//! a stored Card without parts (in OnInit, or `true` in OnOpenPage); no property on the field,
-//! the control or its groups beyond names and captions; no validate trigger, validate subscriber or TableRelation. Table
-//! modify and rename triggers do not run for the ignored write.
+//! Only the measured shapes are served; every other one keeps the ordinary write. The page is one the test opened (not a
+//! part), a Card or List with a row under the cursor that is stored as Rec holds it, and no pending edit, new row or
+//! built-in mode switch. It has no extension, no `CurrPage.Editable` call, no subscriber to its events and no property
+//! beyond the plain ones. Over a stored table it has no trigger; over a temporary one only OnOpenPage, which left the
+//! view as it was, and with parts (a Card only) it is open in View mode. The key is a single Code field with no property
+//! on it, its control or their groups beyond names and captions, and no validate trigger, subscriber or TableRelation.
 //!
 //! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
 
@@ -32,27 +30,17 @@ const PAGE_INERT: [&str; 6] = [
     "caption",
 ];
 
-// The page triggers measured, by the kind of page that carried them.
-const CARD_TRIGGERS: [&str; 6] = [
-    "oninit",
-    "onopenpage",
-    "onaftergetrecord",
-    "onaftergetcurrrecord",
-    "onmodifyrecord",
-    "onqueryclosepage",
+/// Every page event a subscriber could run code on before or after the write; none is measured.
+const PAGE_EVENTS: [&str; 8] = [
+    "onopenpageevent",
+    "onaftergetrecordevent",
+    "onaftergetcurrrecordevent",
+    "onnewrecordevent",
+    "oninsertrecordevent",
+    "onmodifyrecordevent",
+    "onqueryclosepageevent",
+    "onclosepageevent",
 ];
-const LIST_TRIGGERS: [&str; 5] = [
-    "onopenpage",
-    "onaftergetrecord",
-    "onaftergetcurrrecord",
-    "onmodifyrecord",
-    "onqueryclosepage",
-];
-const PART_TRIGGERS: [&str; 4] = ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"];
-/// A page over a temporary table, and a page with parts.
-const OTHER_TRIGGERS: [&str; 1] = ["onopenpage"];
-/// Page extension triggers, measured on a stored Card only.
-const EXT_TRIGGERS: [&str; 2] = ["onopenpage", "onmodifyrecord"];
 
 fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
     names.all(|n| INERT.iter().any(|i| n.eq_ignore_ascii_case(i)))
@@ -60,88 +48,17 @@ fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
 
 impl Session {
     pub(super) fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
-        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        let top = host.clone().unwrap_or_else(|| st.clone());
-        {
-            let s = st.borrow();
-            let t = top.borrow();
-            let opened = t.opened_by_test && !t.caught_by_trap && !t.mode_switched_since_open;
-            // `CurrPage.Editable(false)` after OnInit is not measured (OnInit, and `true` in OnOpenPage, are).
-            let pending = |p: &PageState| p.dirty || p.left_opened_shape || p.editable_off || p.editable_set_after_open;
-            if s.cursor != Cursor::Row
-                || !opened
-                || t.modal
-                || t.host.is_some()
-                || pending(&t)
-                || t.parts.iter().any(|(_, c)| !Rc::ptr_eq(c, st) && pending(&c.borrow()))
-                || pending(&s)
-            {
-                return Ok(false);
-            }
-        }
-        if !self.has_source(st) || self.is_request_page(st) {
+        if !self.measured_key_page(st)? {
             return Ok(false);
         }
         let engine = self.engine();
-        let page_type = |p: &St| engine.object_facts[p.borrow().object as usize].page_type.clone();
-        // A page property such as ModifyAllowed or Editable changes what the ordinary write does; none is measured.
-        // Page triggers and `CurrPage.Editable` calls outside the measured ones keep the ordinary write too.
-        let plain = |this: &Self, p: &St| {
-            let object = &engine.program.objects[p.borrow().object as usize];
-            let page = page_of(&engine, p);
-            let (part, has_parts, open_editable) = {
-                let s = p.borrow();
-                (s.host.is_some(), !s.parts.is_empty(), s.open_editable)
-            };
-            let stored_alone = !part && !has_parts && !this.page_rec(p).borrow().temporary;
-            let card = page_type(p) == Some(PageType::Card);
-            let triggers: &[&str] = match () {
-                _ if part => &PART_TRIGGERS,
-                _ if !stored_alone => &OTHER_TRIGGERS,
-                _ if card => &CARD_TRIGGERS,
-                _ => &LIST_TRIGGERS,
-            };
-            // Measured in OnInit and OnOpenPage of a stored Card without parts.
-            (open_editable == OpenEditable::Unset || stored_alone && card)
-                && object
-                    .properties
-                    .iter()
-                    .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
-                && page.triggers.iter().all(|(t, _)| triggers.contains(&t.as_str()))
-                && page
-                    .ext_triggers
-                    .iter()
-                    .all(|(t, ..)| stored_alone && card && EXT_TRIGGERS.contains(&t.as_str()))
-        };
-        let measured_page = match &host {
-            None => plain(self, st) && matches!(page_type(st), Some(PageType::Card | PageType::List)),
-            Some(h) => {
-                let controls = &page_of(&engine, h).controls;
-                page_type(h) == Some(PageType::Card)
-                    && self.has_source(h)
-                    && plain(self, h)
-                    && plain(self, st)
-                    && h.borrow()
-                        .parts
-                        .iter()
-                        // The part control and every group around it.
-                        .any(|(c, child)| {
-                            Rc::ptr_eq(child, st)
-                                && std::iter::successors(Some(*c), |p| controls[*p].parent)
-                                    .all(|p| inert(controls[p].props.iter().map(|(k, _)| k)))
-                        })
-                    && page_type(st) == Some(PageType::from_text("listpart"))
-                    && self.page_rec(st).borrow().temporary
-            }
-        };
         let page = page_of(&engine, st);
         let ctl = &page.controls[idx];
         let ir::Binding::Field(pos) = ctl.binding else {
             return Ok(false);
         };
         let mut groups = std::iter::successors(ctl.parent, |p| page.controls[*p].parent);
-        if !measured_page
-            || ctl.trigger("onvalidate").is_some()
+        if ctl.trigger("onvalidate").is_some()
             || !ctl.ext_triggers.is_empty()
             || !inert(ctl.props.iter().map(|(k, _)| k))
             || !groups.all(|g| inert(page.controls[g].props.iter().map(|(k, _)| k)))
@@ -179,5 +96,66 @@ impl Session {
             }
         }
         Ok(true)
+    }
+
+    /// The page half of the gate: the page, its state and the row it holds.
+    fn measured_key_page(&mut self, st: &St) -> Result<bool, Signal> {
+        let (has_parts, view) = {
+            let s = st.borrow();
+            let pending = |p: &PageState| p.dirty || p.left_opened_shape || p.editable_off || p.editable_set_after_open;
+            if s.host.is_some()
+                || s.cursor != Cursor::Row
+                || !s.opened_by_test
+                || s.caught_by_trap
+                || s.mode_switched_since_open
+                || s.modal
+                || s.open_editable != OpenEditable::Unset
+                || pending(&s)
+                || s.parts.iter().any(|(_, c)| pending(&c.borrow()))
+            {
+                return Ok(false);
+            }
+            (!s.parts.is_empty(), s.mode == PageMode::View)
+        };
+        if !self.has_source(st) || self.is_request_page(st) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let rec = self.page_rec(st);
+        let (temporary, untouched_view) = {
+            let r = rec.borrow();
+            let untouched = r.filters.is_empty() && r.key == 0 && r.ascending && r.marks.is_empty() && !r.marked_only;
+            (r.temporary, untouched)
+        };
+        let measured_kind = match engine.object_facts[object].page_type {
+            Some(PageType::Card) => !(has_parts && temporary && !view),
+            Some(PageType::List) => !has_parts,
+            _ => false,
+        };
+        // A temporary page's OnOpenPage fills the table; a filter or another key it leaves behind is not measured.
+        let triggers_measured = match temporary {
+            true => untouched_view && page.triggers.iter().all(|(t, _)| t.as_str() == "onopenpage"),
+            false => page.triggers.is_empty(),
+        };
+        // A page property such as ModifyAllowed or Editable changes what the ordinary write does; none is measured.
+        if !measured_kind
+            || !triggers_measured
+            || !page.extensions.is_empty()
+            || !engine.program.objects[object]
+                .properties
+                .iter()
+                .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
+        {
+            return Ok(false);
+        }
+        for event in PAGE_EVENTS {
+            if self.has_listeners(object, event, None)? {
+                return Ok(false);
+            }
+        }
+        // Code that changed Rec without storing it, or a row deleted since it was loaded.
+        self.row_stored_unchanged(&rec)
     }
 }
