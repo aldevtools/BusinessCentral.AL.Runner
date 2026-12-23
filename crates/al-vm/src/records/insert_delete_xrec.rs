@@ -49,7 +49,7 @@ use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
-    XrecReaders, writes_view,
+    XrecReaders,
 };
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
@@ -391,6 +391,9 @@ pub(crate) struct LiveCall {
     changed: Cell<bool>,
     /// A row of a `DeleteAll` that runs through the live cursor (`RowOf::Cursor`).
     cursor_row: bool,
+    /// On this version a `Clear(xRec)` in a trigger of such a row lets the statement go on (`al_version::
+    /// xrec_clear_in_cursor_row_goes_on`).
+    clear_goes_on: bool,
     /// A trigger of this cursor row left its xRec with no filter, which cleared the cursor's ([`LiveCall::row_view_cleared`]).
     view_cleared: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
@@ -424,16 +427,22 @@ impl LiveCall {
         x
     }
 
+    /// The call is a row of a `DeleteAll(true)` that runs through the live cursor, on a version where a `Clear(xRec)` in
+    /// one of its triggers lets the statement go on (`goes_on` true) or ends it after that row (`goes_on` false).
+    fn cursor_row_clear(&self, goes_on: bool) -> bool {
+        (self.statement, self.cursor_row, self.clear_goes_on) == (false, true, goes_on)
+    }
+
     /// In a row of a `DeleteAll(true)` that runs through the live cursor `rec`, the xRec shares the caller's view: a
     /// trigger that returns with xRec `x` holding no filter (`Clear(xRec)`), its view else as `before`, leaves the
     /// cursor without its filters, so the statement goes on to the rows after the filtered ones; the row's later
     /// triggers get an xRec with no filter (al-runner PR 11106 review round 2, cells `C_S5_*_5` and `C_S6_*_5`, corpus
     /// PR 2478: with `SetRange(K, 'K1')` the rows K2 and K3 run after K1; `Init`, a `Get` and `TransferFields`, which
-    /// keep the filters, end at K1, `C_S5_EBD_3`, `_4`, `_8`).
+    /// keep the filters, end at K1, `C_S5_EBD_3`, `_4`, `_8`). Measured so on two majors; where the statement ends after that
+    /// row instead (`clear_goes_on`), this answers false and the caller keeps main's refusal.
     fn row_view_cleared(&self, rec: &Rec, x: &RecordState, before: &XrecView) -> bool {
-        let no_filter = (self.statement, self.cursor_row) == (false, true)
-            && x.filters.is_empty()
-            && XrecView::of(x).same_beside_filters(before);
+        let no_filter =
+            self.cursor_row_clear(true) && x.filters.is_empty() && XrecView::of(x).same_beside_filters(before);
         if !no_filter || self.xfilters.is_empty() {
             return false;
         }
@@ -722,23 +731,27 @@ impl Session {
     /// `delete_all`: the record of such a `DeleteAll` whose row `rec` is (per row xRec is the row as read with the caller's
     /// filters and key, XRecPartialDepTests.al `DepBI_DeleteAll_True`). xRec gets Rec's fields as they are now (for an insert,
     /// before `assign_system_id`). `run_trigger`: the statement's RunTrigger argument. The second value is the call of a table where [`ExtXrecMiss::NoExtensionTrigger`] holds.
-    /// Whether `rec`, filled under `SetLoadFields`, no longer matches the row stored under its key: that row changed
-    /// after the fetch, or the key did. BC raises InconsistentRead or DB:RecordChanged in that `Delete(true)` (al-runner
-    /// PR 11106 review round 2, cells `C_S9`, `C_S10`, `C_S19`, corpus PR 2478; al-runner issues 10939 and 11109), which
-    /// is not built, so xRec there keeps main's refusal. A store error counts as changed.
+    /// Whether `rec` no longer holds the row it fetched: filled under `SetLoadFields`, the row stored under its key
+    /// changed after the fetch, or the key did; filled by a full fetch, the key did. BC raises InconsistentRead or
+    /// DB:RecordChanged in that `Delete(true)` (al-runner PR 11106 review round 2, corpus PR 2478: cells `C_S9`, `C_S10`,
+    /// `C_S19` partial, `C_S13`, `C_S14` full; al-runner issues 10939 and 11109), which is not built, so xRec there keeps
+    /// main's refusal. A store error counts as changed.
     fn fetched_row_changed(&mut self, t: &TableDef, rec: &Rec) -> bool {
-        let fetched = {
+        let (fetched, partial) = {
             let r = rec.borrow();
             match &r.load.buffer {
-                Some(b) if r.load.list.request().is_some() && !r.temporary => b.fetched.0.clone(),
-                _ => None,
+                Some(b) if !r.temporary => (b.fetched.0.clone(), r.load.list.request().is_some()),
+                _ => (None, false),
             }
         };
         let Some(fetched) = fetched else {
             return false;
         };
+        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        if !partial {
+            return !fields_identical(&pk, &Self::sql_key(rec, t, &fetched));
+        }
         let stored = self.cx_for(rec, t).and_then(|cx| {
-            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
             al_data::Store::get(&*self.store_for(rec)?, &cx, t, &pk).map_err(|e| Signal::unsupported(format!("{e}")))
         });
         !matches!(stored, Ok(Some(row)) if fields_identical(&row, &fetched))
@@ -817,6 +830,7 @@ impl Session {
             touched,
             changed: Cell::new(false),
             cursor_row: matches!(delete_all, Some(RowOf::Cursor(_))),
+            clear_goes_on: al_version::xrec_clear_in_cursor_row_goes_on(self.engine.target.as_ref()),
             view_cleared: Cell::new(false),
             xrec_named,
             placement_pinned,
@@ -1311,14 +1325,17 @@ impl Session {
     }
 
     /// A record method on an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs` `unpinned_buffer_op`). The call's xRec is
-    /// one buffer (`write_call_xrec.rs` `XrecBuffer`), so a method that acts on its fields or its load state runs with the mark
-    /// kept, in a trigger of a table extension and in code it hands the xRec to, and the triggers after it read what it left:
-    /// `Get` of another row, `Init`, `Clear`, `SetLoadFields` with and without a `Get`, `TransferFields`, `Validate` and
-    /// `Modify`, in each trigger position of a single `Insert(true)` and `Delete(true)` and of the rows of a
-    /// `DeleteAll(true)` (al-runner PR 11106 review round 2, cells `C_S1_*` to `C_S6_*`, acts 3 to 9, 13 and 14, corpus PR
-    /// 2478), and the reads of XRecInsDelObjects.al:112-137 `LogTrigger` (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`).
-    /// A method that writes its view ([`writes_view`]) other than `Clear` keeps main's refusal: no cell runs one. The table's
-    /// metadata (`metadata`) reads neither its buffer nor its view, as on main.
+    /// one buffer (`write_call_xrec.rs` `XrecBuffer`), so the methods below run with the mark kept and the triggers after
+    /// them read what they left. The list is the methods a cell runs; every other method keeps main's refusal:
+    /// - `Get`, `Init`, `Clear`, `SetLoadFields`, `TransferFields` and `Validate` in a trigger of the table or of its
+    ///   extension, in each trigger position of a single `Insert(true)` and `Delete(true)` and of the rows of a
+    ///   `DeleteAll(true)` (al-runner PR 11106 review round 2, cells `C_S1_*` to `C_S6_*`, acts 3 to 9, corpus PR 2478);
+    /// - `Modify()`, `Modify(false)` and `Modify(true)` of the xRec of the innermost call of its table, there and in a
+    ///   procedure that got the xRec (acts 13 and 14, and review round 3, cells `N_S1_EBD_7` to `N_S1_EBD_9`, corpus PR
+    ///   2478: its modify triggers run, then the `Delete` raises DB:RecordChanged;
+    ///   [`Session::xrec_modify_before_version_compare`]);
+    /// - the reads of XRecInsDelObjects.al:112-137 `LogTrigger` in code of a table extension (`GetFilters`, `MarkedOnly`,
+    ///   `CurrentKey`, `Count`), and the table's metadata (`metadata`: it reads neither its buffer nor its view), as on main.
     pub(super) fn insert_delete_xrec_op(
         &mut self,
         method: RecordOp,
@@ -1328,8 +1345,11 @@ impl Session {
     ) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
         let in_extension = (self.frames.last()).is_some_and(|o| extensions_of(&self.engine.program, table).contains(o));
+        let in_table_code = in_extension || self.frames.last() == Some(&table);
         let measured = match method {
-            RecordOp::MarkedOnly => in_extension && args.is_empty(),
+            RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count => {
+                in_extension && args.is_empty()
+            }
             // Its filter group read in the extension's OnBeforeInsert and OnBeforeDelete is Rec's (corpus PR 1938
             // XRecCallShapesTests.al `Flt_ExtBI_GetFilters_FilterGroup2`, `Flt_ExtBD_GetFilters_FilterGroup2`: `G2 x=2 r=2`,
             // `G0 x=0 r=0`), under `xrec-copy-at-call`. In the extension's other triggers it is not measured.
@@ -1337,9 +1357,26 @@ impl Session {
                 assume(Assumption::XrecCopyAtCall);
                 true
             }
-            RecordOp::Clear => true,
-            RecordOp::Modify => !self.xrec_modify_before_version_compare(rec)?,
-            m => metadata || !writes_view(Some(m)),
+            // Where the statement ends after the row whose trigger cleared its xRec (`LiveCall::cursor_row_clear`), the
+            // extension's triggers keep main's refusal of the `Clear`, the one after the row's last event included
+            // (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`: no later trigger reads `LiveCall::changed`).
+            RecordOp::Clear
+                if in_extension && self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) =>
+            {
+                false
+            }
+            RecordOp::Get
+            | RecordOp::Init
+            | RecordOp::Clear
+            | RecordOp::SetLoadFields
+            | RecordOp::TransferFields
+            | RecordOp::Validate => in_table_code,
+            RecordOp::Modify => {
+                matches!(args.first(), None | Some(Value::Boolean(_)))
+                    && self.xrec_of_innermost_call(rec)
+                    && !self.xrec_modify_before_version_compare(rec)?
+            }
+            _ => metadata,
         };
         if !measured {
             return Err(Signal::unsupported(format!(
@@ -1353,6 +1390,13 @@ impl Session {
         self.record_op_unflagged(method, rec, args)
     }
 
+    /// `read` of the innermost measured call on `table` that still runs.
+    fn innermost_call<T>(&self, table: usize, read: impl Fn(&LiveCall) -> T) -> Option<T> {
+        (self.insert_delete_calls.borrow().iter().rev())
+            .find(|c| c.table == table)
+            .map(|c| read(c))
+    }
+
     /// A `Modify` through the call's xRec `x` (or a copy of it) that keeps main's refusal:
     /// - in an `Insert(true)` statement whose xRec holds another row version than the inserted row: BC raises
     ///   DB:RecordChanged at the Modify (al-runner PR 11106 review round 2, cells `C_S3_EAI_13`, `_14`; with the row's own
@@ -1364,10 +1408,7 @@ impl Session {
     /// no row is stored it raises DB:RecordNotFound (`C_S1_EAD_13`, `C_S3_EBI_13`).
     fn xrec_modify_before_version_compare(&mut self, x: &Rec) -> Result<bool, Signal> {
         let table = x.borrow().table as usize;
-        let call = (self.insert_delete_calls.borrow().iter().rev())
-            .find(|c| c.table == table)
-            .map(|c| (c.statement, c.kind));
-        let Some((statement, kind)) = call else {
+        let Some((statement, kind)) = self.innermost_call(table, |c| (c.statement, c.kind)) else {
             return Ok(false);
         };
         if statement && matches!(kind, CallKind::Delete) {
