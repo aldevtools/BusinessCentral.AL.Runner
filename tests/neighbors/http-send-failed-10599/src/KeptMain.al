@@ -1,147 +1,123 @@
-// Shapes whose answer is main's, and the shapes refused on both runs (kept last). They have their own codeunit, so that
-// no refused test before them adds a note or a flag on one run only.
-codeunit 69351 "Neighbors Send Kept Main"
+codeunit 69351 "Neighbors Prompt Kept Main"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     var
-        Chosen: Text;
+        Chosen: Integer;
         Prompts: Integer;
-        Seen: Text;
-        UseGet: Boolean;
 
-    local procedure Run(Url: Text; Statement: Boolean; TextTrue: Boolean)
+    local procedure Send(Url: Text): Text
     var
         Client: HttpClient;
-        Request: HttpRequestMessage;
         Response: HttpResponseMessage;
         Sent: Boolean;
-        Last: Text;
     begin
-        Request.Method := 'GET';
-        Request.SetRequestUri(Url);
         ClearLastError();
-        if Statement then
-            asserterror Client.Send(Request, Response)
-        else
-            if UseGet then
-                Sent := Client.Get(Url, Response)
-            else
-                Sent := Client.Send(Request, Response);
-        Last := GetLastErrorText();
-        Seen := 'prompts=' + Format(Prompts) + ' status=' + Format(Response.HttpStatusCode) + ' reason=[' + Response.ReasonPhrase + '] success=' + Format(Response.IsSuccessStatusCode) + ' blocked=' + Format(Response.IsBlockedByEnvironment) + ' code=' + GetLastErrorCode() + ' text=' + Last;
-        if TextTrue then
-            if GetLastErrorText(true) <> Last then
-                Error('text(true) %1', GetLastErrorText(true));
+        Sent := Client.Get(Url, Response);
+        exit(StrSubstNo('%1 %2 %3', Response.HttpStatusCode(), GetLastErrorCode(), Prompts));
     end;
 
-    local procedure Check(Expected: Text)
+    local procedure Expect(Want: Text; Got: Text)
     begin
-        if Seen <> Expected then
-            Error('got %1', Seen);
+        if Want <> Got then
+            Error('expected "%1", got "%2"', Want, Got);
     end;
 
-    [Test]
-    [HandlerFunctions('Prompt,Answer')]
-    procedure HttpClientHandlerBound()
+    local procedure Row(): Text
+    var
+        Setting: Record "NAV App Setting";
+        Info: ModuleInfo;
     begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://127.0.0.1:1', false, true);
-        Check('prompts=0 status=200 reason=[OK] success=Yes blocked=No code= text=');
+        NavApp.GetCurrentModuleInfo(Info);
+        if not Setting.Get(Info.Id()) then
+            exit('none');
+        exit(Format(Setting."Allow HttpClient Requests", 0, 9));
     end;
 
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure OtherPort_PromptHandlerBound()
+    local procedure PutRow(Allow: Boolean)
+    var
+        Setting: Record "NAV App Setting";
+        Info: ModuleInfo;
     begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://127.0.0.1:2', false, false);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure PrivateAddress_PromptHandlerBound()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://10.0.0.1:1', false, false);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure Stored_A_LeavesAnswer()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Always';
-        Run('https://127.0.0.1:1', false, false);
-        Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure Stored_B_LaterTest()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://127.0.0.1:1', false, false);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    procedure NoPromptHandler_Unresolvable()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Run('https://lt-sp.invalid/x', false, false);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    procedure NoPromptHandler_PrivateAddress_TextTrue()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Run('https://10.0.0.1:1', false, true);
-        Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
-    end;
-
-    [Test]
-    [HandlerFunctions('Prompt')]
-    procedure OtherHost_PromptHandlerBound()
-    begin
-        Prompts := 0;
-        UseGet := false;
-        Chosen := 'Block Once';
-        Run('https://example.com/x', false, true);
-        Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
+        NavApp.GetCurrentModuleInfo(Info);
+        Setting."App ID" := Info.Id();
+        Setting."Allow HttpClient Requests" := Allow;
+        Setting.Insert();
     end;
 
     [StrMenuHandler]
-    procedure Prompt(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024])
-    var
-        List: List of [Text];
+    procedure Menu(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024])
     begin
         Prompts += 1;
-        if Options <> 'Allow Always,Allow Once,Block Always,Block Once' then
-            Error('options %1', Options);
-        if Instruction <> 'The extension ''Neighbors 10599 send prompt by al-runner neighbors'' is making a request to an external service. Do you want to allow this request?' then
-            Error('instruction %1', Instruction);
-        List := Options.Split(',');
-        Choice := List.IndexOf(Chosen);
+        if Chosen <> -999 then
+            Choice := Chosen;
     end;
 
-    [HttpClientHandler]
-    procedure Answer(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
+    local procedure SendStatement(Url: Text)
+    var
+        Client: HttpClient;
+        Response: HttpResponseMessage;
     begin
+        Client.Get(Url, Response);
     end;
+
+    [TryFunction]
+    local procedure TrySend(Url: Text)
+    begin
+        SendStatement(Url);
+    end;
+
+    [Test]
+    [HandlerFunctions('Menu')]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure AllowOnce_LoopbackHttp_HandlerStaysUnrun()
+    begin
+        Prompts := 0;
+        Chosen := 2;
+        Expect('0 HttpRequest:Security 1', Send('http://127.0.0.1:1'));
+        Expect('none', Row());
+    end;
+
+    [Test]
+    [HandlerFunctions('Menu')]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure AllowAlways_Localhost_HandlerStaysUnrun()
+    begin
+        Prompts := 0;
+        Chosen := 1;
+        Expect('0 HttpRequest:Security 1', Send('https://localhost:1'));
+        Expect('none', Row());
+    end;
+
+    [Test]
+    [HandlerFunctions('Menu')]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure AllowAlways_InTryFunction_HandlerStaysUnrun()
+    begin
+        Prompts := 0;
+        Chosen := 1;
+        if not TrySend('https://lt-n.invalid') then
+            Error('try failed');
+        Expect('none', Row());
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure NoHandler_AsksNothing()
+    begin
+        Prompts := 0;
+        Expect('0 HttpRequest:Security 0', Send('https://127.0.0.1:1'));
+    end;
+
+    [Test]
+    [HandlerFunctions('Menu')]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure MenuBound_RealHost_Refused()
+    begin
+        Prompts := 0;
+        Chosen := 4;
+        Expect('400  1', Send('https://example.com'));
+    end;
+
 }

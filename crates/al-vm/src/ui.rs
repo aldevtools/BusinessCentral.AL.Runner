@@ -567,6 +567,24 @@ impl Session {
             .is_some_and(|s| s.handlers.iter().any(|h| h.kind == kind))
     }
 
+    /// Whether the handler of `kind` that a dialog would call has run or is optional.
+    pub(crate) fn ui_handler_ran(&self, kind: UiKind) -> bool {
+        self.ui_state
+            .scope
+            .as_ref()
+            .is_some_and(|s| s.handlers.iter().find(|h| h.kind == kind).is_some_and(|h| h.fired))
+    }
+
+    /// Counts that handler as not run: the runner called it for a dialog whose outcome main's answer stands for, so the end
+    /// of the test reports it as main does.
+    pub(crate) fn ui_handler_not_run(&mut self, kind: UiKind) {
+        if let Some(scope) = self.ui_state.scope.as_mut()
+            && let Some(h) = scope.handlers.iter_mut().find(|h| h.kind == kind)
+        {
+            h.fired = false;
+        }
+    }
+
     /// Counts the bound `[HttpClientHandler]`s as run, so the end of the test does not report them unexecuted: a relative path
     /// with no base address raises before the handler runs and the test still passes
     /// (corpus:"LT AY Http Handler"/NoBaseAddress_RelativePaths_1, corpus:"LT AY Http Handler"/NoBaseAddress_RelativePaths_2, BC 29).

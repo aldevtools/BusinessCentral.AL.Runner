@@ -93,10 +93,10 @@ impl Session {
                     ),
                     "TestCodeunitUnhandledHttpRequest",
                 ),
-                // The request goes out for real: under no policy property a bound [StrMenuHandler] is asked first
+                // The request goes out for real: the app's stored setting or the outbound prompt decides first
                 // (`http_prompt.rs`).
-                None => self.prompted_request(&request.url),
-                Some(_) => real_request(&request.url, false),
+                None | Some("AllowAllOutboundRequests") => self.prompted_request(&request.url),
+                Some(_) => real_request(&request.url),
             };
         }
         if !request.url.contains("://") && !matches!(policy, Some("BlockOutboundRequests" | "AllowOutboundFromHandler"))
@@ -145,8 +145,9 @@ impl Session {
         };
         match answer {
             Value::Boolean(false) | Value::Null => {}
-            // The handler lets the real request go, with no approval prompt: corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused
-            // and the PY_HandlerTrue_* tests (BC 29, `menu=0`), PyHttpPolicy.al:Handler_AnswersTrue_* (corpus bump 43).
+            // The handler lets the real request go. With no [StrMenuHandler] and no stored setting it goes with no prompt:
+            // corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused and PyHttpPolicy.al:Handler_AnswersTrue_*
+            // (corpus bump 43). Otherwise as a request with no handler (`http_prompt.rs`).
             // Under BlockOutboundRequests the request may not go out: PZHttpBlock.al:131-155
             // (RS_PassOnHandler_ReturnsTrue_UnderBlockOutboundRequests, BC 29; the handler ran once). BC 27 and 28 are not measured
             // (the corpus discards those legs); refusing there would lose that baseline case, so they raise the same error.
@@ -161,7 +162,7 @@ impl Session {
                     "NotAllowedHttpClientHandlerFallThrough",
                 );
             }
-            Value::Boolean(true) => return real_request(&request.url, false),
+            Value::Boolean(true) => return self.prompted_request(&request.url),
             other => return unsupported(format!("an [HttpClientHandler] that answers {}", other.describe())),
         }
         match resp {
@@ -177,8 +178,8 @@ impl Session {
 
 /// A request that goes out for real: answered only where it fails before any connection
 /// (`al_builtins::http::failed_connection`), else refused, since the runtime never opens a connection (ADR-027).
-pub(crate) fn real_request(url: &str, prompted: bool) -> Result<TestHttpResponseState, Signal> {
-    match al_builtins::http::failed_connection(url, prompted) {
+pub(crate) fn real_request(url: &str) -> Result<TestHttpResponseState, Signal> {
+    match al_builtins::http::failed_connection(url) {
         Some(failed) => Ok(failed_response(failed)),
         None => unsupported(
             "an outbound HTTP request that a test handler does not answer: the runtime never opens a connection (ADR-027). \

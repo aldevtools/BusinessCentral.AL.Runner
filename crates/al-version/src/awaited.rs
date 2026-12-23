@@ -540,3 +540,15 @@ mod tests {
         assert_eq!(web_service_client_type_measured(None).source, Source::Measured);
     }
 }
+
+/// Whether `https://127.0.0.1:1`, answered "Allow Once" at the outbound-request prompt, fails with `ConnectionError`: measured
+/// on Windows on 29 only (al-runner issue 10323, 29.0.54011.56057). `false` on 27 and 28, where no run measured it and the
+/// runner keeps its earlier answer (assumption `http-outbound-prompt`).
+pub fn prompt_allow_once_connection_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}

@@ -1,96 +1,98 @@
-//! The outbound-request approval prompt: BC asks the test's `[StrMenuHandler]` before a request that no
-//! `[HttpClientHandler]` answers goes out. The texts and what each answer leaves are `al_builtins::http`'s. Entry point:
-//! `Session::prompted_request`; the stored "Always" answer also passes `Session::begin_test_model`.
+//! The outbound-request approval prompt. BC reads the sending app's "NAV App Setting" row and, with none, asks the test's
+//! `[StrMenuHandler]` before a request that no `[HttpClientHandler]` answers goes out; an "Always" answer writes that row.
+//! The row is an ordinary transactional write, so rollback, Commit and later tests follow from the store. The texts and what
+//! each answer leaves are `al_builtins::http`'s. Entry point: `Session::prompted_request`.
 //!
-//! Unpinned: corpus PR 1958 (assumption `http-outbound-prompt`).
+//! Unpinned: corpus PR 1958 and its follow-up (assumption `http-outbound-prompt`).
 
 use crate::Session;
 use crate::http::{failed_response, real_request};
-use crate::transactions::TxModel;
+use crate::platform::{blank, pos};
 use crate::ui::UiKind;
-use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::http::{PROMPT_OPTIONS, blocked, in_prompt_cells, prompt_instruction};
+use al_builtins::assumptions::{Assumption, assume, inherited_in};
+use al_builtins::http::{
+    PROMPT_OPTIONS, blocked, failed_after_allow, failure_without_connection, prompt_instruction,
+};
 use al_builtins::native::Signal;
-use al_builtins::value::TestHttpResponseState;
+use al_builtins::value::{TestHttpResponseState, Value};
+use al_data::Store;
 
-/// An "Allow Always" or "Block Always" answer. BC keeps it in the database.
-#[derive(Clone, Debug)]
-pub(crate) struct StoredAnswer {
-    app: u32,
-    url: String,
-    allow: bool,
-    /// A test method other than the running one gave it.
-    earlier_test: bool,
-    /// Given under TransactionModel::AutoRollback: gone with that test (corpus PR 1958, the Always tests).
-    rolls_back: bool,
-}
-
-impl StoredAnswer {
-    /// What is left of `answer` when the next test method begins.
-    pub(crate) fn after_test(answer: Option<StoredAnswer>) -> Option<StoredAnswer> {
-        answer.filter(|a| !a.rolls_back).map(|a| StoredAnswer {
-            earlier_test: true,
-            ..a
-        })
-    }
-}
+/// The platform table that holds the answer per app, and its fields "App ID" and "Allow HttpClient Requests"
+/// (corpus:"LT PT Services Content"/NavAppSetting_Content#'columns').
+const NAV_APP_SETTING: u32 = 2_000_000_201;
+const F_APP_ID: u32 = 1;
+const F_ALLOW: u32 = 2;
 
 impl Session {
-    /// A request to `url` under no `TestHttpRequestPolicy` property and with no `[HttpClientHandler]`. The prompt is asked
-    /// where it is measured: a test method that binds a `[StrMenuHandler]`, outside a handler and a page background task,
-    /// and a target of `in_prompt_cells`. Anywhere else the request goes out with no prompt, as the pinned tests have it
-    /// (they run where the client answers the prompt itself).
+    /// A request to `url` that would go out: no `[HttpClientHandler]` answers it, under no `TestHttpRequestPolicy` property
+    /// or `AllowAllOutboundRequests`. The setting and the prompt apply where they are measured: in a test method, outside a
+    /// handler and a page background task, and a target that fails before any connection. The prompt also needs a bound
+    /// `[StrMenuHandler]`. Anywhere else the request goes out with no prompt, as the pinned tests have it.
     pub(crate) fn prompted_request(&mut self, url: &str) -> Result<TestHttpResponseState, Signal> {
-        let asked = self.has_ui_handler(UiKind::StrMenu)
-            && self.ui_state.scope.as_ref().is_some_and(|s| !s.in_handler)
-            && self.pages.bg_worker.is_none()
-            && in_prompt_cells(url);
-        if !asked {
-            return real_request(url, false);
+        let in_test = self.ui_state.scope.as_ref().is_some_and(|s| !s.in_handler) && self.pages.bg_worker.is_none();
+        if !in_test || failure_without_connection(url).is_none() {
+            return real_request(url);
         }
-        let app = self.calling_app();
-        match &self.http_outbound_answer {
-            None => {}
-            Some(a) if !a.earlier_test && a.app == app && a.url == url => {
-                return answered(url, a.allow);
-            }
-            // Whether a stored answer covers another target or app, or reaches a later test, is not measured.
-            Some(_) => return real_request(url, false),
+        let sender = self.engine.program.apps.get(self.calling_app() as usize);
+        let Some((app_id, name, publisher)) = sender.and_then(|a| {
+            al_builtins::ops::parse_guid(&a.id).map(|id| (Value::Guid(id), a.name.clone(), a.publisher.clone()))
+        }) else {
+            return real_request(url);
+        };
+        let Some(setting) = self.table_def(NAV_APP_SETTING) else {
+            return real_request(url);
+        };
+        let cx = self.cx.clone();
+        let stored = self.store.get(&cx, &setting, std::slice::from_ref(&app_id))?;
+        if let Some(row) = stored {
+            assume(Assumption::HttpOutboundPrompt);
+            return match row[pos(&setting, F_ALLOW)] {
+                Value::Boolean(true) => match failed_after_allow(url, false, false) {
+                    Some(failed) => Ok(failed_response(failed)),
+                    None => real_request(url),
+                },
+                _ => Ok(failed_response(blocked())),
+            };
+        }
+        if !self.has_ui_handler(UiKind::StrMenu) {
+            return real_request(url);
         }
         assume(Assumption::HttpOutboundPrompt);
-        let (name, publisher) = self
-            .engine
-            .program
-            .apps
-            .get(app as usize)
-            .map_or_else(Default::default, |a| (a.name.clone(), a.publisher.clone()));
-        let choice = self.ui_str_menu(PROMPT_OPTIONS.into(), 0, prompt_instruction(&name, &publisher))?;
+        let ran_before = self.ui_handler_ran(UiKind::StrMenu);
+        // The handler gets 1, "Allow Always", so a handler that sets nothing answers that. A number that names no option
+        // is "Block Once" (corpus PR 1958).
+        let choice = self.ui_str_menu(PROMPT_OPTIONS.into(), 1, prompt_instruction(&name, &publisher))?;
         let (allow, always) = match choice {
             1 => (true, true),
             2 => (true, false),
             3 => (false, true),
-            4 => (false, false),
-            // Not measured: the request goes out as with no prompt, which is main's answer (no interim refusal).
-            _ => return real_request(url, false),
+            _ => (false, false),
+        };
+        let failed = if allow {
+            // "Allow Always" inside a TryFunction is a lock timeout on BC, not served.
+            let served = if always && self.tx.try_depth > 0 {
+                None
+            } else {
+                let target = self.engine.target.as_ref();
+                let connection = al_version::prompt_allow_once_connection_error(target);
+                failed_after_allow(url, !always, inherited_in(target, connection))
+            };
+            let Some(failed) = served else {
+                if !ran_before {
+                    self.ui_handler_not_run(UiKind::StrMenu);
+                }
+                return real_request(url);
+            };
+            failed
+        } else {
+            blocked()
         };
         if always {
-            self.http_outbound_answer = Some(StoredAnswer {
-                app,
-                url: url.to_string(),
-                allow,
-                earlier_test: false,
-                rolls_back: self.tx_model == TxModel::AutoRollback,
-            });
+            let mut row = blank(&setting);
+            row[pos(&setting, F_APP_ID)] = app_id;
+            row[pos(&setting, F_ALLOW)] = Value::Boolean(allow);
+            self.store.insert(&cx, &setting, row)?;
         }
-        answered(url, allow)
-    }
-}
-
-/// What an answered prompt does with the request: it goes out, or it is blocked.
-fn answered(url: &str, allow: bool) -> Result<TestHttpResponseState, Signal> {
-    if allow {
-        real_request(url, true)
-    } else {
-        Ok(failed_response(blocked()))
+        Ok(failed_response(failed))
     }
 }

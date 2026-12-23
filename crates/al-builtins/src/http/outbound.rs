@@ -1,7 +1,7 @@
 //! What a request no `[HttpClientHandler]` answers does when it fails before any connection is made, and when the
-//! outbound-request approval prompt is answered with a block. The one owner of those errors, the prompt's texts and the
-//! response such a request leaves. Entry points: `failure_without_connection`, `failed_connection`, `blocked`,
-//! `in_prompt_cells`, `prompt_instruction`; `answer_failed` writes the response.
+//! outbound-request approval prompt is answered. The one owner of those errors, the prompt's texts and the
+//! response such a request leaves. Entry points: `failure_without_connection`, `failed_connection`, `failed_after_allow`,
+//! `blocked`, `prompt_instruction`; `answer_failed` writes the response.
 //!
 //! The prompt cells are unpinned (corpus PR 1958, merged, not in the pinned corpus; its tests are compiled only where the
 //! prompt is asked): assumption `http-outbound-prompt`.
@@ -79,28 +79,40 @@ pub fn failure_without_connection(url: &str) -> Option<(&'static str, &'static s
     never_resolves(&host).then_some((SOCKET, "HttpRequest:Socket"))
 }
 
-/// Whether `url` is a target the prompt is measured for (corpus PR 1958): `127.0.0.1` port 1, `localhost` port 1, or a
-/// host that never resolves.
-pub fn in_prompt_cells(url: &str) -> bool {
-    host_and_port(url).is_some_and(|(host, port)| {
-        never_resolves(&host) || (matches!(&*host, "127.0.0.1" | "localhost") && port == Some("1"))
-    })
+fn is_loopback(host: &str) -> bool {
+    host == "localhost" || host == "[::1]" || host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-/// The failure of a request to `url` that goes out and reaches nothing; None when its outcome needs the network.
-/// `prompted`: the approval prompt was answered with an allow. Then `127.0.0.1` port 1 gives a connection error, not the
-/// security error of the pinned tests, which run where no prompt is asked (al-runner issue 10323; assumption
-/// `http-outbound-prompt`). `localhost` after Allow has no Windows value and keeps the pinned error.
-pub fn failed_connection(url: &str, prompted: bool) -> Option<FailedRequest> {
-    let (mut message, mut code) = failure_without_connection(url)?;
-    if prompted && host_and_port(url).is_some_and(|(host, port)| host == "127.0.0.1" && port == Some("1")) {
-        (message, code) = (CONNECTION, "HttpRequest:HttpRequest");
-    }
+/// The failure of a request to `url` that goes out with no prompt and reaches nothing; None when its outcome needs the network.
+pub fn failed_connection(url: &str) -> Option<FailedRequest> {
+    let (message, code) = failure_without_connection(url)?;
     Some(FailedRequest {
         blocked: false,
         message: message.into(),
         code: code.into(),
-        measured_text: in_prompt_cells(url),
+        measured_text: false,
+    })
+}
+
+/// The failure of a request the prompt, or a stored setting, allowed; None where it is not measured, and the caller keeps
+/// main's answer. `127.x`, `localhost` and `[::1]` are one cell: `https://127.0.0.1:1` answered "Allow Once" where
+/// `connection_error` says the target's version was measured (the reporter's Windows run, al-runner issue 10323). The BC on
+/// Linux cells give the security error there, so the two tiers disagree on every other loopback shape. Every other target
+/// fails as with no prompt (corpus PR 1958).
+pub fn failed_after_allow(url: &str, once: bool, connection_error: bool) -> Option<FailedRequest> {
+    let (host, port) = host_and_port(url)?;
+    let (message, code) = if is_loopback(&host) {
+        let https = url.get(..6).is_some_and(|s| s.eq_ignore_ascii_case("https:"));
+        (once && connection_error && https && host == "127.0.0.1" && port == Some("1"))
+            .then_some((CONNECTION, "HttpRequest:HttpRequest"))?
+    } else {
+        failure_without_connection(url)?
+    };
+    Some(FailedRequest {
+        blocked: false,
+        message: message.into(),
+        code: code.into(),
+        measured_text: true,
     })
 }
 
@@ -139,7 +151,8 @@ pub(super) fn answer_failed(c: &mut dyn Ctx, cell: &RefCell<LibraryValue>, faile
     {
         return Ok(answer);
     }
-    // `GetLastErrorText(true)` gives the same text (corpus PR 1958, every cell); only that reader marks the assumption.
+    // After an answered prompt `GetLastErrorText(true)` gives the same text (corpus PR 1958); only that reader marks the
+    // assumption.
     let error = AlError {
         message: failed.message,
         code: failed.code,

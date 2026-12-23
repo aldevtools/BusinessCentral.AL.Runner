@@ -193,7 +193,6 @@ impl Session {
     /// (`runner_rollback::Log::begins_auto_rollback`).
     pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
         self.tx_model = model;
-        self.http_outbound_answer = crate::http_prompt::StoredAnswer::after_test(self.http_outbound_answer.take());
         let changes = self.store.change_counter();
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.begins_test(changes);

@@ -251,7 +251,6 @@ impl Session {
             keyref_receiver_local: _,
             test_object: _,
             http_policy: _,
-            http_outbound_answer: _,
             scratch_messages: _,
             test_local_blob_fields: _,
             tdd_reached: _,

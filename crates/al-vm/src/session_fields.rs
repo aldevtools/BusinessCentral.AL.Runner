@@ -152,7 +152,6 @@ macro_rules! session_fields {
                 autoinc: HashMap<(String, u32), i64>,
                 baseline_rows: BTreeSet<u32>,
                 http_policy: Option<&'static str>,
-                http_outbound_answer: Option<crate::http_prompt::StoredAnswer>,
                 tdd_reached: BTreeSet<String>,
                 // A record's own read is current against it (state_render.rs `own_read`).
                 commits: u64,
