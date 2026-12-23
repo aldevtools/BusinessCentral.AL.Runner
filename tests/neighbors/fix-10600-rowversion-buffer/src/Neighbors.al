@@ -673,6 +673,72 @@ codeunit 50106 "NB RV Tests"
         Clean();
     end;
 
+    // Round 4: a version read sends its table's rows only while no other table's row waits. The three tests below are
+    // cells of the state table where rows of two tables wait; each keeps main's answer.
+    [Test]
+    procedure TwoTables_OtherLower_OwnThenOtherRead()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        V: BigInteger;
+    begin
+        Clean();
+        O.Id := 1;
+        O.Insert();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        V := N1.SystemRowVersion;
+        V := O.SystemRowVersion;
+        G.Get(1);
+        O.Get(1);
+        if O.SystemRowVersion < G.SystemRowVersion then
+            Error('the other table''s row is below the row sent first');
+        Clean();
+    end;
+
+    [Test]
+    procedure TwoTables_OtherLower_OtherReadFirst()
+    var
+        N1: Record "NB RV Narrow";
+        G: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+        V: BigInteger;
+    begin
+        Clean();
+        O.Id := 1;
+        O.Insert();
+        N1.Id := 1;
+        N1.Insert();
+        V := O.SystemRowVersion;
+        G.Get(1);
+        O.Get(1);
+        if O.SystemRowVersion <> V then
+            Error('the other table''s row changed its version');
+        Clean();
+    end;
+
+    [Test]
+    procedure TwoTables_OtherHigher_OwnRead()
+    var
+        N1: Record "NB RV Narrow";
+        N2: Record "NB RV Narrow";
+        O: Record "NB RV Other";
+    begin
+        Clean();
+        N1.Id := 1;
+        N1.Insert();
+        N2.Id := 2;
+        N2.Insert();
+        O.Id := 1;
+        O.Insert();
+        Check(N1.SystemRowVersion);
+        Clean();
+    end;
+
     [Test]
     procedure Wide_TwoVars()
     var

@@ -258,7 +258,11 @@ impl Session {
             .writes
             .iter()
             .any(|w| (w.table, &w.company, w.kind) == (object, company, crate::state::TxWriteKind::Modify));
-        if !own || modified || !self.batch_keeps_versions(at) || self.insert_buffer_size(object).is_none() {
+        // Rows of two tables wait: BC numbers them in the order of their sends, this runtime in the order of their Inserts.
+        // The state table of this pull request (996 cells, the 28 series minor 5) has 46 cells where a send by this read
+        // gave a wrong value and main's answer is the refusal of `restamped_read`. The read keeps main's answer there.
+        let alone = self.tx.open.row_versions.pending_inserts.len() == 1;
+        if !own || !alone || modified || !self.batch_keeps_versions(at) || self.insert_buffer_size(object).is_none() {
             return;
         }
         // A read of one waiting row sends it: corpus RowVersionSendOrder.al:1159-1204
