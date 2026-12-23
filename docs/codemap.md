@@ -76,6 +76,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-builtins
 
+- `array_builtins.rs`: CompressArray and CopyArray. Entry: `compress_array`.
 - `catalog.rs`: Generating the signature catalog from the docs scrape. Entry: `Catalog`.
 - `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
 - `collections.rs`: List and Dictionary methods.

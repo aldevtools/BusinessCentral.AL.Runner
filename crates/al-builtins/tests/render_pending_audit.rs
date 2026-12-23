@@ -55,7 +55,7 @@ const TABLE: &[(&str, Kind)] = &[
     ("File.Pos", Refused),
     ("File.Read", Refused),
     ("File.Rename", Guard),
-    ("File.Seek", Refused),
+    ("File.Seek", Pure),
     ("File.SetStamp", Refused),
     ("File.TextMode", Pure),
     ("File.Trunc", Refused),

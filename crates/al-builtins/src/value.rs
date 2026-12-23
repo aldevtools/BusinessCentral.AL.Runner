@@ -2371,10 +2371,11 @@ pub enum LibraryValue {
     /// An InStream: a snapshot being read.
     InStream(crate::stream::InState),
     /// An OutStream: appends to a Blob buffer. The third part is what the VM kept when the stream was opened on a Blob field
-    /// of a temporary record ([`crate::stream::OutOpen`]). The last part is the buffer's
+    /// of a temporary record ([`crate::stream::OutOpen`]). The fourth is the buffer's
     /// [`crate::stream::BlobBuf::content_edits`] right after the `Blob.CreateOutStream` that made this stream (`None` for a
     /// stream made otherwise): every OutStream of one Blob shares its buffer, so this tells them apart (al-vm
-    /// `zip_blob_writes`).
+    /// `zip_blob_writes`). A `File.CreateOutStream` stores the file's stream generation there instead
+    /// ([`crate::stream::BlobBuf::file_streams`]).
     OutStream(
         crate::stream::BlobRef,
         crate::stream::Encoding,
