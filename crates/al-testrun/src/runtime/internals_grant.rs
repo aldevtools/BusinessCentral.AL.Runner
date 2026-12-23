@@ -1,28 +1,25 @@
-//! The apps of a compile that the platform package's `InternalsVisibleTo` grants access to its internal members
-//! (issue 7853), the symbols each app is compiled with, and the workspace loads (fresh, and from a stored compile of
+//! The `InternalsVisibleTo` grants of a compile's apps (issues 7853, 9893), the symbols each app is compiled with, and the workspace loads (fresh, and from a stored compile of
 //! the workspace layer) that apply both.
 
 use super::Manifest;
 use al_sema::workspace::AppSource;
 use std::collections::BTreeSet;
 
-/// The ids of the apps in `apps` (aligned with `manifests`) that a grant of the platform package names by app id and
-/// publisher, both in any case. alc 18.0.39.10160 compares these two and not the app name (probe apps in
+/// The grants of the apps in `apps` (aligned with `manifests`), as (granting app id, granted app id): a grant names an
+/// app by id and publisher, both in any case. alc 18.0.39.10160 compares these two and not the app name (probe apps in
 /// al-sema's alcodes/tests/internals_grant.rs).
-pub(crate) fn granted_app_ids(apps: &[AppSource], manifests: &[Manifest]) -> Vec<String> {
-    let grants: Vec<&al_deps::package::InternalsGrant> = manifests
-        .iter()
-        .flat_map(|m| &m.platform_internals_visible_to)
-        .collect();
-    apps.iter()
-        .zip(manifests)
-        .filter(|(a, m)| {
-            grants
-                .iter()
-                .any(|g| g.id.eq_ignore_ascii_case(&a.id) && g.publisher.eq_ignore_ascii_case(&m.publisher))
-        })
-        .map(|(a, _)| a.id.to_ascii_lowercase())
-        .collect()
+pub(crate) fn internals_grants(apps: &[AppSource], manifests: &[Manifest]) -> Vec<(String, String)> {
+    let mut grants = Vec::new();
+    for (from, m) in apps.iter().zip(manifests) {
+        for g in &m.internals_visible_to {
+            for (to, other) in apps.iter().zip(manifests) {
+                if g.id.eq_ignore_ascii_case(&to.id) && g.publisher.eq_ignore_ascii_case(&other.publisher) {
+                    grants.push((from.id.to_ascii_lowercase(), to.id.to_ascii_lowercase()));
+                }
+            }
+        }
+    }
+    grants
 }
 
 /// Per app of the program, the symbols it is compiled with: a dependency app's are those of its own app.json, the
@@ -61,7 +58,7 @@ pub(crate) fn propagate_dependencies(apps: &[AppSource], manifests: &[Manifest])
         .collect()
 }
 
-/// [`al_sema::Workspace::load_apps_symbols`] with the platform package's grants set (see [`granted_app_ids`]).
+/// [`al_sema::Workspace::load_apps_symbols`] with the apps' grants set (see [`internals_grants`]).
 pub(crate) fn load_workspace(
     apps: Vec<AppSource>,
     kinds: Vec<al_sema::AppKind>,
@@ -70,7 +67,7 @@ pub(crate) fn load_workspace(
     lazy: Vec<Option<al_sema::LazyDep>>,
     manifests: &[Manifest],
 ) -> al_sema::Workspace {
-    let granted = granted_app_ids(&apps, manifests);
+    let granted = internals_grants(&apps, manifests);
     let implied = implied_dependencies(&apps, manifests);
     let propagate = propagate_dependencies(&apps, manifests);
     let mut ws = al_sema::Workspace::load_apps_implied(apps, kinds, symbols, dep_symbols, lazy, implied);
@@ -90,7 +87,7 @@ pub(crate) fn load_stored(
     manifests: &[Manifest],
 ) -> Result<al_sema::Workspace, (Vec<AppSource>, String)> {
     let dep_symbols = dependency_symbols(&kinds, manifests);
-    let granted = granted_app_ids(&apps, manifests);
+    let granted = internals_grants(&apps, manifests);
     let implied = implied_dependencies(&apps, manifests);
     let propagate = propagate_dependencies(&apps, manifests);
     let mut ws = al_sema::Workspace::load_stored(apps, kinds, symbols, &dep_symbols, lazy, stored)?;
@@ -116,7 +113,7 @@ mod tests {
     fn manifest(publisher: &str, grants: &[(&str, &str)]) -> Manifest {
         Manifest {
             publisher: publisher.into(),
-            platform_internals_visible_to: grants
+            internals_visible_to: grants
                 .iter()
                 .map(|(id, publisher)| al_deps::package::InternalsGrant {
                     id: id.to_string(),
@@ -134,13 +131,15 @@ mod tests {
     fn an_app_is_granted_by_id_and_publisher_in_any_case() {
         let system = manifest("Microsoft", &[(GUIDED, "Microsoft")]);
         let apps = [app(&GUIDED.to_ascii_uppercase()), app(SYSTEM)];
+        let grants =
+            |apps: &[AppSource], publisher: &str| internals_grants(apps, &[manifest(publisher, &[]), system.clone()]);
         assert_eq!(
-            granted_app_ids(&apps, &[manifest("microsoft", &[]), system.clone()]),
-            [GUIDED]
+            grants(&apps, "microsoft"),
+            [(SYSTEM.to_ascii_lowercase(), GUIDED.to_string())]
         );
         // Another publisher, or another id, is not granted (alc gives AL0161 there).
-        assert!(granted_app_ids(&apps, &[manifest("Probe", &[]), system.clone()]).is_empty());
+        assert!(grants(&apps, "Probe").is_empty());
         let other = [app("1b1b1b1b-0000-0000-0000-000000007853"), app(SYSTEM)];
-        assert!(granted_app_ids(&other, &[manifest("Microsoft", &[]), system]).is_empty());
+        assert!(grants(&other, "Microsoft").is_empty());
     }
 }
