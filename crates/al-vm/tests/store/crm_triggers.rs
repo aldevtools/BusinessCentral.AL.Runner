@@ -1,0 +1,139 @@
+//! The table's own write triggers on a `TableType = CRM` table through the test connection (al-vm `crm/triggers.rs`): what the corpus
+//! cells (corpus:"SES CRM Triggered Tests") do not measure is refused. The served shapes are those cells and the neighbor app.
+
+use al_builtins::native::Signal;
+use al_builtins::value::Value;
+
+/// `Act` is what the trigger does; it is a global of the table, so the variable hands it to its trigger.
+const TRIGGERS: &str = "table 50100 Row { TableType = CRM;
+    fields { field(1; K; Guid) { } field(2; Name; Text[50]) { } field(3; Note; Text[100]) { } }
+    keys { key(PK; K) { } }
+    trigger OnInsert() begin Perform(); end;
+    trigger OnModify() begin Perform(); end;
+    trigger OnRename() begin Perform(); end;
+    trigger OnDelete() begin Perform(); end;
+    var Act: Text;
+    procedure SetAct(NewAct: Text) begin Act := NewAct; end;
+    procedure XRecName(): Text begin exit(xRec.Name); end;
+    local procedure Perform()
+    var Other: Record Row; Ref: RecordRef;
+    begin
+        case Act of
+            '': Note := 'ran';
+            'key': Note := Format(K);
+            'record id': Note := Format(RecordId());
+            'ref key': begin Ref.GetTable(Rec); Note := Format(Ref.Field(1).Value()); end;
+            'copied key': begin Other := Rec; Note := Format(Other.K); end;
+            'new key': K := CreateGuid();
+            'xRec': Note := xRec.Name;
+            'xRec of Rec': Note := Rec.XRecName();
+            'system id': Note := Format(SystemId);
+            'rows': Note := Format(Other.Count());
+            'raise': Error('raised');
+            'unregister': UnregisterTableConnection(TableConnectionType::CRM, 'A');
+        end;
+    end; }
+table 50101 Extended { TableType = CRM; fields { field(1; K; Guid) { } } keys { key(PK; K) { } } }
+tableextension 50102 Ext extends Extended { trigger OnInsert() begin end; }
+codeunit 50100 C {
+    local procedure Connect(Name: Text)
+    begin
+        RegisterTableConnection(TableConnectionType::CRM, Name, '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, Name);
+    end;
+    procedure Go(How: Text; Act: Text): Text
+    var R: Record Row; E: Record Extended; Ref: RecordRef; Ok: Boolean;
+    begin
+        Connect('A');
+        R.K := CreateGuid(); R.Name := 'a';
+        if How in ['modify', 'rename', 'delete all', 'duplicate'] then R.Insert(false);
+        R.SetAct(Act);
+        case How of
+            'insert', 'duplicate': R.Insert(true);
+            'empty': begin Clear(R.K); R.Insert(true); end;
+            'used': Ok := R.Insert(true);
+            'with id': R.Insert(true, true);
+            'ref': begin Ref.GetTable(R); Ref.Insert(true); end;
+            'other default': begin Connect('B'); R.Insert(true); end;
+            'modify', 'missing': R.Modify(true);
+            'rename': R.Rename(CreateGuid());
+            'delete all': R.DeleteAll(true);
+            'extension': begin E.K := CreateGuid(); E.Insert(true); end;
+        end;
+        exit(R.Note + '|' + Format(IsNullGuid(R.K)));
+    end;
+}";
+
+fn run(how: &str, act: &str) -> Result<Value, Signal> {
+    let args = vec![Value::Text(how.into()), Value::Text(act.into())];
+    al_testkit::run_with(TRIGGERS, "C", "Go", args).map(|(result, _)| result)
+}
+
+fn refused(how: &str, act: &str, fragment: &str) {
+    match run(how, act) {
+        Err(Signal::Unsupported(why)) => assert!(why.contains(fragment), "{how}, {act}: {why}"),
+        other => panic!("{how}, {act}: expected a refusal, got {other:?}"),
+    }
+}
+
+// corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_EmptyGuid_RunsOnInsert and the RunsOnModify and OnRename cells.
+#[test]
+fn a_pinned_statement_runs_the_trigger_and_keeps_a_key() {
+    for how in ["insert", "empty", "modify", "rename"] {
+        match run(how, "") {
+            Ok(Value::Text(t)) => assert_eq!(t.as_str(), "ran|No", "{how}"),
+            other => panic!("{how}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_statement_outside_the_pinned_shape_is_refused() {
+    for (how, why) in [
+        ("used", "only for the statement form"),
+        ("with id", "only for the statement form"),
+        ("ref", "on a Record variable"),
+        ("delete all", "on a Record variable"),
+        ("other default", "a connection that is not the default"),
+        ("duplicate", "before a duplicate key fails"),
+        ("missing", "before a missing row fails"),
+        ("extension", "a table extension's triggers"),
+    ] {
+        refused(how, "", why);
+    }
+}
+
+#[test]
+fn the_key_bc_assigns_or_changes_is_refused_while_the_trigger_runs() {
+    for how in ["empty", "rename"] {
+        for act in ["key", "record id", "ref key", "copied key"] {
+            refused(how, act, "the key of a TableType = CRM record while OnInsert");
+        }
+    }
+}
+
+#[test]
+fn xrec_the_system_id_and_the_rows_are_refused_while_the_trigger_runs() {
+    for how in ["insert", "modify", "rename"] {
+        refused(how, "xRec", "xRec in a trigger of a TableType = CRM table");
+        refused(how, "rows", "the rows while a trigger of such a table runs");
+    }
+    // Rename refuses the call itself: Rec holds the key it hides.
+    for how in ["insert", "modify"] {
+        refused(how, "xRec of Rec", "xRec in a trigger of a TableType = CRM table");
+    }
+    refused("insert", "system id", "the SystemId in OnInsert");
+}
+
+#[test]
+fn a_trigger_that_raises_or_writes_the_key_or_changes_the_connection_is_refused() {
+    for how in ["insert", "empty", "modify", "rename"] {
+        refused(how, "new key", "a trigger that writes the key or the SystemId");
+        refused(how, "raise", "a trigger that raises an error");
+    }
+    refused(
+        "insert",
+        "unregister",
+        "a trigger that changes the default table connection",
+    );
+}

@@ -10,9 +10,10 @@
 //! - a registered connection that is not the default is not used: the "must be registered" error (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault);
 //! - UnregisterTableConnection takes the rows from the name, and a second connection starts empty (:281-310); a record opened before
 //!   keeps them (corpus PRs 2581 and 2598);
-//! - Insert gives a null Guid primary key a fresh Guid and keeps a preset one (session-system/TestDatabaseTableConnectionCrm.al:128-170).
+//! - Insert gives a null Guid primary key a fresh Guid and keeps a preset one (session-system/TestDatabaseTableConnectionCrm.al:128-170);
+//! - Insert(true), Modify(true), Delete(true) and Rename run the table's own trigger (`crm/triggers.rs`, which has the shapes).
 //!
-//! What is not pinned is refused: a method that reads or writes the rows other than those above, a table or table extension
+//! What is not pinned is refused: a method that reads or writes the rows other than those above, a table extension
 //! trigger, a table event subscriber or a database trigger on a write, a Rename of a key other fields relate to, a primary key
 //! that is not one Guid field, and any read of a connection's rows after a rollback that may have had to take back a write, other than
 //! that of a caught error or a failing `Codeunit.Run`, which keeps the rows (corpus PR 2598).
@@ -35,6 +36,9 @@ use al_data::memory::MemStore;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+
+mod triggers;
+pub(crate) use triggers::XREC_OF_CRM_TRIGGER;
 
 /// The rows of one registered CRM table connection.
 pub(crate) struct CrmStore {
@@ -81,6 +85,8 @@ pub(crate) struct CrmConnections {
     stores: HashMap<u32, (Rc<CrmRegistration>, CrmStore)>,
     /// The id of the last registration.
     last: u32,
+    /// A write trigger of a CRM table runs now (`crm/triggers.rs`).
+    trigger_runs: bool,
 }
 
 impl CrmConnections {
@@ -463,6 +469,25 @@ impl Session {
                 method.name()
             ))
         };
+        let rows = matches!(
+            method,
+            RecordOp::Get
+                | RecordOp::Find
+                | RecordOp::FindFirst
+                | RecordOp::FindLast
+                | RecordOp::FindSet
+                | RecordOp::Next
+                | RecordOp::Count
+                | RecordOp::IsEmpty
+                | RecordOp::Insert
+                | RecordOp::Modify
+                | RecordOp::Delete
+                | RecordOp::DeleteAll
+                | RecordOp::Rename
+        );
+        if rows && self.crm_stores.trigger_runs {
+            return refuse("the rows while a trigger of such a table runs are not pinned");
+        }
         match method {
             // Pinned on the connection's rows (module doc).
             RecordOp::Get
@@ -536,7 +561,7 @@ impl Session {
             (_, Some(v)) => al_builtins::ops::truthy(v)?,
             (_, None) => false,
         };
-        let (triggers, events, op): (&[&str], [&str; 2], _) = match method {
+        let (names, events, op): (&[&str], [&str; 2], _) = match method {
             RecordOp::Insert => (
                 &["OnInsert", "OnBeforeInsert", "OnAfterInsert"],
                 ["onbeforeinsertevent", "onafterinsertevent"],
@@ -558,12 +583,12 @@ impl Session {
                 crate::globaltriggers::GlobalOp::Delete,
             ),
         };
-        if run
-            && triggers
-                .iter()
-                .any(|n| self.table_trigger(t, n).is_some() || !self.ext_triggers(t, n).is_empty())
-        {
-            return refuse("whether the table's triggers run is not pinned");
+        if run && names.iter().any(|n| !self.ext_triggers(t, n).is_empty()) {
+            return refuse("whether a table extension's triggers run is not pinned");
+        }
+        let own_trigger = run && self.table_trigger(t, names[0]).is_some();
+        if own_trigger && let Some(why) = self.crm_trigger_unpinned(t, rec, method, args)? {
+            return refuse(why);
         }
         for e in events {
             if self.listened(t, e, None)? {
@@ -581,10 +606,11 @@ impl Session {
                 return refuse("a primary key that is not one Guid field is not pinned");
             };
             let null = match &rec.borrow().fields[*pk] {
-                Value::Guid(g) => *g == [0; 16],
+                key @ Value::Guid(_) => triggers::is_null_guid(key),
                 _ => return refuse("a primary key that is not one Guid field is not pinned"),
             };
-            if null {
+            // With an OnInsert the key gets its Guid when the trigger ends (`run_crm_write_trigger`).
+            if null && !own_trigger {
                 let id = Value::Guid(self.fresh_system_id());
                 rec.borrow_mut().fields[*pk] = id;
             }

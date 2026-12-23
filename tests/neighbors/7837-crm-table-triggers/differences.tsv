@@ -1,0 +1,12 @@
+# key	entry
+# main refuses every write that would run a trigger of a TableType = CRM table.
+NCT Tests::Insert_True	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert
+NCT Tests::Insert_True_EmptyKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_EmptyGuid_RunsOnInsert
+NCT Tests::Modify_True	PINNED corpus:"SES CRM Triggered Tests"/Crm_ModifyTrue_RunsOnModify
+NCT Tests::Delete_True	PINNED corpus:"SES CRM Triggered Tests"/Crm_DeleteTrue_RunsOnDelete
+NCT Tests::Rename_InTryFunction	PINNED corpus:"SES CRM Triggered Tests"/Crm_Rename_OnRename
+NCT Tests::Rename_Statement	PINNED corpus:"SES CRM Triggered Tests"/Crm_Rename_OnRename the same statement outside a TryFunction
+NCT Tests::Insert_ReadsName	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the trigger reads a field of the variable it writes in the pin
+NCT Tests::Insert_ReadsPresetKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the trigger reads the key the statement does not change
+NCT Tests::Modify_ReadsKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_ModifyTrue_RunsOnModify the trigger reads the key the statement does not change
+NCT Tests::Insert_WritesOrdinaryTable	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the trigger runs a statement on an ordinary table
