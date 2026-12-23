@@ -255,11 +255,8 @@ fn guarded_run_fail_probe_shapes() {
     }
     // The releaser marking again: not measured.
     refused("ReleaserMarksAgainFails", "in a shape no probe measured");
-    // A Commit while a mark is marked again: not measured.
-    refused(
-        "AgainThenCommit",
-        "called Consistent on its Consistent(false) mark (not measured)",
-    );
+    // A Commit inside the run while a mark is marked again raises (corpus PR 2622, M_ff_u); that run's end is not measured.
+    refused("AgainThenCommit", "in a shape no probe measured");
 }
 
 /// The successful runs of fix round 1, each refused: a mark a temporary variable set, Consistent(true) on a mark marked again

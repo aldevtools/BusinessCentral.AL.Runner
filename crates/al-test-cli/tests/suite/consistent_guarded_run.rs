@@ -49,7 +49,7 @@ codeunit 50000 T { Subtype = Test;
   [Test] procedure CommitAfterOther() var M: Record "C Row"; U: Record "C Row"; begin
     M.Consistent(false); U.Consistent(true); asserterror Commit(); Error(GetLastErrorCode()); end;
   [Test] procedure CommitAfterTemporaryOther() var M: Record "C Row"; U: Record "C Row" temporary; begin
-    M.Consistent(false); U.Consistent(true); Commit(); end;
+    M.Consistent(false); U.Consistent(true); asserterror Commit(); Error(GetLastErrorCode()); end;
   [Test] procedure InnerMarksAndFails() var Ok: Boolean; begin
     Commit(); Ok := Codeunit.Run(Codeunit::"C Mark Fail"); if Ok then Error('run succeeded'); Commit(); end;
   [Test] procedure InnerMarksAndFailsOtherCode() var Ok: Boolean; begin
@@ -158,19 +158,29 @@ fn guarded_run_with_consistent_marks() {
         Outcome::NotRun(why) => assert!(why.contains(text), "{name}: {why}"),
         other => panic!("{name}: {other:?}"),
     };
-    refused(
-        "CommitAfterTemporaryOther",
-        "called Consistent on its Consistent(false) mark (not measured)",
+    // A temporary variable's Consistent(true) leaves a database variable's mark: the Commit raises (corpus PR 2622,
+    // GCMStart.Codeunit.al M_db_rel_tmp_u).
+    assert_eq!(
+        get("CommitAfterTemporaryOther"),
+        (Outcome::Fail("DB:TableInConsistent".into()), true)
     );
+    for name in ["InnerMarksAndFailsOtherCode", "InnerMarksAndCommits"] {
+        refused(name, "in a shape no probe measured");
+    }
+    // A held mark ends the run before OnRun also with a record of the marked table, a temporary record, two marked tables
+    // and a nested start (corpus PR 2622, GCMStart.Codeunit.al A_marked_row, A_temp, M_xy, N_id_ok).
     for name in [
-        "InnerMarksAndFailsOtherCode",
-        "InnerMarksAndCommits",
         "WithRecordOfMarkedTable",
         "WithTemporaryRecord",
         "NestedRaise",
         "TwoTables",
     ] {
-        refused(name, "in a shape no probe measured");
+        let (_, out, hits) = o.iter().find(|(n, _, _)| n == name).unwrap();
+        assert_eq!(out, &Outcome::Pass, "{name}");
+        assert!(
+            hits.contains(&Assumption::GuardedRunConsistentStart),
+            "{name}: {hits:?}"
+        );
     }
     // A failed run inside another guarded run is measured only when the outer run then fails with no commit since it
     // started (Preview_OuterGuardedRun_InnerStartsStateAndFails): an outer run that succeeds, or one in which a second

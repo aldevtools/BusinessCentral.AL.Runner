@@ -463,9 +463,8 @@ impl Session {
         let is = |w: &Weak<RefCell<RecordState>>| w.upgrade().is_some_and(|b| Rc::ptr_eq(&b, rec));
         let (same, releaser, again) = (is(&mark.by), is(&mark.released_by), is(&mark.again_by));
         if consistent && (same || again) {
-            let setter_after_again = !again
-                && mark.state == MarkState::MarkedAgainByAnother
-                && mark.released_by.ptr_eq(&Weak::new());
+            let setter_after_again =
+                !again && mark.state == MarkState::MarkedAgainByAnother && mark.released_by.ptr_eq(&Weak::new());
             mark.marker_released |= !setter_after_again;
         }
         match (mark.state, same, consistent) {

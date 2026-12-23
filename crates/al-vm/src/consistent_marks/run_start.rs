@@ -9,7 +9,7 @@
 
 use super::{ConsistentMark, MarkState};
 use crate::Session;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
