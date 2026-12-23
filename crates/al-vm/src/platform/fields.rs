@@ -746,6 +746,7 @@ fn key_row(
     props: &[(String, String)],
     clustered_first: bool,
     unique: bool,
+    measured_type: bool,
 ) -> Entry {
     let kprop = |name: &str| {
         props
@@ -773,11 +774,15 @@ fn key_row(
         let names: Vec<String> = sum.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect();
         r[col] = Value::Text(names.join(",").into());
     }
-    r[pos(t, 7)] = Value::Boolean(kprop("Enabled").is_none_or(truthy));
+    let enabled = kprop("Enabled").is_none_or(truthy);
+    r[pos(t, 7)] = Value::Boolean(enabled);
     r[pos(t, 10)] = Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy));
     // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
-    // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
-    r[pos(t, 9)] = Value::Boolean(kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy));
+    // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration), and that is not
+    // disabled (assumption key-table-disabled-key-sift).
+    let declared_sift = kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy);
+    let disabled_sift = declared_sift && !enabled && measured_type;
+    r[pos(t, 9)] = Value::Boolean(declared_sift && !disabled_sift);
     let state = match kprop("ObsoleteState") {
         None => 0,
         Some(v) => match ordinal_of(OBSOLETE_STATES, v) {
@@ -795,7 +800,10 @@ fn key_row(
     };
     r[pos(t, 11)] = blank.option(t, 11, state);
     r[pos(t, 13)] = Value::Boolean(unique);
-    Entry::ok(r)
+    match disabled_sift {
+        true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
+        false => Entry::ok(r),
+    }
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
@@ -813,6 +821,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             }));
             continue;
         };
+        let measured_type = al_ir::key_rows_measured(prop(o, "TableType"));
         // Every declared key in declaration order, the Removed ones at their place.
         let mut removed = schema.removed_keys.iter().peekable();
         let mut no = 0;
@@ -829,6 +838,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     &rk.props,
                     false,
                     rk.unique,
+                    measured_type,
                 );
                 out.push(row.assuming(Assumption::KeyTableRemovedKeyRow));
             }
@@ -838,7 +848,18 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             no += 1;
             let props = schema.key_props.get(n).map_or(&[][..], Vec::as_slice);
             let unique = schema.unique_keys.get(n).copied().unwrap_or(false);
-            let row = key_row(&blank, t, (tid, &o.name), schema, no, key, props, n == 0, unique);
+            let row = key_row(
+                &blank,
+                t,
+                (tid, &o.name),
+                schema,
+                no,
+                key,
+                props,
+                n == 0,
+                unique,
+                measured_type,
+            );
             // Its No. counts the Removed keys before it.
             out.push(match no as usize > n + 1 {
                 true => row.assuming(Assumption::KeyTableRemovedKeyRow),

@@ -141,6 +141,86 @@ tableextension 71121 "Chk RK No Keys Ext" extends "Chk RK No Keys"
     }
 }
 
+table 71123 "Chk RK Sift"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; A; Integer) { }
+        field(3; B; Integer) { }
+        field(4; C; Integer) { }
+        field(5; D; Integer) { }
+        field(6; E; Integer) { }
+        field(7; Amt; Decimal) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(ROff; A) { Enabled = false; SumIndexFields = Amt; ObsoleteState = Removed; ObsoleteReason = 'gone'; }
+        key(LOff; B) { Enabled = false; SumIndexFields = Amt; }
+        key(LOffSift; C) { Enabled = false; SumIndexFields = Amt; MaintainSIFTIndex = true; }
+        key(LOffPend; D) { Enabled = false; SumIndexFields = Amt; ObsoleteState = Pending; ObsoleteReason = 'r'; ObsoleteTag = '1.0'; }
+        key(LOn; E) { Enabled = true; SumIndexFields = Amt; }
+    }
+}
+
+table 71129 "Chk RK Sift Temp"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; A; Integer) { }
+        field(3; Amt; Decimal) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(LOff; A) { Enabled = false; SumIndexFields = Amt; }
+    }
+}
+
+table 71300 "Chk RK Twice"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+tableextension 71311 "Chk RK B Ext" extends "Chk RK Twice"
+{
+    fields
+    {
+        field(71311; Gone; Integer) { }
+        field(71312; Live; Integer) { }
+    }
+    keys
+    {
+        key(GoneKey; Gone) { ObsoleteState = Removed; ObsoleteReason = 'gone'; }
+        key(LiveKey; Live) { }
+    }
+}
+
+tableextension 71310 "Chk RK A Ext" extends "Chk RK Twice"
+{
+    fields
+    {
+        field(71313; Gone2; Integer) { }
+        field(71314; Live2; Integer) { }
+    }
+    keys
+    {
+        key(Gone2Key; Gone2) { ObsoleteState = Removed; ObsoleteReason = 'gone'; }
+        key(Live2Key; Live2) { }
+    }
+}
+
 codeunit 71120 "Chk Removed Key Row"
 {
     Subtype = Test;
@@ -242,5 +322,49 @@ codeunit 71120 "Chk Removed Key Row"
     procedure RemovedExtensionKeyOfATableWithoutKeys_KeepsNoRow()
     begin
         Check('1=Id;2=$systemId;', Database::"Chk RK No Keys");
+    end;
+
+    local procedure SiftFlags(TableNo: Integer): Text
+    var
+        KeyRow: Record "Key";
+        Found: Text;
+    begin
+        KeyRow.SetRange(TableNo, TableNo);
+        if KeyRow.FindSet() then
+            repeat
+                Found += Format(KeyRow.MaintainSIFTIndex, 0, 2);
+            until KeyRow.Next() = 0;
+        exit(Found);
+    end;
+
+    [Test]
+    procedure DisabledSumKeys_SiftIsNo()
+    begin
+        if SiftFlags(Database::"Chk RK Sift") <> '0000010' then
+            Error('flags %1', SiftFlags(Database::"Chk RK Sift"));
+    end;
+
+    [Test]
+    procedure DisabledSumKeyOfATemporaryTable_SiftIsNo()
+    begin
+        if SiftFlags(Database::"Chk RK Sift Temp") <> '000' then
+            Error('flags %1', SiftFlags(Database::"Chk RK Sift Temp"));
+    end;
+
+    [Test]
+    procedure FilterOnSift_FindsOnlyTheEnabledSumKey()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.SetRange(TableNo, Database::"Chk RK Sift");
+        KeyRow.SetRange(MaintainSIFTIndex, true);
+        if KeyRow.Count() <> 1 then
+            Error('rows %1', KeyRow.Count());
+    end;
+
+    [Test]
+    procedure TwoExtensionsOfOneApp_KeysComeInFileOrder()
+    begin
+        Check('1=Id;2=Gone;3=Live;4=Gone2;5=Live2;6=$systemId;', Database::"Chk RK Twice");
     end;
 }

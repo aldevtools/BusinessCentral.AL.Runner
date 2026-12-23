@@ -668,7 +668,7 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
         unique_keys: _,
         key_props: _,
         key_declared_in,
-        removed_keys: _,
+        removed_keys,
         per_company: _,
         extensions,
         unsupported: _,
@@ -676,7 +676,7 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
     for d in key_declared_in.iter_mut().flatten() {
         object32(v, d);
     }
-    for k in keys {
+    for k in keys.iter_mut().chain(removed_keys.iter_mut().map(|r| &mut r.fields)) {
         for f in k {
             fld(v, f, TableOf::Own);
         }
