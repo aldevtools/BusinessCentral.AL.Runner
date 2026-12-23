@@ -8,8 +8,8 @@
 //! method that writes the view of one handle ([`view_writer`]) [`Session::shared_view_after`] copies the view to the
 //! partners that had the same view before it. A partner whose view differed before the write keeps its own (main's
 //! answer), and so do the pairs [`Session::share_view`] does not take: a temporary record, an operation started
-//! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, and a page's own pair while its
-//! OnDeleteRecord runs.
+//! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, and a page's own pair in the triggers of
+//! [`PAGE_TRIGGERS_OWN_VIEWS`].
 //!
 //! The copy is flagged when the partner's view is read (`RecordState::view_assumption`), not when it is made. One shape
 //! is pinned and stays clean: `xRec.SetRange(Field, Value)` and `xRec.MarkedOnly(true)` in a field OnValidate trigger of
@@ -35,6 +35,13 @@ use std::rc::{Rc, Weak};
 
 type Handle = Weak<RefCell<RecordState>>;
 
+/// The page triggers in which the page's Rec and xRec keep their own views (main's answer); in all other code a page
+/// runs (`pages.rs` `page_call`) the two have one view. OnDeleteRecord: a TestPage cannot delete a row, so no cell
+/// reaches it. OnInit: BC has one view inside it and drops what it wrote before OnOpenPage; the runner does not drop it
+/// (`run_oninit`), so a write through xRec there must not reach the Rec the page opens with.
+/// The text of assumption `xrec-rec-one-view` names the same two.
+pub(crate) const PAGE_TRIGGERS_OWN_VIEWS: [&str; 2] = ["ondeleterecord", "oninit"];
+
 /// The (Rec, xRec) pairs handed to code ([`Session::share_view`]) and the RecordRef methods running now.
 #[derive(Default)]
 pub(crate) struct SharedViews {
@@ -42,8 +49,8 @@ pub(crate) struct SharedViews {
     ref_ops: u32,
     /// The `DeleteAll` and `ModifyAll` calls running now: the pairs of their rows are not made equal when handed out.
     bulk_ops: u32,
-    /// The pages whose OnDeleteRecord runs now, as (Rec, xRec): no cell reaches that trigger, so the page's own pair is not
-    /// shared while it runs (main's answer).
+    /// The pages' own pairs that are not shared now, as (Rec, xRec) (main's answer): a trigger of
+    /// [`PAGE_TRIGGERS_OWN_VIEWS`] runs, or the page's OnInit left the two with different views.
     apart: Vec<(Handle, Handle)>,
 }
 
@@ -54,18 +61,37 @@ impl SharedViews {
         self.ref_ops == 0 && self.bulk_ops == 0
     }
 
-    /// A page's OnDeleteRecord starts, with the page's `records` (Rec, xRec); ended by [`SharedViews::page_delete_ends`].
-    pub(crate) fn page_delete_starts(&mut self, records: &[Rec]) -> bool {
+    /// Page trigger `name` starts, with the page's `records` (Rec, xRec): for a trigger of [`PAGE_TRIGGERS_OWN_VIEWS`] the
+    /// page's own pair is not shared while it runs. Ended by [`SharedViews::page_trigger_ends`] with what this returns.
+    pub(crate) fn page_trigger_starts(&mut self, name: &str, records: &[Rec]) -> Option<(Handle, Handle)> {
         let [rec, x] = records else {
-            return false;
+            return None;
         };
-        self.apart.push((Rc::downgrade(rec), Rc::downgrade(x)));
-        true
+        if !PAGE_TRIGGERS_OWN_VIEWS.contains(&name) {
+            return None;
+        }
+        self.apart.retain(|(r, o)| r.strong_count() > 0 && o.strong_count() > 0);
+        let pair = (Rc::downgrade(rec), Rc::downgrade(x));
+        self.apart.push(pair.clone());
+        Some(pair)
     }
 
-    pub(crate) fn page_delete_ends(&mut self, started: bool) {
-        if started {
-            self.apart.pop();
+    /// The trigger `name` that [`SharedViews::page_trigger_starts`] noted has ended. A pair that OnInit left with two
+    /// different views stays apart as long as the page lives: BC has dropped what OnInit wrote when OnOpenPage starts
+    /// (the 8 OnInit cells of "XPV Tests", corpus PR 2490), the runner keeps it on the handle that wrote it, as main does.
+    pub(crate) fn page_trigger_ends(&mut self, name: &str, started: Option<(Handle, Handle)>) {
+        let Some((rec, x)) = started else {
+            return;
+        };
+        let differ = match (rec.upgrade(), x.upgrade()) {
+            (Some(r), Some(o)) => !View::same(&r.borrow(), &o.borrow()),
+            _ => false,
+        };
+        if name == "oninit" && differ {
+            return;
+        }
+        if let Some(at) = self.apart.iter().rposition(|(r, o)| r.ptr_eq(&rec) && o.ptr_eq(&x)) {
+            self.apart.remove(at);
         }
     }
 

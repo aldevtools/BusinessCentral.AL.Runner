@@ -666,7 +666,7 @@ impl Session {
             let started = self.page_rec(st).borrow().fields.clone();
             st.borrow_mut().agcr_started = Some(started.into_vec());
         }
-        let apart = name == "ondeleterecord" && self.shared_views.page_delete_starts(&self.page_records(st));
+        let apart = self.shared_views.page_trigger_starts(name, &self.page_records(st));
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.
         let vars_before = (declared && name == "onaftergetcurrrecord" && stored_row).then(|| self.row_var_values(st));
         if let Some(r) = page.triggers.iter().find(|(n, _)| n == name).map(|(_, r)| *r) {
@@ -703,7 +703,7 @@ impl Session {
                 }
             }
         }
-        self.shared_views.page_delete_ends(apart);
+        self.shared_views.page_trigger_ends(name, apart);
         if fetch {
             if let Some(held) = held_xrec {
                 self.set_xrec_fields(st, held);
