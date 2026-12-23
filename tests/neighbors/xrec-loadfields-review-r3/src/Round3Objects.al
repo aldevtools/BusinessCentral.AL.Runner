@@ -306,12 +306,6 @@ codeunit 50115 "X Worker"
                     R.Get('K1');
                     R.Delete(true);
                 end;
-            2:
-                begin
-                    R.SetRange(K, 'K1', 'K2');
-                    R.DeleteAll(true);
-                    Mode.Put(' f=' + R.GetFilters());
-                end;
             // A partial record whose row another variable replaced, with and without a SystemId assigned to the buffer.
             20, 21, 22, 23:
                 begin

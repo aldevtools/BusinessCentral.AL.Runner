@@ -65,7 +65,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
-pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: a copy from it, a method that writes its view other than Clear and a Modify that BC answers with DB:RecordChanged are not served";
+pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only the record methods that a cell runs are served (insert_delete_xrec_op), and Clear and Modify not in every call";
 
 /// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id and publisher "Microsoft" (main's
 /// match; that a table of these ids in another Microsoft-published app also matches is runner issue 10027): Customer
@@ -1333,6 +1333,7 @@ impl Session {
     /// - `Modify()`, `Modify(false)` and `Modify(true)` of the xRec of the innermost call of its table, there and in a
     ///   procedure that got the xRec (acts 13 and 14, and review round 3, cells `N_S1_EBD_7` to `N_S1_EBD_9`, corpus PR
     ///   2478: its modify triggers run, then the `Delete` raises DB:RecordChanged;
+    ///   review round 4, cells `N_S4_*` and `N_S1_ED_*`, `N_S1_EAD_*`, `N_S2_ED_*`, `N_S2_EAD_*`: the other triggers;
     ///   [`Session::xrec_modify_before_version_compare`]);
     /// - the reads of XRecInsDelObjects.al:112-137 `LogTrigger` in code of a table extension (`GetFilters`, `MarkedOnly`,
     ///   `CurrentKey`, `Count`), and the table's metadata (`metadata`: it reads neither its buffer nor its view), as on main.
@@ -1358,13 +1359,10 @@ impl Session {
                 true
             }
             // Where the statement ends after the row whose trigger cleared its xRec (`LiveCall::cursor_row_clear`), the
-            // extension's triggers keep main's refusal of the `Clear`, the one after the row's last event included
-            // (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`: no later trigger reads `LiveCall::changed`).
-            RecordOp::Clear
-                if in_extension && self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) =>
-            {
-                false
-            }
+            // extension's triggers and the table's procedures keep main's refusal of the `Clear`, the one after the row's
+            // last event included (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`, `N_S2_EAD_16`: no later
+            // trigger reads `LiveCall::changed`).
+            RecordOp::Clear if self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) => false,
             RecordOp::Get
             | RecordOp::Init
             | RecordOp::Clear
@@ -1398,13 +1396,14 @@ impl Session {
     }
 
     /// A `Modify` through the call's xRec `x` (or a copy of it) that keeps main's refusal:
-    /// - in an `Insert(true)` statement whose xRec holds another row version than the inserted row: BC raises
+    /// - in an `Insert(true)` statement whose xRec was read at another row version than the inserted row has: BC raises
     ///   DB:RecordChanged at the Modify (al-runner PR 11106 review round 2, cells `C_S3_EAI_13`, `_14`; with the row's own
     ///   version it writes, `C_S4_EAI_13`; corpus PR 2478). That compare is not built (al-runner issue 11109);
     /// - in a row of a `DeleteAll(true)` whose row is gone (`C_S5_EAD_13`, `_14`);
     /// - in a `Delete(true)` statement with the answer used or inside a TryFunction (no cell).
     ///
-    /// Every other one runs: in a `Delete(true)` statement it writes the row and the delete raises DB:RecordChanged; where
+    /// Every other one runs. An xRec that was never read holds no row version and writes the inserted row (`C_S4_EAI_13`,
+    /// `_14`, review round 4 `N_S4_EAI_7`, corpus PR 2478). In a `Delete(true)` statement it writes the row and the delete raises DB:RecordChanged; where
     /// no row is stored it raises DB:RecordNotFound (`C_S1_EAD_13`, `C_S3_EBI_13`).
     fn xrec_modify_before_version_compare(&mut self, x: &Rec) -> Result<bool, Signal> {
         let table = x.borrow().table as usize;
@@ -1432,8 +1431,11 @@ impl Session {
             return Ok(false);
         }
         let version = (t.fields.iter()).position(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION);
-        let same_version = version.is_some_and(|i| x.borrow().fields[i].identical(&stored[i]));
-        Ok(!same_version)
+        let read_at_another = version.is_none_or(|i| {
+            let mine = &x.borrow().fields[i];
+            !matches!(mine, Value::BigInteger(0)) && !mine.identical(&stored[i])
+        });
+        Ok(read_at_another)
     }
 
     /// The routine running now is a trigger `OnBeforeInsert` or `OnBeforeDelete` (of a table extension, at the caller).

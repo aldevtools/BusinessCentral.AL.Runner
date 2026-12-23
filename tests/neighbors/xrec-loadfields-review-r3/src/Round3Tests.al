@@ -33,6 +33,17 @@ codeunit 50116 "X Tests"
             Run(Setup, 'U.I', Act, Bc);
     end;
 
+    local procedure Rows(): Boolean
+    var
+        R: Record "X Row";
+        Mode: Codeunit "X Mode";
+    begin
+        R.SetRange(K, 'K1', 'K2');
+        R.DeleteAll(true);
+        Mode.Put(' f=' + R.GetFilters());
+        exit(true);
+    end;
+
     local procedure Run(Setup: Integer; Site: Text; Act: Integer; Bc: Text)
     var
         T: Record "X Row";
@@ -60,7 +71,11 @@ codeunit 50116 "X Tests"
         Mode.Arm(Setup, Site, Act);
         Commit();
         ClearLastError();
-        Ok := Codeunit.Run(Codeunit::"X Worker");
+        // Setup 2 runs from the test method, so that the runner serves its xRec (not from a codeunit's OnRun).
+        if Setup = 2 then
+            Ok := Rows()
+        else
+            Ok := Codeunit.Run(Codeunit::"X Worker");
         Msg := GetLastErrorText();
         if Msg.Contains('System ID=') then
             Msg := 'SYSID'

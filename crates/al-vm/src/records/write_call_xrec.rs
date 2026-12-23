@@ -940,6 +940,24 @@ pub(crate) fn note_buffer_read(rec: &Rec) {
 }
 
 impl Session {
+    /// `copy` was made by value from `source`.
+    pub(crate) fn note_xrec_copy(&self, source: &Rec, copy: &Rec) {
+        for c in self.write_calls.borrow().iter().filter(|c| c.is_xrec(source)) {
+            c.xrec_copies.borrow_mut().push(Rc::downgrade(copy));
+        }
+    }
+
+    /// Whether `x` is the xRec, or a by-value copy of it, of the innermost running call on a record of its table: the
+    /// call whose triggers the cells of a `Modify` through xRec run in (al-runner PR 11106 review round 2, cells
+    /// `C_S1_*_13`, `_14`, corpus PR 2478). The xRec of a call further out, used inside a nested call of the same table,
+    /// has no cell.
+    pub(crate) fn xrec_of_innermost_call(&self, x: &Rec) -> bool {
+        let table = table_of(x);
+        (self.write_calls.borrow().iter().rev())
+            .find(|c| c.rec.upgrade().is_some_and(|r| table_of(&r) == table))
+            .is_some_and(|c| c.is_xrec(x))
+    }
+
     /// The call shape corpus PR 1912 measures, or the first fact of it that does not hold: a statement of AL code on a Record
     /// variable (`of_al`), outside a TryFunction, standing where `insert_delete_cells.rs` `Session::call_site_miss` admits, on a
     /// record (`caller`: for a row of a `DeleteAll`, the caller's) with the facts of `insert_delete_xrec.rs` `record_miss`.
@@ -966,24 +984,6 @@ impl Session {
     ///
     /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
     /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
-    /// Whether `x` is the xRec, or a by-value copy of it, of the innermost running call on a record of its table: the
-    /// call whose triggers the cells of a `Modify` through xRec run in (al-runner PR 11106 review round 2, cells
-    /// `C_S1_*_13`, `_14`, corpus PR 2478). The xRec of a call further out, used inside a nested call of the same table,
-    /// has no cell.
-    pub(crate) fn xrec_of_innermost_call(&self, x: &Rec) -> bool {
-        let table = table_of(x);
-        (self.write_calls.borrow().iter().rev())
-            .find(|c| c.rec.upgrade().is_some_and(|r| table_of(&r) == table))
-            .is_some_and(|c| c.is_xrec(x))
-    }
-
-    /// `copy` was made by value from `source`.
-    pub(crate) fn note_xrec_copy(&self, source: &Rec, copy: &Rec) {
-        for c in self.write_calls.borrow().iter().filter(|c| c.is_xrec(source)) {
-            c.xrec_copies.borrow_mut().push(Rc::downgrade(copy));
-        }
-    }
-
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
