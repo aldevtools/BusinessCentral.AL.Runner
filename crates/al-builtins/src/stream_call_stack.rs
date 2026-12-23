@@ -15,9 +15,12 @@
 //!
 //! Binary content can hold the bytes of the mark by chance (al-runner issue 9584), so the bytes alone never decide. Content
 //! holds a call stack text ([`content_holds_mark`], the one rule) when its bytes hold the mark (UTF-8, or as UTF-16 text) AND
-//! either a Text with the mark was written into it (`BlobBuf::call_stack_text`) or a mark stands where the runtime puts one.
-//! That second half reads the bytes directly before the mark, so it serves every route that carries the bytes alone: a byte
-//! copy, a file, `Blob.Import`, a .NET write.
+//! one of:
+//! - a Text with the mark was written into it (`BlobBuf::call_stack_text`);
+//! - a mark stands where the runtime puts one. This reads the bytes directly before the mark, so it serves every route
+//!   that carries the bytes alone: a byte copy, a file, `Blob.Import`, a .NET write;
+//! - in the single-byte form, the content as a whole reads as text ([`reads_as_text`]): AL code can put any text before the
+//!   mark (`'Stack: ' + CallStack`, a call stack with replaced line breaks).
 //!
 //! What the runtime puts before the mark, at every place that builds it ([`BEFORE_MARK`]):
 //! - a collected call stack (`al-vm` `callstack.rs`): the tracked frame lines, CR LF after each, or nothing;
@@ -26,11 +29,11 @@
 //! - any of them as a JSON string: `"`, or the escaped line break `\n` or `\\`.
 //!
 //! What follows the mark is not fixed (AL code appends to the text). A mark at the start of the content, with no frame before
-//! it, cannot be told from binary data that starts with the bytes: it counts as a call stack text. Text that AL code itself
-//! puts directly before a mark with no frame is not told from binary data (`A` and the mark): only the written Text
-//! remembers it.
+//! it, cannot be told from binary data that starts with the bytes: it counts as a call stack text. Not told from binary
+//! data, so only the written Text remembers it: other text directly before the mark in content with a binary control byte,
+//! and in the UTF-16 form (the reporter's `41 00 D0 FD` is `A` and the mark).
 //! A write of a Text decides from the Text alone ([`write_over`]); a copy of the buffer keeps the flag, and `CopyStream`
-//! carries it from its source ([`carry`]).
+//! carries it from its source ([`InState::copies_call_stack_text`], [`carry`]).
 
 use crate::native::{CALL_STACK_MARK, Signal};
 use crate::stream::{BlobBuf, BlobRef, CALL_STACK_MARK_BYTES, InState, Source};
@@ -42,11 +45,13 @@ pub(crate) fn holds_mark(t: &str) -> bool {
 
 /// Whether content `b` holds a call stack text: its bytes hold the mark (the UTF-8 bytes a UTF-8, Windows and MS-DOS stream
 /// write for it, see `Encoding::encode`, or `b` is UTF-16 text that holds it), and a Text with the mark was written into it
-/// (`remembered`) or one of the marks stands where the runtime puts one ([`BEFORE_MARK`]).
+/// (`remembered`), or one of the marks stands where the runtime puts one ([`BEFORE_MARK`]), or the single-byte form reads
+/// as text ([`reads_as_text`]).
 pub(crate) fn content_holds_mark(remembered: bool, b: &[u8]) -> bool {
     #[cfg(test)]
     tests::SCANS.set(tests::SCANS.get() + 1);
     holds(b, CALL_STACK_MARK_BYTES, remembered)
+        || (holds_utf8_mark(b) && reads_as_text(b))
         || utf16_units_with_mark(b).is_some_and(|u| holds(&u, &[CALL_STACK_MARK as u16], remembered))
 }
 
@@ -66,6 +71,25 @@ fn holds<T: Copy + PartialEq + Into<u16>>(units: &[T], mark: &[T], anywhere: boo
         .windows(mark.len())
         .enumerate()
         .any(|(i, w)| w == mark && (anywhere || i == 0 || BEFORE_MARK.iter().any(|p| after(i, p))))
+}
+
+/// Whether `b` has no control byte that binary data has and a text written by AL code has not. These are the bytes below
+/// 0x20 but NUL (the terminator `Write` adds), tab, line feed, carriage return, and 0x14 and 0x15, which an MS-DOS stream
+/// writes for the paragraph and the section sign (corpus:"LT Q Stream Len Oth"/Char_WriteReadLength_High_1). A Windows or
+/// MS-DOS stream need not be valid UTF-8, so no decoding is asked.
+fn reads_as_text(b: &[u8]) -> bool {
+    !b.iter().any(|x| matches!(x, 0x01..=0x08 | 0x0B | 0x0C | 0x0E..=0x13 | 0x16..=0x1F))
+}
+
+/// Whether a mark in `d` has a byte among the `len` bytes from `from`.
+fn copies_mark_bytes(d: &[u8], from: usize, len: usize) -> bool {
+    let overlaps = |mark: &[u8]| {
+        let edge = mark.len() - 1;
+        d[from.saturating_sub(edge)..(from + len + edge).min(d.len())]
+            .windows(mark.len())
+            .any(|w| w == mark)
+    };
+    len > 0 && (overlaps(CALL_STACK_MARK_BYTES) || overlaps(&(CALL_STACK_MARK as u16).to_le_bytes()))
 }
 
 /// The code units of `b`, if it is UTF-16 text that holds the mark.
@@ -109,10 +133,13 @@ impl InState {
         }
     }
 
-    /// Whether a Text with the mark was written into the content the stream reads (`BlobBuf::call_stack_text`). It scans
-    /// nothing: what the bytes alone say, the content that receives them says as well.
-    pub(crate) fn remembers_call_stack_text(&self) -> bool {
+    /// Whether a copy of the `len` bytes from byte `from` of the content carries a call stack text to the target: a Text
+    /// with the mark was written into the content, or the copied bytes are bytes of a mark and the content holds a call
+    /// stack text. The receiving content cannot tell the second case on its own: other bytes can stand before the mark
+    /// there. The whole content is scanned only for a copy that takes bytes of a mark.
+    pub(crate) fn copies_call_stack_text(&self, from: usize, len: usize) -> bool {
         matches!(&self.source, Source::Live(b) if b.borrow().call_stack_text)
+            || (self.with_data(|d| copies_mark_bytes(d, from, len)) && self.holds_call_stack_text())
     }
 
     /// The text of bytes read from the stream. The mark's bytes are the mark only in content that holds a call stack text;
@@ -140,8 +167,8 @@ impl InState {
     }
 }
 
-/// `CopyStream` of bytes from a source a call stack text was written into: the target is such content too, whatever the
-/// copied bytes look like on their own.
+/// `CopyStream` of bytes that carry a call stack text ([`InState::copies_call_stack_text`]): the target is such content too,
+/// whatever the copied bytes look like behind what it holds.
 pub(crate) fn carry(out: &BlobRef, from_call_stack_text: bool, copied: &[u8]) {
     if from_call_stack_text && !copied.is_empty() {
         out.borrow_mut().call_stack_text = true;
@@ -212,19 +239,20 @@ mod tests {
         target
     }
 
-    // A counted copy loop searches no content, so it is linear in the source; the copy answers for itself, also where a chunk
-    // ends inside the mark.
+    // A counted copy loop searches the content only for the chunks that take bytes of a mark, so it stays linear in the
+    // source; the copy answers for itself, also where a chunk ends inside the mark.
     #[test]
-    fn a_counted_copy_loop_searches_no_content() {
+    fn a_counted_copy_loop_searches_content_only_for_chunks_with_bytes_of_a_mark() {
+        // The mark at bytes 7 to 9 is taken by two of the 3-byte chunks.
         for (bytes, held) in [
-            (&b"ab\r\n\xEF\xB7\x90xy"[..], true),
-            (&b"\x01b\x02c\xEF\xB7\x90bc"[..], false),
+            (&b"ab\r\ncd\n\xEF\xB7\x90xy"[..], true),
+            (&b"\x01b\x02cdef\xEF\xB7\x90bc"[..], false),
         ] {
             let source = new_blob();
             write_bytes(&source, bytes);
             SCANS.set(0);
             let target = copy_in_chunks(&source);
-            assert_eq!(SCANS.get(), 0, "{bytes:?}");
+            assert_eq!(SCANS.get(), 2, "{bytes:?}");
             let target = target.borrow();
             assert_eq!(target.bytes, source.borrow().bytes);
             assert_eq!(
@@ -259,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn content_holds_a_call_stack_text_when_remembered_or_a_mark_stands_where_the_runtime_puts_it() {
+    fn content_holds_a_call_stack_text_when_remembered_or_its_bytes_read_as_one() {
         // Other bytes before the mark, in the single-byte and the UTF-16 form; the last is the reporter's `A` and the mark.
         let binary: [&[u8]; 4] = [
             &[1, 2, 0xEF, 0xB7, 0x90, 3],
@@ -283,6 +311,12 @@ mod tests {
             for enc in [Encoding::Utf8, Encoding::Utf16] {
                 assert!(content_holds_mark(false, &enc.encode(&text)), "{enc:?} {text:?}");
             }
+        }
+        // Other text before the mark: the single-byte form reads as text as a whole, also with the signs MS-DOS writes as
+        // control bytes; the UTF-16 form keeps to what stands before the mark.
+        for text in [format!("Stack: {mark}"), format!("\u{14}\u{15}A(CodeUnit 1).B line 2 | {mark}")] {
+            assert!(content_holds_mark(false, &Encoding::Utf8.encode(&text)), "{text:?}");
+            assert!(!content_holds_mark(false, &Encoding::Utf16.encode(&text)), "{text:?}");
         }
         // A later mark counts when an earlier one does not.
         assert!(content_holds_mark(false, &[1, 0xEF, 0xB7, 0x90, 10, 0xEF, 0xB7, 0x90]));

@@ -387,6 +387,225 @@ codeunit 50100 "N Call Stack Mark"
         ReadAllLines(Target);
     end;
 
+    // A call stack text with other characters directly before the mark, on routes that carry the bytes alone.
+    [Test]
+    procedure CallStack_ByteLoop_Frameless_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText('Stack: ' + Frameless());
+        ByteLoop(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_ByteLoop_Frameless_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText('Stack: ' + Frameless());
+        ByteLoop(Log, Target);
+        ReadAllLines(Target);
+    end;
+
+    [Test]
+    procedure CallStack_File_Frameless_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText('Stack: ' + Frameless());
+        FileRoundTrip(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_File_Frameless_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText('Stack: ' + Frameless());
+        FileRoundTrip(Log, Target);
+        ReadAllLines(Target);
+    end;
+
+    [Test]
+    procedure CallStack_ByteLoop_ReplacedBreaks_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(ReplacedBreaks());
+        ByteLoop(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_ByteLoop_ReplacedBreaks_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(ReplacedBreaks());
+        ByteLoop(Log, Target);
+        ReadAllLines(Target);
+    end;
+
+    [Test]
+    procedure CallStack_File_ReplacedBreaks_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(ReplacedBreaks());
+        FileRoundTrip(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_File_ReplacedBreaks_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(ReplacedBreaks());
+        FileRoundTrip(Log, Target);
+        ReadAllLines(Target);
+    end;
+
+    // CopyStream of bytes that are a call stack text by themselves, behind bytes the target already holds.
+    [Test]
+    procedure CopyStream_BytesMark_BehindText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Binary(Log, 239, 183, 144);
+        Log.Content.CreateInStream(InStr);
+        Target.Content.CreateOutStream(OutStr);
+        OutStr.WriteText('x');
+        CopyStream(OutStr, InStr);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CopyStream_BytesMark_BehindControl()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        Binary(Log, 239, 183, 144);
+        Log.Content.CreateInStream(InStr);
+        Target.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(Control());
+        CopyStream(OutStr, InStr);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CopyStream_BytesMark_Utf16BehindText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+    begin
+        TwoBytes(Log, 208, 253);
+        Log.Content.CreateInStream(InStr);
+        Target.Content.CreateOutStream(OutStr, TextEncoding::UTF16);
+        OutStr.WriteText('x');
+        CopyStream(OutStr, InStr);
+        Refused(Target.Content.Length());
+    end;
+
+    // The source stream stands directly at the mark; a counted copy takes it.
+    [Test]
+    procedure CopyStream_BytesMark_FromTheMark_Count()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        First: Byte;
+    begin
+        Binary(Log, 10, 239, 183, 144);
+        Log.Content.CreateInStream(InStr);
+        InStr.Read(First);
+        Target.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(Control());
+        CopyStream(OutStr, InStr, 3);
+        Refused(Target.Content.Length());
+    end;
+
+    local procedure TwoBytes(var Log: Record "N Log" temporary; A: Byte; B: Byte)
+    var
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.Write(A);
+        OutStr.Write(B);
+    end;
+
+    // Raised in the frame the corpus has not measured: no tracked frame stands above the mark.
+    local procedure Frameless(): Text
+    begin
+        exit("Hop-Frameless"());
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure "Hop-Frameless"(): Text
+    var
+        E: ErrorInfo;
+        S: Text;
+    begin
+        E := ErrorInfo.Create('boom');
+        E.Collectible := true;
+        Error(E);
+        foreach E in GetCollectedErrors(true) do
+            S := E.Callstack();
+        ClearCollectedErrors();
+        exit(S);
+    end;
+
+    local procedure ReplacedBreaks(): Text
+    begin
+        exit("Hop-Replaced"());
+    end;
+
+    local procedure "Hop-Replaced"(): Text
+    begin
+        asserterror Raise();
+        exit(GetLastErrorCallStack().Replace('\', ' | '));
+    end;
+
+    local procedure Raise()
+    begin
+        Error('boom');
+    end;
+
     local procedure ByteLoop(var Source: Record "N Log" temporary; var Target: Record "N Log" temporary)
     var
         InStr: InStream;
