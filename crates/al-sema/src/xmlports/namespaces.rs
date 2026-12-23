@@ -165,7 +165,8 @@ enum Relation {
     /// No uri is shared, equals the DefaultNamespace or equals BC's own namespace of the port.
     Distinct,
     /// One or more prefixes with the uri of the DefaultNamespace; the one declared last (XNS_N6_Export, XNS_N9_Export one prefix;
-    /// XNS_K1_Export, XNS_K1b_Export two: the elements take the last, whatever the order of the names).
+    /// XNS_K1_Export, XNS_K1b_Export two; corpus PR 2522 XpNestedNsOwnPrefixTests.al XNS_W1_Export to XNS_W9_Export three
+    /// and four, also with another uri between or after them: the elements take the last, whatever the order of the names).
     DefaultNamespace(String),
     /// One prefix with BC's own namespace of the port (XNS_N8_Export, XNS_N11_Export).
     Own,

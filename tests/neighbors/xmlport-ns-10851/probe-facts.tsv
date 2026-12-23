@@ -13,6 +13,7 @@ default namespace properties	DefaultNamespace alone	corpus-pr2280:"LT XNS Prefix
 prefix count	1	corpus-pr2280:"LT XNS Prefix Tests"/XNS_N1_Export
 prefix count	2	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 prefix count	3	corpus-pr2280:"LT XNS Prefix Tests"/XNS_N3_Export
+prefixes with the DefaultNamespace uri	3 and 4, another uri between or after	corpus-pr2522:"LT XNS Own Prefix Tests"/XNS_W1_Export to XNS_W9_Export
 prefix names	xsd,xsi	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 prefix names	aa,bb	corpus-pr2280:"LT XNS Prefix Tests"/XNS_N5_Export
 prefix names	xsi,xsd	corpus-pr2280:"LT XNS Prefix Tests"/XNS_N4_Export
@@ -28,7 +29,7 @@ children per text element	1	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 children per text element	2	corpus-pr2280:"LT XNS Depth Tests"/XNS_L2_Export
 children per text element	3	corpus-pr2280:"LT XNS Depth Tests"/XNS_L3_Export
 container own text	absent	corpus-pr2280:"LT XNS Depth Tests"/XNS_G1_Export
-container own text	present	NOT SERVED corpus-pr2280:"LT XNS Depth Tests"/XNS_G2_Export measures it; its own assumption id follows with cells O1 to O6
+container own text	present	corpus-pr2280:"LT XNS Own Text Tests"/XNS_O1_Export to XNS_O6_Export; corpus-pr2522:"LT XNS Own Prefix Tests"/XNS_P1_Export to XNS_P11_Export (assumption xmlport-container-own-text)
 XmlName	absent	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export
 XmlName	plain name	corpus-pr2280:"LT XNS Prefix Tests"/XNS_X1_Export
 MinOccurs on text	absent	corpus-pr2280:"LT XNS Depth Tests"/XNS_D2_Export

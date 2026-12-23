@@ -68,7 +68,7 @@ pub(super) fn leaf_triggered_tree(schema: &Schema, c: usize, table: usize) -> bo
 }
 
 /// The container shapes whose own text an export is measured for (assumption `xmlport-container-own-text`, corpus PR 2280
-/// XpNestedNsOwnTextTests.al XNS_O1_Export to XNS_O6_Export, ports of XpNestedNsKeyPorts.al): an Xml export with Encoding UTF8 and a
+/// XpNestedNsOwnTextTests.al XNS_O1_Export to XNS_O6_Export, ports of XpNestedNsKeyPorts.al; the prefix relations and three children: corpus PR 2522 XNS_P1_Export to XNS_P11_Export): an Xml export with Encoding UTF8 and a
 /// declared DefaultNamespace with UseDefaultNamespace = true (BC's own namespace alone is not measured), a container text element directly below the root whose children are text attributes and leaf text elements.
 fn own_text_pinned(schema: &Schema, c: usize) -> bool {
     let xp = schema.xp();
