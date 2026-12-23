@@ -18,8 +18,9 @@
 //!   log, then the window again (probe PR 2248 `PartOpenMovedRecPartValidateUpdate.al`
 //!   `Part_ValidateLogsUpdate*_MovedRecRow{2Of10,2Of30,25Of60}_ReadsRowThenWindowAgain`).
 //!
-//! No body reads differently by the row the part stands on or by the rows left unread around its window: only whether that row
-//! is the first of the view matters, and a part opens this way on a later row only (probe PR 2516, every body on rows 2, 3, the
+//! No body reads differently by the row the part stands on or by the rows left unread around its window; only the Cancel is held
+//! to the window its one cell had (`moved_rec_cancel_no_op`). A part on row 1 keeps its mark through the calls with a row-1 cell
+//! alone (`moved_rec_unmark_row_one`; probe PR 2516, every body on rows 2, 3, the
 //! middle and the last of 10, 30 and 60 rows: pages/parts/PartOpenMovedRecCodeCalls.al:41, PartOpenMovedRecSequences.al:45,
 //! PartOpenMovedRecPositions.al:41, PartOpenMovedRecPartValidateUpdate.al:26, PartOpenMovedRecWalksUpdate.al:38,
 //! PartOpenOnMovedRecCalls.al:50).
@@ -29,7 +30,10 @@
 //! host, part or call takes main's path.
 
 use super::part_refill_at_open::WriteCode;
+use super::part_refill_from_host::HostRefill;
 use super::pinned_body::{Names, callees_with_calls_are, routine_text};
+use super::pinned_shape::TestCall;
+use super::state::UnreadEdges;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
@@ -40,9 +44,11 @@ use al_builtins::page_op::{PageMethod, PageOp};
 /// HostAction_LogsA`; a part's: `..._PartAction_LogsB`; one that asks the part: probe PR 2186 `OpenEdit_HostActionAsksPart_ThenClose`.
 const ACTION_BODIES: &[&str] = &[
     "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); end",
-    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.«C».Ask('«b»', false); end",
+    ASK_ACTION_BODY,
     "begin «V».Add('«a»'); end",
 ];
+/// The host's action that asks its part.
+const ASK_ACTION_BODY: &str = "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.«C».Ask('«b»', false); end";
 
 /// The bodies of a host's action that asks its own page's `CurrPage.Update` after the log (probe PR 2201
 /// pages/parts/PartOpenMovedRecWalksUpdate.al, codeunit "LT PL Walk Update Tests", the same on 27.5, 28.5 and 29.0:
@@ -185,10 +191,9 @@ impl Session {
         {
             return None;
         }
-        if !self.moved_rec_action_body(st, idx) {
-            return None;
-        }
-        self.moved_rec_served_part(st)
+        let (host, part) = self.moved_rec_served_part(st)?;
+        let row_one = (part.borrow().part_opened_on_moved_rec.as_ref()).is_some_and(|o| o.row_one);
+        self.moved_rec_action_body(st, idx, row_one).then_some((host, part))
     }
 
     /// The OnAction of action `idx` of `st` is a body the cells measured and the procedures it calls are the ones they called:
@@ -196,7 +201,12 @@ impl Session {
     /// part's `Ask` (probe PR 2186 `PartOpenMovedRecCodeCalls.al` pages 56931, 56934 and 56938: `OpenEdit_HostAction_DoesNothing_ThenClose`,
     /// `OpenEdit_PartAction_DoesNothing_ThenClose`, `OpenEdit_HostActionAsksPart_ThenClose`). Any other body (an `Error`, a
     /// write, a `Close`, a move of the part's Rec, a call of another page) takes main's path.
-    fn moved_rec_action_body(&self, st: &St, idx: usize) -> bool {
+    /// `row_one`: the part stands on row 1, where the cells ran the host's action that asks its part and those that update the
+    /// host alone (`PartOpenMovedRecCodeCalls.al` `OpenEdit_N{10,30,60}R1_HostActionAsksPart`, `PartOpenMovedRecSequences.al`
+    /// `..R1_AskHost_Update{True,NoArg}` and `..R1_HostActionUpdateTwice`, `PartOpenMovedRecWalksUpdate.al`
+    /// `HostAction_Update{False,True}_PartOnRow1_RereadsWindowFromRow1` and `..R1_PlainHost_Update{True,NoArg}`): no part's
+    /// action and no host's that only logs.
+    fn moved_rec_action_body(&self, st: &St, idx: usize, row_one: bool) -> bool {
         let engine = self.engine();
         let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") else {
             return false;
@@ -210,7 +220,12 @@ impl Session {
         // The host's action that asks its part names the part's control; a part's action has no such control to name.
         let control = self.only_part_control(st).map(|(_, c)| c);
         let host_bodies: &[&str] = if host_update { HOST_UPDATE_BODIES } else { &[] };
-        let found = ACTION_BODIES
+        let own_bodies: &[&str] = match (row_one, host_update) {
+            (false, _) => ACTION_BODIES,
+            (true, true) => &[ASK_ACTION_BODY],
+            (true, false) => &[],
+        };
+        let found = own_bodies
             .iter()
             .filter(|w| !w.contains("«C»") || control.is_some())
             .chain(host_bodies)
@@ -401,9 +416,63 @@ impl Session {
     /// The test's `Cancel()` of page `st` raises for a built-in action the page does not have, as the first call after the open
     /// of the moved-Rec part this module serves: nothing is read, and the close reads the part's row (probe PR 2173
     /// `OpenEdit_NoAsk_HostCancel_ThenClose` `cancel error|text` `The built-in action = Cancel is not found on the page.`,
-    /// `cancel` `2|`, `close` `P2;`).
+    /// `cancel` `2|`, `close` `P2;`). Its one cell stood on the second row of the open's window with rows left unread below
+    /// only; on any other the Cancel takes main's path.
     pub(super) fn moved_rec_cancel_no_op(&self, st: &St) -> bool {
-        st.borrow().host.is_none() && self.moved_rec_served_part(st).is_some() && !self.builtin_offered(st, "Cancel")
+        st.borrow().host.is_none()
+            && (self.moved_rec_served_part(st)).is_some_and(|(_, part)| Self::on_second_row_with_rows_below(&part))
+            && !self.builtin_offered(st, "Cancel")
+    }
+
+    fn on_second_row_with_rows_below(part: &St) -> bool {
+        let p = part.borrow();
+        let below = Some(UnreadEdges {
+            above: false,
+            below: true,
+        });
+        p.moved_rec_open_partial == below
+            && (p.part_opened_on_moved_rec.as_ref())
+                .is_some_and(|o| p.window.get(1).is_some_and(|w| Self::same_key(&w.key, &o.key)))
+    }
+
+    /// Before the test's `call` on `st` runs: a part marked on row 1 (`open/part_rec_row.rs` `open_part_on_moved_rec`) keeps the
+    /// mark through the calls the cells made on row 1 alone (`moved_rec_row_one_call`). Any other call drops it, so every
+    /// reader of the mark gives the part main's path from that call on.
+    pub(super) fn moved_rec_unmark_row_one(&self, st: &St, root: &St, call: TestCall, control: Option<usize>) {
+        let marked: Vec<St> = (root.borrow().parts.iter())
+            .filter(|(_, p)| (p.borrow().part_opened_on_moved_rec.as_ref()).is_some_and(|o| o.row_one))
+            .map(|(_, p)| p.clone())
+            .collect();
+        if marked.is_empty() || self.moved_rec_row_one_call(st, call, control) {
+            return;
+        }
+        for part in marked {
+            let mut p = part.borrow_mut();
+            p.part_opened_on_moved_rec = None;
+            p.host_refill = HostRefill::None;
+            p.client_row = None;
+        }
+    }
+
+    /// The calls with a row-1 cell (probe PR 2516): a value read, the host's Close, a validated write of each `WriteCode`
+    /// (`PartOpenMovedRecCodeCalls.al` `OpenEdit_N{10,30,60}R1_{Host,Part}EmptyOnValidate` and `..R1_PartValidateOnlyUpdateFalse`,
+    /// `PartOpenMovedRecSequences.al` `..R1_HostNoteUpdateTrue`, `PartOpenOnMovedRecCalls.al`
+    /// `..R1_HostValidate{UpdatesHost,AsksPart,MovesPart}`, `PartOpenMovedRecPartValidateUpdate.al`
+    /// `Part_ValidateLogsUpdate{True,False}_RecOnRow1_LogsThenWindowAgain`, `PartOpenMovedRecPositions.al`
+    /// `OpenEdit_N60R1_PartField_ValidatedWrite`) and the actions `moved_rec_action_body` names. No row-1 cell made a part or
+    /// host move, a part's action, a Cancel, an OK or a write that runs no code.
+    fn moved_rec_row_one_call(&self, st: &St, call: TestCall, control: Option<usize>) -> bool {
+        match call {
+            TestCall::Read => true,
+            TestCall::Other(m) if Self::field_read(m) => true,
+            TestCall::Page(PageMethod::Close) => st.borrow().host.is_none(),
+            TestCall::Write(i) => {
+                self.moved_rec_validated_write(st, i).is_some()
+                    || (self.write_code(st, i) == Some(WriteCode::Empty) && self.runs_only_the_write(st, i))
+            }
+            TestCall::Other(PageMethod::Invoke) => control.is_some_and(|i| self.moved_rec_action_served(st, i)),
+            _ => false,
+        }
     }
 
     /// The part reads the row it stands on when it read another one last (the read its open left for later), as at the close

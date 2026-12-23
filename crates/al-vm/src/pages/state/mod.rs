@@ -202,6 +202,9 @@ pub struct MovedRecOpen {
     pub changes: u64,
     /// Rec's view: filters, key, order and MarkedOnly.
     pub view: RecordState,
+    /// The row is the first of the view: the mark lasts through the calls the cells made on row 1 alone
+    /// (`moved_rec_actions.rs` `moved_rec_unmark_row_one`).
+    pub row_one: bool,
 }
 
 /// The row a List page left its new line for after the table field's OnValidate inserted it (`code_inserted_new_line.rs`).

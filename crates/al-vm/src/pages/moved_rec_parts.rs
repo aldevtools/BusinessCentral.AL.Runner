@@ -153,8 +153,7 @@ impl Session {
         }
     }
 
-    /// The moved-Rec parts `moved` of `host` are a set a cell measured, and the asks of their `Update` that the host's read at
-    /// host's read made (`asks`: the part's control index and `save`, in order; empty for none) are ones it measured: each part
+    /// The moved-Rec parts `moved` of `host` are a set a cell measured, and the asks of their `Update` that the host's read made (`asks`: the part's control index and `save`, in order; empty for none) are ones it measured: each part
     /// once in part order with one flag per part (`ask_flags`). One part: on any host, as the cells before probe PR 2186
     /// measured it.
     pub(super) fn moved_rec_parts_measured(&self, host: &St, moved: &[(usize, St)], asks: &[(usize, bool)]) -> bool {
@@ -219,8 +218,6 @@ impl Session {
         Self::moved_rec_one_host_move(host, PageMethod::Next)
     }
 
-    /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing else
-    /// (`moved_rec_set_calls_measured` for the Next; `moved_rec_linked.rs` for the GoToRecord).
     /// The GoToRecord or GoToKey that starts on host `host` goes to `want`. Among the steps only the host's second row was
     /// measured (probe PR 2516 pages/parts/PartOpenMovedRecPartCounts.al:41, "a host GoToRecord to another row than B" is not):
     /// any other target ends the steps.
@@ -238,6 +235,8 @@ impl Session {
         Ok(())
     }
 
+    /// The test's calls so far are one move `method` of the host that landed, then value reads and a Close: nothing else
+    /// (`moved_rec_set_calls_measured` for the Next; `moved_rec_linked.rs` for the GoToRecord).
     pub(super) fn moved_rec_one_host_move(host: &St, method: PageMethod) -> bool {
         let h = host.borrow();
         let calls: Vec<_> = (h.tree_calls.iter())

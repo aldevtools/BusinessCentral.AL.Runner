@@ -330,6 +330,7 @@ impl Session {
             key: self.row_key(&rec)?,
             changes: self.store_changes(&rec),
             view: rec.borrow().clone(),
+            row_one,
         };
         let mut s = st.borrow_mut();
         s.part_opened_on_moved_rec = Some(opened);
@@ -337,12 +338,15 @@ impl Session {
         Ok(!row_one)
     }
 
-    /// Part `st`, whose host-set order the open reset and whose OnOpenPage left Rec past the last row of its own view: Rec
+    /// Part `st`, whose host-set order the open reset and whose OnOpenPage left Rec past the last row of its filtered view: Rec
     /// stands on that last row, and the part opens as on it (probe PR 2516 pages/parts/PartOpenMovedRecEdges.al:1041: rows 1 to
     /// 7 filled by the OnOpenPage, then `SetRange` 2 to 6 with Rec on row 7, `open` `6|...;P6;P5;P4;P3;P2;`, `close` `P6;`).
     /// Any other Rec keeps main's path.
     fn move_part_rec_back_into_view(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
+        if rec.borrow().filters.is_empty() {
+            return Ok(());
+        }
         for (which, found) in [("=", false), (">", false), ("<", true)] {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             self.ret_used = true;
@@ -360,7 +364,7 @@ impl Session {
     }
 
     /// Part `st`, whose OnOpenPage read row 1 and left Rec there, is the shape whose calls the cells measured on row 1: a
-    /// ListPart over a temporary source without a link in the primary key ascending, on a ListPlus host the test's OpenEdit
+    /// ListPart without OnAfterGetCurrRecord (no row-1 cell has one, and an asking host's second read would run it again) over a temporary source without a link in the primary key ascending, on a ListPlus host the test's OpenEdit
     /// opened (probe PR 2516: pages/parts/PartOpenMovedRecCodeCalls.al:41, PartOpenMovedRecSequences.al:45,
     /// PartOpenOnMovedRecCalls.al:50, the `OpenEdit_N{10,30,60}R1_*` cells).
     fn moved_rec_row_one_measured(&self, st: &St) -> bool {
@@ -380,6 +384,7 @@ impl Session {
             .count()
             == 1;
         list_part
+            && !self.declares_or_ext_declares(st, "onaftergetcurrrecord")
             && list_plus
             && one_part
             && host.borrow().test_open_edit()

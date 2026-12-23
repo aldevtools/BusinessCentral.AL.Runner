@@ -495,6 +495,7 @@ impl Session {
     /// test between two calls: no pin does that, so the calls no longer tell what the page shows.
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
+        self.moved_rec_unmark_row_one(st, &root, call, control);
         let nested = root.borrow().host.is_some();
         let validated = match call {
             TestCall::Write(i) => self.moved_rec_validated_write(st, i),
