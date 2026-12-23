@@ -981,14 +981,15 @@ impl Session {
     /// (al-runner issue 9277). The store and the demo rows are put back as `restored` holds them: the save at the last Commit
     /// that ran while the subscriber ran, or at its start (`Session::isolated_subscriber_restore`).
     ///
-    /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3), so
-    /// `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
+    /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3) and
+    /// the Restarts ([`Session::note_restarts_rolled_back`]), so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
     pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
         let (store, demo_written) = restored;
         self.store = store;
         self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
+        self.note_restarts_rolled_back();
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
 
