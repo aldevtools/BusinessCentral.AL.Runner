@@ -1,6 +1,6 @@
-//! Install code runs 5 minutes before the run clock (ADR-045 amendment 2026-12-23), and a test may read SystemCreatedAt of the
-//! install rows of an app with two or more install routines where assumption `install-row-created-at` covers the table
-//! (`al_testrun` install_created.rs). Every other table keeps the refusal of ADR-046 amendment 1, A2 item d.
+//! Install code runs 5 minutes before the run clock (ADR-045 amendment 2026-12-23), and a test may read SystemCreatedAt of
+//! the install rows of every table: the read passes assumption `install-row-created-at` (al-vm `install_rows.rs`).
+//! SystemModifiedAt and SystemRowVersion keep the refusal of ADR-046 amendment 1, A2 item d.
 
 use super::install_subscriber_by_id::{app, result_of};
 use al_builtins::assumptions::Assumption;

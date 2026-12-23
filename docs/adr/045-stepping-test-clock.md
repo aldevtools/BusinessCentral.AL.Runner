@@ -230,8 +230,8 @@ the test session (corpus PR 2395), and here they had the login's own instant. In
 2026-12-23, as the time the session's clock moves while install code runs: 21,144 ms (corpus of the pin of that day) and
 2,279 ms (Microsoft's Tests-SCM with its dependencies, one run). Estimated, not measured: 65 s with the fixtures of corpus PR
 2614. 5 minutes leaves a margin of more than 4 times over the largest of them. Install code that runs longer does not break
-the order: the login of the tests then lies 1 ms after its end, and the clock moves on with it (`Baseline::install_end`,
-layout 15; test `install_code_longer_than_the_lead_is_older_than_the_login`). This replaces the rule of the amendment of
+the order: the login of the tests then lies 1 ms after its end, and the clock moves on with it (`Baseline::install_span`,
+layout 16; test `install_code_longer_than_the_lead_is_older_than_the_login`). This replaces the rule of the amendment of
 2026-12-11 that a session starts on the run clock whatever its install code did. In a
 corpus run the lead counts from the earliest day of the run and of all codeunits of the oracle (`RunOptions::install_clock`),
 so that the rows are older than every codeunit's login. BC's own gap is the time between publish and login, which no test may
@@ -241,5 +241,8 @@ The lead stops at midnight, so `Today` does not move (`ALRUNNER_REAL_CLOCK` in t
 stamp of the data, so the install code of an app runs after that of its dependencies.
 
 `SystemCreatedAt` of an install row is the clock at the call that adds the row, whatever the insert form; the assumption
-lists the forms. A row `NavApp.LoadPackageData` added stays refused where the order of the table is at stake: the row's own
-`SystemId`, found in a data file of the table's app, marks it.
+lists the forms. The read of a row `NavApp.LoadPackageData` added passes the assumption only in a table that two or more
+install routines in one part write (the read was refused there before). In every other table it is answered unmarked, as
+before: the order of a loaded row's stamp against the login and against another routine's insert is not measured
+(al-runner issue 11395; CLAUDE.md hard rule 4, shared setup code). The load records the stamps of the rows it adds
+(`EventStats::loaded_stamps`, kept in the baseline).
