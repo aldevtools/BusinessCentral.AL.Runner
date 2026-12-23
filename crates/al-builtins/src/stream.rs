@@ -606,10 +606,12 @@ pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (b
     {
         buf.render_pending = Some(over);
     }
+    // A write over all of the old content replaces it, and the mark it may have held with it.
+    let keeps_mark = buf.call_stack_text && (at > 0 || bytes.len() < buf.bytes.len());
+    buf.call_stack_text = keeps_mark || crate::stream_call_stack::text_holds_mark(bytes);
     let overlap = bytes.len().min(buf.bytes.len() - at);
     buf.bytes[at..at + overlap].copy_from_slice(&bytes[..overlap]);
     buf.bytes.extend_from_slice(&bytes[overlap..]);
-    buf.call_stack_text = (buf.call_stack_text && at > 0) || crate::stream_call_stack::text_holds_mark(bytes);
     buf.content_edits = buf.content_edits.wrapping_add(1);
     buf.write_pos = at + bytes.len();
     buf.loaded = true;
@@ -1416,6 +1418,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     };
     let b = blob_of(r)?;
     let mut buf = b.borrow_mut();
+    buf.call_stack_text = crate::stream_call_stack::text_holds_mark(&bytes);
     buf.bytes = bytes;
     buf.content_edits = buf.content_edits.wrapping_add(1);
     buf.write_pos = 0;

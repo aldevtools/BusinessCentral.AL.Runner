@@ -108,3 +108,47 @@ pub(crate) fn refuse_position(s: &InState, what: &str) -> Result<(), Signal> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stream::{copy_blob, copy_for_assignment, new_blob, write_bytes};
+
+    fn written(chunks: &[&[u8]]) -> bool {
+        let b = new_blob();
+        for c in chunks {
+            write_bytes(&b, c);
+        }
+        let answer = b.borrow().call_stack_text;
+        answer
+    }
+
+    // al-runner issue 9584: binary content that holds the bytes of the mark is no call stack text.
+    #[test]
+    fn binary_writes_never_mark() {
+        assert!(!written(&[&[1], &[2], &[0xEF], &[0xB7], &[0x90], &[3]]));
+        assert!(!written(&[&[1, 2, 0xEF, 0xB7, 0x90, 3]]));
+        assert!(!written(&[&[65], &[0], &[0xD0], &[0xFD]]));
+    }
+
+    #[test]
+    fn a_text_with_the_mark_marks_in_every_encoding_and_copies_keep_it() {
+        let text = format!("\"A\"(CodeUnit 1).B line 2\r\n{CALL_STACK_MARK}");
+        for enc in [Encoding::Utf8, Encoding::Utf16, Encoding::Windows, Encoding::MsDos] {
+            let mut bytes = enc.encode(&text);
+            bytes.extend([0, 0]);
+            let b = new_blob();
+            write_bytes(&b, &bytes);
+            assert!(b.borrow().call_stack_text, "{enc:?}");
+            assert!(copy_blob(&b, true).borrow().call_stack_text);
+            assert!(copy_for_assignment(&b).borrow().call_stack_text);
+            // A shorter write from the start leaves the mark at the end; one over all of it replaces the content.
+            b.borrow_mut().write_pos = 0;
+            write_bytes(&b, b"x");
+            assert!(b.borrow().call_stack_text);
+            b.borrow_mut().write_pos = 0;
+            write_bytes(&b, &vec![b'x'; bytes.len()]);
+            assert!(!b.borrow().call_stack_text);
+        }
+    }
+}
