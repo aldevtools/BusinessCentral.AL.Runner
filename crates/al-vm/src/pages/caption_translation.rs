@@ -77,6 +77,10 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
                 return self.field_fallback_caption(&def, pos).map(ControlCaption::Text);
             }
+            // The class decides where a translation could have changed the Caption: the same flag FieldCaption gets.
+            if self.field_caption_translated(&def, pos).is_some() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+            }
             return Ok(ControlCaption::Source);
         }
         if self.field_property(&def, pos, "Caption").is_none() {
