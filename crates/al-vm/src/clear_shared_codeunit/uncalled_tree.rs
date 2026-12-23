@@ -579,66 +579,34 @@ impl Session {
             && Session::integration_event_measured(r)
     }
 
-    /// How the library instance `library` came to run the holder from frame `below` ([`Runner::Library`]). Each call of the
-    /// path is accepted by its kind, however often it repeats; a kind no cell has refuses. From `below` to the test:
-    /// - public and local procedures of the library on that instance (CallPaths.al LibraryLocalDepth_* :1397-:1565,
-    ///   "CNP Library" PostInventoryActivity :122 -> PostAndPrintInventoryActivity :127), the first of them public;
-    /// - at most one public procedure of a table ([`Session::is_table_procedure_call`], its record not temporary) that
-    ///   called it, directly or through
-    ///   an interface variable (LibraryLocalDepth_TableProc_* :1495 :1518, _TableProcInterface_* :1542 :1565; the test
-    ///   calls the library through an interface too, _Interface_* :1444 :1469);
-    /// - local procedures of a test codeunit (LibraryViaLocals_* :697 :718 :739) on the instance its `[Test]` method runs
-    ///   on, and that method.
+    /// How the library instance `library` came to run the holder from frame `below` ([`Runner::Library`]): `below` a
+    /// procedure of it, reached from a `[Test]` method only by calls of the kinds [`Session::passes_call`] names, however
+    /// many and in any order (ClearSharedCodeunitCallPaths.al LibraryLocalDepth_* :1397-:1565 and the frame kind cells of
+    /// the assumption entry).
     fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>, held: Held, guarded: bool) -> Option<Library> {
-        let of_library = |i: usize| {
-            matches!(
-                self.frame_access(i, library, false),
-                Some(Access::Public | Access::Local)
-            )
-        };
-        if !of_library(below) {
-            return None;
-        }
-        let mut entry = below;
-        while entry.checked_sub(1).is_some_and(of_library) {
-            entry -= 1;
-        }
-        if self.frame_access(entry, library, false) != Some(Access::Public) {
-            return None;
-        }
-        let mut top = entry.checked_sub(1)?;
-        if self.is_table_procedure_call(top) {
-            top = top.checked_sub(1)?;
-        }
-        self.reached_from_test_method(top).then_some(Library { held, guarded })
+        self.frame_access(below, library, false)?;
+        let method = (0..=below).rev().find(|&i| self.is_test_method_frame(i))?;
+        let (test_object, test_instance, _) = self.frame_routine(method)?;
+        (method + 1..=below)
+            .all(|i| self.passes_call(i, test_object, test_instance))
+            .then_some(Library { held, guarded })
     }
 
-    /// Whether frame `i` runs a public procedure that a table declares, on a record that is not temporary, not as an event:
-    /// the "CNP Pick Journal" procedures of LibraryLocalDepth_TableProc_* (ClearSharedCodeunitCallPaths.al :1495-:1565).
-    fn is_table_procedure_call(&self, i: usize) -> bool {
-        self.frame_routine(i).is_some_and(|(_, _, routine)| {
-            self.call_stack[i].stored_rec && !routine.is_trigger && access(routine) == Some(Access::Public)
+    /// Whether frame `i` is a call the path to the library passes: a procedure of any access, not a trigger and not run as
+    /// an event, that
+    /// - a codeunit with no TableNo, no Subtype and not SingleInstance declares ([`Owner::Plain`], on any instance);
+    /// - a table (not a tableextension) declares, on a record that is not temporary;
+    /// - the test codeunit declares, on the instance of its `[Test]` method (a handler function is one).
+    fn passes_call(&self, i: usize, test_object: usize, test_instance: *const RefCell<Instance>) -> bool {
+        self.frame_routine(i).is_some_and(|(o, instance, routine)| {
+            !routine.is_trigger
+                && (self.call_stack[i].stored_rec
+                    || match self.owner_kind(o) {
+                        Some(Owner::Plain) => true,
+                        Some(Owner::Test) => o == test_object && std::ptr::eq(instance, test_instance),
+                        _ => false,
+                    })
         })
-    }
-
-    /// Whether frame `i` is a `[Test]` method, or a local procedure of its test codeunit that the method reaches through
-    /// local procedures on its own instance.
-    fn reached_from_test_method(&self, mut i: usize) -> bool {
-        let Some((test_object, test_instance, _)) = self.frame_routine(i) else {
-            return false;
-        };
-        while !self.is_test_method_frame(i) {
-            let local_of_test = self.frame_access_on(i, test_object, test_instance, false) == Some(Access::Local);
-            let Some(below) = i.checked_sub(1) else {
-                return false;
-            };
-            if !local_of_test || self.owner_kind(test_object) != Some(Owner::Test) {
-                return false;
-            }
-            i = below;
-        }
-        self.frame_routine(i)
-            .is_some_and(|(o, instance, _)| o == test_object && instance == test_instance)
     }
 
     /// The object, the instance and the routine of frame `i`, not run as an event.
