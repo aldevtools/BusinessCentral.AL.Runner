@@ -209,3 +209,79 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         .collect();
     check(&outcomes, &want);
 }
+
+/// The cells of `by-value-callee-view` hand a record of an application table only, so a virtual table (`Integer`) keeps
+/// main's refusal; the application table is the control of the same calls.
+const VIRTUAL: &str = r#"
+table 2000000026 "Integer"
+{
+    fields { field(1; Number; Integer) { } }
+}
+
+table 50190 "BVS Row"
+{
+    fields { field(1; Id; Integer) { } }
+}
+
+page 50190 "BVS Page"
+{
+    procedure Numbers(R: Record Integer): Integer
+    begin
+        exit(R.Count());
+    end;
+
+    procedure Rows(R: Record "BVS Row"): Integer
+    begin
+        exit(R.Count());
+    end;
+}
+
+codeunit 50190 "BVS Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure VirtualTableToPageProc()
+    begin
+        CallWithNumbers();
+    end;
+
+    [Test]
+    procedure ApplicationTableToPageProc()
+    begin
+        CallWithRows();
+    end;
+
+    local procedure CallWithNumbers()
+    var
+        R: Record Integer;
+        P: Page "BVS Page";
+    begin
+        R.SetRange(Number, 1, 3);
+        if P.Numbers(R) = 0 then
+            Error('no rows');
+    end;
+
+    local procedure CallWithRows()
+    var
+        R: Record "BVS Row";
+        P: Page "BVS Page";
+    begin
+        R.SetRange(Id, 1, 3);
+        if P.Rows(R) <> 0 then
+            Error('rows');
+    end;
+}
+"#;
+
+#[test]
+fn a_virtual_table_record_handed_to_a_page_procedure_keeps_the_refusal() {
+    let o = run(VIRTUAL, "BVS Test");
+    check(
+        &o,
+        &[
+            ("VirtualTableToPageProc", VIEW_REFUSED, false),
+            ("ApplicationTableToPageProc", PASS, true),
+        ],
+    );
+}
