@@ -258,6 +258,16 @@ pub(crate) fn answered_without_store(id: BuiltinId, ret: &Value) -> bool {
         )
 }
 
+/// The value of a field a builtin is called on, to compare with what it hands back: every instance builtin takes its
+/// receiver by place, so a receiver it left as it was is not written (`load-fields-written`). None for a Blob: BC
+/// counts every Blob method as a write, and its buffer is shared, so it cannot be compared.
+pub(crate) fn field_receiver_before(receiver: Option<&ir::Arg>, recv: Option<&Value>) -> Option<Value> {
+    match (receiver, recv) {
+        (Some(ir::Arg::Ref(ir::Place::Field(..))), Some(v)) if !matches!(v, Value::Blob(_)) => Some(v.clone()),
+        _ => None,
+    }
+}
+
 impl Session {
     /// The bindings `finish_call` left for the frame of a routine that may bind fields; none for any other routine.
     pub(crate) fn take_bound_fields(&mut self, wanted: bool) -> Option<Box<Bound>> {
@@ -292,7 +302,7 @@ impl Session {
         for (i, a) in args.iter().enumerate() {
             let record = match a {
                 ir::Arg::Ref(ir::Place::Field(base, _)) => match self.read(base, f)? {
-                    Value::Record(rc) if !rc.borrow().load.write_mark => Rc::downgrade(&rc),
+                    Value::Record(rc) if !rc.borrow().load.write_mark.written() => Rc::downgrade(&rc),
                     _ => continue,
                 },
                 ir::Arg::Ref(ir::Place::Local(j)) => match f.bound_fields.as_deref().and_then(|b| b.record(*j)) {
@@ -491,8 +501,18 @@ impl Session {
     ) -> Result<&'a [ir::Arg], Signal> {
         for a in args {
             match a {
-                ir::Arg::Ref(p @ ir::Place::Field(..)) => self.note_by_ref_write(p, f)?,
-                ir::Arg::Ref(ir::Place::Local(_)) if f.bound_fields.is_some() => mark_written_back(f, args),
+                ir::Arg::Ref(p @ ir::Place::Field(base, _)) => {
+                    self.note_by_ref_write(p, f)?;
+                    if let Value::Record(rc) = self.read(base, f)? {
+                        rc.borrow_mut().load.write_mark.handed_back();
+                    }
+                }
+                ir::Arg::Ref(ir::Place::Local(i)) if f.bound_fields.is_some() => {
+                    if let Some(rc) = f.bound_fields.as_deref().and_then(|b| b.record(*i)?.upgrade()) {
+                        rc.borrow_mut().load.write_mark.handed_back();
+                    }
+                    mark_written_back(f, args)
+                }
                 _ => continue,
             }
             return Ok(&[]);

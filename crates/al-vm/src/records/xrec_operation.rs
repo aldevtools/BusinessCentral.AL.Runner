@@ -142,7 +142,7 @@ impl Session {
 
     /// A `Rename` that failed on its row (`exists` or `not found`) leaves `rec` with the `old` values and the write mark from
     /// before the call (`mark`, `LoadState::write_mark`, assumption `load-fields-written`).
-    pub(crate) fn rename_taken_back(rec: &Rec, old: Vec<Value>, mark: bool) {
+    pub(crate) fn rename_taken_back(rec: &Rec, old: Vec<Value>, mark: al_builtins::value::WriteMark) {
         let mut rec = rec.borrow_mut();
         rec.fields = old.into();
         rec.load.write_mark = mark;

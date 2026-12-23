@@ -27,7 +27,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
+use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value, WriteMark};
 use al_data::{Store, TableDef};
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
@@ -65,8 +65,8 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
 /// A value went into `r`'s buffer, or a write of its row began: `AreFieldsLoaded` answers true from here
 /// (`LoadState::write_mark`, assumption `load-fields-written`). Called at the moment the value goes in, so an operation
 /// that fails before it leaves no mark, and an xRec made before it carries none. Returns the mark it found.
-pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> bool {
-    std::mem::replace(&mut r.load.write_mark, true)
+pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> WriteMark {
+    std::mem::replace(&mut r.load.write_mark, WriteMark::Written)
 }
 
 /// Whether `now` differs from the `fresh` value of a field only in the `persisted` and `refetch` flags of a Blob. Neither
@@ -572,10 +572,10 @@ impl Session {
                     if !self.untouched_since_fresh(t, &r) {
                         return Ok(Value::Boolean(true));
                     }
-                    if r.load.write_mark {
+                    if r.load.write_mark != WriteMark::None {
                         assume(Assumption::LoadFieldsWritten);
                     }
-                    return Ok(Value::Boolean(r.load.write_mark));
+                    return Ok(Value::Boolean(r.load.write_mark.written()));
                 };
                 // A Blob reads as loaded on a record that holds a partial fetch, requested or not (record/
                 // corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
@@ -593,11 +593,14 @@ impl Session {
                 // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). After a write or a
                 // calculation every field reads loaded, system fields too (assumption `load-fields-written`).
                 if b.cleared {
-                    if r.load.write_mark {
+                    if r.load.write_mark.written() {
                         assume(Assumption::LoadFieldsWritten);
                         return Ok(Value::Boolean(true));
                     }
                     if self.untouched_since_fresh(t, &r) {
+                        if r.load.write_mark == WriteMark::HandedBack {
+                            assume(Assumption::LoadFieldsWritten);
+                        }
                         return Ok(Value::Boolean(false));
                     }
                     return unsupported(
@@ -651,7 +654,7 @@ impl Session {
                 if a.identical(b) {
                     return true;
                 }
-                flags_only = !r.load.write_mark && only_blob_flags(a, b);
+                flags_only = !r.load.write_mark.written() && only_blob_flags(a, b);
                 flags_only
             });
         if untouched && flags_only {
