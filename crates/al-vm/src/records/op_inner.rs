@@ -68,7 +68,7 @@ impl Session {
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
             && !r.marked_only
-            && r.view_assumption.is_none()
+            && r.view_assumptions.is_empty()
             && !self.install_scope
     }
 
