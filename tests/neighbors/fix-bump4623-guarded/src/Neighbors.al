@@ -426,9 +426,9 @@ codeunit 50150 "GCS Tests"
         Error(Msg);
     end;
 
-    // Two filters, both outside the key.
+    // Two filters, the Name filter first and the key filter second (the reverse of the pinned order).
     [Test]
-    procedure RecZ_TwoNonKeyFilters_DbMarkHeld_Ends()
+    procedure RecZ_NameThenKeyFilter_DbMarkHeld_Ends()
     var
         X: Record "GCS X";
         Z: Record "GCS Z";

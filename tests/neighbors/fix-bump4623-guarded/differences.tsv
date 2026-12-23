@@ -15,7 +15,7 @@ GCS Tests::NoRec_MarkedAgainByAnother_Ends	ASSUMED guarded-run-consistent-start 
 GCS Tests::RecX_MarkedTable_Ends	ASSUMED guarded-run-consistent-start argument of the marked table
 GCS Tests::RecTempZ_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start temporary argument
 GCS Tests::RecZ_KeyFilter_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start one filter
-GCS Tests::RecZ_TwoNonKeyFilters_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start other filter shape
+GCS Tests::RecZ_NameThenKeyFilter_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start other filter shape
 GCS Tests::RecZ_TwoFiltersGroup2_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start filter group 2
 GCS Tests::RecZ_TwoFiltersReversed_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start filters in the other order
 GCS Tests::RecZ_NoRow_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start argument that read no row
