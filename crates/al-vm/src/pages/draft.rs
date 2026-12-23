@@ -807,11 +807,14 @@ impl Session {
             // A changed row that is no longer stored (an asserterror rolled its insert back, code deleted it): real BC closes a
             // list in that state without an error (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List
             // QZ_NotBlankEnum_SetValueBlank_List), but whether it writes the row is not pinned.
+            // The SystemId error comes before the one of the missing row, so its row is looked up here.
+            let not_stored =
+                e.code == "DB:RecordNotFound" || (e.code == Self::SYSTEM_ID_ERROR && self.stored_row(&rec)?.is_none());
             let vetoed = match st.borrow().insert_vetoed_by_ext.clone() {
                 Some(k) => Self::same_key(&k, &self.row_key(&rec)?),
                 None => false,
             };
-            if e.code == "DB:RecordNotFound" && !vetoed && self.typed_key_dropped_on_currpage_run(st)? {
+            if not_stored && !vetoed && self.typed_key_dropped_on_currpage_run(st)? {
                 return Ok(None);
             }
             // In the save at the first call on a part without a link, a row still stored means a trigger raised it (a Get of
@@ -822,7 +825,7 @@ impl Session {
                 st.part_call_saving || st.close.saving
             };
             let from_trigger = saving && self.stored_row(&rec)?.is_some();
-            if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
+            if not_stored && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
                 );

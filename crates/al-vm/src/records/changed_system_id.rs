@@ -10,6 +10,9 @@ use al_builtins::native::{AlError, Signal};
 use al_data::TableDef;
 
 impl Session {
+    /// The code of the error [`Session::changed_system_id`] raises.
+    pub(crate) const SYSTEM_ID_ERROR: &str = "19@1438";
+
     /// Whether `rec` (table `t`) is in the state [`Session::changed_system_id`] raises for. Read before the triggers too: the
     /// stale-row check, which runs before them, then waits until after them (corpus PR 2555 `SidMatrix_GetMoveSid_*`,
     /// `SidMatrix_GetMoveHis_*`: the triggers run, then the SystemId error comes and not the stale-row one).
@@ -47,7 +50,7 @@ impl Session {
                 self.caption(t),
                 self.identification(t, &fields)?
             ),
-            code: "19@1438".into(),
+            code: Self::SYSTEM_ID_ERROR.into(),
             call_stack: String::new(),
             ..Default::default()
         })))
