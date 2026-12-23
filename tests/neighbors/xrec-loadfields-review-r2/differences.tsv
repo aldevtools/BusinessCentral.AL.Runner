@@ -335,3 +335,5 @@ P Tests::C_S6_TD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_TD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S6_TD_9	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 P Tests::C_S7_none_0	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S4_EAI_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+P Tests::C_S4_EAI_14	ASSUMED ran-after-refused-step,xrec-insert-delete-call

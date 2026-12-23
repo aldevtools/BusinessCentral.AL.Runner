@@ -136,7 +136,7 @@ X Tests::J_Assign	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::J_AssignReplaceSameId	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::N_S1_EBD_10	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::N_S1_EBD_11	ASSUMED ran-after-refused-step,xrec-insert-delete-call
-X Tests::N_S1_EBD_12	REFUSED Record.SetRange(): xRec in a table extension's insert or delete trigger: a copy from it, a method that writes its view
+X Tests::N_S1_EBD_12	REFUSED Record.SetRange(): xRec in a table extension's insert or delete trigger: only the record methods that a cell runs are served
 X Tests::N_S1_EBD_13	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
 X Tests::N_S1_EBD_7	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
 X Tests::N_S1_EBD_8	ASSUMED ran-after-refused-step,row-written-during-statement,xrec-insert-delete-call
@@ -192,3 +192,20 @@ X Tests::U_Trig_K9_U2_IdK2	ASSUMED ran-after-refused-step,xrec-insert-delete-cal
 X Tests::U_Trig_K9_U2_IdK2_G	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::U_Trig_K9_U9_IdK1_G	ASSUMED ran-after-refused-step,xrec-insert-delete-call
 X Tests::U_Trig_K9_U9_IdK2_G	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_EBD_10	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_EBD_10	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_EBD_11	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_EBD_11	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_EBD_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_EBD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_EBD_8	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_EBD_9	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_TD_1	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_TD_10	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_TD_10	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_TD_11	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_TD_11	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_TD_13	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_TD_3	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_TD_7	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_TD_9	ASSUMED ran-after-refused-step,xrec-insert-delete-call

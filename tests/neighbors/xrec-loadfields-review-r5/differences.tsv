@@ -1,1 +1,27 @@
 # test	status	ids or text
+X Tests::N_S1_EAD_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_EAD_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_EAD_16	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S1_EAD_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_ED_14	ASSUMED row-written-during-statement,xrec-insert-delete-call
+X Tests::N_S1_ED_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_ED_7	ASSUMED row-written-during-statement,xrec-insert-delete-call
+X Tests::N_S2_EAD_15	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_EAD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_EAD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_EBD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_EBD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_ED_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S2_ED_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_ED_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_ED_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EAI_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EAI_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EAI_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EBI_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EBI_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EBI_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EI_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EI_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EI_7	ASSUMED xrec-insert-delete-call
+X Tests::PkAssert	ASSUMED asserterror-end-queued-insert-error,ran-after-refused-step,xrec-insert-delete-call
