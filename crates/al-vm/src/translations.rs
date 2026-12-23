@@ -43,6 +43,8 @@ fn translates_into(a: &al_ir::AppInfo, language: i32) -> bool {
 /// nl-NL file under nl-BE (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate, corpus:"LT TA Xliff Tests"/TA_Label_Text). Other languages wait for corpus probe
 /// TlTranslationCells.al (fr-FR under fr-BE, fr-CA and fr-CH; en-GB under en-AU) and stay refused.
 const PINNED_FALLBACKS: &[&str] = &["nl-NL"];
+/// The culture whose file serves a field's caption or a Label under de-CH and de-AT (assumption `caption-class-field-language`).
+const GERMAN_FALLBACK: &[&str] = &["de-DE"];
 
 /// The language of culture `c` (`nl` for `nl-BE`), lowercase.
 fn family(c: &str) -> String {
@@ -345,7 +347,7 @@ impl Session {
         if main.is_ok() || !matches!(crate::platform::culture_name(language), Some("de-CH" | "de-AT")) {
             return main;
         }
-        let served = self.app_translation_from(app, xliff, what, &["de-DE"])?;
+        let served = self.app_translation_from(app, xliff, what, GERMAN_FALLBACK)?;
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
         Ok(served)
     }
@@ -677,8 +679,13 @@ impl Session {
         if !shape {
             return None;
         }
+        let culture = crate::platform::culture_name(al_builtins::format::FormatCtx::language(self));
+        let fallbacks = match culture {
+            Some("de-CH" | "de-AT") => GERMAN_FALLBACK,
+            _ => PINNED_FALLBACKS,
+        };
         let text = self
-            .app_translation(o.app as usize, &field_caption_unit(o, t, pos), &String::new)
+            .app_translation_from(o.app as usize, &field_caption_unit(o, t, pos), &String::new, fallbacks)
             .ok()??;
         al_builtins::assumptions::assume(match self.under_probe_language() && !class {
             true => al_builtins::assumptions::Assumption::XliffImplicitFieldCaption,
@@ -705,7 +712,7 @@ impl Session {
             return None;
         }
         let language = al_builtins::format::FormatCtx::language(self);
-        let (entry, _) = al_builtins::format::ml_entry_in_language(ml, language).ok()?;
+        let entry = al_builtins::format::caption_ml_text(ml, language).ok()?;
         let text = entry.unwrap_or_else(|| t.fields[pos].name.clone());
         let class = self.field_property(t, pos, "CaptionClass").is_some();
         al_builtins::assumptions::assume(match self.under_probe_language() && !class {

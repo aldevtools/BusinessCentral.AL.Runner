@@ -27,7 +27,21 @@ impl Session {
             Ok(None) if t.fields[pos].id >= 2_000_000_000 && self.field_property(t, pos, "Caption").is_none() => {
                 unsupported(format!("the caption of system field {}", t.fields[pos].name))
             }
-            Ok(None) => Ok(self.field_caption(t, pos)),
+            Ok(None) => {
+                let written = self.field_caption(t, pos);
+                let ml = (self.field_property(t, pos, "CaptionML"))
+                    .filter(|_| self.field_property(t, pos, "Caption").is_none());
+                let entry = ml.map(|ml| al_builtins::format::caption_ml_text(&ml, self.global_language()));
+                // A language that is not measured keeps the ENU entry.
+                let Some(Ok(entry)) = entry else {
+                    return Ok(written);
+                };
+                let caption = entry.unwrap_or_else(|| t.fields[pos].name.clone());
+                if caption != written {
+                    assume(Assumption::CaptionClassFieldLanguage);
+                }
+                Ok(caption)
+            }
         }
     }
 

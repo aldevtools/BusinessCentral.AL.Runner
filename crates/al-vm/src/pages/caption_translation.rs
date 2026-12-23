@@ -162,7 +162,8 @@ impl Session {
         }
         if let Some(ir::PropVal::Lit(ml)) = ctl.prop("captionml") {
             assume(Assumption::CaptionClassFieldLanguage);
-            return al_builtins::format::ml_text_in_language(ml, self.global_language()).map_err(Signal::unsupported);
+            let entry = al_builtins::format::caption_ml_text(ml, self.global_language()).map_err(Signal::unsupported)?;
+            return entry.map_or_else(|| unsupported("a control CaptionML without an entry for the language or ENU"), Ok);
         }
         let Some((def, pos)) = self.control_table_field(st, idx) else {
             return Ok(ctl.name.clone());
