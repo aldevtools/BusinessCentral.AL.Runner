@@ -216,22 +216,6 @@ impl RootRun<'_> {
         }
     }
 
-    /// The Company Triggers of an app's install session in `company` (`session_company`: the session company), the way
-    /// `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`)
-    /// and the `Login` shape in the session company (al-vm `group1_sessions.rs`, G1sInstallSessionTests.al:99). The
-    /// caller began the app's install session ([`RootRun::begin_install_session`]).
-    fn open_company(
-        &mut self,
-        session: &mut Session,
-        skipped: &[al_vm::SkippedInstall],
-        session_company: bool,
-    ) -> Result<(), crate::install::Stopped> {
-        let open = in_install_session(session, |s| {
-            crate::install::company_open(self.lowered, s, skipped, true)
-        });
-        open
-    }
-
     /// The Company Triggers of a partner dependency app's install session stopped in the session company `company`, and
     /// the session is set back to `before` (rows, AutoIncrement counters, isolated storage, number sequences, language and
     /// WorkDate) and to the initial SingleInstance state: main's state, where they never ran. The per-company roots
@@ -321,14 +305,9 @@ impl RootRun<'_> {
             }
             // What a partner app's stopped Company Triggers leave is set back to, without backup data.
             let before = (partner && !backup).then(|| BeforeOpen::take(session));
-            // Microsoft's, the toolkit's and the late apps' installs in backup companies keep main's call.
-            let open = if partner {
-                self.open_company(session, &skipped, company == self.company_name)
-            } else {
-                in_install_session(session, |s| {
-                    crate::install::company_open(self.lowered, s, &skipped, true)
-                })
-            };
+            let open = in_install_session(session, |s| {
+                crate::install::company_open(self.lowered, s, &skipped, true)
+            });
             match open {
                 Ok(()) => {
                     session.commit_transaction();

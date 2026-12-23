@@ -8,7 +8,8 @@
 //! (corpus:"LT G1S Install Session Tests"/G1S_B_OtherAppInstallSession, corpus:"LT G1S Install Session Tests"/G1S_Main_InstallSession)
 //! and in the test session (corpus:"LT G1S Install Session Tests"/G1S_TestSession, corpus:"LT G1S Install Session Tests"/G1S_PerCompany_AllSessions);
 //! an OnAfterLogin subscriber sets it again in each session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode).
-//! Corpus PR 2583 has the same for both install triggers, a helper and a subscriber ([`Session::end_group1_install_session`]).
+//! Corpus PR 2583 has the same for both install triggers, a helper and a subscriber (assumption `group-one-filter-forms-other-variable`,
+//! [`Session::end_group1_install_session`]).
 //! The set outlives the test codeunit: with `--strict-order` the next one's session takes it over (`single_track.rs`
 //! `MovedSingles`); in the default order mode each codeunit starts without it (ADR-070).
 //!
@@ -62,6 +63,19 @@ struct Entry {
     /// A second variable changed the set, or an earlier test codeunit left it: every call that reads it runs through the
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
+    made_in: MadeIn,
+}
+
+/// Where a set was made, which decides what the end of an app's install session does to it
+/// ([`Session::end_group1_install_session`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MadeIn {
+    /// Not in an app's install session (the test session, the code that builds the company): it stays.
+    Session,
+    /// In an app's install session, in the shape of [`Session::pinned_install_set`]: it ends.
+    PinnedInstall,
+    /// Elsewhere in an app's install session: it ends too, through the assumption.
+    Install,
 }
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
@@ -75,6 +89,7 @@ struct ImagedEntry<F> {
     setter: Option<VarKind>,
     worker: WorkerReads,
     by_rule: bool,
+    made_in: MadeIn,
 }
 
 impl<F> ImagedEntries<F> {
@@ -84,7 +99,7 @@ impl<F> ImagedEntries<F> {
         for (t, e) in &self.0 {
             let filters = e.filters.iter().map(&f).collect::<Option<Vec<G>>>()?;
             let (signature, setter, worker) = (e.signature.clone(), e.setter, e.worker);
-            let by_rule = e.by_rule;
+            let (by_rule, made_in) = (e.by_rule, e.made_in);
             out.push((
                 *t,
                 ImagedEntry {
@@ -93,6 +108,7 @@ impl<F> ImagedEntries<F> {
                     setter,
                     worker,
                     by_rule,
+                    made_in,
                 },
             ));
         }
@@ -211,6 +227,7 @@ impl Group1Filters {
                         setter: e.setter,
                         worker: e.worker,
                         by_rule: e.by_rule,
+                        made_in: e.made_in,
                     },
                 )
             })
@@ -235,6 +252,7 @@ impl Group1Filters {
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     by_rule: e.by_rule,
+                    made_in: e.made_in,
                 };
                 (*t, entry)
             })
@@ -347,6 +365,11 @@ impl Session {
         }
         let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
         let setter = VarKind::of(by_record, rec.borrow().temporary);
+        let made_in = match self.install_without_client {
+            false => MadeIn::Session,
+            true if setter == Some(VarKind::Record) && self.pinned_install_set() => MadeIn::PinnedInstall,
+            true => MadeIn::Install,
+        };
         let entry = Entry {
             // No cell has a worker over a set a second variable changed.
             worker: if by_rule {
@@ -360,14 +383,48 @@ impl Session {
             find_set_readers: Vec::new(),
             temporary_not_at_clears,
             by_rule,
+            made_in,
         };
         self.global_group1.filters.by_table.insert(table, entry);
     }
 
-    /// An app's install session begins, or the test session follows the install sessions: the sets of the session before
-    /// are gone (module documentation).
+    /// The routine whose body runs now is one of the two whose sets corpus:"LT G1S Install Session Tests" measured, in the
+    /// session company: an install codeunit's OnInstallAppPerCompany trigger (corpus:"LT G1S XA Install"/OnInstallAppPerCompany)
+    /// or an OnAfterLogin subscriber (corpus:"LT G1S XA Log"/OnAfterLogin).
+    fn pinned_install_set(&self) -> bool {
+        let Some((&object, frame)) = self.frames.last().zip(self.call_stack.last()) else {
+            return false;
+        };
+        let routine = &self.engine.program.objects[object].routines[frame.routine];
+        let subscriptions = || self.engine.events.subscriptions_of(object, frame.routine);
+        self.companies.first().is_some_and(|c| **c == *self.cx.company)
+            && (routine.is_trigger && routine.name.eq_ignore_ascii_case("OnInstallAppPerCompany")
+                || subscriptions().iter().any(|(_, event)| *event == "onafterlogin"))
+    }
+
+    /// An app's install session begins, or the test session follows the install sessions: the sets of the install session
+    /// before are gone (module documentation). After a set no pinned test has the end of, the table's calls run through the
+    /// assumption. A set made outside an install session stays.
     pub fn end_group1_install_session(&mut self) {
-        self.global_group1.filters = Filters::default();
+        self.global_group1.filters.by_table.retain(|_, e| {
+            if e.made_in == MadeIn::Session {
+                return true;
+            }
+            if e.filters.is_empty() || e.made_in == MadeIn::PinnedInstall && !e.by_rule {
+                return false;
+            }
+            *e = Entry {
+                signature: String::new(),
+                filters: Vec::new(),
+                setter: None,
+                find_set_readers: Vec::new(),
+                temporary_not_at_clears: None,
+                worker: WorkerReads::None,
+                by_rule: true,
+                made_in: MadeIn::Session,
+            };
+            true
+        });
     }
 }
 
