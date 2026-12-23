@@ -303,18 +303,8 @@ codeunit {reader} "P5 {name} Reader"
     let next = |name: &str| format!("NumberSequence.Next('P5{name}', false);");
     let src = [
         pair(50796, "OR", false, &restart("OR")),
-        pair(
-            50798,
-            "NB",
-            false,
-            &format!("{} {}", next("NB"), restart("NB")),
-        ),
-        pair(
-            50800,
-            "NA",
-            false,
-            &format!("{} {}", restart("NA"), next("NA")),
-        ),
+        pair(50798, "NB", false, &format!("{} {}", next("NB"), restart("NB"))),
+        pair(50800, "NA", false, &format!("{} {}", restart("NA"), next("NA"))),
         pair(50802, "CS", true, "NumberSequence.Restart('P5CS', 30);"),
     ]
     .concat();

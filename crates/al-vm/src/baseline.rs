@@ -709,9 +709,10 @@ impl Session {
     /// taken by `OnRun`, then only restarted by the tests, no number taken before or after. The later codeunits see it as
     /// `OnRun` left it (codeunits/run-onrun/SeqCarry.al:371-372 `OnRun`, :411 the Restart, read by :508, :516 and :536).
     fn own_restart_pinned(&self, key: &(String, String), then: &crate::sessionops::Sequence) -> bool {
-        let restarted = self.sequences_changed.get(key).is_some_and(|c| {
-            c.restarted && !c.deleted && !c.kept_by_rollback && c.before == *then
-        });
+        let restarted = self
+            .sequences_changed
+            .get(key)
+            .is_some_and(|c| c.restarted && !c.deleted && !c.kept_by_rollback && c.before == *then);
         let none_taken_since = self.sequences.get(key).is_some_and(|now| now.last.is_none());
         key.0.is_empty() && then.last.is_some() && restarted && none_taken_since
     }
