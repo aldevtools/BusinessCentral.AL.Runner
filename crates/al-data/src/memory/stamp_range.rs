@@ -11,8 +11,8 @@ fn holds(row: &[Value], field: usize, ranges: &[(i64, i64)]) -> bool {
     matches!(row.get(field), Some(Value::DateTime(v)) if ranges.iter().any(|(from, to)| (from..=to).contains(&v)))
 }
 
-/// The last question of each table: the stamp of the table then, the field, the DateTime ranges, and the answer.
-pub(super) type StampRanges = std::collections::HashMap<Slot, KeptRange>;
+/// The last question of each table and field: the stamp of the table then, the field, the DateTime ranges, and the answer.
+pub(super) type StampRanges = std::collections::HashMap<Slot, Vec<KeptRange>>;
 pub(super) type KeptRange = (u64, usize, Vec<(i64, i64)>, bool);
 
 impl MemStore {
@@ -25,43 +25,53 @@ impl MemStore {
         };
         let stamp = self.stamp_of(&slot, &self.versions);
         let mut kept = self.stamp_ranges.borrow_mut();
-        if let Some((at, asked, of, answer)) = kept.get(&slot)
-            && (*at, *asked, of.as_slice()) == (stamp, field, ranges)
+        let fields = kept.entry(slot).or_default();
+        if let Some((.., answer)) = fields
+            .iter()
+            .find(|(at, asked, of, _)| (*at, *asked, of.as_slice()) == (stamp, field, ranges))
         {
             return *answer;
         }
         let mut rows = table.rows();
         let answer = rows.any(|row| holds(row, field, ranges));
-        kept.insert(slot, (stamp, field, ranges.to_vec(), answer));
+        fields.retain(|k| k.1 != field);
+        fields.push((stamp, field, ranges.to_vec(), answer));
         answer
     }
 
-    /// The kept answer of the table in `slot`, when it is that of the rows now: taken before a write of one row.
-    pub(super) fn kept_range(&self, slot: &Slot) -> Option<KeptRange> {
-        let stamp = self.stamp_of(slot, &self.versions);
+    /// The kept answers of the table in `slot` that are those of the rows now: taken before a write of one row.
+    pub(super) fn kept_range(&self, slot: &Slot) -> Vec<KeptRange> {
         let kept = self.stamp_ranges.borrow();
-        kept.get(slot).filter(|k| k.0 == stamp).cloned()
+        let Some(fields) = kept.get(slot) else {
+            return Vec::new();
+        };
+        let stamp = self.stamp_of(slot, &self.versions);
+        fields.iter().filter(|k| k.0 == stamp).cloned().collect()
     }
 
-    /// The answer `before` the write that removed the row `removed` and added the row `added`, kept for the rows now, unless
-    /// only a scan tells it: the row removed held the range and the row added does not.
-    pub(super) fn keep_range(&mut self, slot: Slot, before: Option<KeptRange>, removed: Option<&Row>, added: bool) {
-        let Some((_, field, ranges, found)) = before else {
-            return;
-        };
-        if !added && found && removed.is_some_and(|r| holds(r, field, &ranges)) {
+    /// The answers `before` the write that removed the row `removed` and added the row `added` (`row_in_range`), kept for
+    /// the rows now, unless only a scan tells it: the row removed held the range and the row added does not.
+    pub(super) fn keep_range(&mut self, slot: Slot, before: Vec<KeptRange>, removed: Option<&Row>, added: Vec<bool>) {
+        if before.is_empty() {
             return;
         }
         let stamp = self.stamp_of(&slot, &self.versions);
-        let answer = found || added;
-        self.stamp_ranges.get_mut().insert(slot, (stamp, field, ranges, answer));
+        let mut added = added.into_iter();
+        let kept = before.into_iter().filter_map(|(_, field, ranges, found)| {
+            let added = added.next().unwrap_or(false);
+            let lost = !added && found && removed.is_some_and(|r| holds(r, field, &ranges));
+            (!lost).then_some((stamp, field, ranges, found || added))
+        });
+        let kept = kept.collect();
+        self.stamp_ranges.get_mut().insert(slot, kept);
     }
 }
 
-/// Whether `row` holds a DateTime the question of `kept` asks for.
-pub(super) fn row_in_range(kept: &Option<KeptRange>, row: &Row) -> bool {
-    kept.as_ref()
-        .is_some_and(|(_, field, ranges, _)| holds(row, *field, ranges))
+/// For each question of `kept`, whether `row` holds a DateTime it asks for.
+pub(super) fn row_in_range(kept: &[KeptRange], row: &Row) -> Vec<bool> {
+    kept.iter()
+        .map(|(_, field, ranges, _)| holds(row, *field, ranges))
+        .collect()
 }
 
 #[cfg(test)]
@@ -82,7 +92,9 @@ mod tests {
     fn kept(s: &MemStore) -> Option<bool> {
         let slot = slot(&cx("A"), &table());
         let stamp = s.stamp_of(&slot, &s.versions);
-        s.stamp_ranges.borrow().get(&slot).filter(|k| k.0 == stamp).map(|k| k.3)
+        let kept = s.stamp_ranges.borrow();
+        let of_field = kept.get(&slot)?.iter().find(|k| (k.0, k.1) == (stamp, 1))?;
+        Some(of_field.3)
     }
 
     /// A loop that writes between two reads must not scan the whole table for each read.
@@ -111,5 +123,18 @@ mod tests {
         s.delete(&cx, &t, &t.primary_key(&stamped("a", 0))).unwrap();
         assert_eq!(kept(&s), None, "delete of a row inside");
         assert!(!ask(&s));
+    }
+
+    /// A read that asks about two fields in turn must not scan the table each time.
+    #[test]
+    fn the_answer_of_one_field_outlives_a_question_about_another() {
+        let (cx, t) = (cx("A"), table());
+        let mut s = MemStore::default();
+        s.insert(&cx, &t, stamped("a", 15)).unwrap();
+        assert!(s.holds_datetime_in(&cx, &t, 1, &RANGE));
+        assert!(!s.holds_datetime_in(&cx, &t, 2, &RANGE));
+        assert_eq!(kept(&s), Some(true));
+        s.insert(&cx, &t, stamped("b", 2)).unwrap();
+        assert_eq!(kept(&s), Some(true), "a write keeps both");
     }
 }

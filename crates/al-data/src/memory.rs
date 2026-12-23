@@ -1650,7 +1650,8 @@ impl Store for MemStore {
             Some(old) => {
                 let from = self.stamp_of(&slot(cx, t), &self.shapes);
                 self.touch_shape(cx, t);
-                self.keep_range(slot(cx, t), range, Some(&old.row), false);
+                let added = vec![false; range.len()];
+                self.keep_range(slot(cx, t), range, Some(&old.row), added);
                 self.carry_orders(cx, t, &k, order_carry::Change::Delete { old: &old }, from);
                 WriteOutcome::Done
             }

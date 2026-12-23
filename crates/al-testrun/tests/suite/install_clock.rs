@@ -428,3 +428,52 @@ codeunit 50313 "Indirect"
     passes_marked(&with(CHECKED, CHECKED, more, "Queried"));
     passes_marked(&with(CHECKED, CHECKED, more, "Summed"));
 }
+
+/// An app with one install routine, which fills the field At of table "Stamped" with CurrentDateTime.
+const STAMPED: &str = r#"
+table 50320 "Stamped" { fields { field(1; Id; Integer) { } field(2; At; DateTime) { } } keys { key(PK; Id) { } } }
+table 50323 "Head" { fields { field(1; Id; Integer) { }
+    field(2; Latest; DateTime) { FieldClass = FlowField; CalcFormula = max("Stamped".At); } } keys { key(PK; Id) { } } }
+codeunit 50321 "Stamper"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var S: Record "Stamped"; H: Record "Head"; begin S.Id := 1; S.At := CurrentDateTime; S.Insert(); H.Id := 1; H.Insert(); end;
+}
+query 50324 "Ats" { elements { dataitem(S; "Stamped") { column(At; At) { } } } }
+codeunit 50322 "Stamped Tests"
+{
+    Subtype = Test;
+    [Test] procedure ModifiedAt() var S: Record "Stamped"; begin S.Get(1); if S.SystemModifiedAt >= CurrentDateTime then Error('later'); end;
+    [Test] procedure ModifiedAtByFilter() var S: Record "Stamped"; begin S.SetFilter(SystemModifiedAt, '<%1', CurrentDateTime); if S.Count <> 1 then Error('%1', S.Count); end;
+    [Test] procedure Filled() var S: Record "Stamped"; begin S.Get(1); if S.At >= CurrentDateTime then Error('later'); end;
+    [Test] procedure FilledByFilter() var S: Record "Stamped"; begin S.SetFilter(At, '<%1', CurrentDateTime); if S.Count <> 1 then Error('%1', S.Count); end;
+    [Test] procedure FilledBySort() var S: Record "Stamped"; begin S.SetCurrentKey(At); S.FindFirst(); end;
+    [Test] procedure FilledByQuery() var Q: Query "Ats"; begin Q.Open(); Q.Read(); if Q.At >= CurrentDateTime then Error('later'); end;
+    [Test] procedure FilledByFlowField() var H: Record "Head"; begin H.Get(1); H.CalcFields(Latest); if H.Latest >= CurrentDateTime then Error('later'); end;
+    [Test] procedure OtherField() var S: Record "Stamped"; begin S.Get(1); if S.Id <> 1 then Error('id'); end;
+}
+"#;
+
+fn stamped(test: &str) -> TestResult {
+    let apps = vec![app("test", &[], STAMPED.to_string())];
+    result_of(apps, vec![al_sema::AppKind::Workspace], test)
+}
+
+/// The mark follows the value: every DateTime of the install clock that a test reads from a field.
+#[test]
+fn a_datetime_of_the_install_clock_is_marked_in_every_field_and_reader() {
+    for test in [
+        "ModifiedAt",
+        "ModifiedAtByFilter",
+        "Filled",
+        "FilledByFilter",
+        "FilledBySort",
+        "FilledByQuery",
+        "FilledByFlowField",
+    ] {
+        passes_marked(&stamped(test));
+    }
+    let other = stamped("OtherField");
+    assert_eq!(other.outcome, Outcome::Pass);
+    assert_eq!(other.assumptions, vec![]);
+}
