@@ -18,7 +18,12 @@ impl Shape<'_> {
     /// (LTExFieldErrorInfoExcludeFlag.al `FieldTypes`, `BlankRow`, `CaptionsAndKeys`).
     fn info_value_measured(&self) -> bool {
         match self.value {
-            Value::Text(_) | Value::Code(_) | Value::Integer(_) | Value::Date(..) | Value::Option(..) => true,
+            Value::Text(_)
+            | Value::Code(_)
+            | Value::Integer(_)
+            | Value::Date(..)
+            | Value::Option(..)
+            | Value::Enum(..) => true,
             Value::Decimal(_) | Value::Boolean(_) => self.filled,
             _ => false,
         }
@@ -36,8 +41,8 @@ impl Shape<'_> {
     /// `FieldError(Field, ErrorInfo)`: the Message never shows. Pinned on a filled Text field with a literal Message and
     /// not collectible (corpus:"LT SN LET More Forms"/TryFieldErrorInfo) and with `ErrorInfo.Create()` raised outside a
     /// collecting scope (corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag). Other measured shapes go
-    /// through assumption `last-error-flag-runtime-errors`; an empty Message answers as no text at all, measured on a Text
-    /// field (`EmptyMessage`). With the text goes whether a corpus test pins it.
+    /// through assumption `last-error-flag-runtime-errors`; an empty Message answers as no text at all, measured on Text,
+    /// Option and Enum fields (`EmptyMessage`); a blank Option or Enum answers as a filled one. With the text goes whether a corpus test pins it.
     pub(crate) fn redacted_with_info(
         &self,
         field: &str,
@@ -50,9 +55,10 @@ impl Shape<'_> {
         let (text, pinned) = if self.given_text && self.info_value_measured() {
             let pinned = filled_text && !collectible && built == CreateLiteral;
             (format!("FieldError on field {field}"), pinned)
-        } else if !self.given_text && matches!(self.value, Value::Text(_)) {
+        } else if !self.given_text && matches!(self.value, Value::Text(_) | Value::Option(..) | Value::Enum(..)) {
             let pinned = filled_text && collectible && built == CreateNoMessage;
-            (no_text(field, !self.filled), pinned)
+            let blank = !self.filled && matches!(self.value, Value::Text(_));
+            (no_text(field, blank), pinned)
         } else {
             return None;
         };

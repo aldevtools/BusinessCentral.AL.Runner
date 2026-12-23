@@ -391,7 +391,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor. Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
-- `recordref_rename_value.rs`: a `RecordRef.Rename` argument converted to its key field, with the flag's text where it fails.
+- `rename_value.rs`: a `Rename` argument (Record or RecordRef) converted to its key field, with the flag's text where it fails.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.

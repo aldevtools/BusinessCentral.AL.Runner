@@ -1534,8 +1534,8 @@ impl Session {
                     None => {
                         let e = index_out_of_bounds();
                         // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`
-                        // `fieldindex_999`.
-                        Err(if i > 0 {
+                        // `fieldindex_999`; a negative index through assumption `last-error-flag-runtime-errors`.
+                        Err(if i != 0 {
                             al_builtins::native::flag_same_text(e)
                         } else {
                             e
@@ -1587,15 +1587,23 @@ impl Session {
                     .filter(|k| *k < key_count(&self.base_table(&t)))
                 {
                     Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
-                    // Well past the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through assumption
-                    // `last-error-flag-runtime-errors`. The index after the last key can reach the hidden SystemId key.
-                    None if i > key_count(&self.base_table(&t)) as i64 + 1 => {
+                    // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
+                    // assumption `last-error-flag-runtime-errors`. A table with a `Removed` key (its own or an
+                    // extension's, which are not in `keys`) raises the array error instead.
+                    None => {
                         assume(Assumption::LastErrorFlagRuntimeErrors);
-                        Err(al_builtins::native::flag_same_text(index_out_of_bounds()))
+                        let removed = self.engine.program.objects[t.object as usize]
+                            .table
+                            .as_ref()
+                            .is_some_and(|d| !d.removed_keys.is_empty());
+                        let e = if removed {
+                            let (message, code) = al_ir::INDEX_OUTSIDE_ARRAY;
+                            crate::transactions::al_error_code(message, code)
+                        } else {
+                            index_out_of_bounds()
+                        };
+                        Err(al_builtins::native::flag_same_text(e))
                     }
-                    None => unsupported(format!(
-                        "RecordRef.KeyIndex({i}) out of range (error text not pinned yet)"
-                    )),
                 }
             }
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and

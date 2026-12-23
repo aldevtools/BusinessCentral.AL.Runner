@@ -823,11 +823,11 @@ pub fn message_of(v: &Value) -> Option<String> {
     state_of(v, |s| s.message.clone())
 }
 
-/// How an `ErrorInfo` value was built. One with custom dimensions or a line break in its Message is `Other`
-/// (corpus PR 2462 ran neither).
+/// How an `ErrorInfo` value was built. One with custom dimensions is `Other` (corpus PR 2462 ran none). A line break in
+/// its Message changes nothing: the Message never shows.
 pub fn built_of(v: &Value) -> Option<ErrorInfoBuilt> {
     state_of(v, |s| {
-        if s.custom_dimensions.is_some() || s.message.contains(['\r', '\n']) {
+        if s.custom_dimensions.is_some() {
             ErrorInfoBuilt::Other
         } else {
             s.built

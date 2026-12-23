@@ -1,5 +1,6 @@
-//! A value given to `RecordRef.Rename` for a primary key field, with what corpus PR 2462 measured where the conversion
-//! fails (LTExRaiseSitesExcludeFlag.al `RecRefRename_too_long`, `RecRefRename_text_for_integer`).
+//! A value given to `Rename` (Record or RecordRef) for a primary key field, with what corpus PR 2462 measured where the
+//! conversion fails (LTExRaiseSitesExcludeFlag.al `RecRefRename_too_long`, `RecRefRename_text_for_integer`). A
+//! Record.Rename raises the same (assumption `last-error-flag-runtime-errors`).
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
@@ -21,18 +22,9 @@ impl Session {
         if self.through_recordref { flag_same_text(e) } else { e }
     }
 
-    /// A Rename argument converted to its key field's type.
+    /// A Rename argument converted to its key field's type. A Text too long for a Code key: the flag hides the value. A
+    /// word into an Integer key raises the Evaluate error, or `The type NavInteger is unknown.` on the 27 series.
     pub(crate) fn rename_argument(&self, v: &Value, ty: &RtType) -> Result<Value, Signal> {
-        if self.through_recordref {
-            self.recordref_rename_value(v, ty)
-        } else {
-            ops::convert(v.clone(), ty)
-        }
-    }
-
-    /// [`ops::convert`] for a RecordRef.Rename argument. A Text too long for a Code key: the flag hides the value. A word
-    /// into an Integer key raises the Evaluate error from 28 and `The type NavInteger is unknown.` on 27.
-    fn recordref_rename_value(&self, v: &Value, ty: &RtType) -> Result<Value, Signal> {
         if let (Value::Text(s), RtType::Integer) = (v, ty)
             && !s.is_empty()
             && s.as_str().chars().all(|c| c.is_ascii_alphabetic())

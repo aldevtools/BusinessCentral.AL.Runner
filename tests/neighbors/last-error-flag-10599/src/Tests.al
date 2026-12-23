@@ -6,21 +6,6 @@ codeunit 130441 "NB LEF Tests"
     // and raises what it read, so that main and head compare by outcome and by message.
 
     [Test]
-    procedure FieldError_CustomDimensions()
-    var
-        Row: Record "NB LEF Row";
-        Dims: Dictionary of [Text, Text];
-        Info: ErrorInfo;
-    begin
-        Dims.Add('k', 'v');
-        Row.Code := 'A';
-        Info := ErrorInfo.Create('literal', true);
-        Info.CustomDimensions(Dims);
-        asserterror Row.FieldError(Name, Info);
-        Report();
-    end;
-
-    [Test]
     procedure FieldError_LineBreakInMessage()
     var
         Row: Record "NB LEF Row";
@@ -95,7 +80,7 @@ codeunit 130441 "NB LEF Tests"
         Key1: KeyRef;
     begin
         Ref.Open(Database::"NB LEF Row");
-        asserterror Key1 := Ref.KeyIndex(2);
+        asserterror Key1 := Ref.KeyIndex(3);
         Report();
     end;
 
@@ -208,6 +193,87 @@ codeunit 130441 "NB LEF Tests"
         FRef := Ref.Field(2);
         Msg := 'x';
         asserterror FRef.FieldError(Msg);
+        Report();
+    end;
+
+    [Test]
+    procedure KeyIndex_Zero()
+    var
+        Ref: RecordRef;
+        Key1: KeyRef;
+    begin
+        Ref.Open(Database::"NB LEF Row");
+        asserterror Key1 := Ref.KeyIndex(0);
+        Report();
+    end;
+
+    [Test]
+    procedure KeyIndex_RemovedKeyInTable()
+    var
+        Ref: RecordRef;
+        Key1: KeyRef;
+    begin
+        Ref.Open(Database::"NB LEF Removed Key");
+        asserterror Key1 := Ref.KeyIndex(0);
+        Report();
+    end;
+
+    [Test]
+    procedure KeyIndex_RemovedKeyOnlyInExtension()
+    var
+        Ref: RecordRef;
+        Key1: KeyRef;
+    begin
+        Ref.Open(Database::"NB LEF Removed By Ext");
+        asserterror Key1 := Ref.KeyIndex(3);
+        Report();
+    end;
+
+    [Test]
+    procedure FieldIndex_Negative()
+    var
+        Ref: RecordRef;
+        F: FieldRef;
+    begin
+        Ref.Open(Database::"NB LEF Row");
+        asserterror F := Ref.FieldIndex(-1);
+        Report();
+    end;
+
+    [Test]
+    procedure Record_Rename_TooLongForCodeKey()
+    var
+        Row: Record "NB LEF Row";
+    begin
+        Row.Code := 'A';
+        Row.Insert();
+        asserterror Row.Rename('123456789012345678901');
+        Report();
+    end;
+
+    [Test]
+    procedure FieldError_BlankOption_EmptyMessage()
+    var
+        Row: Record "NB LEF Removed Key";
+        Info: ErrorInfo;
+    begin
+        asserterror Row.FieldError(Kind, Info);
+        Report();
+    end;
+
+    // Last: it is refused, and a refusal flags the tests after it.
+    [Test]
+    procedure FieldError_CustomDimensions()
+    var
+        Row: Record "NB LEF Row";
+        Dims: Dictionary of [Text, Text];
+        Info: ErrorInfo;
+    begin
+        Dims.Add('k', 'v');
+        Row.Code := 'A';
+        Info := ErrorInfo.Create('literal', true);
+        Info.CustomDimensions(Dims);
+        asserterror Row.FieldError(Name, Info);
         Report();
     end;
 
