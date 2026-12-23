@@ -78,7 +78,8 @@ fn holds<T: Copy + PartialEq + Into<u16>>(units: &[T], mark: &[T], anywhere: boo
 /// writes for the paragraph and the section sign (corpus:"LT Q Stream Len Oth"/Char_WriteReadLength_High_1). A Windows or
 /// MS-DOS stream need not be valid UTF-8, so no decoding is asked.
 fn reads_as_text(b: &[u8]) -> bool {
-    !b.iter().any(|x| matches!(x, 0x01..=0x08 | 0x0B | 0x0C | 0x0E..=0x13 | 0x16..=0x1F))
+    !b.iter()
+        .any(|x| matches!(x, 0x01..=0x08 | 0x0B | 0x0C | 0x0E..=0x13 | 0x16..=0x1F))
 }
 
 /// Whether a mark in `d` has a byte among the `len` bytes from `from`.
@@ -314,7 +315,10 @@ mod tests {
         }
         // Other text before the mark: the single-byte form reads as text as a whole, also with the signs MS-DOS writes as
         // control bytes; the UTF-16 form keeps to what stands before the mark.
-        for text in [format!("Stack: {mark}"), format!("\u{14}\u{15}A(CodeUnit 1).B line 2 | {mark}")] {
+        for text in [
+            format!("Stack: {mark}"),
+            format!("\u{14}\u{15}A(CodeUnit 1).B line 2 | {mark}"),
+        ] {
             assert!(content_holds_mark(false, &Encoding::Utf8.encode(&text)), "{text:?}");
             assert!(!content_holds_mark(false, &Encoding::Utf16.encode(&text)), "{text:?}");
         }
