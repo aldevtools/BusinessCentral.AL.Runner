@@ -80,7 +80,7 @@ impl Session {
                 && !s.modal
                 && !s.lookup
                 && s.parts.is_empty()
-                && s.window_from_start
+                && s.window.from_start
                 && s.window.len() == 3
         };
         if !(opened && flag_denied(&self.engine(), object, "Editable")? && self.rec_view_is(st, 0)) {

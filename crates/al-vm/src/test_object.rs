@@ -13,7 +13,8 @@
 //! The reads that are not noted, each because its caller holds the answer by content: [`TestObject::by_content`] (the
 //! login key holds `login::decide`'s answer for the codeunit and the codeunit itself for the start's lookup; the state
 //! check of a session at rest), and [`TestObject::park`] / [`TestObject::restore`] (a background session swaps the field
-//! out and back; nothing reads it). The test `unnoted_reads_are_listed` keeps the list of files that call them.
+//! out and back; nothing reads it), and the note of a method's TestPermissions (al-testrun `runner_reset.rs` and
+//! `runtime/al_runner.rs`: it keeps the codeunit itself; its reader calls [`TestObject::get`]). The test `unnoted_reads_are_listed` keeps the list of files that call them.
 //! Entry points: `Session::test_object`, `Session::test_object_by_content`, `Session::enter_test_object`,
 //! `Session::test_object_was_read`.
 
