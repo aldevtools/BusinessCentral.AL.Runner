@@ -2872,7 +2872,7 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
-        let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
+        let handled = self.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)]));
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             if matches!(e, Signal::Error(_)) && st.borrow().open {

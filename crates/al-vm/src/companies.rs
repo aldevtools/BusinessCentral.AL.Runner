@@ -173,6 +173,13 @@ impl Session {
             .filter(|stored| stored == name))
     }
 
+    /// Whether the company `name` exists: `find_company`, or the corpus database's second company `My Company`, which
+    /// the Company table lacks unless `--companies` declares it (corpus PR 2323, the case "GU7586 Service Clients":
+    /// `GetUrl(ClientType::Api, 'My Company')` names an existing company, `'MY COMPANY'` does not).
+    pub(crate) fn company_exists(&self, name: &str) -> Result<bool, Signal> {
+        Ok(name == CORPUS_OTHER_COMPANY || self.find_company(name)?.is_some())
+    }
+
     /// The error of a company that does not exist, for `ChangeCompany` with the answer dropped and
     /// for `RecordRef.Open` (record/TestChangeCompanyFiltersCopyDeleteContracts.al:225-227, 253-256).
     pub(crate) fn company_missing(name: &str) -> Signal {
