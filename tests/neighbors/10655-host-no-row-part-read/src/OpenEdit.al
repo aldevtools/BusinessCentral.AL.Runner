@@ -1,6 +1,6 @@
 // An open of the cell's part and log other than the test's OpenView (OpenEdit, OpenNew) on a host that shows no row is not
 // served: the part reads by main's path, and what BC logs there is not served here, so it marks the log for the rest of its
-// life and a later OpenView is refused (`self_filled_part.rs`). Each case has its own codeunit so that only its own open
+// life and a later OpenView is refused (`unlinked_part.rs`). Each case has its own codeunit so that only its own open
 // marks the log.
 
 codeunit 79688 "NB OFR Edit NoClear"
@@ -103,5 +103,29 @@ codeunit 79691 "NB OFR New"
         H.OpenView();
         if Log.Dump() = '' then;
         Error('not refused');
+    end;
+}
+
+// The OpenEdit itself, read by main's path: it shows R1 as before. Its own codeunit, as it marks the log.
+codeunit 79692 "NB OFR Edit Open"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB OFR Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    [Test]
+    procedure Cell_OpenEdit()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenEdit();
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('edit current [%1]', H.Lines.NoCtl.Value());
+        H.Close();
     end;
 }
