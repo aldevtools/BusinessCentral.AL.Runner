@@ -27,10 +27,10 @@
 
 mod cell;
 mod cells;
-mod cells_rgba_trees;
 mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
+mod cells_rgba_trees;
 mod errors;
 mod events;
 mod fact_report;
