@@ -224,6 +224,68 @@ codeunit 55612 "NS5 TF"
     end;
 }
 
+codeunit 55613 "NS5 IA"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        NumberSequence.Insert('NS5-IA', 1, 1, false);
+        NumberSequence.Next('NS5-IA', false);
+    end;
+
+    [Test]
+    procedure A_IA()
+    var
+        Publisher: Codeunit "NS5 Publisher";
+    begin
+        NumberSequence.Restart('NS5-IA', 30, false); Publisher.Fail('NS5-IA', false);
+    end;
+}
+
+codeunit 55614 "NS5 IR"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        NumberSequence.Insert('NS5-IR', 1, 1, false);
+        NumberSequence.Next('NS5-IR', false);
+    end;
+
+    [Test]
+    procedure A_IR()
+    var
+        Publisher: Codeunit "NS5 Publisher";
+    begin
+        Publisher.Fail('NS5-IR', true);
+    end;
+}
+
+codeunit 55621 "NS5 Publisher"
+{
+    procedure Fail(Name: Text; DoRestart: Boolean)
+    begin
+        OnFail(Name, DoRestart);
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    local procedure OnFail(Name: Text; DoRestart: Boolean)
+    begin
+    end;
+}
+
+codeunit 55622 "NS5 Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NS5 Publisher", OnFail, '', false, false)]
+    local procedure OnFail(Name: Text; DoRestart: Boolean)
+    begin
+        if DoRestart then
+            NumberSequence.Restart(Name, 30, false);
+        Error('boom');
+    end;
+}
+
 codeunit 55620 "NS5 Boom"
 {
     trigger OnRun()
@@ -306,5 +368,17 @@ codeunit 55650 "NS5 Z Reader"
     procedure R_TF()
     begin
         Error('current of TF %1', NumberSequence.Current('NS5-TF', false));
+    end;
+
+    [Test]
+    procedure R_IA()
+    begin
+        Error('current of IA %1', NumberSequence.Current('NS5-IA', false));
+    end;
+
+    [Test]
+    procedure R_IR()
+    begin
+        Error('current of IR %1', NumberSequence.Current('NS5-IR', false));
     end;
 }

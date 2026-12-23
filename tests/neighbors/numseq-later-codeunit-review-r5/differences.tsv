@@ -9,3 +9,5 @@ NS5 Z Reader::R_FR	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/
 NS5 Z Reader::R_AV	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; an asserterror of a variable text after the Restart is not the pinned shape)
 NS5 Z Reader::R_TS	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; a rollback after Restarts of two sequences is not the pinned shape)
 NS5 Z Reader::R_TF	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; a test that fails after its Restart is not the pinned shape)
+NS5 Z Reader::R_IA	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; a failed isolated event subscriber after the Restart is not the pinned shape)
+NS5 Z Reader::R_IR	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; a Restart inside a failed isolated event subscriber is not the pinned shape)

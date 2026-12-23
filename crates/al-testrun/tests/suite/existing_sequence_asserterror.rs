@@ -49,7 +49,7 @@ fn cell_with(id: u32, name: &str, onrun: &str, b_attr: &str, b: &str, company: b
 codeunit {id} "P5 {name}"
 {{
     Subtype = Test;
-    var Rows: Codeunit "Rows"; InnerErr: Label 'inner';
+    var Rows: Codeunit "Rows"; Publisher: Codeunit "P5 Publisher"; InnerErr: Label 'inner';
     trigger OnRun() begin {onrun} end;
     [Test] procedure A_{name}WritesCommits() begin Rows.Put('{name}-INIT'); Commit(); end;
     [Test] {b_attr} procedure B_{name}Step() begin {b} end;
@@ -288,7 +288,7 @@ fn a_later_codeunit_runs_clean_on_a_restarted_sequence_the_on_run_made() {
 codeunit {id} "P5 {name}"
 {{
     Subtype = Test;
-    var Rows: Codeunit "Rows"; InnerErr: Label 'inner';
+    var Rows: Codeunit "Rows"; Publisher: Codeunit "P5 Publisher"; InnerErr: Label 'inner';
     trigger OnRun() begin NumberSequence.Insert('P5{name}', 1, 1, {specific}); NumberSequence.Next('P5{name}', {specific}); NumberSequence.Insert('P5{name}x', 1, 1, {specific}); NumberSequence.Next('P5{name}x', {specific}); end;
     [Test] procedure A_{name}WritesCommits() begin Rows.Put('{name}-INIT'); Commit(); end;
     [Test] procedure B_{name}() var Msg: Text; begin Msg := 'x'; {step} end;
@@ -325,12 +325,32 @@ codeunit {reader} "P5 {name} Reader"
         ("TF", then("TF", "Error('the test fails');")),
         ("UW", then("UW", "Rows.Put('UW-B1'); asserterror Error(InnerErr);")),
         ("KE", then("KE", "asserterror Error(InnerErr);")),
+        // A failed isolated event subscriber is rolled back: after the Restart, and with the Restart inside it.
+        (
+            "IA",
+            then("IA", "Publisher.Fail('P5IA', false);"),
+        ),
+        ("IR", "Publisher.Fail('P5IR', true);".to_string()),
     ];
     let mut src = vec![
         r#"
 codeunit 50795 "P5 Boom"
 {
     trigger OnRun() begin Error('boom'); end;
+}
+codeunit 50796 "P5 Publisher"
+{
+    procedure Fail(Name: Text; Restart: Boolean) begin OnFail(Name, Restart); end;
+    [IntegrationEvent(false, false, true)] local procedure OnFail(Name: Text; Restart: Boolean) begin end;
+}
+codeunit 50797 "P5 Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"P5 Publisher", OnFail, '', false, false)]
+    local procedure OnFail(Name: Text; Restart: Boolean)
+    begin
+        if Restart then NumberSequence.Restart(Name, 30, false);
+        Error('boom');
+    end;
 }
 "#
         .to_string(),

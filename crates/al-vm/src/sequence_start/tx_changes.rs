@@ -10,7 +10,7 @@
 //! runner's own rollbacks only end the noted changes. Where PR 1573 does not answer, the wider cells of corpus PRs 2065 and
 //! 2429 do (`later_read_step_fate`, assumption `later-codeunit-sequences`). Entry points: `note_tx_change` (by `sessionops.rs`),
 //! `note_rollback_by` (by `trapped_error_rollback`), `rollback_failed_run`, `rollback_failed_commit`, `settle_tx_changes` (by `note_tx_end`),
-//! `clear_tx_changes`.
+//! `note_restarts_rolled_back`, `clear_tx_changes`.
 
 use super::{CommitBy, Interval, Key, TxPointKind};
 use crate::sessionops::Sequence;
@@ -117,6 +117,13 @@ impl Session {
         }
     }
 
+    /// A rollback ran: no sequence noted so far is one the tests only restarted ([`Session::carry_numbers_taken`]). Called
+    /// by every rollback end: [`Session::settle_tx_changes`] and `transactions.rs` `undo_isolated_subscriber`.
+    pub(crate) fn note_restarts_rolled_back(&mut self) {
+        let restarted = self.access_notes.only_restarted.values_mut();
+        restarted.for_each(|only| *only = false);
+    }
+
     /// The next rollback is one inside a run, by `by` (read by [`Session::settle_tx_changes`]).
     pub(crate) fn note_rollback_by(&mut self, by: RollbackBy) {
         self.access_notes.rollback_by = Some(by);
@@ -146,10 +153,7 @@ impl Session {
     pub(crate) fn settle_tx_changes(&mut self, commit: bool) {
         let by = self.access_notes.rollback_by.take();
         if !commit {
-            self.access_notes
-                .only_restarted
-                .values_mut()
-                .for_each(|only| *only = false);
+            self.note_restarts_rolled_back();
         }
         let changes = std::mem::take(&mut self.access_notes.tx_changes);
         let notes = &mut self.access_notes;
