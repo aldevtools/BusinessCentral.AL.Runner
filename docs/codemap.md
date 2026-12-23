@@ -95,9 +95,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid from hex-group text. Entry: `read`.
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names. Entry: `field`.
-- `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value. Entry: `table_filter_value`.
+- `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: a filter value. Entry: `table_filter_value`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field with translated captions.
-- `metadata_not_found.rs`: The MetadataNotFound error text of a table number no table has. Entry: `metadata_not_found_text`.
+- `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
 - `filter_option_caption.rs`: The captions an Option filter value may name. Entries: `with_captions`, `member`.
@@ -242,7 +242,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/subscriber_publisher.rs`: The object an `[EventSubscriber]` names… Entry: `subscriber_publisher`.
 - `workspace/stored.rs`: A stored compile's workspace. Entry: `Workspace::stored`.
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
-- `workspace/implied_use.rs`: Apps whose compile used an implied dependency. Entry: `Workspace::apps_using_implied_dependencies`.
+- `workspace/implied_use.rs`: Apps that used an implied dependency. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
 - `xmlports/namespaces.rs`: XmlPort Namespaces rules. Entry: `resolve`.
 
@@ -325,9 +325,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
-- `open_order_apps.rs`: Order of the apps under test among the Company Triggers subscribers. Entry: `by_dependencies`.
+- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_dependencies`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
-- `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
+- `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
 - `partner_login.rs`: The partner dependency apps' "System… Entry: `subscribers`.
 - `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup caches.
@@ -344,7 +344,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: The `--test-suites` file. Entry: `TestSuites`.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
-- `runtime/written/own_entries.rs`: entry points of code outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
+- `runtime/written/own_entries.rs`: entry points outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
 - `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.
 
 ### alrunner-cli
@@ -485,7 +485,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `rename_blank_key.rs`: A Rename of a database record in which a primary…
 - `row_writes.rs`: Rows written since a write mark. Entry: `row_written_at`.
 - `stale_rename.rs`: A Rename through a stale record.
-- `stale_own_modify.rs`: Modify through a stale buffer or after a failed guarded Insert. Entry: `check_failed_insert_stale`.
+- `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source, for Modify after a failed Insert. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
 - `reports/` (6 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
@@ -528,4 +528,4 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
 - `xmlports/root_lines.rs`: Once/zero export root with a linked line. Entry: `measured`.
-- `xmlports/linked_view.rs`: Import of a linked element whose SourceTableView has one `const`. Entry: `xp_linked_view_entry`.
+- `xmlports/linked_view.rs`: Import of a linked element with one `const`. Entry: `xp_linked_view_entry`.
