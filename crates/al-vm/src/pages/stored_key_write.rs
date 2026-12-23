@@ -5,7 +5,7 @@
 //! deciding fact is the key: a field outside it is written.
 //!
 //! Only the measured shapes are served; every other one keeps the ordinary write. Measured: a single Code key; a Card or
-//! List over a stored or temporary table, or a ListPart over a temporary one; OpenView, OpenEdit, or a trapped view-mode
+//! List over a stored or temporary table, or a ListPart over a temporary one on a Card; a row under the cursor; OpenView, OpenEdit, or a trapped view-mode
 //! run; no edit pending on the page, its host or parts; no new row on the page since it opened; no property on the field,
 //! the control or its groups beyond names and captions; no trigger, subscriber or TableRelation.
 //!
@@ -31,7 +31,8 @@ impl Session {
             let t = top.borrow();
             let opened = t.opened_by_test || (t.caught_by_trap && t.mode == PageMode::View);
             let pending = |p: &PageState| p.dirty || p.had_new_row;
-            if !opened
+            if s.cursor != Cursor::Row
+                || !opened
                 || t.modal
                 || t.host.is_some()
                 || pending(&t)
@@ -46,9 +47,18 @@ impl Session {
         }
         let engine = self.engine();
         let page_type = |p: &St| engine.object_facts[p.borrow().object as usize].page_type.clone();
-        let measured_page = match host {
+        let measured_page = match &host {
             None => matches!(page_type(st), Some(PageType::Card | PageType::List)),
-            Some(_) => page_type(st) == Some(PageType::from_text("listpart")) && self.page_rec(st).borrow().temporary,
+            Some(h) => {
+                let controls = &page_of(&engine, h).controls;
+                page_type(h) == Some(PageType::Card)
+                    && h.borrow()
+                        .parts
+                        .iter()
+                        .any(|(c, child)| Rc::ptr_eq(child, st) && inert(controls[*c].props.iter().map(|(k, _)| k)))
+                    && page_type(st) == Some(PageType::from_text("listpart"))
+                    && self.page_rec(st).borrow().temporary
+            }
         };
         let page = page_of(&engine, st);
         let ctl = &page.controls[idx];

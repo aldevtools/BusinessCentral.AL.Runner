@@ -450,4 +450,15 @@ codeunit 50715 "NB Tests"
         P.IdCtl.SetValue('L');
         Error('value %1, rows %2', P.IdCtl.Value(), R.Count());
     end;
+
+    [Test]
+    procedure EmptyViewKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        P.OpenView();
+        P.IdCtl.SetValue('K');
+    end;
 }
