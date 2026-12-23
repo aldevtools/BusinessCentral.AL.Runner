@@ -17,7 +17,7 @@ impl Session {
         // otherwise it is the assumption.
         if st.borrow().cleared_by_error && !st.borrow().ran {
             self.construct_page(st)?;
-            if !st.borrow().cleared_on_no_row {
+            if !st.borrow().opened_on_no_row {
                 self.note_cleared_read(st);
             }
         }

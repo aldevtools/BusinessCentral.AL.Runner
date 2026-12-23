@@ -52,16 +52,18 @@ impl Session {
         s.run_asserted = asserted;
         drop(s);
         self.note_kept_run_modal(st);
-        let (was_open, opened, handed) = {
-            let s = st.borrow();
-            (s.open, s.open_id, s.set_record.clone())
+        let (was_open, handed) = {
+            let mut s = st.borrow_mut();
+            // Only an open of this run counts: one that raises leaves it false.
+            s.opened_on_no_row &= s.open;
+            (s.open, s.set_record.clone())
         };
         let handed_row = handed.is_some_and(|r| !self.is_blank_row(&r));
         let result = self.run_page_var(st, true);
         if !was_open && matches!(result, Err(Signal::Error(_))) {
-            let no_row = !handed_row && st.borrow().open_id != opened && st.borrow().cursor != Cursor::Row;
+            let no_row = !handed_row && st.borrow().opened_on_no_row && st.borrow().cursor != Cursor::Row;
             self.clear_failed_page_var(st);
-            st.borrow_mut().cleared_on_no_row = no_row;
+            st.borrow_mut().opened_on_no_row = no_row;
         }
         result
     }

@@ -3,7 +3,9 @@
 //! (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed, al-runner issue 6291). Outside lookup mode (a Page variable's RunModal) it runs through assumption
 //! `modal-handler-error-close-outside-lookup` (corpus PRs 2350 and 2352 and the probe files ModalForms*.al, which pin the statement forms, CardParts and part counts).
 
-use al_testkit::outcomes_in;
+use al_builtins::assumptions::Assumption;
+use al_test_cli::report::Outcome;
+use al_testkit::{outcomes_and_marks_in, outcomes_in};
 
 const SRC: &str = r#"
 table 50100 "MW Row" { fields { field(1; "Entry No."; Integer) { } } keys { key(PK; "Entry No.") { } } }
@@ -102,4 +104,69 @@ fn a_handler_error_closes_a_modal_page_with_a_part_whose_close_is_allowed() {
     // handler's error one frame below (the probe ModalFormsStatement.al of the corpus pins every statement form).
     assert_eq!(get("RefusedCloseDirectUnderAsserterror"), "Some(Pass)");
     assert_eq!(get("RefusedCloseInAProcedureKeepsTheHandlerError"), "Some(Pass)");
+}
+
+const CLEARED: &str = r#"
+table 50110 "CV Row" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50111 "CV State"
+{
+    SingleInstance = true;
+    var FailOpen: Boolean;
+    procedure Set(F: Boolean) begin FailOpen := F; end;
+    procedure Opened() begin if FailOpen then Error('open failed'); end;
+}
+page 50112 "CV List"
+{
+    PageType = List; SourceTable = "CV Row";
+    layout { area(Content) { repeater(Lines) { field("No."; Rec."No.") { } } } }
+    trigger OnOpenPage() var S: Codeunit "CV State"; begin S.Opened(); end;
+}
+codeunit 50113 T
+{
+    Subtype = Test;
+    [Test] [HandlerFunctions('Failing')] procedure RowsHidden() begin Run(9, false, false); end;
+    [Test] [HandlerFunctions('Failing')] procedure OnARow() begin Run(2, false, false); end;
+    [Test] [HandlerFunctions('Failing')] procedure RowHanded() begin Run(9, true, false); end;
+    [Test] procedure OpenFailed() begin Run(9, false, true); end;
+    local procedure Run(Shown: Integer; Handed: Boolean; FailOpen: Boolean)
+    var S: Codeunit "CV State"; P: Page "CV List"; R: Record "CV Row";
+    begin
+        if R.IsEmpty() then begin R."No." := 1; R.Insert(); R."No." := 2; R.Insert(); end;
+        Commit();
+        S.Set(FailOpen);
+        if Handed then begin R.Get(2); P.SetRecord(R); end;
+        R.SetRange("No.", Shown);
+        P.SetTableView(R);
+        asserterror P.RunModal();
+        Clear(R);
+        P.GetRecord(R);
+        if R."No." <> 0 then Error('GetRecord gave %1', R."No.");
+    end;
+    [ModalPageHandler] procedure Failing(var TP: TestPage "CV List") begin Error('handler failed'); end;
+}
+"#;
+
+/// `GetRecord` on a Page variable a failed `RunModal` cleared hands back the blank record. Only a page that opened on no row, with
+/// no row handed to it, is pinned (corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK); every other run is the
+/// assumption's: the page stood on a row, `SetRecord` had handed one, or the open raised before the page was shown.
+#[test]
+fn get_record_on_a_cleared_page_variable_is_flagged_unless_the_failed_page_stood_on_no_row() {
+    let o = outcomes_and_marks_in(CLEARED, "T");
+    assert!(o.iter().all(|t| matches!(t.1, Outcome::Pass)), "{o:?}");
+    let flagged: Vec<(&str, bool)> = o
+        .iter()
+        .map(|t| {
+            (
+                t.0.as_str(),
+                t.2.contains(&Assumption::ModalHandlerErrorCloseOutsideLookup),
+            )
+        })
+        .collect();
+    let want = [
+        ("RowsHidden", false),
+        ("OnARow", true),
+        ("RowHanded", true),
+        ("OpenFailed", true),
+    ];
+    assert_eq!(flagged, want);
 }
