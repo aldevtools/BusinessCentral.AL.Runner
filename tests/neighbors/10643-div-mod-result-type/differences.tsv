@@ -86,8 +86,8 @@ NB10643 Format Zero And Amount::Fld_Amt1_Neg	ASSUMED decimal-in-integer-paramete
 NB10643 Format Zero And Amount::Fld_Amt1_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	29
 NB10643 Format Zero And Amount::Fld_Amt1_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	28
 NB10643 Format Zero And Amount::Fld_Amt1_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	29
-NB10643 Format Zero And Amount::Fld_Amt1_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
-NB10643 Format Zero And Amount::Fld_Amt1_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Zero And Amount::Fld_Amt1_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)	28
+NB10643 Format Zero And Amount::Fld_Amt1_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)	29
 NB10643 Format Field Places::Fld_Cust10_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Places::Fld_Cust10_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Places::Fld_Cust10_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
@@ -103,7 +103,8 @@ NB10643 Format Field Places::Fld_DP22_Zero	ASSUMED decimal-in-integer-parameter 
 NB10643 Format Field Places::Fld_DP35_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_DP35_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_DP35_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
-NB10643 Format Field Matrix::Amt1_Format9_Whole	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Amt1_Format9_Whole	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)	28
+NB10643 Format Field Matrix::Amt1_Format9_Whole	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)	29
 NB10643 Format Field Matrix::Blank10_DP_Ignored	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Matrix::Comma_Text	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Matrix::Custom10_DP_Ignored	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)

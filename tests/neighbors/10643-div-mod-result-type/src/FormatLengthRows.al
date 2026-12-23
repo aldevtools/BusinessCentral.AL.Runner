@@ -153,6 +153,26 @@ codeunit 73004 "NB10643 Format Unmeasured"
     Subtype = Test;
 
     [Test]
+    procedure Format_DecField_NegativeLength()
+    var
+        Rec: Record "NB10643 Places";
+        Res: Text;
+    begin
+        Rec.DecField := 12.3;
+        Res := Format(Rec.DecField, -8);
+    end;
+
+    [Test]
+    procedure Format_DecField_Grouped_Length20()
+    var
+        Rec: Record "NB10643 Places";
+        Res: Text;
+    begin
+        Rec.DecField := 1234.5;
+        Res := Format(Rec.DecField, 20);
+    end;
+
+    [Test]
     procedure Format_BigInteger_Std9_LongerLength()
     var
         B: BigInteger;
@@ -178,27 +198,7 @@ codeunit 73004 "NB10643 Format Unmeasured"
         Res := Format(5, 3, 1);
     end;
 
-    [Test]
-    procedure Format_DecField_NegativeLength()
-    var
-        Rec: Record "NB10643 Places";
-        Res: Text;
-    begin
-        Rec.DecField := 12.3;
-        Res := Format(Rec.DecField, -8);
-    end;
-
     // A text with a thousands separator (format 0, 1234.5): the cells hold digits, `.` and `-` only.
-    [Test]
-    procedure Format_DecField_Grouped_Length20()
-    var
-        Rec: Record "NB10643 Places";
-        Res: Text;
-    begin
-        Rec.DecField := 1234.5;
-        Res := Format(Rec.DecField, 20);
-    end;
-
     [Test]
     procedure Format_DecField_Std1_Length8()
     var

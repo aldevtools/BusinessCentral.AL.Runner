@@ -29,6 +29,17 @@ codeunit 73010 "NB10643 Format Field Matrix"
     end;
 
     [Test]
+    procedure Amt1_Format9_Whole()
+    var
+        Rec: Record "NB10643 Field Matrix";
+    begin
+        Rec.Amt1DP := 5;
+        Expect('[5.00]', '[' + Format(Rec.Amt1DP, 0, 9) + ']');
+        Expect('[5.0]', '[' + Format(Rec.Amt1DP, 3, 9) + ']');
+        Expect('[  5.00]', '[' + Format(Rec.Amt1DP, 6, 9) + ']');
+    end;
+
+    [Test]
     procedure Unit_NoExpr_PadsToTwo()
     var
         Rec: Record "NB10643 Field Matrix";
@@ -104,17 +115,6 @@ codeunit 73010 "NB10643 Format Field Matrix"
         Expect('[-12.3]', '[' + Format(Rec.DP25, 5, '<Precision,2:2><Standard Format,0>') + ']');
         Expect('[  -12.35]', '[' + Format(Rec.DP25, 8, '<Precision,2:2><Standard Format,0>') + ']');
         Expect('[-12.35]', '[' + Format(Rec.DP25, -9, '<Precision,2:2><Standard Format,0>') + ']');
-    end;
-
-    [Test]
-    procedure Amt1_Format9_Whole()
-    var
-        Rec: Record "NB10643 Field Matrix";
-    begin
-        Rec.Amt1DP := 5;
-        Expect('[5.00]', '[' + Format(Rec.Amt1DP, 0, 9) + ']');
-        Expect('[5.0]', '[' + Format(Rec.Amt1DP, 3, 9) + ']');
-        Expect('[  5.00]', '[' + Format(Rec.Amt1DP, 6, 9) + ']');
     end;
 
     [Test]
