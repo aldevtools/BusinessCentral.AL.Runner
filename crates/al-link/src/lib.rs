@@ -1205,6 +1205,15 @@ impl Merges {
                         f.ext_after_validate.extend(m.after_validate.iter().copied());
                     }
                 }
+            }
+            // The extensions of one app give their keys in the order of their source paths, as lowering placed the
+            // Removed ones (assumption table-extension-key-order).
+            let mut by_path: Vec<_> = adds.iter().filter(|(_, c)| !c.keys.is_empty()).collect();
+            for run in by_path.chunk_by_mut(|a, b| a.1.file_order.0 == b.1.file_order.0) {
+                run.sort_by(|a, b| a.1.file_order.1.cmp(&b.1.file_order.1));
+            }
+            table.key_order_assumed |= !by_path.iter().map(|a| a.0).is_sorted();
+            for (e, c) in by_path {
                 for k in &c.keys {
                     table.keys.push(k.fields.clone());
                     table.unique_keys.push(k.unique);
@@ -1819,6 +1828,7 @@ mod tests {
                     key_props: vec![vec![]],
                     key_declared_in: vec![None],
                     removed_keys: vec![],
+                    key_order_assumed: false,
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],

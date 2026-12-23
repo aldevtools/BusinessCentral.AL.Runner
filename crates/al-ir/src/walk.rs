@@ -632,6 +632,7 @@ pub fn walk_table_contribution<V: RefVisitor>(c: &mut crate::sym::TableContribut
     let crate::sym::TableContribution {
         fields,
         keys,
+        file_order: _,
         modifies,
         properties: _,
     } = c;
@@ -669,6 +670,7 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
         key_props: _,
         key_declared_in,
         removed_keys,
+        key_order_assumed: _,
         per_company: _,
         extensions,
         unsupported: _,

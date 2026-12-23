@@ -319,9 +319,47 @@ codeunit 71120 "Chk Removed Key Row"
     end;
 
     [Test]
-    procedure RemovedExtensionKeyOfATableWithoutKeys_KeepsNoRow()
+    procedure RemovedExtensionKeyOfATableWithoutKeys_HasRowAfterThePrimaryKey()
     begin
-        Check('1=Id;2=$systemId;', Database::"Chk RK No Keys");
+        Check('1=Id;2=ExtGone;3=$systemId;', Database::"Chk RK No Keys");
+    end;
+
+    [Test]
+    procedure TableWithoutKeys_LiveThenRemovedExtensionKey()
+    begin
+        Check('1=Id;2=ELive;3=EGone;4=$systemId;', Database::"Chk RK NK Live Gone");
+    end;
+
+    [Test]
+    procedure TableWithoutKeys_LiveExtensionKey()
+    begin
+        Check('1=Id;2=ELive;3=$systemId;', Database::"Chk RK NK Live");
+    end;
+
+    [Test]
+    procedure TableWithoutKeys_KeyIndexOneIsThePrimaryKey()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"Chk RK NK Live");
+        if RR.KeyIndex(1).FieldIndex(1).Name() <> 'Id' then
+            Error('KeyIndex 1 is %1', RR.KeyIndex(1).FieldIndex(1).Name());
+    end;
+
+    [Test]
+    procedure ExtensionsInTwoFiles_KeysComeInPathOrder()
+    begin
+        Check('1=Id;2=QGone;3=QLive;4=PGone;5=PLive;6=$systemId;', Database::"Chk RK Paths");
+    end;
+
+    [Test]
+    procedure ExtensionsInTwoFiles_KeyIndexFollowsPathOrder()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"Chk RK Paths");
+        if RR.KeyIndex(2).FieldIndex(1).Name() <> 'QLive' then
+            Error('KeyIndex 2 is %1', RR.KeyIndex(2).FieldIndex(1).Name());
     end;
 
     local procedure SiftFlags(TableNo: Integer): Text

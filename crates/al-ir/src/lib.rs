@@ -1870,6 +1870,8 @@ pub struct Table {
     /// `KeyCount`, `KeyIndex`), but the Key virtual table has a row for each.
     #[serde(default)]
     pub removed_keys: Vec<RemovedKey>,
+    /// The order of `keys` rests on assumption `table-extension-key-order`: its readers flag it.
+    pub key_order_assumed: bool,
     pub per_company: bool,
     /// Object index of each table extension (their triggers are not run yet).
     pub extensions: Vec<usize>,

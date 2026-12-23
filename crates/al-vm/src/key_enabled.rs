@@ -121,6 +121,12 @@ impl Session {
         (k + 1 + before) as i64
     }
 
+    /// Whether the order of `bt`'s keys rests on assumption `table-extension-key-order` (`ir::Table::key_order_assumed`).
+    pub(crate) fn key_order_assumed(&self, bt: &TableDef) -> bool {
+        let object = &self.engine.program.objects[bt.object as usize];
+        object.table.as_ref().is_some_and(|t| t.key_order_assumed)
+    }
+
     fn removed_keys(&self, bt: &TableDef) -> &[al_ir::RemovedKey] {
         let object = &self.engine.program.objects[bt.object as usize];
         object.table.as_ref().map_or(&[], |t| &t.removed_keys)

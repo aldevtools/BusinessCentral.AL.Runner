@@ -1564,6 +1564,9 @@ impl Session {
             }
             "KeyIndex" => {
                 let i = int_arg(args, 0)?;
+                if self.key_order_assumed(&self.base_table(&t)) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableExtensionKeyOrder);
+                }
                 match usize::try_from(i - 1)
                     .ok()
                     .filter(|k| *k < key_count(&self.base_table(&t)))

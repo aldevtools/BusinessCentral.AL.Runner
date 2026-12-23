@@ -1376,7 +1376,6 @@ pub(crate) fn lower_core(
             Vec::new()
         }
     };
-    let own_enum = |i: usize| super::shared::enum_own(&members.own(i));
     let report_item_table = |r: usize, item: usize| {
         shared
             .report_irs
@@ -1393,11 +1392,12 @@ pub(crate) fn lower_core(
         report_item_table: &report_item_table,
         extends: &extends,
         join_order: &join_order,
-        own_enum: &own_enum,
+        own_enum: &|i| super::shared::enum_own(&members.own(i)),
         implements: &implements,
         enum_info: &enum_info,
         own_field_properties: &own_field_properties,
         modify_properties: &modify_properties,
+        file_order: &|e| ws.key_order_path(e),
         over_max_length: &over_max_length,
     };
     let Linking {
@@ -1558,6 +1558,8 @@ struct Lookups<'a> {
     own_field_properties: &'a (dyn Fn(usize) -> Vec<Vec<(String, String)>> + Sync),
     /// The `modify(Field)` blocks of a table extension: field name and the properties it sets.
     modify_properties: &'a (dyn Fn(usize) -> super::localize::Modifies + Sync),
+    /// Where a table extension's keys come among those of its app (`Workspace::key_order_path`).
+    file_order: &'a (dyn Fn(usize) -> (String, String) + Sync),
     /// Why a table extension's properties refuse its table (see [`super::shared::over_max_length`]).
     over_max_length: &'a (dyn Fn(usize) -> Vec<String> + Sync),
 }
@@ -1763,6 +1765,7 @@ fn split_tables(
                 TableContribution {
                     fields: Vec::new(),
                     keys: Vec::new(),
+                    file_order: (lookups.file_order)(e),
                     modifies,
                     properties: ext_props,
                 }

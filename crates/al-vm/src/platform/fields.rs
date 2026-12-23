@@ -863,6 +863,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             // Its No. counts the Removed keys before it.
             out.push(match no as usize > n + 1 {
                 true => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                false if schema.key_order_assumed => row.assuming(Assumption::TableExtensionKeyOrder),
                 false => row,
             });
         }

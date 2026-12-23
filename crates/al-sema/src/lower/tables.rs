@@ -998,7 +998,14 @@ impl Lowerer<'_> {
             .all(|p| !p.name().eq_ignore_ascii_case("TableType") || ir::key_rows_measured(Some(&p.value_text())));
         // The object that declares each key (the table or one of its extensions).
         let mut key_owners: Vec<usize> = Vec::new();
-        for o in std::iter::once(oi).chain(extensions.iter().copied()) {
+        // BC takes the extensions of one app in the order of their source paths (assumption table-extension-key-order).
+        let mut by_path = extensions.clone();
+        for run in by_path.chunk_by_mut(|&a, &b| self.ws.objects[a].app == self.ws.objects[b].app) {
+            run.sort_by_cached_key(|&o| self.ws.key_order_path(o));
+        }
+        // The primary key the compiler adds is declared by no object.
+        let mut added_key = false;
+        for (nth, o) in std::iter::once(oi).chain(by_path).enumerate() {
             for sec in self
                 .ws
                 .object_ast(o)
@@ -1046,17 +1053,24 @@ impl Lowerer<'_> {
                     }
                 }
             }
+            if nth == 0 && keys.is_empty() {
+                // Without a keys section the first field is the primary key (doc: Table keys). It comes before every
+                // extension's key (assumption table-extension-key-order).
+                added_key = true;
+                keys.push(vec![0]);
+                key_owners.push(oi);
+                unique_keys.push(false);
+                key_props.push(Vec::new());
+            }
         }
-        // The primary key the compiler adds is declared by no object.
-        let added_key = keys.is_empty();
-        if keys.is_empty() {
-            // Without a keys section the first field is the primary key (doc: Table keys).
-            keys.push(vec![0]);
-            key_owners.push(oi);
-            unique_keys.push(false);
-            key_props.push(Vec::new());
-        }
-        let key_declared_in: Vec<Option<u32>> = key_owners.iter().map(|&o| (!added_key).then_some(o as u32)).collect();
+        // Where an extension's key follows the added one, or the path order differs from the object order.
+        let key_order_assumed =
+            (added_key && keys.len() > 1) || !key_owners.iter().filter(|&&o| o != oi).is_sorted();
+        let key_declared_in: Vec<Option<u32>> = key_owners
+            .iter()
+            .enumerate()
+            .map(|(i, &o)| (!(added_key && i == 0)).then_some(o as u32))
+            .collect();
         // The platform's Windows Language table is no per-company table: the host computes its rows, and install code reads them with
         // no company chosen, in OnInstallAppPerDatabase, and in every company alike (install-upgrade/WlInstallWindowsLanguageTests.al:117-128).
         let host_computed_for_all_companies = self.ws.objects[oi].id.is_some_and(|id| {
@@ -1077,6 +1091,7 @@ impl Lowerer<'_> {
                 key_props,
                 key_declared_in,
                 removed_keys,
+                key_order_assumed,
                 per_company,
                 extensions,
                 unsupported: super::shared::over_max_length_of(self.ws, oi),

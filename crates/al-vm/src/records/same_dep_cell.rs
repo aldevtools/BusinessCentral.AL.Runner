@@ -268,6 +268,7 @@ mod tests {
                 keys: vec![],
                 unique_keys: vec![],
                 key_props: vec![],
+                key_order_assumed: false,
                 key_declared_in: vec![],
                 removed_keys: vec![],
                 per_company: true,
