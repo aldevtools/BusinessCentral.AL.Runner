@@ -383,7 +383,7 @@ fn a_variant_that_holds_a_crm_record_moves_without_the_check() {
         "IntoByValueParameter",
     ] {
         let got = al_testkit::run_in(CONN, "C", cell);
-        if !matches!(&got, Ok(Value::Text(t)) if t.to_string() == "Yes")
+        if !matches!(&got, Ok(Value::Text(t)) if *t == "Yes")
             || assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection)
         {
             wrong.push(format!("{cell}: {got:?}"));
