@@ -48,7 +48,7 @@ mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
 use delete_all_media::StatementMedia;
-pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
+pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches, lone_insert};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
@@ -149,12 +149,15 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
-/// Every other buffer writes as before.
+/// a mark of [`every_method_refuses`] it refuses; on [`XREC_OF_INSERT_DELETE_CALL`] it runs and flags the test as a read
+/// of that xRec does (`insert_delete_xrec::served_xrec_read`; the later triggers read the value, `write_call_xrec.rs`
+/// `XrecBuffer`). Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
+    } else if why == XREC_OF_INSERT_DELETE_CALL {
+        insert_delete_xrec::served_xrec_read();
+    } else if every_method_refuses(why) {
         return Err(Signal::unsupported(why));
     }
     Ok(())
