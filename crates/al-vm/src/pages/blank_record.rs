@@ -68,7 +68,7 @@ const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
     (Kind::ListPlus, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlusPlain, BRY XFind_PageRun_Quiet_First
     (Kind::ListPlus, false, RepeaterLine::Free, Some(false), 1), // TestBlankRowListPlusInsertNotAllowed
     (Kind::ListPlus, false, RepeaterLine::Denied, None, 1),     // TestBlankRowListPlusEditableLiteralFalse
-    // corpus PR @R3@ (open), testpage/open-modes/: Empty_OpenEdit_Dlg, Empty_OpenNew_Dlg, Empty_OpenEdit_Nav, Empty_OpenNew_Nav and
+    // corpus PR 2550 (open), testpage/open-modes/: Empty_OpenEdit_Dlg, Empty_OpenNew_Dlg, Empty_OpenEdit_Nav, Empty_OpenNew_Nav and
     // the InsOff and ModOff pages (assumption open-new-dialog-first-row).
     (Kind::Dialog, false, RepeaterLine::Free, None, 1),
 ];
