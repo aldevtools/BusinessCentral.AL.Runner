@@ -8002,7 +8002,6 @@
 97910 ECR_ViewWords_1033
 97910 ECR_ViewWords_2067
 97916 FieldNo_AfterFilterTakenBack
-97916 FieldNo_FreshVariable_FilterInGroup1ByAnother
 97916 FieldNo_Setter_Group0AndGroup1
 97916 FieldNo_TemporaryAndByVarRecord
 97916 Metadata_NeighborsInSameState
