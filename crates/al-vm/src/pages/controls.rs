@@ -1022,7 +1022,8 @@ impl Session {
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
         st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
-        let from_table = std::cell::Cell::new(false);
+        // Set when the validation raised outside the control's own trigger: the table, a page event, a page extension trigger.
+        let from_validation = std::cell::Cell::new(false);
         let measured_type = super::empty_table_error::measured_value_type(&parsed);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
@@ -1032,7 +1033,7 @@ impl Session {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
                     self.validate_table_field(st, &rec, pos, parsed.clone())
-                        .inspect_err(|_| from_table.set(true))?;
+                        .inspect_err(|_| from_validation.set(true))?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
                 }
@@ -1057,10 +1058,11 @@ impl Session {
             // blocks runs after the page's OnBeforeValidateEvent (TT_TableOnValidate_Order_WithEvents on writer TT's branch).
             let element = page_of(&self.engine(), st).controls[idx].name.clone();
             if rec_bound {
-                self.page_validate_event(st, "onbeforevalidateevent", &element)?;
+                self.page_validate_event(st, "onbeforevalidateevent", &element)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             for (e, r) in &ext_before {
-                self.owner_routine(st, Some(*e), *r)?;
+                self.owner_routine(st, Some(*e), *r).inspect_err(|_| from_validation.set(true))?;
             }
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
@@ -1073,10 +1075,11 @@ impl Session {
                 }
             }
             for (e, r) in &ext_after {
-                self.owner_routine(st, Some(*e), *r)?;
+                self.owner_routine(st, Some(*e), *r).inspect_err(|_| from_validation.set(true))?;
             }
             if rec_bound {
-                self.page_validate_event(st, "onaftervalidateevent", &element)?;
+                self.page_validate_event(st, "onaftervalidateevent", &element)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             Ok(())
         })();
@@ -1116,7 +1119,8 @@ impl Session {
                 // _PartOfCard: the control shows the old value and the stored row keeps it). The same on a ListPart inside a Card
                 // or a Document page (corpus PR 896, corpus:"LT NP4 EE Tests" Y9_EE_ControlValidate_ListPartInCard,
                 // Y9_EE_ControlValidate_DocumentLinePart). A list part in another host and another page type with a repeater
-                // are not pinned.
+                // are not pinned. An error of Rec.Validate of another field inside the control's own OnValidate is this case too
+                // and carries no mark: BC is quiet on it (corpus PR 2605 TableValidateEmptyErrorCells.al, `*_via_Via_*`).
                 if from_page_trigger.get() && e.message.is_empty() {
                     let own = &engine.object_facts[st.borrow().object as usize].page_type;
                     let host = st.borrow().host.as_ref().map(|(h, _)| h.upgrade());
@@ -1143,8 +1147,8 @@ impl Session {
                     && self.empty_table_error_ends_quietly(
                         st,
                         ctl.trigger("onvalidate").is_some(),
-                        from_table.get().then_some(measured_type),
-                    )
+                        from_validation.get() && measured_type,
+                    )?
                 {
                     return self.end_set_value_quietly(*e);
                 }
