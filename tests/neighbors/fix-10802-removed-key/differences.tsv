@@ -26,3 +26,8 @@ Chk Removed Key Readers::Reader_Insert_SecondRowOfOneIdIsADuplicate	ASSUMED tabl
 Chk Removed Key Readers::Reader_RecordRefCurrentKey_IsTheFirstField	ASSUMED table-extension-key-order (corpus PR 2486)
 Chk Removed Key Readers::Reader_SetCurrentKey_OnTheExtensionField	ASSUMED table-extension-key-order (corpus PR 2486)
 Chk Removed Key Readers::Reader_SetView_SortingOnTheExtensionField	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_Auml	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_Dotless	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_Eacute	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_Folder	ASSUMED table-extension-key-order (corpus PR 2486)
+Chk RK Path Order::PathOrder_Sharps	ASSUMED table-extension-key-order (corpus PR 2486)
