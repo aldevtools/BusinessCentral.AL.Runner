@@ -52,6 +52,14 @@ pub struct FieldInfo {
 }
 
 impl FieldInfo {
+    /// Property `name` of the field as written, trimmed.
+    pub(crate) fn property_text(&self, name: &str) -> Option<String> {
+        self.properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.trim().to_string())
+    }
+
     /// Each `TableRelation` text of the field with the object whose scope resolves its names: the extension that set
     /// it by `modify`, else the declaring table or extension.
     pub fn relation_texts(&self) -> impl Iterator<Item = (&str, Option<usize>)> {

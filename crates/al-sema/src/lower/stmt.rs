@@ -562,12 +562,7 @@ impl Lowerer<'_> {
         if !matches!(f.ty, Ty::Decimal) {
             return None;
         }
-        let prop = |n: &str| {
-            f.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                .map(|(_, v)| v.trim().to_string())
-        };
+        let prop = |n: &str| f.property_text(n);
         // An AutoFormatType the runtime does not model, with or without DecimalPlaces or an expression beside it.
         if let Some(why) = prop("AutoFormatType").and_then(|k| al_builtins::pagefmt::unmodelled_auto_format_type(&k)) {
             return Some(format!("Format of Decimal field {}: {why}", f.name));
@@ -610,20 +605,12 @@ impl Lowerer<'_> {
             return Ok(lowered);
         };
         let kind = f
-            .properties
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("AutoFormatType"))
-            .map(|(_, v)| v.trim().to_string())
+            .property_text("AutoFormatType")
             .filter(|k| al_builtins::pagefmt::resolved_auto_format_type(k));
         let (Ty::Decimal, Some(kind)) = (&f.ty, kind) else {
             return Ok(lowered);
         };
-        let prop = |n: &str| {
-            f.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                .map(|(_, v)| v.trim().to_string())
-        };
+        let prop = |n: &str| f.property_text(n);
         let expr = prop("AutoFormatExpression");
         let literal = expr.as_deref().is_some_and(|e| e.starts_with('\''));
         let matrix_only = prop("DecimalPlaces").is_some()
@@ -667,12 +654,7 @@ impl Lowerer<'_> {
         if !matches!(f.ty, Ty::Decimal) {
             return None;
         }
-        let prop = |n: &str| {
-            f.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                .map(|(_, v)| v.trim().to_string())
-        };
+        let prop = |n: &str| f.property_text(n);
         let digits = |p: &str| p.split(':').all(|x| x.trim().parse::<u32>().is_ok());
         // An amount AutoFormat with a blank expression wins over DecimalPlaces (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`).
         if prop("AutoFormatType").as_deref() == Some("1") && prop("AutoFormatExpression").as_deref() == Some("''") {
@@ -737,12 +719,7 @@ impl Lowerer<'_> {
             return None;
         };
         let f = self.members[table].fields.iter().find(|f| f.id == field)?;
-        let prop = |n: &str| {
-            f.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                .map(|(_, v)| v.trim().to_string())
-        };
+        let prop = |n: &str| f.property_text(n);
         let kind = match prop("AutoFormatType").as_deref() {
             Some("2") => 2,
             Some("4") => 4,
@@ -776,12 +753,7 @@ impl Lowerer<'_> {
         if !matches!(f.ty, Ty::Decimal) {
             return None;
         }
-        let prop = |n: &str| {
-            f.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                .map(|(_, v)| v.trim().to_string())
-        };
+        let prop = |n: &str| f.property_text(n);
         let expr = prop("AutoFormatExpression")?;
         // A constant currency code is pinned for an amount and a unit amount (corpus:"LT SA UA Tests" `A1Lit`, `A2Lit`: the
         // currency's places), and for types 4 and 5 with a code that is no currency (format-evaluate/
