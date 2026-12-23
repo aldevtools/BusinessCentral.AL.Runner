@@ -157,6 +157,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `version.rs`: The Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
+- `xml/attr_context.rs`: Select* from an attribute node. Entry: `select_from_attribute`.
 - `xml/read_stream_states.rs`: ReadFrom of streams. Entry: `never_opened`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes and leaves the stream. Entry: `write_at_position`.
 - `xmlport.rs`: The document side of XmlPort import and export. Entry: `Elem`.
@@ -242,6 +243,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
 - `workspace/implied_use.rs`: Apps whose compile used an implied dependency. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
+- `xmlports/namespaces.rs`: XmlPort Namespaces rules. Entry: `resolve`.
 
 ### al-syntax
 
@@ -322,6 +324,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
+- `open_order_apps.rs`: Order of the apps under test among the Company Triggers subscribers the test session opens the company with (dependency order for a chain of apps). Entry: `by_dependencies`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -340,6 +343,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: The `--test-suites` file. Entry: `TestSuites`.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
+- `runtime/written/own_entries.rs`: entry points of code outside Microsoft's apps, the sequences behind them. Entry: `ReachIndex::own_entries_take`.
 - `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.
 
 ### alrunner-cli
@@ -387,9 +391,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
+- `field_error_flag.rs`: what `GetLastErrorText(true)` answers for a `FieldError` and for a collected one at the scope end. Entry: `Shape`.
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
+- `rename_value.rs`: a `Rename` argument (Record or RecordRef) converted to its key field, with the flag's text where it fails.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
@@ -400,7 +406,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
-- `pages/` (184 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
+- `pages/` (185 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.

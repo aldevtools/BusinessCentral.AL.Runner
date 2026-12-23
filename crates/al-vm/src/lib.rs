@@ -50,7 +50,7 @@ mod sequence_tx;
 mod storage_kind;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
 pub use test_runner_host::effective_test_permissions;
@@ -115,6 +115,7 @@ mod errorcollect;
 pub mod events;
 mod ext_validate_order;
 mod faultsite;
+mod field_error_flag;
 mod fieldref_length;
 mod fieldref_media_filter;
 mod fieldref_option_text;
@@ -181,6 +182,7 @@ mod relations;
 mod rename;
 mod rename_blank_key;
 mod rename_short_field;
+mod rename_value;
 mod report_handler_unshown;
 mod report_layout_export;
 mod report_layout_streams;
@@ -1105,6 +1107,8 @@ pub struct Session {
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
     pub(crate) validate_sites: Vec<crate::records::ValidateRun>,
+    /// The (Rec, xRec) pairs that have one view (`records/xrec_view_to_rec.rs`).
+    pub(crate) shared_views: crate::records::SharedViews,
     /// The insert, modify and delete triggers running now, innermost last (`records/running_call_xrec.rs` `WriteTriggerRun`).
     pub(crate) write_trigger_runs: Vec<crate::records::WriteTriggerRun>,
     /// The table procedures that run on a record by a plain call (no operation of the record called them), innermost
@@ -1625,6 +1629,7 @@ impl Session {
             validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
+            shared_views: Default::default(),
             write_trigger_runs: Vec::new(),
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,

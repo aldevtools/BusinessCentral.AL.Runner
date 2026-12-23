@@ -991,6 +991,7 @@ impl Lowerer<'_> {
         let mut keys = Vec::new();
         let mut unique_keys = Vec::new();
         let mut key_props: Vec<Vec<(String, String)>> = Vec::new();
+        let mut removed_key_declared_in: Vec<u32> = Vec::new();
         let mut removed_keys: Vec<ir::RemovedKey> = Vec::new();
         // The table types whose Removed key rows are measured: the default, Normal and Temporary.
         let has_removed_key_rows = obj
@@ -1033,6 +1034,7 @@ impl Lowerer<'_> {
                         p.name().eq_ignore_ascii_case("ObsoleteState")
                             && p.value_text().trim().eq_ignore_ascii_case("Removed")
                     }) {
+                        removed_key_declared_in.push(o as u32);
                         // It keeps a row of the Key virtual table at its declared place (assumption
                         // key-table-removed-key-row). Before the first key: BC's compiler rejects it (AL0691).
                         if resolved && has_removed_key_rows && !keys.is_empty() {
@@ -1089,6 +1091,7 @@ impl Lowerer<'_> {
                 unique_keys,
                 key_props,
                 key_declared_in,
+                removed_key_declared_in,
                 removed_keys,
                 key_order_assumed,
                 per_company,

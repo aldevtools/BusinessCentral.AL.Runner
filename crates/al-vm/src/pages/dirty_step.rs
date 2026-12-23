@@ -261,6 +261,17 @@ impl Session {
             .unwrap_or_else(|| st.clone())
     }
 
+    /// The page at the root of `st`'s page tree: the page itself when it is no part, else the host above every level of parts.
+    pub(super) fn root_page(st: &St) -> St {
+        let mut top = st.clone();
+        loop {
+            let host = top.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+            let Some(host) = host else { break };
+            top = host;
+        }
+        top
+    }
+
     /// A save the client made before a step, at call depth `depth`, that failed with an AL error of the table's OnModify: no
     /// error reaches the test, GetLastErrorText holds it and the page counts one validation error on no control
     /// (Y45SaveBeforeAction.al:1808 Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,

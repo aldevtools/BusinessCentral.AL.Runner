@@ -297,6 +297,9 @@ pub struct TableContribution {
     /// (assumption `table-extension-key-order`).
     #[serde(default)]
     pub file_order: (String, String),
+    /// The extension declares a key with `ObsoleteState = Removed` (`Table::removed_key_declared_in`).
+    #[serde(default)]
+    pub declares_removed_key: bool,
     pub modifies: Vec<FieldModify>,
     /// The object-level properties the extension sets on its table (`DataCaptionFields`, `LookupPageId`,
     /// `DrillDownPageId`), as (name, value) in declared order.
