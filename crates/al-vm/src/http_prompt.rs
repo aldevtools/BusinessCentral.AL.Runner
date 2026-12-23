@@ -34,9 +34,10 @@ impl Session {
     ///   another (corpus PR 2565), and which answer comes is known only after the handler ran.
     pub(crate) fn prompted_request(&mut self, url: &str) -> Result<TestHttpResponseState, Signal> {
         let in_test = self.ui_state.scope.as_ref().is_some_and(|s| !s.in_handler) && self.pages.bg_worker.is_none();
-        if !in_test || failure_without_connection(url).is_none() {
+        // `unprompted`: the message the request fails with when it goes out with no prompt.
+        let Some((unprompted, _)) = failure_without_connection(url).filter(|_| in_test) else {
             return real_request(url);
-        }
+        };
         let sender = self.engine.program.apps.get(self.calling_app() as usize);
         let Some((app_id, name, publisher)) = sender.and_then(|a| {
             al_builtins::ops::parse_guid(&a.id).map(|id| (Value::Guid(id), a.name.clone(), a.publisher.clone()))
@@ -65,7 +66,7 @@ impl Session {
         // A true row whose request fails as with no prompt leaves main's answer, so sending it assumes nothing. Only reading
         // its `GetLastErrorText(true)` marks the assumption (`answer_failed`): measured on a row an "Always" answer wrote
         // (corpus PR 1958, `Send_Unresolvable_AllowAlways`, the second send).
-        if ask || failure_without_connection(url).is_none_or(|(message, _)| message != failed.message) {
+        if ask || failed.message != unprompted {
             assume(Assumption::HttpOutboundPrompt);
         }
         if ask {
