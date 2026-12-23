@@ -18,20 +18,20 @@
 //!   `Codeunit.Run`, a procedure call, `Validate` of a local record and `NumberSequence` run for real in the caller's transaction,
 //!   `Commit` makes the caller's pending insert durable, an error ends the export with false, or raises it when the result is not
 //!   used, and the rows written before it stay; `currXMLport.Skip`, `Break` and `Quit` in the body shape the document (corpus PR
-//!   TODOPR, XpRtSteps.al; `xp_run_lines_trigger`).
+//!   2541, XpRtSteps.al; `xp_run_lines_trigger`).
 //!   The root's may be one call of a procedure of the port with such a body (ROZM_RootProcedure).
 //! - Port members: OnInitXmlPort and OnPreXmlPort, each one assignment of a constant to a root text element, or in OnPreXmlPort
 //!   one `SetRange` of a key field of the root record with a constant (ROZM_InitSetsSender, _PreSetsSender, _PreFiltersHead); a request
 //!   page with UseRequestPage = false (ROZM_RequestPageDefined). Nothing else: no OnPostXmlPort. The `SetRange` of OnPreXmlPort has no
 //!   effect on a passed filter of the form `pre_filter_measured` names (ROZM_PreFiltersHead, ROZM_PreFiltersHead_*).
 //! - The line: UseTemporary = true, or a SourceTableView (`measured_view`; ROZM_RozTempLine, ROZM_RozViewLine, corpus PR
-//!   TODOPR, XpRtForms.al).
+//!   2541, XpRtForms.al).
 //! - The run: the static and the instance form, with and without a record, any number of heads (ROZM_Existing_*, ROZL_*); in
 //!   UTF-16 only the first head is written for every head count 0 .. 5, 12 and 40 (XpRtShapes.al:35-:131). The record passed
 //!   is of the head or of the line table: a filter of the line record does not select a head and is ANDed with the link
 //!   (XpRtFilters.al:33), two LinkFields pairs both count (:75, :109), the key and direction of the passed record order the heads
 //!   or the lines (:143, :173), the line's view filters or sorts (:203, :225). Zero to three filters on the passed record give
-//!   what AL's filters select (XpRtForms.al, corpus PR TODOPR).
+//!   what AL's filters select (XpRtForms.al, corpus PR 2541).
 //!
 //! Only the shapes of ROZL_* and corpus PR 2361 run with no Encoding = UTF8: the ports with all declarations or none, a trigger in
 //! the root and one in the line that each assign text elements of their own table element only, whatever they assign on a row
@@ -92,7 +92,7 @@ pub(super) enum RunForm<'a> {
 
 /// Refuses an export of a UTF-16 port with the measured root that runs in a form no cell measures. Measured in UTF-16 (corpus PR
 /// 2361, XpRtShapes.al:35-:131 head sets, XpRtFilters.al:33-:247): the static call with a record of the head table or of the line
-/// table, unfiltered or filtered in filter group 0 (one to three filters, XpRtForms.al, corpus PR TODOPR) and in any key and
+/// table, unfiltered or filtered in filter group 0 (one to three filters, XpRtForms.al, corpus PR 2541) and in any key and
 /// direction, and the instance form with and without
 /// SetTableView. The static call without a record is measured with Encoding = UTF8 only (ROZM_Existing_NoRecordArgument).
 pub(super) fn refuse_unmeasured_run_form(schema: &Schema, form: RunForm) -> Result<(), Signal> {
@@ -170,7 +170,7 @@ fn line_element(schema: &Schema, top: usize, line: usize) -> bool {
 }
 
 /// The line's SourceTableView: a filter alone, or a sorting with its order, with or without a filter (XpRtFilters.al:203-:225,
-/// XpRtForms.al `Source_*` cells of corpus PR TODOPR: filters on one and two fields, the primary key and `Qty`, both orders). An
+/// XpRtForms.al `Source_*` cells of corpus PR 2541: filters on one and two fields, the primary key and `Qty`, both orders). An
 /// order without a sorting and a sorting without an order are not measured.
 fn measured_view(c: crate::views::ViewClauses) -> bool {
     matches!((c.filters, c.sorting, c.order), (true, false, false) | (_, true, true))
@@ -327,7 +327,7 @@ impl Members {
 /// `Format` with a picture, `Clear` and `GetBySystemId` of a local record). Not measured, the body keeps main's refusal: any other
 /// use of a global of the port (a text element read, a record of the port passed, filtered or written, a field of the other table
 /// element's record, `Validate` of the port's own record), any other use of the port itself (`currXMLport`) than `Skip`, `Break`
-/// and `Quit` (corpus PR TODOPR, XpRtSteps.al `*_Skip`, `*_Break`, `*_Quit`), a call of a routine of the port or of an interface,
+/// and `Quit` (corpus PR 2541, XpRtSteps.al `*_Skip`, `*_Break`, `*_Quit`), a call of a routine of the port or of an interface,
 /// `asserterror`.
 struct Body<'a> {
     schema: &'a Schema,
@@ -527,12 +527,12 @@ fn pre_filter_measured(passed: &[al_builtins::filter::FieldFilter]) -> bool {
 #[derive(Clone, Copy, PartialEq)]
 enum TriggerError {
     /// `Error(Text, ..)`: "Could not process node <element>. The following error occurred: <text>" (XpRtCalls.al:240,
-    /// corpus PR TODOPR, XpRtSteps.al `*_Error`).
+    /// corpus PR 2541, XpRtSteps.al `*_Error`).
     Raised,
-    /// A failed `Record.Get`: the platform's own text (corpus PR TODOPR, XpRtSteps.al `*_GetFail`).
+    /// A failed `Record.Get`: the platform's own text (corpus PR 2541, XpRtSteps.al `*_GetFail`).
     NotFound,
     /// `Page.Run` of a page, or `Report.Run` of a report with a request page, that no handler takes: the platform's "Unhandled UI"
-    /// text, wrapped as that of `Error` is (corpus PR TODOPR, XpRtSteps.al `*_PageRun`, `*_ReportRequest`).
+    /// text, wrapped as that of `Error` is (corpus PR 2541, XpRtSteps.al `*_PageRun`, `*_ReportRequest`).
     Unhandled,
 }
 
@@ -574,7 +574,7 @@ impl Session {
     /// caller's transaction (corpus PR 2361, assumption `xmlport-root-once-zero-lines`): a call of a codeunit, a procedure, a
     /// Validate, a NumberSequence and a Commit run for real (XpRtCalls.al:144-:368, XpRtSeq.al:44-:128, XpRtCommit.al:35-:79). An
     /// error that leaves the trigger ends the export; which text it has depends on the statement that raised it
-    /// ([`TriggerError`]). The rows written before it stay (corpus PR TODOPR, XpRtSteps.al `*_InsertError`, `*_CommitError`).
+    /// ([`TriggerError`]). The rows written before it stay (corpus PR 2541, XpRtSteps.al `*_InsertError`, `*_CommitError`).
     /// Not measured and refused: an error of another statement, and an element whose XmlName is not its name.
     pub(super) fn xp_run_lines_trigger(
         &mut self,
@@ -616,7 +616,7 @@ impl Session {
 
     /// The end of an export of a measured root-with-lines port that a trigger ended with an error (`xp_run_lines_trigger`): the
     /// result of a used call is false and the error is the last error (XpRtCalls.al:240 _Mode3: `Ok := Xmlport.Export(..)`
-    /// false, `GetLastErrorText`). A call whose result is not used raises the error of `Error(Text)` (corpus PR TODOPR,
+    /// false, `GetLastErrorText`). A call whose result is not used raises the error of `Error(Text)` (corpus PR 2541,
     /// XpRtSteps.al `*_Unused`, the "Unhandled UI" ones too); that of a failed `Get` is not measured there and refused.
     pub(super) fn xp_export_node_failed(
         &mut self,

@@ -1047,6 +1047,101 @@ xmlport 88934 "NB TB Xml Name"
     }
 }
 
+page 88936 "NB TB Card"
+{
+    PageType = Card;
+}
+
+xmlport 88936 "NB TB Page Run"
+{
+    // A line trigger that opens a page no handler takes (corpus PR 2541, XpRtSteps.al *_PageRun).
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Page.Run(Page::"NB TB Card");
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
+xmlport 88937 "NB TB Page Modal"
+{
+    // A line trigger that opens a modal page no handler takes: not measured, refused.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    Page.RunModal(Page::"NB TB Card");
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
 codeunit 88940 "NB TB Tests"
 {
     Subtype = Test;
@@ -1434,5 +1529,43 @@ codeunit 88941 "NB TB Refused"
         Seed();
         Blob.Data.CreateOutStream(OutS);
         Xmlport.Export(Xmlport::"NB TB Report", OutS);
+    end;
+
+    [Test]
+    procedure Served_PageRunUnhandled()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+    begin
+        // The wrapped "Unhandled UI" text, the result of Export used and not used (XpRtSteps.al *_PageRun).
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        if Xmlport.Export(Xmlport::"NB TB Page Run", OutS, Head) then
+            Error('expected false');
+        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Unhandled UI: Page 88936' then
+            Error('got %1', GetLastErrorText());
+        ClearLastError();
+        asserterror Xmlport.Export(Xmlport::"NB TB Page Run", OutS, Head);
+        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Unhandled UI: Page 88936' then
+            Error('unused: got %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Refused_PageRunModalUnhandled()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        // Page.RunModal is another statement than the measured Page.Run: refused.
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        Ok := Xmlport.Export(Xmlport::"NB TB Page Modal", OutS, Head);
     end;
 }
