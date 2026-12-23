@@ -69,6 +69,14 @@ table 50306 "IC Other Part"
     }
     keys { key(PK; Id) { } }
 }
+table 50307 "IC Open Written"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+}
 table 50308 "IC Copy Source"
 {
     fields

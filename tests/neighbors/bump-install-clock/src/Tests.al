@@ -162,6 +162,16 @@ codeunit 50330 "IC Clock Tests"
             Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
     end;
 
+    [Test]
+    procedure WrittenAtCompanyOpen_CreatedAt()
+    var
+        Row: Record "IC Open Written";
+    begin
+        Row.Get(1);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
     local procedure LoggedIn(): DateTime
     var
         ActiveSession: Record "Active Session";

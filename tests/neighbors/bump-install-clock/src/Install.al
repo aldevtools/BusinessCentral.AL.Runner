@@ -10,6 +10,7 @@ codeunit 50320 "IC Install First"
         ThroughRef: Record "IC Through Ref";
         OtherPart: Record "IC Other Part";
         CopySource: Record "IC Copy Source";
+        OpenWritten: Record "IC Open Written";
     begin
         Checked.Id := 1;
         Checked.Day := Today();
@@ -26,6 +27,8 @@ codeunit 50320 "IC Install First"
         if OtherPart.Insert() then;
         CopySource.Id := 1;
         if CopySource.Insert() then;
+        OpenWritten.Id := 1;
+        if OpenWritten.Insert() then;
     end;
 }
 
@@ -76,5 +79,17 @@ codeunit 50322 "IC Install Pair"
     begin
         PairTwo.Id := 1;
         if PairTwo.Insert() then;
+    end;
+}
+
+codeunit 50323 "IC Company Open"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure WriteOnOpen()
+    var
+        OpenWritten: Record "IC Open Written";
+    begin
+        OpenWritten.Id := 2;
+        if OpenWritten.Insert() then;
     end;
 }
