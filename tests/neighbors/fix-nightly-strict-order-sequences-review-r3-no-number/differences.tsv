@@ -1,0 +1,4 @@
+# key	entry
+# BC 27 has no TestRunnerHub: nothing differs there.
+NR3N Reads After Refused::TakesAfterRefusedReader	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
+NR3N Reads After Refused::TakesAfterRefusedReader	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29
