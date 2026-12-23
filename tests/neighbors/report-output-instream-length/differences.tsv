@@ -11,7 +11,7 @@ NB SL Tests::Served_AfterReadText	ASSUMED report-pdf-placeholder,report-output-s
 NB SL Tests::Served_HandedOn	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_LengthThenMediaImportStream	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_StreamOnACopy	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
-NB SL Tests::Served_StreamMadeBeforeTheSave	ASSUMED report-pdf-placeholder,report-output-stream-length,instream-live-view (corpus PR 2600)
+NB SL Tests::Served_StreamMadeBeforeTheSave	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_CopyOfAFileStream	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Tests::Served_WrittenOver	ASSUMED report-pdf-placeholder,report-output-stream-length (corpus PR 2600)
 NB SL Refused Tests::Refused_Format	REFUSED System.Format#1 given the value of the byte size
@@ -21,6 +21,6 @@ NB SL Refused Tests::Refused_EqualsBlobLength	REFUSED a comparison other than wi
 NB SL Refused Tests::Refused_Arithmetic	REFUSED arithmetic of the byte size
 NB SL Refused Tests::Refused_StrSubstNoCompared	REFUSED a comparison of a text made of the byte size
 NB SL Refused Tests::Refused_ReadAfterTheLength	REFUSED a read of the content of a placeholder Pdf
-NB SL Other Tests::Other_SecondCopy	PINNED corpus:"LT StT CopyStream"/CopyFromMidPosition a drained source gives nothing
-NB SL Other Tests::Main_SecondCopy_BlobLength	PINNED corpus:"LT StT CopyStream"/CopyFromEmpty an empty copy has no value and length 0
-NB SL Other Tests::Other_DrainedCopyInAFile	PINNED corpus:"LT StT CopyStream"/CopyFromMidPosition a drained source gives nothing
+NB SL Drained Tests::Other_SecondCopy	ASSUMED report-pdf-placeholder correction of main: corpus:"LT StT CopyStream"/CopyFromMidPosition a drained source gives nothing
+NB SL Drained Tests::Main_SecondCopy_BlobLength	ASSUMED report-pdf-placeholder correction of main: corpus:"LT StT CopyStream"/CopyFromEmpty an empty copy has no value and length 0
+NB SL Drained Tests::Other_DrainedCopyInAFile	ASSUMED report-pdf-placeholder correction of main: corpus:"LT StT CopyStream"/CopyFromMidPosition a drained source gives nothing

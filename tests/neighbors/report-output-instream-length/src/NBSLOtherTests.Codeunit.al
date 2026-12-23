@@ -67,67 +67,6 @@ codeunit 77204 "NB SL Other Tests"
         Check('x', Signs(InS));
     end;
 
-    [Test]
-    procedure Other_SecondCopy()
-    var
-        Row: Record "NB SL Row" temporary;
-        InS: InStream;
-        Second: Record "NB SL Row" temporary;
-        Copied: InStream;
-        OutS: OutStream;
-        OutT: OutStream;
-    begin
-        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
-        Row.Data.CreateInStream(InS);
-        Row.Other.CreateOutStream(OutS);
-        CopyStream(OutS, InS);
-        Second.Other.CreateOutStream(OutT);
-        CopyStream(OutT, InS);
-        Second.Other.CreateInStream(Copied);
-        Check('Yes|No|No', Signs(Copied));
-    end;
-
-    [Test]
-    procedure Main_SecondCopy_BlobLength()
-    var
-        Row: Record "NB SL Row" temporary;
-        InS: InStream;
-        Second: Record "NB SL Row" temporary;
-        OutS: OutStream;
-        OutT: OutStream;
-    begin
-        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
-        Row.Data.CreateInStream(InS);
-        Row.Other.CreateOutStream(OutS);
-        CopyStream(OutS, InS);
-        Second.Other.CreateOutStream(OutT);
-        CopyStream(OutT, InS);
-        Check('No|No', Format(Second.Other.Length() > 0) + '|' + Format(Second.Other.HasValue()));
-    end;
-
-    [Test]
-    procedure Other_DrainedCopyInAFile()
-    var
-        Row: Record "NB SL Row" temporary;
-        F: File;
-        InS: InStream;
-        Copied: InStream;
-        OutS: OutStream;
-        OutF: OutStream;
-    begin
-        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
-        Row.Data.CreateInStream(InS);
-        Row.Other.CreateOutStream(OutS);
-        CopyStream(OutS, InS);
-        F.Create('nb-sl-drained.bin');
-        F.CreateOutStream(OutF);
-        CopyStream(OutF, InS);
-        F.Close();
-        F.Open('nb-sl-drained.bin');
-        F.CreateInStream(Copied);
-        Check('Yes|No|No', Signs(Copied));
-    end;
-
     local procedure Seed()
     var
         Row: Record "NB SL Row";

@@ -70,9 +70,9 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             _ => unreachable!("of_in found an InStream"),
         };
         let appended = write_bytes_at(&out, &bytes);
-        // A drained source gives nothing (a copy takes the bytes from the source's position, corpus:"LT StT CopyStream"/
-        // CopyFromMidPosition), so the target is no output and takes no mark: a marked empty buffer would say its size is
-        // greater than 0.
+        // A drained source gives nothing, as a copy takes the bytes from the source's position
+        // (corpus:"LT StT CopyStream"/CopyFromMidPosition). So the target is no output and takes no mark: a marked empty
+        // buffer would say its size is greater than 0.
         if drained {
             return Ok(Value::Boolean(true));
         }
