@@ -2912,7 +2912,7 @@ fn compress_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NR
 }
 
 /// `CopyArray(NewArray, Array, Position [, Length])` (1-based Position).
-fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+fn copy_array(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (dst, src) = (array_of(&a[0])?, array_of(&a[1])?);
     let Value::Integer(pos) = a[2] else {
         return unsupported("CopyArray position that is not an Integer");
@@ -2944,8 +2944,9 @@ fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResul
     if pos + len > src.len() {
         return unsupported("CopyArray range outside the source (not pinned)");
     }
+    // Each element is copied as in an array passed by value (`Ctx::array_element_copy`).
     for i in 0..len {
-        dst[i] = src[pos + i].clone();
+        dst[i] = c.array_element_copy(&src[pos + i]);
     }
     Ok(Value::Null)
 }

@@ -884,6 +884,9 @@ impl al_builtins::native::Ctx for Session {
     fn ret_used(&self) -> bool {
         self.ret_used
     }
+    fn array_element_copy(&mut self, v: &Value) -> Value {
+        Session::array_element_copy(self, v)
+    }
     fn ui_message(&mut self, text: String) -> Result<(), Signal> {
         Session::ui_message(self, text)
     }

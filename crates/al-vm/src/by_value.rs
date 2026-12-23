@@ -80,24 +80,29 @@ impl Session {
         }
     }
 
-    /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
-    /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
-    /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
-    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
-        let items: Vec<Value> = a
-            .borrow()
-            .iter()
-            .map(|v| match v {
-                Value::Record(rc) => {
-                    let copy = self.record_by_value_unmeasured(rc);
-                    if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
-                        c.borrow_mut().security_filtering_not_measured();
-                    }
-                    copy
+    /// What an element becomes in a copy of its array, for both makers of such a copy: an array passed by value and
+    /// `CopyArray`. A record is a by-value copy, so the copy's Get, filters, Modify and Delete leave the source element as it
+    /// was and a temporary element's copy has an empty table (al-runner issue 11229, measured on local arrays and on the
+    /// array a procedure returns; corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue for the by-value array). The
+    /// SecurityFiltering of an element declared with the attribute is not measured in a copy (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable
+    /// reads its elements only directly). Every other element is the value itself.
+    pub(crate) fn array_element_copy(&mut self, v: &Value) -> Value {
+        match v {
+            Value::Record(rc) => {
+                let copy = self.record_by_value_unmeasured(rc);
+                if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
+                    c.borrow_mut().security_filtering_not_measured();
                 }
-                other => other.clone(),
-            })
-            .collect();
+                copy
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
+    /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). Each element: [`Session::array_element_copy`].
+    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
+        let items: Vec<Value> = a.borrow().iter().map(|v| self.array_element_copy(v)).collect();
         Value::Array(Rc::new(RefCell::new(items)))
     }
 }

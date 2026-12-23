@@ -719,6 +719,11 @@ pub trait Ctx: FormatCtx {
     fn ret_used(&self) -> bool {
         true
     }
+    /// The value an array's element `v` becomes in a copy of the array (`CopyArray`, an array passed by value). The runtime
+    /// that owns records overrides it; without one every element is the value itself.
+    fn array_element_copy(&mut self, v: &Value) -> Value {
+        v.clone()
+    }
     /// `Message(text)` after argument substitution. The runner decides what a
     /// message does (a test handler, an "Unhandled UI" refusal); a context
     /// with no UI refuses explicitly.

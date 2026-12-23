@@ -57,6 +57,7 @@ mod codeunit_this_run;
 mod collections_old_value;
 mod continue_stmt;
 mod copyarray_call_source;
+mod copyarray_element_copy;
 mod corpus_failures_1;
 mod cross_app;
 mod dataformats;
