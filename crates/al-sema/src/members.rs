@@ -247,10 +247,10 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                 };
                 field.modified = true;
                 for (k, v) in props {
-                    if k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML") {
-                        if !field.caption_modifies.iter().any(|(by, _)| *by == e) {
-                            field.caption_modifies.push((e, name.clone()));
-                        }
+                    if (k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
+                        && !field.caption_modifies.iter().any(|(by, _)| *by == e)
+                    {
+                        field.caption_modifies.push((e, name.clone()));
                     }
                     if k.eq_ignore_ascii_case("OptionCaption") || k.eq_ignore_ascii_case("OptionCaptionML") {
                         field.option_caption_modified = true;

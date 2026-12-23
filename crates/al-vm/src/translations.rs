@@ -408,9 +408,7 @@ impl Session {
             }
             if let Some(unit) = f.unit(xliff) {
                 others_with_unit.push(unit);
-                fallback &= fallbacks
-                    .iter()
-                    .any(|c| c.eq_ignore_ascii_case(&f.target_language));
+                fallback &= fallbacks.iter().any(|c| c.eq_ignore_ascii_case(&f.target_language));
             }
         }
         match (own.as_slice(), others_with_unit.as_slice()) {
@@ -609,7 +607,11 @@ impl Session {
         // An extension that does not `modify` the caption leaves the table's unit in force
         // (corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch, corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_English: "LT R7144 Row"."No." is read as `Rijnummer`
         // while an extension of the same app adds a field); one that does is not pinned.
-        let modifies = o.table.as_ref().and_then(|tb| tb.fields.get(pos)).map(|f| &f.caption_modifies);
+        let modifies = o
+            .table
+            .as_ref()
+            .and_then(|tb| tb.fields.get(pos))
+            .map(|f| &f.caption_modifies);
         if o.kind != al_ir::ObjKind::Table || (!under_class && self.field_property(t, pos, "CaptionClass").is_some()) {
             return Err(why);
         }

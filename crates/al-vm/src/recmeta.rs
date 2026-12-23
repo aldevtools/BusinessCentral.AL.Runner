@@ -325,7 +325,9 @@ impl Session {
                     ExprCaption::Plain => {
                         match self.expression_plain_caption(&t.fields[pos].name, &class, |_| Ok(true))? {
                             // A CaptionML field keeps the source Caption here; `field_caption_checked` reads the others'.
-                            caption if caption.is_empty() && class.contains(',') && !self.caption_class_field(t, pos) => {
+                            caption
+                                if caption.is_empty() && class.contains(',') && !self.caption_class_field(t, pos) =>
+                            {
                                 Ok(self.field_caption(t, pos))
                             }
                             caption => Ok(caption),
