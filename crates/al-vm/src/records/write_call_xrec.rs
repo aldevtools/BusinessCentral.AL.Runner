@@ -781,6 +781,17 @@ impl WriteCall {
         }
     }
 
+    /// An OnValidate wrote a field of `x`, a copy it got: BC shows the write in the trigger's xRec afterwards (neighbor
+    /// cell `Direct_w`), which no copy does, so where `x` was unmarked the test takes `xrec-copy-at-call` here, as the
+    /// read in the OnValidate did on main, and the call leaves the cells.
+    pub(super) fn copy_written(&self, x: &Rec) {
+        let pinned = (self.xrecs.borrow().iter()).any(|h| h.pinned && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
+        if pinned {
+            assume(Assumption::XrecCopyAtCall);
+            self.leave_cells();
+        }
+    }
+
     /// The call leaves its measured shape ([`Self::touched`]) and so the cells ([`Self::leave_cells`]): from now on it
     /// answers as main does. A copy given with the caller's filters follows Rec's view ([`Self::follow_rec_view`]), and
     /// an xRec of [`Self::row_as_read`] that still holds the row as read gets main's fields and mark back.
