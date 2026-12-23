@@ -236,8 +236,9 @@ codeunit 50112 "XMA Tests"
         DeleteReads(Row, 'X=NEW/buf;');
     end;
 
-    // Last: main raises the SystemId error here and the head refuses (the primary key's error is deferred), which would
-    // flag every test behind it.
+    // On BC the asserterror does not catch this statement Insert's queued error: the test FAILS with "An error was
+    // expected inside an ASSERTERROR statement." (assumption asserterror-end-queued-insert-error, issue 11188). Main
+    // passes it. Last, so that its flag stays off the other tests.
     [Test]
     procedure GetEx_ModifiesThatRow()
     var

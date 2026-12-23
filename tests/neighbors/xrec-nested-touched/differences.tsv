@@ -104,5 +104,5 @@ XMA Tests::ManualIntegrationSubscriber_SystemId	ASSUMED xrec-copy-at-call corpus
 XMA Tests::DeleteMovedKeyAfterGet	ASSUMED xrec-insert-delete-call corpus PR 2483
 XMA Tests::DeleteMovedKeyAfterInsert	ASSUMED xrec-insert-delete-call corpus PR 2483
 XMA Tests::DeleteNeverRead	ASSUMED xrec-insert-delete-call corpus PR 2483
-XMA Tests::GetEx_ModifiesThatRow	REFUSED an asserterror whose body ends without an error while the error of an Insert into XMA Row is deferred
+XMA Tests::GetEx_ModifiesThatRow	ASSUMED asserterror-end-queued-insert-error,insert-key-error-before-system-id corpus PR 2478, BC fails the test too
 XMA Tests::KeyOnly_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483

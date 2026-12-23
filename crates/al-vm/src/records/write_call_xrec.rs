@@ -1875,8 +1875,9 @@ impl Session {
     ///
     /// What the code did to Rec since decides through that SystemId: a read of a stored row (`Get`, `Find`) replaces it
     /// with that row's and `Init` clears it, and the Modify then takes the normal write path; a failed `Get`,
-    /// `TransferFields` or a key assignment leaves it, and the error stays (BC 28.5 by a standalone probe, 2026-12-23;
-    /// its cells are not in corpus PR 2483 yet).
+    /// `TransferFields` or a key assignment leaves it, and the error stays (corpus PR 2483, not yet pinned,
+    /// XRecNestedMatrixModifyActsExtTests.Codeunit.al and XRecNestedMatrixModifyActsPlainTests.Codeunit.al
+    /// `ModifyActs_<place>_<Act>`).
     pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let handle = Rc::as_ptr(rec) as usize;
         let table = rec.borrow().table as usize;
