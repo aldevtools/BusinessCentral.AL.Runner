@@ -44,6 +44,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Loopback_AllowOnce()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Once';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:HttpRequest text=There was an error while executing the HTTP request, error request: ConnectionError. Make sure you are connecting to a valid endpoint.');
@@ -55,6 +57,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Loopback_AllowOnce_Statement()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Once';
         Run('https://127.0.0.1:1', true, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:HttpRequest text=There was an error while executing the HTTP request, error request: ConnectionError. Make sure you are connecting to a valid endpoint.');
@@ -64,6 +68,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Loopback_BlockOnce()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -75,6 +81,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Loopback_BlockOnce_Statement()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://127.0.0.1:1', true, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code=HttpRequest text=The request was blocked by the runtime to prevent accidental use of production services.');
@@ -85,6 +93,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure Loopback_AllowAlways()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Always';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:HttpRequest text=There was an error while executing the HTTP request, error request: ConnectionError. Make sure you are connecting to a valid endpoint.');
@@ -97,6 +107,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure Loopback_BlockAlways()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Always';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -108,6 +120,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure LocalHost_AllowOnce()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Once';
         Run('http://localhost:1/x', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
@@ -119,6 +133,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure LocalHost_AllowOnce_Statement()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Once';
         Run('http://localhost:1/x', true, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
@@ -128,6 +144,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure LocalHost_BlockOnce()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('http://localhost:1/x', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -139,6 +157,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure LocalHost_BlockOnce_Statement()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('http://localhost:1/x', true, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code=HttpRequest text=The request was blocked by the runtime to prevent accidental use of production services.');
@@ -149,6 +169,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure LocalHost_AllowAlways()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Always';
         Run('http://localhost:1/x', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
@@ -161,6 +183,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure LocalHost_BlockAlways()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Always';
         Run('http://localhost:1/x', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -172,6 +196,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Unresolvable_AllowOnce()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Once';
         Run('https://lt-sp.invalid/x', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
@@ -183,6 +209,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Unresolvable_AllowOnce_Statement()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Once';
         Run('https://lt-sp.invalid/x', true, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
@@ -192,6 +220,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Unresolvable_BlockOnce()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://lt-sp.invalid/x', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -203,6 +233,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Unresolvable_BlockOnce_Statement()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://lt-sp.invalid/x', true, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code=HttpRequest text=The request was blocked by the runtime to prevent accidental use of production services.');
@@ -213,6 +245,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure Unresolvable_AllowAlways()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Allow Always';
         Run('https://lt-sp.invalid/x', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
@@ -225,6 +259,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure Unresolvable_BlockAlways()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Always';
         Run('https://lt-sp.invalid/x', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -235,6 +271,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [Test]
     procedure NoPromptHandler_Unresolvable()
     begin
+        Prompts := 0;
+        UseGet := false;
         Run('https://lt-sp.invalid/x', false, false);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
     end;
@@ -242,6 +280,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [Test]
     procedure NoPromptHandler_Unresolvable_TextTrue()
     begin
+        Prompts := 0;
+        UseGet := false;
         Run('https://lt-sp.invalid/x', false, true);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
     end;
@@ -249,6 +289,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [Test]
     procedure NoPromptHandler_Unresolvable_Statement_TextTrue()
     begin
+        Prompts := 0;
+        UseGet := false;
         Run('https://lt-sp.invalid/x', true, true);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Socket text=There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.');
     end;
@@ -256,6 +298,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [Test]
     procedure NoPromptHandler_Loopback_TextTrue()
     begin
+        Prompts := 0;
+        UseGet := false;
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
     end;
@@ -263,6 +307,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [Test]
     procedure NoPromptHandler_PrivateAddress_TextTrue()
     begin
+        Prompts := 0;
+        UseGet := false;
         Run('https://10.0.0.1:1', false, true);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
     end;
@@ -271,6 +317,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure OtherPort_PromptHandlerBound()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://127.0.0.1:2', false, false);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
@@ -280,6 +328,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure PrivateAddress_PromptHandlerBound()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://10.0.0.1:1', false, false);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
@@ -289,6 +339,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure OtherHost_PromptHandlerBound()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://example.com/x', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -298,6 +350,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure NoChoice()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'none';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=1 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:HttpRequest text=There was an error while executing the HTTP request, error request: ConnectionError. Make sure you are connecting to a valid endpoint.');
@@ -307,6 +361,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt,Answer')]
     procedure HttpClientHandlerBound()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=0 status=200 reason=[OK] success=Yes blocked=No code= text=');
@@ -316,6 +372,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure GetVerb_BlockOnce()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         UseGet := true;
         Run('https://127.0.0.1:1', false, true);
@@ -327,6 +385,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure AlwaysThenOtherUrl()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Always';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -338,6 +398,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Stored_A_LeavesAnswer()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Always';
         Run('https://127.0.0.1:1', false, true);
         Check('prompts=1 status=400 reason=[The request was blocked by the runtime to prevent accidental use of production services.] success=No blocked=Yes code= text=');
@@ -347,6 +409,8 @@ codeunit 69350 "Neighbors Send Prompt"
     [HandlerFunctions('Prompt')]
     procedure Stored_B_LaterTest()
     begin
+        Prompts := 0;
+        UseGet := false;
         Chosen := 'Block Once';
         Run('https://127.0.0.1:1', false, false);
         Check('prompts=0 status=0 reason=[NavHttpClient Request Failed] success=No blocked=No code=HttpRequest:Security text=There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.');
