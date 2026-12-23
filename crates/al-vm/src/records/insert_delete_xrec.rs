@@ -1442,8 +1442,9 @@ impl Session {
     /// - in a row of a `DeleteAll(true)` whose row is gone (`C_S5_EAD_13`, `_14`);
     /// - in a `Delete(true)` statement with the answer used or inside a TryFunction (no cell).
     ///
-    /// Every other one runs. An xRec that was never read holds no row version and writes the inserted row (`C_S4_EAI_13`,
-    /// `_14`, review round 4 `N_S4_EAI_7`, corpus PR 2478). In a `Delete(true)` statement it writes the row and the delete raises DB:RecordChanged; where
+    /// Every other one runs. An xRec that was never read holds no row version and writes the inserted row, also with a
+    /// load list (`C_S4_EAI_13`, `_14`, corpus PR 2478; `Modify(true)` and the load list: corpus PR 2545, `N_S4_EAI_7`,
+    /// `L_*`). In a `Delete(true)` statement it writes the row and the delete raises DB:RecordChanged; where
     /// no row is stored it raises DB:RecordNotFound (`C_S1_EAD_13`, `C_S3_EBI_13`).
     fn xrec_modify_before_version_compare(&mut self, x: &Rec) -> Result<bool, Signal> {
         let table = x.borrow().table as usize;
