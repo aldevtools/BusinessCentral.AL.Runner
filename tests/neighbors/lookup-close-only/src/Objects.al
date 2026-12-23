@@ -1258,6 +1258,7 @@ table 53680 "NB9 Host"
         field(32; "R if"; Code[20]) { TableRelation = if (Kind = const(B)) "NB9 Rel b"."No." else "NB9 Rel n"."No."; }
         field(34; "R int"; Integer) { TableRelation = "NB9 Rel int"."No."; }
         field(35; "R c10"; Code[10]) { TableRelation = "NB9 Rel b"."No."; }
+        field(36; "R nf"; Code[20]) { TableRelation = "NB9 Rel b"; }
         field(33; "R wh"; Code[20]) { TableRelation = "NB9 Rel b"."No." where(Name = const('')); }
     }
     keys
@@ -1352,6 +1353,7 @@ page 53682 "NB9 Host P"
                 field("R ctl"; Rec."R ctl") { TableRelation = "NB9 Rel b"."No."; }
                 field("R if"; Rec."R if") { }
                 field("R wh"; Rec."R wh") { }
+                field("R nf"; Rec."R nf") { }
                 field("R int"; Rec."R int") { }
                 field("R c10"; Rec."R c10") { }
             }
@@ -1874,4 +1876,83 @@ codeunit 53674 "NB9 Count"
 codeunit 53675 "NB9 Manual"
 {
     EventSubscriberInstance = Manual;
+}
+
+table 53691 "NB9 Host Ext"
+{
+    fields
+    {
+        field(1; "Key A"; Code[20]) { }
+        field(2; "R b"; Code[20]) { TableRelation = "NB9 Rel b"."No."; }
+    }
+    keys
+    {
+        key(PK; "Key A") { Clustered = true; }
+    }
+}
+page 53664 "NB9 Host Ext P"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Ext";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("Key A"; Rec."Key A") { }
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+}
+
+table 53692 "NB9 Host Sub"
+{
+    fields
+    {
+        field(1; "Key A"; Code[20]) { }
+        field(2; "R b"; Code[20]) { TableRelation = "NB9 Rel b"."No."; }
+    }
+    keys
+    {
+        key(PK; "Key A") { Clustered = true; }
+    }
+}
+page 53665 "NB9 Host Sub P"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Sub";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("Key A"; Rec."Key A") { }
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+}
+
+tableextension 53669 "NB9 Host Ext Ext" extends "NB9 Host Ext"
+{
+    fields
+    {
+        field(53669; "Ext Mark"; Text[20]) { }
+    }
+}
+codeunit 53676 "NB9 Host Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB9 Host Sub", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnInsertHost(var Rec: Record "NB9 Host Sub")
+    begin
+    end;
 }

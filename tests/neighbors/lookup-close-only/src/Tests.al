@@ -3179,3 +3179,105 @@ codeunit 53784 "NB9 T85"
         LookupPage.Close();
     end;
 }
+
+codeunit 53785 "NB9 T86"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure RelationWithoutAFieldName()
+    var
+        Rel: Record "NB9 Rel b";
+        Host: TestPage "NB9 Host P";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R nf".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if Host."R nf".Value() <> '' then
+            Error('the lookup changed the field');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53786 "NB9 T87"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostTableWithAnExtension()
+    var
+        Rel: Record "NB9 Rel b";
+        Host: TestPage "NB9 Host Ext P";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if Host."R b".Value() <> '' then
+            Error('the lookup changed the field');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
+
+codeunit 53787 "NB9 T88"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure HostTableWithASubscriber()
+    var
+        Rel: Record "NB9 Rel b";
+        Host: TestPage "NB9 Host Sub P";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if Host."R b".Value() <> '' then
+            Error('the lookup changed the field');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        LookupPage.Close();
+    end;
+}
