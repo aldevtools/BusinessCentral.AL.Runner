@@ -39,5 +39,5 @@ Twin Qualified Public Tests::QualifiedNoNamespacePublicCu	ASSUMED subscriber-pub
 Access Written Public Tests::WrittenPublicBesideInternalTable	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessWrittenNoNsQualTests.al, a written Public twin beside an internal one, file without a namespace)
 Access Written Public Tests::WrittenPublicBesideInternalCu	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessWrittenNoNsQualTests.al, a written Public twin beside an internal one, file without a namespace)
 Access Both Written Tests::BothWrittenPublicOwnNamespaceTable	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessWrittenOwnTests.al, two written Public twins, the own namespace)
-Access Both Written Tests::BothWrittenPublicOwnNamespaceCu	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessWrittenOwnTests.al, two written Public twins, the own namespace)
+Access Both Written Tests::BothWrittenPublicOwnNamespaceCu	PINNED corpus:"LT SN Own Ns Tests" (a codeunit twin of the own namespace is main's pick; main fails here only because the table test before it is refused and leaves the codeunit bound)
 Access Ext Public Twin Tests::ExtensionEventWhileInternalTwinDeclaresIt	ASSUMED subscriber-publisher-table-twins (corpus PR 2560: SnAccessExtNoNamespaceTests.al, the event of a table extension of the public twin)
