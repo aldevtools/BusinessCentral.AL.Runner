@@ -334,9 +334,8 @@ impl Session {
         if !held_ok || (open == HostOpen::NewHeader && stored != 0) {
             return Ok(false);
         }
-        let one_head = own_head
-            && self.stored_rows_passing(&host_rec, Vec::new())? == 1
-            && !self.blank_code_key(host, key);
+        let one_head =
+            own_head && self.stored_rows_passing(&host_rec, Vec::new())? == 1 && !self.blank_code_key(host, key);
         let pinned = one_head
             && match (open, line) {
                 (HostOpen::NewHeader, _) => true,
