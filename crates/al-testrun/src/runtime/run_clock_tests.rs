@@ -16,8 +16,8 @@ const TODAY: &str = "codeunit 60160 T
 }";
 
 // The corpus oracle recorded values derived from Today on the day real BC ran (22:00 UTC on 2026-10-15); a run on
-// another day gave "expected 10/15/26 but was 10/16/26". The run clock of a codeunit starts at the oracle's own
-// timestamp of that codeunit's suite.
+// another day gave "expected 10/15/26 but was 10/16/26". The run clock of a codeunit starts on the day of
+// that codeunit's suite in the oracle.
 #[test]
 fn a_codeunit_run_with_a_clock_start_sees_that_day_as_today() {
     let (ws, l) = al_sema::lower::compile(
