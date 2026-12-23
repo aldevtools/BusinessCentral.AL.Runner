@@ -5,3 +5,4 @@ N Call Stack Mark::BinaryUtf16MarkUnit_Length	main refuses binary content as a c
 N Call Stack Mark::BinaryUtf8MarkBytes_Length	main refuses binary content as a call stack text (al-runner issue 9584); head decides by what was written into the content
 N Call Stack Mark::CallStack_ThenOverwrittenByBinary	main refuses binary content as a call stack text (al-runner issue 9584); head decides by what was written into the content
 N Call Stack Mark::BinaryOtherBytes_Length	no change of its own: main flags it only because an earlier test in the run was refused
+N Call Stack Mark::BinaryMarkBytes_ReadTextDefaultEncoding	main refuses binary content as a call stack text (al-runner issue 9584); head decides by what was written into the content

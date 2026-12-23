@@ -14,12 +14,13 @@
 //! read position may be inside them.
 //!
 //! Binary content can hold the bytes of the mark by chance (al-runner issue 9584), so the bytes alone never decide: the
-//! content remembers that a call stack text was written into it (`BlobBuf::call_stack_text`). A write of a Text that holds the
-//! mark sets it, and so does a write of bytes that read as such a text ([`text_holds_mark`]: a copy, a serialized document,
-//! decoded Base64). A copy of the buffer keeps it, and `CopyStream` carries it from its source.
+//! content remembers that a call stack text was written into it (`BlobBuf::call_stack_text`). A write of a Text decides from the
+//! Text alone: it sets it when the Text holds the mark, so binary data read as text on a single-byte encoding and written on
+//! sets nothing. A write of bytes sets it when they read as such a text ([`text_holds_mark`]: a serialized document, decoded
+//! Base64). A copy of the buffer keeps it, and `CopyStream` carries it from its source ([`carry`]).
 
 use crate::native::{CALL_STACK_MARK, Signal};
-use crate::stream::{Encoding, InState, Source};
+use crate::stream::{BlobRef, Encoding, InState, Source};
 
 /// Whether `t` holds the mark of untracked call stack frames.
 pub(crate) fn holds_mark(t: &str) -> bool {
@@ -76,6 +77,14 @@ fn bytes_hold_mark(b: &[u8]) -> bool {
     }
 }
 
+/// `CopyStream` of bytes from a source a call stack text was written into: the target is such content too, whatever the
+/// copied bytes look like on their own.
+pub(crate) fn carry(out: &BlobRef, from_call_stack_text: bool, copied: &[u8]) {
+    if from_call_stack_text && !copied.is_empty() {
+        out.borrow_mut().call_stack_text = true;
+    }
+}
+
 /// `Blob.Length` and `InStream.Length` of content that holds the mark: StrLen of the untracked frames is not known.
 pub(crate) fn refuse_length(call_stack_text: bool, b: &[u8], what: &str) -> Result<(), Signal> {
     if call_stack_text && bytes_hold_mark(b) {
@@ -119,8 +128,7 @@ mod tests {
         for c in chunks {
             write_bytes(&b, c);
         }
-        let answer = b.borrow().call_stack_text;
-        answer
+        b.borrow().call_stack_text
     }
 
     // al-runner issue 9584: binary content that holds the bytes of the mark is no call stack text.

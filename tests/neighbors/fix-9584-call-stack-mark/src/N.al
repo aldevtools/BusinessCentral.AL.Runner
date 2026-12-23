@@ -164,20 +164,39 @@ codeunit 50100 "N Call Stack Mark"
         Refused(Copy.Content.Length());
     end;
 
+    // The source remembers the call stack text; the copy of its bytes holds a control byte (0x14 for the paragraph sign).
     [Test]
-    procedure CallStack_File()
+    procedure CallStack_CopyStream_ControlByte()
     var
-        F: File;
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
         InStr: InStream;
+        OutStr: OutStream;
+        SourceStr: OutStream;
     begin
-        F.WriteMode(true);
-        F.TextMode(true);
-        F.Create('n9584.txt');
-        F.Write(Collected());
-        F.Close();
-        F.Open('n9584.txt');
-        F.CreateInStream(InStr);
-        Refused(InStr.Length());
+        Log.Content.CreateOutStream(SourceStr);
+        SourceStr.WriteText('¶' + Collected());
+        Log.Content.CreateInStream(InStr);
+        Target.Content.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_CopyStream_Count()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        InStr: InStream;
+        OutStr: OutStream;
+        SourceStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(SourceStr);
+        SourceStr.WriteText('¶' + Collected());
+        Log.Content.CreateInStream(InStr);
+        Target.Content.CreateOutStream(OutStr);
+        CopyStream(OutStr, InStr, 250);
+        Refused(Target.Content.Length());
     end;
 
     // A text holding a call stack read back from a stream and written on stays refused.

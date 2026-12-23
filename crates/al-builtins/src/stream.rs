@@ -572,7 +572,12 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
 /// Writes `bytes` at byte `at` (over what is there, then past the end), moves the buffer's write position to the end, and
 /// answers whether the write started at the end of what the buffer held and the position it ended at. `at` is clamped to the
 /// length; a buffer whose first write replaces an unloaded row's content writes from 0.
-pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (bool, usize) {
+pub(crate) fn write_bytes_at_pos(b: &BlobRef, at: usize, bytes: &[u8]) -> (bool, usize) {
+    write_chunk(b, at, bytes, crate::stream_call_stack::text_holds_mark(bytes))
+}
+
+/// [`write_bytes_at_pos`], with the caller's answer to whether the chunk is a call stack text (`stream_call_stack`).
+fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], call_stack_text: bool) -> (bool, usize) {
     let mut buf = b.borrow_mut();
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
@@ -608,7 +613,7 @@ pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (b
     }
     // A write over all of the old content replaces it, and the mark it may have held with it.
     let keeps_mark = buf.call_stack_text && (at > 0 || bytes.len() < buf.bytes.len());
-    buf.call_stack_text = keeps_mark || crate::stream_call_stack::text_holds_mark(bytes);
+    buf.call_stack_text = keeps_mark || call_stack_text;
     let overlap = bytes.len().min(buf.bytes.len() - at);
     buf.bytes[at..at + overlap].copy_from_slice(&bytes[..overlap]);
     buf.bytes.extend_from_slice(&bytes[overlap..]);
@@ -2465,10 +2470,8 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
 /// Writes the bytes of `text` to `b`: a text that holds rendered content marks the buffer (ADR-040 amendment 2026-11-12, P7 and
 /// A4; `rendered_text::mark_written`).
 fn write_text_bytes(b: &BlobRef, bytes: &[u8], text: &str) {
-    let appended = write_bytes_at(b, bytes);
-    if crate::stream_call_stack::holds_mark(text) {
-        b.borrow_mut().call_stack_text = true;
-    }
+    let at = b.borrow().write_pos;
+    let (appended, _) = write_chunk(b, at, bytes, crate::stream_call_stack::holds_mark(text));
     if crate::rendered_text::holds(text) {
         crate::rendered_text::mark_written(&mut b.borrow_mut(), crate::rendered_text::written_mark(text), appended);
     }
