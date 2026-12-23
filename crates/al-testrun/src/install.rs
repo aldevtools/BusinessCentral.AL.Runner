@@ -1958,7 +1958,7 @@ pub(crate) fn call_before_first_test(
                 ..NotOpened::default()
             })
         }
-        Err(Signal::Error(e)) => Err(NotOpened {
+        Err(Signal::Error(e) | Signal::Uncatchable(e)) => Err(NotOpened {
             why: format!(
                 "{who} failed before the first test (behaviour not pinned): {}",
                 e.message

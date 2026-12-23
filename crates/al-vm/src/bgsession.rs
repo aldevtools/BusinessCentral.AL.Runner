@@ -271,7 +271,10 @@ impl Session {
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
             Ok(Value::Boolean(false)) if self.failed_session_served(&session_error, timeout_ms, plain_record) => Ok(id),
-            Ok(_) | Err(Signal::Error(_)) => refuse("an error in the new session"),
+            // An error no AL code catches ends the session as any other: the run did not trap it, so it is the signal.
+            Err(Signal::Uncatchable(e)) if self.failed_session_served(&e, timeout_ms, plain_record) => Ok(id),
+            Ok(_) => refuse("an error in the new session"),
+            Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
         }
     }
@@ -291,7 +294,9 @@ impl Session {
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
         // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
         // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
-        let measured_error = match e.exception {
+        // The .NET exception of a `ModuleInfo` read ([`al_builtins::moduleinfo::is_not_found_read`]) by the StartSession
+        // cells of its assumption, without and with a Commit before the read.
+        let measured_error = al_builtins::moduleinfo::is_not_found_read(e) || match e.exception {
             K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
             K::Unknown => e.code == "DB:RecordExists",
             _ => false,

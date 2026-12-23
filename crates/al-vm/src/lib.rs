@@ -2752,12 +2752,12 @@ impl Session {
         }
         // A refusal is noted with tracing off too: it ends the test, and `run.rs` reads where (al-runner issue 5961).
         if matches!(outcome, Err(Signal::Unsupported(_)))
-            || self.fault_trace && matches!(outcome, Err(Signal::Error(_)))
+            || self.fault_trace && outcome.as_ref().is_err_and(|e| e.raised().is_some())
         {
             self.note_fault();
         }
         // An error that leaves the routine takes the routine's frame into its call stack.
-        if let (Err(Signal::Error(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
+        if let (Err(Signal::Error(e) | Signal::Uncatchable(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
             if e.call_stack.is_empty() {
                 self.raised_before = self.error_raised_in.replace(object);
             }

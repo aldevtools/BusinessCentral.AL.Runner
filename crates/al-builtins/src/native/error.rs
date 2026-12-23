@@ -418,12 +418,22 @@ pub enum Signal {
     /// case no corpus test pins). The runner reports the test as not run.
     /// ADR-071: the refusal carries a key (`legacy` for free text) and the text.
     Unsupported(Refusal),
-    /// An error BC raises that no AL code catches (a .NET exception): it passes `asserterror`, a TryFunction and
-    /// `Codeunit.Run`, which match [`Signal::Error`] only, and the test fails with its message.
+    /// An error BC raises that no AL code catches (a .NET exception): it passes `asserterror`, a TryFunction,
+    /// `Codeunit.Run`, a page background task and an isolated event, which match [`Signal::Error`] only, and the test
+    /// fails with its message. A reader that asks whether the code raised at all uses [`Signal::raised`].
     Uncatchable(Box<AlError>),
 }
 
 impl Signal {
+    /// The error BC raised in the code that ran, catchable ([`Signal::Error`]) or not ([`Signal::Uncatchable`]);
+    /// `None` for control flow and a refusal.
+    pub fn raised(&self) -> Option<&AlError> {
+        match self {
+            Signal::Error(e) | Signal::Uncatchable(e) => Some(e),
+            _ => None,
+        }
+    }
+
     /// A refusal from free text (ADR-071 decision 5: the key `legacy`) or a keyed `Refusal`.
     #[cold]
     #[inline(never)]

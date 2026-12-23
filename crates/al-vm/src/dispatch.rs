@@ -467,6 +467,8 @@ impl Session {
             self.events.next_event_args.clear();
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
+                // An isolated event does not contain a `Signal::Uncatchable`: the publisher fails and later subscribers
+                // do not run (assumption `module-info-read-after-failed-lookup`).
                 Err(Signal::Error(e)) if isolate => {
                     // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
                     // is put back, a nested one's too).

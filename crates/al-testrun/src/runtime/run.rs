@@ -1281,11 +1281,11 @@ fn run_codeunit_inner(
                         // ADR-062: a test that lowered its permissions to sets that do not grant everything, and made no
                         // access since that the gate refused, is not run either: no access kind is enforced yet.
                         let result = match result {
-                            Ok(_) | Err(Signal::Error(_)) => match session.permissions_lowered_at_end() {
+                            Err(e) if e.raised().is_none() => Err(e),
+                            result => match session.permissions_lowered_at_end() {
                                 Some(why) => Err(Signal::unsupported(why)),
                                 None => result,
                             },
-                            r => r,
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
@@ -2503,10 +2503,7 @@ fn ended_of(outcome: &Outcome, began: bool) -> Option<Ended> {
 
 /// The AL error a call ended with, if any.
 fn on_run_error<T>(ran: &Result<T, Signal>) -> Option<&AlError> {
-    match ran {
-        Err(Signal::Error(e)) => Some(e),
-        _ => None,
-    }
+    ran.as_ref().err().and_then(Signal::raised)
 }
 
 /// Ends OnRun's time limit when a runner step around OnRun was refused: the watchdog stops and the Sleep budget ends, so
