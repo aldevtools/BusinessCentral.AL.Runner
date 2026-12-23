@@ -27,6 +27,18 @@ pub struct Subscription<'a> {
     pub manual: bool,
 }
 
+/// What leaving out the twins the subscriber's app cannot access gives. The pick of the names over all twins stands only
+/// where none is left out, so a left-out twin is never bound.
+enum AccessPick {
+    /// The app can access every twin.
+    NoneLeftOut,
+    /// Some twin is left out, and the subscriber binds this accessible one.
+    Binds(usize),
+    /// Some twin is left out, and which one the subscriber binds is not measured, or the file's names reach no accessible
+    /// twin (alc rejects that: AL0161, AL0118).
+    NoAnswer,
+}
+
 impl Workspace {
     /// What the publisher name `parts` (namespace segments and name, or one numeric id) of kind `kind` names from `file`, as indexes
     /// into `objects` (the indexes of the program the compile makes).
@@ -50,9 +62,10 @@ impl Workspace {
                 let all = twins.iter().copied().map(index).collect();
                 let named = self.pick_twin(file, kind, parts, &twins, sub);
                 let picked = match self.pick_accessible_twin(file, kind, parts, &twins, sub) {
-                    // Where leaving out the inaccessible twins changes nothing, the pick is that of the names.
-                    Some(object) if named.map(|(n, _)| n) != Some(object) => Some((object, true)),
-                    _ => named,
+                    AccessPick::NoneLeftOut => named,
+                    // Where leaving out the inaccessible twins changes nothing, the mark is that of the names.
+                    AccessPick::Binds(object) => named.filter(|&(n, _)| n == object).or(Some((object, true))),
+                    AccessPick::NoAnswer => None,
                 };
                 match picked {
                     Some((object, false)) => PublisherRef::Picked {
@@ -94,8 +107,7 @@ impl Workspace {
 
     /// The one of `twins` picked when the twins `file`'s app cannot access are no candidates: alc leaves out an
     /// `Access = Internal` object of an app without the grant (twin access cells, corpus PR 2560, not pinned yet;
-    /// a local run on BC 28, minor 5, binds the accessible twin). `None` where every twin is accessible, and where the file's names reach no
-    /// accessible twin (alc rejects that: AL0161, AL0118), which keeps the pick of the names.
+    /// a local run on BC 28, minor 5, binds the accessible twin).
     fn pick_accessible_twin(
         &self,
         file: usize,
@@ -103,7 +115,7 @@ impl Workspace {
         parts: &[String],
         twins: &[usize],
         sub: &Subscription,
-    ) -> Option<usize> {
+    ) -> AccessPick {
         let app = self.files[file].app;
         let accessible: Vec<usize> = twins.iter().copied().filter(|&i| self.accessible(app, i)).collect();
         let f = &self.files[file];
@@ -116,10 +128,17 @@ impl Workspace {
                     || f.usings.iter().any(|u| eq_ns(ns, &Some(u.clone())))
             }
         };
-        if accessible.len() == twins.len() || !accessible.iter().any(|&i| reaches(&self.objects[i].namespace)) {
-            return None;
+        if accessible.len() == twins.len() {
+            return AccessPick::NoneLeftOut;
         }
-        self.pick_twin(file, kind, parts, &accessible, sub).map(|(o, _)| o)
+        // One accessible twin is picked whatever the names say, so they must reach it.
+        if !accessible.iter().any(|&i| reaches(&self.objects[i].namespace)) {
+            return AccessPick::NoAnswer;
+        }
+        match self.pick_twin(file, kind, parts, &accessible, sub) {
+            Some((object, _)) => AccessPick::Binds(object),
+            None => AccessPick::NoAnswer,
+        }
     }
 
     /// Whether code of app `app` can name `object`: its own app's, not `Access = Internal`, or of an app that grants
@@ -231,13 +250,17 @@ impl Workspace {
     /// their TableSubscriber tests) is an `[IntegrationEvent]` the picked twin itself declares, on a twin without an `Access` property. The
     /// twin-table cells (corpus PR 2378, `TwTable*Tests.al`) add, for any number of twins: `[BusinessEvent]`, `[InternalEvent]`, the system event
     /// `OnAfterInsertEvent` (`Insert(true)`), an event a table extension of the twin declares, and an `Access = Internal` twin.
-    /// Other system events, other `Access` values and an event name that is not exactly one procedure are not measured.
+    /// The twin access cells (corpus PR 2560) add `Access = Public` written out. Other system events, other `Access`
+    /// values and an event name that is not exactly one procedure are not measured: BC holds one publisher of a name per
+    /// table (a table extension's second one is AL0819, and a second extension app's is rejected at publish).
     fn table_subscription_beyond_pin(&self, object: usize, event: &str) -> Option<bool> {
-        let internal = match self.access(object) {
-            None => false,
-            Some(a) if a.eq_ignore_ascii_case("Internal") => true,
-            Some(_) => return None,
-        };
+        let access = self.access(object);
+        if let Some(a) = &access
+            && !a.eq_ignore_ascii_case("Internal")
+            && !a.eq_ignore_ascii_case("Public")
+        {
+            return None;
+        }
         let event = event.trim().trim_matches(|c| c == '\'' || c == '"');
         if event.eq_ignore_ascii_case("OnAfterInsertEvent") {
             return Some(true);
@@ -258,7 +281,8 @@ impl Workspace {
         if attribute("BusinessEvent") || attribute("InternalEvent") {
             Some(true)
         } else if attribute("IntegrationEvent") {
-            Some(internal || *owner != object)
+            // The pin writes no `Access` property.
+            Some(access.is_some() || *owner != object)
         } else {
             None
         }
@@ -494,7 +518,7 @@ mod tests {
 
     /// A table subscription other than the measured ones picks none, in a file that would pick: a system event other than
     /// `OnAfterInsertEvent`, an event the picked twin does not declare, a procedure that is no event, a static subscriber, an
-    /// element and an `Access` value other than `Internal`.
+    /// element and an `Access` value other than `Internal` and `Public`.
     #[test]
     fn an_unmeasured_table_subscription_picks_none() {
         let (a_src, b_src) = TABLES;
@@ -530,6 +554,7 @@ mod tests {
         let business_a = "namespace A;\ntable 10 Pub { [BusinessEvent(false)] procedure OnX() begin end; }";
         let raised_internally = "namespace A;\ntable 10 Pub { [InternalEvent(false)] procedure OnX() begin end; }";
         let internal_a = "namespace A;\ntable 10 Pub { Access = Internal; [IntegrationEvent(false, false)] procedure OnX() begin end; }";
+        let public_a = "namespace A;\ntable 10 Pub { Access = Public; [IntegrationEvent(false, false)] procedure OnX() begin end; }";
         let third = [(
             "c.al",
             "namespace C;\ntable 30 Pub { Access = Internal; procedure Other() begin end; }",
@@ -560,9 +585,10 @@ mod tests {
             ),
             (business_a, PING, &third[..], true),
             (internal_a, PING, &third[..], true),
+            (public_a, PING, &third[..], true),
             (raised_internally, PING, &third[..], true),
         ] {
-            let ws = Workspace::load_apps(
+            let mut ws = Workspace::load_apps(
                 vec![
                     app("s", &["a", "b", "c"], &[("s.al", &format!("namespace A;\n{SUB}"))]),
                     app("a", &[], &[("a.al", a_src)]),
@@ -577,9 +603,63 @@ mod tests {
                 ],
                 &Default::default(),
             );
+            // The twin-table cell of an `Internal` twin: app a grants the subscriber's app its internals.
+            ws.internals_granted.extend([("a".into(), "s".into())]);
             let file = ws.files.iter().position(|f| f.path == "s.al").unwrap();
             let got = ws.subscriber_publisher(file, ObjKind::Table, &["Pub".to_string()], &sub);
             assert_eq!(picked(&got), Some((ix(&ws, 10), assumed)), "{sub:?} {got:?}");
+        }
+    }
+
+    /// The twin `s` cannot access: `Access = Internal` in app a, which grants nothing.
+    const CLOSED: &str =
+        "namespace A;\ntable 10 Pub { Access = Internal; [IntegrationEvent(false, false)] procedure OnX() begin end; }";
+
+    /// Twin access cells, corpus PR 2560: whatever the public twin's subscription is, the closed twin is never the answer.
+    /// `Access = Public` written out is the default.
+    #[test]
+    fn a_left_out_twin_is_never_bound() {
+        let public = "namespace B;\ntable 20 Pub { Access = Public; [IntegrationEvent(false, false)] procedure OnX() begin end; }";
+        let bare = "namespace B;\ntable 20 Pub { }";
+        let plain = "namespace B;\ntable 20 Pub { procedure OnX() begin end; }";
+        let ext = |id: u32, event: &str| {
+            format!("namespace E{id};\nusing B;\ntableextension {id} X{id} extends Pub {{ [{event}] procedure OnX() begin end; }}")
+        };
+        // Two apps cannot both declare it on BC (publish rejects the second); the runner loads them, and picks no twin.
+        let twice = [ext(30, "IntegrationEvent(false, false)"), ext(40, "BusinessEvent(false)")];
+        for (header, b_src, exts, served) in [
+            ("namespace A;\nusing B;", public, None, true),
+            ("namespace S;\nusing A;\nusing B;", public, None, true),
+            ("", public, None, true),
+            ("namespace A;\nusing B;", bare, Some(&twice), false),
+            ("namespace A;\nusing B;", bare, None, false),
+            ("namespace A;\nusing B;", plain, None, false),
+            // The file's names reach the closed twin only (alc: AL0161).
+            ("namespace A;", public, None, false),
+        ] {
+            let s_src = format!("{header}\n{SUB}");
+            let ext_src = |i: usize| exts.map(|e| e[i].as_str()).unwrap_or("");
+            let ws = Workspace::load_apps(
+                vec![
+                    app("s", &["a", "b", "e", "f"], &[("s.al", &s_src)]),
+                    app("a", &[], &[("a.al", CLOSED)]),
+                    app("b", &[], &[("b.al", b_src)]),
+                    app("e", &["b"], &[("e.al", ext_src(0))]),
+                    app("f", &["b"], &[("f.al", ext_src(1))]),
+                ],
+                vec![
+                    AppKind::Workspace,
+                    AppKind::Dependency,
+                    AppKind::Dependency,
+                    AppKind::Dependency,
+                    AppKind::Dependency,
+                ],
+                &Default::default(),
+            );
+            let file = ws.files.iter().position(|f| f.path == "s.al").unwrap();
+            let got = ws.subscriber_publisher(file, ObjKind::Table, &["Pub".to_string()], &PING);
+            let public_twin = served.then(|| (ix(&ws, 20), true));
+            assert_eq!(picked(&got), public_twin, "{header:?} {b_src:?} {got:?}");
         }
     }
 
