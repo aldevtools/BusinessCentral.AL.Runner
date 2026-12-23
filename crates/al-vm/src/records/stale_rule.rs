@@ -150,7 +150,8 @@ impl Session {
     /// nothing, a statement-form Delete of a Record variable, a table with a hook and no extension delete trigger or
     /// database trigger. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
     /// record/crud/StaleDeleteTriggers.al, codeunit "SDL Stale Delete"): the version is from the variable's own Insert
-    /// (:261-:298), or its own Modify after that Insert (:221-:258), and exactly one Commit came after it.
+    /// (:261-:298), or its own Modify after that Insert (:221-:258), and exactly one Commit came after it. `true` flags the
+    /// run with the assumption.
     pub(super) fn stale_delete_one_commit(&self, rec: &Rec, i: usize) -> bool {
         let r = rec.borrow();
         let Value::BigInteger(mine) = r.fields[i] else {
@@ -172,7 +173,12 @@ impl Session {
                 && e.source.version == mine
                 && matches!(e.source.how, VersionHow::OwnInsert | VersionHow::OwnModify)
         });
-        own_write && own_insert_or_modify
+        let measured = own_write && own_insert_or_modify;
+        // Here, before a hook runs: a trigger that raises passes through this path too.
+        if measured {
+            assume(Assumption::StaleDeleteTriggersOneCommit);
+        }
+        measured
     }
 
     /// The delete hooks of a `stale_delete_one_commit` Delete ran: refuse if they did what no cell has them do. The
@@ -199,7 +205,6 @@ impl Session {
                 t.name
             ));
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StaleDeleteTriggersOneCommit);
         Ok(())
     }
 
