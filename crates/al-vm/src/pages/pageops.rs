@@ -1081,6 +1081,17 @@ impl Session {
                     if !st.borrow().typed_handler && !st.borrow().open {
                         self.construct_page(st)?;
                     }
+                    // So does a part of that page: its Rec takes the record's values and Blobs, and a temporary record's rows
+                    // (`blob-compare-record-states`, corpus PR 2574).
+                    if self.part_of_a_handlers_page(st) && self.has_source(st) {
+                        let rec = self.page_rec(st);
+                        if rec.borrow().table == r.borrow().table {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::BlobCompareRecordStates,
+                            );
+                            self.typed_handler_record(&rec, r)?;
+                        }
+                    }
                     // Inside a Page-typed modal handler the page holds the record already
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {

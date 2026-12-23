@@ -98,6 +98,12 @@ impl Session {
         self.page_var_not_shown(st) && !st.borrow().ran
     }
 
+    /// A part of the page a Page-typed handler got: that page never opened, so its part shows no row of its own.
+    pub(in crate::pages) fn part_of_a_handlers_page(&self, st: &St) -> bool {
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        !st.borrow().open && host.is_some_and(|h| h.borrow().typed_handler)
+    }
+
     /// Whether the page or one of its page extensions declares trigger `name` (lower case). The extension's trigger runs
     /// after the page's (`page_trigger`), so an open that asks whether OnOpenPage ran code counts both.
     pub(in crate::pages) fn declares_or_ext_declares(&self, st: &St, name: &str) -> bool {
