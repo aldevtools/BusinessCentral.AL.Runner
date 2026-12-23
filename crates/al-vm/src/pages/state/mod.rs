@@ -647,6 +647,9 @@ pub struct PageState {
     /// What the page shows when its view holds no row (`blank_record.rs`, the only writer of the landing states). Set anew by
     /// every open. Private: read it with `no_row()`, write it with `set_no_row` and `drop_held`.
     no_row: NoRow,
+    /// The view held rows when the test's last field or action call on the page showing its blank record ended (`blank_record.rs`
+    /// `page_code_ran`). Private: read it with `blank_view_filled()`; every `set_no_row` clears it.
+    blank_view_filled: bool,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,
@@ -1340,8 +1343,19 @@ impl PageState {
         }
     }
 
+    /// The page shows its blank record over a view that held rows when the test's last field or action call on it ended.
+    pub(in crate::pages) fn blank_view_filled(&self) -> bool {
+        self.blank_view_filled && self.no_row() == NoRow::Blank
+    }
+
+    /// A field or action call of the test on the page ended; `filled`: the page shows its blank record and the view holds rows.
+    pub(in crate::pages) fn set_blank_view_filled(&mut self, filled: bool) {
+        self.blank_view_filled = filled;
+    }
+
     /// Sets the state; a blank or held record is the page showing no row, with no draft.
     pub(in crate::pages) fn set_no_row(&mut self, v: NoRow) {
+        self.blank_view_filled = false;
         if v != NoRow::Off {
             self.cursor = Cursor::None;
             self.draft = false;
