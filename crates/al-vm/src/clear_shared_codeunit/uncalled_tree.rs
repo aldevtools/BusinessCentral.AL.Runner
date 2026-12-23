@@ -76,7 +76,7 @@ enum Runner {
     /// a local procedure, called by its OnRun, all on one instance; that OnRun entered as [`YesNoRun`] says.
     YesNo(YesNoRun),
     /// The "Library - Warehouse" shape ([`Session::library_run`]): a codeunit with no TableNo, no Subtype and not
-    /// SingleInstance runs the holder by `Run` of a codeunit variable in a public procedure.
+    /// SingleInstance runs the holder by `Run` of a codeunit variable in one of its procedures.
     Library(Library),
 }
 
@@ -99,12 +99,6 @@ struct Library {
     held: Held,
     /// The Run's result is used (`if Holder.Run(Row) then`).
     guarded: bool,
-    /// The procedure that runs the holder is called by a public procedure of the library on the same instance
-    /// ("PostInventoryActivity"), which the test calls; else the test calls it.
-    via_public: bool,
-    /// How many local procedures of the test codeunit, on the instance its `[Test]` method runs on, lie between that
-    /// method and the library.
-    test_locals: u8,
 }
 
 /// Which variable of the routine that runs the owner holds the owner ([`RunCaller::held`]).
@@ -145,7 +139,7 @@ fn access(r: &al_ir::Routine) -> Option<Access> {
 /// (:295-301) reaches its ClearAll through the local "RunWithCheck" (:303) and the local "ClearAllVariables" (:314-317).
 /// Each other row changes the facts its comment names: of ClearSharedCodeunitNeverCalledShapes.al (PR 1650: the first rows
 /// at 03b9f669, the rows of its review round at its merge) or of ClearSharedCodeunitCallPaths.al (PR 1723).
-const MEASURED: [Path; 18] = [
+const MEASURED: [Path; 16] = [
     // The base shape (NeverCalled_OwnerClearAll_EveryGlobal :470 to NeverCalled_OwnerRunsInOnRun_ThenHolderRuns :623).
     Path {
         holder: Owner::Plain,
@@ -203,19 +197,16 @@ const MEASURED: [Path; 18] = [
     real_path(3, Runner::YesNo(YesNoRun::TestVariable)),
     // "CNC YesNo Real" (:1468) runs "CNC Holder Real" (:1343, four locals) (RealPath_NeverCalled_* :1086 :1137 :1161).
     real_path(4, Runner::YesNo(YesNoRun::TestVariable)),
-    // Corpus PR 1723, ClearSharedCodeunitCallPaths.al: "CNP Library" (:116-193) runs "CNC Holder Real" from a local of its
-    // public PostAndPrintInventoryActivity (:127-149), called by its public PostInventoryActivity (:122), called by the test
-    // (Library_NeverCalled_* :576 :622 :643, LibraryLocal_* :762) or by two local procedures of it (:686-694,
-    // LibraryViaLocals_* :697 :718 :739).
-    library(Held::RunningLocal, false, true, 0),
-    library(Held::RunningLocal, false, true, 2),
-    // The test calls PostAndPrintInventoryActivity itself (Library_PostAndPrintDirect_OwnerWritesInOnRun :665).
-    library(Held::RunningLocal, false, false, 0),
+    // Corpus PR 1723, ClearSharedCodeunitCallPaths.al: "CNP Library" (:116-193) runs "CNC Holder Real" from a local of a
+    // procedure of it ([`Session::library_run`] has the calls that reach that procedure); "CNP Library Local"
+    // (ClearSharedCodeunitLibraryLocal.al) from a local procedure below two others (LibraryLocalDepth_* :1397-:1565).
+    library(Held::RunningLocal, false),
     // A global of the library holds the holder (PostWithGlobalHolder :151, LibraryGlobalHolder_NeverCalled_OwnerWritesInOnRun
     // :784; :804 is measured too, and refused: the register is called before the second ClearAll).
-    library(Held::HolderGlobal, false, false, 0),
-    // `if WhseActivityPost.Run(Row) then` (PostGuarded :167) after a Commit (LibraryGuarded_*_AfterCommit :1162 :1183).
-    library(Held::RunningLocal, true, false, 0),
+    library(Held::HolderGlobal, false),
+    // `if WhseActivityPost.Run(Row) then` (PostGuarded :167) after a Commit (LibraryGuarded_*_AfterCommit :1162 :1183), and
+    // `Success := WhseActivityPost.Run(Row)` of "CNP Library Local" (LibraryLocalDepth_*).
+    library(Held::RunningLocal, true),
     // `Codeunit.Run(Codeunit::"CNP YesNo Run", Row)` (:196-235) from the test (CodeunitRun_NeverCalled_* :876 :926 :949),
     // and its guarded form after a Commit (CodeunitRunGuarded_NeverCalled_OwnerRunsInOnRun_ThenYesNoRuns_AfterCommit :1205).
     real_path(4, Runner::YesNo(YesNoRun::TestById { guarded: false })),
@@ -237,16 +228,8 @@ const fn real_path(locals: u8, runner: Runner) -> Path {
 }
 
 /// [`real_path`] with four locals, run by a [`Runner::Library`] of these facts.
-const fn library(held: Held, guarded: bool, via_public: bool, test_locals: u8) -> Path {
-    real_path(
-        4,
-        Runner::Library(Library {
-            held,
-            guarded,
-            via_public,
-            test_locals,
-        }),
-    )
+const fn library(held: Held, guarded: bool) -> Path {
+    real_path(4, Runner::Library(Library { held, guarded }))
 }
 
 /// The references to the owner instance when its `Run` begins in a measured path: the one variable that holds it (1650
@@ -585,32 +568,65 @@ impl Session {
             && Session::integration_event_measured(r)
     }
 
-    /// The facts of the "Library - Warehouse" codeunit instance `library` that runs the holder from frame `below`
-    /// ([`Runner::Library`]): `below` a public procedure of it, called by the test or by a public procedure of it on the same
-    /// instance, called by the test; the test its `[Test]` method or a chain of local procedures of the test codeunit on the
-    /// instance that method runs on.
+    /// How the library instance `library` came to run the holder from frame `below` ([`Runner::Library`]). Each call of the
+    /// path is accepted by its kind, however often it repeats; a kind no cell has refuses. From `below` to the test:
+    /// - public and local procedures of the library on that instance (CallPaths.al LibraryLocalDepth_* :1397-:1565,
+    ///   "CNP Library" PostInventoryActivity :122 -> PostAndPrintInventoryActivity :127), the first of them public;
+    /// - at most one public procedure of a table ([`Session::is_table_procedure_call`]) that called it, directly or through
+    ///   an interface variable (LibraryLocalDepth_TableProc_* :1495 :1518, _TableProcInterface_* :1542 :1565; the test
+    ///   calls the library through an interface too, _Interface_* :1444 :1469);
+    /// - local procedures of a test codeunit (LibraryViaLocals_* :697 :718 :739) on the instance its `[Test]` method runs
+    ///   on, and that method.
     fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>, held: Held, guarded: bool) -> Option<Library> {
-        if self.frame_access(below, library, false) != Some(Access::Public) {
+        let of_library = |i: usize| {
+            let access = self.frame_access(i, library, false);
+            matches!(access, Some(Access::Public | Access::Local))
+        };
+        if !of_library(below) {
             return None;
         }
-        let via_public = self.frame_access(below.checked_sub(1)?, library, false) == Some(Access::Public);
-        let top = below.checked_sub(1 + usize::from(via_public))?;
-        let (test_object, test_instance, _) = self.frame_routine(top)?;
-        let mut method = top;
-        while !self.is_test_method_frame(method) {
-            let local_of_test = self.frame_access_on(method, test_object, test_instance, false) == Some(Access::Local);
-            if !local_of_test || self.owner_kind(test_object) != Some(Owner::Test) {
-                return None;
-            }
-            method = method.checked_sub(1)?;
+        let mut entry = below;
+        while entry.checked_sub(1).is_some_and(of_library) {
+            entry -= 1;
         }
-        let (o, inst, _) = self.frame_routine(method)?;
-        (o == test_object && inst == test_instance).then_some(Library {
-            held,
-            guarded,
-            via_public,
-            test_locals: u8::try_from(top - method).ok()?,
+        if self.frame_access(entry, library, false) != Some(Access::Public) {
+            return None;
+        }
+        let mut top = entry.checked_sub(1)?;
+        if self.is_table_procedure_call(top) {
+            top = top.checked_sub(1)?;
+        }
+        self.reached_from_test_method(top).then_some(Library { held, guarded })
+    }
+
+    /// Whether frame `i` runs a public procedure that a table declares, not as an event: the "CNP Pick Journal"
+    /// procedures of LibraryLocalDepth_TableProc_* (ClearSharedCodeunitLibraryLocal.al). The record it runs on is not read.
+    fn is_table_procedure_call(&self, i: usize) -> bool {
+        self.frame_routine(i).is_some_and(|(object, _, routine)| {
+            self.engine.program.objects[object].kind == al_ir::ObjKind::Table
+                && !routine.is_trigger
+                && access(routine) == Some(Access::Public)
         })
+    }
+
+    /// Whether frame `i` is a `[Test]` method, or a local procedure of its test codeunit that the method reaches through
+    /// local procedures on its own instance.
+    fn reached_from_test_method(&self, mut i: usize) -> bool {
+        let Some((test_object, test_instance, _)) = self.frame_routine(i) else {
+            return false;
+        };
+        while !self.is_test_method_frame(i) {
+            let local_of_test = self.frame_access_on(i, test_object, test_instance, false) == Some(Access::Local);
+            let Some(below) = i.checked_sub(1) else {
+                return false;
+            };
+            if !local_of_test || self.owner_kind(test_object) != Some(Owner::Test) {
+                return false;
+            }
+            i = below;
+        }
+        self.frame_routine(i)
+            .is_some_and(|(o, instance, _)| o == test_object && instance == test_instance)
     }
 
     /// The object, the instance and the routine of frame `i`, not run as an event.
