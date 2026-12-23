@@ -30,6 +30,20 @@ codeunit 50100 C {
         exit(R);
     end;
     procedure GetTableNoConnection(): Text begin Cleanup(); exit(GetTableOrder(false)); end;
+    [TryFunction] local procedure TryAssign(var V: Variant) var O: Record \"ALT CRM Order\"; begin V := O; end;
+    local procedure Assigned(): Text
+    var V: Variant; R: Text;
+    begin
+        if TryAssign(V) then R := 'assigned' else R := GetLastErrorText() + '|' + GetLastErrorCode();
+        exit(R + ' ' + Format(V.IsRecord()));
+    end;
+    procedure VariantNoConnection(): Text begin Cleanup(); exit(Assigned()); end;
+    procedure VariantNotDefault(): Text
+    begin
+        Cleanup(); RegisterTableConnection(TableConnectionType::CRM, 'TEST', '@@test@@');
+        exit(Assigned());
+    end;
+    procedure VariantTestConnection(): Text begin Cleanup(); Reg(); exit(Assigned() + ' ' + GetTableOrder(true)); end;
     procedure GetTableTestConnection(): Text begin Cleanup(); Reg(); exit(GetTableOrder(false)); end;
     procedure GetTableTemporary(): Text
     var O: Record \"ALT CRM Order\" temporary; Ref: RecordRef;
@@ -263,4 +277,15 @@ fn get_table_needs_the_default_connection() {
     assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
     assert_eq!(text("GetTableTestConnection"), "2;3;1;");
     assert_eq!(text("GetTableTemporary"), "2");
+}
+
+// Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_VariantGetTable*: the assignment of a plain record to a Variant is a use of the
+// record too. Without the default connection it raises, and the Variant stays unassigned.
+#[test]
+fn a_variant_takes_the_record_only_with_the_default_connection() {
+    for cell in ["VariantNoConnection", "VariantNotDefault"] {
+        assert_eq!(text(cell), format!("{MUST_REGISTER} No"), "{cell}");
+        assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection), "{cell}");
+    }
+    assert_eq!(text("VariantTestConnection"), "assigned Yes 2;3;1;");
 }
