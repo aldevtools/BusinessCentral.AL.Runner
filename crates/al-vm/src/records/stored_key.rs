@@ -29,9 +29,12 @@ impl Session {
     pub(crate) fn secondary_lookup_misses(&self, rec: &Rec, t: &TableDef, row: &[Value]) -> bool {
         let r = rec.borrow();
         r.key != 0
-            && self.engine.program.objects[t.object as usize].table.as_ref().is_some_and(|schema| {
-                crate::decimal_column::secondary_lookup_misses(t, schema, r.key, r.temporary, &r.fields, row)
-            })
+            && self.engine.program.objects[t.object as usize]
+                .table
+                .as_ref()
+                .is_some_and(|schema| {
+                    crate::decimal_column::secondary_lookup_misses(t, schema, r.key, r.temporary, &r.fields, row)
+                })
     }
 
     /// Whether `row` is marked. A mark whose key does not compare with the row's refuses (al-runner issue 7644). A mark stands under the key

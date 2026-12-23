@@ -655,9 +655,7 @@ impl Session {
                 }
                 let mut stored = Self::to_store(rec, view);
                 self.webhook_application_id(&t, rec, &mut stored)?;
-                if let Some(bad) =
-                    self.sql_columns(rec, &t, &mut stored)?
-                {
+                if let Some(bad) = self.sql_columns(rec, &t, &mut stored)? {
                     let shape = InsertShape {
                         auto: auto.is_some(),
                         run,
@@ -933,9 +931,7 @@ impl Session {
                 if let (false, Some(old)) = (rec.borrow().temporary, stored_row.as_deref()) {
                     crate::sqltime::keep_rolled(old, &mut stored, read_rolled)?;
                 }
-                if let Some(bad) =
-                    self.sql_columns(rec, &t, &mut stored)?
-                {
+                if let Some(bad) = self.sql_columns(rec, &t, &mut stored)? {
                     let shape = (caller, stored_row.is_some(), run);
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }

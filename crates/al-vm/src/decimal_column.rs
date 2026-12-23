@@ -6,8 +6,8 @@
 
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
-use al_builtins::value::{RtType, Value};
 use al_builtins::native::Signal;
+use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -93,7 +93,9 @@ pub(crate) fn key_cuts(pk: &[Value]) -> bool {
 /// a write never steps to its own row (cells `Pos_*_Nav` `dc_next_back` -1:1, `dc_next` 1:3, `dc_find_gt` 3, `dc_find_lt` 1; DecimalKeyCutPk.al,
 /// DecimalKeyCutUq.al `find_ge`, `find_le`).
 pub(crate) fn stored_position(t: &TableDef, schema: &al_ir::Table, key: usize, mut pos: Vec<Value>) -> Vec<Value> {
-    let fields = t.keys[key].iter().chain(t.keys[0].iter().filter(|f| !t.keys[key].contains(f)));
+    let fields = t.keys[key]
+        .iter()
+        .chain(t.keys[0].iter().filter(|f| !t.keys[key].contains(f)));
     for (slot, &field) in fields.enumerate() {
         if let Some(c) = pos.get(slot).and_then(|v| key_column(t, schema, field, v)) {
             pos[slot] = c;
@@ -121,7 +123,11 @@ pub(crate) fn secondary_lookup_misses(
         // Measured: a value of more than 20 decimals on either side (the lookup, or the row of a temporary table).
         matches!((fields.get(field), row.get(field)),
             (Some(Value::Decimal(a)), Some(Value::Decimal(b))) if a != b && (cut(a).is_some() || cut(b).is_some()))
-            && if temporary { unique_alone(t, schema, field) } else { key_field(t, schema, field) }
+            && if temporary {
+                unique_alone(t, schema, field)
+            } else {
+                key_field(t, schema, field)
+            }
     });
     if miss {
         assume(Assumption::DecimalColumnCutsTwentyPlaces);
@@ -176,7 +182,10 @@ fn one_value(e: &FilterExpr) -> bool {
 /// The record methods that read the rows of a filter as a set ([`read_filters`]).
 fn set_statement(op: al_builtins::record_op::RecordOp) -> bool {
     use al_builtins::record_op::RecordOp as Op;
-    matches!(op, Op::Count | Op::IsEmpty | Op::CalcSums | Op::ModifyAll | Op::DeleteAll)
+    matches!(
+        op,
+        Op::Count | Op::IsEmpty | Op::CalcSums | Op::ModifyAll | Op::DeleteAll
+    )
 }
 
 /// The filters a stored table's read compares: every value of a filter on a Decimal key field is compared as the column holds it, for every
@@ -221,7 +230,10 @@ fn own_read(t: &TableDef, schema: &al_ir::Table, f: &FieldFilter) -> Result<(), 
     };
     let plain_alone = key > 0
         && fields.as_slice() == [f.field]
-        && schema.fields.get(f.field).is_some_and(|s| s.declared_in == Some(t.object))
+        && schema
+            .fields
+            .get(f.field)
+            .is_some_and(|s| s.declared_in == Some(t.object))
         && schema.key_declared_in.get(key) == Some(&Some(t.object))
         && schema.key_props.get(key).is_some_and(Vec::is_empty);
     if plain_alone {
@@ -268,11 +280,14 @@ impl crate::Session {
     pub(crate) fn decimal_fetch_finds_nothing(&self, rec: &crate::records::Rec, t: &TableDef) -> bool {
         let r = rec.borrow();
         let found = !r.temporary
-            && self.engine.program.objects[t.object as usize].table.as_ref().is_some_and(|schema| {
-                r.filters
-                    .iter()
-                    .any(|f| expr_cuts(&f.expr) && key_field(t, schema, f.field) && whole_key_value(t, f))
-            });
+            && self.engine.program.objects[t.object as usize]
+                .table
+                .as_ref()
+                .is_some_and(|schema| {
+                    r.filters
+                        .iter()
+                        .any(|f| expr_cuts(&f.expr) && key_field(t, schema, f.field) && whole_key_value(t, f))
+                });
         if found {
             assume(Assumption::DecimalColumnCutsTwentyPlaces);
         }
