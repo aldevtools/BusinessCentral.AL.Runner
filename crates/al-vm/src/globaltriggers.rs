@@ -194,9 +194,9 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            let outer = self.events.db_setup_table.replace(table);
+            let outer = self.events.db_setup_ask.replace(self.frames.len());
             let raised = self.raise_global(&call, &mut args);
-            self.events.db_setup_table = outer;
+            self.events.db_setup_ask = outer;
             raised?;
             let on = |v: &Value| matches!(v, Value::Boolean(true));
             setup.insert = on(&args[1]);
