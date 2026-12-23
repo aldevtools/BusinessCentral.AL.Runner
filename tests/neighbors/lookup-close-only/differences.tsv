@@ -14,5 +14,6 @@ NB9 T12::HostRealLike_ActionsCard	ASSUMED relation-lookup-close-only (corpus PR 
 NB9 T13::HostRealLike_TableCode	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al HV_NoteValidate_NewUntouched)
 NB9 T14::TwoFieldKey_First	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al K2_LookupK1_OtherBlank_HostEmpty)
 NB9 T15::TwoFieldKey_Second	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al K2_LookupK2_OtherBlank_HostEmpty)
+NB9 T42::Callee_ReadsRelatedRow	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al B0_BareBaseline_NewRow_Rows1)
 NB9 T46::Callee_KeepsValueInCodeunit	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al B0_BareBaseline_NewRow_Rows1)
 NB9 T47::Callee_InsertsTempRecord	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al B0_BareBaseline_NewRow_Rows1)
