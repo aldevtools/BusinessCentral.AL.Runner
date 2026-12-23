@@ -190,21 +190,6 @@ fn issue_10437_the_extended_table_cells() {
     }
 }
 
-/// A field named through another variable does not compile (AL0166), one pair or several; another element of the
-/// receiver's array does.
-#[test]
-fn issue_10437_a_field_of_another_variable_does_not_compile() {
-    let call = |args: &str| {
-        calling(args)
-            .replace("        V: Integer;\n", "        V: Integer;\n        Other: Record \"MAP Sema Row\";\n")
-    };
-    for args in ["Other.A, 1", "Other.A, 1, B, 2", "A, 1, Other.B, 2"] {
-        assert_ne!(run(&call(args), "30.0")[0].1, Outcome::Pass, "{args}");
-    }
-    assert_ne!(run(&call("Other.A, 1"), "29.0")[0].1, Outcome::Pass);
-    assert_eq!(run(&call("Row.A, 1"), "29.0")[0].1, Outcome::Pass);
-}
-
 /// Over no row, the error of a value the column cannot hold is measured only for a table without code.
 #[test]
 fn issue_10437_an_old_date_over_no_row() {

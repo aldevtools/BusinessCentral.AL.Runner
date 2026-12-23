@@ -1762,6 +1762,35 @@ fn a_recordref_that_is_not_a_local_as_the_record_of_page_run_below_runtime_17_co
 }
 
 // The assumption `modifyall-several-pairs`: the field positions of a ModifyAll with several pairs (compiler 30.0.47).
+/// Corpus PR 2498 cases 6093 to 6095: a field named through another variable does not compile, one pair or several;
+/// another element of the receiver's array does.
+#[test]
+fn modify_all_takes_no_field_of_another_variable() {
+    let table = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }"#;
+    let call = |bc: &str, call: &str| {
+        let body = format!("procedure P() var R: Record T; Other: Record T; Rs: array[2] of Record T; begin {call}; end;");
+        diags_for(bc, &[table, &cu(&body)])
+    };
+    for (bc, text) in [
+        ("30.0", "R.ModifyAll(Other.A, 1)"),
+        ("30.0", "R.ModifyAll(Other.A, 1, B, 2)"),
+        ("30.0", "R.ModifyAll(A, 1, Other.B, 2)"),
+        ("29.0", "R.ModifyAll(Other.A, 1)"),
+        ("30.0", "Rs[1].ModifyAll(Other.A, 1)"),
+    ] {
+        let found = call(bc, text);
+        assert!(found.iter().any(|d| d.contains("AL0166")), "{bc} {text}: {found:?}");
+    }
+    for text in [
+        "R.ModifyAll(R.A, 1)",
+        "R.ModifyAll(A, 1, R.B, 2)",
+        "Rs[1].ModifyAll(Rs[2].A, 1, Rs[2].B, 2)",
+        "with R do ModifyAll(R.A, 1)",
+    ] {
+        assert!(call("30.0", text).is_empty(), "{text}: {:?}", call("30.0", text));
+    }
+}
+
 #[test]
 fn modify_all_with_several_pairs_takes_a_field_once_in_each_field_position() {
     let table = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }"#;
