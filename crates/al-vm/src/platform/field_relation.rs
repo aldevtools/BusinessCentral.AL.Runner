@@ -180,7 +180,7 @@ fn extensions_app(c: &Catalog, table: &Object) -> Option<u32> {
 
 /// The two relation columns of a relation that a tableextension's `modify()` ends in a condition, in no measured shape: a
 /// read, a filter or an order that uses one is refused. The row's other columns do not come from the relation, so they read
-/// (corpus:"LT Y2 Field Row SystemId Tests"/FieldRow_SystemId_FilterAndGetBySystemId scans every Field row).
+/// (corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_FilterAndGetBySystemId scans every Field row).
 fn conditional_modify_unknown(t: &TableDef, what: &str, r: &mut al_data::Row) -> Option<Rest> {
     let whose = format!("{what}, the TableRelation a tableextension adds ends in a condition");
     for id in [21, 22] {
