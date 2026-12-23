@@ -592,7 +592,7 @@ codeunit 70330 "NB LF Tests"
     end;
 
     [Test]
-    procedure NewThenPrevious_KeepsMain()
+    procedure NewThenPrevious_Measured()
     var
         P: TestPage "NB LF Lines";
     begin
@@ -601,11 +601,11 @@ codeunit 70330 "NB LF Tests"
         P.OpenEdit();
         P.New();
         if P.Previous() then;
-        Check(P.Caption(), 'NB LF Lines');
+        Check(P.Caption(), 'NB LF Lines - 0');
     end;
 
     [Test]
-    procedure NewThenFirst_KeepsMain()
+    procedure NewThenFirst_Measured()
     var
         P: TestPage "NB LF Lines";
     begin
@@ -614,11 +614,38 @@ codeunit 70330 "NB LF Tests"
         P.OpenEdit();
         P.New();
         if P.First() then;
-        Check(P.Caption(), 'NB LF Lines');
+        Check(P.Caption(), 'NB LF Lines - 0');
     end;
 
     [Test]
-    procedure OpenEditOverNoRow_First_KeepsMain()
+    procedure OpenEditOverNoRow_ManyReads_Measured()
+    var
+        P: TestPage "NB LF Lines";
+        I: Integer;
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        for I := 1 to 300 do
+            Check(P.Caption(), 'NB LF Lines - 0');
+    end;
+
+    [Test]
+    procedure NewThenManyReads_Measured()
+    var
+        P: TestPage "NB LF Lines";
+        I: Integer;
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        P.New();
+        for I := 1 to 300 do
+            Check(P.Caption(), 'NB LF Lines - 0');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRow_First_Measured()
     var
         P: TestPage "NB LF Lines";
     begin
@@ -626,11 +653,11 @@ codeunit 70330 "NB LF Tests"
         EmptyLines();
         P.OpenEdit();
         if P.First() then;
-        Check(P.Caption(), 'NB LF Lines');
+        Check(P.Caption(), 'NB LF Lines - 0');
     end;
 
     [Test]
-    procedure OpenEditOverNoRow_Last_KeepsMain()
+    procedure OpenEditOverNoRow_Last_Measured()
     var
         P: TestPage "NB LF Lines";
     begin
@@ -638,11 +665,11 @@ codeunit 70330 "NB LF Tests"
         EmptyLines();
         P.OpenEdit();
         if P.Last() then;
-        Check(P.Caption(), 'NB LF Lines');
+        Check(P.Caption(), 'NB LF Lines - 0');
     end;
 
     [Test]
-    procedure OpenEditOverNoRow_Next_KeepsMain()
+    procedure OpenEditOverNoRow_Next_Measured()
     var
         P: TestPage "NB LF Lines";
     begin
@@ -650,11 +677,11 @@ codeunit 70330 "NB LF Tests"
         EmptyLines();
         P.OpenEdit();
         if P.Next() then;
-        Check(P.Caption(), 'NB LF Lines');
+        Check(P.Caption(), 'NB LF Lines - 0');
     end;
 
     [Test]
-    procedure OpenEditOverNoRow_Previous_KeepsMain()
+    procedure OpenEditOverNoRow_Previous_Measured()
     var
         P: TestPage "NB LF Lines";
     begin
@@ -662,11 +689,11 @@ codeunit 70330 "NB LF Tests"
         EmptyLines();
         P.OpenEdit();
         if P.Previous() then;
-        Check(P.Caption(), 'NB LF Lines');
+        Check(P.Caption(), 'NB LF Lines - 0');
     end;
 
     [Test]
-    procedure OpenEditOverNoRow_GoToKey_KeepsMain()
+    procedure OpenEditOverNoRow_GoToKey_Measured()
     var
         P: TestPage "NB LF Lines";
     begin
@@ -674,7 +701,7 @@ codeunit 70330 "NB LF Tests"
         EmptyLines();
         P.OpenEdit();
         if P.GoToKey('R1', 10000) then;
-        Check(P.Caption(), 'NB LF Lines');
+        Check(P.Caption(), 'NB LF Lines - 0');
     end;
 
     local procedure EmptyLines()

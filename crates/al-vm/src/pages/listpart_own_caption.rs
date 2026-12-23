@@ -31,10 +31,12 @@
 //!   - a write on the new line, also a refused one, on a page variable, a key field or Description
 //!     (OpenEdit_New_Set..._Caption): still `- 0`;
 //!   - OpenEdit over no row, before New() or a write: `- 0` too (the first Caption of OpenEdit_EmptyTable_New_Caption and _NoMatch_);
-//!     (no cell moves on that line or on the New() line);
 //!   - SetValue and CurrPage.Caption with a filter on the key, the page's DataCaptionFields or both, SetValue after a move
 //!     and twice, CurrPage.Caption then Next(): the caption, then the key (the _SetValue_ and _CurrPageCaption_ cells);
 //!   - a blank CurrPage.Caption literal is not replaced: ` - R1 ∙ 10000` (OpenView_BlankCurrPageCaption_Caption, _Space).
+//! - corpus PR 2637 (open), the same file: First, Last, Next, Previous and GoToKey on the line OpenEdit over no row stands on
+//!   (then New()) and after New() over no row or rows: a move that leaves that line keeps `- 0`, one that lands on a row
+//!   reads that row's caption. So the gate reads the page's state, not the test's calls.
 //!
 //! The pages and tables of the served cells declare no other trigger and no table extension, nothing subscribes to them, and
 //! their printed fields are one of the shapes `printed_fields_measured` lists, by count, type and value.
@@ -45,8 +47,8 @@
 //!   variable's run, lookup mode, a mode switched by an action, a RunModal whose result is used);
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
-//! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a write of a key field or a
-//!   move on a new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
+//! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a write of a key field on a
+//!   new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
 //!   on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's
 //!   DataCaptionFields and a filter the List rule adds the filter value, which no cell measures; without, both rules read
 //!   the caption alone, as main does);
@@ -66,8 +68,7 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
-use al_builtins::page_op::PageMethod;
-use pinned_shape::{TestCall, code_stmts};
+use pinned_shape::code_stmts;
 
 /// What the page stands on, one variant per measured way to it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -131,9 +132,6 @@ impl Session {
         if shape == Shape::NewAfterOpenEdit && !self.no_key_field_written(st)? {
             return Ok(None);
         }
-        if matches!(shape, Shape::NewAfterOpenEdit | Shape::OpenEditOverNoRow) && !not_moved(st, shape) {
-            return Ok(None);
-        }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let caption_trigger = shape == Shape::CaptionFromOnOpenPage;
@@ -172,34 +170,6 @@ impl Session {
             |&idx| matches!(page.controls[idx].binding, ir::Binding::Field(i) if key.is_some_and(|k| !k.contains(&i))),
         ))
     }
-}
-
-/// Whether the test made no unmeasured call while the page stood on the new line of `shape`. After New() the cells make
-/// only value reads, Caption reads and writes. On the line OpenEdit over no row stands on they make only the open, a filter,
-/// value reads and Caption reads. No cell moves on either line (a move before New() is measured: _Last_, _Middle_).
-fn not_moved(st: &St, shape: Shape) -> bool {
-    let Some(calls) = Session::test_calls(st) else {
-        return false;
-    };
-    if shape == Shape::NewAfterOpenEdit {
-        let new = calls.iter().rposition(|c| *c == TestCall::Page(PageMethod::New));
-        return new.is_some_and(|n| {
-            calls[n + 1..].iter().all(|c| {
-                matches!(
-                    c,
-                    TestCall::Read | TestCall::Write(_) | TestCall::Page(PageMethod::Caption)
-                )
-            })
-        });
-    }
-    calls.iter().all(|c| {
-        matches!(
-            c,
-            TestCall::Read
-                | TestCall::Page(PageMethod::OpenEdit | PageMethod::Caption | PageMethod::Filter)
-                | TestCall::Other(PageMethod::SetFilter)
-        )
-    })
 }
 
 /// The shape the state of page `s` puts it in, whatever its objects declare.
