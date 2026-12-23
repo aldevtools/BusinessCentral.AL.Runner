@@ -435,7 +435,8 @@ impl Session {
         control: usize,
         provider: &St,
     ) -> Result<(), Signal> {
-        if !(self.says_editable_false(provider) && self.has_repeater(provider) && self.chain_outside_pinned_areas(host)) {
+        if !(self.says_editable_false(provider) && self.has_repeater(provider) && self.chain_outside_pinned_areas(host))
+        {
             return Ok(());
         }
         let typed = Self::open_parts_with_hidden(host).into_iter().any(|(i, part)| {
