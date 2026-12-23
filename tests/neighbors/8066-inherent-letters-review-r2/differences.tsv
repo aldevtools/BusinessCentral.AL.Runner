@@ -24,3 +24,6 @@ NR Tests::Rename_MissingRow	ASSUMED error-text-procedure-result,inherent-permiss
 NR Tests::Truncate_Denied_InTry	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NR Tests::Truncate_EmptyTable	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NR Tests::Truncate_NoRow	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
+NR Tests::RefTruncate_NoRowSelected	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
+NR Tests::Truncate_Denied_UnusedTry	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
+NR Tests::Truncate_Allowed_UnusedTry	PINNED corpus:"LT CU Try Tests"/TryInsertThenError_StatementForm (an unused result makes the call ordinary)

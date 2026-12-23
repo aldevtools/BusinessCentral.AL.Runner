@@ -549,4 +549,58 @@ codeunit 78960 "NR Tests"
         Row.DeleteAll(false);
         Error('NR ok');
     end;
+
+    [Test]
+    procedure RefTruncate_NoRowSelected()
+    var
+        Steps: Codeunit "NR Steps";
+    begin
+        Steps.Seed('');
+        Steps.Lower();
+        asserterror RefTruncateNoRow();
+        Error(Steps.Done(''));
+    end;
+
+    local procedure RefTruncateNoRow()
+    var
+        Ref: RecordRef;
+        F: FieldRef;
+    begin
+        Ref.Open(Database::"NR Row");
+        F := Ref.Field(1);
+        F.SetRange(99);
+        Ref.Truncate();
+        Error('NR ok');
+    end;
+
+    [Test]
+    procedure Truncate_Denied_UnusedTry()
+    var
+        Steps: Codeunit "NR Steps";
+    begin
+        Steps.Seed('');
+        Steps.Lower();
+        asserterror TryTruncate();
+        Error(Steps.Done(''));
+    end;
+
+    [Test]
+    procedure Truncate_Allowed_UnusedTry()
+    var
+        Steps: Codeunit "NR Steps";
+        Row: Record "NR Row";
+    begin
+        Steps.Seed('');
+        TryTruncate();
+        if not Row.IsEmpty() then
+            Error('NR rows left');
+    end;
+
+    [TryFunction]
+    local procedure TryTruncate()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.Truncate();
+    end;
 }
