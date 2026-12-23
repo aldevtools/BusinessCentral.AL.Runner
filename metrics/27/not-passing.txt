@@ -4577,10 +4577,7 @@
 79264 Del_EB_TabProcWritesOwn
 79264 Del_EB_WriteThenRead
 79264 Del_EB_WrittenActCopyFilters
-79264 Del_EB_WrittenActFilterGroup2
-79264 Del_EB_WrittenActReset
 79264 Del_EB_WrittenActSetCurrentKey
-79264 Del_EB_WrittenActSetFilter
 79264 Del_T_ActCopyFilters
 79264 Del_T_CuWriteThenRead
 79264 Del_T_ReadWriteRead
@@ -4588,10 +4585,7 @@
 79264 Del_T_TabProcWritesOwn
 79264 Del_T_WriteThenRead
 79264 Del_T_WrittenActCopyFilters
-79264 Del_T_WrittenActFilterGroup2
-79264 Del_T_WrittenActReset
 79264 Del_T_WrittenActSetCurrentKey
-79264 Del_T_WrittenActSetFilter
 79264 Ins_EA_CuWriteThenRead
 79264 Ins_EA_ExtProcPassesOwn
 79264 Ins_EA_ExtProcWritesOwn
@@ -4608,10 +4602,7 @@
 79264 Ins_EB_TabProcWritesOwn
 79264 Ins_EB_WriteThenRead
 79264 Ins_EB_WrittenActCopyFilters
-79264 Ins_EB_WrittenActFilterGroup2
-79264 Ins_EB_WrittenActReset
 79264 Ins_EB_WrittenActSetCurrentKey
-79264 Ins_EB_WrittenActSetFilter
 79264 Ins_T_ActCopyFilters
 79264 Ins_T_CuWriteThenRead
 79264 Ins_T_ReadWriteRead
@@ -4619,9 +4610,7 @@
 79264 Ins_T_TabProcWritesOwn
 79264 Ins_T_WriteThenRead
 79264 Ins_T_WrittenActCopyFilters
-79264 Ins_T_WrittenActReset
 79264 Ins_T_WrittenActSetCurrentKey
-79264 Ins_T_WrittenActSetFilter
 79264 Mod_EA_CuWriteThenRead
 79264 Mod_EA_ExtProcPassesOwn
 79264 Mod_EA_ExtProcWritesOwn
