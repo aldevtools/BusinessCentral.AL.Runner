@@ -428,12 +428,9 @@ impl Session {
 
     fn bg_table(&self, t: &al_data::TableDef) -> BgTable {
         let object = t.object as usize;
-        let id = self.engine.program.objects[object].id;
-        let table_type = &self.engine.object_facts[object].table_type;
-        if id == Some(crate::RECORD_LINK) {
+        if self.engine.program.objects[object].id == Some(crate::RECORD_LINK) {
             BgTable::RecordLink
-        } else if id.is_some_and(|id| id < 2_000_000_000) && matches!(table_type, None | Some(al_ir::TableType::Normal))
-        {
+        } else if self.application_table(object) {
             BgTable::App
         } else {
             BgTable::Other
