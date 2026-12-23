@@ -1999,6 +1999,10 @@ pub struct Field {
     /// A `modify` block of a table extension sets the field's `Caption` or `CaptionML`.
     #[serde(default)]
     pub caption_modified: bool,
+    /// The table extensions (objects) whose `modify` block sets the field's `OptionCaption` or `OptionCaptionML`, in merge
+    /// order: the last one gives the text in `properties`.
+    #[serde(default)]
+    pub option_caption_modified_by: Vec<u32>,
 }
 
 impl Field {
