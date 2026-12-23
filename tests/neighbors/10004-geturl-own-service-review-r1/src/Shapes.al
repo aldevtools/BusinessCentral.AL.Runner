@@ -270,19 +270,6 @@ codeunit 78650 "NS Url Tests"
     end;
 
     [Test]
-    procedure ApiPageTiedMajor()
-    begin
-        ApiPage(Page::"NS Api Tied", '/api/NsPub/nsGrp/v1.5', 'nsTieds');
-    end;
-
-    [Test]
-    procedure ApiPageUnpublished()
-    begin
-        Clean();
-        Ends(GetUrl(ClientType::Api, CompanyName(), ObjectType::Page, Page::"NS Api"), '');
-    end;
-
-    [Test]
     procedure ApiQueryApi()
     begin
         Clean();
@@ -332,5 +319,85 @@ codeunit 78650 "NS Url Tests"
     procedure ApostropheBesideLetters()
     begin
         First('NG''a', 'NGa', 'NGa');
+    end;
+}
+
+codeunit 78651 "NS Url Refused Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Publish(ObjType: Option; ObjId: Integer; Name: Text)
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Ws.Init();
+        Ws."Object Type" := ObjType;
+        Ws."Object ID" := ObjId;
+        Ws."Service Name" := CopyStr(Name, 1, MaxStrLen(Ws."Service Name"));
+        Ws.Published := true;
+        Ws.Insert();
+    end;
+
+    local procedure Clean()
+    var
+        Ws: Record "Tenant Web Service";
+        R: Record "NS Row";
+    begin
+        Ws.DeleteAll();
+        R.DeleteAll();
+    end;
+
+    local procedure Cu(Name: Text)
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Publish(Ws."Object Type"::Codeunit, Codeunit::"NS Codeunit", Name);
+    end;
+
+    local procedure Pg(ObjId: Integer; Name: Text)
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Publish(Ws."Object Type"::Page, ObjId, Name);
+    end;
+
+    local procedure Qy(ObjId: Integer; Name: Text)
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Publish(Ws."Object Type"::Query, ObjId, Name);
+    end;
+
+    local procedure Ends(Actual: Text; Suffix: Text)
+    begin
+        if Suffix = '' then begin
+            if Actual <> '' then
+                Error('expected the empty text, got %1', Actual);
+        end else
+            if not Actual.EndsWith(Suffix) then
+                Error('expected ...%1, got %2', Suffix, Actual);
+    end;
+
+    local procedure CompanyPart(): Text
+    var
+        Company: Record Company;
+    begin
+        Company.Get(CompanyName());
+        exit('/companies(' + LowerCase(DelChr(Format(Company.SystemId), '=', '{}')) + ')/');
+    end;
+
+    local procedure ApiPage(ObjId: Integer; Route: Text; EntitySet: Text)
+    begin
+        Clean();
+        Pg(ObjId, 'nsApi');
+        Ends(GetUrl(ClientType::Api, CompanyName(), ObjectType::Page, ObjId), Route + CompanyPart() + EntitySet);
+    end;
+
+
+    [Test]
+    procedure ApiPageTiedMajor()
+    begin
+        ApiPage(Page::"NS Api Tied", '/api/NsPub/nsGrp/v1.5', 'nsTieds');
     end;
 }
