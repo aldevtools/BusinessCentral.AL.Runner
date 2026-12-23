@@ -2104,6 +2104,8 @@ pub struct ErrorInfoState {
     pub actions: u32,
     /// How the ErrorInfo was built, for `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)`.
     pub built: ErrorInfoBuilt,
+    /// The Message of the copy a measured `FieldError` collected (al-vm `field_error_flag.rs`).
+    pub collected_field_error: Option<String>,
     /// Set only on the copy a measured collection of an Internal ErrorInfo collects (al-builtins
     /// `errorinfo::collect_measured`, from `Error` and `TestField`); every copy keeps it.
     pub collected_internal: Option<CollectedInternal>,
@@ -2119,12 +2121,14 @@ pub struct CollectedInternal {
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and
-/// nothing set after it, or any other way (a Label, a variable, more arguments, a property set, an action added, or the
-/// `CustomDimensions` dictionary handed out). The setters of `errorinfo.rs` make it `Other`.
+/// nothing set after it, only as corpus PR 2462 built one (`Create` with at most the record and field number; Message,
+/// Title, DetailedMessage, DataClassification or ErrorType set), or any other way (another property set, an action added,
+/// more arguments, or the `CustomDimensions` dictionary handed out). The setters of `errorinfo.rs` change it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorInfoBuilt {
     CreateNoMessage,
     CreateLiteral,
+    Measured,
     Other,
 }
 
