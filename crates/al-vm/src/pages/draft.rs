@@ -92,6 +92,10 @@ impl Session {
         if insert_denied {
             return Err(self.new_denied_error(st)?);
         }
+        // After main's own InsertAllowed check: the denial of the API page of the cells (`api_new_denied`).
+        if let Some(denied) = self.api_new_denied(st) {
+            return Err(denied);
+        }
         self.part_new_on_view_host(st)?;
         let (left, origin) = self.traced(st, |s| s.leave_row(st, PageMethod::New));
         if let (Err(Signal::Error(_)), Some("onmodifyrecord")) = (&left, origin.as_deref()) {
@@ -806,8 +810,13 @@ impl Session {
                 return Ok(None);
             }
             // In the save at the first call on a part without a link, a row still stored means a trigger raised it (a Get of
-            // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound).
-            let from_trigger = st.borrow().part_call_saving && self.stored_row(&rec)?.is_some();
+            // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound). The same
+            // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*).
+            let saving = {
+                let st = st.borrow();
+                st.part_call_saving || st.close.saving
+            };
+            let from_trigger = saving && self.stored_row(&rec)?.is_some();
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
@@ -1258,7 +1267,16 @@ impl Session {
             }
             _ => false,
         };
-        if st.borrow().draft && in_row && prev.is_some() && !delayed && non_key {
+        if st.borrow().draft
+            && in_row
+            && prev.is_some()
+            && !delayed
+            && non_key
+            && self
+                .saves_nothing_at_close(st, super::close_save_failed::Route::TestClose)
+                .is_none()
+            && !self.insert_waits_for_close(st)
+        {
             self.insert_at_second_control(st, setting_value)?;
             self.inserted_outside_view(st, idx)?;
         }

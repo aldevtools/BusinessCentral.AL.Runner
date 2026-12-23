@@ -1013,6 +1013,9 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// The failure of the `New()` this page answered was the API denial of `pages/close_save_failed.rs` (`api_new_denied`),
+    /// not an error of main's own checks.
+    pub new_denied_by_rule: bool,
     /// OnInit of the page or of an extension wrote a filter of Rec (`Record::filter_generation` moved): no cell does, so the page
     /// keeps main's text for every read (`filter_reading_opened`).
     pub init_wrote_filters: bool,

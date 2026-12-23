@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::close_save_failed::Route;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -29,7 +30,9 @@ impl Session {
                 self.engine.object_facts[object].page_type_lower(),
                 "navigatepage" | "cardpart" | "listpart"
             );
-        let action = if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
+        let action = if let Some(action) = self.saves_nothing_at_close(st, Route::TestClose) {
+            action
+        } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
             "OK"
         } else {
             "Cancel"
@@ -314,15 +317,24 @@ impl Session {
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
-        let save = self.close_denied_modify(st).and_then(|()| self.close_save_row(st));
+        let route = match (test_close, swallow_save_errors && via_action) {
+            (true, _) => Route::TestClose,
+            (false, true) => Route::Builtin,
+            (false, false) => Route::Other,
+        };
+        let save = self
+            .close_denied_modify(st)
+            .and_then(|()| self.close_save_row(st, route));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
         }
         match save {
+            Err(Signal::Error(e)) if swallow_save_errors && self.closes_despite_failed_save(st, action, &e) => {}
             Err(Signal::Error(e)) if swallow_save_errors => {
                 self.refuse_page_run_save_error_at_action(page_run, st, &e)?;
                 al_builtins::native::refuse_unpinned_text(&e, "The error list of a page row")?;
                 let key_ctl = self.key_control(st);
+                self.after_failed_builtin_save(st, &e)?;
                 st.borrow_mut().errors.push((key_ctl, e.message));
                 return Ok(Value::Null);
             }
