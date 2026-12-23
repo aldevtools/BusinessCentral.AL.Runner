@@ -86,6 +86,9 @@ fn number_trim(s: &str) -> &str {
 /// A whole number as AsTime reads it: 0 is `0T`, and `n` is the time `n - 1` milliseconds after midnight.
 fn time_of(n: i64) -> Result<Value, Signal> {
     const MILLISECONDS_PER_DAY: i64 = 86_400_000;
+    if n > i64::from(i32::MAX) {
+        return unsupported("AsTime of a number past the Integer range (not pinned)");
+    }
     measured();
     match n {
         0..=MILLISECONDS_PER_DAY => Ok(Value::Time(n)),
