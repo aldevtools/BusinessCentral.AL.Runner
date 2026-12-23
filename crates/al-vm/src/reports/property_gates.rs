@@ -24,6 +24,13 @@ pub(crate) fn save_as_declaration_refusals(schema: &super::Schema) -> Result<(),
 }
 
 impl crate::Session {
+    /// Marks a use of `inst` under each assumption its report's properties run under, so that also a use that never
+    /// reaches the data items is flagged.
+    pub(super) fn report_property_uses_assumed(&self, inst: &super::Inst) {
+        self.dataset_limit_assumed(inst);
+        self.excel_sheets_assumed(inst);
+    }
+
     /// The languages and regions of a SaveAs that are pinned (`report_save_core` says where each is measured); `language`
     /// and region are those the variable set.
     pub(crate) fn save_culture_refusals(

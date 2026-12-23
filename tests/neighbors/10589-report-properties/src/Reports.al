@@ -373,3 +373,56 @@ reportextension 77229 "NB RP Zero Extension" extends "NB RP Zero Extended"
         }
     }
 }
+
+report 77229 "NB RP Paged Excel"
+{
+    UsageCategory = None;
+    MaximumDatasetSize = 2;
+    DefaultRenderingLayout = Sheet;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(Sheet)
+        {
+            Type = Excel;
+            LayoutFile = 'Multi.xlsx';
+        }
+    }
+}
+
+report 77230 "NB RP Paged Error"
+{
+    UsageCategory = None;
+    MaximumDatasetSize = 2;
+    DefaultRenderingLayout = Doc;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(Doc)
+        {
+            Type = Word;
+            LayoutFile = 'Probe.docx';
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Error('NB RP before the data items');
+    end;
+}

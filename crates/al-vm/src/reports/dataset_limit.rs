@@ -4,6 +4,7 @@
 //! through [`Assumption::ReportMaximumDatasetSize`].
 
 use al_builtins::assumptions::{self, Assumption};
+use al_builtins::native::AlError;
 
 use super::{Run, Schema};
 use crate::{Session, Signal};
@@ -12,8 +13,7 @@ use crate::{Session, Signal};
 const REFUSED: &str = "report property maximumdatasetsize is not supported yet";
 
 impl Session {
-    /// Marks a use of `inst`, a report with the property: called with [`Session::excel_sheets_assumed`], so also a use
-    /// that never reaches the data items is flagged.
+    /// Marks a use of `inst`, a report with the property ([`Session::report_property_uses_assumed`]).
     pub(super) fn dataset_limit_assumed(&self, inst: &super::Inst) {
         let object = inst.borrow().object as usize;
         let declared = self.engine.program.objects[object].report.as_ref();
@@ -27,20 +27,39 @@ impl Session {
     pub(super) fn dataset_limit_start(&mut self, run: &Run, schema: &Schema) -> Result<(), Signal> {
         let extended =
             (0..run.exts.len()).any(|k| run.ext_ir(k).is_some_and(|x| !x.adds.is_empty() || !x.added.is_empty()));
-        match schema.report().dataset_limit {
-            Some(limit) if limit > 0 && extended => Err(Signal::unsupported(format!(
-                "Report \"{}\" (limit {limit}): {REFUSED}",
-                schema.name()
-            ))),
-            _ => Ok(()),
+        if !extended {
+            return Ok(());
         }
+        refuse_under_limit(schema, |limit| format!("Report \"{}\" (limit {limit})", schema.name()))
     }
 
     /// The two output forms of a report with a limit that stay refused: a `SaveAs*` to a file (no cell ran one) and the
     /// request page's `SaveAsXml` (its two cells disagree on whether the limit applies).
     pub(crate) fn dataset_limit_refuses_output(&self, schema: &Schema) -> Result<(), Signal> {
-        match schema.report().dataset_limit {
-            Some(limit) if limit > 0 => Err(Signal::unsupported(format!("Report \"{}\": {REFUSED}", schema.name()))),
+        refuse_under_limit(schema, |_| format!("Report \"{}\"", schema.name()))
+    }
+
+    /// An AL error of the run of a request page save. The cancel leaves the handler and the run (corpus-pr2582:"LT MDS Tests",
+    /// the request page's `SaveAsPdf` and `SaveAsExcel`); what a handler sees of any other error is not pinned.
+    pub(crate) fn page_save_error(&mut self, e: Box<AlError>) -> Signal {
+        if is_cancel(&e.code) {
+            self.report.page_save_cancel = true;
+            return Signal::Error(e);
+        }
+        Signal::unsupported(format!(
+            "an error in a request page save run (what the handler sees is not pinned): {}",
+            e.message
+        ))
+    }
+
+    /// At the end of a request page handler: a handler that caught the cancel of its save has no cell.
+    pub(crate) fn page_save_cancel_caught<T>(&mut self, handled: &Result<T, Signal>) -> Result<(), Signal> {
+        let raised = std::mem::take(&mut self.report.page_save_cancel);
+        match handled {
+            Err(Signal::Error(e)) if is_cancel(&e.code) => Ok(()),
+            _ if raised => Err(Signal::unsupported(format!(
+                "a request page handler that catches the cancel of its save: {REFUSED}"
+            ))),
             _ => Ok(()),
         }
     }
@@ -63,6 +82,14 @@ impl Session {
             self.count_dataset_row(run)?;
         }
         Ok(())
+    }
+}
+
+/// Refuses a report with a limit above 0, named by `at`.
+fn refuse_under_limit(schema: &Schema, at: impl FnOnce(u32) -> String) -> Result<(), Signal> {
+    match schema.report().dataset_limit {
+        Some(limit) if limit > 0 => Err(Signal::unsupported(format!("{}: {REFUSED}", at(limit)))),
+        _ => Ok(()),
     }
 }
 

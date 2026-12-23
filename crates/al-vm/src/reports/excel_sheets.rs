@@ -114,8 +114,7 @@ impl Session {
         self.report.fresh_receiver = outer_fresh;
         // A method on a report variable rests on the assumption also when it reads no schema (`Language`).
         if let Some(Value::Codeunit(on)) = &on {
-            self.dataset_limit_assumed(on);
-            self.excel_sheets_assumed(on);
+            self.report_property_uses_assumed(on);
         }
         self.note_report_method(on, &inst);
         r

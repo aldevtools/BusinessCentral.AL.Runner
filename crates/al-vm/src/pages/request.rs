@@ -383,6 +383,10 @@ impl Session {
             s.call(hobject, hroutine, hinst, vec![page_value(&st)])
         });
         self.ui_state.page_handler_depth -= 1;
+        if let Err(refused) = self.page_save_cancel_caught(&handled) {
+            self.mark_closed(&st);
+            return Err(refused);
+        }
         if let Err(e) = handled {
             let open = st.borrow().open;
             if let (Signal::Error(err), true) = (&e, open) {
@@ -689,12 +693,7 @@ impl Session {
         match ran {
             Ok(true) => {}
             Ok(false) => return unsupported("CurrReport.Quit during a SaveAsXml (not pinned)"),
-            Err(Signal::Error(e)) => {
-                return unsupported(format!(
-                    "an error in a SaveAsXml run (what the handler sees is not pinned): {}",
-                    e.message
-                ));
-            }
+            Err(Signal::Error(e)) => return Err(self.page_save_error(e)),
             Err(other) => return Err(other),
         }
         Ok((written.expect("a request page run has a dataset"), run))
