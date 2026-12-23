@@ -1,0 +1,51 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="LT11286N Tests">
+    <body>
+      <group id="body">
+        <trans-unit id="PageExtension 3187682065 - Method 2303980440 - NamedType 1823043340" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 3187682065">
+          <source>Page ext label</source>
+          <target state="translated">Page ext label [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension LT11286N Card Ext - Method PageExtLabel - NamedType PageExtLbl</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 465386649 - NamedType 4155328967" size-unit="char" translate="yes" xml:space="preserve" al-object-target="TableExtension 465386649">
+          <source>Other global</source>
+          <target state="translated">Other global [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Other Ext - NamedType OtherGlobalLbl</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 465386649 - Method 2109281758 - NamedType 3706937354" size-unit="char" translate="yes" xml:space="preserve" al-object-target="TableExtension 465386649">
+          <source>Other local</source>
+          <target state="translated">Other local [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Other Ext - Method OtherLabel - NamedType OtherLbl</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 465386649 - Field 1743340046 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 1472451988">
+          <source>XPlain cap</source>
+          <target state="translated">XPlain cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Other Ext - Field XPlain - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 465386649 - Change 3091428494 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 1472451988">
+          <source>OneMod modcap</source>
+          <target state="translated">OneMod modcap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Other Ext - Change OneMod - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 465386649 - Change 401378670 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 1472451988">
+          <source>TwoMod modcap two</source>
+          <target state="translated">TwoMod modcap two [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Other Ext - Change TwoMod - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="ReportExtension 3697683680 - NamedType 4125304624" size-unit="char" translate="yes" xml:space="preserve" al-object-target="ReportExtension 3697683680">
+          <source>Report ext label</source>
+          <target state="translated">Report ext label [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">ReportExtension LT11286N Rep Ext - NamedType RepExtLbl</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>
