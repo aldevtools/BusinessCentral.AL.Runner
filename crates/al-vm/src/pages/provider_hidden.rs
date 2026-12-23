@@ -141,10 +141,11 @@ impl Session {
             && self.chain_outside_pinned_areas(&host)
     }
 
-    /// A read-only CardPart Provider declared in `area(FactBoxes)` of a Card, Document or ListPlus, edit mode: over no rows of
-    /// a stored host row BC runs its blank record triggers, as for a `read_only_chain_part`, whether the test opened the
-    /// host or a handler was handed it (assumption provider-chain-read-only-part-new-record; neighbor
-    /// `provider-cardpart-hosts`, `{Card,Doc,LP}_{Test,Run,Modal}_z*`).
+    /// A read-only CardPart Provider declared in `area(FactBoxes)` of a Card, Document, ListPlus, List or Worksheet, edit or
+    /// view mode: over no rows of a stored host row BC runs its blank record triggers, as for a `read_only_chain_part`,
+    /// whether the test opened the host or a handler was handed it (assumption
+    /// provider-chain-read-only-part-new-record; neighbor `provider-cardpart-hosts`, `*_{Test,Run,Modal,View}_z*` and
+    /// `{Card,Doc,LP}_Trap_z*`).
     pub(super) fn read_only_factbox_card_provider(&self, st: &St) -> bool {
         let Some((host, idx)) = st
             .borrow()
@@ -157,7 +158,7 @@ impl Session {
         let (object, part) = (host.borrow().object as usize, st.borrow().object as usize);
         let engine = self.engine();
         let control = &page_of(&engine, &host).controls[idx];
-        st.borrow().mode == PageMode::Edit
+        matches!(st.borrow().mode, PageMode::Edit | PageMode::View)
             && self.says_editable_false(st)
             && self.engine.object_facts[part].page_type_lower() == "cardpart"
             && control.factbox
@@ -165,7 +166,13 @@ impl Session {
             && self.part_is_provider(&host, idx)
             && matches!(
                 self.engine.object_facts[object].page_type,
-                Some(ir::PageType::Card | ir::PageType::Document | ir::PageType::ListPlus)
+                Some(
+                    ir::PageType::Card
+                        | ir::PageType::Document
+                        | ir::PageType::ListPlus
+                        | ir::PageType::List
+                        | ir::PageType::Worksheet
+                )
             )
     }
 

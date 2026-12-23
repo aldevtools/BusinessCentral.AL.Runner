@@ -43,3 +43,19 @@ page 50212 "CH LPNN" { PageType = ListPlus; SourceTable = "CH Head";
  layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } area(FactBoxes) { part(Lines; "CH LinesCPNN") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } part(Detail; "CH DetRO") { ApplicationArea = All; Provider = Lines; SubPageLink = "Line Ref" = field("Line No."); } } }
  trigger OnAfterGetCurrRecord() var L: Codeunit "CH Log"; begin L.Add('host-row(' + Rec."No." + ')'); end;
  trigger OnInsertRecord(B: Boolean): Boolean var L: Codeunit "CH Log"; begin L.Add('h-insrec'); exit(true); end; }
+page 50203 "CH Lst" { PageType = List; SourceTable = "CH Head";
+ layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } area(FactBoxes) { part(Lines; "CH LinesCP") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } part(Detail; "CH DetRO") { ApplicationArea = All; Provider = Lines; SubPageLink = "Line Ref" = field("Line No."); } } }
+ trigger OnAfterGetCurrRecord() var L: Codeunit "CH Log"; begin L.Add('host-row(' + Rec."No." + ')'); end;
+ trigger OnInsertRecord(B: Boolean): Boolean var L: Codeunit "CH Log"; begin L.Add('h-insrec'); exit(true); end; }
+page 50213 "CH LstNN" { PageType = List; SourceTable = "CH Head";
+ layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } area(FactBoxes) { part(Lines; "CH LinesCPNN") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } part(Detail; "CH DetRO") { ApplicationArea = All; Provider = Lines; SubPageLink = "Line Ref" = field("Line No."); } } }
+ trigger OnAfterGetCurrRecord() var L: Codeunit "CH Log"; begin L.Add('host-row(' + Rec."No." + ')'); end;
+ trigger OnInsertRecord(B: Boolean): Boolean var L: Codeunit "CH Log"; begin L.Add('h-insrec'); exit(true); end; }
+page 50204 "CH WS" { PageType = Worksheet; SourceTable = "CH Head";
+ layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } area(FactBoxes) { part(Lines; "CH LinesCP") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } part(Detail; "CH DetRO") { ApplicationArea = All; Provider = Lines; SubPageLink = "Line Ref" = field("Line No."); } } }
+ trigger OnAfterGetCurrRecord() var L: Codeunit "CH Log"; begin L.Add('host-row(' + Rec."No." + ')'); end;
+ trigger OnInsertRecord(B: Boolean): Boolean var L: Codeunit "CH Log"; begin L.Add('h-insrec'); exit(true); end; }
+page 50214 "CH WSNN" { PageType = Worksheet; SourceTable = "CH Head";
+ layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } area(FactBoxes) { part(Lines; "CH LinesCPNN") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); } part(Detail; "CH DetRO") { ApplicationArea = All; Provider = Lines; SubPageLink = "Line Ref" = field("Line No."); } } }
+ trigger OnAfterGetCurrRecord() var L: Codeunit "CH Log"; begin L.Add('host-row(' + Rec."No." + ')'); end;
+ trigger OnInsertRecord(B: Boolean): Boolean var L: Codeunit "CH Log"; begin L.Add('h-insrec'); exit(true); end; }
