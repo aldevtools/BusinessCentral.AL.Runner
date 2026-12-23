@@ -570,8 +570,9 @@ impl Session {
 
     /// Whether an action's ask of `part` on `host`, opened on `route`, is in the shape the cells agree on, whatever the
     /// pages' code is:
-    /// - a CardPart with no parts of its own, no row or find trigger and no event subscriber, the host's only such part that
-    ///   has one (a part with a trigger of its own, or beside one, is served only as a measured cell's pages);
+    /// - a CardPart with no parts of its own;
+    /// - no direct part of the host, this one included, with a row or find trigger or an event subscriber (such a part is
+    ///   served only as a measured cell's pages);
     /// - the part shown when the host opened, or, on a Document after OpenEdit, shown later (NST_ExtDoc_AGCR_UpdFalse_
     ///   GoTo_PartFollowsRow);
     /// - a host page type, source and route of `routes`;
