@@ -475,11 +475,12 @@ pub(crate) fn measured_subscriber(event: Option<BlobEvent>, manual: bool) -> boo
 /// subscriber takes the copy [`Argument::measured_call`] measures (PR 1387 :1792 a codeunit's IntegrationEvent with a by-value
 /// record, :1870 a BusinessEvent, :1922 IncludeSender, :1974 a table's IntegrationEvent).
 ///
-/// The publisher's parameter keeps the caller's Blobs, and each subscriber's by-value parameter takes its own content when
+/// The publisher's Record parameter (not a Variant: `into_variant`) keeps the caller's Blobs, and each subscriber's by-value parameter takes its own content when
 /// the subscriber is called: the second subscriber shows what the first one wrote into the caller's record through a `var`
 /// parameter (`blob-compare-record-states`, corpus PR 2574).
-pub(crate) fn publisher_copy(measured: bool, source: &Rc<RefCell<RecordState>>, copy: &Value) {
+pub(crate) fn publisher_copy(measured: bool, into_variant: bool, source: &Rc<RefCell<RecordState>>, copy: &Value) {
     if let Value::Record(c) = copy
+        && !into_variant
         && !source.borrow().fields.is_shared()
     {
         for (own, callers) in (&mut c.borrow_mut().fields).into_iter().zip(&source.borrow().fields) {

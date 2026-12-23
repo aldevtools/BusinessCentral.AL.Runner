@@ -2843,14 +2843,27 @@ impl Session {
                 // Pinned for a Page-typed handler that calls SetRecord (Saved Segment Criteria List: ReuseCriteria reads the record it passed):
                 // corpus:"LT THR Tests"/RunModalWithRecord_HandlerSetRecord_LookupOK, with Cancel and with no
                 // SetRecord as the contrast (:RunModalWithRecord_HandlerSetRecord_Cancel, :RunModalWithRecord_NoSetRecord_LookupOK).
-                let lookup_ok = matches!(v, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK"));
-                if let (true, Some(r), true) = (lookup_ok, &record, self.has_source(st)) {
+                // OK, Yes, No and LookupCancel hand it back too, and a call as a statement hands nothing back, whatever the
+                // answer (`blob-compare-record-states`, corpus PR 2574: values and Blobs).
+                let answer = match v {
+                    Value::Option(n, m) => m.get(*n as usize).map_or("", String::as_str),
+                    _ => "",
+                };
+                let pinned = answer == "LookupOK" && !st.borrow().statement_run;
+                let handed_back =
+                    matches!(answer, "OK" | "LookupOK" | "LookupCancel" | "Yes" | "No") && !st.borrow().statement_run;
+                if let (true, Some(r), true) = (handed_back, &record, self.has_source(st)) {
                     let page_rec = self.page_rec(st);
                     if page_rec.borrow().table == r.borrow().table
                         && page_rec.borrow().fields.len() == r.borrow().fields.len()
                     {
                         let fields = page_rec.borrow().fields.clone();
                         if !Value::all_identical(&fields, &r.borrow().fields) {
+                            if !pinned {
+                                al_builtins::assumptions::assume(
+                                    al_builtins::assumptions::Assumption::BlobCompareRecordStates,
+                                );
+                            }
                             r.borrow_mut().fields = fields;
                         }
                     }
