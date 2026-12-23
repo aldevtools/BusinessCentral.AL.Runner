@@ -2831,20 +2831,13 @@ impl Session {
     /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
     /// German text for Code are not pinned and are refused.
     pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
-        let kind = if code { "NavCode" } else { "NavText" };
-        match (self.global_language(), code) {
-            (1033, _) => crate::transactions::al_error_code(
-                &format!(
-                    "The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.{kind} value."
-                ),
-                "TypeConversion",
-            ),
-            (1031, false) => crate::transactions::al_error_code(
-                "Der Ausdruck Microsoft.Dynamics.Nav.Runtime.NavIndirectValue kann nicht in einen Microsoft.Dynamics.Nav.Runtime.NavText-Wert typkonvertiert werden.",
-                "TypeConversion",
-            ),
-            (lang, _) => Signal::unsupported(format!(
-                "the TypeConversion text of a Variant into {kind} in language {lang} (not pinned)"
+        let lang = self.global_language();
+        // Danish is measured for a held Option field only; any other content keeps the refusal there.
+        match al_builtins::conv::text_conversion_text(lang, code).filter(|_| lang != 1030) {
+            Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
+            None => Signal::unsupported(format!(
+                "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",
+                if code { "NavCode" } else { "NavText" }
             )),
         }
     }
