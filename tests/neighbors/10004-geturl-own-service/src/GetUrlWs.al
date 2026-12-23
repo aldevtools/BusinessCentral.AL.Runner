@@ -173,6 +173,86 @@ codeunit 78627 "NG Ws Url Tests"
     end;
 
     [Test]
+    procedure ThreePublishedServices()
+    begin
+        Clean();
+        Cu('NGMike'); Cu('NGZulu'); Cu('NGAlpha'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit"), '/Codeunit/NGAlpha');
+    end;
+
+    [Test]
+    procedure ServicesDifferingInCase()
+    begin
+        Clean();
+        Cu('NGZeta'); Cu('NGbeta'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit"), '/Codeunit/NGbeta');
+    end;
+
+    [Test]
+    procedure ServicesWithNumbers()
+    begin
+        Clean();
+        Cu('NGSvc2'); Cu('NGSvc10'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit"), '/Codeunit/NGSvc10');
+    end;
+
+    [Test]
+    procedure PublishedLater()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Clean();
+        Publish(Ws."Object Type"::Codeunit, Codeunit::"NG Ws Codeunit", 'NGZulu', false); Cu('NGAlpha'); Ws.Get(Ws."Object Type"::Codeunit, 'NGZulu'); Ws.Published := true; Ws.Modify(); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit"), '/Codeunit/NGAlpha');
+    end;
+
+    [Test]
+    procedure TwoPublishedPages()
+    begin
+        Clean();
+        Pg(Page::"NG Ws List", 'NGZulu'); Pg(Page::"NG Ws List", 'NGAlpha'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Page, Page::"NG Ws List"), '/Page/NGAlpha'); Ends(GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Page, Page::"NG Ws List"), '/NGAlpha');
+    end;
+
+    [Test]
+    procedure OneUnpublishedOnePublishedPage()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Clean();
+        Publish(Ws."Object Type"::Page, Page::"NG Ws List", 'NGAlpha', false); Pg(Page::"NG Ws List", 'NGZulu'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Page, Page::"NG Ws List"), '/Page/NGZulu');
+    end;
+
+    [Test]
+    procedure TwoUnpublishedPages()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Clean();
+        Publish(Ws."Object Type"::Page, Page::"NG Ws List", 'NGAlpha', false); Publish(Ws."Object Type"::Page, Page::"NG Ws List", 'NGZulu', false); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Page, Page::"NG Ws List"), '');
+    end;
+
+    [Test]
+    procedure TwoPublishedPagesRecord()
+    var
+        R: Record "NG Ws Row";
+    begin
+        Clean();
+        Pg(Page::"NG Ws List", 'NGZulu'); Pg(Page::"NG Ws List", 'NGAlpha'); R.Id := 7; R.Insert(); Ends(GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Page, Page::"NG Ws List", R), '/NGAlpha(7)');
+    end;
+
+    [Test]
+    procedure TwoPublishedQueries()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Clean();
+        Publish(Ws."Object Type"::Query, Query::"NG Ws Query", 'NGZulu', true); Publish(Ws."Object Type"::Query, Query::"NG Ws Query", 'NGAlpha', true); Ends(GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Query, Query::"NG Ws Query"), '/NGAlpha');
+    end;
+
+    [Test]
+    procedure NameWithDigitAfterBlank()
+    begin
+        Clean();
+        Cu('NG 2a'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit"), '/Codeunit/NG_2a');
+    end;
+
+    [Test]
     procedure UnpublishedPage()
     var
         Ws: Record "Tenant Web Service";

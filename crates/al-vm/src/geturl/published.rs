@@ -7,7 +7,7 @@
 //! Entry: `Session::published_service_form`.
 
 use super::base::Base;
-use super::{encode, member, stored_record_var};
+use super::{encode, member, odata_root, stored_record_var};
 use crate::Session;
 use crate::platform::seed::ServiceTable;
 use al_builtins::assumptions::{Assumption, assume};
@@ -25,8 +25,9 @@ const QUERY: i32 = 9;
 enum Service {
     /// A fresh tenant's Web Service row, and no Tenant Web Service row.
     Seeded(String),
-    /// Exactly one published Tenant Web Service row, and no Web Service row.
-    Tenant(String),
+    /// The published Tenant Web Service row that answers, and no Web Service row. `true` when the object has other rows
+    /// too.
+    Tenant(String, bool),
     /// Tenant Web Service rows, none published.
     Unpublished,
 }
@@ -59,8 +60,9 @@ fn url_name(name: &str) -> Option<String> {
 }
 
 impl Session {
-    /// The answer for the object `id` of Object Type `ty` that a row names, or `None` (refused: two published rows, a row
-    /// with another column set, a Web Service row a fresh tenant does not have, and every unmeasured company or argument).
+    /// The answer for the object `id` of Object Type `ty` that a row names, or `None` (refused: a row with another column
+    /// set, a Web Service row a fresh tenant does not have, several rows of a query, and every unmeasured company or
+    /// argument).
     pub(super) fn published_service_form(
         &mut self,
         base: &Base,
@@ -95,7 +97,7 @@ impl Session {
     /// The one rule that picks the service of an object from its rows.
     fn named_service(&self, ty: i32, id: i32) -> Result<Option<Service>, Signal> {
         let web = self.service_rows(ServiceTable::WebService, ty, id)?;
-        let mut tenant = self.service_rows(ServiceTable::TenantWebService, ty, id)?;
+        let tenant = self.service_rows(ServiceTable::TenantWebService, ty, id)?;
         if web.iter().chain(&tenant).any(|r| !r.blank_else) {
             return Ok(None);
         }
@@ -116,15 +118,16 @@ impl Session {
         if self.compiled_object(kind, id).is_none() {
             return Ok(None);
         }
-        let rows = tenant.len();
-        tenant.retain(|r| r.published);
-        Ok(match tenant.len() {
-            // Unpublished rows are measured for a codeunit (GetUrlPublishedOwnObject `Codeunit_NotPublished_And_Deleted`,
-            // `TwoServices_OfOneCodeunit`). Two published rows are not served: the one measured cell does not tell the
-            // primary key order from the insert order.
-            0 if ty == CODEUNIT => Some(Service::Unpublished),
-            1 if rows == 1 || ty == CODEUNIT => url_name(&tenant[0].name).map(Service::Tenant),
-            _ => None,
+        // Several rows are measured for a codeunit and a page (GetUrlPublishedOwnObject `SeveralServices_OfOneCodeunit`,
+        // `SeveralServices_OfOnePage`), not for a query.
+        if ty == QUERY && tenant.len() > 1 {
+            return Ok(None);
+        }
+        // The rows come in primary key order: the first published Service Name answers, whatever was inserted or
+        // published first.
+        Ok(match tenant.iter().find(|r| r.published) {
+            Some(row) => url_name(&row.name).map(|n| Service::Tenant(n, tenant.len() > 1)),
+            None => (ty == CODEUNIT).then_some(Service::Unpublished),
         })
     }
 
@@ -147,7 +150,7 @@ impl Session {
         }
         let answer = match (&service, kind, ty) {
             (Service::Unpublished, _, _) | (_, "Api", _) => String::new(),
-            (Service::Seeded(svc) | Service::Tenant(svc), "SOAP", CODEUNIT | PAGE) => {
+            (Service::Seeded(svc) | Service::Tenant(svc, _), "SOAP", CODEUNIT | PAGE) => {
                 let object = if ty == CODEUNIT { "Codeunit" } else { "Page" };
                 let co = match company {
                     Company::Empty => String::new(),
@@ -155,7 +158,7 @@ impl Session {
                 };
                 format!("/WS{co}/{object}/{svc}")
             }
-            (Service::Seeded(svc) | Service::Tenant(svc), "OData" | "ODataV4", PAGE | QUERY) => {
+            (Service::Seeded(svc) | Service::Tenant(svc, _), "OData" | "ODataV4", PAGE | QUERY) => {
                 odata_path((company, name), svc)?
             }
             _ => String::new(),
@@ -193,7 +196,13 @@ impl Session {
                 assume(Assumption::GetUrlClientForms);
                 return Ok(Some(base.none()));
             }
-            Service::Tenant(svc) if ty == PAGE => svc,
+            Service::Tenant(svc, several) if ty == PAGE => {
+                // The record forms are pinned with one row; which of several rows answers is assumed.
+                if several {
+                    assume(Assumption::GetUrlPublishedService);
+                }
+                svc
+            }
             _ => return Ok(None),
         };
         // ODataV4: own company with five and six arguments, no company with five. SOAP, OData, Api: own company, five.
@@ -233,10 +242,11 @@ impl Session {
     }
 }
 
-/// `/ODataV4/Company('<company>')/<service>`, without the company part for none.
+/// The OData address of a service, without the company part for none.
 fn odata_path((company, name): (Company, &str), service: &str) -> Result<String, Signal> {
-    Ok(match company {
-        Company::Empty => format!("/ODataV4/{service}"),
-        _ => format!("/ODataV4/Company('{}')/{service}", encode(&name.replace('\'', "''"))?),
-    })
+    let company = match company {
+        Company::Empty => String::new(),
+        _ => encode(&name.replace('\'', "''"))?,
+    };
+    Ok(format!("{}/{service}", odata_root(&company)))
 }

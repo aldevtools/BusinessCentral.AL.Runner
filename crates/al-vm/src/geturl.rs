@@ -474,10 +474,17 @@ fn service_address(base: &Base, kind: &str, company: &str, arg_count: usize) -> 
         ("SOAP", false) => format!("/WS/{company}/Services"),
         ("Api", true) => "/api/".to_string(),
         ("Api", false) => return refuse("a company (the id in companies(...) is not pinned)"),
-        (_, true) => "/ODataV4".to_string(),
-        (_, false) => format!("/ODataV4/Company('{company}')"),
+        _ => odata_root(company),
     };
     Ok(base.with(&url))
+}
+
+/// `/ODataV4/Company('<company>')` for a company as the address writes it, without the company part for none.
+fn odata_root(company: &str) -> String {
+    match company.is_empty() {
+        true => "/ODataV4".to_string(),
+        false => format!("/ODataV4/Company('{company}')"),
+    }
 }
 
 impl Session {
