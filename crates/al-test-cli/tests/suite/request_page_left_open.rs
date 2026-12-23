@@ -143,7 +143,7 @@ fn a_save_values_page_left_open_stores_nothing() {
 
 // corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse RqOpen_QueryCloseAnswersFalse pins a veto of the platform's close
 // (FormCloseNotAllowed, the report runs). The processing-only shape is served under assumption
-// `request-page-query-close-false-handler` (neighbor app tests/neighbors/8194-reqpage-queryclose).
+// `request-page-query-close-false-handler` (neighbor app 8194-reqpage-queryclose of runner PR 10885).
 #[test]
 fn a_left_open_processing_only_page_whose_on_query_close_page_answers_false_runs_the_report() {
     passes(

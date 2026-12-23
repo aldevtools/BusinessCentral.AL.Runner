@@ -1,9 +1,8 @@
 //! The first `Visible()` of a part without a link saves the typed edit of a host the test opened with OpenNew (al-runner
-//! issue 10511; corpus PR 2053, pages/parts/TypedHostPartReadSaves.al, through assumption
-//! `typed-new-host-unlinked-part-visible-saves`, al-vm pages/typed_new_host_part_visible.rs). Here: the served shape, a Card
+//! issue 10511; corpus:"LT HPS Tests", pages/parts/TypedHostPartReadSaves.al:195,
+//! al-vm pages/typed_new_host_part_visible.rs). Here: the served shape, a Card
 //! host, which keeps main's behavior (the edit is saved at Close), and a save at the part call that fails, which is refused.
 
-use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
 use al_testkit::text;
 
@@ -155,39 +154,31 @@ codeunit 50858 C
 
 "#;
 
-/// Runs `routine` of codeunit C: its result, and whether the pass ran through the assumption.
-fn run(routine: &str) -> (Result<String, Signal>, bool) {
-    assumptions::clear_hits();
-    let out = al_testkit::run_in(SRC, "C", routine).map(|v| text(Ok(v)));
-    let hits = assumptions::take_hits();
-    (out, hits.contains(&Assumption::TypedNewHostUnlinkedPartVisibleSaves))
+/// Runs `routine` of codeunit C.
+fn run(routine: &str) -> Result<String, Signal> {
+    al_testkit::run_in(SRC, "C", routine).map(|v| text(Ok(v)))
 }
 
 /// TypedHostPartReadSaves.al:215 TypedHost_Document_PartVisible_SavesTheEdit (corpus PR 2053): the SetValue inserts the
 /// host with the name blank, the part's first Visible() runs OnModify and stores the name, Close saves nothing more.
 #[test]
 fn the_first_visible_of_an_unlinked_part_saves_the_typed_edit() {
-    let (out, flagged) = run("DocumentPartVisible");
+    let out = run("DocumentPartVisible");
     assert_eq!(out.expect("runs"), "[I:/;]1|/ read [M:/N1;]1|/N1 close []1|/N1");
-    assert!(
-        flagged,
-        "the pass runs through typed-new-host-unlinked-part-visible-saves"
-    );
 }
 
-/// A Card host is not measured (issue 10511, "Not measured"): main's behavior, the edit saved at Close, and no flag.
+/// A Card host is not measured (issue 10511, "Not measured"): main's behavior, the edit saved at Close.
 #[test]
 fn a_card_host_keeps_the_save_at_close() {
-    let (out, flagged) = run("CardPartVisible");
+    let out = run("CardPartVisible");
     assert_eq!(out.expect("runs"), "[I:/;]1|/ read []1|/ close [M:/N1;]1|/N1");
-    assert!(!flagged);
 }
 
 /// A save at the part call that fails is not measured: refused.
 #[test]
 fn a_failing_save_at_the_part_call_is_refused() {
     match run("FailingDocumentPartVisible") {
-        (Err(Signal::Unsupported(why)), _) => assert!(
+        Err(Signal::Unsupported(why)) => assert!(
             why.contains("a failed save of a typed new host at the first Visible() of a part without a link"),
             "{why}"
         ),

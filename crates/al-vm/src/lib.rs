@@ -50,9 +50,10 @@ mod sequence_tx;
 mod storage_kind;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
+pub use test_runner_host::effective_test_permissions;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
@@ -62,11 +63,13 @@ mod ctx;
 mod debug;
 mod exec;
 mod interp;
+mod isolated_commit;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
-    AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoopRecord, MAX_RECORD_EVENTS,
-    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord, WriteEvent,
+    AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoadEvent, LoopRecord,
+    MAX_RECORD_EVENTS, MAX_RECORDS, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord,
+    WriteEvent,
 };
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
@@ -74,6 +77,7 @@ pub use exec::{disassemble as exec_disassemble, report as exec_report};
 pub use faultsite::FaultFrame;
 pub(crate) use interp::constant;
 #[doc(hidden)]
+pub use platform::objects::{listed_facts, metadata_fact};
 pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
 pub use profile::frame_name as profile_frame_name;
 pub use profile::{
@@ -90,6 +94,7 @@ mod caller_writes;
 mod callstack;
 mod caught_errors;
 mod clear_all_page_ext;
+mod clear_all_reset;
 mod clear_shared_codeunit;
 mod code_storage_check;
 mod column_formatter;
@@ -110,6 +115,7 @@ mod errorcollect;
 pub mod events;
 mod ext_validate_order;
 mod faultsite;
+mod field_error_flag;
 mod fieldref_length;
 mod fieldref_media_filter;
 mod fieldref_option_text;
@@ -176,6 +182,7 @@ mod relations;
 mod rename;
 mod rename_blank_key;
 mod rename_short_field;
+mod rename_value;
 mod report_handler_unshown;
 mod report_layout_export;
 mod report_layout_streams;
@@ -184,6 +191,7 @@ pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
+mod key_enabled;
 pub(crate) mod missing_object;
 mod report_save;
 mod reports;
@@ -211,6 +219,7 @@ mod temp_blob_share;
 mod tenant_layout_cfg;
 mod tenant_layouts;
 mod tenant_set_delete;
+mod test_object;
 mod test_rows;
 mod test_runner_host;
 mod testdata;
@@ -466,6 +475,8 @@ pub(crate) struct RoutineFacts {
     /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
     /// `Frame::decimal_fields`).
     pub var_decimals: bool,
+    /// A DotNet parameter passed by reference: a call hands the frame how each one is bound (`dotnet/mock_param.rs`).
+    pub dotnet_refs: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -493,6 +504,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
     f.var_decimals = var_decimal_field::may_bind_decimal_fields(r);
+    f.dotnet_refs = dotnet::mock_param::has_dotnet_ref_param(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
     f
@@ -977,6 +989,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
+    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
+    pub(crate) background_unmeasured: bool,
+    /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
+    pub(crate) background_measured_at: u64,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1091,6 +1107,8 @@ pub struct Session {
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
     pub(crate) validate_sites: Vec<crate::records::ValidateRun>,
+    /// The (Rec, xRec) pairs that have one view (`records/xrec_view_to_rec.rs`).
+    pub(crate) shared_views: crate::records::SharedViews,
     /// The insert, modify and delete triggers running now, innermost last (`records/running_call_xrec.rs` `WriteTriggerRun`).
     pub(crate) write_trigger_runs: Vec<crate::records::WriteTriggerRun>,
     /// The table procedures that run on a record by a plain call (no operation of the record called them), innermost
@@ -1149,7 +1167,8 @@ pub struct Session {
     /// the caller writes its `var` arguments back before it handles the error. Each call site clears it before its call
     /// (interp.rs), so it takes only what its own routine left; see caught_errors.rs.
     pub(crate) error_finals: Option<Vec<Value>>,
-    /// The scalar globals passed by `var` to a procedure call that is still running. BC passes the argument by reference,
+    /// The scalar globals passed by `var`, and the globals handed to a MockGraphQuery parameter by reference
+    /// (`dotnet/mock_param.rs`), of a procedure call that is still running. BC passes the argument by reference,
     /// the runtime copies it in and back; the two differ only when code reaches the global by its own name while the call
     /// runs. To a procedure of the same instance the callee's parameter aliases the global (`interp::alias_access`,
     /// corpus:"LT QP Var Global Alias"); to another instance such an access is refused. Empty almost always,
@@ -1179,6 +1198,9 @@ pub struct Session {
     /// Run", al-testrun `runner_reset.rs`): `PermissionTestHelper.AddEffectivePermissionSet` runs there on the assumption
     /// `runner-permission-sets-grant-all` instead of refusing.
     pub runner_permission_step: bool,
+    /// The TestPermissions of the running test method (`effective_test_permissions`) and the test codeunit it was set for, as the runner's
+    /// reset step found them; `None` outside a test method (an OnRun, an install). Read by `test_method_permissions_disabled`.
+    pub test_method_permissions: Option<(Option<usize>, String)>,
     /// ADR-066 decision 1: the test codeunit run of a test runner codeunit (`test_runner_host.rs`).
     pub(crate) runner_host: test_runner_host::RunnerHost,
     /// `al-runner test --ignore-permission-mock`: a test that assigns a permission set itself
@@ -1243,7 +1265,7 @@ pub struct Session {
     /// `unopened_refs.rs` `keyref_unassigned_measured`.
     pub(crate) keyref_receiver_local: bool,
     /// The object index of the test codeunit being run (set by the test runner).
-    pub test_object: Option<usize>,
+    pub(crate) test_object: test_object::TestObject,
     /// The `TestHttpRequestPolicy` of the running test codeunit (`None`: the property is absent).
     pub(crate) http_policy: Option<&'static str>,
     /// A scratch run (`al-runner serve`'s `execute`): the text of every `Message` raised outside a test
@@ -1607,6 +1629,7 @@ impl Session {
             validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
+            shared_views: Default::default(),
             write_trigger_runs: Vec::new(),
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
@@ -1656,6 +1679,8 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
+            background_unmeasured: false,
+            background_measured_at: 0,
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
@@ -1680,6 +1705,7 @@ impl Session {
             hub_disabled: false,
             blob_saves: Default::default(),
             runner_permission_step: false,
+            test_method_permissions: None,
             runner_host: Default::default(),
             ignore_permission_mock: false,
             permissions_off: false,
@@ -1704,7 +1730,7 @@ impl Session {
             query_receiver: None,
             keyref_receiver_local: false,
             permissions: None,
-            test_object: None,
+            test_object: Default::default(),
             http_policy: None,
             scratch_messages: None,
             tdd_reached: Default::default(),
@@ -1747,6 +1773,9 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
+        // No permission is lowered yet: what a session run before this one on the thread left in the thread-local that new
+        // instances read must not make this run's first instances (the `Permissions Mock` of its first test) born restricted.
+        al_builtins::value::set_born_restricted(false);
         session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
@@ -2471,7 +2500,7 @@ impl Session {
         if self.coverage.cells.is_some() {
             self.tap_cells(object, routine, &instance);
         }
-        self.first_use(&instance)?;
+        self.first_use(&instance, routine)?;
         self.note_caller_writes(&instance, object, routine)?;
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
@@ -2647,6 +2676,7 @@ impl Session {
             locals,
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
+            direct_dotnet: self.dotnet.take_direct_params((object, routine)),
             option_hops,
             hand_on_origins,
             option_carried,
@@ -2901,6 +2931,9 @@ pub(crate) struct AliasWatch {
     /// `None`: the callee is of another instance, and reaching the global by its name is refused. `Some(true)`: the
     /// callee's parameter aliases it and holds the value; `Some(false)`: a call the callee made runs, and the global holds it.
     pub(crate) live: Option<bool>,
+    /// The assumption a read or write of the global by its name runs under while the call runs: a MockGraphQuery parameter
+    /// (`dotnet/mock_param.rs`). `None` for the pinned scalars.
+    pub(crate) assumed: Option<al_builtins::assumptions::Assumption>,
 }
 
 struct Frame {
@@ -2915,6 +2948,9 @@ struct Frame {
     /// Per parameter: what `MaxStrLen` of a `var` Text or Code parameter answers, the declared length of the variable or
     /// field the caller passed (set by `finish_call`; `None`: not known, and `MaxStrLen` refuses).
     var_lens: Vec<Option<i32>>,
+    /// Per parameter: how a DotNet parameter passed by reference is bound (set by `finish_call`,
+    /// `dotnet/mock_param.rs`). Empty for a frame no procedure call made.
+    direct_dotnet: Vec<dotnet::mock_param::Bound>,
     /// Per parameter: the caller handed this `var` Option parameter with members a variable the probes measure handing on
     /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_hops_of`).
     option_hops: Vec<bool>,

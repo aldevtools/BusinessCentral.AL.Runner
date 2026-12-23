@@ -4,6 +4,7 @@
 
 use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
+use super::part_reload_reads::Reread;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -59,6 +60,7 @@ impl Session {
         st.borrow_mut().left_view_test_filter = Default::default();
         st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
+        st.borrow_mut().part_first_fill = None;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
@@ -160,7 +162,9 @@ impl Session {
             if child.borrow().instance.is_some() && self.has_source(&child) {
                 self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
             }
+            let writes = self.tx.write_counts.all;
             self.open_page_as(&child, mode, None, None, true)?;
+            child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
         }
         Ok(())
@@ -484,6 +488,9 @@ impl Session {
     }
 
     fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
+        // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
+        st.borrow_mut().part_pass.deferred = false;
+        Self::clear_write_marks(st);
         let engine = self.engine();
         let page = page_of(&engine, st);
         let opening = how == Sync::Open;
@@ -716,95 +723,8 @@ impl Session {
             }
         }
         for (_, child) in &parts {
-            self.reread_part_in_place(child)?;
+            self.reread_part_in_place(child, Reread::AfterSaveRecord)?;
         }
-        Ok(())
-    }
-
-    /// A part reads its rows again where it stands: the current row, the rows after it to the end of the view, the rows before
-    /// it back to the start, the current row twice more, then OnAfterGetCurrRecord (testpage/parts/QiHostSaveParts.al:362 on row
-    /// 10000 of 2 `L.AGR(10000);L.AGR(20000);L.AGR(10000);L.AGR(10000);L.AGCR(10000)`, :412 on row 20000 of 2 `20000;10000;
-    /// 20000;20000`, :580 on row 30000 of 3 `30000;20000;10000;30000;30000`; the unlinked part of 3 and 4 rows on its first).
-    /// A part that shows a row a sibling saved first reads the row it stands on (:580 `U.AGR(D1/10000 x=D1/30000)` before the
-    /// read from there). Views of 2 to 4 rows are pinned; others are refused.
-    fn reread_part_in_place(&mut self, child: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(child);
-        let stale = child.borrow_mut().shows_sibling_save.take();
-        if let Some(at) = &stale {
-            rec.borrow_mut().fields = at.clone().into();
-            child.borrow_mut().unpinned_state = None;
-        }
-        let table = self.table(&rec)?;
-        let key = table.primary_key(&rec.borrow().fields);
-        let Some(current) = self.stored_row(&rec)? else {
-            return unsupported("a part re-read after a host SaveRecord whose current row is gone (not pinned)");
-        };
-        rec.borrow_mut().fields = current.clone().into();
-        let mut after = Vec::new();
-        while self.nav_next(child, 1)? {
-            after.push(rec.borrow().fields.to_vec());
-            if after.len() > 4 {
-                break;
-            }
-        }
-        rec.borrow_mut().fields = current.clone().into();
-        let mut before = Vec::new();
-        while self.nav_next(child, -1)? {
-            before.push(rec.borrow().fields.to_vec());
-            if before.len() > 4 {
-                break;
-            }
-        }
-        let rows = 1 + after.len() + before.len();
-        if !(2..=4).contains(&rows) {
-            return unsupported(format!(
-                "a part re-read after a host SaveRecord with {rows} rows in its view (only 2 to 4 are pinned)"
-            ));
-        }
-        if stale.is_some() {
-            rec.borrow_mut().fields = current.clone().into();
-            self.populate_current(child)?;
-            child.borrow_mut().agcr_xrec = Some(current.clone());
-        }
-        let mut order = vec![current.clone()];
-        order.extend(after.iter().cloned());
-        order.extend(before.iter().cloned());
-        order.push(current.clone());
-        order.push(current.clone());
-        let mut shown_current = current.clone();
-        for (i, row) in order.iter().enumerate() {
-            rec.borrow_mut().fields = row.clone().into();
-            self.populate_current(child)?;
-            if i + 1 == order.len() {
-                shown_current = rec.borrow().fields.to_vec();
-            }
-        }
-        let mut view: Vec<Vec<Value>> = before.into_iter().rev().collect();
-        view.push(current.clone());
-        view.extend(after);
-        let window = view
-            .into_iter()
-            .map(|stored| crate::pages::WindowRow {
-                key: table.primary_key(&stored),
-                shown: if Self::same_key(&table.primary_key(&stored), &key) {
-                    shown_current.clone()
-                } else {
-                    stored.clone()
-                },
-                stored,
-            })
-            .collect::<Vec<_>>();
-        rec.borrow_mut().fields = shown_current.into();
-        self.set_xrec_fields(child, current);
-        {
-            let mut c = child.borrow_mut();
-            c.window = window.into();
-            c.window_from_start = true;
-            c.window_eof = true;
-            c.dirty = false;
-        }
-        self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
-        self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
     }
 
@@ -1248,11 +1168,13 @@ impl Session {
     /// Points part `child` (control `control` of `host`) at the host's current row and loads its
     /// first row.
     pub(in crate::pages) fn sync_part(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.
+        let first_fill = std::mem::take(&mut child.borrow_mut().part_first_fill);
         if !child.borrow().open {
             return Ok(());
         }
-        // A self-filled part served at its host's open on no row keeps its row at the host's filter (`self_filled_part.rs`).
-        if self.self_filled_part_keeps_at_host_filter(host, child)? {
+        // A measured unlinked part on a host with no row reads nothing at the host's filter (`unlinked_part.rs`).
+        if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());
         }
         if child.borrow().link_validate_failed {
@@ -1322,7 +1244,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Default::default();
+            s.window.clear();
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
@@ -1337,10 +1259,12 @@ impl Session {
             let mut c = child.borrow_mut();
             c.field_captions_settled = false;
             c.field_captions_fill_first = true;
+            c.part_first_fill = first_fill;
         }
         let loaded = self.load_first_row(child, mode, from_row);
         {
             let mut c = child.borrow_mut();
+            c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
         }
@@ -1722,8 +1646,9 @@ impl Session {
         ) {
             return Ok(());
         }
-        let fields = b.borrow().fields.clone();
-        a.borrow_mut().fields = fields;
+        if !Rc::ptr_eq(&a, &b) {
+            a.borrow_mut().take_buffer(&b.borrow());
+        }
         let r = (|| {
             self.populate_current(&host)?;
             self.page_trigger(&host, "onaftergetcurrrecord", vec![])?;
@@ -1906,7 +1831,7 @@ impl Session {
     /// host, then calls `read_part_rows_around`), `None` on the first row.
     fn both_later_row(&mut self, st: &St) -> Result<Option<PartView>, Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -1926,7 +1851,7 @@ impl Session {
                 "a part with UpdatePropagation Both that runs CurrPage.Update after the part's view left its row (which row it shows then is not pinned)",
             );
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "a part with UpdatePropagation Both that runs CurrPage.Update on a row other than its first of a view longer than a window (not pinned)",
             );
@@ -1985,7 +1910,7 @@ impl Session {
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -2006,7 +1931,7 @@ impl Session {
                 "a part's CurrPage.Update in a control's OnValidate after the part's view left its row (which row it shows then is not pinned)",
             );
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "a part's CurrPage.Update in a control's OnValidate on a row other than its first of a view longer than a window (not pinned)",
             );
@@ -2293,6 +2218,10 @@ impl Session {
         field_read: bool,
         args: &[Value],
     ) -> Result<(), Signal> {
+        let host_of = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        if let Some(host) = &host_of {
+            self.run_deferred_part_pass(host)?;
+        }
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
@@ -2353,6 +2282,11 @@ impl Session {
                 return Ok(());
             }
         } else if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
+            // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
+            // reload re-read the rows already (matrix cells A, LP2, WS2).
+            if self.first_read_follows_reload(&host, child)? {
+                return Ok(());
+            }
             return unsupported(
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );
@@ -2381,8 +2315,8 @@ impl Session {
         s.host.is_some()
             && s.open
             && s.new_line
-            && s.window_from_start
-            && (s.window.len() < Self::WINDOW || s.window_whole)
+            && s.window.from_start
+            && s.window.short_or_whole()
             && self.is_list(st)
             && self.has_source(st)
             && !self.declares(st, "onfindrecord")
@@ -2399,8 +2333,7 @@ impl Session {
             s.host.is_some()
                 && s.open
                 && !s.new_line
-                && s.window_from_start
-                && s.window.len() < Self::WINDOW
+                && s.window.short_from_start()
                 && s.cursor == Cursor::Row
                 && !s.draft
                 && !s.dirty
@@ -2422,11 +2355,7 @@ impl Session {
     fn find_part_view_held(&self, st: &St) -> bool {
         let shape = {
             let s = st.borrow();
-            s.host.is_some()
-                && s.open
-                && s.new_line
-                && s.window_from_start
-                && (s.window.len() < Self::WINDOW || s.window_whole)
+            s.host.is_some() && s.open && s.new_line && s.window.from_start && s.window.short_or_whole()
         } && self.is_list(st)
             && self.has_source(st)
             && self.declares(st, "onfindrecord")

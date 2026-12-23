@@ -84,6 +84,7 @@ mod xmlport_bigtext_attr;
 mod xmlport_blank_cdata;
 mod xmlport_calcfields_attrs;
 mod xmlport_container_in_table;
+mod xmlport_container_own_text;
 mod xmlport_container_skip;
 mod xmlport_default_container;
 mod xmlport_einvoice_shapes;

@@ -385,16 +385,19 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     })
 }
 
+/// A too-long-text message with the value hidden, as `GetLastErrorText(true)` answers it.
+pub fn without_value(message: &str) -> Option<String> {
+    message
+        .split_once(" Value: ")
+        .map(|(head, _)| format!("{head} Value: <redacted>"))
+}
+
 /// A text into a Text of length `max`. The flag hides the value of a text too long for a Text field or variable
 /// (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow `overflow_field|true`, `overflow_var|true`).
 fn into_text(text: crate::text::Txt, max: Option<u32>) -> Result<Value, Signal> {
     Ok(Value::Text(fit_txt(text, max).map_err(|s| match s {
         Signal::Error(mut e) if e.code == "StringLengthExceeded" => {
-            let redacted = e
-                .message
-                .split_once(" Value: ")
-                .map(|(head, _)| format!("{head} Value: <redacted>"));
-            if let Some(r) = redacted {
+            if let Some(r) = without_value(&e.message) {
                 e.origin = crate::native::ErrorOrigin::Redacted(r);
             }
             Signal::Error(e)

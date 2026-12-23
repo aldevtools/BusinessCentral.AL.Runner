@@ -47,14 +47,20 @@ use std::rc::Rc;
 pub(crate) type ExtBeforeWatch = Rc<RefCell<Vec<(usize, Rc<Cell<bool>>, WatchedBy)>>>;
 
 /// Which measured call a watch entry belongs to: the reads each probe runs on Rec before its xRec read differ.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum WatchedBy {
     /// An [`AtCall`] (part (2), corpus PR 1611): `SetRange` and `SetCurrentKey` only (XebXRecAfterExtBeforeTrigger.al:590, :627).
     ExtBeforeCall,
     /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
     /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec), and the methods of
     /// `insert_delete_cells.rs` `CellReads::measured` (corpus PR 1829).
-    InsertDeleteCall(super::insert_delete_cells::CellReads),
+    ///
+    /// The second fact is set by a method that reads or writes only Rec's view (`xrec_view_to_rec.rs` `one_view_method`):
+    /// the call stays measured and the xRec of a later extension trigger takes Rec's view (`LiveCall::view_touched`).
+    InsertDeleteCall(
+        super::insert_delete_cells::CellReads,
+        Rc<super::xrec_view_to_rec::ViewTouch>,
+    ),
 }
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger, naming fact `$fact`.
@@ -321,21 +327,27 @@ impl Session {
     /// extension's trigger, every method but the ones its probe runs ([`WatchedBy`]) sets the call's `touched` flag.
     pub(crate) fn note_ext_before_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
         use al_builtins::record_op::RecordOp;
-        if matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey)) {
-            return;
-        }
+        let view_only = matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey));
         let read = matches!(
             method,
             Some(RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count)
         );
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
-            let measured_read = match by {
-                WatchedBy::ExtBeforeCall => false,
-                WatchedBy::InsertDeleteCall(cell) => read || cell.measured(method),
-            };
-            if *h == handle && !measured_read {
-                touched.set(true);
+            if *h != handle {
+                continue;
+            }
+            match by {
+                WatchedBy::InsertDeleteCall(cell, view) => {
+                    let kept = view_only || read || cell.measured(method);
+                    let at_rest = self.shared_views.at_rest();
+                    let one_view = method.is_some_and(|m| view.method_on_rec(m, kept, at_rest));
+                    if !kept && !one_view {
+                        touched.set(true);
+                    }
+                }
+                WatchedBy::ExtBeforeCall if view_only => {}
+                WatchedBy::ExtBeforeCall => touched.set(true),
             }
         }
     }
@@ -413,6 +425,9 @@ impl Session {
                 Some(w) if w == served || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT => {
                     Some(ExtXrecMiss::ProcOfTrigger.mark())
                 }
+                // A Validate holds the xRec of a card's insert trigger (`lend_card_xrec` took its mark off): the trigger
+                // still runs, so a procedure called on Rec outside the measured chain keeps main's answer.
+                None if self.card_xrec_lent(x) => Some(ExtXrecMiss::ProcOfTrigger.mark()),
                 _ => None,
             })
     }

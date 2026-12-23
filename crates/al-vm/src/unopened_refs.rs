@@ -239,10 +239,16 @@ impl Session {
         if !measured {
             return None;
         }
-        Some(crate::transactions::al_error_code(
+        let e = crate::transactions::al_error_code(
             "Microsoft.Dynamics.Nav.Runtime.NavKeyRef variable not initialized.",
             "NotInitialized",
-        ))
+        );
+        // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `FieldRefUninit_AssertError` `keyref_fieldcount`.
+        Some(if matches!((lib, method), (LibraryValue::Empty, "FieldCount")) {
+            al_builtins::native::flag_same_text(e)
+        } else {
+            e
+        })
     }
 }
 

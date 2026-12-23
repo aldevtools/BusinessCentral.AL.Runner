@@ -159,42 +159,21 @@ impl Session {
     /// an empty view too (corpus the file header of corpus:"AFT Expression Timing Tests").
     /// Whether `rec` stands on the first row of its view (found on a copy, so `rec` does not move).
     pub(in crate::pages) fn on_first_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindFirst)
+    }
+
+    /// Whether `rec` stands on the last row of its view (found on a copy, so `rec` does not move).
+    pub(in crate::pages) fn on_last_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindLast)
+    }
+
+    fn on_end_row_of_view(&mut self, rec: &Rec, end: RecordOp) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-            Value::Boolean(true)
-        ) {
+        if !matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true)) {
             return Ok(false);
         }
         Ok(Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
-    }
-
-    /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
-    /// the first row of the view (the shape of AiListOrderTests.al:851, :871).
-    pub(super) fn onopenpage_left_rec_past_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().host.is_some() || !self.declares(st, "onopenpage") {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        let table = self.table(&rec)?;
-        let blank: Vec<Value> = table.keys[0]
-            .iter()
-            .map(|&f| self.default_value(&table.fields[f].ty))
-            .collect();
-        if Self::same_key(&key, &blank) {
-            return Ok(false);
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-            Value::Boolean(true)
-        ) {
-            return Ok(false);
-        }
-        Ok(!self.on_first_row_of_view(&rec)?)
     }
 
     pub(in crate::pages) fn page_first_row(&mut self, st: &St) -> Result<(), Signal> {
@@ -225,11 +204,9 @@ impl Session {
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if !lookup && self.is_list(st) && self.onopenpage_left_rec_past_the_first_row(st)? {
-                // A list whose OnOpenPage left Rec on a row that is not the first of its view is asked `=>`
-                // (pages/list-order/AiListOrderTests.al:851 OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog
-                // `F:=>=Yes;R:R1006;...`, :871 _SecondLastRow_OpenLog `F:=>=Yes;R:R1005;...`). On the first row it is not pinned
-                // and keeps `=><`.
+            } else if self.onopenpage_row_asks_forward(st)? {
+                // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
+                // (`first_row_which.rs`).
                 "=>"
             } else {
                 "=><"
@@ -266,8 +243,8 @@ impl Session {
         };
         // A part of a Document or Card host opened for view on no row shows no row, though rows of the blank key exist
         // (pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist
-        // `part_description=[]`, a part linked by SubPageLink over a stored table), but for the unlinked temporary part that
-        // filled itself in its own OnOpenPage (`self_filled_part.rs`). So does the part of such a host opened for edit over an empty table, which shows no row
+        // `part_description=[]`, a part linked by SubPageLink over a stored table), but for the measured unlinked parts that
+        // read as on a host with a row (`unlinked_part.rs`). So does the part of such a host opened for edit over an empty table, which shows no row
         // (`runs_on_blank_record`): :2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, :3578
         // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
         // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
@@ -313,11 +290,22 @@ impl Session {
         let edit_host_no_row = host_shows_no_row_as(false);
         let view_host_no_row = host_shows_no_row_as(true);
         drop(engine);
-        // An unlinked ListPart that filled its temporary source in its own OnOpenPage reads its rows on such a Card host
-        // (`self_filled_part.rs`, corpus PR 2072 OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow). It is asked at every
-        // landing, as an open it does not serve (OpenEdit, OpenNew) marks the part's log there.
-        let cell_reads = self.self_filled_part_reads(st)?;
-        let host_shows_no_row = (view_host_no_row && !cell_reads) || edit_host_no_row;
+        // The measured unlinked ListParts read their rows on such a host (`unlinked_part.rs`; corpus PR 2072
+        // OpenFirstRowWhich.al:989, corpus PR 2107 NoRowHostNeighbors.al); opened for edit they are not served.
+        let unlinked_reads = (view_host_no_row || edit_host_no_row) && self.unlinked_part_reads(st)?;
+        let host_shows_no_row = (view_host_no_row && !unlinked_reads) || edit_host_no_row;
+        // It is asked at every landing, as an open that is not served (OpenEdit and OpenNew too) marks the part's log.
+        if !unlinked_reads {
+            self.note_unserved_open(st)?;
+        }
+        // A part that filled its own temporary source starts that read from `=>`, as the cells measure (corpus PR 2072
+        // OpenFirstRowWhich.al:989 `F:=>=Yes;R:R1;...`; PR 2107 NoRowHostNeighbors.al:436, PR 2151
+        // NoRowHostNeighborsMore.al:1580); the stored part keeps `=><` (PR 2107 NoRowHostNeighbors.al:491).
+        let which = if unlinked_reads && which == "=><" && self.page_rec(st).borrow().temporary {
+            "=>"
+        } else {
+            which
+        };
         if !host_shows_no_row && self.nav_find(st, which)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
@@ -372,7 +360,7 @@ impl Session {
             let landed = self.row_key(&rec)?;
             let from_start =
                 self.is_list(st) && (!handed || first_key.as_ref().is_some_and(|k| Self::same_key(k, &landed)));
-            st.borrow_mut().window_from_start = from_start;
+            st.borrow_mut().window.from_start = from_start;
             Ok(())
         } else if let Some(cell) = self.empty_view_open_cell(st)? {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
@@ -433,6 +421,7 @@ impl Session {
             let view_part_no_host_row = self.has_source(st)
                 && !host_on_row
                 && !host_shows_no_row
+                && !unlinked_reads
                 && st.borrow().host.is_some()
                 && st.borrow().mode == PageMode::View
                 && page_of(&self.engine(), st)
@@ -449,7 +438,11 @@ impl Session {
                     "OnNewRecord of a list part whose host was opened for view on no row (whether BC runs it is not pinned)",
                 );
             }
-            if view_part || (host_shows_no_row && self.has_source(st) && st.borrow().mode == PageMode::View) {
+            // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
+            // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
+            if view_part
+                || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View)
+            {
                 let rec = self.page_rec(st);
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);

@@ -15,6 +15,7 @@ mod capture;
 mod capture_assigned_field;
 mod capture_enum;
 mod capture_record_events;
+mod capture_record_loads;
 mod capture_transaction_ends;
 mod chain_numbers;
 mod chain_numbers_handed_on;
@@ -86,6 +87,8 @@ mod permission_open_page_named_grant;
 mod permission_probed_1403;
 mod permission_read_write;
 mod permission_report_after_denial;
+mod permission_report_inherent_matrix;
+mod permission_report_inherent_x;
 mod permission_role_id_and_bulk;
 mod permission_set_name_scope;
 mod permission_unguarded_part;
@@ -197,5 +200,7 @@ fn no_module_of_the_suite_changes_a_setting_of_the_process() {
     );
 }
 mod enum_caption_ml_readers;
+mod isolated_subscriber_own_transaction;
 mod layout_files_legacy;
 mod manifest_listed_dependencies;
+mod snapshot_report_writes;

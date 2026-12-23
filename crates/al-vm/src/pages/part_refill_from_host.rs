@@ -13,7 +13,7 @@
 //! (`rows.rs` `populate_window`) after its `=>`; that read lets a part's short window with rows before it through while
 //! `HostRefill::Reading` (`read_rows_before_the_first`).
 //!
-//! Served for the measured shapes, under assumption `part-refill-from-host-variable` until the probe is pinned
+//! Served for the measured shapes, pinned by corpus:"PAG RH Refill Tests" (:406 onwards)
 //! (`refill_parts_after_host_validate`): a top-level ListPlus or Card host on a stored row, on a route of the cells
 //! (OpenEdit, OpenView, `TestPage.Trap` with `Page.Run(Id, Rec)`, `Page.RunModal` with and without a record); a control
 //! bound to a page variable whose OnValidate asked one part's `Update` (one `Update(false)` or `Update(true)`, or two
@@ -62,7 +62,6 @@ use al_builtins::builtin_id::BuiltinId;
 use al_builtins::native::{RaisedBy, RelationShape};
 use al_builtins::page_op::PageMethod;
 
-const ENTRY: Assumption = Assumption::PartRefillFromHostVariable;
 const EXTENSION_READS: Assumption = Assumption::PartRefillWithExtensionReads;
 
 /// The part shapes a refill serves (`refill_part_shape`).
@@ -726,8 +725,6 @@ impl Session {
     /// and `WD_DayReadHost_OpenEdit_Refill_FindForwardFindsNothing_Close`, probe PR 2117 `..._Trap_..._Close`) and when both
     /// find nothing (probe PR 2117 `..._NoFindFinds_*`).
     fn refill_shaped_part(&mut self, part: &St, shape: RefillPart, at: ReadsAt) -> Result<(), Signal> {
-        // Before the first read: an error there ends the refill before `refill_part_from_find` notes it.
-        assume(ENTRY);
         match shape {
             RefillPart::Plain => self.refill_part(part, RefillFrom::Validate),
             RefillPart::ExtensionReads => {
@@ -740,7 +737,6 @@ impl Session {
     /// `refill_part` after its read of the row the part stands on: OnFindRecord(`=>`), and `=><` when that finds nothing,
     /// then the window from the row found.
     pub(super) fn refill_part_from_find(&mut self, part: &St, from: RefillFrom) -> Result<(), Signal> {
-        assume(ENTRY);
         part.borrow_mut().refresh.cancel();
         if !self.nav_find(part, "=>")? && !self.nav_find(part, "=><")? {
             // Neither finds a row: the part shows none, and its host's close reads nothing
@@ -753,7 +749,7 @@ impl Session {
             let mut p = part.borrow_mut();
             p.cursor = Cursor::None;
             p.window.clear();
-            p.window_from_start = false;
+            p.window.from_start = false;
             p.stale = false;
             // Also after a refill before it: the host's Next (probe PR 2117
             // `WD_DayReadHost_OpenEdit_Refill_ThenHostNext_NoFindFinds_Close` `close` `XC;`), or the second read at the open
@@ -771,7 +767,7 @@ impl Session {
         let r = self.populate_window(part);
         let mut p = part.borrow_mut();
         p.landing_first = false;
-        p.window_from_start = true;
+        p.window.from_start = true;
         // An error of the part's triggers ends the refill: no read after it counts as the refill's.
         p.host_refill = if r.is_ok() {
             HostRefill::Done(from, AsksInHostCall::default())

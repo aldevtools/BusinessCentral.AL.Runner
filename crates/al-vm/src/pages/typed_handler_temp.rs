@@ -13,7 +13,7 @@ impl Session {
         let h = handed.borrow();
         let mut r = rec.borrow_mut();
         if !h.temporary {
-            r.fields = h.fields.clone();
+            r.take_buffer(&h);
             return Ok(());
         }
         if r.table != h.table {

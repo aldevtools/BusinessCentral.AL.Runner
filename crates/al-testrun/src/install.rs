@@ -1324,11 +1324,16 @@ pub(crate) enum Opens {
 /// OnAfterInitialization, OnCompanyOpen, OnAfterLogin and OnCompanyOpenCompleted in that order in each company of the
 /// install session and in the test session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode,
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
+///
+/// `by_apps` (the test session's company): the subscribers of apps under test that depend on one another in a chain run
+/// app by app in dependency order ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every
+/// app (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
+    by_apps: bool,
 ) -> Vec<Opens> {
     let objs = &lowered.program.objects;
     let mut out = Vec::new();
@@ -1348,6 +1353,9 @@ pub(crate) fn open_order(
             slots.push((crate::login::LOGIN_RAISER, own));
         }
         slots.sort_by_key(|&(id, _)| id);
+        if by_apps {
+            crate::open_order_apps::by_dependencies(lowered, events, &mut slots);
+        }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
     out
@@ -1409,6 +1417,7 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
         // A dependency app that is not installed yet has no subscribers in the session (`InstallView::apply`).
         |o, _| app_installed(lowered, session, o) && (with_dependencies || !lowered.dependency[o]),
         (!with_dependencies, !with_dependencies),
+        false,
     )
 }
 
@@ -1762,7 +1771,7 @@ fn open_test_session_company(
     // leaves; else the apps under test's own login subscribers run where the login is raised, watched in a session the
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
-    let mut decision = session.test_object.map_or(crate::login::Login::None, |t| {
+    let mut decision = session.test_object_by_content().map_or(crate::login::Login::None, |t| {
         crate::login::decide(&engine, lowered, t, watched, after_refusal)
     });
     // Microsoft's code raises OnRegisterAssistedSetup only while the checklist is not set up (the pin measured a session
@@ -1804,12 +1813,25 @@ fn open_test_session_company(
         &engine.events,
         |o, event| !lowered.dependency[o] || (raise && event == "oncompanyopencompleted"),
         (!init_steps.is_empty(), !login_steps.is_empty()),
+        true,
     );
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
     let mut followed = crate::company_open_marks::Followed::default();
+    let completed = engine
+        .events
+        .subscribers
+        .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
     for slot in order {
         let start = crate::company_open_marks::Followed::begin(session);
+        let of_completed = match slot {
+            Opens::Login => true,
+            Opens::Subscriber(o, r) => completed.into_iter().flatten().any(|s| (s.object, s.routine) == (o, r)),
+            Opens::Initialization => false,
+        };
+        if of_completed {
+            session.commit_before_completed_step();
+        }
         let (o, r) = match slot {
             Opens::Subscriber(o, r) => (o, r),
             Opens::Initialization => {

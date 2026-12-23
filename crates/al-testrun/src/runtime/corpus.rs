@@ -1333,18 +1333,18 @@ impl CorpusRuntime {
         share_with_pool(memory.pool(), &engine, baseline_engine.as_ref(), opts);
         let baseline_time = started.elapsed();
         let baseline_rows = baseline_run.as_ref().map(|b| b.baseline.rows());
-        let mut baseline_run = baseline_run;
-        let baseline_trace = baseline_run.as_mut().and_then(|b| b.trace.take());
-        let baseline = baseline_run.map(|b| b.baseline);
+        let (baseline, baseline_trace, baseline_entered) = crate::baseline::parts(baseline_run);
         // An impact run selects its test codeunits here: after the compile and the install baseline, whose trace says
         // whether the install code reached an impact point (`RunOptions::narrow`).
         if let Some(narrow) = &opts.narrow {
             let input = NarrowInput {
                 program: &lowered.program,
                 lowered,
+                engine: &engine,
                 order,
                 only: opts.only.as_deref(),
                 baseline: baseline_trace.as_deref(),
+                baseline_entered: &baseline_entered,
             };
             if let Some(only) = (narrow.0)(&input) {
                 opts_only = Some(in_program_order(&only));
@@ -1449,7 +1449,6 @@ impl CorpusRuntime {
                             order: order_arc.clone(),
                             hooks: pass.hooks.clone(),
                             clock: opts.codeunit_clock(id, clock),
-                            clock_set: opts.clock_starts.as_ref().is_some_and(|m| m.contains_key(&id)),
                             impact: opts.impact_trace,
                             run_only: pass.run_only.clone(),
                             on_run_rows: opts.on_run_rows,

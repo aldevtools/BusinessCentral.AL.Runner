@@ -167,7 +167,7 @@ impl Session {
         if view {
             rec.filters = given.filters.clone();
         } else {
-            rec.fields = given.fields.clone();
+            rec.take_buffer(&given);
         }
     }
 
@@ -341,6 +341,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
+        let none_before = self.no_filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
@@ -348,6 +349,9 @@ impl Session {
             st.borrow_mut().caption_set.changed_by_on_open_page();
         }
         self.pages.run_page_link_opening -= u32::from(linked);
+        if self.has_source(st) {
+            self.note_open_page_filters(st, none_before);
+        }
         self.note_handed_rec_moved(st, before)?;
         opened
     }
@@ -371,8 +375,13 @@ impl Session {
 
     /// The object index of the source table of the page `st` runs; `None` for a page without one.
     pub(in crate::pages) fn page_source_table(&self, st: &St) -> Option<usize> {
+        self.object_source_table(st.borrow().object as usize)
+    }
+
+    /// The object index of the source table of page object `object`; `None` for a page without one.
+    pub(in crate::pages) fn object_source_table(&self, object: usize) -> Option<usize> {
         let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
+        let o = &engine.program.objects[object];
         o.rec_slot.and_then(|s| match o.globals.get(s).map(|g| &g.ty) {
             Some(al_builtins::value::RtType::Record(t, _)) => Some(*t as usize),
             _ => None,
@@ -421,10 +430,10 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Default::default();
-            s.window_from_start = false;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.window.clear();
+            s.window.from_start = false;
+            s.window.eof = false;
+            s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
             s.temp_reads_once_more = false;
@@ -512,7 +521,7 @@ impl Session {
             let rec = self.page_rec(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            dst.fields = src.fields.clone();
+            dst.take_buffer(&src);
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();
@@ -1150,7 +1159,7 @@ impl Session {
                 st.borrow_mut().landing_first = false;
                 r?;
                 let from_start = self.is_list(st);
-                st.borrow_mut().window_from_start = from_start;
+                st.borrow_mut().window.from_start = from_start;
                 return Ok(());
             }
             if self.handed_or_group_list_on_row(st)? {
@@ -1183,7 +1192,7 @@ impl Session {
                                 let r = self.arrive(st);
                                 st.borrow_mut().landing_first = false;
                                 r?;
-                                st.borrow_mut().window_from_start = true;
+                                st.borrow_mut().window.from_start = true;
                                 return Ok(());
                             }
                             return self.arrive(st);
@@ -1200,7 +1209,7 @@ impl Session {
                             let r = self.arrive(st);
                             st.borrow_mut().landing_first = false;
                             r?;
-                            st.borrow_mut().window_from_start = true;
+                            st.borrow_mut().window.from_start = true;
                             return Ok(());
                         }
                         return self.arrive(st);
@@ -1712,7 +1721,7 @@ impl Session {
             s.open_reads_above = false;
         }
         r?;
-        st.borrow_mut().window_from_start = list;
+        st.borrow_mut().window.from_start = list;
         st.borrow_mut().opened_on_moved_rec = list;
         Ok(())
     }
@@ -1762,6 +1771,8 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.before_new = Default::default();
     s.new_row_focus_was = None;
     s.typed_new_row = Default::default();
+    s.host_write_served = false;
+    s.part_pass = Default::default();
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
     s.trapped_empty_part_skipped = false;
@@ -1780,6 +1791,10 @@ impl Session {
     /// test method it opens in (`PageState::opened_in_test_method`).
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        s.new_denied_by_rule = false;
+        if s.close.save_failed_assumed() {
+            s.close.save_failure_cleared();
+        }
         s.open_writes = Some(self.write_mark());
         s.card_landed = false;
         s.card_landed_flag_field = None;

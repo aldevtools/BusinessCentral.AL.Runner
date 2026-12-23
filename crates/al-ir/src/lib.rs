@@ -61,6 +61,11 @@ pub struct Program {
     /// `app_graph.rs`).
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
+    /// Every table (index into `objects`, ascending) with two or more table extensions, with them (index into `objects`) in the order BC
+    /// compiles their files where a cell measures the shape, the order RecordRef.FieldIndex lists their fields in;
+    /// `None` where no cell does, so main's order (al-sema `lower/ext_order.rs`, `table_extension_order`).
+    #[serde(default)]
+    pub table_extension_order: Vec<(u32, Option<Vec<u32>>)>,
     /// The enums (index into `objects`, ascending) whose `enum_values` do not stand in the order BC lists them in, each with its ordinals
     /// in BC's order (al-sema `lower/ext_order.rs`, `enum_value_order`). A reader that shows the list asks al-vm `enum_list_order.rs`.
     #[serde(default)]
@@ -599,6 +604,10 @@ pub enum DotNetOp {
     /// argument (the target, by place) it is one when it holds the client null. Then the assignment raises or is refused;
     /// otherwise the result is the receiver, which the lowering stores.
     ClientAssign,
+    /// `Target := receiver` where `Target` is a by-value `MockGraphQuery` parameter, which goes by reference
+    /// (al-sema lower/dotnet.rs `is_mock_graph_query`). One argument, the target by place. The result is always the receiver;
+    /// an assignment outside the pinned shape marks its assumption (al-vm dotnet/mock_param.rs `mock_param_assign`).
+    MockParamAssign,
     /// `X.Member(args)` on a `[RunOnClient]` variable, for a member no corpus test pins (the argument of the op is the
     /// reason text). The call runs on the client, which a test session does not have: it is refused when it runs. The
     /// receiver is the client null (`ClientNull`). It touches nothing on the service tier except through its arguments.
@@ -1191,6 +1200,9 @@ pub struct XmlPort {
     /// `urn:microsoft-dynamics-nav/xmlports/x<id>` (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace).
     #[serde(default)]
     pub default_ns: Option<String>,
+    /// `default_ns` is a declared `DefaultNamespace` (with `UseDefaultNamespace = true`), not BC's own namespace of the port.
+    #[serde(default)]
+    pub default_ns_declared: bool,
     /// `UseDefaultNamespace = true` with `Namespaces` (`default_ns` is the `DefaultNamespace`, else BC's namespace of the port):
     /// the export writes the root without its prefix, with the uri of that prefix as the default namespace, and an element without
     /// a prefix declares the port's namespace where the namespace in scope differs (corpus
@@ -1831,6 +1843,20 @@ impl Control {
     }
 }
 
+/// The message and code of an index outside an array, as BC words them.
+pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of the array.", "AL:IndexOutOfRange");
+
+/// A key declared with `ObsoleteState = Removed` (see [`Table::removed_keys`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemovedKey {
+    /// How many of the table's `keys` are declared before it.
+    pub before: u32,
+    /// Its fields, its properties and `Unique = true`, as for a key of `keys`.
+    pub fields: Vec<usize>,
+    pub props: Vec<(String, String)>,
+    pub unique: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Table {
     pub fields: Vec<Field>,
@@ -1845,6 +1871,14 @@ pub struct Table {
     /// key the compiler adds to a table without a keys section. Empty in an IR written before it.
     #[serde(default)]
     pub key_declared_in: Vec<Option<u32>>,
+    /// The object index of the table or table extension that declares each `ObsoleteState = Removed` key. Such a key
+    /// is not in `keys` (no index position: `KeyCount`, `KeyIndex`).
+    #[serde(default)]
+    pub removed_key_declared_in: Vec<u32>,
+    /// The keys declared with `ObsoleteState = Removed`, by the table or an extension. They are not in `keys` (no index position:
+    /// `KeyCount`, `KeyIndex`), but the Key virtual table has a row for each.
+    #[serde(default)]
+    pub removed_keys: Vec<RemovedKey>,
     pub per_company: bool,
     /// Object index of each table extension (their triggers are not run yet).
     pub extensions: Vec<usize>,
@@ -2751,6 +2785,7 @@ mod tests {
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
             implied_compile_apps: vec![1],
+            table_extension_order: vec![(0, Some(vec![2, 1])), (3, None)],
             enum_value_order: vec![(0, vec![0, 2, 1])],
             sources: vec![],
             positions: Default::default(),
