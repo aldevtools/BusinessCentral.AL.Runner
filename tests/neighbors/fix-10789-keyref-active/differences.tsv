@@ -26,3 +26,4 @@ Chk Key Numbers::RemovedKey_DisabledKeyErrorNamesItsNumber	ASSUMED disabled-key-
 Chk Key Numbers::RemovedKey_OutsideTheKeys	ASSUMED removed-key-current-key-index (corpus PR 2486)
 Chk Key Numbers::RemovedKey_SystemIdKeyReadsItsNumber	ASSUMED removed-key-current-key-index (corpus PR 2486)
 Chk Key Numbers::RemovedKey_SmallestInteger	ASSUMED removed-key-current-key-index (corpus PR 2486)
+Chk Key Numbers::RemovedKey_TemporaryTableType_SystemIdKeyReadsItsPosition	ASSUMED removed-key-current-key-index,temporary-table-no-systemid-key (corpus PR 2551): BC has no SystemId key on this table, so KeyCount selects the last declared key, which reads its Key table No.
