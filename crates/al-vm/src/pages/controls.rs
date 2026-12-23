@@ -1,6 +1,7 @@
 //! Writing a control and the `TestField` methods. Entry points: `control_set_value`,
 //! `test_control_op`.
 use super::ext_validate_part_reads::PartProbe;
+use super::part_reads_again::ValidateStart;
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
@@ -55,6 +56,9 @@ impl Session {
             {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
+        }
+        if r.is_ok() {
+            self.page_code_ran(st)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;
@@ -225,7 +229,7 @@ impl Session {
 
     /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
     /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
-    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`). A list
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_reads_again.rs` `relink_parts_after_validate`). A list
     /// that showed no row before the OnValidate of control `idx` (`empty_view`) may be filled instead
     /// (`refresh_after_control_validate`).
     fn refresh_after_validate(
@@ -235,6 +239,7 @@ impl Session {
         rec_bound: bool,
         own_onvalidate: bool,
         empty_view: bool,
+        start: ValidateStart,
     ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
@@ -244,13 +249,32 @@ impl Session {
         let part_updates = Self::part_updates_in_validate(st);
         self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
-            self.link_again_after_host_validate(st)?;
+            self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
         }
+        if !saved {
+            self.reload_parts_after_host_validate_writes(st, start, update_asked)?;
+        }
         self.refresh_caption_classes(st)
+    }
+
+    /// The close of a SetValue whose validate went through: the row it left, the control's refused entries, and the refresh
+    /// (`refresh_after_validate`). `flags`: the control is record bound, it has its own OnValidate, the list showed no row.
+    fn validated_set_value_done(
+        &mut self,
+        st: &St,
+        idx: usize,
+        flags: (bool, bool, bool),
+        discard: Option<Vec<Value>>,
+        start: ValidateStart,
+    ) -> Result<(), Signal> {
+        let (rec_bound, own_onvalidate, empty_view) = flags;
+        self.validated_row_typed(st, rec_bound, discard)?;
+        clear_refused_entries(st, idx);
+        self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }
 
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
@@ -381,8 +405,7 @@ impl Session {
         // first, as it does when the host moves (corpus:"LT PnG Part Rows"/PendingPartRowSavedWhenHostMoves
         // PendingPartRowSavedWhenHostMoves) and when it closes (corpus:"OKP Ok Part Row Tests"); for a SetValue on a Document host
         // corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue pin it (other hosts: assumption part-row-saved-before-host-set-value).
-        self.save_parts_before_host_edit(st)?;
-        self.save_host_before_part_edit(st)?;
+        let start = self.save_before_host_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
         // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape), and OnBeforeValidate too on the
         // request page `unpinned_ext_validate` names;
@@ -1062,9 +1085,8 @@ impl Session {
         self.after_validate_rows(st);
         match result {
             Ok(discard) => {
-                self.validated_row_typed(st, rec_bound, discard)?;
-                clear_refused_entries(st, idx);
-                self.refresh_after_validate(st, idx, rec_bound, ctl.trigger("onvalidate").is_some(), empty_view)?;
+                let own_onvalidate = ctl.trigger("onvalidate").is_some();
+                self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, start)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
@@ -1149,6 +1171,7 @@ impl Session {
                     );
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "A page validation error built from an error")?;
+                crate::used_try_name::mark_name_use(&e);
                 // A control add-in call in a card control's own OnValidate (the add-in is never created in a test session) raises
                 // the add-in's error with NSValidationFailed: in front of its code (corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger
                 // AC_ControlAddIn_ProcedureCallFromFieldTrigger, BC28PLUS). On another page type, or out of the table's OnValidate,
@@ -1350,7 +1373,7 @@ impl Session {
                 method.method()
             ));
         }
-        self.refuse_unpinned_control_state(c, method)?;
+        self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
         let field_read = m == PageMethod::Value && args.is_empty();
@@ -2127,8 +2150,8 @@ impl Session {
     /// low.after.VarName(first);high.after.VarName(first);`, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger; al-runner issue
     /// 7372), and on a StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with
     /// OpenEdit (corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenOk, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ControlWithoutOwnTrigger, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ExtensionControlsBeforeAndAfter, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenCancel, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_OpenEdit). The cells corpus PR
-    /// 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al, al-runner issue 9956) run through assumption
-    /// `ext-validate-variable-control-page-types` (`ext_validate_on_variable_assumed`). A part, and every other page type are
+    /// 1822 measures (corpus:"PAG ModVarPT Tests", pages/extensions/ModifyVariableControlPageTypes.al:635, al-runner issue 9956)
+    /// are served by `ext_validate_on_variable_assumed`. A part, and every other page type are
     /// not measured.
     fn ext_validate_on_variable_served(&self, st: &St, idx: usize, ty: &RtType) -> bool {
         let (page_type, modal) = {
@@ -2144,9 +2167,7 @@ impl Session {
             _ => match self.ext_validate_on_variable_assumed(st, idx, ty, page_type.as_ref()) {
                 Some(reads) => {
                     use al_builtins::assumptions::{Assumption, hit};
-                    hit(Assumption::ExtValidateVariableControlPageTypes)
-                        && (!reads.property || hit(Assumption::ExtValidateVariableControlAfterPropertyReads))
-                        && (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
+                    (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
                         && (!reads.load_part || hit(Assumption::ExtValidateVariableControlAfterLoadPartReads))
                 }
                 None => false,
@@ -2160,8 +2181,8 @@ impl Session {
     /// and outside a repeater, and the test made no other call on the page since it opened than reads and writes of such
     /// controls (`PageState::tree_calls`). The `Editable()` and `Visible()` reads of such a control are the cells of corpus PR
     /// 1917 (the tests ModifyVariableControl_AfterReads_* of the same file, al-runner issue 10254: one cell on every page type
-    /// and route below, the read control the other one or the one set; assumption
-    /// `ext-validate-variable-control-after-property-reads`). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
+    /// and route below, the read control the other one or the one set; pages/extensions/ModifyVariableControlPageTypes.al:1176
+    /// onwards). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
     /// column of the page's own ListPart are the cells of corpus PR 2006 (ModifyVariableControlPartReads.al, the tests
     /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
     /// assumption `ext-validate-variable-control-after-part-reads`). The
@@ -2233,7 +2254,6 @@ impl Session {
                 }
             });
         let reads = ReadsBefore {
-            property: s.tree_calls.iter().any(|c| c.part.is_none() && property_read(c)),
             part: part_probes.contains(&PartProbe::NoCodeParts),
             load_part: part_probes.contains(&PartProbe::LoadParts),
         };
@@ -2335,12 +2355,10 @@ impl Session {
     }
 }
 
-/// The reads a test made on the page before a SetValue that `Session::ext_validate_on_variable_assumed` serves: each kind runs
-/// through an assumption of its own.
+/// The reads a test made on the page before a SetValue that `Session::ext_validate_on_variable_assumed` serves that still run through
+/// an assumption, one field each.
 #[derive(Clone, Copy)]
 struct ReadsBefore {
-    /// `Editable()` or `Visible()` of the page's own control bound to a page variable (corpus PR 1917).
-    property: bool,
     /// `Editable()` or `Visible()` of a part or of a column of a part with no code (`part_read_measured`, corpus PR 2006).
     part: bool,
     /// `Editable()` or `Visible()` of a part of the load pages or of a column of their lines (`part_read_measured`, corpus PR

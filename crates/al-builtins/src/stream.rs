@@ -1,5 +1,4 @@
-//! In-memory streams over Blob fields, plus the array helpers that share their
-//! corpus folder (`streams/`).
+//! In-memory streams over Blob fields (corpus folder `streams/`).
 //!
 //! A Blob field holds a shared buffer (`BlobRef`); `CreateOutStream` returns a
 //! stream that appends to that same buffer, so a write is visible through the
@@ -15,11 +14,9 @@
 //! Entry points: `BlobBuf`, `BlobRef`, `new_blob`, `copy_blob`.
 
 use crate::describe::Describe;
-use crate::native::{Ctx, NativeFn, Signal, raise, unsupported};
+use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{LibraryValue, Value};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// The assignment a Blob buffer came from (`BlobBuf::assigned_write`). `CalcFields` of a database record never inserted reads
 /// it (al-vm `Session::load_blobs`).
@@ -96,6 +93,7 @@ pub struct BlobBuf {
     /// The buffer is the content of a `File` (on-premises): writes of a Record, a RecordId or a BigText raise another text
     /// there (corpus:"LT Q File Probes"/Write_Record_RecordId_BinaryAndTextMode `invalid stream mode: FileBinary`).
     pub file: bool,
+    pub file_streams: crate::file_streams::FileStreams,
     /// The id of the `DotNet` System.IO.Stream an `OutStream` on this buffer was given to (al-vm `dotnet/blob_stream.rs`), or 0.
     /// `CreateOutStream` and `Import` set it back to 0: what the .NET stream does after that is not pinned.
     pub dotnet_view: u32,
@@ -120,9 +118,9 @@ pub struct BlobBuf {
     /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
     /// A stream write clears it; a copy does not keep it.
     pub never_loaded_insert: bool,
-    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
-    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
-    /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
+    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId, Find or Next handed out (al-vm
+    /// `Session::measured_temp_read`), or an XMLport export's pass (`Session::mark_pass_read`), or the unloaded Blob a
+    /// temporary Rename kept (`Session::renamed_blob`). A copy of the record keeps it, a copy of the field does not.
     pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
@@ -470,8 +468,7 @@ pub fn new_blob() -> BlobRef {
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
-        line_breaks: Default::default(),
-        live_view: Default::default(),
+        ..Default::default()
     }))
 }
 
@@ -565,6 +562,14 @@ pub fn note_write(buf: &mut BlobBuf) {
 /// append into a buffer a marked text was written to leaves bytes that no longer stand for what BC holds: the buffer's mark
 /// becomes `rendered_text::WRITTEN_OVER_KIND` (ADR-040 amendment 2026-11-12, A4).
 pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
+    let at = b.borrow().write_pos;
+    write_bytes_at_pos(b, at, bytes).0
+}
+
+/// Writes `bytes` at byte `at` (over what is there, then past the end), moves the buffer's write position to the end, and
+/// answers whether the write started at the end of what the buffer held and the position it ended at. `at` is clamped to the
+/// length; a buffer whose first write replaces an unloaded row's content writes from 0.
+pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (bool, usize) {
     let mut buf = b.borrow_mut();
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
@@ -581,11 +586,12 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
             // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify: the record held none of the stored content, the write is all of it.
             buf.bytes.clear();
             buf.write_pos = 0;
+            at = 0;
             buf.render_pending = None;
         }
     }
     note_write(&mut buf);
-    let at = buf.write_pos.min(buf.bytes.len());
+    let at = at.min(buf.bytes.len());
     let appended = at == buf.bytes.len();
     if !appended
         && !bytes.is_empty()
@@ -610,7 +616,7 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
     }
-    appended
+    (appended, buf.write_pos)
 }
 
 /// How text becomes bytes in a stream. MSDos is code page 437 and the default (corpus:"Probe Streams Contracts":
@@ -1344,8 +1350,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
-        line_breaks: Default::default(),
-        live_view: Default::default(),
+        ..Default::default()
     });
     set_stream(
         &a[0],
@@ -1742,6 +1747,7 @@ fn with_in_core<T>(
                     return Err(render_pending_error(report));
                 }
                 buf.line_breaks.in_uses += 1;
+                crate::file_streams::in_use_check(&mut buf)?;
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
@@ -1786,6 +1792,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
     };
+    if let Err(e) = crate::file_streams::read_check(&mut live) {
+        return Some(Err(e));
+    }
     let count_use = |live: &mut Option<std::sync::RwLockWriteGuard<'_, BlobBuf>>, uses: &mut u32| {
         if let Some(buf) = live {
             buf.line_breaks.in_uses += 1;
@@ -2007,7 +2016,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         return answer;
     }
     let mut enc_used = Encoding::Windows;
-    crate::stream_cleared::refuse_cleared(r.as_deref())?;
+    crate::stream_cleared::refuse_cleared_read_text(r.as_deref(), a)?;
     let text = with_in_of(r, false, |s| {
         s.refuse_unicode_switch()?;
         // A UTF-8 mark is taken as one only by a stream created with `TextEncoding::UTF8` (handlers/
@@ -2191,6 +2200,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     if a.len() == 1 && matches!(a[0], Value::Text(_) | Value::Code(_)) {
         crate::stream_cleared::refuse_uncreated(r.as_deref(), "Read")?;
     }
+    crate::stream_cleared::read_integer_uncreated(r.as_deref(), a, c.ret_used())?;
     // `Read(Text, Length)`: per encoding in `stream_read_len` (UTF-8 and the single-byte encodings); UTF-16 is not pinned beyond
     // corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed and stays refused.
     if let (2, Value::Text(_) | Value::Code(_), Some(Value::Integer(n))) = (a.len(), &a[0], a.get(1)) {
@@ -2392,8 +2402,9 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
         Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-            LibraryValue::OutStream(b, e, _, _, view) => {
+            LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
+                crate::file_streams::out_write_check(b, *stream_gen)?;
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
@@ -2566,12 +2577,8 @@ fn accent_fit(enc: Encoding, text: String) -> String {
 /// `WriteText(Text)` writes the text in the stream's encoding and no terminator; `WriteText()` writes
 /// CR LF (:OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed).
 fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // Only `WriteText(Text)` of a stream never created is measured (`stream_cleared::uncreated_result`).
-    if crate::stream_cleared::never_created(r.as_deref())
-        && a.len() == 1
-        && matches!(a[0], Value::Text(_) | Value::Code(_))
-    {
-        return crate::stream_cleared::uncreated_result(c.ret_used(), "OutStream", Value::Integer(0));
+    if let Some(answer) = crate::stream_cleared::write_text_uncreated(r.as_deref(), a, c.ret_used()) {
+        return answer;
     }
     let (b, enc) = out_buf(r)?;
     let cut = write_text_length(enc, a)?;
@@ -2682,9 +2689,8 @@ fn decimal_bytes(d: &rust_decimal::Decimal) -> Result<Vec<u8>, Signal> {
 /// (:OutStream_Write_BinaryFormsOfEachType, all little endian), a Date 4 and a Decimal 12 (see
 /// [`date_bytes`], [`decimal_bytes`]).
 fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // Only `Write(Integer)` of a stream never created is measured (`stream_cleared::uncreated_result`).
-    if crate::stream_cleared::never_created(r.as_deref()) && a.len() == 1 && matches!(a[0], Value::Integer(_)) {
-        return crate::stream_cleared::uncreated_result(c.ret_used(), "OutStream", Value::Integer(0));
+    if let Some(answer) = crate::stream_cleared::write_uncreated(r.as_deref(), a, c.ret_used()) {
+        return answer;
     }
     let (b, enc) = out_buf(r.as_deref_mut())?;
     // A Record or a RecordId cannot be written to a stream of a Blob or a Temp Blob, with a length or without one: the error
@@ -2883,77 +2889,6 @@ pub(crate) fn invalid_stream_length(given: i32, width: usize) -> Signal {
     }))
 }
 
-// ------------------------------------------------------- arrays and strings
-
-fn array_of(v: &Value) -> Result<Rc<RefCell<Vec<Value>>>, Signal> {
-    match v {
-        Value::Array(a) => Ok(a.clone()),
-        other => unsupported(format!("{} used as an array", other.describe())),
-    }
-}
-
-/// `CompressArray(StringArray)`: empty strings are removed, the rest shifts left, and the tail is
-/// blank; returns the number of non-empty strings (corpus:"Test Array Stream Contracts").
-fn compress_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let arr = array_of(&a[0])?;
-    let mut arr = arr.borrow_mut();
-    let blank = |v: &Value| matches!(v, Value::Text(s) | Value::Code(s) if s.is_empty());
-    let mut kept: Vec<Value> = arr.iter().filter(|v| !blank(v)).cloned().collect();
-    let n = kept.len();
-    for v in arr.iter().skip(n) {
-        if !matches!(v, Value::Text(_) | Value::Code(_)) {
-            return unsupported("CompressArray of an array that is not text");
-        }
-    }
-    while kept.len() < arr.len() {
-        kept.push(match &arr[kept.len()] {
-            Value::Code(_) => Value::Code(String::new().into()),
-            _ => Value::Text(String::new().into()),
-        });
-    }
-    *arr = kept;
-    Ok(Value::Integer(n as i32))
-}
-
-/// `CopyArray(NewArray, Array, Position [, Length])` (1-based Position).
-fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let (dst, src) = (array_of(&a[0])?, array_of(&a[1])?);
-    let Value::Integer(pos) = a[2] else {
-        return unsupported("CopyArray position that is not an Integer");
-    };
-    let src = src.borrow();
-    let mut dst = dst.borrow_mut();
-    // The length parameter is the Length given, else what is left of the source from Position on. When it is not the length of
-    // the destination, the copy raises (corpus:"LT SyT Arrays"/CopyArray_Forms `af30`, `af37`, `af44`, `into smaller`,
-    // `from 6`, `from 0`, `count 6`, `count -1`, `from 5 count 2`; CopyArray_Texts). Position 0 and 6 of 5 are pinned, others outside are not.
-    let length = match a.get(3) {
-        Some(Value::Integer(n)) => i64::from(*n),
-        None if (0..=src.len() as i64 + 1).contains(&i64::from(pos)) => src.len() as i64 + 1 - i64::from(pos),
-        None => return unsupported("CopyArray from a position outside the source (not pinned)"),
-        Some(other) => return unsupported(format!("CopyArray length {}", other.describe())),
-    };
-    if length != dst.len() as i64 {
-        return raise(
-            format!(
-                "CopyArray: The length parameter {length} does not match the length of the destination array {}.",
-                dst.len()
-            ),
-            "ArrayLengthMismatch",
-        );
-    }
-    let len = dst.len();
-    let Ok(pos) = usize::try_from(pos - 1) else {
-        return unsupported("CopyArray position below 1 with a length that fits (not pinned)");
-    };
-    if pos + len > src.len() {
-        return unsupported("CopyArray range outside the source (not pinned)");
-    }
-    for i in 0..len {
-        dst[i] = src[pos + i].clone();
-    }
-    Ok(Value::Null)
-}
-
 // --------------------------------------------------------------- dispatch
 
 pub fn native_for(sig: &Signature) -> Option<NativeFn> {
@@ -2973,8 +2908,8 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("OutStream", "WriteText", _) => out_write_text,
         ("OutStream", "Write", _) => out_write,
         ("System", "CopyStream", _) => crate::stream_copy::copy_stream,
-        ("System", "CompressArray", _) => compress_array,
-        ("System", "CopyArray", _) => copy_array,
+        ("System", "CompressArray", _) => crate::array_builtins::compress_array,
+        ("System", "CopyArray", _) => crate::array_builtins::copy_array,
         _ => return None,
     };
     Some(f)

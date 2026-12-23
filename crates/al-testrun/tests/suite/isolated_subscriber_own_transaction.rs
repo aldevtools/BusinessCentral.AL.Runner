@@ -95,19 +95,36 @@ codeunit 50795 "OT Tests"
     [Test] [TransactionModel(TransactionModel::None)] procedure KN1() begin Check('KN1', ': 1 20 30'); end;
     [Test] [TransactionModel(TransactionModel::None)] procedure N5() begin Check('N5', 'fails: 1'); end;
     [Test] [TransactionModel(TransactionModel::None)] procedure KN5() begin Check('KN5', ': 1 20'); end;
+    // The TryFunction's result is used: the try refuses the subscriber's write and the event swallows that error (corpus PR 2514, T6).
+    [Test] [TransactionModel(TransactionModel::None)]
+    procedure TryN5()
+    var
+        Row: Record "OT Row";
+    begin
+        if not Codeunit.Run(Codeunit::"OT Seeder") then
+            Error('not seeded: %1', GetLastErrorText());
+        if not TryRaise('KN5') then
+            Error('the TryFunction returned false');
+        if Row.Count() <> 1 then
+            Error('%1 rows', Row.Count());
+        if GetLastErrorCode() <> 'TryFunctionWrite' then
+            Error('%1', GetLastErrorCode());
+    end;
+    [TryFunction]
+    local procedure TryRaise(Cell: Code[10]) var Publisher: Codeunit "OT Publisher"; begin Publisher.Raise(Cell); end;
     [Test] procedure S1() begin Check('S1', 'fails: 1 30'); end;
     [Test] procedure S2() begin Check('S2', 'fails: 1 10 30'); end;
     [Test] procedure S3() begin Check('S3', ': 1 20 30'); end;
 }
 "#;
 
-#[test]
-fn issue_10987_an_isolated_subscriber_has_its_own_transaction_and_keeps_a_sessions_commit() {
+fn run(allow_write_in_try_functions: bool) -> CorpusRuntime {
     let opts = RunOptions {
         isolation: Some(TestIsolation::Disabled),
+        allow_write_in_try_functions,
         ..Default::default()
     };
-    let rt = CorpusRuntime::run_suites_with(
+    CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
             name: "a".into(),
@@ -121,13 +138,31 @@ fn issue_10987_an_isolated_subscriber_has_its_own_transaction_and_keeps_a_sessio
         Default::default(),
         &[SuiteRun::everything()],
         &opts,
-    );
+    )
+}
+
+/// Where writes in a TryFunction are allowed, the used try changes nothing: the subscriber writes in its own transaction (corpus PR 2533,
+/// TryWriteEvents.al, W1). `TryN5` expects the refusal of the default mode, so its failure says the row is there.
+#[test]
+fn issue_11124_a_used_try_that_may_write_keeps_the_subscribers_own_transaction() {
+    let rt = run(true);
+    let results = rt.results();
+    let r = results.iter().find(|r| r.test == "TryN5").expect("TryN5");
+    assert_eq!(r.outcome, Outcome::Fail("2 rows".into()));
+    let flagged = (r.assumptions.iter()).any(|a| a.info().id == "isolated-subscriber-own-transaction");
+    assert!(flagged, "{:?}", r.assumptions);
+}
+
+#[test]
+fn issue_10987_an_isolated_subscriber_has_its_own_transaction_and_keeps_a_sessions_commit() {
+    let rt = run(false);
     let mut wrong = Vec::new();
     for (cell, id) in [
         ("N1", Some("isolated-subscriber-own-transaction")),
         ("KN1", Some("isolated-subscriber-own-transaction")),
         ("N5", Some("isolated-subscriber-own-transaction")),
         ("KN5", Some("isolated-subscriber-own-transaction")),
+        ("TryN5", Some("isolated-subscriber-own-transaction")),
         ("S1", Some("isolated-subscriber-commit-kept")),
         ("S2", Some("isolated-subscriber-commit-kept")),
         ("S3", None),

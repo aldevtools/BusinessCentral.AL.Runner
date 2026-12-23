@@ -175,6 +175,8 @@ pub(crate) fn single_value_of(e: &al_builtins::filter::FilterExpr) -> Option<Val
 
 /// All rows of one table, sorted by primary key.
 pub(crate) struct Mat {
+    /// The assumption marks made while the listing was built ([`Mat::listed`]).
+    built: al_builtins::assumptions::HitBits,
     rows: Vec<Row>,
     poison: Vec<Option<String>>,
     known: Vec<usize>,
@@ -331,6 +333,23 @@ fn refusal(t: &TableDef, why: &str) -> StoreError {
 }
 
 impl Mat {
+    /// A listing that is kept and read again, of the rows `rows` computes. A mark made while it is computed is the
+    /// listing's, not the first reader's: every reader takes it ([`Mat::replay_build_marks`]), so test order and threads do
+    /// not decide who is flagged. A mark that rests on single rows or columns belongs on their [`Entry`] instead.
+    pub(crate) fn listed(t: &TableDef, rows: impl FnOnce() -> Vec<Entry>) -> Mat {
+        use al_builtins::assumptions::{add_hit_bits, take_hit_bits};
+        let before = take_hit_bits();
+        let mut m = Mat::new(t, rows());
+        m.built = take_hit_bits();
+        add_hit_bits(before);
+        m
+    }
+
+    /// Marks what the listing was built on: call it for every reader of a kept listing.
+    pub(crate) fn replay_build_marks(&self) {
+        al_builtins::assumptions::add_hit_bits(self.built);
+    }
+
     pub(crate) fn new(t: &TableDef, mut entries: Vec<Entry>) -> Mat {
         // Each row's key is built once: building it per comparison was most of the time of a
         // 37,000-row listing. The sort is stable and the first of equal keys stays, as before.
@@ -387,6 +406,7 @@ impl Mat {
             assumed = Vec::new();
         }
         Mat {
+            built: al_builtins::assumptions::HitBits::EMPTY,
             rows,
             poison,
             known,
@@ -517,6 +537,7 @@ impl Mat {
     /// The same listing with every row changed by `f` (the key columns must stay as they are).
     pub(crate) fn mapped(&self, f: impl Fn(&Row) -> Row) -> Mat {
         Mat {
+            built: self.built,
             rows: self.rows.iter().map(f).collect(),
             poison: self.poison.clone(),
             known: self.known.clone(),
@@ -1233,6 +1254,28 @@ mod tests {
 
     /// A row whose Name rests on an assumption marks it when a scan filters or orders on Name and could see the row, also
     /// when the scan leaves it out; a scan whose key filters leave the row out marks nothing.
+    #[test]
+    fn a_mark_made_while_a_listing_is_built_goes_to_every_reader_of_it() {
+        use al_builtins::assumptions::{Assumption, assume, take_hits};
+        let (t, early, inside) = (
+            table(),
+            Assumption::FeatureKeyEnabledModify,
+            Assumption::TextKeyAeSortsAsAe,
+        );
+        take_hits();
+        assume(early);
+        let m = Mat::listed(&t, || {
+            assume(inside);
+            vec![Entry::ok(row(1, "a"))]
+        });
+        // The builder keeps the marks it had and gets none of the build's.
+        assert_eq!(take_hits(), vec![early]);
+        for _reader in 0..2 {
+            m.replay_build_marks();
+            assert_eq!(take_hits(), vec![inside]);
+        }
+    }
+
     #[test]
     fn a_filter_or_an_order_on_an_assumed_column_marks_the_rows_it_could_see() {
         use al_builtins::assumptions::{Assumption, take_hits};

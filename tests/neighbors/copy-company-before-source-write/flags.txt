@@ -1,3 +1,0 @@
-# Two companies, the corpus database of oracle/oracle.toml.
---companies
-CRONUS International Ltd.,My Company

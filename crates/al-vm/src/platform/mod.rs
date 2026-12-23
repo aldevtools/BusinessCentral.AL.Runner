@@ -610,6 +610,25 @@ impl Providers {
         self.listed(t, Virtual::TenantMedia)
     }
 
+    /// The rows of Tenant Media Set a scan or count reads: none, for a read filtered on exactly the ID (field 1) of a set no
+    /// MediaSet of the session holds (corpus PR 2085 TenantMediaInsertAndSetReads.al:740 TMS_UnusedId_Reads: FindSet,
+    /// FindFirst, FindLast, Find, IsEmpty, Count and Next on `SetRange(ID, CreateGuid())` find nothing and raise nothing;
+    /// assumption `media-text-guid-and-tenant-media`). Every other read is refused: the rows of a held set, an unfiltered read, a
+    /// filter on another field or on more than the ID, and the null ID are not measured.
+    fn tenant_media_set_rows(&self, t: &TableDef, filters: &[FieldFilter]) -> Result<mat::Mat, StoreError> {
+        let unused = match (filters, media_id_filter(t, filters)) {
+            ([_], Some(Value::Guid(id))) => id != [0; 16] && !self.media.sets.borrow().contains_key(&id),
+            _ => false,
+        };
+        if !unused {
+            return Err(refused(
+                "Tenant Media Set: only a read filtered on the ID of a set no MediaSet holds is measured",
+            ));
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+        Ok(mat::Mat::new(t, Vec::new()))
+    }
+
     /// The Feature Key rows: the served ones, with the rows a Modify stored (`Enabled`) over them.
     /// The session's own Active Session row and the rows an Insert added: a Get, Count and Count with a filter find them
     /// (RvActiveSessionWrites.al:42-70, :90-130, :173-204).
@@ -754,6 +773,7 @@ impl Providers {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
         if let Some(m) = self.listed.borrow().get(&kind) {
+            m.replay_build_marks();
             return Ok(m.clone());
         }
         // Refused before anything is built.
@@ -761,6 +781,12 @@ impl Providers {
             Virtual::ApiWebhookEntity => {
                 return Err(refused(
                     "API Webhook Entity: the entities of the API pages are listed by the platform and no corpus test pins them",
+                ));
+            }
+            // A listing of every row, or a read by key: only the read of one unused set ID is measured (`tenant_media_set_rows`).
+            Virtual::TenantMediaSet => {
+                return Err(refused(
+                    "Tenant Media Set: only a read filtered on the ID of a set no MediaSet holds is measured",
                 ));
             }
             Virtual::Unprovided => {
@@ -781,7 +807,7 @@ impl Providers {
             Virtual::TenantMedia => return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.tenant_media_rows(t))))),
             _ => {}
         }
-        let build = || mat::Mat::new(t, self.list_rows(t, kind));
+        let build = || mat::Mat::listed(t, || self.list_rows(t, kind));
         // A listing that holds a handle is the session's own; it is built once (Published Application's descriptions are
         // Blobs).
         let m = if Self::shares(kind) {
@@ -800,6 +826,7 @@ impl Providers {
                 Err(m) => Listed::Own(Rc::new(*m)),
             }
         };
+        m.replay_build_marks();
         self.listed.borrow_mut().insert(kind, m.clone());
         Ok(m)
     }
@@ -829,7 +856,11 @@ impl Providers {
     /// The rows a provider fills for the table of `kind`.
     fn provided_rows(&self, t: &TableDef, kind: Virtual) -> Vec<mat::Entry> {
         match kind {
-            Virtual::ApiWebhookEntity | Virtual::TenantMedia | Virtual::Media | Virtual::Unprovided => {
+            Virtual::ApiWebhookEntity
+            | Virtual::TenantMedia
+            | Virtual::TenantMediaSet
+            | Virtual::Media
+            | Virtual::Unprovided => {
                 unreachable!("refused or listed before")
             }
             // No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows).
@@ -1127,6 +1158,7 @@ impl VirtualTables for Providers {
             Virtual::FeatureKey => self.feature_key_listing(store, cx, t)?.next(t, scan),
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.next(t, scan),
             Virtual::TenantMedia => self.tenant_media_scan(store, cx, t)?.next(t, scan),
+            Virtual::TenantMediaSet => self.tenant_media_set_rows(t, scan.filters)?.next(t, scan),
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.next(t, scan),
             // A read in key order that chooses between two controls of a page: what the chosen row serves is decided by
             // `pages::page_control_field_chosen_in_key_order`. One read by Sequence is pinned
@@ -1202,6 +1234,7 @@ impl VirtualTables for Providers {
             Virtual::FeatureKey => self.feature_key_listing(store, cx, t)?.count(t, filters),
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.count(t, filters),
             Virtual::TenantMedia => self.tenant_media_scan(store, cx, t)?.count(t, filters),
+            Virtual::TenantMediaSet => self.tenant_media_set_rows(t, filters)?.count(t, filters),
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.count(t, filters),
             Virtual::Media => self
                 .media_of_id(t, media_id_filter(t, filters).as_ref())?
