@@ -1811,9 +1811,13 @@ impl Session {
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
         let pending = self.field_obsolete_state_is(t, dp, "Pending");
-        let (src, rec) = (cx.src.borrow(), cx.rec.borrow());
-        let state = MoveState::of((from, &src), (t, &rec), cx.src_fields, (&self.tx, &self.store), pending);
-        drop((src, rec));
+        let state = MoveState::of(
+            (from, &cx.src.borrow()),
+            (t, &cx.rec.borrow()),
+            cx.src_fields,
+            (&self.tx, &self.store),
+            pending,
+        );
         if let Some(entry) =
             removed_pair_measured(removed, types, args, apps, state, |e, app| enum_facts(objects, e, app))
         {
