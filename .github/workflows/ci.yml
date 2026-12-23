@@ -12,11 +12,12 @@ name: CI
 #   test                          format, clippy, and every test that runs in a plain debug `cargo test`
 #   corpus-run (BC 27, 28, 29)    one job per BC version: release build, the corpus pass rate of that version, the step time
 #                                 guard against the same leg of main, the workspace layer equality, and the nightly set
-#   cli-end-to-end                `dev_tooling` and `awaiting_registry` against the release build
+#   cli-end-to-end                `dev_tooling` and `awaiting_registry` against the release build, one machine each
 #   corpus                        the gate of the check `corpus`: waits for corpus-run and cli-end-to-end
 #   release-tests-harness         `corpus_harness` (runs the finished `al-test-cli` over the whole corpus), except one test
 #   release-tests-threads-and-misc  that one test, `corpus_resolve_deps`, `platform_tables`, `must_not_compile`, the network
-#                                 tests, the perf budgets and the affected selection differential (the last two nightly)
+#                                 tests and the perf budgets (the last nightly)
+#   release-tests-affected        the affected selection differential in parts, 3 by default (nightly set only)
 #   release-tests                 the gate of the check `release-tests`
 #   neighbors                     the neighbor rule and the neighbor apps a pull request adds (owner decision 2026-11-21, below)
 #
@@ -101,6 +102,15 @@ on:
   schedule:
     - cron: "17 0 * * *"
   workflow_dispatch:
+    inputs:
+      affected_diff_edits:
+        description: 'Affected selection differential: number of routine edits'
+        type: number
+        default: 8
+      affected_diff_parts:
+        description: 'Affected selection differential: number of jobs that share the edits'
+        type: number
+        default: 3
   # release-tag.yml runs the same checks before it builds a numbered alpha, the nightly set included. A called
   # workflow sees the caller's event name, so the input (always true when called) is how it knows.
   workflow_call:
@@ -914,17 +924,24 @@ jobs:
 
   # The tests that run `al-test-cli` over the corpus with Microsoft's apps, against the release build (the `test` job
   # leaves them out, see the header). They were steps of the job `corpus` and took 1376 s one after the other (2026-12-19);
-  # side by side in their own job they no longer delay the corpus legs. Part of the check `corpus` (the gate below).
+  # in their own job they no longer delay the corpus legs. Part of the check `corpus` (the gate below).
+  # One machine per binary (2026-12-22): side by side on one machine (16 GB plus 16 GB swap) the job lost its machine.
+  # `dev_tooling` (16 tests, 881 s) runs up to 4 corpus processes at once, and `awaiting_registry` (1 test, 1428 s)
+  # peaks at 12,168 MiB on BC 29.
   #   dev_tooling         the developer-tool flags on BC 29 (selections, reports, --explain, --baseline-diff).
   #   awaiting_registry   `--awaiting-assumptions` over the real registry and pin on every BC version (minutes per version
   #                       once a corpus bump has landed pins; hours in debug). The mechanics of the check are in the `test`
   #                       job (`suite`, injected entries, fast at any pin). It needs every version in one run: the list of
   #                       pending ids is judged only by a run of every configured version (main.rs `Lists::settle`).
   cli-end-to-end:
-    name: CLI end-to-end tests
+    name: CLI end-to-end tests (${{ matrix.binary }})
     needs: docs-check
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        binary: [dev_tooling, awaiting_registry]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -936,11 +953,8 @@ jobs:
         run: cargo build --release -p al-test-cli
       - name: Microsoft apps of the pinned builds
         uses: ./.github/actions/bc-artifacts
-      - name: CLI end-to-end tests (dev_tooling, awaiting_registry)
-        run: |
-          tools/run_test_binaries.sh --release -- \
-            al-test-cli:dev_tooling \
-            al-test-cli:awaiting_registry
+      - name: Run ${{ matrix.binary }}
+        run: tools/run_test_binaries.sh --release -- al-test-cli:${{ matrix.binary }}
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
   # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails
@@ -1054,12 +1068,56 @@ jobs:
             "al-deps:network:--ignored --nocapture" \
             "al-test-cli:network_deps:--ignored --nocapture"
 
-      # ADR-050 decision 12: edits of the corpus app; per edit the --affected selection plus the stored outcomes of the
-      # skipped codeunits must equal a full run (about 5 s per run, two runs per narrowed edit).
-      # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04; it was the longest step of a
-      # push to main, about 9.6 min).
+  # ADR-050 decision 12: edits of the corpus app; per edit the --affected selection plus the stored outcomes of the
+  # skipped codeunits must equal a full run. A run of the corpus app with the Microsoft apps takes about 65 s and 10 GB,
+  # and a narrowed edit needs two, so the edits are split over n jobs (3 by default): each runs the unedited app and
+  # every n-th edit. A manual run can raise the routine edits (8) and the jobs: `affected_diff_edits`, `affected_diff_parts`.
+  # Each job also makes its own object rename, caption change and test failure, and fails when it saw no skipped
+  # codeunit, no changed outcome, no rename or no caption change. The first job runs the install-helper fixture too.
+  # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04). The `if` repeats NIGHTLY_SET,
+  # which a job's `if` cannot read.
+  # The matrix of the differential: a job's matrix cannot count, so the part numbers come from here.
+  affected-parts:
+    name: affected selection differential parts
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release_check == true
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.parts.outputs.list }}
+      count: ${{ steps.parts.outputs.count }}
+    steps:
+      - id: parts
+        env:
+          PARTS: ${{ inputs.affected_diff_parts || 3 }}
+        run: |
+          [[ "$PARTS" =~ ^[1-9][0-9]?$ ]] || { echo "::error::affected_diff_parts is a number from 1 to 99, not $PARTS"; exit 1; }
+          echo "count=$PARTS" >> "$GITHUB_OUTPUT"
+          echo "list=[$(seq -s, 1 "$PARTS")]" >> "$GITHUB_OUTPUT"
+
+  release-tests-affected:
+    name: release tests, affected selection differential
+    needs: [merge-check, docs-check, release-tests-paths, affected-parts]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release_check == true) && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.affected-parts.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/setup
+      # 16 GB of swap for the peaks of the corpus runs (the action says why).
+      - uses: ./.github/actions/swap
+      # The next step runs the release binary.
+      - name: Build release binary
+        run: cargo build --release -p al-test-cli
+      - name: Microsoft apps of the pinned builds
+        uses: ./.github/actions/bc-artifacts
       - name: Affected selection differential
-        if: env.NIGHTLY_SET == 'true'
+        env:
+          AL_AFFECTED_DIFF_PART: ${{ matrix.part }}/${{ needs.affected-parts.outputs.count }}
+          AL_AFFECTED_DIFF_EDITS: ${{ inputs.affected_diff_edits || 8 }}
         run: |
           cargo test --release --no-fail-fast \
             -p al-test-cli --test affected_differential \
@@ -1067,18 +1125,22 @@ jobs:
 
   # The required check `release-tests` of the main ruleset (see the gate `corpus`).
   release-tests:
-    needs: [merge-check, docs-check, release-tests-paths, release-tests-harness, release-tests-threads-and-misc]
+    needs: [merge-check, docs-check, release-tests-paths, release-tests-harness, release-tests-threads-and-misc, release-tests-affected]
     if: ${{ always() && github.event.pull_request.draft != true && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     env:
       RESULTS: ${{ needs.release-tests-harness.result }} ${{ needs.release-tests-threads-and-misc.result }}
+      AFFECTED: ${{ needs.release-tests-affected.result }}
     steps:
       - name: Every job of the release tests succeeded
         run: |
-          echo "release-tests-harness, release-tests-threads-and-misc: $RESULTS"
+          echo "release-tests-harness, release-tests-threads-and-misc: $RESULTS; release-tests-affected: $AFFECTED"
           for r in $RESULTS; do
             [ "$r" = success ] || { echo "::error::a job of the release tests did not succeed ($RESULTS)"; exit 1; }
           done
+          # Skipped is its result outside the nightly set.
+          [ "$AFFECTED" = success ] || { [ "$AFFECTED" = skipped ] && [ "$NIGHTLY_SET" != true ]; } \
+            || { echo "::error::the affected selection differential did not succeed ($AFFECTED)"; exit 1; }
 
   # The GitHub cache of the repository has a limit of 10 GB, and a push to main saves a new compile-cache entry
   # (about 42 MB, its key holds the hash of the sources) and a new Swatinem rust-cache entry per job. Nothing
