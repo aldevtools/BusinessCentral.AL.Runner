@@ -10,7 +10,7 @@ type App<'a> = (&'a str, &'a [usize], &'a str, bool);
 
 const LOG: &str =
     "table 50900 Seen { fields { field(1; Id; Integer) { } field(2; E; Text[30]) { } } keys { key(PK; Id) { } } }";
-const READER: &str = "codeunit 50902 Reader { procedure Take(): Text var S: Record Seen; T: Text; begin if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0; exit(T); end; }";
+const READER: &str = "codeunit 50905 Empty { trigger OnRun() begin end; } codeunit 50902 Reader { procedure Take(): Text var S: Record Seen; T: Text; begin if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0; exit(T); end; }";
 
 fn sub(id: u32, name: &str, event: &str) -> String {
     format!(
@@ -60,7 +60,10 @@ fn program(apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>
 fn opened(apps: &[App<'_>]) -> String {
     let (l, engine) = program(apps);
     let mut session = Session::new(engine);
-    crate::install::test_session_company_open(&l, &mut session, false, &[], false).expect("the step runs");
+    // As a test codeunit under Disabled isolation enters it (`enter_test_codeunit`): StartSession starts a session there.
+    session.in_test_codeunit = true;
+    session.hub_disabled = true;
+    crate::install::test_session_company_open(&l, &mut session, true, &[], false).expect("the step runs");
     let reader = (l.program.objects.iter())
         .position(|o| o.name == "Reader")
         .expect("a Reader");
@@ -255,8 +258,23 @@ fn an_on_company_open_completed_subscriber_starts_with_no_pending_transaction() 
     }
 }
 
-/// The same transaction: after App A's LockTable or write, B's set of another type raises or has no effect, as after a
-/// write (corpus-pr2501:"LT COS Tests").
+/// What App B reads of a set to `ty` after App A, which runs first, committed a row and then did `act`.
+fn set_after(act: &str, ty: &str) -> String {
+    let a = step(
+        50990,
+        "A",
+        "L: Record Seen; Ref: RecordRef;",
+        &format!("L.Id := 1; L.E := 'A'; L.Insert(); Commit(); {act}"),
+    );
+    let b = format!(
+        "codeunit 50910 \"B\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() var R: Record Seen; begin R.Id := 10; if TrySet() then R.E := 'set ' + Format(CurrentTransactionType) else R.E := CopyStr(GetLastErrorCode(), 1, 26); R.Insert(); end; [TryFunction] local procedure TrySet() begin CurrentTransactionType(TransactionType::{ty}); end; }}"
+    );
+    let all = opened(&[("A", &[], &format!("{LOG} {READER} {a}"), true), ("B", &[0], &b, true)]);
+    all.rsplit_terminator(';').next().unwrap_or("").to_string()
+}
+
+/// The same transaction: after App A's lock or write, B's set of another type raises or has no effect, as after a write
+/// (corpus-pr2501:"LT COS Tests").
 #[test]
 fn a_set_of_another_type_after_a_dependency_apps_lock_or_write_is_as_after_a_write() {
     let cells = [
@@ -265,20 +283,46 @@ fn a_set_of_another_type_after_a_dependency_apps_lock_or_write_is_as_after_a_wri
         ("Browse", "set UpdateNoLocks"),
         ("Report", "set UpdateNoLocks"),
     ];
-    let a = step(
-        50990,
-        "A",
-        "L: Record Seen;",
-        "L.Id := 1; L.E := 'A'; L.Insert(); Commit(); L.LockTable();",
-    );
-    let a_write = a.replace("L.LockTable();", INSERT);
+    let acts = [
+        LOCK,
+        INSERT,
+        "L.ReadIsolation := IsolationLevel::UpdLock; if L.FindSet() then;",
+        "L.ReadIsolation := IsolationLevel::RepeatableRead; if L.FindSet() then;",
+        "Ref.Open(Database::Seen); Ref.LockTable();",
+        "Ref.Open(Database::Seen); Ref.ReadIsolation := IsolationLevel::UpdLock; if Ref.FindSet() then;",
+    ];
     for (ty, answer) in cells {
-        let b = format!(
-            "codeunit 50910 \"B\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() var R: Record Seen; begin R.Id := 10; if TrySet() then R.E := 'set ' + Format(CurrentTransactionType) else R.E := CopyStr(GetLastErrorCode(), 1, 26); R.Insert(); end; [TryFunction] local procedure TrySet() begin CurrentTransactionType(TransactionType::{ty}); end; }}"
-        );
-        for a in [&a, &a_write] {
-            let all = opened(&[("A", &[], &format!("{LOG} {READER} {a}"), true), ("B", &[0], &b, true)]);
-            assert_eq!(all.rsplit_terminator(';').next(), Some(answer), "{ty} {a}");
+        for act in acts {
+            assert_eq!(set_after(act, ty), answer, "{ty} {act}");
         }
+    }
+}
+
+/// A read of App A leaves nothing that stops B's set: it takes effect (corpus-pr2501:"LT COS Tests").
+#[test]
+fn a_set_of_another_type_after_a_dependency_apps_read_takes_effect() {
+    let acts = [
+        "if L.FindFirst() then;",
+        "if L.FindSet() then;",
+        "Ref.Open(Database::Seen); if Ref.FindSet() then;",
+    ];
+    for ty in ["Update", "Snapshot", "Browse", "Report"] {
+        for act in acts {
+            assert_eq!(set_after(act, ty), format!("set {ty}"), "{act}");
+        }
+    }
+}
+
+/// StartSession answers true after App A's lock or write (corpus-pr2501:"LT COS Tests").
+#[test]
+fn start_session_returns_true_after_a_dependency_apps_lock_or_write() {
+    let ev = "OnCompanyOpen";
+    let call = (
+        "Id: Integer; Ok: Boolean;",
+        "Ok := StartSession(Id, 50905);",
+        "Format(Ok, 0, 9)",
+    );
+    for act in [INSERT, LOCK] {
+        assert_eq!(after(ev, act, ev, call), "true", "{act}");
     }
 }
