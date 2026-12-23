@@ -1,0 +1,13 @@
+# key	entry	version
+# Main serves FieldRef.Value(X) and FieldRef.Value := X with X the Integer 0, 1 or 31 on a Date field from BC 28 (issue 9264,
+# assumption fieldref-value-integer-into-date) and refuses a Date of the primary key when the key was changed after the read or the table
+# has a field with an InitValue. Head serves both: corpus PR 2569 measured them, and they change nothing. An InitValue on the Date field
+# itself is refused as on main. BC 27: main's conversion error on both.
+FPS Record States::Steps_DateWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Get)	28
+FPS Record States::Steps_DateWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Get)	29
+FPS Record States::Steps_DateChangedAfterFindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Date)	28
+FPS Record States::Steps_DateChangedAfterFindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell KeyChanged_Date)	29
+FPS Record States::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	28
+FPS Record States::Steps_InitValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	29
+FPS Record States::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	28
+FPS Record States::Steps_InitValueAndIdWritten	ASSUMED fieldref-value-integer-into-date (corpus PR 2569, cell InitValueId)	29

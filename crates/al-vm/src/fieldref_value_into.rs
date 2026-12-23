@@ -334,15 +334,22 @@ fn has_key_prop(props: &[(String, String)], name: &str, value: &str) -> bool {
 }
 
 /// An `asserterror` body that is one `FieldRef.Value` write and nothing else, as each cell of corpus PR 1984 writes it
-/// (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48; `asserterror FR0.Value := X;`, :115). Lowering's
-/// position markers are no statement; a `begin ... end` body writes through `FieldRef.Value#1` (al-sema
+/// (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48; `asserterror FR0.Value := X;`, :115). A
+/// `begin ... end` body writes through `FieldRef.Value#1` (al-sema
 /// `plain_fieldref_value_writes`), which `integer_into_date_field` does not answer.
 pub(crate) fn lone_write(body: &[crate::ir::Stmt]) -> bool {
     use crate::ir::{Expr, Stmt};
-    let mut real = body.iter().filter(|s| !matches!(s, Stmt::Pos(_)));
     matches!(
-        (real.next(), real.next()),
-        (Some(Stmt::Expr(Expr::Builtin { id, .. })), None)
-            if id.written_base() == al_builtins::builtin_id::ids::FIELDREF_VALUE_1
+        sole_statement(body),
+        Some(Stmt::Expr(Expr::Builtin { id, .. })) if id.written_base() == al_builtins::builtin_id::ids::FIELDREF_VALUE_1
     )
+}
+
+/// The one statement of `body`, when it holds one and nothing else. Lowering's position markers are no statement.
+pub(crate) fn sole_statement(body: &[crate::ir::Stmt]) -> Option<&crate::ir::Stmt> {
+    let mut real = body.iter().filter(|s| !matches!(s, crate::ir::Stmt::Pos(_)));
+    match (real.next(), real.next()) {
+        (one, None) => one,
+        _ => None,
+    }
 }

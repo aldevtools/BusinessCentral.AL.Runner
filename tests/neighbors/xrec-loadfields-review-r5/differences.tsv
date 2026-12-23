@@ -1,0 +1,198 @@
+# test	status	ids or text
+X Tests::N_S1_EAD_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_EAD_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_EAD_16	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S1_EAD_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_ED_14	ASSUMED row-written-during-statement,xrec-insert-delete-call
+X Tests::N_S1_ED_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S1_ED_7	ASSUMED row-written-during-statement,xrec-insert-delete-call
+X Tests::N_S2_EAD_15	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+X Tests::N_S2_EAD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_EAD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_EBD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_EBD_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_ED_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S2_ED_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	28
+X Tests::N_S2_ED_16	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call	29
+X Tests::N_S2_ED_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EAI_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EAI_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EAI_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EBI_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EBI_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EBI_7	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EI_14	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EI_15	ASSUMED xrec-insert-delete-call
+X Tests::N_S4_EI_7	ASSUMED xrec-insert-delete-call
+X Tests::PkAssert	ASSUMED asserterror-end-queued-insert-error,ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_CLEARED_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_CLEARED_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_CLEARED_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_CLEARED_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_GETNO_x_A_F	REFUSED Record.Modify(): xRec
+Y Tests::L_AI_GETNO_x_A_T	REFUSED Record.Modify(): xRec
+Y Tests::L_AI_GETONE_x_A_F	REFUSED Record.Modify(): xRec
+Y Tests::L_AI_GETONE_x_A_T	REFUSED Record.Modify(): xRec
+Y Tests::L_AI_NO_CLB_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_CLB_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_CLR_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_CLR_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_GET_A_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_GET_A_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_GET_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_GET_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_INIT_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_INIT_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_KEYN_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_KEYN_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_KEY_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_KEY_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_SLF_A_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_SLF_A_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_SLF_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_SLF_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_NO_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_NO_x_A_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_x_A_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_NO_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_NO_x_C_UF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_x_C_UT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_x_C_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_x_C_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_NO_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_NO_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ONE_CLB_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_CLB_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_CLR_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_CLR_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_GET_A_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_GET_A_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_GET_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_GET_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_INIT_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_INIT_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_KEYN_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_KEYN_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_KEY_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_KEY_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_SLF_A_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_SLF_A_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_SLF_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_SLF_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_A_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_A_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_C_UF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_C_UT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_C_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_C_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ONE_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_GET_A_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_TWO_GET_A_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_TWO_GET_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_TWO_GET_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_B_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_B_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_TWO_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ZERO_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ZERO_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ZERO_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_AI_ZERO_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_NO_SLF_A_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_NO_SLF_A_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_NO_SLF_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_NO_SLF_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_NO_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_NO_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_NO_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_NO_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_NO_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_NO_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_ONE_SLF_A_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_ONE_SLF_A_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_ONE_SLF_C_F	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_ONE_SLF_C_T	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_BI_ONE_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_ONE_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_ONE_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_ONE_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_ONE_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_ONE_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_TWO_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_TWO_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_TWO_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_TWO_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_TWO_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_BI_TWO_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_NO_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_NO_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_NO_x_A_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_NO_x_A_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_NO_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_NO_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_NO_x_C_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_NO_x_C_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_NO_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_NO_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_ONE_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_ONE_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_ONE_x_A_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_ONE_x_A_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_ONE_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_ONE_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_ONE_x_C_VF	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_ONE_x_C_VT	ASSUMED ran-after-refused-step,xrec-insert-delete-call
+Y Tests::L_I_ONE_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_ONE_x_N_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_TWO_x_A_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_TWO_x_A_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_TWO_x_C_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_TWO_x_C_T	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_TWO_x_N_F	ASSUMED xrec-insert-delete-call
+Y Tests::L_I_TWO_x_N_T	ASSUMED xrec-insert-delete-call
+# al-runner PR 11106 review round 6: Clear(xRec) in the triggers of a single Insert(true) and Delete(true) (corpus PR 2545, "LT XEL View Tests")
+Z Tests::V_AD_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_AD_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AD_NO_CLR	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_AI_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_AI_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_AI_NO_CLR	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_BD_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_BD_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_F_TWICE	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BD_NO_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_F_NONE	ASSUMED xrec-insert-delete-call (corpus PR 2545)
+Z Tests::V_BI_F_PROC	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_F_TWICE	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_K_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_BI_NO_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_D_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_D_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_I_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_I_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TD_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TD_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TI_FK_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
+Z Tests::V_TI_F_CLR	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2545)
