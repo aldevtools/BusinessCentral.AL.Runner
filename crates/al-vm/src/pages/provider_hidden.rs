@@ -141,9 +141,10 @@ impl Session {
             && self.chain_outside_pinned_areas(&host)
     }
 
-    /// A read-only CardPart Provider declared in `area(FactBoxes)` of a Card the test opened, edit mode: over no rows of a
-    /// stored host row BC runs its blank record triggers, as for a `read_only_chain_part` (assumption
-    /// provider-chain-read-only-part-new-record; neighbor `TK G2::Z_FB_CP_RO_none`).
+    /// A read-only CardPart Provider declared in `area(FactBoxes)` of a Card, Document or ListPlus, edit mode: over no rows of
+    /// a stored host row BC runs its blank record triggers, as for a `read_only_chain_part`, whether the test opened the
+    /// host or a handler was handed it (assumption provider-chain-read-only-part-new-record; neighbor
+    /// `provider-cardpart-hosts`, `{Card,Doc,LP}_{Test,Run,Modal}_z*`).
     pub(super) fn read_only_factbox_card_provider(&self, st: &St) -> bool {
         let Some((host, idx)) = st
             .borrow()
@@ -162,8 +163,10 @@ impl Session {
             && control.factbox
             && control.owner.is_none_or(|o| o == object)
             && self.part_is_provider(&host, idx)
-            && host.borrow().opened_by_test
-            && self.engine.object_facts[object].page_type == Some(ir::PageType::Card)
+            && matches!(
+                self.engine.object_facts[object].page_type,
+                Some(ir::PageType::Card | ir::PageType::Document | ir::PageType::ListPlus)
+            )
     }
 
     /// The pin of a `read_only_chain_part` over no rows covers a ListPart without OnNewRecord. Its OnNewRecord is assumed,
