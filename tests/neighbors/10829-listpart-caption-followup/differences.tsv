@@ -1,0 +1,5 @@
+# key	entry
+# Every other test keeps main answer and differs only if the gate in pages/listpart_own_caption.rs widens.
+NB LF Tests::NewAfterOpenEdit_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2246, merged: ListPartPageOwnCaptionNeighbours.al OpenEdit_Lines_New_Caption)
+NB LF Tests::SetValueDescription_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2246, merged: ListPartPageOwnCaptionNeighbours.al OpenEdit_Lines_SetValue_Caption)
+NB LF Tests::CurrPageCaption_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2246, merged: ListPartPageOwnCaptionNeighbours.al OpenView_CurrPageCaption_Caption)
