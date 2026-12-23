@@ -38,7 +38,10 @@ fn ops(app: &std::sync::Arc<AppRef>, n: usize) -> Vec<RecordOperation> {
                 ns: 1000,
                 rows: Some(1),
                 filters: vec![],
-                key: vec![al_vm::FieldName { id: 1, name: "Id".into() }],
+                key: vec![al_vm::FieldName {
+                    id: 1,
+                    name: "Id".into(),
+                }],
                 ascending: true,
                 load_fields: None,
                 calc_fields: vec![],
@@ -121,7 +124,11 @@ fn a_merged_profile_is_written_without_a_copy_of_it_in_memory() {
         let text = std::fs::read_to_string(&path).unwrap();
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(v["nodes"].as_array().unwrap().len(), 1 + 1 + 100 * 1000, "{mode:?}");
-        assert_eq!(v["alRunner"]["recordOperations"].as_array().unwrap().len(), 100 * 200, "{mode:?}");
+        assert_eq!(
+            v["alRunner"]["recordOperations"].as_array().unwrap().len(),
+            100 * 200,
+            "{mode:?}"
+        );
         drop((text, v));
         std::fs::remove_dir_all(&dir).ok();
         // The file is about 50 MB; writing it may hold a few small buffers and the subtree sizes, not the document.
