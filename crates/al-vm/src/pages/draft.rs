@@ -507,10 +507,12 @@ impl Session {
         let block = keep_focus && self.grows_one_block(st)?;
         st.borrow_mut().window.by_last = false;
         let block_last = if block { self.grow_block_at_new(st)? } else { None };
-        let reads_on = !block && {
-            let s = st.borrow();
-            keep_focus && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && s.window.one_load_from_start()
-        } && self.is_list(st)
+        let reads_on = !block
+            && {
+                let s = st.borrow();
+                keep_focus && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && s.window.one_load_from_start()
+            }
+            && self.is_list(st)
             && self.declares(st, "onaftergetrecord")
             && self.declares(st, "onaftergetcurrrecord")
             && !self.declares(st, "onfindrecord")

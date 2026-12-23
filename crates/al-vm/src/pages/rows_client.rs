@@ -136,7 +136,9 @@ impl Session {
             // A held row the table no longer has: the scan steps over it as Next does (corpus PR 2470).
             if grows
                 && !self.held_row_alive(st, idx)?
-                && self.moved_onto_deleted(st, PageMethod::Next, idx - 1, idx, false)?.is_some()
+                && self
+                    .moved_onto_deleted(st, PageMethod::Next, idx - 1, idx, false)?
+                    .is_some()
             {
                 if idx < origin {
                     origin -= 1;
