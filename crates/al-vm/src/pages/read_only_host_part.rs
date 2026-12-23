@@ -188,7 +188,7 @@ impl Session {
     fn host_record_measured(&self, host: &St) -> bool {
         let over_table = self.has_source(host);
         let h = host.borrow();
-        let moved = h.test_calls.iter().any(|c| moves_host(c));
+        let moved = h.test_calls.iter().any(moves_host);
         let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (h.test_open_edit() && !moved);
         stands
             && (!moved || h.test_open_edit())
@@ -210,7 +210,7 @@ impl Session {
                     )
             })
             // The one action the cells invoke is the built-in View, which switches the mode.
-            && (!h.test_calls.iter().any(|c| takes_view_action(c)) || h.switched_from_edit_to_view())
+            && (!h.test_calls.iter().any(takes_view_action) || h.switched_from_edit_to_view())
             && (!h.test_open_new() || over_table)
     }
 

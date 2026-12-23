@@ -143,11 +143,12 @@ impl Session {
         let record_field = matches!(page_of(&engine, st).controls[read].binding, ir::Binding::Field(_));
         let card_part = !pc.list_part;
         drop(engine);
-        // A `const(..)` link too, behind no property or the literal true (PartUnderGroupRowState.al `KPlain_*` `PlainCCstN`,
-        // `DPlain_NoHost_*` `PlainCCst`, `Ctl_Empty_*`, corpus PR 2588).
+        // A `const(..)` link too, behind no property or the literal true, and an unlinked part behind the literal true
+        // (PartUnderGroupRowState.al `KPlain_*` `PlainCCstN`, `DPlain_NoHost_*` `PlainCCst`, `Ctl_Empty_*` `CCst`,
+        // `CardTrue`, corpus PR 2588).
         let measured = (matches!(pc.link, Link::None | Link::Field | Link::FieldWithView) && pc.plain())
             || pc.on_matrix_host()
-            || (pc.link == Link::Const
+            || (matches!(pc.link, Link::None | Link::Const)
                 && !pc.extension
                 && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue));
         if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
@@ -254,6 +255,13 @@ impl Session {
                 && pc.link == Link::None
                 && !pc.extension
                 && pc.props == Props::EditableTrue
+                && !pc.host.borrow().editable_off)
+            // A Card: an unlinked ListPart behind `Enabled = true`, or one an extension adds (`Ctl_OpenView` `LinesEn`,
+            // `ExtPart`, corpus PR 2588).
+            || (pc.card_host
+                && pc.list_part
+                && pc.link == Link::None
+                && (pc.props == Props::EnabledTrue || (pc.extension && pc.props == Props::None))
                 && !pc.host.borrow().editable_off);
         let applies = part_control
             && !pc.host_has_source
