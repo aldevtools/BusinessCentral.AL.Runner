@@ -1,6 +1,6 @@
 //! What a request no `[HttpClientHandler]` answers does when it fails before any connection is made, and when the
 //! outbound-request approval prompt is answered. The one owner of those errors, the prompt's texts and the
-//! response such a request leaves. Entry points: `failure_without_connection`, `failed_connection`, `failed_after_allow`,
+//! response such a request leaves. Entry points: `failure_without_connection`, `failed_connection`, `allowed_failure`,
 //! `blocked`, `prompt_instruction`; `answer_failed` writes the response.
 //!
 //! The prompt cells are unpinned (corpus PR 1958, merged, not in the pinned corpus; its tests are compiled only where the
@@ -95,16 +95,17 @@ pub fn failed_connection(url: &str) -> Option<FailedRequest> {
     })
 }
 
-/// The failure of a request the prompt, or a stored setting, allowed; None where it is not measured, and the caller keeps
-/// main's answer. `127.x`, `localhost` and `[::1]` are one cell: `https://127.0.0.1:1` answered "Allow Once" where
-/// `connection_error` says the target's version was measured (the reporter's Windows run, al-runner issue 10323). The BC on
-/// Linux cells give the security error there, so the two tiers disagree on every other loopback shape. Every other target
-/// fails as with no prompt (corpus PR 1958).
-pub fn failed_after_allow(url: &str, once: bool, connection_error: bool) -> Option<FailedRequest> {
+/// The failure of a request to `url` that the prompt, or a stored setting, allowed; None where it is not measured, and the
+/// caller keeps main's answer without asking. `127.x`, `localhost` and `[::1]` have one measured cell: `https://127.0.0.1:1`
+/// where `connection_error` says the target's version was measured (the reporter's Windows run, al-runner issue 10323,
+/// answered "Allow Once"; "Allow Always" and a stored row allow the same request). The BC on Linux cells give the security
+/// error there, so the two tiers disagree on every other loopback shape. Every other target fails as with no prompt
+/// (corpus PR 1958).
+pub fn allowed_failure(url: &str, connection_error: impl FnOnce() -> bool) -> Option<FailedRequest> {
     let (host, port) = host_and_port(url)?;
     let (message, code) = if is_loopback(&host) {
         let https = url.get(..6).is_some_and(|s| s.eq_ignore_ascii_case("https:"));
-        (once && connection_error && https && host == "127.0.0.1" && port == Some("1"))
+        (https && host == "127.0.0.1" && port == Some("1") && connection_error())
             .then_some((CONNECTION, "HttpRequest:HttpRequest"))?
     } else {
         failure_without_connection(url)?

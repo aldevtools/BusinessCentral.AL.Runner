@@ -221,7 +221,7 @@ use headers::*;
 use messages::*;
 use outbound::answer_failed;
 pub use outbound::{
-    PROMPT_OPTIONS, blocked, failed_after_allow, failed_connection, failure_without_connection, prompt_instruction,
+    PROMPT_OPTIONS, allowed_failure, blocked, failed_connection, failure_without_connection, prompt_instruction,
 };
 use request_cookies::*;
 pub use secret_read::SecretReadShape;

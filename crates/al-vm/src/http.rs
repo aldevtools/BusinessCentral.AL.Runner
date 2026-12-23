@@ -162,7 +162,18 @@ impl Session {
                     "NotAllowedHttpClientHandlerFallThrough",
                 );
             }
-            Value::Boolean(true) => return self.prompted_request(&request.url),
+            // Under no policy, AllowAllOutboundRequests and AllowOutboundFromHandler the request then goes out as one no
+            // handler answers: the stored setting or the prompt decides first (corpus PR 2565 and its follow-up, assumption
+            // `http-outbound-prompt`).
+            Value::Boolean(true)
+                if matches!(
+                    policy,
+                    None | Some("AllowAllOutboundRequests" | "AllowOutboundFromHandler")
+                ) =>
+            {
+                return self.prompted_request(&request.url);
+            }
+            Value::Boolean(true) => return real_request(&request.url),
             other => return unsupported(format!("an [HttpClientHandler] that answers {}", other.describe())),
         }
         match resp {
