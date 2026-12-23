@@ -14,6 +14,11 @@
 //!
 //! The served xRec carries [`XREC_OF_PAGE_INSERT`]: its fields and `Format` read and flag the test, the table's metadata runs,
 //! a field write, a copy from it and every other method refuse (no cell reads more).
+//!
+//! A Validate in the trigger hands its OnValidate and its validate events that same xRec, the object itself
+//! (`write_call_xrec/ext_trigger_chain.rs` `Session::card_insert_validate_xrec`). While that Validate runs the xRec is lent
+//! ([`Session::lend_card_xrec`], [`Session::card_xrec_back`]): the mark is off, every use runs as on a record, and a read of
+//! its buffer flags the test under `xrec-ext-trigger-chain-page-caller` and this module's assumption ([`note_lent_read`]).
 
 use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
@@ -33,6 +38,17 @@ pub(crate) const XREC_OF_PAGE_INSERT: &str =
 pub(crate) struct CardInsert {
     rec: usize,
     xrec: Vec<Value>,
+    /// The trigger's xRec a Validate holds now, with its fields when the Validate got it and the flag an earlier lending
+    /// left on it.
+    lent: Option<(Rec, Vec<Value>, Option<Assumption>)>,
+}
+
+/// A read of the buffer of a record handed out under assumption `a`: the lent xRec and the copies of it are also the page's
+/// xRec of this module, so the test carries its assumption too (a chain carries the ids of all its steps).
+pub(crate) fn note_lent_read(a: Assumption) {
+    if a == Assumption::XRecExtTriggerChainPageCaller {
+        assume(Assumption::XRecExtTriggersPageCaller);
+    }
 }
 
 /// Whether `why` is the mark [`XREC_OF_PAGE_INSERT`]: a field read or `Format` of that xRec runs and flags the test.
@@ -57,18 +73,58 @@ impl Session {
         measured.then(|| CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,
             xrec,
+            lent: None,
         })
+    }
+
+    /// Whether the measured insert of `rec` by a card runs now ([`Self::card_insert_caller`]).
+    pub(super) fn card_insert_runs(&self, rec: &Rec) -> bool {
+        (self.pages.card_insert.as_ref()).is_some_and(|c| c.rec == std::rc::Rc::as_ptr(rec) as usize)
+    }
+
+    /// Whether `x` is the xRec of an extension's insert trigger that a Validate under the running card insert holds.
+    pub(super) fn card_xrec_lent(&self, x: &Rec) -> bool {
+        let lent = self.pages.card_insert.as_ref().and_then(|c| c.lent.as_ref());
+        lent.is_some_and(|(l, ..)| std::rc::Rc::ptr_eq(l, x))
+    }
+
+    /// Whether `x` is the page's xRec of an extension's insert trigger under the running card insert: marked, or lent.
+    pub(super) fn card_trigger_xrec(&self, x: &Rec) -> bool {
+        x.borrow().unpinned_buffer == Some(XREC_OF_PAGE_INSERT) || self.card_xrec_lent(x)
+    }
+
+    /// Lends the trigger's xRec `x` to a Validate: the mark is off while the Validate runs, and a read of the buffer flags
+    /// the test (`RecordState::buffer_assumption`, [`note_lent_read`]).
+    pub(super) fn lend_card_xrec(&mut self, x: &Rec) {
+        if let Some(c) = self.pages.card_insert.as_mut() {
+            let mut s = x.borrow_mut();
+            s.unpinned_buffer = None;
+            let kept = s.buffer_assumption.replace(Assumption::XRecExtTriggerChainPageCaller);
+            c.lent = Some((x.clone(), s.fields.to_vec(), kept));
+        }
+    }
+
+    /// The Validate that held the lent xRec `x` ended: the mark is on again. Fields the Validate's code changed stay, and
+    /// then a later read in the trigger still flags the test under the lending's assumption.
+    pub(crate) fn card_xrec_back(&mut self, x: &Rec) {
+        if !self.card_xrec_lent(x) {
+            return;
+        }
+        let Some((_, before, kept)) = self.pages.card_insert.as_mut().and_then(|c| c.lent.take()) else {
+            return;
+        };
+        let mut s = x.borrow_mut();
+        s.unpinned_buffer = Some(XREC_OF_PAGE_INSERT);
+        // A flag an earlier lending left stays: xRec still holds what that Validate wrote.
+        let changed = !Self::same_values(&s.fields, &before);
+        s.buffer_assumption = changed.then_some(Assumption::XRecExtTriggerChainPageCaller).or(kept);
     }
 
     /// The xRec of the extensions' insert trigger `name` on `rec` while a card's insert of it runs, if it is the measured one.
     pub(super) fn page_insert_ext_xrec(&self, name: &str, rec: &Rec, miss: ExtXrecMiss) -> Option<Rec> {
         let served = miss == ExtXrecMiss::NotAlStatement
             && matches!(name, "OnBeforeInsert" | "OnInsert" | "OnAfterInsert")
-            && self
-                .pages
-                .card_insert
-                .as_ref()
-                .is_some_and(|c| c.rec == std::rc::Rc::as_ptr(rec) as usize);
+            && self.card_insert_runs(rec);
         let fields = self.pages.card_insert.as_ref().filter(|_| served)?.xrec.clone();
         let x = Self::xrec_handle(rec, fields);
         x.borrow_mut().unpinned_buffer = Some(XREC_OF_PAGE_INSERT);

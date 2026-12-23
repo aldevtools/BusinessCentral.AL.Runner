@@ -167,7 +167,7 @@ impl Session {
         if view {
             rec.filters = given.filters.clone();
         } else {
-            rec.fields = given.fields.clone();
+            rec.take_buffer(&given);
         }
     }
 
@@ -521,7 +521,7 @@ impl Session {
             let rec = self.page_rec(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            dst.fields = src.fields.clone();
+            dst.take_buffer(&src);
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();
@@ -1788,6 +1788,10 @@ impl Session {
     /// test method it opens in (`PageState::opened_in_test_method`).
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        s.new_denied_by_rule = false;
+        if s.close.save_failed_assumed() {
+            s.close.save_failure_cleared();
+        }
         s.open_writes = Some(self.write_mark());
         s.card_landed = false;
         s.card_landed_flag_field = None;

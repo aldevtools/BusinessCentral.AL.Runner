@@ -376,6 +376,7 @@ macro_rules! session_fields {
                 validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
+                shared_views => |s: &Session| s.shared_views.at_rest(),
                 write_trigger_runs => |s: &Session| s.write_trigger_runs.is_empty(),
                 plain_proc_xrec => |s: &Session| s.plain_proc_xrec.is_empty(),
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
