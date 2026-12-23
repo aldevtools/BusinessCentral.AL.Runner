@@ -365,11 +365,11 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
-    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    /// `lone`: what the body is when it is one statement ([`LoneBody`]).
     Assert {
         end: u32,
         from: u16,
-        lone: bool,
+        lone: LoneBody,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {
@@ -471,6 +471,29 @@ impl Op {
             t,
             slot: None,
             site,
+        }
+    }
+}
+
+/// What an `asserterror` body is when it is one statement and nothing else (`Op::Assert`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LoneBody {
+    /// More than one statement, or one of another kind.
+    No,
+    /// One `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    FieldRefWrite,
+    /// One `Insert(true)` on a Record variable in its statement form (`records::insert_buffer::lone_insert`).
+    Insert,
+}
+
+impl LoneBody {
+    pub(crate) fn of(body: &[ir::Stmt]) -> Self {
+        if crate::fieldref_value_into::lone_write(body) {
+            LoneBody::FieldRefWrite
+        } else if crate::records::lone_insert(body) {
+            LoneBody::Insert
+        } else {
+            LoneBody::No
         }
     }
 }
