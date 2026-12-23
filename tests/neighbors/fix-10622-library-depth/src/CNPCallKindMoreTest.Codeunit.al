@@ -268,4 +268,141 @@ codeunit 84859 "CNP Call More Test"
         Library.PostPick();
         exit(true);
     end;
+
+    [Test]
+    procedure LocalTableSubscriberRunsHolder()
+    // CLAIM: a local subscriber of the OnAfterInsertEvent of a table runs the holder itself; the holder reads the owner's write and then the cleared register, and an owner that runs the register makes entry 5.
+    var
+        Check: Codeunit "CNP Call Check";
+        Observer: Codeunit "Probe Observer";
+        Row: Record "CNP Call Trigger";
+    begin
+        Check.Start(1, 'SubRunsHolderLocal');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveWrite(Observer);
+        Check.Start(2, 'SubRunsHolderLocal');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveRun(Observer);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PublicTableSubscriberRunsHolder()
+    // CLAIM: a public subscriber of the OnAfterInsertEvent of a table runs the holder itself; the holder reads the owner's write and then the cleared register, and an owner that runs the register makes entry 5.
+    var
+        Check: Codeunit "CNP Call Check";
+        Observer: Codeunit "Probe Observer";
+        Row: Record "CNP Call Trigger";
+    begin
+        Check.Start(1, 'SubRunsHolderPublic');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveWrite(Observer);
+        Check.Start(2, 'SubRunsHolderPublic');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveRun(Observer);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PublicTableSubscriberCallsLibrary()
+    // CLAIM: a public subscriber of the OnAfterInsertEvent of a table calls the library; the holder reads the owner's write and then the cleared register, and an owner that runs the register makes entry 5.
+    var
+        Check: Codeunit "CNP Call Check";
+        Observer: Codeunit "Probe Observer";
+        Row: Record "CNP Call Trigger";
+    begin
+        Check.Start(1, 'SubPublicCalls');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveWrite(Observer);
+        Check.Start(2, 'SubPublicCalls');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveRun(Observer);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableSubscriberChain()
+    // CLAIM: a table event subscriber inserts a row, whose own subscriber calls the library; the holder reads the owner's write and then the cleared register, and an owner that runs the register makes entry 5.
+    var
+        Check: Codeunit "CNP Call Check";
+        Observer: Codeunit "Probe Observer";
+        Row: Record "CNP Call Trigger";
+    begin
+        Check.Start(1, 'SubChain');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveWrite(Observer);
+        Check.Start(2, 'SubChain');
+        Row.Init();
+        Row."No." := 2;
+        Row.Insert(true);
+        Check.ObserveRun(Observer);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LibraryInsertSubscriberCallsLibrary()
+    // CLAIM: an Insert inside a library procedure raises the OnAfterInsertEvent whose subscriber calls the library; the holder reads the owner's write and then the cleared register, and an owner that runs the register makes entry 5.
+    var
+        Check: Codeunit "CNP Call Check";
+        Observer: Codeunit "Probe Observer";
+        Library: Codeunit "CNP Call Insert Library";
+    begin
+        Check.Start(1, 'OnAfterInsertEvent');
+        Library.Post();
+        Check.ObserveWrite(Observer);
+        Check.Start(2, 'OnAfterInsertEvent');
+        Library.Post();
+        Check.ObserveRun(Observer);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LibraryInsertSubscriberRunsHolder()
+    // CLAIM: an Insert inside a library procedure raises the OnAfterInsertEvent whose subscriber runs the holder itself; the holder reads the owner's write and then the cleared register, and an owner that runs the register makes entry 5.
+    var
+        Check: Codeunit "CNP Call Check";
+        Observer: Codeunit "Probe Observer";
+        Library: Codeunit "CNP Call Insert Library";
+    begin
+        Check.Start(1, 'SubRunsHolderLocal');
+        Library.Post();
+        Check.ObserveWrite(Observer);
+        Check.Start(2, 'SubRunsHolderLocal');
+        Library.Post();
+        Check.ObserveRun(Observer);
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PageSubscriberRunsHolder()
+    // CLAIM: a subscriber of the OnOpenPageEvent of a page runs the holder itself; the holder reads the owner's write and then the cleared register, and an owner that runs the register makes entry 5.
+    var
+        Check: Codeunit "CNP Call Check";
+        Observer: Codeunit "Probe Observer";
+        Target: TestPage "CNP Call Page";
+    begin
+        Check.Start(1, 'PageSubRunsHolder');
+        Target.OpenEdit();
+        Target.Close();
+        Check.ObserveWrite(Observer);
+        Check.Start(2, 'PageSubRunsHolder');
+        Target.OpenEdit();
+        Target.Close();
+        Check.ObserveRun(Observer);
+        Observer.Verify();
+    end;
 }
