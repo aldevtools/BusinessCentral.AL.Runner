@@ -49,6 +49,10 @@ impl Session {
         m: PageMethod,
         target: Option<&ControlTarget>,
     ) -> Result<bool, Signal> {
+        // Such a part has no Rec, which the facts below read.
+        if !self.has_source(child) {
+            return self.sourceless_part_first_call(host, child, m, target);
+        }
         let measured = match self.unlinked_part_call_saves(host, child, m, target)? {
             Some(CallSave::Saves) => Some(None),
             Some(CallSave::Fails(kind)) => self
@@ -88,6 +92,81 @@ impl Session {
             ),
             (Err(e), _) => Err(e),
         }
+    }
+
+    /// [`Session::save_host_edit_at_unlinked_part_call`] on a part without a source table (al-runner issue 11180):
+    /// `Ok(true)` (nothing saved, nothing else to do) on the cells of corpus PR 2519,
+    /// pages/parts/NoSourcePartTypedCall.al (codeunit 62580 "LT NSC Tests"), under assumption
+    /// `sourceless-part-first-call-no-save`: Value() of a part field or Visible() of the part, on a Card, ListPlus or
+    /// Document host opened with OpenEdit; the part in the content area or the FactBoxes gives the same. Any other call that
+    /// [`Session::unlinked_part_call_saves`] would read is refused; the rest goes on as for a host that saves nothing here.
+    fn sourceless_part_first_call(
+        &mut self,
+        host: &St,
+        child: &St,
+        m: PageMethod,
+        target: Option<&ControlTarget>,
+    ) -> Result<bool, Signal> {
+        if !self.part_call_reaches_save_facts(host, child, m, target) {
+            return Ok(false);
+        }
+        let o = host.borrow().object as usize;
+        let measured_host = matches!(
+            self.engine.object_facts[o].page_type,
+            Some(al_ir::PageType::Card | al_ir::PageType::ListPlus | al_ir::PageType::Document)
+        );
+        let measured_call = matches!(
+            (m, target),
+            (PageMethod::Visible, None) | (PageMethod::Value, Some(ControlTarget::Control(_)))
+        );
+        let edit = matches!(
+            Self::part_host_opened(child),
+            Some((true, PageMode::Edit, false, false))
+        );
+        if !(measured_host && measured_call && edit) {
+            return unsupported(
+                "this first call on a part without a source table while its host holds a typed, unsaved edit (whether the \
+                 host saves is measured only for Value() and Visible() on a Card, ListPlus or Document opened with OpenEdit)",
+            );
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartFirstCallNoSave);
+        Ok(true)
+    }
+
+    /// Whether call `m` on `target` of part `child` is one whose save [`Session::unlinked_part_call_saves`] decides by the
+    /// host's and the part's records: the call, the open and the host's place are a cell's kind (see there).
+    fn part_call_reaches_save_facts(
+        &mut self,
+        host: &St,
+        child: &St,
+        m: PageMethod,
+        target: Option<&ControlTarget>,
+    ) -> bool {
+        let measured_call = match target {
+            None => matches!(
+                m,
+                PageMethod::Visible | PageMethod::Editable | PageMethod::First | PageMethod::Last | PageMethod::New
+            ),
+            Some(ControlTarget::Control(_)) => {
+                matches!(m, PageMethod::Visible | PageMethod::Editable | PageMethod::Value)
+            }
+            Some(_) => false,
+        };
+        let opened = matches!(
+            Self::part_host_opened(child),
+            Some((true, PageMode::New | PageMode::Edit, false, false))
+        );
+        let top_level = host.borrow().host.is_none() && Self::tree_root(child).0.borrow().host.is_none();
+        measured_call
+            && opened
+            && top_level
+            && host.borrow().hidden_parts.is_empty()
+            && self.plain_rec(&self.page_rec(host), None)
+    }
+
+    fn plain_rec(&self, rec: &Rec, group: Option<i32>) -> bool {
+        let r = rec.borrow();
+        !r.marked_only && !r.temporary && r.filters.iter().all(|f| Some(f.group) == group)
     }
 
     /// The host control the test typed, when the save of `host`'s edit at call `m` on `target` of part `child` follows the
@@ -154,29 +233,9 @@ impl Session {
         m: PageMethod,
         target: Option<&ControlTarget>,
     ) -> Result<Option<CallSave>, Signal> {
-        let measured_call = match target {
-            None => matches!(
-                m,
-                PageMethod::Visible | PageMethod::Editable | PageMethod::First | PageMethod::Last | PageMethod::New
-            ),
-            Some(ControlTarget::Control(_)) => {
-                matches!(m, PageMethod::Visible | PageMethod::Editable | PageMethod::Value)
-            }
-            Some(_) => false,
-        };
-        let opened = matches!(
-            Self::part_host_opened(child),
-            Some((true, PageMode::New | PageMode::Edit, false, false))
-        );
-        let top_level = host.borrow().host.is_none() && Self::tree_root(child).0.borrow().host.is_none();
-        if !measured_call || !opened || !top_level || !host.borrow().hidden_parts.is_empty() {
-            return Ok(None);
-        }
-        let plain_rec = |rec: &Rec, group: Option<i32>| {
-            let r = rec.borrow();
-            !r.marked_only && !r.temporary && r.filters.iter().all(|f| Some(f.group) == group)
-        };
-        if !plain_rec(&self.page_rec(host), None) || !plain_rec(&self.page_rec(child), Some(super::parts::LINK_GROUP)) {
+        if !self.part_call_reaches_save_facts(host, child, m, target)
+            || !self.plain_rec(&self.page_rec(child), Some(super::parts::LINK_GROUP))
+        {
             return Ok(None);
         }
         Ok(self.part_call_save_cell(host, child))
