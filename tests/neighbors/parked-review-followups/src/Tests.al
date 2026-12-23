@@ -272,6 +272,71 @@ page 50799 "NHL Ro Card"
     SourceTable = "NHL Head";
     Editable = false;
     layout { area(Content) { part(Lines; "NHL Ro Part") { SubPageLink = Head = field("No."); } } }
+    actions { area(Processing) { action(Noop) { trigger OnAction() begin end; } } }
+}
+
+page 50800 "NHL Ns Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(UEd; "NHL Line Card") { Editable = true; }
+            part(UEn; "NHL Line Card") { Enabled = true; }
+            part(CEd; "NHL Line Card") { SubPageLink = Head = const('H1'); Editable = true; }
+            part(CNo; "NHL Line Card") { SubPageLink = Head = const('ZZ'); Enabled = true; }
+        }
+    }
+}
+
+page 50801 "NHL Ns Doc"
+{
+    PageType = Document;
+
+    layout
+    {
+        area(Content)
+        {
+            part(UEd; "NHL Line Card") { Editable = true; }
+            part(UEn; "NHL Line Card") { Enabled = true; }
+            part(CEd; "NHL Line Card") { SubPageLink = Head = const('H1'); Editable = true; }
+            part(CNo; "NHL Line Card") { SubPageLink = Head = const('ZZ'); Enabled = true; }
+        }
+    }
+}
+
+page 50802 "NHL Ns Plus"
+{
+    PageType = ListPlus;
+
+    layout
+    {
+        area(Content)
+        {
+            part(UEd; "NHL Line Card") { Editable = true; }
+            part(UEn; "NHL Line Card") { Enabled = true; }
+            part(CEd; "NHL Line Card") { SubPageLink = Head = const('H1'); Editable = true; }
+            part(CNo; "NHL Line Card") { SubPageLink = Head = const('ZZ'); Enabled = true; }
+        }
+    }
+}
+
+page 50803 "NHL Flt Card"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(FltCardP; "NHL Line Card") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+            part(FltLines; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+        }
+    }
 }
 
 codeunit 50790 "NHL Tests"
@@ -1040,6 +1105,219 @@ codeunit 50790 "NHL Tests"
         Card.Run();
         if HandlerRead <> 'Yes' then
             Error('Keep_Ro_SetRecordHandler: got %1, want Yes', HandlerRead);
+    end;
+
+    [Test]
+    procedure Keep_Ro_ActionAfterView()
+    var
+        TP: TestPage "NHL Ro Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.View().Invoke();
+        TP.Noop.Invoke();
+        if Format(TP.Lines.Note.Editable()) <> 'Yes' then
+            Error('Keep_Ro_ActionAfterView: got %1, want Yes', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Ro_ActionBeforeView()
+    var
+        TP: TestPage "NHL Ro Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.Noop.Invoke();
+        TP.View().Invoke();
+        if Format(TP.Lines.Note.Editable()) <> 'Yes' then
+            Error('Keep_Ro_ActionBeforeView: got %1, want Yes', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsCard_UEd_View()
+    var
+        TP: TestPage "NHL Ns Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.UEd.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsCard_UEd_View: got %1, want Yes', Format(TP.UEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsCard_UEn_View()
+    var
+        TP: TestPage "NHL Ns Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.UEn.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsCard_UEn_View: got %1, want Yes', Format(TP.UEn.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsCard_CEd_View()
+    var
+        TP: TestPage "NHL Ns Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CEd.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsCard_CEd_View: got %1, want Yes', Format(TP.CEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsCard_CNo_Edit()
+    var
+        TP: TestPage "NHL Ns Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CNo.Quantity.Editable()) <> 'No' then
+            Error('Served_NsCard_CNo_Edit: got %1, want No', Format(TP.CNo.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsCard_CNo_View()
+    var
+        TP: TestPage "NHL Ns Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CNo.Quantity.Editable()) <> 'No' then
+            Error('Served_NsCard_CNo_View: got %1, want No', Format(TP.CNo.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsDoc_UEd_View()
+    var
+        TP: TestPage "NHL Ns Doc";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.UEd.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsDoc_UEd_View: got %1, want Yes', Format(TP.UEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsDoc_UEn_View()
+    var
+        TP: TestPage "NHL Ns Doc";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.UEn.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsDoc_UEn_View: got %1, want Yes', Format(TP.UEn.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsDoc_CEd_View()
+    var
+        TP: TestPage "NHL Ns Doc";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CEd.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsDoc_CEd_View: got %1, want Yes', Format(TP.CEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsDoc_CNo_Edit()
+    var
+        TP: TestPage "NHL Ns Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CNo.Quantity.Editable()) <> 'No' then
+            Error('Served_NsDoc_CNo_Edit: got %1, want No', Format(TP.CNo.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsDoc_CNo_View()
+    var
+        TP: TestPage "NHL Ns Doc";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CNo.Quantity.Editable()) <> 'No' then
+            Error('Served_NsDoc_CNo_View: got %1, want No', Format(TP.CNo.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsPlus_UEd_View()
+    var
+        TP: TestPage "NHL Ns Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.UEd.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsPlus_UEd_View: got %1, want Yes', Format(TP.UEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsPlus_UEn_View()
+    var
+        TP: TestPage "NHL Ns Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.UEn.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsPlus_UEn_View: got %1, want Yes', Format(TP.UEn.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsPlus_CEd_View()
+    var
+        TP: TestPage "NHL Ns Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CEd.Quantity.Editable()) <> 'Yes' then
+            Error('Served_NsPlus_CEd_View: got %1, want Yes', Format(TP.CEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsPlus_CNo_Edit()
+    var
+        TP: TestPage "NHL Ns Plus";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.CNo.Quantity.Editable()) <> 'No' then
+            Error('Served_NsPlus_CNo_Edit: got %1, want No', Format(TP.CNo.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_NsPlus_CNo_View()
+    var
+        TP: TestPage "NHL Ns Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.CNo.Quantity.Editable()) <> 'No' then
+            Error('Served_NsPlus_CNo_View: got %1, want No', Format(TP.CNo.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Flt_CardNoRow_Edit()
+    var
+        TP: TestPage "NHL Flt Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.FltCardP.Quantity.Editable()) <> 'No' then
+            Error('Served_Flt_CardNoRow_Edit: got %1, want No', Format(TP.FltCardP.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Flt_Lines_View()
+    var
+        TP: TestPage "NHL Flt Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.FltLines.Quantity.Editable()) <> 'No' then
+            Error('Served_Flt_Lines_View: got %1, want No', Format(TP.FltLines.Quantity.Editable()));
     end;
 
     [PageHandler]

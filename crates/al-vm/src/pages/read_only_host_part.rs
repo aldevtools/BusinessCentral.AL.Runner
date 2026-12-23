@@ -55,7 +55,7 @@
 //! OnOpenPage, or after the open (a row trigger, an action).
 
 use super::page_run_close::PageRunCall;
-use super::pinned_shape::TestCall;
+use super::pinned_shape::{KEPT_TREE_CALLS, TestCall};
 use super::state::ModalRun;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -210,7 +210,8 @@ impl Session {
                     )
             })
             // The one action the cells invoke is the built-in View, which switches the mode.
-            && (!h.test_calls.iter().any(takes_view_action) || h.switched_from_edit_to_view())
+            && (!h.test_calls.iter().any(takes_view_action)
+                || h.switched_from_edit_to_view() && !invoked_an_action_of_the_page(&h))
             && (!h.test_open_new() || over_table)
     }
 
@@ -268,6 +269,15 @@ fn takes_view_action(c: &TestCall) -> bool {
         c,
         TestCall::Page(PageMethod::View) | TestCall::Other(PageMethod::Invoke)
     )
+}
+
+/// The test invoked an action control of the page or of one of its parts, or made too many calls to tell: a built-in
+/// action is no control.
+fn invoked_an_action_of_the_page(h: &PageState) -> bool {
+    h.tree_calls.len() >= KEPT_TREE_CALLS
+        || h.tree_calls
+            .iter()
+            .any(|t| t.call == TestCall::Other(PageMethod::Invoke) && (t.control.is_some() || t.part.is_some()))
 }
 
 /// A call of the test that moves the host's row, as the cells have them.

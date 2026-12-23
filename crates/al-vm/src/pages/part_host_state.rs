@@ -34,7 +34,9 @@
 //!   whatever rows they show (PartUnderGroupRowState.al, corpus PR 2588);
 //! - the CardPart on no row: unlinked, linked by `field(..)` entries, also with a `SubPageView`
 //!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; unlinked or linked
-//!   by `const(..)` also behind the literal true (PartUnderGroupRowState.al `PlainCCstN`, `CardTrue`, corpus PR 2588); any part control
+//!   by `const(..)` also behind the literal true, on a Card, Document and ListPlus with and without a source table
+//!   (PartUnderGroupRowState.al `PlainCCstN`, `CardTrue`, corpus PR 2588; PartFilterViewNoRow.al `UEd`, `CEn`, corpus PR
+//!   2619), and field-linked with a `filter(..)` view (its `PlainCW0`, `EnCW0`); any part control
 //!   on a Card with a source table and a CardPart linked by `field(..)` entries opened with OpenEdit (PartEditableFlips.al
 //!   `CardLnkCP_Base_EmptyPart`, each of its part controls); on a new host row
 //!   PartUnderGroupNeighbours.al Card_OpenNew `EnOffCardPart N...` measures it (a part page with OnNewRecord is refused as it
@@ -44,7 +46,8 @@
 //!   a Card or a Document (PartEditableMatrix.al `CardNoSrcLP_View` and the other hosts without a source table opened with
 //!   OpenView) without such a group; an unlinked ListPart behind `Editable = true` on a ListPlus (PartUnderGroupNeighbours.al
 //!   `CtlP_OpenView`, corpus PR 2513); on a Card an unlinked ListPart behind `Enabled = true`, or one a page extension adds
-//!   (PartUnderGroupRowState.al `Ctl_OpenView`, corpus PR 2588);
+//!   (PartUnderGroupRowState.al `Ctl_OpenView`, corpus PR 2588); on all three hosts an unlinked or `const(..)`-linked
+//!   CardPart behind `Editable = true` or `Enabled = true` (PartFilterViewNoRow.al `*NS_*_OpenView`, corpus PR 2619);
 //! - the page `Editable = false` clause: as `sourceless_says_editable_false` names them (CardEdFalse_OpenView,
 //!   PartUnderGroupNeighbours.al `EdF*`).
 //!
@@ -147,7 +150,8 @@ impl Session {
         drop(engine);
         // A `const(..)` link too, behind no property or the literal true, and an unlinked part behind the literal true
         // (PartUnderGroupRowState.al `KPlain_*` `PlainCCstN`, `DPlain_NoHost_*` `PlainCCst`, `Ctl_Empty_*` `CCst`,
-        // `CardTrue`, corpus PR 2588).
+        // `CardTrue`, corpus PR 2588; PartFilterViewNoRow.al `LT PGF Row Tests`, both literal trues on every host, and
+        // its `PlainCW0` for a field link with a `filter(..)` view, corpus PR 2619).
         let measured = (matches!(pc.link, Link::None | Link::Field | Link::FieldWithView) && pc.plain())
             || pc.on_matrix_host()
             || (matches!(pc.link, Link::None | Link::Const)
@@ -264,6 +268,13 @@ impl Session {
                 && pc.list_part
                 && pc.link == Link::None
                 && (pc.props == Props::EnabledTrue || (pc.extension && pc.props == Props::None))
+                && !pc.host.borrow().editable_off)
+            // An unlinked or `const(..)`-linked CardPart behind the literal true, on all three hosts
+            // (PartFilterViewNoRow.al `CardNS_Match_OpenView`, `DocNS_*`, `PlusNS_*`: `UEd`, `CEn`, corpus PR 2619).
+            || (!pc.list_part
+                && matches!(pc.link, Link::None | Link::Const)
+                && !pc.extension
+                && matches!(pc.props, Props::EditableTrue | Props::EnabledTrue)
                 && !pc.host.borrow().editable_off);
         let applies = part_control
             && !pc.host_has_source
