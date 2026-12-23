@@ -940,3 +940,169 @@ codeunit 98751 "N85 Tests"
     [Test] procedure FanLegacy_UsedPlain_StoredTenantRow() begin Run(Report::"N85 Fan Legacy", 0, 0, 6, 0); end;
     [Test] procedure Decl_StatementRecord_StoredTenantRow() begin Run(Report::"N85 Decl", 2, 1, 6, 0); end;
 }
+
+report 98740 "N85 KidLink Render"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Head; "N85 Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "N85 Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+
+        }
+    }
+    rendering
+    {
+        layout(L) { Type = Word; LayoutFile = './src/N85Static14.docx'; }
+    }
+}
+
+report 98741 "N85 PC KidLink"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = Word;
+    WordLayout = './src/N85Static03.docx';
+
+    dataset
+    {
+        dataitem(Head; "N85 Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "N85 Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+
+        }
+    }
+}
+
+report 98742 "N85 Fan RenderExtraExcel"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Head; "N85 Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "N85 Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+
+        }
+    }
+    rendering
+    {
+        layout(L) { Type = Word; LayoutFile = './src/N85Static06.docx'; }
+        layout(X) { Type = Excel; LayoutFile = './src/N85Extra30.xlsx'; }
+    }
+}
+
+report 98743 "N85 Fan RenderExtraCustom"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Head; "N85 Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "N85 Row")
+            {
+                DataItemLink = Id = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+
+        }
+    }
+    rendering
+    {
+        layout(L) { Type = Word; LayoutFile = './src/N85Static06.docx'; }
+        layout(X) { Type = Custom; LayoutFile = './src/N85Extra31.txt'; MimeType = 'Application/Report/Custom'; }
+    }
+}
+
+// Added at the split of the pull request: a child table filtered to no row and an Excel or Custom second layout (BC 28.5 observation).
+codeunit 98752 "N85 Split Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "N85 Lib";
+
+    // Form: 0 the answer used, 2 a statement with a RecordRef. Kid: the child table filtered to Id (99 is no row), 0 the head table.
+    local procedure Run(ReportId: Integer; Form: Integer; Temp: Integer; KidFilter: Integer)
+    var
+        Kid: Record "N85 Kid";
+        Row: Record "N85 Row";
+        RecRef: RecordRef;
+        TempBlob: Codeunit "Temp Blob";
+        OutS: OutStream;
+        Got: Text;
+    begin
+        Lib.Rows(2);
+        Lib.Cleanup(ReportId);
+        Lib.SetTemp(ReportId, Temp);
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        if KidFilter <> 0 then begin
+            Kid.SetRange(Id, KidFilter);
+            RecRef.GetTable(Kid);
+        end else
+            RecRef.GetTable(Row);
+        if Form = 0 then begin
+            if not Report.SaveAs(ReportId, '', ReportFormat::Html, OutS) then
+                Error('N85 the answer was false: %1', GetLastErrorText());
+        end else
+            Report.SaveAs(ReportId, '', ReportFormat::Html, OutS, RecRef);
+        Got := Lib.Body(TempBlob);
+        Lib.Cleanup(ReportId);
+        if StrPos(Got, 'rgba(1,2,3,1)') > 0 then
+            Error('N85 not replaced');
+        if StrPos(Got, 'rgb(1, 2, 3)') = 0 then
+            Error('N85 no rgb in a body of %1 characters', StrLen(Got));
+    end;
+
+    [Test] procedure KidLinkLegacy_KidNoRow() begin Run(Report::"N85 Fan KidLink", 2, 2, 99); end;
+    [Test] procedure KidLinkRender_KidNoRow() begin Run(Report::"N85 KidLink Render", 2, 2, 99); end;
+    [Test] procedure PcKidLink_KidNoRow() begin Run(Report::"N85 PC KidLink", 2, 2, 99); end;
+    [Test] procedure PcKidLink_KidOneRow() begin Run(Report::"N85 PC KidLink", 2, 2, 1); end;
+    [Test] procedure PcKidLink_UsedPlain() begin Run(Report::"N85 PC KidLink", 0, 0, 0); end;
+    [Test] procedure RenderExtraExcel_SelectionsForm() begin Run(Report::"N85 Fan RenderExtraExcel", 2, 2, 0); end;
+    [Test] procedure RenderExtraExcel_UsedPlain() begin Run(Report::"N85 Fan RenderExtraExcel", 0, 0, 0); end;
+    [Test] procedure RenderExtraCustom_SelectionsForm() begin Run(Report::"N85 Fan RenderExtraCustom", 2, 2, 0); end;
+    [Test] procedure RenderExtraCustom_UsedPlain() begin Run(Report::"N85 Fan RenderExtraCustom", 0, 0, 0); end;
+}
