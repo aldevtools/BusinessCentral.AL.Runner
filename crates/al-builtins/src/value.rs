@@ -696,9 +696,9 @@ pub struct RecordState {
     /// The table is `TableType = CRM`: any use needs a registered table connection
     /// (corpus:"Probe Crm No Connection").
     pub crm: bool,
-    /// The record of a CRM table was used with its connection, or is a copy of one that was: moving it and writing its fields need no
-    /// connection any more (al-vm `crm.rs`).
-    pub crm_opened: bool,
+    /// The table connection a record of a CRM table was opened under at its first use: moving it, its fields and its rows need no
+    /// default connection any more (al-vm `crm.rs`).
+    pub crm_opened: crate::crm_registration::CrmOpened,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
     pub filters: crate::filter_set::FilterSet,
@@ -1462,6 +1462,7 @@ impl RecordState {
     /// declared value that came with an unmeasured copy stays unpinned here too.
     pub fn copy_as_new_variable(&self) -> RecordState {
         let mut st = self.clone();
+        st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
         if self.security_filtering_array {
