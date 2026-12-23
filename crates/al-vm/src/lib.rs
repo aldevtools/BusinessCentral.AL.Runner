@@ -1020,8 +1020,8 @@ pub struct Session {
     /// Registered table connections by (type member, lower-case name), and the default name per type.
     pub(crate) table_connections: std::collections::HashSet<(i32, String)>,
     pub(crate) default_table_connection: std::collections::HashMap<i32, String>,
-    /// The rows of each registered CRM table connection, by lower-case name (`crm.rs`).
-    pub(crate) crm_stores: std::collections::HashMap<String, crm::CrmStore>,
+    /// The CRM table connections and their rows (`crm.rs`).
+    pub(crate) crm_stores: crm::CrmConnections,
     /// Number sequences by (company, name); a global sequence has an empty company.
     pub(crate) sequences: std::collections::HashMap<(String, String), sessionops::Sequence>,
     /// Each sequence this session restarted or deleted, as it was just before the first of those (`numbers_taken.rs` in

@@ -16,22 +16,23 @@
 //! that is not one Guid field, and any read of a connection's rows after a rollback that may have had to take back a write.
 //!
 //! A `TableType = CRM` table through the `@@test@@` table connection: one `MemStore` per registered
-//! connection (`Session::crm_stores`), `store_for` routes a CRM record to the default connection's
-//! store, `crm_method_check` refuses the methods and write shapes the corpus does not pin, a rollback
+//! registration (`Session::crm_stores`), `store_for` routes a CRM record to the store of the one it was opened
+//! under, `crm_method_check` refuses the methods and write shapes the corpus does not pin, a rollback
 //! after a write makes the rows refuse (ADR-027 row 15). Entry points: `connection_check`,
-//! `crm_method_check`, `crm_connection_of`.
+//! `crm_method_check`, `crm_registration_of`.
 
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::crm_registration::{CrmDefault, CrmOpened, CrmRegistration};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_data::memory::MemStore;
-
-/// The ordinal of `TableConnectionType::CRM` (corpus:"W5 TableConn Tests"/TableConnectionType_Members).
-pub(crate) const CRM_KIND: i32 = 0;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// The rows of one registered CRM table connection.
 pub(crate) struct CrmStore {
@@ -55,6 +56,44 @@ impl Default for CrmStore {
     }
 }
 
+/// The CRM table connections of a session. A registration that is gone keeps its rows as long as a record opened under it lives.
+#[derive(Default)]
+pub(crate) struct CrmConnections {
+    /// The registered ones, by lower-case name.
+    registered: HashMap<String, Rc<CrmRegistration>>,
+    /// The default one, shared with the records.
+    default: CrmDefault,
+    /// The rows, by the id of the registration, with a holder of it.
+    stores: HashMap<u32, (Rc<CrmRegistration>, CrmStore)>,
+    /// The id of the last registration.
+    last: u32,
+}
+
+impl CrmConnections {
+    /// No connection was registered, or each is gone with every record opened under it.
+    pub(crate) fn as_new(&self) -> bool {
+        self.registered.is_empty() && self.stores.values().all(|(r, _)| Rc::strong_count(r) == 1)
+    }
+
+    /// The rows of registrations that are gone and that no record was opened under are freed.
+    fn free(&mut self) {
+        let registered = &self.registered;
+        (self.stores).retain(|_, (r, _)| Rc::strong_count(r) > 1 || registered.values().any(|n| Rc::ptr_eq(n, r)));
+    }
+
+    /// The store of a registration.
+    pub(crate) fn store_mut(&mut self, registration: u32) -> Option<&mut MemStore> {
+        self.stores.get_mut(&registration).map(|(_, s)| &mut s.store)
+    }
+
+    /// The write count of each store, by registration.
+    pub(crate) fn writes(&self) -> Vec<(u32, u64)> {
+        let mut writes: Vec<_> = self.stores.iter().map(|(id, (_, s))| (*id, s.store.writes())).collect();
+        writes.sort_unstable();
+        writes
+    }
+}
+
 const MUST_REGISTER: &str = "Table connection  for table type CRM must be registered using RegisterTableConnection or cmdlet New-NAVTableConnection before it can be used.";
 
 /// Whether `rec` is a record of a CRM table that is not temporary: only such a record needs a connection.
@@ -64,38 +103,61 @@ fn is_stored_crm(rec: &Rec) -> bool {
 }
 
 impl Session {
-    /// The lower-case name of the default CRM table connection, if one is set.
-    fn crm_default(&self) -> Option<String> {
-        self.default_table_connection.get(&CRM_KIND).map(|n| n.to_lowercase())
-    }
-
     /// `RegisterTableConnection(CRM, name, '@@test@@')`: the connection starts with no rows (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RowsAfterUnregisterAndSecondConnection,
     /// `count on second connection` 0).
     pub(crate) fn crm_registered(&mut self, name: &str) {
-        self.crm_stores.insert(name.to_string(), CrmStore::default());
+        let crm = &mut self.crm_stores;
+        crm.free();
+        crm.last += 1;
+        let registration = Rc::new(CrmRegistration { id: crm.last });
+        crm.stores.insert(crm.last, (registration.clone(), CrmStore::default()));
+        crm.registered.insert(name.to_string(), registration);
     }
 
-    /// The CRM stores by value, for stopped Company Triggers (`stop_left.rs`, review of PR 9620, round 6): per registered
-    /// connection, by name, its store's change counter and the three flags. Reading them marks no access.
+    /// `SetDefaultTableConnection(CRM, name)` of a registered connection.
+    pub(crate) fn crm_default_set(&mut self, name: &str) {
+        *self.crm_stores.default.borrow_mut() = self.crm_stores.registered.get(name).cloned();
+    }
+
+    /// The CRM stores by value, for stopped Company Triggers (`stop_left.rs`, review of PR 9620, round 6): per connection, by name (empty
+    /// for one that is gone), its store's change counter and the three flags. Reading them marks no access.
     pub(crate) fn crm_stop_form(&self) -> String {
-        let mut stores: Vec<_> = (self.crm_stores.iter())
-            .map(|(name, s)| {
+        let crm = &self.crm_stores;
+        let name_of = |r: &Rc<CrmRegistration>| {
+            let named = crm.registered.iter().find(|(_, n)| Rc::ptr_eq(n, r));
+            named.map_or("", |(name, _)| name.as_str())
+        };
+        let mut stores: Vec<_> = (crm.stores.values())
+            .map(|(r, s)| {
                 let CrmStore {
                     store,
                     uncommitted,
                     written,
                     after_rollback,
                 } = s;
-                (name, store.change_counter(), *uncommitted, *written, *after_rollback)
+                (
+                    name_of(r),
+                    store.change_counter(),
+                    *uncommitted,
+                    *written,
+                    *after_rollback,
+                )
             })
             .collect();
-        stores.sort();
+        stores.sort_unstable();
         crate::state_render::content(&stores)
     }
 
-    /// `UnregisterTableConnection(CRM, name)` drops its rows (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RowsAfterUnregisterAndSecondConnection, `count after re-register` 0).
+    /// `UnregisterTableConnection(CRM, name)`: the name has no rows any more (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RowsAfterUnregisterAndSecondConnection, `count after re-register` 0);
+    /// a record opened under it keeps them (G1 to G5 of corpus PR 2581).
     pub(crate) fn crm_unregistered(&mut self, name: &str) {
-        self.crm_stores.remove(name);
+        let crm = &mut self.crm_stores;
+        let gone = crm.registered.remove(name);
+        if *crm.default.borrow() == gone {
+            *crm.default.borrow_mut() = None;
+        }
+        drop(gone);
+        crm.free();
     }
 
     /// A FlowField or a TableRelation check that reads the `TableType = CRM` table `src`: BC reads it through the table
@@ -110,24 +172,32 @@ impl Session {
         Ok(())
     }
 
-    /// The lower-case name of the connection a record of a CRM table uses: the default one. `None` for any other record.
-    pub(crate) fn crm_connection_of(&self, rec: &Rec) -> Option<String> {
-        let r = rec.borrow();
-        if !r.crm || r.temporary {
+    /// The registration whose rows `rec`, a stored record of a CRM table, reads and writes: the one it was opened under, else the default.
+    /// `None` for any other record, and without either.
+    pub(crate) fn crm_registration_of(&self, rec: &Rec) -> Option<u32> {
+        if !is_stored_crm(rec) {
             return None;
         }
-        self.crm_default()
+        self.opened_registration(rec).or_else(|| self.crm_default_id())
     }
 
-    /// The connection whose store holds `rec`'s rows (`Session::store_of`): its default table connection's, when it has a store.
-    pub(crate) fn crm_store_of(&self, rec: &Rec) -> Option<String> {
-        self.crm_connection_of(rec).filter(|n| self.crm_stores.contains_key(n))
+    /// The registration `rec` was opened under in this session. A record another session handed over brings one that this session does not
+    /// have: it is not open here.
+    fn opened_registration(&self, rec: &Rec) -> Option<u32> {
+        let r = rec.borrow();
+        let own = r.crm_opened.registration()?;
+        let (held, _) = self.crm_stores.stores.get(&own.id)?;
+        Rc::ptr_eq(held, own).then_some(own.id)
+    }
+
+    fn crm_default_id(&self) -> Option<u32> {
+        self.crm_stores.default.borrow().as_ref().map(|r| r.id)
     }
 
     /// Whether `rec`'s rows are in the session's own store (`Session::store_of`), the one a commit and a rollback end: not a
     /// temporary table's and not a CRM connection's.
     pub(crate) fn rows_in_session_store(&self, rec: &Rec) -> bool {
-        rec.borrow().temp_id.is_none() && self.crm_store_of(rec).is_none()
+        rec.borrow().temp_id.is_none() && self.crm_registration_of(rec).is_none()
     }
 
     /// The first use of a record of a CRM table needs a default CRM table connection, whatever the use (Init, TableCaption, a
@@ -137,19 +207,37 @@ impl Session {
         // A temporary record of a CRM table is an in-memory table of its own and needs no connection (not
         // pinned by a corpus line; Base Application's `CRM Synch. Helper.ClearCache` relies on it,
         // docs/probes-needed.md).
-        if !rec.borrow().crm || rec.borrow().temporary {
+        if !is_stored_crm(rec) {
             return Ok(());
         }
-        match self.crm_default().and_then(|n| self.crm_stores.get(&n)) {
-            Some(s) if s.after_rollback => unsupported(
+        let Some(default) = self.crm_default_id() else {
+            return Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument"));
+        };
+        self.open_under_default(rec);
+        if self.crm_registration_of(rec) != Some(default) {
+            assume(Assumption::RecordRefGetTableCrmConnection);
+        }
+        self.crm_rows_check(rec)
+    }
+
+    /// Whether the rows of `rec`'s connection can be read.
+    fn crm_rows_check(&self, rec: &Rec) -> Result<(), Signal> {
+        let store = self
+            .crm_registration_of(rec)
+            .and_then(|id| self.crm_stores.stores.get(&id));
+        if store.is_some_and(|(_, s)| s.after_rollback) {
+            return unsupported(
                 "a TableType = CRM table after a rollback that came after a write to its table connection (whether the \
                  rollback takes the write back is not pinned)",
-            ),
-            Some(_) => {
-                rec.borrow_mut().crm_opened = true;
-                Ok(())
-            }
-            None => Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument")),
+            );
+        }
+        Ok(())
+    }
+
+    /// The first use of `rec`: it belongs to the default connection from now on.
+    fn open_under_default(&self, rec: &Rec) {
+        if self.opened_registration(rec).is_none() {
+            rec.borrow_mut().crm_opened = CrmOpened::under(&self.crm_stores.default);
         }
     }
 
@@ -163,7 +251,7 @@ impl Session {
             return Ok(());
         }
         self.new_crm_record_check()?;
-        rec.borrow_mut().crm_opened = true;
+        self.open_under_default(rec);
         Ok(())
     }
 
@@ -178,9 +266,10 @@ impl Session {
 
     /// The connection check of a method of a record, called on the record or on a RecordRef or FieldRef of it. An open record runs the ones
     /// that only use its buffer, its filters, its marks or the table's definition without a connection (C2 to C6, C8 to C10, C19 to C22, C24
-    /// and C25, and B12, of corpus PR 2581; the M and S cells of corpus PR 2590, CrmRecordRefMoves.al). `Validate` and `Modify` need it (C7
-    /// and C17). The methods that read or write rows run on Business Central too, on the rows of the connection the record was opened
-    /// under (C11 to C16, C18 and G1 to G12): not served, they need the default connection as on main.
+    /// and C25, and B12, of corpus PR 2581; the M and S cells of corpus PR 2590, CrmRecordRefMoves.al). The methods that read or write
+    /// rows run too, on the rows of the connection the record was opened under (C11 to C16, C18 and G1 to G12). `Validate`, `Modify` and
+    /// `Rename` need a default connection (C7, C17, G10 and G11), and use the record's own all the same (the Write cells of corpus PR
+    /// 2598, CrmRecordRowsAfterMove.al).
     pub(crate) fn method_connection_check(&self, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
         match method {
             RecordOp::Clear => self.clear_connection_check(rec),
@@ -221,6 +310,19 @@ impl Session {
             | RecordOp::MarkedOnly
             | RecordOp::ClearMarks
             | RecordOp::SetLoadFields => self.buffer_connection_check(rec),
+            RecordOp::IsEmpty
+            | RecordOp::Count
+            | RecordOp::FindFirst
+            | RecordOp::FindLast
+            | RecordOp::FindSet
+            | RecordOp::Next
+            | RecordOp::Get
+            | RecordOp::Insert
+            | RecordOp::Delete
+            | RecordOp::DeleteAll => {
+                self.buffer_connection_check(rec)?;
+                self.crm_rows_check(rec)
+            }
             _ => self.connection_check(rec),
         }
     }
@@ -242,15 +344,17 @@ impl Session {
 
     /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581).
     fn clear_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
-        let opened = rec.borrow().crm_opened;
+        let open = self.opened_registration(rec).is_some();
         self.buffer_connection_check(rec)?;
-        rec.borrow_mut().crm_opened = opened;
+        if !open {
+            rec.borrow_mut().crm_opened = CrmOpened::default();
+        }
         Ok(())
     }
 
     /// Whether `rec` is open and there is no default connection.
     fn open_without_connection(&self, rec: &Rec) -> bool {
-        let open = rec.borrow().crm_opened && !self.crm_connected();
+        let open = self.opened_registration(rec).is_some() && !self.crm_connected();
         if open {
             assume(Assumption::RecordRefGetTableCrmConnection);
         }
@@ -259,7 +363,7 @@ impl Session {
 
     /// Whether the default table connection for CRM is registered.
     fn crm_connected(&self) -> bool {
-        self.crm_default().is_some_and(|n| self.crm_stores.contains_key(&n))
+        self.crm_stores.default.borrow().is_some()
     }
 
     /// A move that makes a new stored record of a CRM table always needs the default connection, whether its source is open or not
@@ -318,6 +422,11 @@ impl Session {
     pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, ended: Result<(), Signal>) -> Result<(), Signal> {
         if let (Some(ret), Err(Signal::Exit(Some(Value::Record(rc))))) = (&r.ret, &ended) {
             self.move_connection_check(rc, ret)?;
+            if is_stored_crm(rc) {
+                // A record of its own, which belongs to the default connection (Move_ExitResult of corpus PR 2598).
+                let result = rc.borrow().copy_as_new_variable();
+                return Err(Signal::Exit(Some(Value::Record(Rc::new(RefCell::new(result))))));
+            }
         }
         ended
     }
@@ -461,7 +570,8 @@ impl Session {
                 rec.borrow_mut().fields[*pk] = id;
             }
         }
-        if let Some(s) = self.crm_default().and_then(|n| self.crm_stores.get_mut(&n)) {
+        let own = self.crm_registration_of(rec);
+        if let Some((_, s)) = own.and_then(|id| self.crm_stores.stores.get_mut(&id)) {
             s.uncommitted = true;
             s.written = true;
         }
@@ -470,7 +580,7 @@ impl Session {
 
     /// A commit: the connection's writes so far are no longer taken back by an `asserterror`.
     pub(crate) fn crm_committed(&mut self) {
-        for s in self.crm_stores.values_mut() {
+        for (_, s) in self.crm_stores.stores.values_mut() {
             s.uncommitted = false;
         }
     }
@@ -478,7 +588,7 @@ impl Session {
     /// A rollback of the transaction (an `asserterror`, a failing `Codeunit.Run`, the end of a test): what it does to a
     /// write to a connection since the last commit is not pinned, so the rows refuse from now on.
     pub(crate) fn crm_rolled_back(&mut self) {
-        for s in self.crm_stores.values_mut() {
+        for (_, s) in self.crm_stores.stores.values_mut() {
             if s.uncommitted {
                 s.after_rollback = true;
             }
@@ -488,7 +598,7 @@ impl Session {
     /// The database goes back to a checkpoint (the end of a test method under test isolation): it also takes back what was
     /// committed since, which for a connection's rows is not pinned.
     pub fn crm_restored(&mut self) {
-        for s in self.crm_stores.values_mut() {
+        for (_, s) in self.crm_stores.stores.values_mut() {
             if s.written {
                 s.after_rollback = true;
             }
