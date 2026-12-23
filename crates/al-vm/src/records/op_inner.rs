@@ -1651,10 +1651,7 @@ impl Session {
                         }
                     }
                 }
-                match t.keys[..declared]
-                    .iter()
-                    .position(|k| k.len() >= wanted.len() && k[..wanted.len()] == wanted[..])
-                {
+                match self.first_key_starting_with(t.object, &t.keys[..declared], &wanted) {
                     Some(k) => {
                         let mut r = rec.borrow_mut();
                         // Another sorting starts ascending again; the same one keeps its directions

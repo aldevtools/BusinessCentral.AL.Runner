@@ -1,0 +1,1 @@
+Only the corpus harness (al-test-cli) sets RunOptions::clock_starts, so an app that al-runner runs cannot reach the changed line; main.rs changed in a comment only. Rows: Rust tests in al-testrun and the full corpus comparison.

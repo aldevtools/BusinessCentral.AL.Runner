@@ -28,6 +28,8 @@ pub(crate) struct Entry {
     /// Only the values of `assumed_cols` rest on `assumed`: a read that returns or counts the row marks nothing
     /// ([`Entry::assuming_only_in`]).
     pub assumed_only_in_cols: bool,
+    /// The further assumptions the row rests on: a read that returns or counts it marks each.
+    pub also_assumed: Vec<al_builtins::assumptions::Assumption>,
     /// The columns whose values rest on `assumed`: a scan that filters on one of them marks it too ([`Entry::assuming_in`]).
     pub assumed_cols: Vec<usize>,
 }
@@ -42,6 +44,7 @@ impl Entry {
             name_only: None,
             name_set: false,
             assumed: None,
+            also_assumed: Vec::new(),
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
         }
@@ -55,6 +58,7 @@ impl Entry {
             name_only: None,
             name_set: false,
             assumed: None,
+            also_assumed: Vec::new(),
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
         }
@@ -70,6 +74,7 @@ impl Entry {
             name_only: None,
             name_set: false,
             assumed: None,
+            also_assumed: Vec::new(),
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
         }
@@ -99,7 +104,10 @@ impl Entry {
     }
     /// A row whose values rest on assumption `a`: every read that returns or counts it marks `a`.
     pub(crate) fn assuming(mut self, a: al_builtins::assumptions::Assumption) -> Entry {
-        self.assumed = Some(a);
+        match self.assumed {
+            Some(_) => self.also_assumed.push(a),
+            None => self.assumed = Some(a),
+        }
         self
     }
     /// A row whose values in columns `cols` rest on assumption `a`: every read that returns or counts it marks `a`, and so
@@ -189,6 +197,8 @@ pub(crate) struct Mat {
     name_set: Vec<bool>,
     /// Per row: the assumption a read of it marks ([`Entry::assuming`]); empty when no row has one.
     assumed: Vec<Option<al_builtins::assumptions::Assumption>>,
+    /// The further assumptions of the rows that rest on more than one, by row.
+    also_assumed: Vec<(u32, al_builtins::assumptions::Assumption)>,
     /// The rows whose assumption rests on their columns alone ([`Entry::assuming_only_in`]), in key order.
     unmarked_rows: Vec<u32>,
     /// The rows with columns that rest on their assumption ([`Entry::assuming_in`]), in key order, each with those columns.
@@ -374,6 +384,7 @@ impl Mat {
         let mut assumed = Vec::new();
         let mut assumed_rows = Vec::new();
         let mut unmarked_rows = Vec::new();
+        let mut also_assumed = Vec::new();
         for (i, (_, e)) in keyed.into_iter().enumerate() {
             if !e.assumed_cols.is_empty() {
                 assumed_rows.push((i as u32, e.assumed_cols.clone().into_boxed_slice()));
@@ -381,6 +392,7 @@ impl Mat {
             if e.assumed_only_in_cols {
                 unmarked_rows.push(i as u32);
             }
+            also_assumed.extend(e.also_assumed.iter().map(|&a| (i as u32, a)));
             assumed.push(e.assumed);
             rows.push(e.row);
             poison.push(e.poison);
@@ -415,6 +427,7 @@ impl Mat {
             name_only_cols: name_only_cols.into_boxed_slice(),
             name_set,
             assumed,
+            also_assumed,
             unmarked_rows,
             assumed_rows,
             assumed_cols,
@@ -448,6 +461,17 @@ impl Mat {
         {
             al_builtins::assumptions::assume(*a);
         }
+        for &(_, a) in self.also_of(i) {
+            al_builtins::assumptions::assume(a);
+        }
+    }
+
+    /// The further assumptions of row `i` ([`Entry::also_assumed`]), in the list sorted by row.
+    #[inline]
+    fn also_of(&self, i: usize) -> &[(u32, al_builtins::assumptions::Assumption)] {
+        let from = self.also_assumed.partition_point(|&(j, _)| (j as usize) < i);
+        let len = self.also_assumed[from..].partition_point(|&(j, _)| j as usize == i);
+        &self.also_assumed[from..from + len]
     }
 
     /// A scan of the rows in `band` with `filters`, in the order of the columns `order`: mark the assumption of a row whose
@@ -546,6 +570,7 @@ impl Mat {
             name_only_cols: self.name_only_cols.clone(),
             name_set: self.name_set.clone(),
             assumed: self.assumed.clone(),
+            also_assumed: self.also_assumed.clone(),
             unmarked_rows: self.unmarked_rows.clone(),
             assumed_rows: self.assumed_rows.clone(),
             assumed_cols: self.assumed_cols.clone(),
@@ -569,6 +594,7 @@ impl Mat {
             name_only: self.name_only[i].clone(),
             name_set: self.name_set.get(i).copied().unwrap_or(false),
             assumed: self.assumed.get(i).copied().flatten(),
+            also_assumed: self.also_of(i).iter().map(|&(_, a)| a).collect(),
             assumed_only_in_cols: self.unmarked_rows.binary_search(&(i as u32)).is_ok(),
             assumed_cols: self
                 .assumed_rows
