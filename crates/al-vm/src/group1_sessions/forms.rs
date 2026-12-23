@@ -108,7 +108,9 @@ fn forms_call(op: Group1Op, temporary: bool, args: usize) -> Option<FormsCall> {
             (GetFilters | HasFilter, 0) | (CopyFilters, 1) | (SetRange, 1..=3) | (SetFilter, 2..) => Some(NoRow),
             (Count | IsEmpty | FindFirst | FindSet | Next, 0) | (DeleteAll, 0..=1) | (Get, 1) => Some(Rows),
             _ if temporary => None,
-            (GetFilter | ChangeCompany | Rename, 1) | (ChangeCompany | FindLast | Init | Clear | Reset, 0) => Some(Rows),
+            (GetFilter | ChangeCompany | Rename, 1) | (ChangeCompany | FindLast | Init | Clear | Reset, 0) => {
+                Some(Rows)
+            }
             (Insert, 0..=2) | (Modify | Delete, 0..=1) | (ModifyAll, 2..=3) => Some(Rows),
             _ => None,
         },

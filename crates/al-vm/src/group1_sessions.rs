@@ -571,12 +571,7 @@ fn reader_order_measured(r: &RecordState) -> bool {
 
 /// The primary key ascending, no marks.
 fn primary_order(r: &RecordState) -> bool {
-    r.key == 0
-        && r.adhoc.is_none()
-        && r.ascending
-        && r.field_descending == 0
-        && r.marks.is_empty()
-        && !r.marked_only
+    r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && r.marks.is_empty() && !r.marked_only
 }
 
 /// Field `field` is not in the primary key of `t`.
@@ -905,9 +900,7 @@ impl Session {
         }
         // The filter forms and calls of corpus PR 2446 (merged, not in the pinned corpus yet).
         // A variable that holds an old group 1 filter reads the table's set, also one with no filter left.
-        let forms = !shared
-            && (step != LoopStep::Next || in_loop())
-            && self.forms_read(rec, entry, op, args);
+        let forms = !shared && (step != LoopStep::Next || in_loop()) && self.forms_read(rec, entry, op, args);
         if shared || forms {
             if forms {
                 al_builtins::assumptions::assume(

@@ -874,7 +874,6 @@ fn install_app_under_test(
     }
 }
 
-
 /// Records that install routine `what.0` could not run in company `in_company` (`what.1` says why). In the session
 /// company, or in the per-database part, a test that touches a table the routine touches runs after it, marked (ADR-083
 /// decision 2). In another declared company (`--companies`, ADR-046 decision 6) the tables the routine would have written

@@ -103,60 +103,53 @@ fn a_dependency_apps_install_session_ends_its_group1_filter() {
     assert_eq!(o, [(Outcome::Pass, false), (Outcome::Pass, false)]);
 }
 
-/// Main's refusal of the install code that reads the filtered table stays; the test after it runs and its failure names
-/// that install code (ADR-083 decision 2).
-fn after_group1_refusal(o: &Outcome) -> bool {
-    matches!(o, Outcome::Fail(r) if r.contains("\nran after refused install code (") && r.contains("with a filter"))
+/// Asserts B's tests passed: the set ended with its install session, made in a place no pinned test has (corpus PR 2583).
+/// The mark of the assumption is on the call that reads the table afterwards (al-vm tests/store/global_filter_group.rs
+/// `the_end_of_an_install_session_ends_only_the_sets_made_in_one`); here that is B's install code, not a test.
+fn passes(a: &str, b: &str) {
+    let (o, _) = run(a, b);
+    assert!(o.iter().all(|(_, out)| *out == Outcome::Pass), "{o:?}");
 }
 
-/// Main's refusal stays where the test session's company open runs the subscriber that sets the filter: a refusal there is
-/// no refused step of ADR-083 (it has no roll back), so every test of the codeunit is not run.
-fn refused_at_test_session_open(o: &Outcome) -> bool {
-    matches!(o, Outcome::NotRun(r) if r.contains("before the first test: ") && r.contains("filter group 1"))
-}
-
-// Out of the measured shape, main's refusal stays: a group 1 filter a Company Triggers subscriber set (not an
+// Ends with the install session (corpus PR 2583): a group 1 filter a Company Triggers subscriber set (not an
 // OnAfterLogin subscriber).
 #[test]
-fn a_filter_of_a_company_triggers_subscriber_keeps_mains_refusal() {
+fn a_filter_of_a_company_triggers_subscriber_ends() {
     let a = app_a(
         "Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted'",
         SET_BY_RECORD,
     );
-    let o = outcome(&a, APP_B);
-    assert!(refused_at_test_session_open(&o), "{o:?}");
+    passes(&a, APP_B);
 }
 
-// Out of the measured shape, main's refusal stays: a group 1 filter an "Extension Triggers" install subscriber set (not
+// Ends with the install session (corpus PR 2583): a group 1 filter an "Extension Triggers" install subscriber set (not
 // the install codeunit's trigger).
 #[test]
-fn a_filter_of_an_extension_triggers_subscriber_keeps_mains_refusal() {
+fn a_filter_of_an_extension_triggers_subscriber_ends() {
     let a = app_a(
         "Codeunit::\"Extension Triggers\", 'OnInstallAppPerCompany'",
         SET_BY_RECORD,
     );
-    let o = outcome(&a, APP_B_READS);
-    assert!(after_group1_refusal(&o), "{o:?}");
+    passes(&a, APP_B_READS);
 }
 
-// Out of the measured shape, main's refusal stays: a group 1 filter set in the per-database part of A's install session.
+// Ends with the install session (corpus PR 2583): a group 1 filter set in the per-database part of A's install session.
 #[test]
-fn a_filter_of_the_per_database_part_keeps_mains_refusal() {
+fn a_filter_of_the_per_database_part_ends() {
     let a = "table 60950 Item { DataPerCompany = false; fields { field(1; No; Code[20]) { } field(2; Blocked; Boolean) { } } }
         codeunit 60952 InstA { Subtype = Install;
             trigger OnInstallAppPerDatabase() var I: Record Item; begin I.FilterGroup(1); I.SetRange(Blocked, false); I.FilterGroup(0); end; }";
-    assert!(after_group1_refusal(&outcome(a, APP_B_READS)));
+    passes(a, APP_B_READS);
 }
 
-// Out of the measured shape, main's refusal stays: a group 1 filter an OnAfterLogin subscriber set through a FieldRef.
+// Ends with the install session (corpus PR 2583): a group 1 filter an OnAfterLogin subscriber set through a FieldRef.
 #[test]
-fn a_filter_set_through_a_fieldref_keeps_mains_refusal() {
+fn a_filter_set_through_a_fieldref_ends() {
     let a = app_a(
         LOGIN,
         "var R: RecordRef; F: FieldRef; begin R.Open(60950); R.FilterGroup(1); F := R.Field(2); F.SetRange(false); end;",
     );
-    let o = outcome(&a, APP_B);
-    assert!(refused_at_test_session_open(&o), "{o:?}");
+    passes(&a, APP_B);
 }
 
 /// App B, whose install code stores the count of A's table `Other`, and a test that expects `n`.
@@ -188,14 +181,13 @@ fn app_a_other(tail: &str, more: &str) -> String {
 /// In A's install trigger: the filter set in the trigger's own body (corpus:"LT G1S XA Install"/OnInstallAppPerCompany).
 const SET_IN_TRIGGER: &str = "G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0);";
 
-// The probe measured a setter routine that ran to its end (corpus:"LT G1S XA Install"/OnInstallAppPerCompany). A's install trigger sets the filter
-// and then stops (a new record of the table in the same session, which main refuses): its rows are rolled back, and its
-// filter keeps main's refusal in B's install session.
+// A's install trigger sets the filter and then stops (Next with a step, refused on a record of the filtered table): its rows
+// are rolled back, and its filter is gone in B's install session, which counts no row.
 #[test]
-fn a_filter_of_a_setter_that_stops_keeps_mains_refusal() {
-    let a = app_a_other(&format!("{SET_IN_TRIGGER} if F.IsEmpty() then;"), "");
+fn a_filter_of_a_setter_that_stops_ends_with_the_install_session() {
+    let a = app_a_other(&format!("{SET_IN_TRIGGER} if F.Next(2) = 0 then;"), "");
     let o = outcome(&a, &app_b_counts(0));
-    assert!(after_group1_refusal(&o), "{o:?}");
+    assert_eq!(o, Outcome::Pass);
 }
 
 // The control: the same setter run to its end. B's install code counts both rows, and its test passes clean.
@@ -216,43 +208,38 @@ fn a_routine_that_reads_the_ended_table_runs() {
     passes_clean(&app_a_other(SET_IN_TRIGGER, ""), b);
 }
 
-// Out of the measured shape (the probe sets the filter in the trigger's body), main's refusal stays: a procedure the
-// install trigger calls sets it.
+// Ends with the install session (corpus PR 2583): a procedure the install trigger calls sets it.
 #[test]
-fn a_filter_of_a_procedure_the_trigger_calls_keeps_mains_refusal() {
-    let o = outcome(&app_a_other("H.SetIt();", ""), &app_b_counts(2));
-    assert!(after_group1_refusal(&o), "{o:?}");
+fn a_filter_of_a_procedure_the_trigger_calls_ends() {
+    passes(&app_a_other("H.SetIt();", ""), &app_b_counts(2));
 }
 
-// Out of the measured shape, main's refusal stays: a table's OnInsert trigger that the install trigger runs sets it.
+// Ends with the install session (corpus PR 2583): a table's OnInsert trigger that the install trigger runs sets it.
 #[test]
-fn a_filter_of_a_table_trigger_keeps_mains_refusal() {
-    let o = outcome(&app_a_other("L.No := 'X'; L.Insert(true);", ""), &app_b_counts(2));
-    assert!(after_group1_refusal(&o), "{o:?}");
+fn a_filter_of_a_table_trigger_ends() {
+    passes(&app_a_other("L.No := 'X'; L.Insert(true);", ""), &app_b_counts(2));
 }
 
-// Out of the measured shape, main's refusal stays: a subscriber to the app's own event, raised by the install trigger.
+// Ends with the install session (corpus PR 2583): a subscriber to the app's own event, raised by the install trigger.
 #[test]
-fn a_filter_of_an_own_event_subscriber_keeps_mains_refusal() {
+fn a_filter_of_an_own_event_subscriber_ends() {
     let sub = format!(
         "codeunit 60955 Sub {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::Helper, 'OnSomething', '', false, false)]
             local procedure S() {SET_OTHER_BODY} }}"
     );
-    let o = outcome(&app_a_other("H.OnSomething();", &sub), &app_b_counts(2));
-    assert!(after_group1_refusal(&o), "{o:?}");
+    passes(&app_a_other("H.OnSomething();", &sub), &app_b_counts(2));
 }
 
 const SET_OTHER_BODY: &str =
     "var G: Record Other; begin G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0); end;";
 
-// Out of the measured shape (the probe sets the filter in the OnAfterLogin subscriber's body, corpus:"LT G1S XA Log"/OnAfterLogin), main's
-// refusal stays: a procedure the subscriber calls sets it (the reporter's layout otherwise).
+// Ends with the install session (corpus PR 2583): a procedure the OnAfterLogin subscriber calls sets it (the
+// reporter's layout otherwise).
 #[test]
-fn a_filter_of_a_procedure_the_login_subscriber_calls_keeps_mains_refusal() {
+fn a_filter_of_a_procedure_the_login_subscriber_calls_ends() {
     let a = app_a(LOGIN, "var H: Codeunit Helper; begin H.SetIt(); end;")
         + "codeunit 60953 Helper { procedure SetIt() var I: Record Item; begin I.FilterGroup(1); I.SetRange(Blocked, false); I.FilterGroup(0); end; }";
-    let o = outcome(&a, APP_B);
-    assert!(refused_at_test_session_open(&o), "{o:?}");
+    passes(&a, APP_B);
 }
 
 /// The tests of `main` (codeunit `T`) on the install baseline of dependency app `dep`, as the baseline cache keeps it:
@@ -282,23 +269,19 @@ fn a_test_reads_the_ended_table_on_the_baseline() {
     assert_eq!(o, [(Outcome::Pass, false), (Outcome::Pass, false)]);
 }
 
-// A dependency app's install routine (the install baseline, `baseline_roots.rs`) that sets the filter and then stops keeps
-// main's refusal: the app under test's install code that reads the table is not run, nor the test that reads its result.
+// The same for a dependency app's install routine (the install baseline, `baseline_roots.rs`).
 #[test]
-fn a_filter_of_a_dependency_setter_that_stops_keeps_mains_refusal() {
+fn a_filter_of_a_dependency_setter_that_stops_ends_with_the_install_session() {
     let dep = "table 60940 Feature { fields { field(1; K; Code[10]) { } field(2; On; Boolean) { } } }
         codeunit 60941 DepInst { Subtype = Install;
             trigger OnInstallAppPerCompany() var F: Record Feature; G: Record Feature; N: Record Feature;
             begin F.K := 'A'; F.Insert(); F.K := 'B'; F.On := true; F.Insert(); G.FilterGroup(1); G.SetRange(On, true); G.FilterGroup(0);
-                if N.IsEmpty() then; end; }";
+                if N.Next(2) = 0 then; end; }";
     let main = "table 60960 Log { fields { field(1; K; Code[10]) { } field(2; N; Integer) { } } }
         codeunit 60961 InstB { Subtype = Install;
             trigger OnInstallAppPerCompany() var F: Record Feature; L: Record Log; begin L.N := F.Count(); L.Insert(); end; }
         codeunit 60962 T { Subtype = Test;
             [Test] procedure Seen() var L: Record Log; begin L.Get(); if L.N <> 0 then Error('%1', L.N); end; }";
     let o = on_dependency_baseline(dep, main);
-    assert!(
-        matches!(&o[0], (Outcome::Fail(r), true) if r.contains("\nran after refused install code (") && r.contains("with a filter")),
-        "{o:?}"
-    );
+    assert_eq!(o, [(Outcome::Pass, false)]);
 }

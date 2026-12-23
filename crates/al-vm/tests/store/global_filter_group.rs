@@ -207,6 +207,24 @@ fn a_later_record_reads_a_single_value_filter_only_for_the_measured_calls() {
     assert_eq!(int(b.run_in("C", "CountFresh")), 6);
 }
 
+// The end of an app's install session: a set made in it is gone, and the table's later calls run through the assumption
+// (corpus PR 2583; the clean ends are the al-testrun tests in runtime/group1_sessions_tests.rs). A set made outside an
+// install session (the code that builds the company) stays.
+#[test]
+fn the_end_of_an_install_session_ends_only_the_sets_made_in_one() {
+    for (install, rows) in [(false, 4), (true, 6)] {
+        let mut b = Built::from_source(SRC);
+        b.run_in("C", "Seed").unwrap();
+        b.session.set_install_without_client(install);
+        b.run_in("C", "SetGlobal").unwrap();
+        b.session.set_install_without_client(false);
+        b.session.end_group1_install_session();
+        al_builtins::assumptions::clear_hits();
+        assert_eq!(int(b.run_in("C", "CountFresh")), rows, "{install}");
+        assert!(!al_builtins::assumptions::take_hits().is_empty(), "{install}");
+    }
+}
+
 #[test]
 fn a_record_still_holding_the_filter_after_another_took_it_back_reads_the_table_s_set() {
     let mut b = Built::from_source(SRC);
@@ -216,10 +234,10 @@ fn a_record_still_holding_the_filter_after_another_took_it_back_reads_the_table_
 }
 
 #[test]
-fn setfilter_in_group_1_on_a_temporary_record_is_refused() {
+fn setfilter_in_group_1_on_a_temporary_record_is_served() {
+    // Corpus PR 2583: a temporary record writes the table's set.
     let mut b = Built::from_source(SRC);
-    let why = unsupported(b.run_in("C", "SetFilterOnTemporary"));
-    assert!(why.contains("on a temporary record"), "{why}");
+    b.run_in("C", "SetFilterOnTemporary").unwrap();
 }
 
 /// The other-variable shapes of al-runner issue 7586 item 3 that corpus:"REC FG1 Other Variable" did not measure: each flips one
@@ -515,14 +533,15 @@ fn a_shared_filter_on_the_one_integer_primary_key_is_served() {
 }
 
 #[test]
-fn a_setter_and_reader_kind_pair_the_probe_did_not_measure_keeps_main_s_refusal() {
-    for p in [
-        "TemporarySetterDeleteAll",
-        "TemporarySetterRecordRefCount",
-        "RecordRefSetterTemporaryCount",
-        "RecordRefSetterDeleteAll",
+fn every_setter_and_reader_kind_shares_the_set() {
+    // Corpus PR 2583: Record, temporary Record and RecordRef, each as setter and reader.
+    for (p, want) in [
+        ("TemporarySetterDeleteAll", 0),
+        ("TemporarySetterRecordRefCount", 2),
+        ("RecordRefSetterTemporaryCount", 1),
+        ("RecordRefSetterDeleteAll", 0),
     ] {
-        refused_in_other(p);
+        assert_eq!(in_other(p), want, "{p}");
     }
 }
 
