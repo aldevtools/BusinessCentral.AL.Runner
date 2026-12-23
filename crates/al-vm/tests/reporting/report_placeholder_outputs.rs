@@ -188,6 +188,83 @@ codeunit 50975 "RPO Tests"
         exit(Txt);
     end;
 
+    // ---- the length of a stream on a placeholder answers as long as the stream reads something -----------------------
+
+    local procedure Signs(var I: InStream): Text begin exit(Format(I.Length() > 0) + '|' + Format(I.Length() = 0)); end;
+    procedure LengthOfAStreamOnACopy(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        Tmp.Other.CreateInStream(J);
+        exit(Signs(I) + '|' + Signs(J));
+    end;
+    procedure LengthOfAStreamOnAFile(): Text
+    var F: File; I: InStream;
+    begin
+        Seed();
+        Report.SaveAsHtml(Report::"RPO Word", 'out/streamlen.html');
+        F.Open('out/streamlen.html');
+        F.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamWrittenOver(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        Tmp.Data.CreateOutStream(O);
+        O.WriteText('SIG');
+        Tmp.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    // BC's stream reads the content that replaced the one it was made on; the runner does not follow from a placeholder.
+    procedure LengthAfterTheBlobIsReplaced(): Text
+    var Tmp: Record "RPO Row" temporary; Blank: Record "RPO Row" temporary; I: InStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Data := Blank.Data;
+        exit(Signs(I));
+    end;
+    // The first copy took every byte and left the stream at its end: the second copy is empty.
+    procedure LengthOfASecondCopy(): Text
+    var Tmp: Record "RPO Row" temporary; Second: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream; P: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        Second.Other.CreateOutStream(P);
+        CopyStream(P, I);
+        Second.Other.CreateInStream(J);
+        exit(Signs(J));
+    end;
+    local procedure StreamOfALocalRecord(var I: InStream)
+    var Tmp: Record "RPO Row" temporary;
+    begin
+        HtmlStream(Tmp, I);
+    end;
+    procedure LengthAfterTheRecordIsGone(): Text
+    var I: InStream;
+    begin
+        StreamOfALocalRecord(I);
+        exit(Signs(I));
+    end;
+    // Get without CalcFields: a stream on the field reads nothing.
+    procedure LengthOfAnUnloadedBlob(): Text
+    var Row: Record "RPO Row"; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Row.Init();
+        Row.Id := 77;
+        Row.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        Row.Insert();
+        Clear(Row);
+        Row.Get(77);
+        Row.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+
     // ---- the size answers only as "greater than 0" -----------------------------------------------------------------
 
     procedure LengthAsANumber(): Text var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(StrSubstNo('%1 bytes', Tmp.Data.Length())); end;
@@ -625,7 +702,6 @@ const SIZE: &str = "the byte size of a placeholder";
 #[test]
 fn report_placeholder_the_size_answers_only_against_0() {
     assert_eq!(text("LengthThroughAWrapper"), "Yes|No|Yes|Yes");
-    assert_eq!(text("StreamLength"), "Yes|No");
     // `StrSubstNo('%1 bytes', size)` is no number either: it gives a marked text no function reads (al-runner issue 10446,
     // placeholder_output::size_text), so the digits are not the placeholder's.
     assert_eq!(text("LengthAsANumber"), "\u{fdd5} bytes");
@@ -641,6 +717,31 @@ fn report_placeholder_the_size_answers_only_against_0() {
             Err(Signal::Unsupported(why)) => assert!(why.contains(SIZE), "{p}: {why}"),
             other => panic!("{p}: expected the size to be refused, got {other:?}"),
         }
+    }
+}
+
+#[test]
+fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_something() {
+    for p in [
+        "LengthAfterTheBlobIsReplaced",
+        "LengthOfASecondCopy",
+        "LengthOfAnUnloadedBlob",
+        "LengthAfterTheRecordIsGone",
+    ] {
+        refused(run(p), CONTENT);
+    }
+    for (p, expected) in [
+        ("StreamLength", "Yes|No"),
+        ("LengthOfAStreamOnACopy", "Yes|No|Yes|No"),
+        ("LengthOfAStreamOnAFile", "Yes|No"),
+        ("LengthOfAStreamWrittenOver", "Yes|No"),
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(text(p), expected, "{p}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::ReportOutputStreamLength),
+            "{p}"
+        );
     }
 }
 

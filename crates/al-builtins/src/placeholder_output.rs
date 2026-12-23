@@ -188,8 +188,9 @@ pub fn size(mark: &Arc<str>) -> Value {
     size_as(mark, crate::value::SqlType::Integer)
 }
 
-/// The size of a stream on the placeholder `mark` (`InStream.Length`, a BigInteger): the length of the Blob the stream reads,
-/// wherever the stream stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State `whole-length`), so what [`size`] says of the Blob.
+/// The size of a stream on the placeholder `mark` (`InStream.Length`, a BigInteger): the length of the whole content the stream
+/// reads, wherever the stream stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State `whole-length`), so what [`size`] says of
+/// that content. Which streams get it: `stream.rs` `placeholder_length` (assumption `report-output-stream-length`).
 pub fn stream_size(mark: &Arc<str>) -> Value {
     size_as(mark, crate::value::SqlType::BigInteger)
 }

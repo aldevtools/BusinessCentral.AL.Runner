@@ -1332,9 +1332,11 @@ a document is not run, though nothing in that path looks at the content.
 
 ### Proposal
 
-`InStream.Length` of a stream on a marked placeholder is the same `Value::PlaceholderSize` as `Blob.Length`, with the type
-BigInteger: greater than 0, and refused in every other use (a number, `Format`, arithmetic, a comparison with anything but 0,
-also with the length of its own Blob). It follows from two pins: BC's output is not empty (corpus:"LT AM Report Output Tests"/Probe),
-and the length of a stream is the length of its whole Blob, wherever the stream stands
-(corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end). Every read of the bytes stays
-refused.
+`InStream.Length` of a stream that reads the bytes of a marked placeholder is the same `Value::PlaceholderSize` as
+`Blob.Length`, with the type BigInteger: greater than 0, and refused in every other use (a number, `Format`, arithmetic, a
+comparison with anything but 0, also with the length of its own Blob). It rests on two pins: BC's output is not empty
+(corpus:"LT AM Report Output Tests"/Probe), and the length of a stream is that of its whole content, wherever the stream
+stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end). A stream that reads no
+bytes of a marked buffer (a record read without CalcFields, a copy made from a drained stream) stays refused, and so does a stream
+whose Blob field holds another buffer by now or whose record is gone. Every read of
+the bytes stays refused. It runs through assumption `report-output-stream-length` (open corpus PR 2600).

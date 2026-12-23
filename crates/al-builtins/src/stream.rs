@@ -1914,7 +1914,7 @@ fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult 
     })
 }
 
-fn in_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
+fn in_length(ctx: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     // Only for "Base64 Convert Impl." (`base64_impl_asks`): content carried unread answers 1, which passes its two tests as the
     // real length does on every platform and goes nowhere else.
     if let Some(v) = r.as_deref()
@@ -1927,13 +1927,38 @@ fn in_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResu
     // A cleared stream raises (corpus:"LT Y62 Gone InStream"/GoneStream_Clear); the length of a stream WriteFrom took is its whole length
     // (GoneStream_HttpContentWriteFrom `kept stream after` len=23).
     crate::stream_cleared::refuse_cleared(r.as_deref())?;
-    if let Some(mark) = r.as_deref().and_then(crate::placeholder_output::of_in) {
-        return Ok(crate::placeholder_output::stream_size(&mark));
+    if let Some(size) = placeholder_length(r.as_deref_mut())? {
+        return Ok(size);
     }
     with_in_of(r, true, |s| {
         s.with_data(|d| crate::stream_call_stack::refuse_length(d, "InStream.Length"))?;
         Ok(Value::BigInteger(s.len() as i64))
     })
+}
+
+/// `InStream.Length` of a stream that reads the bytes of a placeholder report output (assumption `report-output-stream-length`,
+/// corpus PR 2600, RPTStreamLength.Codeunit.al): [`crate::placeholder_output::stream_size`]. Asked of the buffer the stream
+/// reads now (`in_state` follows a replaced Blob where `instream-live-view` measures it) and only while it reads bytes there
+/// (an unloaded Blob and a copy that took nothing read none) and that buffer is still its field's (BC's stream of a replaced
+/// Blob reads the new content, InStreamBeforeBlobWrite.al:511; the runner does not follow from a placeholder). `None`
+/// otherwise: the general path answers, which refuses every placeholder.
+fn placeholder_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
+    let g = in_state(r)?;
+    let LibraryValue::InStream(s) = &*g else {
+        return Ok(None);
+    };
+    let Some(blob) = s.live_blob() else {
+        return Ok(None);
+    };
+    let buf = blob.borrow();
+    let Some(mark) =
+        crate::placeholder_output::of(&buf).filter(|_| !buf.visible().is_empty() && s.view.still_holds(blob))
+    else {
+        return Ok(None);
+    };
+    refuse_use(s, true, false, true)?;
+    crate::assumptions::assume(crate::assumptions::Assumption::ReportOutputStreamLength);
+    Ok(Some(crate::placeholder_output::stream_size(mark)))
 }
 
 /// `Position` is 1-based: 1 at the start, the length plus one after the last byte (corpus:"PA Stream Contracts":

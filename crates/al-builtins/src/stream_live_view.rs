@@ -92,6 +92,13 @@ impl View {
         self.moved
     }
 
+    /// Whether `buf`, which the stream reads, is still the content of what it was made on: it was made on no record field, or
+    /// that field lives and holds `buf`. No for a field that another buffer took without the stream following (`follow`), and
+    /// for a record that is gone.
+    pub(crate) fn still_holds(&self, buf: &BlobRef) -> bool {
+        self.holder.is_none() || self.held().is_some_and(|held| Arc::ptr_eq(&held, buf))
+    }
+
     /// The stream was made on field `field` of `record`.
     pub fn set_holder(&mut self, record: &Rc<RefCell<RecordState>>, field: usize) {
         self.holder = Some((Rc::downgrade(record), field));
