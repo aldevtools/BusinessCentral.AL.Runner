@@ -1814,7 +1814,7 @@ impl Session {
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
-        let row_id = crate::version_entry::held_row_id(&t, &row);
+        let row_id = crate::version_entry::held_row(&t, &row);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
         let company = rec.borrow().company.clone();

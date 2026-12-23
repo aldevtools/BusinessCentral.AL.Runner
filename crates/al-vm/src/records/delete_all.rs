@@ -330,7 +330,7 @@ pub(super) fn sorted_descending(r: &RecordState) -> bool {
 pub(super) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
     let mut row = row;
     crate::sqltime::read_back(&mut row);
-    let row_id = crate::version_entry::held_row_id(t, &row);
+    let row_id = crate::version_entry::held_row(t, &row);
     let mut st = state_with_fields(rec, row.into());
     st.row_id = row_id;
     st.filters.clear();

@@ -160,7 +160,7 @@ impl Session {
         }
         let mut c = cursor.borrow_mut();
         c.row_id =
-            (self.engine.tables[c.table as usize].as_deref()).and_then(|t| crate::version_entry::held_row_id(t, &row));
+            (self.engine.tables[c.table as usize].as_deref()).and_then(|t| crate::version_entry::held_row(t, &row));
         c.fields = row.into();
         c.fields_from_other = cr.at_start.fields_from_other;
         Ok(())

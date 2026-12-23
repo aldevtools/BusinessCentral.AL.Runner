@@ -4,7 +4,7 @@
 
 use super::Rec;
 use crate::Session;
-use crate::version_entry::system_id_of;
+use crate::version_entry::{row_version, system_id_of};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal};
 use al_data::TableDef;
@@ -19,13 +19,15 @@ impl Session {
     pub(super) fn holds_other_system_id(t: &TableDef, rec: &Rec) -> bool {
         let r = rec.borrow();
         let id = system_id_of(t, &r.fields).filter(|_| !r.temporary);
-        id.is_some_and(|id| r.row_id.is_some_and(|held| held != id))
+        let version = row_version(t, &r.fields);
+        id.is_some_and(|id| r.row_id.is_some_and(|(v, held)| (version == 0 || v == version) && held != id))
     }
 
     /// Before the write of a `Modify`, `Modify(true)` or `Rename` of `rec` (table `t`), after its events and triggers, also
     /// with the result used: raises the SystemId error, code `19@1438`, while `rec`
     /// - is not temporary (XRecRecMethodsSTests.al:768-793, the header there),
-    /// - holds the version of a stored row ([`RecordState::row_id`]), whatever put it there (corpus PR 2555, not yet pinned,
+    /// - holds the version of a stored row ([`RecordState::row_id`]; not another row's, which its version field then shows;
+    ///   `Init` empties that field and keeps the row), whatever put it there (corpus PR 2555, not yet pinned,
     ///   `SidSources_*`, `SidHeld_*`, `SidTriggerActs_*`), and
     /// - has a SystemId that is neither the null Guid nor that row's (XRecRecMethodsSTests.al:43-66 and :768-793
     ///   `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; corpus PR 2555 `SidActs_*`).

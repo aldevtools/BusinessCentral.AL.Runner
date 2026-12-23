@@ -765,10 +765,11 @@ pub struct RecordState {
     /// it, and `:=`, `Copy`, RecordRef.SetTable and every clone carry it. Read only by al-vm `records/restamped.rs`
     /// `committed_find_served`.
     pub holds_own_insert: bool,
-    /// The SystemId of the row whose version the buffer holds, `None` when it holds none (al-vm `version_entry.rs`
-    /// `held_row_id`). A read or write of a row sets it, a copy of the buffer brings the source's, `Clear` ends it, `Init`
-    /// keeps it. Read only by al-vm `changed_system_id.rs`.
-    pub row_id: Option<[u8; 16]>,
+    /// The row version the buffer holds and the SystemId of that row, `None` when it holds none (al-vm `version_entry.rs`
+    /// `held_row`). A read or write of a row sets it, a copy of the buffer brings the source's, `Clear` ends it, `Init`
+    /// keeps it and empties the version field. It does not count while that field holds another version: a page that puts
+    /// another row's fields into the buffer brings that row's version. Read only by al-vm `changed_system_id.rs`.
+    pub row_id: Option<(i64, [u8; 16])>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).

@@ -49,7 +49,7 @@ pub(crate) struct RecordNode {
     assigned: bool,
     inserted: bool,
     holds_own_insert: bool,
-    row_id: Option<[u8; 16]>,
+    row_id: Option<(i64, [u8; 16])>,
     fields_from_other: bool,
     copied_in: bool,
     array_element: bool,

@@ -94,8 +94,9 @@ pub(crate) fn system_id_of(t: &TableDef, row: &[Value]) -> Option<[u8; 16]> {
 /// [`RecordState::row_id`] of a buffer that just read or wrote `row` of table `t`: `None` for a row without a row version,
 /// which a temporary table holds after the Insert of a buffer that never held one (corpus PR 2555, not yet pinned:
 /// `TmpIns` holds none, `TmpGet` holds the version `:=` brought into the temporary record).
-pub(crate) fn held_row_id(t: &TableDef, row: &[Value]) -> Option<[u8; 16]> {
-    system_id_of(t, row).filter(|_| row_version(t, row) != 0)
+pub(crate) fn held_row(t: &TableDef, row: &[Value]) -> Option<(i64, [u8; 16])> {
+    let version = row_version(t, row);
+    system_id_of(t, row).filter(|_| version != 0).map(|id| (version, id))
 }
 
 impl Session {
@@ -238,7 +239,7 @@ impl Session {
             return;
         };
         let mut r = rec.borrow_mut();
-        r.row_id = held_row_id(t, &r.fields);
+        r.row_id = held_row(t, &r.fields);
         let Value::BigInteger(v) = r.fields[i] else {
             return;
         };
