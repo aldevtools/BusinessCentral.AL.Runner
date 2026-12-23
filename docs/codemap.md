@@ -337,7 +337,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: Running test codeunits and reading the result. Entry: `Outcome`.
 - `install_reach.rs`: Whether an incremental compile of `al-runner serve`… Entry: `before`.
 - `observe.rs`: Whether a selected test can observe the install… Entry: `may_observe_baseline`.
-- `profiling/mod.rs`: `alcpuprofile.rs`, `summary.rs`, `write.rs`. Entry: `start`.
+- `profiling/mod.rs`: `alcpuprofile.rs`, `record_ops.rs`, `summary.rs`, `write.rs`. Entry: `start`.
 - `reach.rs`: The reach report. Entry: `report`.
 - `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
 - `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
@@ -445,6 +445,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
 - `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.
+- `profile_ops.rs`: Record operations per statement and shape. Entry: `OpStat`.
 - `debug.rs`: Debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: Notes of a session that watches SingleInstance…
