@@ -71,8 +71,12 @@ impl Session {
             part_field_validate_update: false,
             part_expression_controls: false,
             unlinked: false,
+            card_part: false,
+            view_filter: false,
             sibling_parts: false,
             user_filter: false,
+            host_temporary: false,
+            part_temporary: false,
         };
         let rec = self.page_rec(st);
         let (root, part) = Self::tree_root(st);

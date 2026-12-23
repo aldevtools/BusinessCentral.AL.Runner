@@ -1,0 +1,22 @@
+{
+  "id": "9aa10083-0000-4000-8000-000000000003",
+  "name": "G8 Alpha",
+  "publisher": "G8 Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 72400,
+      "to": 72499
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "9aa10083-0000-4000-8000-000000000000",
+      "name": "G8 Base",
+      "publisher": "G8 Nb",
+      "version": "1.0.0.0"
+    }
+  ]
+}

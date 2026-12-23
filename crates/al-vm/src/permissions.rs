@@ -910,6 +910,8 @@ impl Session {
                 Some(Ok(l)) if (access.kind == 0 || (access.kind == 5 && access.op == Op::Execute)) && l[p] == 1 => {
                     u = merge(u, 1)
                 }
+                // A report's own InherentPermissions grants its Execute only where `reports/permission_gates.rs` serves it.
+                Some(Ok(_)) if access.kind == 3 => {}
                 Some(Ok(l)) => assumed = l[p],
                 Some(Err(why)) => unpinned = Some(why),
                 None => {}
@@ -1148,7 +1150,7 @@ impl Session {
         }
     }
 
-    fn execute_verdict(&mut self, object: usize) -> Verdict {
+    pub(crate) fn execute_verdict(&mut self, object: usize) -> Verdict {
         let access = self.execute_access(object);
         if access.kind < 0 {
             return Verdict::Allow;
@@ -1162,13 +1164,34 @@ impl Session {
     #[cold]
     #[inline(never)]
     pub(crate) fn permission_gate_execute_decided(&mut self, object: usize) -> Result<(), Signal> {
-        if self.permission_caller.or_else(|| self.frames.last().copied()) == Some(object) {
+        self.execute_decided(object, false)
+    }
+
+    /// `permission_gate_execute_decided` where a denial on a report refuses, whatever the report declares (`report_start_gate`).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn permission_gate_execute_refusing_decided(&mut self, object: usize) -> Result<(), Signal> {
+        self.execute_decided(object, true)
+    }
+
+    /// The object whose code makes the call about to start: the Execute of an object its own code calls is not checked (a routine call);
+    /// a fresh start of a report by its own code is not a routine call (`reports/permission_gates.rs` `admit_declaring`).
+    pub(crate) fn permission_caller_object(&self) -> Option<usize> {
+        self.permission_caller.or_else(|| self.frames.last().copied())
+    }
+
+    fn execute_decided(&mut self, object: usize, refuse_report: bool) -> Result<(), Signal> {
+        if self.permission_caller_object() == Some(object) {
             return Ok(());
         }
         let access = self.execute_access(object);
         match self.execute_verdict(object) {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
+            // A report's InherentPermissions or InherentEntitlements decide its Execute only for the starts `reports/permission_gates.rs` serves.
+            Verdict::Deny { .. } if access.kind == 3 && (refuse_report || self.report_denial_refused(object)) => {
+                Err(Signal::unsupported(unpinned_denial(access, UNMEASURED_DECLARING)))
+            }
             Verdict::Deny { by, .. } => {
                 let heads = self.engine.program.objects.heads();
                 let o = &heads[object];
@@ -1713,14 +1736,6 @@ impl Session {
         )
     }
 
-    /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
-    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
-    /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
-    ///   SetLoadFields, and RecordRef.FindFirst raise `Read`; CalcSums raises `IndirectRead` (code `DB:ClientReadDenied`
-    ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
-    /// - on an empty table nothing raises a permission error and the method answers as usual.
-    ///
-    /// A method that finds no row on a table that has rows, a Next, and an indirect CalcSums are not pinned: they refuse.
     /// Whether a denied read the runtime makes of `rec` raises nothing: a page that opens reads its own source table, a table of
     /// the app under test with no rows. corpus:"LT Y94 Abp Action Ref" Y94_Ref_GrantsB ('set d365 basic', 'exact d365 basic', 'exact d365 full
     /// access': none of the sets grants Read on "LT Y94 Row", which holds no row; OpenView opens the card and its controls answer),
@@ -1742,6 +1757,15 @@ impl Session {
         Ok(total == 0)
     }
 
+    /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
+    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
+    /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
+    ///   SetLoadFields, and RecordRef.FindFirst raise `Read`; CalcSums raises `IndirectRead` (code `DB:ClientReadDenied`
+    ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
+    /// - on an empty table nothing raises a permission error and the method answers as usual.
+    ///
+    /// A method that finds no row on a table that has rows: [`Session::read_no_match`]. A Next and an indirect CalcSums are not
+    /// pinned: they refuse.
     #[allow(clippy::too_many_arguments)]
     fn read_denied(
         &mut self,
@@ -1844,17 +1868,11 @@ impl Session {
         let n = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         if n == 0 {
-            // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`); the
-            // other methods are not pinned for it.
+            // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`).
             if method == R::FindFirst {
                 return Err(self.read_denial_no_match(access, indirect, by));
             }
-            use self::permission_probed::reads::NoMatchRead;
-            return match self.read_no_match_probed(method, rec, args, access, indirect, by, caller, total)? {
-                Some(NoMatchRead::Denied) => Err(self.denial_error(access, "Read", "Read", by)),
-                Some(NoMatchRead::Allowed) => Ok(()),
-                None => refuse("a read other than FindFirst that finds no row on a table that has rows"),
-            };
+            return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).
@@ -1949,6 +1967,9 @@ impl Session {
         Some(LOWERED.into())
     }
 }
+
+/// Why an Execute check of a report that declares InherentPermissions or InherentEntitlements is refused outside the measured starts.
+const UNMEASURED_DECLARING: &str = "an Execute denial on a report that declares InherentPermissions or InherentEntitlements, outside the starts served (Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream) of the measured report with InherentPermissions = X or InherentEntitlements = X)";
 
 /// The refusal of a denial whose error is not pinned.
 fn unpinned_denial(access: Access, probe: &str) -> String {

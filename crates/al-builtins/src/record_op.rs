@@ -88,6 +88,24 @@ pub enum RecordOp {
 }
 
 impl RecordOp {
+    /// Whether the method writes the filters of the record it is called on (`SetRange`, `SetFilter`, `SetRecFilter`, `Reset`,
+    /// `SetView`, `CopyFilters`, `FilterGroup`, `Copy`, `Clear`): al-vm `record_op` bumps `RecordState::filter_generation` of it. A
+    /// `CopyFilter` writes its target argument, not the receiver, and bumps that one.
+    pub fn writes_filters(self) -> bool {
+        matches!(
+            self,
+            RecordOp::SetRange
+                | RecordOp::SetFilter
+                | RecordOp::Reset
+                | RecordOp::SetView
+                | RecordOp::SetRecFilter
+                | RecordOp::CopyFilters
+                | RecordOp::FilterGroup
+                | RecordOp::Copy
+                | RecordOp::Clear
+        )
+    }
+
     pub const ALL: [RecordOp; 81] = [
         RecordOp::AddLink,
         RecordOp::AddLoadFields,
@@ -299,8 +317,8 @@ pub struct MethodTrail {
     pub calls: u32,
     /// How many of them were not `Consistent`.
     others: u32,
-    /// The first two of those, in order.
-    first: [Option<RecordOp>; 2],
+    /// The first four of those, in order.
+    first: [Option<RecordOp>; 4],
 }
 
 impl MethodTrail {
@@ -316,7 +334,7 @@ impl MethodTrail {
         self.others = self.others.saturating_add(1);
     }
 
-    /// Whether the methods other than `Consistent` the variable ran are exactly `ops`, in that order (at most two).
+    /// Whether the methods other than `Consistent` the variable ran are exactly `ops`, in that order (at most four).
     pub fn others_are(&self, ops: &[RecordOp]) -> bool {
         ops.len() <= self.first.len()
             && self.others as usize == ops.len()

@@ -55,8 +55,12 @@ impl Session {
             part_field_validate_update: false,
             part_expression_controls: false,
             unlinked: false,
+            card_part: false,
+            view_filter: false,
             sibling_parts: false,
             user_filter: false,
+            host_temporary: false,
+            part_temporary: false,
         };
         let by_test = match Self::part_host_opened(st) {
             Some((true, PageMode::Edit, false, false)) => true,
