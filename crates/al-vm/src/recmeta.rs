@@ -1702,7 +1702,7 @@ impl Session {
             // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
             let row_id = r
                 .row_id
-                .filter(|_| crate::version_entry::row_version(&t, &src_fields) != 0);
+                .filter(|_| crate::version_entry::row_version(t, &src_fields) != 0);
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
