@@ -214,12 +214,15 @@ impl Session {
                 }
             }
             if disabled.is_some() {
-                self.assume_sequence(&key, Assumption::DisabledDeleteOutlivesAsserterror);
+                let a = Assumption::DisabledDeleteOutlivesAsserterror;
+                self.later_codeunit_sequences.insert((key.clone(), a));
+                self.assume_sequence(&key, a);
                 continue;
             }
             if read_later.is_some() {
-                self.later_codeunit_sequences.insert(key.clone());
-                self.assume_sequence(&key, Assumption::LaterCodeunitSequences);
+                let a = Assumption::LaterCodeunitSequences;
+                self.later_codeunit_sequences.insert((key.clone(), a));
+                self.assume_sequence(&key, a);
                 continue;
             }
             // No cell of PR 1573 reads the sequence in the step's test after the asserterror.

@@ -115,6 +115,74 @@ codeunit 50114 "HR X2"
     end;
 }
 
+// The sequence is made by OnRun, after the codeunit's start: it is absent at the start and at the end, so no state
+// difference reaches the later codeunit. The reader is a codeunit of its own.
+// The Delete goes through another codeunit, so that the BC observe route keeps Disabled isolation.
+codeunit 50118 "HR OnRun Delete"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    trigger OnRun()
+    begin
+        Probe.Fresh('HR-OR', true);
+    end;
+
+    [Test]
+    procedure A_Seed()
+    begin
+        Probe.Seed();
+    end;
+
+    [Test]
+    procedure B_Act()
+    var
+        Dropper: Codeunit "HR Dropper";
+    begin
+        Dropper.Drop('HR-OR');
+        Probe.Write();
+        asserterror Error('probe');
+        Probe.Check(Probe.State('HR-OR'), 'missing');
+    end;
+}
+
+codeunit 50119 "HR OnRun Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Later()
+    begin
+        Probe.Check(Probe.State('HR-OR'), 'missing');
+    end;
+
+    // The control: the earlier codeunit's committed row is still there, so no codeunit isolation rolled it back.
+    [Test]
+    procedure B_Control()
+    var
+        Row: Record "HR Row";
+    begin
+        Probe.Check(Format(Row.Count()), '1');
+    end;
+}
+
+codeunit 50120 "HR Dropper"
+{
+    procedure Drop(Name: Text)
+    begin
+        NumberSequence.Delete(Name, true);
+    end;
+}
+
 // A second write and asserterror after the one that left the Delete.
 codeunit 50122 "HR X3"
 {
@@ -212,5 +280,23 @@ codeunit 50117 "HR X5"
     procedure C_Later()
     begin
         Probe.Check(Probe.State('HR-X5'), 'exists/700');
+    end;
+}
+
+// A sequence an earlier codeunit made, deleted before an asserterror in "HR X2": it differs from the start, so it is
+// not followed to later codeunits (main's answer).
+codeunit 50123 "HR Earlier Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure Read()
+    begin
+        Probe.Check(Probe.State('HR-X2'), 'missing');
     end;
 }
