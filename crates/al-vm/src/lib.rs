@@ -2727,7 +2727,6 @@ impl Session {
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
-            stored_rec: clear_shared_codeunit::runs_on_stored_record(&engine.program.objects[object], &frame.instance),
             serial: self.calls_made,
         });
         self.profile_enter(object, routine, false);
@@ -2940,8 +2939,6 @@ pub(crate) struct CallFrame {
     /// The instance the routine runs on, compared by address only (the frame keeps the instance alive while it runs);
     /// null for an event publisher's frame and a frame of an error's stack text.
     pub(crate) instance: *const RefCell<Instance>,
-    /// [`clear_shared_codeunit::runs_on_stored_record`] when the call began.
-    pub(crate) stored_rec: bool,
     /// The call's serial (`Session::calls_made` when it began): tells two calls of one routine at one depth apart; 0 for a
     /// frame of an error's stack text.
     pub(crate) serial: u64,

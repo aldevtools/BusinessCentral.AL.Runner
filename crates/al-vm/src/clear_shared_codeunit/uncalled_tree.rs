@@ -77,7 +77,7 @@ enum Runner {
     YesNo(YesNoRun),
     /// The "Library - Warehouse" shape ([`Session::library_run`]): a codeunit with no TableNo, no Subtype and not
     /// SingleInstance runs the holder by `Run` of a codeunit variable in one of its procedures.
-    Library(Library),
+    Library,
 }
 
 /// How the OnRun of the [`Runner::YesNo`] codeunit was entered.
@@ -90,15 +90,6 @@ enum YesNoRun {
     /// The posting preview shape ([`Session::preview_subscriber`]): `Result := YesNo.Run(Row)` of a declared local of an
     /// event subscriber of the same codeunit.
     PreviewSubscriber,
-}
-
-/// The facts of a [`Runner::Library`] run that corpus PR 1723 varies.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Library {
-    /// The one variable of the library's procedure that holds the holder.
-    held: Held,
-    /// The Run's result is used (`if Holder.Run(Row) then`).
-    guarded: bool,
 }
 
 /// Which variable of the routine that runs the owner holds the owner ([`RunCaller::held`]).
@@ -139,7 +130,7 @@ fn access(r: &al_ir::Routine) -> Option<Access> {
 /// (:295-301) reaches its ClearAll through the local "RunWithCheck" (:303) and the local "ClearAllVariables" (:314-317).
 /// Each other row changes the facts its comment names: of ClearSharedCodeunitNeverCalledShapes.al (PR 1650: the first rows
 /// at 03b9f669, the rows of its review round at its merge) or of ClearSharedCodeunitCallPaths.al (PR 1723).
-const MEASURED: [Path; 16] = [
+const MEASURED: [Path; 14] = [
     // The base shape (NeverCalled_OwnerClearAll_EveryGlobal :470 to NeverCalled_OwnerRunsInOnRun_ThenHolderRuns :623).
     Path {
         holder: Owner::Plain,
@@ -197,16 +188,11 @@ const MEASURED: [Path; 16] = [
     real_path(3, Runner::YesNo(YesNoRun::TestVariable)),
     // "CNC YesNo Real" (:1468) runs "CNC Holder Real" (:1343, four locals) (RealPath_NeverCalled_* :1086 :1137 :1161).
     real_path(4, Runner::YesNo(YesNoRun::TestVariable)),
-    // Corpus PR 1723, ClearSharedCodeunitCallPaths.al: "CNP Library" (:116-193) runs "CNC Holder Real" from a local of a
-    // procedure of it ([`Session::library_run`] has the calls that reach that procedure); "CNP Library Local"
-    // (ClearSharedCodeunitLibraryLocal.al) from a local procedure below two others (LibraryLocalDepth_* :1397-:1565).
-    library(Held::RunningLocal, false),
-    // A global of the library holds the holder (PostWithGlobalHolder :151, LibraryGlobalHolder_NeverCalled_OwnerWritesInOnRun
-    // :784; :804 is measured too, and refused: the register is called before the second ClearAll).
-    library(Held::HolderGlobal, false),
-    // `if WhseActivityPost.Run(Row) then` (PostGuarded :167) after a Commit (LibraryGuarded_*_AfterCommit :1162 :1183), and
-    // `Success := WhseActivityPost.Run(Row)` of "CNP Library Local" (LibraryLocalDepth_*).
-    library(Held::RunningLocal, true),
+    // Corpus PR 1723, ClearSharedCodeunitCallPaths.al: "CNP Library" (:116-193) runs "CNC Holder Real" from a procedure of
+    // it, holding it in a local (:128) or a global (PostWithGlobalHolder :151), its Run's result not used or used
+    // (PostGuarded :167); "CNP Library Local" from a local procedure below two others (LibraryLocalDepth_* :1397-:1565).
+    // Corpus PR 2628 (CNPCallKindTest.Codeunit.al, LibraryGlobalHolder) has the global with the result used.
+    real_path(4, Runner::Library),
     // `Codeunit.Run(Codeunit::"CNP YesNo Run", Row)` (:196-235) from the test (CodeunitRun_NeverCalled_* :876 :926 :949),
     // and its guarded form after a Commit (CodeunitRunGuarded_NeverCalled_OwnerRunsInOnRun_ThenYesNoRuns_AfterCommit :1205).
     real_path(4, Runner::YesNo(YesNoRun::TestById { guarded: false })),
@@ -225,22 +211,6 @@ const fn real_path(locals: u8, runner: Runner) -> Path {
         held: Held::RunningLocal,
         check: Access::Internal,
     }
-}
-
-/// [`real_path`] with four locals, run by a [`Runner::Library`] of these facts.
-const fn library(held: Held, guarded: bool) -> Path {
-    real_path(4, Runner::Library(Library { held, guarded }))
-}
-
-/// Whether a routine of `object` on `instance` is a table's on a record that is not temporary. A walk of the call stack
-/// cannot read a frame's record later ([`crate::CallFrame::instance`] is an address), so each call notes it.
-pub(crate) fn runs_on_stored_record(object: &al_ir::Object, instance: &Rc<RefCell<Instance>>) -> bool {
-    object.kind == al_ir::ObjKind::Table
-        && object.rec_slot.is_some_and(|slot| {
-            instance.try_borrow().is_ok_and(|i| {
-                matches!(i.globals.get(slot), Some(Value::Record(rec)) if rec.try_borrow().is_ok_and(|r| !r.temporary))
-            })
-        })
 }
 
 /// The references to the owner instance when its `Run` begins in a measured path: the one variable that holds it (1650
@@ -482,7 +452,7 @@ impl Session {
             run.guarded,
         ) {
             (Owner::TableNo, Held::HolderGlobal, false) => self.yes_no_run(below, &caller).map(Runner::YesNo),
-            (Owner::Plain, held, guarded) => self.library_run(below, &caller, held, guarded).map(Runner::Library),
+            (Owner::Plain, _, _) => self.library_run(below, &caller).then_some(Runner::Library),
             _ => None,
         }
     }
@@ -579,34 +549,12 @@ impl Session {
             && Session::integration_event_measured(r)
     }
 
-    /// How the library instance `library` came to run the holder from frame `below` ([`Runner::Library`]): `below` a
-    /// procedure of it, reached from a `[Test]` method only by calls of the kinds [`Session::passes_call`] names, however
-    /// many and in any order (ClearSharedCodeunitCallPaths.al LibraryLocalDepth_* :1397-:1565 and the frame kind cells of
-    /// the assumption entry).
-    fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>, held: Held, guarded: bool) -> Option<Library> {
-        self.frame_access(below, library, false)?;
-        let method = (0..=below).rev().find(|&i| self.is_test_method_frame(i))?;
-        let (test_object, test_instance, _) = self.frame_routine(method)?;
-        (method + 1..=below)
-            .all(|i| self.passes_call(i, test_object, test_instance))
-            .then_some(Library { held, guarded })
-    }
-
-    /// Whether frame `i` is a call the path to the library passes: a procedure of any access, not a trigger and not run as
-    /// an event, that
-    /// - a codeunit with no TableNo, no Subtype and not SingleInstance declares ([`Owner::Plain`], on any instance);
-    /// - a table (not a tableextension) declares, on a record that is not temporary;
-    /// - the test codeunit declares, on the instance of its `[Test]` method (a handler function is one).
-    fn passes_call(&self, i: usize, test_object: usize, test_instance: *const RefCell<Instance>) -> bool {
-        self.frame_routine(i).is_some_and(|(o, instance, routine)| {
-            !routine.is_trigger
-                && (self.call_stack[i].stored_rec
-                    || match self.owner_kind(o) {
-                        Some(Owner::Plain) => true,
-                        Some(Owner::Test) => o == test_object && std::ptr::eq(instance, test_instance),
-                        _ => false,
-                    })
-        })
+    /// Whether frame `below` is a procedure of the library instance `library` with a `[Test]` method further down the call
+    /// stack ([`Runner::Library`]). The calls between the two are not read: every kind corpus PR 2628 varies gives the same
+    /// values (CNPCallKindTest.Codeunit.al, CNPCallKindMoreTest.Codeunit.al, the FrameKind_* cells of
+    /// ClearSharedCodeunitCallPaths.al; the assumption entry names the kinds no corpus cell holds).
+    fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>) -> bool {
+        self.frame_access(below, library, false).is_some() && (0..below).any(|i| self.is_test_method_frame(i))
     }
 
     /// The object, the instance and the routine of frame `i`, not run as an event.
