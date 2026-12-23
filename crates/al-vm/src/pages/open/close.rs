@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::close_save_failed::Route;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -29,7 +30,9 @@ impl Session {
                 self.engine.object_facts[object].page_type_lower(),
                 "navigatepage" | "cardpart" | "listpart"
             );
-        let action = if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
+        let action = if let Some(action) = self.saves_nothing_at_close(st, Route::TestClose) {
+            action
+        } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
             "OK"
         } else {
             "Cancel"
@@ -37,6 +40,9 @@ impl Session {
         if let Some(r) = self.close_after_failed_save(st) {
             return r;
         }
+        // After a part call's save was swallowed (`part_save_swallowed.rs`), Close saves nothing, or is refused after a TestField
+        // error.
+        self.close_after_swallowed_part_save(st)?;
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
         let deferred = st.borrow_mut().deferred_overlong.take();
@@ -50,6 +56,9 @@ impl Session {
         let format_procedures = self.format_procedures_close_saves(st)?;
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
         if let Some(r) = self.after_failed_close_save(st, &r) {
+            return r;
+        }
+        if let Some(r) = self.after_open_new_temp_insert_failed(st, &r) {
             return r;
         }
         // A refused TestPage.Close() leaves the variable not open all the same (corpus
@@ -209,6 +218,7 @@ impl Session {
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;
+        self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
@@ -307,15 +317,24 @@ impl Session {
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
-        let save = self.close_denied_modify(st).and_then(|()| self.close_save_row(st));
+        let route = match (test_close, swallow_save_errors && via_action) {
+            (true, _) => Route::TestClose,
+            (false, true) => Route::Builtin,
+            (false, false) => Route::Other,
+        };
+        let save = self
+            .close_denied_modify(st)
+            .and_then(|()| self.close_save_row(st, route));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
         }
         match save {
+            Err(Signal::Error(e)) if swallow_save_errors && self.closes_despite_failed_save(st, action, &e) => {}
             Err(Signal::Error(e)) if swallow_save_errors => {
                 self.refuse_page_run_save_error_at_action(page_run, st, &e)?;
                 al_builtins::native::refuse_unpinned_text(&e, "The error list of a page row")?;
                 let key_ctl = self.key_control(st);
+                self.after_failed_builtin_save(st, &e)?;
                 st.borrow_mut().errors.push((key_ctl, e.message));
                 return Ok(Value::Null);
             }
@@ -633,6 +652,7 @@ impl Session {
                     return;
                 }
                 r.borrow_mut().fields = fields.into();
+                al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));
             }
         }
     }

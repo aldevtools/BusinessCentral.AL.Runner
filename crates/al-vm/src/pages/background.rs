@@ -290,7 +290,7 @@ impl Session {
 
     /// An error left a routine: a failing worker's error that `RunPageBackgroundTask` raised is the test session's last error
     /// from here on, as any error is when caught (BgTaskWorkerLastError.al:347, an asserterror around a procedure of the test;
-    /// :551-:611 by kind; a TryFunction around the call, tests/neighbors/8697-bg-worker-last-error).
+    /// :551-:611 by kind; a TryFunction around the call, 8697-bg-worker-last-error of runner PR 8705).
     pub(crate) fn bg_error_left_routine(&mut self) {
         self.pages.bg_task_error_unrecorded = false;
     }

@@ -8,7 +8,7 @@
 //! test that passes (RE :892, RE2 :976, RE5 :1224, DE :2487); with nothing reached since the step the asserterror keeps it
 //! (RE3 :1059, RE4 :1142). Every other shape refuses the later calls on the sequence (`refuse_unmeasured_sequence`); the
 //! runner's own rollbacks only end the noted changes. Entry points: `note_tx_change` (by `sessionops.rs`),
-//! `note_rollback_by` (by `trapped_error_rollback`), `rollback_failed_run`, `settle_tx_changes` (by `note_tx_end`),
+//! `note_rollback_by` (by `trapped_error_rollback`), `rollback_failed_run`, `rollback_failed_commit`, `settle_tx_changes` (by `note_tx_end`),
 //! `clear_tx_changes`.
 
 use super::{CommitBy, Interval, Key, TxPointKind};
@@ -49,8 +49,11 @@ pub(crate) enum RollbackBy {
     AssertError { literal: bool },
     /// A failed guarded `Codeunit.Run`.
     GuardedRun,
-    /// A report, an XMLport import, a background session or a deferred insert of a guarded run that failed.
+    /// A report, an XMLport import or a background session that failed.
     OtherInRun,
+    /// A guarded `Codeunit.Run` that failed at its own commit (a deferred duplicate Insert). Read as [`RollbackBy::OtherInRun`]
+    /// everywhere but the record events, which name it apart (al-runner issue 10894 part 3).
+    FailedCommit,
 }
 
 /// What the rollback of an asserterror does to the sequence of one measured change ([`Session::measured_step_fate`]).
@@ -113,10 +116,16 @@ impl Session {
         self.access_notes.rollback_by = None;
     }
 
-    /// Rolls back the open transaction of a report, an XMLport import, a background session or a guarded run's deferred
-    /// insert that failed ([`RollbackBy::OtherInRun`]).
+    /// Rolls back the open transaction of a report, an XMLport import or a background session that failed
+    /// ([`RollbackBy::OtherInRun`]).
     pub(crate) fn rollback_failed_run(&mut self) {
         self.note_rollback_by(RollbackBy::OtherInRun);
+        self.rollback_transaction();
+    }
+
+    /// Rolls back the open transaction of a guarded run that failed at its own commit ([`RollbackBy::FailedCommit`]).
+    pub(crate) fn rollback_failed_commit(&mut self) {
+        self.note_rollback_by(RollbackBy::FailedCommit);
         self.rollback_transaction();
     }
 
@@ -233,6 +242,7 @@ impl Session {
         self.access_notes.deletes_undone.clear();
         self.access_notes.tx_changes.clear();
         self.access_notes.held.clear();
+        self.access_notes.inserts_open.clear();
         self.access_notes.rollback_by = None;
         self.end_body_refusals();
     }

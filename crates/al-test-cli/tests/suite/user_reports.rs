@@ -2146,16 +2146,20 @@ codeunit 50000 T {{ Subtype = Test;
         (&Outcome::Pass, true),
         "28.5 E header: {o:?}"
     );
-    // The logo's own Media row: a column the probe does not observe refuses.
+    // The logo's own Media row: its other columns are the blank row (corpus UsAppLogoJpegSizes.al "Columns (asserted)").
     let o = run_over_system_as(
         Some("29.0"),
         MAIN_ID,
         g(),
         None,
-        &main("Id", "if Media.Description <> '' then Error('d');"),
+        &main(
+            "Id",
+            "if Media.Description <> '' then Error('d'); if Media.\"File Name\" <> '' then Error('f');",
+        ),
     );
-    assert!(
-        matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Description")),
+    assert_eq!(
+        (&o[0].1, &o[0].2[..]),
+        (&Outcome::Pass, &assumed[..]),
         "G Description: {o:?}"
     );
 }
@@ -4207,6 +4211,47 @@ codeunit 52013 T {",
     ] {
         let result = run_with_deps(&[], &src);
         assert!(matches!(&result[0].1, Outcome::NotRun(_)), "{shape}: {result:?}");
+    }
+}
+
+#[test]
+fn table_id_membership_blank_enum_in_table_subscriber() {
+    let dep = include_str!("../fixtures/table-id-membership-blank-enum/deps/External/src/External.al");
+    let src =
+        include_str!("../fixtures/table-id-membership-blank-enum/Checks.al").replace("\"IP Membership Tests\"", "T");
+    let results = run_with_deps(&[dep], &src);
+    assert_eq!(results.len(), 44);
+    all_pass(results);
+    // Keep the grouped control independent of the mutated predicate. The selected
+    // case still reaches the subscriber when the blank value moves off ordinal zero.
+    let src = src.replace('\r', "").replace(
+        "    begin\n        Row.Visited",
+        "    var Other: Record \"IP Source\";\n    begin\n        Row.Visited",
+    );
+    for (from, to) in [
+        ("and (Row.Choice", "and (Other.Choice"),
+        ("Row.Choice::\" \"", "Other.Choice::\" \""),
+        ("and (Row.Choice", "or (Row.Choice"),
+        ("and (Row.Choice", "xor (Row.Choice"),
+        ("Row.Choice = ", "Row.Choice <> "),
+        ("Row.Choice::\" \"", "Row.Choice::Selected"),
+        ("Row.Choice::\" \"", "\"IP Choice\"::\" \""),
+        ("Database::\"IP First\", Database::\"IP Second\"", "69982, 69983"),
+        (
+            "Database::\"IP First\", Database::\"IP Second\"",
+            "Database::\"IP First\"",
+        ),
+        ("Database::\"IP Second\"]", "Database::\"IP First\"]"),
+        ("Database::\"IP Second\"]", "Codeunit::\"IP Subscriber\"]"),
+        ("value(0;", "value(2;"),
+    ] {
+        let changed = src.replacen(from, to, 1);
+        assert_ne!(src, changed);
+        let result = run_with_deps(&[dep], &changed);
+        assert!(
+            matches!(&result[1].1, Outcome::NotRun(why) if why.contains("set followed by")),
+            "{to}: {result:?}"
+        );
     }
 }
 

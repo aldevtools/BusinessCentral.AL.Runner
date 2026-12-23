@@ -48,12 +48,25 @@ pub struct BaselineRun {
     pub restored: Vec<al_data::memory::RestoredChange>,
     /// With [`run_traced`]: what the install code raised and touched (`impact_trace::keys`).
     pub trace: Option<Vec<String>>,
+    /// With [`run_traced`]: the workspace objects the install code entered (`affected::entered_keys`).
+    pub entered: Vec<String>,
     /// The recorded runs of the login code over this baseline (`install::login_work_date`), kept in its file of the
     /// compile cache so that a later run replays them instead of running the code again.
     pub login: Vec<LoginRecord>,
+    /// The tables `install-company-triggers-all-apps` marks, followed from what the install code wrote
+    /// (`company_open_marks::OtherOpens::finish`; `InstallFacts::company_triggers_marks`).
+    pub company_triggers_marks: Option<BTreeSet<u32>>,
     /// The install code read a resource file (`Engine::resources_read`, set while it ran): an entry with resource files of
     /// its own is then not run, whether this baseline ran for the request or was kept (al-runner issues 5635, 8206).
     pub read_resources: bool,
+}
+
+/// The baseline of `run` with its trace and the workspace objects its install code entered.
+pub(crate) fn parts(run: Option<BaselineRun>) -> (Option<Baseline>, Option<Vec<String>>, Vec<String>) {
+    match run {
+        Some(run) => (Some(run.baseline), run.trace, run.entered),
+        None => (None, None, Vec::new()),
+    }
 }
 
 /// One recorded run of the login code that sets WorkDate when a test session opens the company
@@ -339,6 +352,7 @@ pub fn run_traced_halting(
     }
 
     crate::install::ensure_facts(engine, lowered, perturb.install_order);
+    crate::company_open_marks::OtherOpens::begin(engine);
     // A variant of a stability run (ADR-058 section 7): install code sees the variant's host values (clock, seeds,
     // identity, company), as the tests do. The run's clock, as the tests' sessions have it (`RunClock`).
     let host = crate::host::host_perturbed(clock, perturb);
@@ -477,6 +491,7 @@ pub fn run_traced_halting(
     // The workspace app's own install codeunits run here, once, so that the data they write is part of what every
     // test codeunit starts from (publishing the app runs them once; they are not re-run for each codeunit).
     let workspace_installs = crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
+    let company_triggers_marks = crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order);
     // The baseline is not a test, so no test carries its marks; the run says what the shared start relied on (the
     // apps under test's install code included).
     for a in al_builtins::assumptions::take_hits() {
@@ -486,7 +501,11 @@ pub fn run_traced_halting(
         ));
     }
     let restored = session.restored_changes();
-    let trace = trace.then(|| crate::impact_trace::keys(&lowered.program, &session.take_impact_trace()));
+    let traced = trace.then(|| session.take_impact_trace());
+    let entered = traced.as_ref().map_or_else(Vec::new, |t| {
+        crate::affected::entered_keys(&lowered.program, t, &lowered.dependency)
+    });
+    let trace = traced.map(|t| crate::impact_trace::keys(&lowered.program, &t));
     session.set_install_scope(false);
     let mut baseline = session.capture_baseline();
     baseline.workspace_installs = Some(workspace_installs);
@@ -502,7 +521,9 @@ pub fn run_traced_halting(
         total: roots.len(),
         restored,
         trace,
+        entered,
         login: Vec::new(),
+        company_triggers_marks,
         read_resources: session.engine.resources_read.load(std::sync::atomic::Ordering::Relaxed),
     })
 }

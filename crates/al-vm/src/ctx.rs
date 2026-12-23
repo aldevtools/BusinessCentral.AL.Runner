@@ -260,7 +260,11 @@ impl al_builtins::native::Ctx for Session {
         form: al_builtins::native::ErrorTextForm,
     ) -> Result<Value, Signal> {
         self.field_error_form = Some(form);
-        let r = self.record(al_builtins::record_op::RecordOp::FieldError, rec, args);
+        let r = if matches!(rec, Some(Value::Record(_))) {
+            self.record(al_builtins::record_op::RecordOp::FieldError, rec, args)
+        } else {
+            self.ref_op("FieldRef.FieldError#1", rec, args)
+        };
         self.field_error_form = None;
         r
     }
@@ -1109,7 +1113,14 @@ impl Session {
                         s.runner_sets_insert(&rc)?;
                     }
                     let before = s.begin_al_record_call(method, &rc);
+                    // Only a call on an AL Record can account for accesses during a duplicate-copy hook.
+                    let watch = s.tx.open.locks.failed_insert_hook_get.is_some()
+                        && method == al_builtins::record_op::RecordOp::Get;
+                    let start = watch.then(|| s.store.accesses());
                     let r = s.record_op_from_al(method, &rc, args);
+                    if let Some(start) = start {
+                        s.note_failed_insert_hook_get(&rc, args, start);
+                    }
                     s.end_al_record_call(before);
                     s.setfilter_from_al = false;
                     r

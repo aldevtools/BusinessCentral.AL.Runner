@@ -4,6 +4,10 @@ codeunit 50860 "NFI Tests"
 {
     Subtype = Test;
 
+    var
+        GlobalHolder: Variant;
+        CalleeRan: Boolean;
+
     local procedure CheckOrder(var RR: RecordRef; Expected: Text)
     var
         Numbers: Text;
@@ -27,17 +31,42 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '3,1,2');
     end;
 
-    // No cell has this table yet: the order is read, not checked, and is main's until the cell reads.
+    // A TableType changes nothing (corpus PR 2415).
     [Test]
-    procedure Unread_TableTypeTemporary()
+    procedure Order_TableTypeTemporary()
     var
         RR: RecordRef;
-        Numbers: Text;
-        I: Integer;
     begin
         RR.Open(Database::"NFI Table Type Temp", true);
-        for I := 1 to RR.FieldCount() do
-            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9);
+        CheckOrder(RR, '3,1,2');
+    end;
+
+    [Test]
+    procedure Order_TableTypeCrm()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Table Type CRM", true);
+        CheckOrder(RR, '2,3,1');
+    end;
+
+    // An extension that adds no field, on a table of these types, changes nothing (corpus PR 2479).
+    [Test]
+    procedure Order_TemporaryWithProcedureExtension()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Temp Procedure", true);
+        CheckOrder(RR, '3,1,2');
+    end;
+
+    [Test]
+    procedure Order_CrmWithProcedureExtension()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI CRM Procedure", true);
+        CheckOrder(RR, '2,3,1');
     end;
 
     [Test]
@@ -219,5 +248,247 @@ codeunit 50860 "NFI Tests"
         RR.Open(Database::"NFI Declared");
         if RR.FieldIndex(RR.FieldCount() + 1).Number() <> 2000000000 then
             Error('was %1', RR.FieldIndex(RR.FieldCount() + 1).Number());
+    end;
+
+    // RecordRef.GetTable of a record of the CRM table (corpus PR 2479): a plain record needs the default table connection.
+    [Test]
+    procedure GetTable_CrmNoConnection()
+    begin
+        DropConnection();
+        CheckNoConnection(false);
+    end;
+
+    [Test]
+    procedure GetTable_CrmNoConnectionVariant()
+    begin
+        DropConnection();
+        CheckNoConnection(true);
+    end;
+
+    // The assignment to the Variant raises, before any GetTable.
+    [Test]
+    procedure Assign_CrmNoConnectionVariant()
+    var
+        Holder: Variant;
+    begin
+        DropConnection();
+        ClearLastError();
+        if TryAssign(Holder) then
+            Error('the assignment ran');
+        if GetLastErrorCode() <> 'Argument' then
+            Error('was %1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assign_CrmNoConnectionGlobalVariant()
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        DropConnection();
+        ClearLastError();
+        asserterror GlobalHolder := Row;
+        CheckMustRegister();
+    end;
+
+    // The error comes before the procedure runs.
+    [Test]
+    procedure Pass_CrmNoConnectionByValueVariant()
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        DropConnection();
+        CalleeRan := false;
+        ClearLastError();
+        asserterror TakeByValue(Row);
+        CheckMustRegister();
+        if CalleeRan then
+            Error('the procedure ran');
+    end;
+
+    // The Variant took the record while the connection was there.
+    [Test]
+    procedure GetTable_CrmVariantAfterUnregister()
+    var
+        Row: Record "NFI Table Type CRM";
+        Holder: Variant;
+        RR: RecordRef;
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
+        Holder := Row;
+        DropConnection();
+        ClearLastError();
+        asserterror RR.GetTable(Holder);
+        CheckMustRegister();
+    end;
+
+    // Not measured: a Variant that holds the record already is handed on as on main.
+    [Test]
+    procedure Pass_CrmVariantAfterUnregister()
+    var
+        Row: Record "NFI Table Type CRM";
+        Holder: Variant;
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
+        Holder := Row;
+        DropConnection();
+        CalleeRan := false;
+        TakeByValue(Holder);
+        if not CalleeRan then
+            Error('the procedure did not run');
+    end;
+
+    // Not measured either: the same Variant assigned on, or handed to a `var` parameter, and a by-value parameter as the target.
+    [Test]
+    procedure Assign_CrmVariantAfterUnregister()
+    var
+        Holder: Variant;
+        Second: Variant;
+    begin
+        FillThenUnregister(Holder);
+        Second := Holder;
+        GlobalHolder := Holder;
+        if not (Second.IsRecord() and GlobalHolder.IsRecord()) then
+            Error('a Variant is empty');
+    end;
+
+    [Test]
+    procedure Pass_CrmVariantToVarParameter()
+    var
+        Holder: Variant;
+    begin
+        FillThenUnregister(Holder);
+        CalleeRan := false;
+        TakeByVar(Holder);
+        if not CalleeRan then
+            Error('the procedure did not run');
+    end;
+
+    [Test]
+    procedure Assign_CrmNoConnectionByValueParameter()
+    begin
+        DropConnection();
+        AssignToParameter(1);
+    end;
+
+    [Test]
+    procedure GetTable_CrmConnectionNotDefault()
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        CheckNoConnection(false);
+        DropConnection();
+    end;
+
+    [Test]
+    procedure GetTable_CrmTestConnection()
+    begin
+        CheckTestConnection(false);
+    end;
+
+    [Test]
+    procedure GetTable_CrmTestConnectionVariant()
+    begin
+        CheckTestConnection(true);
+    end;
+
+    [Test]
+    procedure GetTable_CrmTemporary()
+    var
+        Row: Record "NFI Table Type CRM" temporary;
+        RR: RecordRef;
+    begin
+        DropConnection();
+        RR.GetTable(Row);
+        CheckOrder(RR, '2,3,1');
+    end;
+
+    local procedure FillThenUnregister(var Holder: Variant)
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
+        Holder := Row;
+        DropConnection();
+    end;
+
+    local procedure TakeByVar(var Holder: Variant)
+    begin
+        CalleeRan := true;
+    end;
+
+    local procedure AssignToParameter(Holder: Variant)
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        Holder := Row;
+        if not Holder.IsRecord() then
+            Error('the parameter is empty');
+    end;
+
+    local procedure TakeByValue(Holder: Variant)
+    begin
+        CalleeRan := true;
+    end;
+
+    local procedure CheckMustRegister()
+    begin
+        if GetLastErrorCode() <> 'Argument' then
+            Error('was %1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    local procedure CheckNoConnection(ByVariant: Boolean)
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        if TryGetTable(RR, ByVariant) then
+            Error('GetTable ran');
+        if GetLastErrorCode() <> 'Argument' then
+            Error('was %1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    local procedure CheckTestConnection(ByVariant: Boolean)
+    var
+        RR: RecordRef;
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
+        TryGetTable(RR, ByVariant);
+        CheckOrder(RR, '2,3,1');
+        DropConnection();
+    end;
+
+    [TryFunction]
+    local procedure TryAssign(var Holder: Variant)
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        Holder := Row;
+    end;
+
+    [TryFunction]
+    local procedure TryGetTable(var RR: RecordRef; ByVariant: Boolean)
+    var
+        Row: Record "NFI Table Type CRM";
+        Holder: Variant;
+    begin
+        if ByVariant then begin
+            Holder := Row;
+            RR.GetTable(Holder);
+        end else
+            RR.GetTable(Row);
+    end;
+
+    local procedure DropConnection()
+    begin
+        if HasTableConnection(TableConnectionType::CRM, 'NFI') then
+            UnregisterTableConnection(TableConnectionType::CRM, 'NFI');
     end;
 }

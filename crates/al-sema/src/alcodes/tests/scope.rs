@@ -81,7 +81,8 @@ fn the_moved_stub_gives_way_to_the_dependency_table() {
     let stub_i = ws.objects.iter().position(|o| o.app == 0).expect("stub");
     let live_i = ws.objects.iter().position(|o| o.app == 1).expect("live");
     assert_eq!(ws.moved_table_of_dependency(stub_i), Some(live_i));
-    assert!(ws.has_moved_table_stub());
+    // A live table loaded as a dependency package is not the pinned pair (both apps compiled from source): it marks.
+    assert!(ws.has_moved_table_stub_beyond_pin());
     let file = ws.objects[stub_i].file;
     assert!(matches!(
         ws.resolve_ref(file, ObjKind::Table, &["Probe Row".to_string()]),

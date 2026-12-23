@@ -9,7 +9,7 @@ use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
 use al_builtins::value::{
     Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
-    ProbedSource, RecordState, RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
+    ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
 
@@ -25,7 +25,10 @@ pub(crate) struct RecordNode {
     change_company_called: bool,
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
+    /// The (field, group) of the filters under a note (`FilterSet::note_unread_writer`).
+    unread_writers: Vec<(usize, i32)>,
     decimal_cut_filters: Vec<PlainFilter>,
+    filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
     marks: Vec<Vec<Frozen>>,
     marked_only: bool,
@@ -45,9 +48,10 @@ pub(crate) struct RecordNode {
     touched: bool,
     assigned: bool,
     inserted: bool,
+    holds_own_insert: bool,
     fields_from_other: bool,
-    whole_write_unmeasured: bool,
     copied_in: bool,
+    array_element: bool,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
     last_modify: Option<Vec<Frozen>>,
@@ -63,6 +67,7 @@ pub(crate) struct RecordNode {
     view_assumption: Option<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
+    row_source: RowSource,
     methods: al_builtins::record_op::MethodTrail,
 }
 
@@ -83,6 +88,7 @@ impl RecordNode {
             });
         all(&self.fields)
             + self.filters.len() * size_of::<PlainFilter>()
+            + self.unread_writers.len() * size_of::<(usize, i32)>()
             + self
                 .marks
                 .iter()
@@ -152,6 +158,7 @@ struct VersionNode {
     log: usize,
     via: al_builtins::value::VersionVia,
     failed_inserts: u32,
+    failed_insert_hook: al_builtins::value::DatabaseHookEffect,
     failed_insert_before_copy: bool,
     deleted: bool,
     fields_replaced: bool,
@@ -214,6 +221,7 @@ impl Walker<'_> {
             crm,
             fields,
             filters,
+            filter_generation,
             decimal_cut_filters,
             filter_group,
             marks,
@@ -234,9 +242,10 @@ impl Walker<'_> {
             touched,
             assigned,
             inserted,
+            holds_own_insert,
             fields_from_other,
-            whole_write_unmeasured,
             copied_in,
+            array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -258,6 +267,7 @@ impl Walker<'_> {
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
+            row_source,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
         } = r;
@@ -333,7 +343,9 @@ impl Walker<'_> {
             change_company_called: *change_company_called,
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
+            unread_writers: filters.unread_writers().to_vec(),
             decimal_cut_filters: plain_cut_filters,
+            filter_generation: *filter_generation,
             filter_group: *filter_group,
             marks: frozen_marks,
             marked_only: *marked_only,
@@ -353,9 +365,10 @@ impl Walker<'_> {
             touched: *touched,
             assigned: *assigned,
             inserted: *inserted,
+            holds_own_insert: *holds_own_insert,
             fields_from_other: *fields_from_other,
-            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
+            array_element: *array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -370,6 +383,7 @@ impl Walker<'_> {
             view_assumption: *view_assumption,
             buffer_assumption: *buffer_assumption,
             auto_calc_dropped: *auto_calc_dropped,
+            row_source: *row_source,
             methods: *methods,
         })
     }
@@ -440,6 +454,7 @@ impl Walker<'_> {
             source,
             via,
             failed_inserts,
+            failed_insert_hook,
             failed_insert_before_copy,
             deleted,
             fields_replaced,
@@ -470,6 +485,7 @@ impl Walker<'_> {
             log: *log,
             via: *via,
             failed_inserts: *failed_inserts,
+            failed_insert_hook: *failed_insert_hook,
             failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
             fields_replaced: *fields_replaced,
@@ -517,7 +533,9 @@ impl Maker<'_> {
             change_company_called,
             fields,
             filters,
+            unread_writers,
             decimal_cut_filters,
+            filter_generation,
             filter_group,
             marks,
             marked_only,
@@ -537,9 +555,10 @@ impl Maker<'_> {
             touched,
             assigned,
             inserted,
+            holds_own_insert,
             fields_from_other,
-            whole_write_unmeasured,
             copied_in,
+            array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -554,6 +573,7 @@ impl Maker<'_> {
             view_assumption,
             buffer_assumption,
             auto_calc_dropped,
+            row_source,
             methods,
         } = n;
         let temp_id = temp.and_then(|t| self.temp_id(t));
@@ -566,8 +586,13 @@ impl Maker<'_> {
             crm: false,
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
             fields: self.field_values(fields).into(),
-            filters: filters.iter().map(PlainFilter::filter).collect(),
+            filters: {
+                let mut set: al_builtins::filter_set::FilterSet = filters.iter().map(PlainFilter::filter).collect();
+                set.note_unread_writer(|f| unread_writers.contains(&(f.field, f.group)));
+                set
+            },
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
+            filter_generation: *filter_generation,
             filter_group: *filter_group,
             marks: marks.iter().map(|m| self.field_values(m)).collect(),
             marked_only: *marked_only,
@@ -587,9 +612,10 @@ impl Maker<'_> {
             touched: *touched,
             assigned: *assigned,
             inserted: *inserted,
+            holds_own_insert: *holds_own_insert,
             fields_from_other: *fields_from_other,
-            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
+            array_element: *array_element,
             dirty_base: rows(dirty_base),
             is_dirty_base: match is_dirty_base {
                 DirtyNode::Unknown(why) => DirtyBase::Unknown(why),
@@ -622,6 +648,7 @@ impl Maker<'_> {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: *row_source,
             value_marks: Default::default(),
             rolled_read: Default::default(),
             failed_insert_id: false,
@@ -665,6 +692,7 @@ impl Maker<'_> {
             }),
             via: e.via,
             failed_inserts: e.failed_inserts,
+            failed_insert_hook: e.failed_insert_hook,
             failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
             fields_replaced: e.fields_replaced,

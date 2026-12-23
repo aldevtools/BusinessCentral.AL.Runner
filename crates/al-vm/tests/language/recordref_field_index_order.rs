@@ -3,6 +3,7 @@
 //! the key, then the others in the order they are declared, then the FlowFilters and the FlowFields.
 
 use al_builtins::assumptions::{self, Assumption};
+use al_builtins::native::Signal;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -87,15 +88,96 @@ table 69899 "FIO Table Type Temporary"
     fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
     keys { key(PK; C) { } }
 }
+table 69916 "FIO Temporary Extended"
+{
+    TableType = Temporary;
+    fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
+    keys { key(PK; C) { } }
+}
+tableextension 69895 "FIO Temporary Extension" extends "FIO Temporary Extended"
+{
+    fields { field(69895; X; Integer) { } }
+}
+table 69917 "FIO Temporary Procedure"
+{
+    TableType = Temporary;
+    fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
+    keys { key(PK; C) { } }
+}
+tableextension 69896 "FIO Temporary Procedure Ext" extends "FIO Temporary Procedure"
+{
+    procedure Nothing() begin end;
+}
+table 69919 "FIO Temporary Key"
+{
+    TableType = Temporary;
+    fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
+    keys { key(PK; C) { } }
+}
+tableextension 69898 "FIO Temporary Key Ext" extends "FIO Temporary Key"
+{
+    keys { key(ByB; B) { } }
+}
+table 69918 "FIO CRM Procedure"
+{
+    TableType = CRM; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+tableextension 69897 "FIO CRM Procedure Ext" extends "FIO CRM Procedure"
+{
+    procedure Nothing() begin end;
+}
+table 69910 "FIO Type CRM"
+{
+    TableType = CRM; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69911 "FIO Type ExternalSQL"
+{
+    TableType = ExternalSQL; ExternalName = 'fio'; ExternalSchema = 'dbo';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69912 "FIO Type Exchange"
+{
+    TableType = Exchange; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69913 "FIO Type MicrosoftGraph"
+{
+    TableType = MicrosoftGraph; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69914 "FIO Type CDS"
+{
+    TableType = CDS; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69915 "FIO Type Normal"
+{
+    TableType = Normal;
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
 codeunit 69890 C
 {
     procedure Order(Table: Integer; Temp: Boolean): Text
-    var RR: RecordRef; I: Integer; Numbers: Text;
+    var RR: RecordRef;
     begin
         RR.Open(Table, Temp);
+        exit(Numbers(RR));
+    end;
+
+    local procedure Numbers(var RR: RecordRef) Listed: Text
+    var I: Integer;
+    begin
         for I := 1 to RR.FieldCount() do
-            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
-        exit(Numbers);
+            Listed += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
     end;
 
     procedure KeyLast(): Text begin exit(Order(Database::"FIO Key Last", false)); end;
@@ -108,6 +190,16 @@ codeunit 69890 C
     procedure ExtensionKey(): Text begin exit(Order(Database::"FIO Extension Key", false)); end;
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure TableTypeTemporary(): Text begin exit(Order(Database::"FIO Table Type Temporary", true)); end;
+    procedure TemporaryWithExtension(): Text begin exit(Order(Database::"FIO Temporary Extended", true)); end;
+    procedure TemporaryWithProcedureExtension(): Text begin exit(Order(Database::"FIO Temporary Procedure", true)); end;
+    procedure TemporaryWithKeyExtension(): Text begin exit(Order(Database::"FIO Temporary Key", true)); end;
+    procedure CrmWithProcedureExtension(): Text begin exit(Order(Database::"FIO CRM Procedure", true)); end;
+    procedure TypeCRM(): Text begin exit(Order(Database::"FIO Type CRM", true)); end;
+    procedure TypeExternalSQL(): Text var Row: Record "FIO Type ExternalSQL" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
+    procedure TypeExchange(): Text var Row: Record "FIO Type Exchange" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
+    procedure TypeMicrosoftGraph(): Text var Row: Record "FIO Type MicrosoftGraph" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
+    procedure TypeCDS(): Text var Row: Record "FIO Type CDS" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
+    procedure TypeNormal(): Text begin exit(Order(Database::"FIO Type Normal", true)); end;
     procedure FlowDeclared(): Text begin exit(Order(Database::"FIO Flow Declared", false)); end;
 
     procedure ClusteredSecondAt3(): Text
@@ -148,6 +240,14 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
         ("FlowDeclared", "1 6 5 3 "),
         // A key of an extension is not the primary key.
         ("ExtensionKey", "3 1 2 69894 "),
+        // A TableType changes nothing (Order_TableTypeTemporary and Order_TableTypeCRM of corpus PR 2415).
+        ("TableTypeTemporary", "3 1 2 "),
+        ("TypeCRM", "2 3 1 "),
+        // Nor does an extension that adds no field (Order_ProcedureExtensionTemporary_KeyFirst, Order_ProcedureExtensionCRM_KeyFirst and
+        // Order_KeyExtensionTemporary_KeyFirst of corpus PR 2479).
+        ("TemporaryWithProcedureExtension", "3 1 2 "),
+        ("CrmWithProcedureExtension", "2 3 1 "),
+        ("TemporaryWithKeyExtension", "3 1 2 "),
     ] {
         assert_eq!(order(procedure), (want.to_string(), true), "{procedure}");
     }
@@ -160,8 +260,18 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("CountOnly"), ("4".to_string(), false));
     // Two extensions whose place in the file gives the order by number too.
     assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
-    // TableType = Temporary: no cell has it yet (Order_TableTypeTemporary is to come), so main's order (review of PR 10891, HIGH 1).
-    assert_eq!(order("TableTypeTemporary"), ("1 2 3 ".to_string(), false));
+    // No cell has a field of a table extension on a table of another TableType, so main's order.
+    assert_eq!(order("TemporaryWithExtension"), ("1 2 3 69895 ".to_string(), false));
+    // The tables of the other types are refused before a RecordRef is on them.
+    for kind in ["ExternalSQL", "Exchange", "MicrosoftGraph", "CDS"] {
+        let got = al_testkit::run_in(SRC, "C", &format!("Type{kind}"));
+        assert!(
+            matches!(got, Err(Signal::Unsupported(_))),
+            "TableType = {kind}: {got:?}"
+        );
+    }
+    // TableType = Normal is what a table without the property has.
+    assert_eq!(order("TypeNormal"), ("2 3 1 ".to_string(), true));
     // The table has another order, but not at this index.
     assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }

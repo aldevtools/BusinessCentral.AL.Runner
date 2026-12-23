@@ -16,10 +16,9 @@
 //!
 //! So the caption source, the row and where the denial comes from do not decide the answer, and the gate does not read them.
 //! It reads what no cell varies, and each such shape keeps main's answer:
-//! - another page type, or a page shown as a part: a part is not on a measured route. On a CardPart of a Card BC names the
-//!   page name where al-runner's caption of a CardPart on a row adds the key (2237 OpenEdit_Host_CardPart_New `PartCaption`), and a
-//!   ListPart's caption is its name (OpenEdit_Host_ListPart_New, OpenEdit_DocHost_ListPart_New): the page name, main's
-//!   answer, is right for both;
+//! - another page type, or a page shown as a part: a part is not on a measured route. On a CardPart of a Card on a row and
+//!   on a ListPart BC names the part page's name (2237 OpenEdit_Host_CardPart_New, OpenEdit_Host_ListPart_New,
+//!   OpenEdit_DocHost_ListPart_New): the page name, main's answer, is right for both, whatever the part's caption reads;
 //! - another route: a Page variable's run, a PageHandler, lookup mode, a mode switched by an action, OpenNew (al-runner issue
 //!   10776), which also leaves out every new row; a page on its new line (the failed step of `failed_step_blank.rs`);
 //! - a row the test changed before New() (a save inside the cells' TryFunctions would fail with TryFunctionWrite);
@@ -27,8 +26,12 @@
 //! - a page extension that sets another property, and a DataCaptionExpression on a List or one whose value the caption would
 //!   compute now (that runs code main does not run).
 //!
-//! A caption `test_page_caption` refuses (a translation, a value it does not know) keeps main's answer too: the refusal is
-//! about the caption, which main never read here.
+//! A caption `test_page_caption` cannot read (it refuses: a translation of the page's app in the language in force, a
+//! list filtered on a data caption field of a type no cell pins, a value it does not know) and any other signal of that
+//! read keep main's answer too: the read is a step main never takes, and such a shape is not measured (an unmeasured
+//! shape keeps main's path, with no new refusal). Main's answer there is the page name; since every cell names what
+//! `Caption()` read, it is right only where that caption is the name. The neighbor test
+//! `DcfList_TextFilter_CaptionRefused_KeepsName` (10821-new-denied-caption of runner PR 10824) holds it.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -45,14 +48,12 @@ impl Session {
         }
         match self.test_page_caption(st) {
             // A caption that is the page name is main's answer, pinned on its own (corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1).
-            Ok(caption) if caption == name => Ok(name),
-            Ok(caption) => {
+            Ok(caption) if caption != name => {
                 assume(Assumption::NewDeniedNamesCaption);
                 Ok(caption)
             }
-            // The caption is not known (the module header): main's answer, which never read it.
-            Err(Signal::Unsupported(_)) => Ok(name),
-            Err(e) => Err(e),
+            // The page name, or a caption the read cannot give (the module header): main's answer.
+            _ => Ok(name),
         }
     }
 
@@ -73,7 +74,11 @@ impl Session {
             page_type,
             Some(T::Card | T::Document | T::List | T::Worksheet | T::ListPlus)
         ) && matches!(s.cursor, Cursor::Row | Cursor::None)
-            && measured_route(&s);
+            // No cell runs the page with a PageHandler.
+            && matches!(
+                s.cell_route(),
+                Some(CellRoute::TestOpen | CellRoute::TrappedStaticRun | CellRoute::StaticRunModal)
+            );
         if !shape {
             return Ok(false);
         }
@@ -99,11 +104,4 @@ impl Session {
         }
         Ok(true)
     }
-}
-
-/// The routes of the cells: the test's own OpenEdit or OpenView, the static `Page.Run(Id, Rec)` caught by Trap, the static
-/// `Page.RunModal(Id, Rec)` called as a statement and answered by a ModalPageHandler; the page is still as it opened.
-fn measured_route(s: &PageState) -> bool {
-    let test_open = s.opened_by_test && matches!(s.mode, PageMode::Edit | PageMode::View) && !s.modal;
-    s.still_as_opened() && (test_open || s.trapped_static_run_with_record() || s.static_run_modal_with_record())
 }

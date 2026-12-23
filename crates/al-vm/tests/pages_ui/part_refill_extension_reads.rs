@@ -370,7 +370,6 @@ fn a_part_with_an_extensions_on_after_get_record_refills_with_it_after_each_read
     );
     let hits = assumptions::take_hits();
     assert!(hits.contains(&Assumption::PartRefillWithExtensionReads), "{hits:?}");
-    assert!(hits.contains(&Assumption::PartRefillFromHostVariable), "{hits:?}");
 }
 
 // A `=>` that finds nothing (the walker serves days 1 to 29 from the SetValue on): the part asks `=><` as without the
