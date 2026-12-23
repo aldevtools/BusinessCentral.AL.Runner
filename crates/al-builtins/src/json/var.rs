@@ -59,6 +59,7 @@ fn first_use(kind: &LibraryKind) -> Result<LibraryValue, Signal> {
         parent: None,
         unpinned: None,
         unassigned_null: unassigned_null::on_first_use(kind),
+        added_scalar: false,
     }))
 }
 
@@ -105,6 +106,25 @@ pub(super) fn handle_of(v: &Value) -> Result<Handle, Signal> {
 /// Whether `node` sits in a container that is alive.
 fn in_container(node: &Handle) -> bool {
     matches!(&*node.borrow(), LibraryValue::Json(c) if c.parent.as_ref().is_some_and(|p| p.strong_count() > 0))
+}
+
+/// Marks the scalar `child` a container takes when a variable holds it too: the variable is then on the member. A literal
+/// is a node nothing else holds.
+pub(super) fn note_added(child: &Handle) {
+    let held = Rc::strong_count(child) > 1;
+    if let LibraryValue::Json(c) = &mut *child.borrow_mut()
+        && matches!(c.node, JsonNode::Scalar(_))
+    {
+        c.added_scalar = held;
+    }
+}
+
+/// `Path` of `node`: for a scalar a variable added, the path of the member is the model's result, not the corpus's.
+pub(super) fn path_read(node: &Handle) {
+    let added = matches!(&*node.borrow(), LibraryValue::Json(c) if c.added_scalar);
+    if added && in_container(node) {
+        assume(Assumption::JsonVariableObjectAndNode);
+    }
 }
 
 /// What a write that gives the object of `v` another node ([`repoint`]) finds: the node the object is on, and whether

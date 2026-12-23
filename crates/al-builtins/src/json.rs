@@ -8,9 +8,9 @@
 //! duplicate keys, out-of-range indexes) raises `Signal::Unsupported`.
 //!
 //! A variable's cell is its node, except for a `LibraryValue::JsonWrapper`: a variable of its own over a node that an
-//! array copy shares (`wrapper_copy`). Reach the node through `node_handle`, never through the variable's cell.
+//! array copy shares (`array_element_copy`). Reach the node through `node_handle`, never through the variable's cell.
 //!
-//! Entry points: `Handle`, `JsonCell`, `JsonNode`, `Scalar`, `node_handle`, `wrapper_copy`.
+//! Entry points: `Handle`, `JsonCell`, `JsonNode`, `Scalar`, `node_handle`, `array_element_copy`.
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
@@ -55,6 +55,8 @@ pub struct JsonCell {
     /// A null this runtime wrote, not an AL assignment; `search_eq` refuses it. Set, kept and cleared only by
     /// `unassigned_null`, which documents its lifecycle.
     pub unassigned_null: bool,
+    /// A scalar a variable holds and a container took as it is (`var::note_added`, the owner).
+    pub added_scalar: bool,
 }
 
 #[derive(Debug)]
@@ -105,6 +107,7 @@ pub fn unpinned_object(why: &'static str) -> Value {
         parent: None,
         unpinned: Some(why),
         unassigned_null: false,
+        added_scalar: false,
     })));
     object_on("JsonObject", h)
 }
@@ -115,6 +118,7 @@ fn new_handle(node: JsonNode) -> Handle {
         parent: None,
         unpinned: None,
         unassigned_null: false,
+        added_scalar: false,
     })))
 }
 
@@ -190,15 +194,12 @@ fn is_ancestor_or_self(maybe_ancestor: &Handle, h: &Handle) -> bool {
     false
 }
 
-/// The handle to store when `child` is added to `container`: the child itself when it
-/// is free, a deep copy when it already belongs to a tree (or would form a cycle).
-/// Docs/probes-needed.md records that the corpus does not pin sharing versus copying.
+/// The handle to store when `child` is added to `container`: the child itself when it is free, a deep copy when it already
+/// belongs to a tree (or would form a cycle). A variable on the child is then on the member; a JsonValue set to another
+/// value afterwards takes a node of its own and leaves the container as it was (corpus:"PA Json Contracts"/
+/// ValueTypes_DurationTimeDateTime; `var::repoint`).
 fn attachable(container: &Handle, child: Handle) -> Handle {
-    let attached = parent_of(&child).is_some();
-    // A value token is copied whether or not it has a parent: a JsonValue set to another value afterwards leaves the
-    // container as it was (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime).
-    let scalar = with_node(&child, |n| matches!(n, JsonNode::Scalar(_)));
-    if attached || scalar || is_ancestor_or_self(&child, container) {
+    if parent_of(&child).is_some() || is_ancestor_or_self(&child, container) {
         deep_clone(&child)
     } else {
         child
@@ -245,6 +246,7 @@ fn node_for(v: &Value) -> Result<Handle, Signal> {
 
 fn attach(container: &Handle, child: Handle) -> Handle {
     let child = attachable(container, child);
+    var::note_added(&child);
     set_parent(&child, Some(container));
     child
 }
@@ -1405,7 +1407,9 @@ fn clone_token(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Resul
 }
 
 fn path(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    Ok(Value::Text(path_of(&recv(r)?).into()))
+    let h = recv(r)?;
+    var::path_read(&h);
+    Ok(Value::Text(path_of(&h).into()))
 }
 
 fn value_is_null(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
@@ -2220,29 +2224,11 @@ mod tests {
         }
     }
 
-    /// A container keeps its member, not the variable cell that held it: after a copy, the variable can take a new node.
-    #[test]
-    fn a_copy_of_a_member_moves_the_node_into_a_cell_the_container_holds() {
-        let member = new_handle(JsonNode::Object(Vec::new()));
-        let container = new_handle(JsonNode::Array(vec![member.clone()]));
-        adopt_children(&container);
-        let source = json_variable(member.clone());
-        let copy = wrapper_copy(&source);
-        let node = node_handle(cell_of(&copy));
-        assert!(Rc::ptr_eq(&node, &node_handle(cell_of(&source))));
-        assert!(!Rc::ptr_eq(&node, &member));
-        assert!(with_node(
-            &container,
-            |n| matches!(n, JsonNode::Array(k) if Rc::ptr_eq(&k[0], &node))
-        ));
-        assert!(parent_of(&node).is_some_and(|p| Rc::ptr_eq(&p, &container)));
-    }
-
     /// A text that does not parse leaves both variables of a copy over the node they shared.
     #[test]
     fn a_failed_read_from_keeps_the_shared_node() {
-        let source = json_variable(new_handle(JsonNode::Object(Vec::new())));
-        let mut copy = wrapper_copy(&source);
+        let source = object_on("JsonObject", new_handle(JsonNode::Object(Vec::new())));
+        let mut copy = array_element_copy(&source);
         let shared = node_handle(cell_of(&source));
         let read = read_text_into(true, Some(&mut copy), "{", Some("object"), Reader::ReadFromText);
         assert!(matches!(read, Ok(Value::Boolean(false))), "{read:?}");

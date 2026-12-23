@@ -248,7 +248,7 @@ mod tests {
         let JsonNode::Object(fields) = &c.node else {
             panic!("not an object")
         };
-        Value::Library(kind, fields[0].1.clone())
+        super::super::object_on(kind, fields[0].1.clone())
     }
 
     /// An array shorter than the one searched is not equal to it only in the elements of the cells ([1] against [1,1],
@@ -287,6 +287,7 @@ mod tests {
         assert_eq!(list_search_equal(&t, &null_token).unwrap(), None);
         // The JsonValue `AsValue` hands out shares the token's handle and its mark.
         let Value::Library(_, h) = &t else { unreachable!() };
+        let h = &super::super::node_handle(h);
         let as_value = as_kind(&t, K::JsonValue);
         assert_eq!(list_search_equal(&as_value, &as_value.clone()).unwrap(), None);
         assert_eq!(
@@ -295,7 +296,7 @@ mod tests {
         );
         // A copy keeps the mark: a clone (`Clone`, and the copy `Add` makes of a value) against a read null, and an object
         // or array that holds the copy against one read with a null in its place.
-        let cloned = Value::Library(K::JsonToken, super::super::deep_clone(h));
+        let cloned = super::super::object_on(K::JsonToken, super::super::deep_clone(h));
         assert_eq!(list_search_equal(&null_token, &cloned).unwrap(), None);
         assert_eq!(list_search_equal(&cloned, &cloned.clone()).unwrap(), None);
         let held_by_object = holding(obj("{}"), h);
@@ -317,11 +318,12 @@ mod tests {
         );
     }
 
-    /// `container` with `kid` attached (a copy, as `Add` makes it) under the key `k`, or as its last element.
+    /// `container` with `kid` attached (as `Add` does it) under the key `k`, or as its last element.
     fn holding(container: Value, kid: &Handle) -> Value {
         let Value::Library(_, ch) = &container else {
             unreachable!()
         };
+        let ch = &super::super::node_handle(ch);
         let kid = super::super::attach(ch, kid.clone());
         super::super::with_node(ch, |n| match n {
             JsonNode::Object(fields) => fields.push(("k".into(), kid)),
@@ -339,7 +341,7 @@ mod tests {
 
     fn as_kind(v: &Value, kind: K) -> Value {
         let Value::Library(_, h) = v else { unreachable!() };
-        Value::Library(kind, h.clone())
+        super::super::object_on(kind, super::super::node_handle(h))
     }
 
     /// A child in no cell (the copy of a touched never-assigned token, a raw number) makes the whole tree unmeasured: the
@@ -420,11 +422,12 @@ mod tests {
         ] {
             let o = holding(obj("{}"), &touched_token());
             let Value::Library(_, oh) = &o else { unreachable!() };
+            let oh = &super::super::node_handle(oh);
             let kid = super::super::with_node(oh, |n| match n {
                 JsonNode::Object(fields) => fields[0].1.clone(),
                 _ => unreachable!(),
             });
-            let mut u = Value::Library(K::JsonToken, kid);
+            let mut u = super::super::object_on(K::JsonToken, kid);
             let read = read_text_into(used, Some(&mut u), text, want, Reader::ReadFromText);
             assert!(matches!(read, Ok(Value::Boolean(false)) | Err(_)), "{used} {text}");
             assert_eq!(self_eq(&u), None, "{used} {text}");
@@ -440,7 +443,7 @@ mod tests {
         use super::super::{Reader, read_text_into, set_own_scalar};
         let one = || Scalar::Val(Value::BigInteger(1));
         for (s, read) in [(one(), "1"), (Scalar::Null, "null"), (Scalar::Undefined, "null")] {
-            let t = Value::Library(K::JsonToken, touched_token());
+            let t = super::super::object_on(K::JsonToken, touched_token());
             let mut v = as_kind(&t, K::JsonValue);
             set_own_scalar(Some(&mut v), s.clone()).unwrap();
             assert_eq!(self_eq(&v), None, "{s:?}");
@@ -452,12 +455,12 @@ mod tests {
             );
         }
         // `V := T.AsValue(); V.ReadFrom('1')`, then a search of `T`.
-        let t = Value::Library(K::JsonToken, touched_token());
+        let t = super::super::object_on(K::JsonToken, touched_token());
         let mut v = as_kind(&t, K::JsonValue);
         read_text_into(true, Some(&mut v), "1", Some("value"), Reader::ReadFromText).unwrap();
         assert_eq!(list_search_equal(&child("1", K::JsonToken), &t).unwrap(), None);
         // `T2 := T; T.ReadFrom('1')`, then a search of `T2` and of `T`.
-        let mut t = Value::Library(K::JsonToken, touched_token());
+        let mut t = super::super::object_on(K::JsonToken, touched_token());
         let t2 = t.clone();
         read_text_into(true, Some(&mut t), "1", None, Reader::ReadFromText).unwrap();
         assert_eq!(list_search_equal(&child("1", K::JsonToken), &t2).unwrap(), None);
@@ -470,7 +473,7 @@ mod tests {
     #[test]
     fn set_value_from_a_marked_value_copies_the_mark() {
         use super::super::{set_own_scalar, set_value_from};
-        let t = Value::Library(K::JsonToken, touched_token());
+        let t = super::super::object_on(K::JsonToken, touched_token());
         let mut v = Value::Library(K::JsonValue, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
         set_own_scalar(Some(&mut v), Scalar::Val(Value::BigInteger(5))).unwrap();
         assert_eq!(self_eq(&v), Some(true));
