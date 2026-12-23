@@ -1335,7 +1335,13 @@ static RUN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// One app run: the runs of this file lower the session's permissions and do not overlap.
 pub(super) fn run_app(app: &str) -> CorpusRuntime {
     let _one_at_a_time = RUN_LOCK.lock();
-    run_main(app, &RunOptions::default())
+    // The runner's own stack, as al-test-cli gives it: the calling thread runs codeunits, and a report that starts itself recurses up
+    // to the call depth limit.
+    std::thread::scope(|scope| {
+        let runner = std::thread::Builder::new().stack_size(al_testrun::RUNNER_STACK);
+        let run = runner.spawn_scoped(scope, || run_main(app, &RunOptions::default()));
+        run.expect("thread").join().expect("run")
+    })
 }
 
 fn results() -> &'static CorpusRuntime {
