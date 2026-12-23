@@ -242,11 +242,23 @@ impl Session {
     /// The close of a page that read a long tree of the pinned shape reads the row it stands on once, before OnClosePage
     /// (corpus:"PG6 TR Tree Open Rows"/Stored_45RowsMixed_OpenViewClose `closed` `[agr(1) close]`,
     /// Stored_45RowsMixed_OpenViewWalkClose `[agr(41) close]`).
-    pub(in crate::pages) fn var_tree_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
+    fn var_tree_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().pinned_end != Some(PINNED_END) {
             return Ok(());
         }
         self.populate_current(st)
+    }
+
+    /// The reads of the client's rows a close makes before any code it runs: the rows held above the cursor
+    /// (`held_above.rs`), and the row of a long tree.
+    pub(in crate::pages) fn reads_before_close_code(
+        &mut self,
+        st: &St,
+        action: &str,
+        by_test: bool,
+    ) -> Result<(), Signal> {
+        self.rows_held_above_read_at_close(st, action, by_test)?;
+        self.var_tree_read_at_close(st)
     }
 
     /// The level of each row of Rec's view, the tree's own cut left out, in the page's order: from the Integer field at `level`, or
