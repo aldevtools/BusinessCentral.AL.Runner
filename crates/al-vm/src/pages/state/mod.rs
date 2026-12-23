@@ -1041,6 +1041,8 @@ pub struct PageState {
     pub closed_by: Option<ClosedBy>,
     /// An error cleared this Page variable (`page_var_view.rs`, `clear_failed_page_var`): what it holds is the assumption's.
     pub cleared_by_error: bool,
+    /// The run that cleared it opened the page on no row, and no `SetRecord` had handed the variable one.
+    pub cleared_on_no_row: bool,
     /// On a new row whose key fields were still blank, a field outside the key was typed.
     pub typed_before_key: bool,
     /// The page reached a state whose behavior is not pinned: every later call on it or its parts except Close is refused

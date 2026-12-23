@@ -193,6 +193,7 @@ impl Session {
     /// (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives,
     /// handlers/TestPageEnumGlobal*: a getter on a variable that never ran reads the declared default).
     pub(crate) fn construct_page(&mut self, st: &St) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
+        self.settle_early_oninit(st);
         let inst = self.page_instance(st)?;
         if st.borrow().host.is_none() && !st.borrow().inited {
             st.borrow_mut().inited = true;

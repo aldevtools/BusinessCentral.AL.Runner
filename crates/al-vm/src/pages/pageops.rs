@@ -992,7 +992,7 @@ impl Session {
                 // what the page opens with, for Run and RunModal alike
                 // (corpus:"Probe Page Variable Editable").
                 if !st.borrow().open {
-                    self.page_var_setting(st, false)?;
+                    self.page_var_setting(st, true)?;
                     return match args.first() {
                         Some(v) => {
                             let on = ops::truthy(v)?;
@@ -1065,7 +1065,7 @@ impl Session {
                 Ok(Value::Null)
             }
             PageMethod::LookupMode => {
-                self.page_var_setting(st, false)?;
+                self.page_var_setting(st, args.is_empty())?;
                 match args.first() {
                     Some(v) => {
                         let on = ops::truthy(v)?;

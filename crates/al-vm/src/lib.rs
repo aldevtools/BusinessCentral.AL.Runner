@@ -2416,7 +2416,7 @@ impl Session {
                 call_stack: String::new(), ..Default::default() })));
         }
         self.depth += 1;
-        self.calls_made += 1;
+        self.count_call();
         // The builtin being run (a record write that runs triggers and events) keeps its own
         // `ret_used`: the callee's builtins must not change it.
         let ret_used = self.ret_used;

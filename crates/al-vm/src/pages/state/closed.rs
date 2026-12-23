@@ -258,6 +258,7 @@ closed_check! {
     mode_before_switch: untouched(mode_before_switch),
     closed_by: closed_by.is_none(),
     cleared_by_error: !*cleared_by_error,
+    cleared_on_no_row: !*cleared_on_no_row,
     typed_before_key: !*typed_before_key,
     unpinned_state: unpinned_state.is_none(),
     request_editable: *request_editable,

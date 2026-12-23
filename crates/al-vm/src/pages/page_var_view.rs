@@ -53,10 +53,16 @@ impl Session {
         s.run_asserted = asserted;
         drop(s);
         self.note_kept_run_modal(st);
-        let was_open = st.borrow().open;
+        let (was_open, opened, handed) = {
+            let s = st.borrow();
+            (s.open, s.open_id, s.set_record.clone())
+        };
+        let handed_row = handed.is_some_and(|r| !self.is_blank_row(&r));
         let result = self.run_page_var(st, true);
         if !was_open && matches!(result, Err(Signal::Error(_))) {
+            let no_row = !handed_row && st.borrow().open_id != opened && st.borrow().cursor != Cursor::Row;
             self.clear_failed_page_var(st);
+            st.borrow_mut().cleared_on_no_row = no_row;
         }
         result
     }
@@ -96,19 +102,6 @@ impl Session {
         if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page)) {
             self.note_cleared_read(st);
         }
-    }
-
-    /// A setting of a Page variable (`LookupMode`, `Editable`, `Caption`, `SetRecord`, `SetTableView`), written or read, is a
-    /// use of it: the first one builds the page and runs its OnInit, before the setting applies. Pinned for `SetRecord`
-    /// (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`); for the others with an OnInit it is the assumption.
-    pub(super) fn page_var_setting(&mut self, st: &St, pinned: bool) -> Result<(), Signal> {
-        if !self.page_var_not_shown(st) || st.borrow().inited {
-            return Ok(());
-        }
-        if !pinned && self.declares_or_ext_declares(st, "oninit") {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
-        }
-        self.construct_page(st).map(drop)
     }
 
     /// `P.LookupMode` of a Page variable.
@@ -423,21 +416,24 @@ impl Session {
     }
 }
 
+/// The global a place stands in, `Some(None)` for a local; `None` for a global of another object.
+pub(super) fn global_root(p: &al_ir::Place) -> Option<Option<usize>> {
+    use al_ir::Place;
+    match p {
+        Place::Local(_) => Some(None),
+        Place::Global(n) => Some(Some(*n)),
+        Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
+        Place::Index(inner, _) | Place::Field(inner, _) | Place::RecGlobal(inner, ..) => global_root(inner),
+    }
+}
+
 /// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on.
 fn globals_mentioned(body: &[al_ir::Stmt]) -> Option<std::collections::BTreeSet<usize>> {
     use al_ir::{Expr, Place};
-    fn root(p: &Place) -> Option<Option<usize>> {
-        match p {
-            Place::Local(_) => Some(None),
-            Place::Global(n) => Some(Some(*n)),
-            Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
-            Place::Index(inner, _) | Place::Field(inner, _) | Place::RecGlobal(inner, ..) => root(inner),
-        }
-    }
     let mut read = std::collections::BTreeSet::new();
     let mut calls = false;
     al_ir::types::for_each_expr_post(body, &mut |e| {
-        let mut note = |p: &Place| match root(p) {
+        let mut note = |p: &Place| match global_root(p) {
             Some(slot) => read.extend(slot),
             None => calls = true,
         };
