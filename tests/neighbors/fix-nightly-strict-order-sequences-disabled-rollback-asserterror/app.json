@@ -1,4 +1,0 @@
-{ "id": "5b36860b-e890-466f-8b65-ace6f7365ce7", "name": "Neighbor Disabled Rollback asserterror", "publisher": "Neighbor 11091", "version": "1.0.0.0",
-  "platform": "27.0.0.0", "runtime": "16.0",
-  "idRanges": [ { "from": 53950, "to": 53959 } ],
-  "dependencies": [] }

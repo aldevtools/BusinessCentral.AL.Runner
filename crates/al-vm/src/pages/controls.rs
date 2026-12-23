@@ -57,6 +57,9 @@ impl Session {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
         }
+        if r.is_ok() {
+            self.page_code_ran(st)?;
+        }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;
         }
@@ -1369,7 +1372,7 @@ impl Session {
                 method.method()
             ));
         }
-        self.refuse_unpinned_control_state(c, method)?;
+        self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
         let field_read = m == PageMethod::Value && args.is_empty();

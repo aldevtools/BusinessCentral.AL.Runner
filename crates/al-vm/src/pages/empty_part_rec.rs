@@ -223,12 +223,7 @@ impl Session {
         if call.is_none() {
             return;
         }
-        let mut top = st.clone();
-        loop {
-            let host = top.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-            let Some(host) = host else { break };
-            top = host;
-        }
+        let top = Self::root_page(st);
         let reading: Vec<St> = top
             .borrow()
             .parts
