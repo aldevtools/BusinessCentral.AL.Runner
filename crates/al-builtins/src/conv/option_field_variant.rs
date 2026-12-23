@@ -202,8 +202,9 @@ fn formatted(ctx: &dyn Ctx, c: &CaptionedOption, args: &[Value], string: bool) -
     match &c.source {
         OptionSource::Field { captions } if ctx.source_option_captions_in_force(c.table) => measured_form(args, string)
             .then(|| {
-                let captioned = Value::Option(c.ordinal, captions.clone());
-                (captioned, Some(Assumption::VariantOfOptionFieldCaption))
+                let pinned = Translated::of(args, string, false) == Some(Translated::Pinned);
+                let assumed = (!pinned).then_some(Assumption::VariantOfOptionFieldCaption);
+                (Value::Option(c.ordinal, captions.clone()), assumed)
             }),
         OptionSource::Field { .. } => {
             Translated::of(args, string, false)?;
