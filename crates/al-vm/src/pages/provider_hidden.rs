@@ -104,12 +104,24 @@ impl Session {
     /// corpus:"LT PX Provider Outside FB" ExtContent_*, BaseFactBoxes_*, BothExt_* `open`, `h1`, `h2`, `next`, `first`, `next-host`,
     /// BC 27.5, 28.5 and 29.0; corpus pull request 1324, al-runner issue 7748). On OpenNew the blank line reads follow the FactBoxes
     /// area and a Content chain does not insert on the typed key (`new`, `keyed`, `inserted`), which the runner does not model for
-    /// Content chains, so those new hosts remain refused. Base FactBox chains use the existing single blank read
-    /// (ProviderPartOutsideFactBoxes.al:500-506).
+    /// these shapes, so a new host is refused as the page opens.
     pub(super) fn refuse_factbox_vs_extension_chain(&self, st: &St) -> Result<(), Signal> {
-        if st.borrow().draft && self.any_chain_part(st, |c, extension, _| extension && !c.factbox) {
+        if st.borrow().draft && self.chain_outside_pinned_areas(st) {
             return unsupported(
-                "a new host with a Provider-chain part added by a page extension outside FactBoxes (its blank line reads on OpenNew are not modelled)",
+                "a new host with a Provider-chain part that is a Provider declared in the base page's FactBoxes, or added by a page extension outside FactBoxes (its blank line reads on OpenNew are not modelled)",
+            );
+        }
+        Ok(())
+    }
+
+    /// A linked part whose page does not say `Editable = false`, over a Provider that shows no row while a row is stored under the
+    /// blank link value, on a chain `chain_outside_pinned_areas` names: BC shows an empty text in its Integer field where the runner
+    /// shows the 0 of its blank line (corpus pull request 2515, `Provider_Empty_DetRW_OpenEdit_ShowsNoRow` `ref=`), so the
+    /// shape stays refused as before.
+    pub(super) fn refuse_editable_part_without_provider_row(&self, host: &St, child: &St) -> Result<(), Signal> {
+        if !self.says_editable_false(child) && self.chain_outside_pinned_areas(host) {
+            return unsupported(
+                "a part linked through a Provider part that shows no row, on a Provider chain declared in the base page's FactBoxes or added by a page extension outside FactBoxes (BC shows no row; not modelled)",
             );
         }
         Ok(())

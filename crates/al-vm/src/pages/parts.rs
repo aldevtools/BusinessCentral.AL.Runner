@@ -1488,6 +1488,7 @@ impl Session {
         }
         // The blank value and "no row" differ only while a row is stored under the blank value: the filter changes only then.
         if !empty.is_empty() && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
+            self.refuse_editable_part_without_provider_row(host, child)?;
             if !self.chain_outside_pinned_areas(host) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
             }
