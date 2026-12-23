@@ -277,8 +277,9 @@ codeunit {reader} "P5 {name} Reader"
 }
 
 /// A sequence the `OnRun` made with `CompanySpecific = false` and took a number from, which a test only restarted: pinned
-/// (SeqCarry.al:371-372 and :411, read by :508, :516 and :536), so the later codeunit's read is not flagged. A number
-/// taken before or after the Restart, and a company-specific sequence, are not measured there and stay flagged.
+/// (SeqCarry.al:371-372 and :411, read by :508, :516 and :536), so the later codeunit's read is not flagged. Two Restarts
+/// with nothing between them stay as main answers them (clean). Every other step, a failing call, and a rollback inside
+/// the run after the Restart are not measured there and stay flagged.
 #[test]
 fn a_later_codeunit_runs_clean_on_a_restarted_sequence_the_on_run_made() {
     let pair = |id: u32, name: &str, specific: bool, step: &str| {
@@ -287,8 +288,10 @@ fn a_later_codeunit_runs_clean_on_a_restarted_sequence_the_on_run_made() {
 codeunit {id} "P5 {name}"
 {{
     Subtype = Test;
-    trigger OnRun() begin NumberSequence.Insert('P5{name}', 1, 1, {specific}); NumberSequence.Next('P5{name}', {specific}); end;
-    [Test] procedure A_{name}() begin {step} end;
+    var Rows: Codeunit "Rows"; InnerErr: Label 'inner';
+    trigger OnRun() begin NumberSequence.Insert('P5{name}', 1, 1, {specific}); NumberSequence.Next('P5{name}', {specific}); NumberSequence.Insert('P5{name}x', 1, 1, {specific}); NumberSequence.Next('P5{name}x', {specific}); end;
+    [Test] procedure A_{name}WritesCommits() begin Rows.Put('{name}-INIT'); Commit(); end;
+    [Test] procedure B_{name}() var Msg: Text; begin Msg := 'x'; {step} end;
 }}
 codeunit {reader} "P5 {name} Reader"
 {{
@@ -301,23 +304,47 @@ codeunit {reader} "P5 {name} Reader"
     };
     let restart = |name: &str| format!("NumberSequence.Restart('P5{name}', 30, false);");
     let next = |name: &str| format!("NumberSequence.Next('P5{name}', false);");
-    let src = [
-        pair(50796, "OR", false, &restart("OR")),
-        pair(50798, "NB", false, &format!("{} {}", next("NB"), restart("NB"))),
-        pair(50800, "NA", false, &format!("{} {}", restart("NA"), next("NA"))),
-        pair(50802, "CS", true, "NumberSequence.Restart('P5CS', 30);"),
-    ]
-    .concat();
+    let between = |name: &str, step: &str| format!("{} {step} {}", restart(name), restart(name));
+    let then = |name: &str, step: &str| format!("{} {step}", restart(name));
+    let clean = [("OR", restart("OR")), ("RR", between("RR", ""))];
+    let flagged = [
+        ("NB", format!("{} {}", next("NB"), restart("NB"))),
+        ("NA", then("NA", &next("NA"))),
+        ("RNR", between("RNR", &next("RNR"))),
+        ("RGR", between("RGR", "NumberSequence.Range('P5RGR', 3, false);")),
+        ("FC", then("FC", "asserterror NumberSequence.Range('P5FC', 0, false);")),
+        ("FR", then("FR", "if Codeunit.Run(Codeunit::\"P5 Boom\") then;")),
+        ("AV", then("AV", "asserterror Error(Msg);")),
+        ("TS", then("TS", "NumberSequence.Restart('P5TSx', 30, false); asserterror Error(InnerErr);")),
+        ("TF", then("TF", "Error('the test fails');")),
+        ("UW", then("UW", "Rows.Put('UW-B1'); asserterror Error(InnerErr);")),
+        ("KE", then("KE", "asserterror Error(InnerErr);")),
+    ];
+    let mut src = vec![r#"
+codeunit 50795 "P5 Boom"
+{
+    trigger OnRun() begin Error('boom'); end;
+}
+"#
+    .to_string()];
+    let mut id = 50800;
+    for (name, step) in clean.iter().chain(&flagged) {
+        src.push(pair(id, name, false, step));
+        id += 2;
+    }
+    src.push(pair(id, "CS", true, "NumberSequence.Restart('P5CS', 30);"));
     let opts = al_testrun::runtime::RunOptions {
         isolation: Some(TestIsolation::Codeunit),
         strict_order: true,
         ..Default::default()
     };
-    let o = results_with(&src, opts, None);
-    let clean = row(&o, "D_ORReads");
-    assert_eq!(clean.2, Outcome::Fail("OBS cur=1".into()), "{o:?}");
-    assert!(!clean.3.contains(&"later-codeunit-sequences"), "{clean:?}");
-    for test in ["D_NBReads", "D_NAReads", "D_CSReads"] {
-        flagged_later(&o, test, "OBS cur=1");
+    let o = results_with(&src.concat(), opts, None);
+    for (name, _) in &clean {
+        let read = row(&o, &format!("D_{name}Reads"));
+        assert_eq!(read.2, Outcome::Fail("OBS cur=1".into()), "{o:?}");
+        assert!(!read.3.contains(&"later-codeunit-sequences"), "{read:?}");
+    }
+    for name in flagged.iter().map(|(n, _)| *n).chain(["CS"]) {
+        flagged_later(&o, &format!("D_{name}Reads"), "OBS cur=1");
     }
 }

@@ -476,6 +476,7 @@ impl Session {
     pub fn capture_baseline(&mut self) -> Baseline {
         self.commit_transaction();
         self.sequences_changed.clear();
+        self.access_notes.only_restarted.clear();
         Baseline {
             company_built: false,
             install_rows: None,
@@ -653,7 +654,7 @@ impl Session {
         let served: Vec<_> = (b.sequences.iter())
             .filter(|(k, then)| {
                 own(k)
-                    && (self.sequences_changed.contains_key(*k) || self.sequences.get(*k) != Some(*then))
+                    && (self.access_notes.only_restarted.contains_key(*k) || self.sequences.get(*k) != Some(*then))
                     && !self.own_restart_pinned(k, then)
             })
             .map(|(k, _)| k.clone())
@@ -706,15 +707,11 @@ impl Session {
     }
 
     /// The pinned later read of an own sequence (`then`: as `OnRun` left it): made with `CompanySpecific = false`, a number
-    /// taken by `OnRun`, then only restarted by the tests, no number taken before or after. The later codeunits see it as
-    /// `OnRun` left it (codeunits/run-onrun/SeqCarry.al:371-372 `OnRun`, :411 the Restart, read by :508, :516 and :536).
+    /// taken by `OnRun`, then one Restart and nothing else on it. The later codeunits see it as `OnRun` left it
+    /// (codeunits/run-onrun/SeqCarry.al:371-372 `OnRun`, :411 the Restart, read by :508, :516 and :536). Repeated Restarts
+    /// with nothing between them are not in the pin and keep main's clean answer.
     fn own_restart_pinned(&self, key: &(String, String), then: &crate::sessionops::Sequence) -> bool {
-        let restarted = self
-            .sequences_changed
-            .get(key)
-            .is_some_and(|c| c.restarted && !c.deleted && !c.kept_by_rollback && c.before == *then);
-        let none_taken_since = self.sequences.get(key).is_some_and(|now| now.last.is_none());
-        key.0.is_empty() && then.last.is_some() && restarted && none_taken_since
+        key.0.is_empty() && then.last.is_some() && self.access_notes.only_restarted.get(key) == Some(&true)
     }
 
     /// Of the sequences that differ from `start`, those the session only inserted and kept with a Commit statement: absent
@@ -773,6 +770,7 @@ impl Session {
         self.isolated_written_in_codeunit.clear();
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
+        self.access_notes.only_restarted.clear();
         self.clear_tx_changes();
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install

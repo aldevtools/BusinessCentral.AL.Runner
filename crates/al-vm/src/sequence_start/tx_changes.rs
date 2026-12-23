@@ -105,6 +105,11 @@ impl Session {
 
     /// AL code called NumberSequence `method` on `key`: noted on every Restart and Delete of the open transaction.
     pub(crate) fn note_sequence_call(&mut self, method: &'static str, key: &Key) {
+        // Noted ahead of the call, so a step that fails counts too.
+        if !matches!(method, "Exists" | "Current") {
+            let restart = method == "Restart";
+            *self.access_notes.only_restarted.entry(key.clone()).or_insert(restart) &= restart;
+        }
         let now = self.data_access();
         for c in self.access_notes.tx_changes.values_mut() {
             c.next_after_reach |= method == "Next" && Interval::of(&c.access, &now) != Interval::Untouched;
@@ -140,6 +145,9 @@ impl Session {
     /// on every changed or held sequence. The runner's own rollbacks (no [`Session::note_rollback_by`]) only end the notes.
     pub(crate) fn settle_tx_changes(&mut self, commit: bool) {
         let by = self.access_notes.rollback_by.take();
+        if !commit {
+            self.access_notes.only_restarted.values_mut().for_each(|only| *only = false);
+        }
         let changes = std::mem::take(&mut self.access_notes.tx_changes);
         let notes = &mut self.access_notes;
         let (Some(by), false) = (by, commit) else {
