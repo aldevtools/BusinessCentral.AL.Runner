@@ -110,4 +110,9 @@ impl Lowerer<'_> {
                 (true, _, 3, Some(2)) | (_, true, 2, Some(1))
             )
     }
+
+    /// A record that is a value and no place: what a procedure returns, or an element of the array it returns.
+    pub(super) fn is_record_value(&self, n: &SyntaxNode) -> bool {
+        n.kind() == SyntaxKind::CallExpr || self.returned_array_element(n).is_some()
+    }
 }

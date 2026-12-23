@@ -1398,11 +1398,10 @@ impl Lowerer<'_> {
                         ret_used: true,
                     })
                 }
-                // `GetLocation(Code)."Bin Mandatory"`: a field of what a procedure returns. A call result is not a
-                // place, so the base is evaluated and the field read off the record it gives. No corpus test
-                // reads a field of a returned record (docs/probes-needed.md).
+                // `GetLocation(Code)."Bin Mandatory"`, `P.GetRecs()[2].Name`: a field of a record that is a value, not a place. No
+                // corpus test reads a field of a returned record; the element of a returned array has its own entry.
                 Some(Res::Field { table, id })
-                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| b.kind() == SyntaxKind::CallExpr) =>
+                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| self.is_record_value(b)) =>
                 {
                     self.readable_field_pos(table, id)?;
                     if self.is_coverage_test_id(table, id) {
