@@ -1,10 +1,10 @@
 //! The CaptionClass texts of a page's source table fields at the open of the page (al-runner issues 7410, 7431 and 11286).
 //!
-//! - The literal texts: the open of a top-level Card translates every one of them in field order, also of a field without a
-//!   control; an own-area text raises OnResolveCaptionClass once per session, text and language
+//! - The literal texts: the open of a page translates every one of them in field order, also of a field without a control, on
+//!   every page type and way to open it that the probe measured (`caption_open_cell`); an own-area text raises OnResolveCaptionClass once per session, text and language
 //!   (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice `(CCAOCL|2,1|s)(CCAOCM|2,1|s)`; a first OpenView:
 //!   record/captions/WcExtFieldAfterResolve.al:403). `Caption()` of a control then raises nothing. With an expression in the
-//!   table the literals are translated in the open's passes (`caption_open_pass`). Any other page translates a literal at the
+//!   table the literals are translated in the open's passes (`caption_open_pass`). A page without a cell translates a literal at the
 //!   first `Caption()` (`source_class_caption`).
 //! - The subscriber's caption of an expression: `own_area_control_caption_pinned` names the Card and the List the corpus pins, each
 //!   fact of the pin by equality (`own_area_pinned_page`, `own_area_session_pinned`, `own_area_calls_pinned`); any other page
@@ -101,24 +101,20 @@ impl Session {
         Ok(())
     }
 
-    /// The literal CaptionClass texts the open of page `st` translates, with their field positions in field order, when the page
-    /// is a Card, not a part, that the test opened with OpenEdit or OpenView, at the open's own fill
-    /// (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice, WcExtFieldAfterResolve.al:403; under another
+    /// The literal CaptionClass texts the open of page `st` translates, with their field positions in field order, at the open's
+    /// own fill: a Card the test opened with OpenEdit or OpenView (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice,
+    /// WcExtFieldAfterResolve.al:403), and every page type and way to open it with a cell (`caption_open_cell`, also under another
     /// language than 1033: assumption `caption-class-field-language`). `None` keeps the resolution at the first read: any other
     /// page, no subscriber that could see the events, a bound OnAfterCaptionClassResolve subscriber, and a session that refuses
     /// a translation (the open must not carry that refusal to a test that reads no caption).
     fn literal_field_classes_at_open(&mut self, st: &St) -> Option<Vec<(usize, String)>> {
         let at_open = {
             let s = st.borrow();
-            s.host.is_none()
-                && (s.test_open_edit() || s.test_open_view())
-                && s.tree_calls.is_empty()
-                && !s.tree_calls_unknown
+            s.tree_calls.is_empty() && !s.tree_calls_unknown
         };
-        let object = st.borrow().object as usize;
         if !at_open
             || !self.has_source(st)
-            || self.engine.object_facts[object].page_type != Some(PageType::Card)
+            || self.caption_open_cell(st).is_none()
             || !self.foreign_caption_class_subscriber()
             || self.caption_event_bound("onaftercaptionclassresolve")
             || self.caption_class_translate_refusal().is_err()
