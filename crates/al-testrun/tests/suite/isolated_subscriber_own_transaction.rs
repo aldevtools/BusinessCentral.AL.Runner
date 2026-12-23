@@ -141,13 +141,16 @@ fn run(allow_write_in_try_functions: bool) -> CorpusRuntime {
     )
 }
 
-/// Where writes in a TryFunction are allowed, no cell has the subscriber: main's answer, the missing transaction and no row.
+/// Where writes in a TryFunction are allowed, the used try changes nothing: the subscriber writes in its own transaction (corpus PR 2533,
+/// TryWriteEvents.al, W1). `TryN5` expects the refusal of the default mode, so its failure says the row is there.
 #[test]
-fn issue_11124_a_used_try_that_may_write_has_no_transaction_for_the_subscriber() {
+fn issue_11124_a_used_try_that_may_write_keeps_the_subscribers_own_transaction() {
     let rt = run(true);
     let results = rt.results();
     let r = results.iter().find(|r| r.test == "TryN5").expect("TryN5");
-    assert_eq!(r.outcome, Outcome::Fail("DB:BWTMissing".into()));
+    assert_eq!(r.outcome, Outcome::Fail("2 rows".into()));
+    let flagged = (r.assumptions.iter()).any(|a| a.info().id == "isolated-subscriber-own-transaction");
+    assert!(flagged, "{:?}", r.assumptions);
 }
 
 #[test]
