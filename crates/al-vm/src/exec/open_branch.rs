@@ -166,7 +166,7 @@ impl<'a> Compiler<'a> {
     }
 }
 
-impl Session<'_> {
+impl Session {
     /// The comparison instruction `at` of registers `a` and `b` failed with `why`. When it has no answer and stands in the condition
     /// of a statement of `Chunk::open_branches`: evaluates the branches, joins the variables, and gives the instruction after it.
     #[cold]

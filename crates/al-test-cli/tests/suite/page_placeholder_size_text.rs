@@ -20,19 +20,26 @@ table 50970 "PSA File"
     keys { key(PK; Id) { } }
 }
 
+table 50971 "PSA Other"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+
 report 50971 "PSA Word"
 {
     UsageCategory = None;
     DefaultRenderingLayout = WordOne;
-    dataset { dataitem(T; "PSA File") { column(Id; Id) { } } }
+    dataset { dataitem(T; "PSA Other") { column(Id; Id) { } } }
     rendering { layout(WordOne) { Type = Word; LayoutFile = 'PsaWord.docx'; } }
 }
 
 codeunit 50972 "PSA Size"
 {
     procedure Size(): Integer
-    var Tmp: Record "PSA File" temporary; Out: OutStream;
+    var Tmp: Record "PSA File" temporary; Out: OutStream; Row: Record "PSA Other";
     begin
+        if Row.IsEmpty() then Row.Insert();
         Tmp.Data.CreateOutStream(Out);
         Report.SaveAs(Report::"PSA Word", '', ReportFormat::Html, Out);
         exit(Tmp.Data.Length());
@@ -65,6 +72,7 @@ page 50973 "PSA Files"
                 field(Name; Rec.Name) { }
                 field(SizeShown; SizeShown) { }
                 field(UnitShown; UnitShown) { }
+                field(Kilo; Kilo) { }
             }
         }
     }
@@ -133,6 +141,26 @@ codeunit 50975 "PSA Page Tests"
         P.OpenEdit();
         P.Files.First();
         if P.Files.UnitShown.Value() = 'small' then;
+    end;
+
+    [Test]
+    procedure TextAsserted()
+    var P: TestPage "PSA Host";
+    begin
+        Seed(true);
+        P.OpenEdit();
+        P.Files.First();
+        P.Files.SizeShown.AssertEquals('2 KB');
+    end;
+
+    [Test]
+    procedure NumberRead()
+    var P: TestPage "PSA Host";
+    begin
+        Seed(true);
+        P.OpenEdit();
+        P.Files.First();
+        if P.Files.Kilo.Value() = '2' then;
     end;
 
     [Test]
@@ -240,6 +268,24 @@ codeunit 50976 "PSA Served"
     end;
 
     [Test]
+    procedure BranchesAmongOtherStatements()
+    var I: Integer; N: Integer; M: Integer; A: Text;
+    begin
+        for I := 1 to 3 do begin
+            if I in [2 .. 3] then A += 'x';
+            if S.Size() > I then N := I else N := I + 1;
+            case I of
+                1: M += 1;
+                else M += 10;
+            end;
+        end;
+        asserterror Error('between');
+        if S.Size() > 0 then A += 'y';
+        if (M <> 21) or (A <> 'xxy') then Error('M %1 A %2', M, A);
+        if N <= 0 then Error('3 and 4 are both greater than 0');
+    end;
+
+    [Test]
     procedure TextsMade()
     var A: Text; B: Text;
     begin
@@ -282,6 +328,10 @@ codeunit 50977 "PSA Refused"
     [Test] procedure TextIntoField() var F: Record "PSA File"; begin F.Note := S.Shown(S.Size()); end;
     [Test] procedure TextIntoShortText() var A: Text[30]; begin A := S.Shown(S.Size()); end;
     [Test] procedure TextLength() begin if StrLen(S.Shown(S.Size())) > 3 then; end;
+    [Test] procedure AppendThenError() var A: Text; begin A := Format(S.Size()); A += ' bytes'; Error(A); end;
+    [Test] procedure AppendSizeTextThenCompared() var A: Text; begin A := 'a'; A += Format(S.Size()); if A = 'a1' then Error('1'); end;
+    [Test] procedure AppendToShortText() var A: Text[10]; begin A := 'a'; A += Format(S.Size()); end;
+    [Test] procedure AppendToField() var F: Record "PSA File"; begin F.Note += S.Shown(S.Size()); end;
     [Test] procedure ComputedIntoField() var F: Record "PSA File"; begin F.Shown := S.Size() / 1024; end;
     [Test] procedure IntegerSumOverflow() var N: Integer; begin N := S.Size() + 1; end;
     [Test] procedure IntegerProductOverflow() var N: Integer; begin N := S.Size() * 2; end;
@@ -313,11 +363,11 @@ fn a_part_that_computes_a_size_text_nobody_reads_runs() {
     let wrong: Vec<_> = all
         .iter()
         .filter(|(n, o)| match n.as_str() {
-            "TextFromLocalsRead" | "TextOfAGlobalRead" => !refused(o),
+            "TextFromLocalsRead" | "TextOfAGlobalRead" | "TextAsserted" | "NumberRead" => !refused(o),
             _ => *o != Outcome::Pass,
         })
         .collect();
-    assert!(all.len() == 4 && wrong.is_empty(), "wrong: {wrong:#?}");
+    assert!(all.len() == 6 && wrong.is_empty(), "wrong: {wrong:#?}");
 }
 
 #[test]
@@ -330,7 +380,7 @@ fn a_look_at_an_unknown_number_refuses() {
     let all = al_testkit::outcomes_in(SRC, "PSA Refused");
     let wrong: Vec<_> = all.iter().filter(|(_, o)| !refused(o)).collect();
     assert!(
-        all.len() == 32 && wrong.is_empty(),
+        all.len() == 37 && wrong.is_empty(),
         "{} tests, not refused: {wrong:#?}",
         all.len()
     );

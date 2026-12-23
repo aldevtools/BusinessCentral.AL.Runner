@@ -948,7 +948,7 @@ mod tests {
                 "SQL counter value (its number counts the reads of its own session)",
             ),
             (
-                Value::PlaceholderSize("zq9".into(), SqlType::Integer),
+                al_builtins::placeholder_output::size(&"zq9".into()),
                 "byte size of a placeholder report output (it answers only in the session that wrote it)",
             ),
             (
