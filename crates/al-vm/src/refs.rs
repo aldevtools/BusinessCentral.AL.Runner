@@ -1250,7 +1250,7 @@ impl Session {
                     return unsupported(format!("RecordRef.GetTable of a record {}", crate::records::MEDIA_KEY));
                 }
                 if let Some(Value::Record(src)) = args.first() {
-                    self.gettable_connection_check(src)?;
+                    self.handover_connection_check(src)?;
                 }
                 let src = match args.first() {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany

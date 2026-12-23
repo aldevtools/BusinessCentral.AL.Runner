@@ -144,10 +144,10 @@ impl Session {
         }
     }
 
-    /// `RecordRef.GetTable` of `src`: a use of the record, so [`Session::connection_check`]'s error with no default connection
-    /// (corpus PR 2479, FieldIndexKeyOrder.al, assumption `recordref-gettable-crm-connection`). GetTable reads no row, so rows after
-    /// a rollback do not matter to it.
-    pub(crate) fn gettable_connection_check(&self, src: &Rec) -> Result<(), Signal> {
+    /// A record handed to a RecordRef by `GetTable` or assigned to a Variant variable: a use of the record, so
+    /// [`Session::connection_check`]'s error with no default connection (corpus PR 2479, FieldIndexKeyOrder.al, assumption
+    /// `recordref-gettable-crm-connection`). Neither reads a row, so rows after a rollback do not matter to them.
+    pub(crate) fn handover_connection_check(&self, src: &Rec) -> Result<(), Signal> {
         match self.connection_check(src) {
             Err(e @ Signal::Error(_)) => {
                 assume(Assumption::RecordRefGetTableCrmConnection);

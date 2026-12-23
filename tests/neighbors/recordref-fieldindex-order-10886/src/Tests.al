@@ -261,6 +261,20 @@ codeunit 50860 "NFI Tests"
         CheckNoConnection(true);
     end;
 
+    // The assignment to the Variant raises, before any GetTable.
+    [Test]
+    procedure Assign_CrmNoConnectionVariant()
+    var
+        Holder: Variant;
+    begin
+        DropConnection();
+        ClearLastError();
+        if TryAssign(Holder) then
+            Error('the assignment ran');
+        if GetLastErrorCode() <> 'Argument' then
+            Error('was %1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
     [Test]
     procedure GetTable_CrmConnectionNotDefault()
     begin
@@ -314,6 +328,14 @@ codeunit 50860 "NFI Tests"
         TryGetTable(RR, ByVariant);
         CheckOrder(RR, '2,3,1');
         DropConnection();
+    end;
+
+    [TryFunction]
+    local procedure TryAssign(var Holder: Variant)
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        Holder := Row;
     end;
 
     [TryFunction]

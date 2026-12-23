@@ -8,6 +8,7 @@ NFI Tests::Order_SeveralExtensions	ASSUMED recordref-field-index-order (corpus P
 NFI Tests::Order_TableTypeTemporary	ASSUMED recordref-field-index-order (corpus PR 2415)
 NFI Tests::Order_TableTypeCrm	ASSUMED recordref-field-index-order (corpus PR 2415)
 NFI Tests::GetTable_CrmNoConnection	ASSUMED recordref-gettable-crm-connection (corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection_RaisesArgument)
+NFI Tests::Assign_CrmNoConnectionVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2479, FieldIndexKeyOrder.al, the Variant cell without a connection)
 NFI Tests::GetTable_CrmNoConnectionVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection_RaisesArgument)
 NFI Tests::GetTable_CrmConnectionNotDefault	ASSUMED recordref-gettable-crm-connection (corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection_RaisesArgument)
 NFI Tests::GetTable_CrmTestConnection	ASSUMED recordref-field-index-order (corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableTestConnection_KeyFirst)

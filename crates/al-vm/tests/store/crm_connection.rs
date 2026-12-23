@@ -285,7 +285,10 @@ fn get_table_needs_the_default_connection() {
 fn a_variant_takes_the_record_only_with_the_default_connection() {
     for cell in ["VariantNoConnection", "VariantNotDefault"] {
         assert_eq!(text(cell), format!("{MUST_REGISTER} No"), "{cell}");
-        assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection), "{cell}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection),
+            "{cell}"
+        );
     }
     assert_eq!(text("VariantTestConnection"), "assigned Yes 2;3;1;");
 }
