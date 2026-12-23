@@ -256,7 +256,7 @@ codeunit 63545 "NB LL Walk"
         Moved := P.Last();
         Log.Take();
         Moved := P.Last();
-        Check('log of the second Last', '0:', Count());
+        CheckNoFunctionColumn('second Last');
         Check('shown', '21', P.Id.Value());
     end;
 

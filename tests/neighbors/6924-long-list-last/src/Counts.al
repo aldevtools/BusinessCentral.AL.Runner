@@ -411,18 +411,4 @@ codeunit 63542 "NB LL Counts"
         Check('First value', 'x1', P.ExtCalc.Value());
         Check('value read log', '0:', Count());
     end;
-
-    [Test]
-    procedure Plain_OpenView_39Rows_Last_Last()
-    var
-        P: TestPage "NB LL NoPart";
-    begin
-        Initialize(39);
-        P.OpenView();
-        Moved := P.Last();
-        Log.Take();
-        Moved := P.Last();
-        Check('shown', '39', P.Id.Value());
-        Check('log of the second Last', '0:', Count());
-    end;
 }
