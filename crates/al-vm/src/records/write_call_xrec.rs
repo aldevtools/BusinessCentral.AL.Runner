@@ -43,7 +43,10 @@
 //!   the row ([`RowSubscribers`]).
 //!
 //! Entry points: `Session::open_write_call`, `Session::write_call_miss`, `Session::write_call_proc_xrec`,
-//! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`.
+//! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`. The chain from an
+//! extension's `OnAfterInsert` or `OnAfterDelete` through a codeunit: `ext_trigger_chain.rs`.
+
+mod ext_trigger_chain;
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss};
@@ -187,6 +190,10 @@ pub(crate) struct WriteCall {
     /// One of the cell's record methods outside [`MEASURED_ACTS`] ran on Rec in the table's own trigger, by the code the
     /// cell lists, while `own_trigger_running`: the cell ran that code, so the Validate there still gets the copy; once the
     /// trigger returns it ends the measured shape as `touched` does ([`Self::own_trigger_returned`]).
+    /// No OnValidate wrote a field of the copy its Validate got ([`Session::note_validate_copy`]). BC shows such a write
+    /// in the trigger's xRec afterwards (neighbor cell `Direct_w`), which no copy does: the chain of
+    /// `ext_trigger_chain.rs` then keeps main's answer.
+    copies_as_given: Cell<bool>,
     cell_touched: Cell<bool>,
     /// What the `OnBeforeDeleteEvent` subscribers of a row did to Rec before the row's triggers ([`RowSubscribers`]).
     row_subscribers: Cell<RowSubscribers>,
@@ -936,6 +943,7 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
 pub(crate) fn note_buffer_read(rec: &Rec) {
     if let Some(a) = rec.borrow().buffer_assumption {
         al_builtins::assumptions::assume(a);
+        super::page_insert_xrec::note_lent_read(a);
     }
 }
 
@@ -1116,6 +1124,7 @@ impl Session {
             own_trigger,
             own_trigger_running: Cell::new(false),
             cell_touched: Cell::new(false),
+            copies_as_given: Cell::new(true),
             row_subscribers: Cell::new(row_subscribers),
         });
         // A subscriber outside Microsoft's apps on a row the SB cells do not measure: the row keeps main's answer from
@@ -1295,6 +1304,18 @@ impl Session {
             .map(|t| (call, t))
     }
 
+    /// The frame that frame `d` runs under on its record instance: `d` itself when it is a trigger, else the first trigger
+    /// below it that the frames between reach by unqualified calls (each a procedure on the same instance), no deeper
+    /// than `floor`.
+    fn caller_on_instance(&self, d: usize, floor: usize) -> usize {
+        let instance = self.call_stack[d].instance;
+        let mut t = d;
+        while t > floor && !self.routine_at(t).1.is_trigger && std::ptr::eq(self.call_stack[t - 1].instance, instance) {
+            t -= 1;
+        }
+        t
+    }
+
     /// The frame of the trigger when frame `d` runs, on an instance whose Rec is `rc` and whose xRec is an xRec the call
     /// handed that trigger for `reader` ([`XrecReaders::serves`]):
     /// - a table-level trigger of `call`'s kind (OnBefore, On and OnAfter of the operation) of the table of `rc` or of one of
@@ -1312,13 +1333,7 @@ impl Session {
             return None;
         }
         let instance = self.call_stack[d].instance;
-        let mut t = d;
-        while t > call.depth
-            && !self.routine_at(t).1.is_trigger
-            && std::ptr::eq(self.call_stack[t - 1].instance, instance)
-        {
-            t -= 1;
-        }
+        let t = self.caller_on_instance(d, call.depth);
         let (_, r) = self.routine_at(t);
         let names = match call.kind {
             CallKind::Insert => ["OnBeforeInsert", "OnInsert", "OnAfterInsert"],

@@ -137,7 +137,12 @@ impl Session {
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
-        self.record_op_checked(t, method, rec, args)
+        let temporary = rec.borrow().temporary;
+        let done = self.record_op_checked(t, method, rec, args);
+        if !temporary {
+            self.note_company_open_read(method, args, &done);
+        }
+        done
     }
 
     /// The rest of [`Self::record_op_inner`], past the entry of the operation (`begin_operation_of`).
@@ -422,7 +427,7 @@ impl Session {
                 sends,
                 self.measured_send_read(method, find_form, &rec.borrow()),
             );
-            self.restamped_find(&cx, &t, &rec.borrow(), method)?;
+            self.restamped_find(&cx, &t, &rec.borrow(), method, find_form)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
             // not: a Get, Find('='), IsEmpty, Count, Next or CalcFields under UpdLock or RepeatableRead set in an earlier
@@ -617,7 +622,7 @@ impl Session {
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None, of_al && !run && !keep_id)? {
                     // A table whose statement-form Insert the platform queues (al-runner issue 8287): whether the unique key's
                     // error comes at the Insert or with the queue is not pinned.
                     if !self.ret_used && self.insert_is_queued(rec) {
@@ -896,7 +901,7 @@ impl Session {
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
                 // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), caller.direct(run))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
                     return self.fail_unique(&t, unique_key, &row);
@@ -1889,11 +1894,14 @@ impl Session {
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
                     .or_else(|| self.write_call_validate_xrec(rec))
+                    .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
-                })?;
+                });
+                self.validate_xrec_back(rec, &xrec);
+                validated?;
                 if sum_flowfield {
                     self.finish_flowfield_validate(rec, &t, pos, flowfield_error, args.get(1).cloned(), old_value)?;
                 }
@@ -1985,6 +1993,7 @@ impl Session {
                 crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
+                let view = self.rename_view(rec);
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
                 if let Some(tr) = self.table_trigger(&t, "OnRename") {
@@ -1997,7 +2006,7 @@ impl Session {
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
                     rec.borrow_mut().fields = old.clone().into();
                     return self.fail_unique(&t, unique_key, &row);
                 }
@@ -2107,6 +2116,7 @@ impl Session {
                             self.permissions = sets;
                             moved?;
                         }
+                        self.rename_view_back(rec, &xrec, view);
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
@@ -2351,7 +2361,7 @@ impl Session {
             rec.borrow_mut().page_view = Default::default();
         }
         if let Some(Value::Record(src)) = args.first() {
-            if let Some(why) = copy_refused_mark(src) {
+            if let Some(why) = copy_refused_mark(src).filter(|why| !self.shared_views.copy_served(why, method)) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));
             }
         }

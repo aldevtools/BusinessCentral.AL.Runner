@@ -19,6 +19,7 @@
 use super::*;
 use crate::state::{RestampedRows, SentBy};
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_data::AccessContext;
 
 /// The field id of SystemRowVersion.
@@ -56,6 +57,8 @@ impl Session {
                 from: first - 1,
                 to,
                 insert_value_read: (measured, rv.sent_by, first == last, read) == (true, SentBy::Modify, true, true),
+                alone: first == last,
+                committed_at: 0,
             });
         }
         last
@@ -71,7 +74,8 @@ impl Session {
         }
     }
 
-    /// Keeps the Record buffer `rec` whose Insert into `table` handed out the row version of an entry of `pending_inserts` that
+    /// Marks the Record buffer `rec` as one that holds its own Insert (`RecordState::holds_own_insert`, until a row is read
+    /// into it), and keeps a buffer whose Insert into `table` handed out the row version of an entry of `pending_inserts` that
     /// holds that one row (`note_write`; `RowVersionTx::insert_buffers`).
     pub(crate) fn note_row_version_buffer(
         &mut self,
@@ -79,6 +83,7 @@ impl Session {
         table: u32,
         company: &Option<String>,
     ) {
+        rec.borrow_mut().holds_own_insert = true;
         let rv = &mut self.tx.open.row_versions;
         let one = rv
             .pending_inserts
@@ -219,6 +224,7 @@ impl Session {
         t: &TableDef,
         r: &RecordState,
         method: RecordOp,
+        find_form: Option<&str>,
     ) -> Result<(), Signal> {
         if r.temporary || matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields) {
             return Ok(());
@@ -229,12 +235,106 @@ impl Session {
             .get(r.key)
             .is_some_and(|k| k.iter().any(|&p| self.shows_row_version(t, p)));
         if (filtered || sorted) && self.holds_restamped(cx, t, false)? {
+            let positional =
+                method == RecordOp::Next || (method == RecordOp::Find && !matches!(find_form, Some("-" | "+")));
+            if self.committed_find_served(cx, t, r, sorted && positional)? {
+                assume(Assumption::RestampedCommittedFind);
+                return Ok(());
+            }
             return unsupported(format!(
                 "a find filtered or sorted on SystemRowVersion of a table ({}) with rows the open transaction inserted before a row version sent ahead of them: BC gives them their row version when it sends them, this runtime the Insert's",
                 t.name
             ));
         }
         Ok(())
+    }
+
+    /// Stamps the rows `send_pending_insert` noted in the transaction that just committed with `LastUsedRowVersion()` after the
+    /// Commit (`RestampedRows::committed_at`). A note of a rolled back transaction waits for the next Commit: a later `committed_at`
+    /// only widens the span `committed_find_served` reads.
+    pub(crate) fn note_restamped_committed(&mut self) {
+        let at = self.tx.committed_row_version.max(1);
+        for x in self.restamped_rows.iter_mut().filter(|x| x.committed_at == 0) {
+            x.committed_at = at;
+        }
+    }
+
+    /// Whether `restamped_find` serves the find of buffer `r` on table `t` although the table holds restamped rows, through
+    /// the assumption `restamped-committed-find` (corpus PR 2355, RowVersionCommittedRestampedFind.al and
+    /// RowVersionCommittedRestampedMany.al: a committed restamped row R is an ordinary row found by its row version, and
+    /// restamped rows of one send keep their Insert order). BC's row version of R lies in [R's Insert version,
+    /// `committed_at`] (`mark0/R` less, `mark1 at least R`; the cells `>other` and `<other`, R after the other table's row,
+    /// place it above rows this runtime stamps after the Insert, which no bound inside the span can tell apart: those finds
+    /// keep the refusal). This runtime's answer is BC's when every restamped row the table holds is committed, every filter on
+    /// SystemRowVersion answers the same for every version of each row's span (`constant_on`), and a sort on the row version
+    /// has no row that is not restamped in any span to be ordered against.
+    ///
+    /// `from_buffer`: the find starts at the buffer's place in a key sorted on the row version (Next, Find with a form other
+    /// than "-" and "+"). A buffer that holds its own Insert starts at another place on BC when the Insert was not sent alone
+    /// (above every row of its send), so it is served only for a row sent alone (the same PR, and RowVersionCommittedRestampedMany.al).
+    fn committed_find_served(
+        &self,
+        cx: &AccessContext,
+        t: &TableDef,
+        r: &RecordState,
+        from_buffer: bool,
+    ) -> Result<bool, Signal> {
+        let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+            return Ok(false);
+        };
+        if from_buffer && r.holds_own_insert {
+            let Some(&Value::BigInteger(v)) = r.fields.get(version) else {
+                return Ok(false);
+            };
+            let mut own = self
+                .restamped_rows
+                .iter()
+                .filter(|x| x.table == t.object && x.from < v && v <= x.to);
+            if !own.next().is_some_and(|x| x.alone) {
+                return Ok(false);
+            }
+        }
+        let rows = self.all_rows(cx, t)?;
+        let versions: Vec<i64> = rows
+            .iter()
+            .filter_map(|row| match row.get(version) {
+                Some(&Value::BigInteger(v)) => Some(v),
+                _ => None,
+            })
+            .collect();
+        let mut spans = Vec::new();
+        for &v in versions.iter().filter(|&&v| self.restamped(t.object, v, false)) {
+            let mut hi = None;
+            for x in &self.restamped_rows {
+                if x.table != t.object || !(x.from < v && v <= x.to) {
+                    continue;
+                }
+                if x.committed_at < v {
+                    return Ok(false);
+                }
+                hi = hi.max(Some(x.committed_at));
+            }
+            let Some(hi) = hi else {
+                return Ok(false);
+            };
+            spans.push((v, hi));
+        }
+        let on_version = |f: &&FieldFilter| self.shows_row_version(t, f.field);
+        let filters_served = r.filters.iter().filter(on_version).all(|f| {
+            t.fields[f.field].id == ROW_VERSION && spans.iter().all(|&(v, hi)| constant_on(&f.expr, v, hi + 1))
+        });
+        let sorted_served = t.keys.get(r.key).is_none_or(|k| {
+            let on_row_version = |&&p: &&usize| self.shows_row_version(t, p);
+            let sorted = k.iter().any(|p| on_row_version(&p));
+            !sorted
+                || k.iter()
+                    .filter(|p| on_row_version(p))
+                    .all(|&p| t.fields[p].id == ROW_VERSION)
+                    && versions.iter().all(|&w| {
+                        self.restamped(t.object, w, false) || spans.iter().all(|&(v, hi)| !(v < w && w <= hi))
+                    })
+        });
+        Ok(filters_served && sorted_served)
     }
 
     /// A query whose column, table filter or link reads the row version of a table that holds a row `restamped` notes: refused,
@@ -284,4 +384,47 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// Whether `e`, a filter of a BigInteger field made of ranges, comparisons and their `|` and `&`, answers the same for every
+/// version in `lo..=hi`. The answer changes only next to a bound, so the span's ends and each bound's neighbors inside the
+/// span decide it. Any other filter is not read (`false`).
+fn constant_on(e: &FilterExpr, lo: i64, hi: i64) -> bool {
+    fn bounds(e: &FilterExpr, out: &mut Vec<i64>) -> bool {
+        let mut big = |v: &Value| match v {
+            Value::BigInteger(c) => {
+                out.push(*c);
+                true
+            }
+            _ => false,
+        };
+        match e {
+            FilterExpr::Range(a, b) => a.iter().chain(b).all(&mut big),
+            FilterExpr::Eq(v)
+            | FilterExpr::RangeSame(v)
+            | FilterExpr::Ne(v)
+            | FilterExpr::Lt(v)
+            | FilterExpr::Le(v)
+            | FilterExpr::Gt(v)
+            | FilterExpr::Ge(v) => big(v),
+            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().all(|x| bounds(x, out)),
+            _ => false,
+        }
+    }
+    let mut consts = Vec::new();
+    if !bounds(e, &mut consts) {
+        return false;
+    }
+    let mut points = vec![lo, hi];
+    for c in consts {
+        points.extend(
+            [c.saturating_sub(1), c, c.saturating_add(1)]
+                .into_iter()
+                .filter(|p| (lo..=hi).contains(p)),
+        );
+    }
+    let first = e.matches_checked(&Value::BigInteger(lo));
+    points
+        .iter()
+        .all(|&p| e.matches_checked(&Value::BigInteger(p)) == first)
 }
