@@ -1169,10 +1169,8 @@ impl Session {
                 }
                 other => other,
             };
-            if r.is_err() {
-                st.borrow_mut().refresh.cancel();
-            }
-            r?;
+            r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
+            self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
                 self.land_empty_tree_part_after_action(st)?;
                 return Ok(Value::Null);

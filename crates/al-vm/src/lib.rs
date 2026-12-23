@@ -191,6 +191,7 @@ pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
+mod key_enabled;
 pub(crate) mod missing_object;
 mod report_save;
 mod reports;
@@ -227,6 +228,7 @@ mod transactions;
 mod translations;
 mod ui;
 mod unopened_refs;
+mod used_try_name;
 mod user_account_keys;
 mod user_email;
 mod user_password;
@@ -1106,6 +1108,8 @@ pub struct Session {
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
     pub(crate) validate_sites: Vec<crate::records::ValidateRun>,
+    /// The (Rec, xRec) pairs that have one view (`records/xrec_view_to_rec.rs`).
+    pub(crate) shared_views: crate::records::SharedViews,
     /// The insert, modify and delete triggers running now, innermost last (`records/running_call_xrec.rs` `WriteTriggerRun`).
     pub(crate) write_trigger_runs: Vec<crate::records::WriteTriggerRun>,
     /// The table procedures that run on a record by a plain call (no operation of the record called them), innermost
@@ -1626,6 +1630,7 @@ impl Session {
             validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
+            shared_views: Default::default(),
             write_trigger_runs: Vec::new(),
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
@@ -2701,6 +2706,7 @@ impl Session {
         engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
+            subscriber,
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
@@ -2909,6 +2915,8 @@ pub(crate) struct CallFrame {
     /// An event publisher's frame (`dispatch::publish`): shown as `(Event)` at the line of the
     /// routine's `end`, whatever `pos` says.
     pub(crate) event: bool,
+    /// An event runs the routine as its subscriber (not a plain call of the procedure).
+    pub(crate) subscriber: bool,
     pub(crate) routine: usize,
     /// `Program::positions` id of the current statement; `NO_POS` before the first one.
     pub(crate) pos: u32,

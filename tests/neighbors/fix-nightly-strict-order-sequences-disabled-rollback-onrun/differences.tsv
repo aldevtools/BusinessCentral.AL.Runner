@@ -1,4 +1,0 @@
-# key	entry
-# BC 27 has no TestRunnerHub: nothing differs there.
-NRB Reader::ReadsAfterWriter	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence the OnRun of a Disabled codeunit inserted and committed)	28
-NRB Reader::ReadsAfterWriter	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence the OnRun of a Disabled codeunit inserted and committed)	29

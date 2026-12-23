@@ -1,9 +1,0 @@
-# key	entry
-# Review round 2 of pull request 11052. Every other cell of this app equals main (the shapes the new facts refuse).
-RL Left View Tests::H3_Out_Other	ASSUMED host-validate-writes-part-rows (corpus PR 2430) the standing row stays in the view
-RR Review R2::H2_Del_Pos2	ASSUMED host-validate-writes-part-rows (corpus PR 2430) the delete lands on the row before the one deleted
-RR Review R2::H2_Del_Pos39	ASSUMED host-validate-writes-part-rows (corpus PR 2430) the delete lands on the row before the one deleted
-RR Review R2::H2_Del_Pos42	ASSUMED host-validate-writes-part-rows (corpus PR 2430) the delete lands on the row before the one deleted
-RR Review R2::H2_Del_Pos50	ASSUMED host-validate-writes-part-rows (corpus PR 2430) the delete lands on the row before the one deleted
-RR Review R2::H2_Del_Pos60	ASSUMED host-validate-writes-part-rows (corpus PR 2430) the delete lands on the row before the one deleted
-RT Two Part Tests::TwoParts_ModifyAll_Control	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows (corpus PR 2431) control

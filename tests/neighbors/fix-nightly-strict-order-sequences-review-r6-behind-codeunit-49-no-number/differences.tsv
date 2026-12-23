@@ -1,5 +1,0 @@
-# key	entry
-# The control of the r6 codeunit 49 cell: the subscriber takes no number, so the sequence stays followed. BC 27 has no
-# TestRunnerHub: nothing differs there.
-NR6N Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
-NR6N Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29

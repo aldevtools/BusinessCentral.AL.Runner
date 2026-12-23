@@ -57,6 +57,9 @@ impl Session {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
         }
+        if r.is_ok() {
+            self.page_code_ran(st)?;
+        }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;
         }
@@ -1168,6 +1171,7 @@ impl Session {
                     );
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "A page validation error built from an error")?;
+                crate::used_try_name::mark_name_use(&e);
                 // A control add-in call in a card control's own OnValidate (the add-in is never created in a test session) raises
                 // the add-in's error with NSValidationFailed: in front of its code (corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger
                 // AC_ControlAddIn_ProcedureCallFromFieldTrigger, BC28PLUS). On another page type, or out of the table's OnValidate,
@@ -1369,7 +1373,7 @@ impl Session {
                 method.method()
             ));
         }
-        self.refuse_unpinned_control_state(c, method)?;
+        self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
         let field_read = m == PageMethod::Value && args.is_empty();

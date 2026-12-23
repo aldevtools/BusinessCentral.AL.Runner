@@ -227,6 +227,7 @@ impl Session {
         self.frames.push(object);
         self.call_stack.push(crate::CallFrame {
             event: true,
+            subscriber: false,
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),
@@ -435,7 +436,7 @@ impl Session {
             self.events.next_decimal_fields =
                 self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
             self.events.next_is_subscriber = true;
-            self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), &s, &map, subscribers);
+            self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), object, &s, &map, subscribers);
             self.events.next_blob_event = crate::blob_transfer::measured_subscriber(blob_publisher, s.manual);
             let manual_inst = s.manual.then(|| inst.clone());
             // What the event recursion error would name (see `Session::call`): the publisher and the subscriber routine, for the
