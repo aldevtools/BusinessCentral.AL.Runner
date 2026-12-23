@@ -1,5 +1,6 @@
-// TableType = CRM records handed to by-value event subscriber parameters (al-runner issue 10586). No table connection is
-// registered: each cell reads the view, and Count; a Count that raises gives its error text.
+// TableType = CRM records handed to by-value event subscriber parameters (al-runner issue 10586). Each cell reads the view
+// and Count; a Count that raises gives its error text. The Conn_ tests register the test table connection, the other tests
+// register none.
 table 51270 "BVC Crm"
 {
     TableType = CRM;
