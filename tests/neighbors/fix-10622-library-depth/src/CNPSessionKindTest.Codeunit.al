@@ -28,17 +28,6 @@ codeunit 84916 "CNP Session Kind Test"
     end;
 
     [Test]
-    procedure BackgroundTask_Library()
-    // CLAIM: a page background task runs the worker; the library path gives the values of the same-session call kind cells.
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        Observer.Observe('result', InBackgroundTask('plain'));
-        Observer.Expect('result', 'OK');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure SameSession_TableExt()
     // CLAIM: the control: the test session runs the worker; the library path gives the values of the same-session call kind cells.
     var
@@ -56,17 +45,6 @@ codeunit 84916 "CNP Session Kind Test"
         Observer: Codeunit "Probe Observer";
     begin
         Observer.Observe('result', InStartedSession('ext'));
-        Observer.Expect('result', 'OK');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure BackgroundTask_TableExt()
-    // CLAIM: a page background task runs the worker; the library path gives the values of the same-session call kind cells.
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        Observer.Observe('result', InBackgroundTask('ext'));
         Observer.Expect('result', 'OK');
         Observer.Verify();
     end;
@@ -94,17 +72,6 @@ codeunit 84916 "CNP Session Kind Test"
     end;
 
     [Test]
-    procedure BackgroundTask_ErrorInWorker()
-    // CLAIM: a page background task runs the worker; the library path gives the values of the same-session call kind cells.
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        Observer.Observe('result', InBackgroundTask('error'));
-        Observer.Expect('result', 'OK');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure SameSession_LibraryNoCommit()
     // CLAIM: the control: the test session runs the worker; a library without a Commit gives the values of the same-session call kind cells.
     var
@@ -122,17 +89,6 @@ codeunit 84916 "CNP Session Kind Test"
         Observer: Codeunit "Probe Observer";
     begin
         Observer.Observe('result', InStartedSession('open'));
-        Observer.Expect('result', 'OK');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure BackgroundTask_LibraryNoCommit()
-    // CLAIM: a page background task runs the worker; a library without a Commit gives the values of the same-session call kind cells.
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        Observer.Observe('result', InBackgroundTask('open'));
         Observer.Expect('result', 'OK');
         Observer.Verify();
     end;
@@ -160,17 +116,6 @@ codeunit 84916 "CNP Session Kind Test"
     end;
 
     [Test]
-    procedure BackgroundTask_TableExtNoCommit()
-    // CLAIM: a page background task runs the worker; a library without a Commit gives the values of the same-session call kind cells.
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        Observer.Observe('result', InBackgroundTask('openext'));
-        Observer.Expect('result', 'OK');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure SameSession_ErrorInWorkerNoCommit()
     // CLAIM: the control: the test session runs the worker; a library without a Commit gives the values of the same-session call kind cells.
     var
@@ -188,6 +133,61 @@ codeunit 84916 "CNP Session Kind Test"
         Observer: Codeunit "Probe Observer";
     begin
         Observer.Observe('result', InStartedSession('openerror'));
+        Observer.Expect('result', 'OK');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure BackgroundTask_Library()
+    // CLAIM: a page background task runs the worker; the library path gives the values of the same-session call kind cells.
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('result', InBackgroundTask('plain'));
+        Observer.Expect('result', 'OK');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure BackgroundTask_TableExt()
+    // CLAIM: a page background task runs the worker; the library path gives the values of the same-session call kind cells.
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('result', InBackgroundTask('ext'));
+        Observer.Expect('result', 'OK');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure BackgroundTask_ErrorInWorker()
+    // CLAIM: a page background task runs the worker; the library path gives the values of the same-session call kind cells.
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('result', InBackgroundTask('error'));
+        Observer.Expect('result', 'OK');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure BackgroundTask_LibraryNoCommit()
+    // CLAIM: a page background task runs the worker; a library without a Commit gives the values of the same-session call kind cells.
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('result', InBackgroundTask('open'));
+        Observer.Expect('result', 'OK');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure BackgroundTask_TableExtNoCommit()
+    // CLAIM: a page background task runs the worker; a library without a Commit gives the values of the same-session call kind cells.
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Observer.Observe('result', InBackgroundTask('openext'));
         Observer.Expect('result', 'OK');
         Observer.Verify();
     end;
