@@ -29,6 +29,24 @@ pub(super) fn escape_dom_text(s: &str, out: &mut String) {
     }
 }
 
+/// The characters XML 1.0 does not allow that the corpus wrote as the text of an element on every path
+/// (corpus:"Xml Invalid Chars Elem Paths"). Half of a surrogate pair is refused when the element is made.
+pub(super) const MEASURED_IN_TEXT: &[char] = &['\u{1}', '\u{8}', '\u{B}', '\u{C}', '\u{1F}', '\u{FFFE}', '\u{FFFF}'];
+
+/// `s` with each character of [`MEASURED_IN_TEXT`] as a character reference in capital hex digits, `&#x1;`, `&#x1F;`
+/// (corpus:"Xml Invalid Chars Elem Paths"/ElemText_InnerXml_Disallowed).
+fn with_char_refs(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if MEASURED_IN_TEXT.contains(&c) {
+            out.push_str(&format!("&#x{:X};", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 pub(crate) fn escape_attr(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
@@ -69,6 +87,9 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
+    /// A text that is not inside an element written here has its characters XML 1.0 does not allow as character references
+    /// ([`with_char_refs`], only in `InnerXml`).
+    char_refs: bool,
     /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
     check: bool,
     /// Where the check stopped.
@@ -81,6 +102,8 @@ pub(super) struct Unwritable {
     pub(super) c: char,
     /// It is in the value of a text node (not CDATA, a comment, a processing instruction, an attribute value or a namespace).
     pub(super) in_text: bool,
+    /// How many elements it is inside: 0 for a value of the node written or of the root's start tag.
+    pub(super) level: usize,
     /// What was written before the node that holds it.
     pub(super) written: String,
     /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583 and
@@ -88,7 +111,8 @@ pub(super) struct Unwritable {
     /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction on its own,
     /// beside the root or one level down with no text before it, of the first attribute of an element, or of the second
     /// attribute of the element written on its own, where the element and the attributes have no namespace or prefix
-    /// ([`Lead`]). `None` in every other place.
+    /// ([`Lead`]); and up to the namespace of the element written or of the root, where it has no prefix and no attributes
+    /// (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths). `None` in every other place.
     pub(super) value_start: Option<(String, Place)>,
 }
 
@@ -110,6 +134,8 @@ pub(super) enum Place {
     OwnAttribute,
     /// The first attribute of an element inside another.
     NestedAttribute,
+    /// The namespace of the element written or of the root of the document written.
+    OwnNamespace,
 }
 
 /// What stands between what is written and the start of a checked value ([`Unwritable::value_start`]). The markup is built
@@ -125,6 +151,8 @@ enum Lead<'a> {
         name: &'a str,
         earlier: Option<(&'a str, &'a str)>,
     },
+    /// The namespace of the element `local`, which has no prefix and no attributes.
+    Namespace { local: &'a str },
 }
 
 /// The characters a public identifier of a document type cannot hold beyond those XML 1.0 does not allow, as measured: tab and
@@ -161,6 +189,7 @@ impl Writer {
             text_end: 0,
             scope: Vec::new(),
             crlf: true,
+            char_refs: false,
             check: false,
             bad: None,
         }
@@ -180,6 +209,7 @@ impl Writer {
             self.bad = Some(Unwritable {
                 c,
                 in_text,
+                level: self.level,
                 written: self.out.clone(),
                 value_start,
             });
@@ -219,6 +249,10 @@ impl Writer {
                     },
                 ))
             }
+            Lead::Namespace { local } => Some((
+                format!("{}{}<{local} xmlns=\"", self.out, self.pending_break()),
+                Place::OwnNamespace,
+            )),
             Lead::Node(h) => with(h, |d| match d {
                 XData::Text(_) if inside || receiver => Some((self.out.clone(), place(Place::TextInElement))),
                 XData::CData(_) if inside || receiver => {
@@ -328,7 +362,12 @@ impl Writer {
             XData::Text(t) => {
                 let mut s = String::new();
                 escape_dom_text(t, &mut s);
-                Plan::Text(s)
+                // The text of an element inside the one read is not measured: it stays as it is.
+                Plan::Text(if self.char_refs && self.level == 0 {
+                    with_char_refs(&s)
+                } else {
+                    s
+                })
             }
             // An end marker inside the text splits the section (corpus:"LT XmT Nodes"/CData_Create `contains_end`: `a]]>b` is written
             // `<![CDATA[a]]]]><![CDATA[>b]]>`).
@@ -423,7 +462,8 @@ impl Writer {
                 })
             })
             .collect();
-        self.guard(ns, false, &[], None)?;
+        let own_namespace = (self.level, prefix, attrs.is_empty()) == (0, "", true);
+        self.guard(ns, false, &[], own_namespace.then_some(Lead::Namespace { local }))?;
         let alone = (self.level, self.out.is_empty()) == (0, true);
         for (i, (_, al, ans, av)) in items.iter().enumerate() {
             self.guard(ans, false, &[], None)?;
@@ -642,11 +682,12 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
     Ok(w.out)
 }
 
-/// [`serialize_with`] for `WriteTo` without `XmlWriteOptions`, which raises `NavNCLArgumentException` with code `Argument` for a
+/// [`serialize_with`] for `WriteTo`, which raises `NavNCLArgumentException` with code `Argument` for a
 /// character XML 1.0 does not allow (U+0001 to U+0008, U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) in the places corpus
 /// PR 1856 measured (assumed `xml-invalid-chars`): the value of a text, CDATA, comment, processing instruction and attribute, a
 /// namespace of an element or an attribute, a namespace declaration, a comment or processing instruction beside the root, the
 /// public identifier and the subset of a document type (XmlInvalidChars.al:313-:500, XmlWriteToErrors.al:286-:325, :365-:391).
+/// With XmlWriteOptions the caller raises only in the pinned shapes (`write_to.rs`, `raises_with_options`).
 /// A declaration's values are written as given (XmlWriteToErrors.al:349, :357). `Err` names where it stopped; a document type
 /// or declaration written on its own is not checked.
 pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<String, Unwritable>, Signal> {
@@ -750,6 +791,10 @@ pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     let mut w = Writer::new(false);
     // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
+    // A text child writes a character XML 1.0 does not allow as a character reference; a comment, CDATA or processing
+    // instruction keeps it (corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths, /TextNode_u0001_AllPaths,
+    // /Comment_u0001_AllPaths, /CData_u0001_AllPaths, /PIData_u0001_AllPaths, observation `InnerXml`).
+    w.char_refs = true;
     for c in children_of(h) {
         w.node(&c)?;
     }

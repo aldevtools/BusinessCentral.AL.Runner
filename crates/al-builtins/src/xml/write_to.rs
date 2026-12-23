@@ -58,8 +58,44 @@ fn is_pinned_document(doc: &Handle) -> bool {
 ///   document type or declaration raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Decl"/P104_WriteTo_Uninitialised `uninit2`).
 /// - A document or element with `PreserveWhitespace(true)` is written unindented, as by `WriteTo(XmlWriteOptions, OutStream)`
 ///   (xml/XmlDocReadWrite.al:392 WriteTo_Options, :418 WriteTo_Options_Whitespace; corpus:"LT P104 Write Node" `v2_m2`).
+/// - A character XML 1.0 does not allow raises in the shapes of [`raises_with_options`] and leaves the Text as it was.
 /// - An attribute is not pinned (corpus:"LT P97 Attr WriteTo"/WriteTo_TextOptions asserts nothing).
 pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_options_as(Receiver::Own, r, a)
+}
+
+/// [`write_to_text_options`] through an XmlNode.
+pub(super) fn node_write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_options_as(Receiver::Node, r, a)
+}
+
+/// Whether `WriteTo` with XmlWriteOptions raises where the check stopped at `bad`, as pinned by
+/// corpus:"Xml Invalid Chars Paths" and corpus:"Xml Invalid Chars Elem Paths" (observations `DocOptText`, `DocOptStream`):
+/// a document through its own type, without a declaration, its only child the root element, with `PreserveWhitespace(true)`;
+/// the character
+/// - one of [`MEASURED_IN_TEXT`] in a text of the root;
+/// - U+0001 in a comment, CDATA or processing instruction of the root, or in the root's first attribute or namespace.
+///
+/// Every other shape keeps main's result, the text written whole without an error.
+fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwritable) -> bool {
+    let Some((_, place)) = &bad.value_start else {
+        return false;
+    };
+    let measured_value = match (place, bad.level) {
+        (Place::TextInElement, 1) => MEASURED_IN_TEXT.contains(&bad.c),
+        (Place::MarkupInElement | Place::PiInTree, 1) | (Place::OwnAttribute | Place::OwnNamespace, 0) => {
+            bad.c == '\u{1}'
+        }
+        _ => false,
+    };
+    // With options, `AddUtf8` is a document without a declaration, one root element and `PreserveWhitespace(true)`.
+    let measured_document = recv == Receiver::Own
+        && kind(h) == "XmlDocument"
+        && matches!(outstream_declaration(h, Some(options)), Some(OutDecl::AddUtf8));
+    measured_value && measured_document
+}
+
+fn write_to_text_options_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_write_to(r)?;
     let indent = match &a[0] {
         Value::Library(_, cell) => match &*cell.borrow() {
@@ -77,7 +113,11 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
                 "WriteTo(XmlWriteOptions, Text) of a document or element with options never set (not pinned)",
             );
         }
-        "XmlDocument" | "XmlElement" => serialize_with(&h, indent)?,
+        "XmlDocument" | "XmlElement" => match serialize_checked(&h, indent)? {
+            Ok(text) => text,
+            Err(bad) if raises_with_options(recv, &h, &a[0], &bad) => return Err(nav_argument()),
+            Err(_) => serialize_with(&h, indent)?,
+        },
         _ => serialize(&h)?,
     };
     a[1] = Value::Text(text.into());
@@ -176,8 +216,25 @@ fn write_node_to_outstream(
     let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
     // `clean`: the check found no character XML does not allow; only such a text is written at the position.
     let mut clean = false;
+    let with_options = options.is_some();
     let (mut text, mut bad, mut keep) = match options {
-        Some(_) => (serialize_with(&h, indent)?, None, Keep::Whole),
+        Some(options) => match serialize_checked(&h, indent)? {
+            Ok(text) => (text, None, Keep::Whole),
+            Err(bad) => {
+                let kept = if raises_with_options(recv, &h, options, &bad) {
+                    super::write_to_position::kept_with_options(&a[stream], &bad)?
+                } else {
+                    None
+                };
+                match kept {
+                    Some((kept, p)) => {
+                        *placed = Some(p);
+                        (kept, Some(bad), Keep::BeforeValue)
+                    }
+                    None => (serialize_with(&h, indent)?, None, Keep::Whole),
+                }
+            }
+        },
         None => match serialize_checked(&h, indent)? {
             Ok(text) => {
                 clean = true;
@@ -225,7 +282,12 @@ fn write_node_to_outstream(
     if let (Keep::BeforeValue, Some(bad)) = (keep, &bad) {
         // A document here has no declaration of its own: its declaration now says `utf-8` (77583 `document`).
         super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
-        return Err(unwritable(&h, bad));
+        // With options only a pinned shape gets here (`raises_with_options`).
+        return Err(if with_options {
+            nav_argument()
+        } else {
+            unwritable(&h, bad)
+        });
     }
     if bad.is_some() && utf16 {
         // Not measured for a UTF-16 document: written whole, as on main.

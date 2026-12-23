@@ -84,6 +84,9 @@ pub(super) enum Written {
     CData,
     Pi,
     Attribute,
+    /// A document written with XmlWriteOptions that stopped ([`kept_with_options`]). No measured history holds one, so
+    /// [`written_from`] does not name it.
+    StoppedWithOptions,
 }
 
 /// One `WriteTo` call: what it writes, and the AL type it is called on.
@@ -155,7 +158,7 @@ fn measured_history(b: &crate::stream::BlobBuf, now: Written, recv: Receiver, st
     (h.out_opens(), h.empty_opens, earlier) == (1, 1, true)
 }
 
-/// The [`Written`] a history records as `kind`.
+/// The [`Written`] a history records as `kind`, `None` for one no measured history holds.
 fn written_from(kind: u8) -> Option<Written> {
     use Written::*;
     [
@@ -289,7 +292,7 @@ fn measured_after_text(recv: Receiver, h: &Handle, place: Place) -> bool {
                 || (recv, kind(h)) == (Receiver::Node, "XmlAttribute")
         }
         Place::PiInTree | Place::PiBesideRoot | Place::OwnAttribute => true,
-        Place::TextInElement | Place::MarkupInElement | Place::NestedAttribute => false,
+        Place::TextInElement | Place::MarkupInElement | Place::NestedAttribute | Place::OwnNamespace => false,
     }
 }
 
@@ -356,7 +359,35 @@ pub(super) fn kept_before_value(
     Ok(Some((value, placed)))
 }
 
-/// Writes `kept`, what [`kept_before_value`] kept of `h` (a document's declaration made to say `utf-8` by the caller), at the
+/// What `WriteTo(XmlWriteOptions, OutStream)` keeps of a document that raises at `bad` (`write_to.rs`,
+/// `raises_with_options`): what was written up to the start of the value, into the stream the corpus measured
+/// (corpus:"Xml Invalid Chars Paths", corpus:"Xml Invalid Chars Elem Paths", observation `DocOptStream`): one OutStream made
+/// without an encoding on an empty Temp Blob, nothing written. `None` for every other stream, which keeps main's result.
+pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Option<(String, Placed)>, Signal> {
+    let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+    let buf = b.borrow();
+    let opens = (buf.line_breaks.out_opens(), buf.line_breaks.empty_opens);
+    let empty = (buf.bytes.len(), buf.write_pos, buf.line_breaks.xml_write_tos);
+    if (enc, opens, empty) != (crate::stream::Encoding::MsDos, (1, 1), (0, 0, 0)) {
+        return Ok(None);
+    }
+    Ok(bad.value_start.as_ref().map(|(value, _)| {
+        (
+            value.clone(),
+            Placed {
+                written: Written::StoppedWithOptions,
+                recv: Receiver::Own,
+                stopped: true,
+                fresh: true,
+                pos: 0,
+                main_pos: None,
+                main_bytes: None,
+            },
+        )
+    }))
+}
+
+/// Writes `kept`, what [`kept_before_value`] or [`kept_with_options`] kept of `h` (a document's declaration made to say `utf-8` by the caller), at the
 /// stream's position: the byte order mark first at position 0, also when `kept` is empty (77583 `xmltext`,
 /// XmlWriteToStreamWriters.al:224, and `textnode`: 3 bytes); the position stays (XmlWriteToStreamReceivers.al:17-:20).
 /// Nothing for an XmlAttribute (77583 `attribute`).

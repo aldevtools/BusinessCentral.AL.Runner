@@ -1,0 +1,471 @@
+// Issue 11371: characters XML 1.0 does not allow, in XmlElement.InnerXml and in WriteTo of a document with XmlWriteOptions.
+// Pinned by the corpus codeunits "Xml Invalid Chars Paths" and "Xml Invalid Chars Elem Paths". "NB XI Kept" holds the shapes no
+// corpus case measures: they keep main's answer, which is not a statement about Business Central.
+table 78620 "NB XI Row"
+{
+    fields { field(1; K; Integer) { } field(2; Body; Blob) { } }
+    keys { key(PK; K) { } }
+}
+
+codeunit 78621 "NB XI Lib"
+{
+    procedure Bad(Code: Integer): Text
+    var
+        C: Text[1];
+    begin
+        C[1] := Code;
+        exit('x' + C + 'y');
+    end;
+
+    procedure InDoc(Root: XmlElement) Doc: XmlDocument
+    begin
+        Doc := XmlDocument.Create();
+        Doc.Add(Root);
+    end;
+
+    // Every character outside printable ASCII as #<code>;
+    procedure Show(Value: Text) Result: Text
+    var
+        i: Integer;
+        Code: Integer;
+    begin
+        for i := 1 to StrLen(Value) do begin
+            Code := Value[i];
+            if (Code < 32) or (Code > 126) then
+                Result += '#' + Format(Code) + ';'
+            else
+                Result += CopyStr(Value, i, 1);
+        end;
+    end;
+
+    procedure Same(Want: Text; Got: Text)
+    begin
+        if Want <> Got then
+            Error('want [%1] got [%2]', Want, Got);
+    end;
+
+    [TryFunction]
+    procedure TryText(Doc: XmlDocument; Preserve: Boolean; var Result: Text)
+    var
+        Opt: XmlWriteOptions;
+    begin
+        Opt.PreserveWhitespace(Preserve);
+        Doc.WriteTo(Opt, Result);
+    end;
+
+    [TryFunction]
+    procedure TryStream(Doc: XmlDocument; OutS: OutStream)
+    var
+        Opt: XmlWriteOptions;
+    begin
+        Opt.PreserveWhitespace(true);
+        Doc.WriteTo(Opt, OutS);
+    end;
+
+    [TryFunction]
+    procedure TryPlainStream(Doc: XmlDocument; OutS: OutStream)
+    begin
+        Doc.WriteTo(OutS);
+    end;
+
+    // WriteTo(Text) with PreserveWhitespace(true): the error's code and the Text after it, or the text written.
+    procedure OptText(Doc: XmlDocument) Result: Text
+    begin
+        Result := 'before';
+        ClearLastError();
+        if TryText(Doc, true, Result) then
+            exit('ok ' + Show(Result));
+        exit(GetLastErrorCode() + ' ' + Show(Result));
+    end;
+
+    procedure OptStream(Doc: XmlDocument): Text
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        ClearLastError();
+        Ok := TryStream(Doc, OutS);
+        exit(Answer(Ok, Row));
+    end;
+
+    procedure Answer(Ok: Boolean; var Row: Record "NB XI Row" temporary): Text
+    begin
+        if Ok then
+            exit('ok ' + Bytes(Row));
+        exit(GetLastErrorCode() + ' ' + Bytes(Row));
+    end;
+
+    procedure Bytes(var Row: Record "NB XI Row" temporary) Result: Text
+    var
+        InS: InStream;
+        B: Byte;
+        C: Text[1];
+    begin
+        Row.Body.CreateInStream(InS);
+        while not InS.EOS() do begin
+            InS.Read(B);
+            if (B < 32) or (B > 126) then
+                Result += '#' + Format(B) + ';'
+            else begin
+                C[1] := B;
+                Result += C;
+            end;
+        end;
+    end;
+}
+
+codeunit 78622 "NB XI Pinned"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB XI Lib";
+        Head8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>', Locked = true;
+
+    // The repro of the issue.
+    [Test]
+    procedure ControlCharacterInInnerXml()
+    var
+        Element: XmlElement;
+        Control: Char;
+    begin
+        Control := 1;
+        Element := XmlElement.Create('a', '', 'x' + Format(Control) + 'y');
+        L.Same('x&#x1;y', Element.InnerXml());
+    end;
+
+    [Test]
+    procedure InnerXml_TextNodeAdded()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlText.Create(L.Bad(1)));
+        L.Same('x&#x1;y', E.InnerXml());
+    end;
+
+    [Test]
+    procedure InnerXml_CodeFFFF()
+    begin
+        L.Same('x&#xFFFF;y', XmlElement.Create('a', '', L.Bad(65535)).InnerXml());
+    end;
+
+    [Test]
+    procedure InnerXml_CommentKeepsIt()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlComment.Create(L.Bad(1)));
+        L.Same('<!--x#1;y-->', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_TabStays()
+    begin
+        L.Same('x#9;y', L.Show(XmlElement.Create('a', '', L.Bad(9)).InnerXml()));
+    end;
+
+    [Test]
+    procedure Options_Text()
+    var
+        Doc: XmlDocument;
+    begin
+        Doc := L.InDoc(XmlElement.Create('a', '', L.Bad(1)));
+        L.Same('Argument before', L.OptText(Doc));
+        L.Same('Argument ' + Head8 + '<a>', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_Attribute()
+    var
+        E: XmlElement;
+        Doc: XmlDocument;
+    begin
+        E := XmlElement.Create('a');
+        E.SetAttribute('b', L.Bad(1));
+        Doc := L.InDoc(E);
+        L.Same('Argument before', L.OptText(Doc));
+        L.Same('Argument ' + Head8 + '<a b="', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_Comment()
+    var
+        E: XmlElement;
+        Doc: XmlDocument;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlComment.Create(L.Bad(1)));
+        Doc := L.InDoc(E);
+        L.Same('Argument before', L.OptText(Doc));
+        L.Same('Argument ' + Head8 + '<a><!--', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_CData()
+    var
+        E: XmlElement;
+        Doc: XmlDocument;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlCData.Create(L.Bad(1)));
+        Doc := L.InDoc(E);
+        L.Same('Argument before', L.OptText(Doc));
+        L.Same('Argument ' + Head8 + '<a><![CDATA[', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_ProcessingInstruction()
+    var
+        E: XmlElement;
+        Doc: XmlDocument;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlProcessingInstruction.Create('t', L.Bad(1)));
+        Doc := L.InDoc(E);
+        L.Same('Argument before', L.OptText(Doc));
+        L.Same('Argument ' + Head8 + '<a><?t ', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_Namespace()
+    var
+        Doc: XmlDocument;
+    begin
+        Doc := L.InDoc(XmlElement.Create('a', L.Bad(1)));
+        L.Same('Argument before', L.OptText(Doc));
+        L.Same('Argument ' + Head8 + '<a xmlns="', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_TabStays()
+    var
+        Doc: XmlDocument;
+    begin
+        Doc := L.InDoc(XmlElement.Create('a', '', L.Bad(9)));
+        L.Same('ok <?xml version="1.0" encoding="utf-16"?><a>x#9;y</a>', L.OptText(Doc));
+        L.Same('ok ' + Head8 + '<a>x#9;y</a>', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Namespace_StreamWithoutOptions()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1))), OutS);
+        L.Same('Argument ' + Head8 + '#13;#10;<a xmlns="', L.Answer(Ok, Row));
+    end;
+}
+
+// Shapes no corpus case measures: main's answer stays.
+codeunit 78623 "NB XI Kept"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB XI Lib";
+        Head: Label '<?xml version="1.0" encoding="utf-16"?>', Locked = true;
+        Head8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>', Locked = true;
+
+    [Test]
+    procedure InnerXml_TextOfChildElement()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlElement.Create('b', '', L.Bad(1)));
+        L.Same('<b>x#1;y</b>', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_AttributeOfChildElement()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b');
+        B.SetAttribute('c', L.Bad(1));
+        E.Add(B);
+        L.Same('<b c="x#1;y" />', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_Code2()
+    begin
+        L.Same('x#2;y', L.Show(XmlElement.Create('a', '', L.Bad(2)).InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerText()
+    begin
+        L.Same('x#1;y', L.Show(XmlElement.Create('a', '', L.Bad(1)).InnerText()));
+    end;
+
+    [Test]
+    procedure Options_Code2()
+    begin
+        L.Same('ok ' + Head + '<a>x#2;y</a>', L.OptText(L.InDoc(XmlElement.Create('a', '', L.Bad(2)))));
+    end;
+
+    [Test]
+    procedure Options_CommentCodeB()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlComment.Create(L.Bad(11)));
+        L.Same('ok ' + Head + '<a><!--x#11;y--></a>', L.OptText(L.InDoc(E)));
+    end;
+
+    [Test]
+    procedure Options_TextOfChildElement()
+    var
+        E: XmlElement;
+        Doc: XmlDocument;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlElement.Create('b', '', L.Bad(1)));
+        Doc := L.InDoc(E);
+        L.Same('ok ' + Head + '<a><b>x#1;y</b></a>', L.OptText(Doc));
+        L.Same('ok ' + Head8 + '<a><b>x#1;y</b></a>', L.OptStream(Doc));
+    end;
+
+    [Test]
+    procedure Options_SecondAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.SetAttribute('b', '1');
+        E.SetAttribute('c', L.Bad(1));
+        L.Same('ok ' + Head + '<a b="1" c="x#1;y" />', L.OptText(L.InDoc(E)));
+    end;
+
+    [Test]
+    procedure Options_PreserveWhitespaceFalse()
+    var
+        Result: Text;
+    begin
+        if not L.TryText(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), false, Result) then
+            Error('raised');
+        L.Same(Head + '<a>x#1;y</a>', L.Show(Result).Replace('#13;#10;', ''));
+    end;
+
+    [Test]
+    procedure Options_DocumentWithDeclaration()
+    var
+        Doc: XmlDocument;
+    begin
+        Doc := L.InDoc(XmlElement.Create('a', '', L.Bad(1)));
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'UTF-8', 'yes'));
+        L.Same('ok <?xml version="1.0" encoding="UTF-8" standalone="yes"?><a>x#1;y</a>', L.OptText(Doc));
+    end;
+
+    [Test]
+    procedure Options_Element()
+    var
+        Opt: XmlWriteOptions;
+        Result: Text;
+    begin
+        Opt.PreserveWhitespace(true);
+        XmlElement.Create('a', '', L.Bad(1)).WriteTo(Opt, Result);
+        L.Same('<a>x#1;y</a>', L.Show(Result));
+    end;
+
+    [Test]
+    procedure Options_DocumentAsNode()
+    var
+        Opt: XmlWriteOptions;
+        Node: XmlNode;
+        Result: Text;
+    begin
+        Opt.PreserveWhitespace(true);
+        Node := L.InDoc(XmlElement.Create('a', '', L.Bad(1))).AsXmlNode();
+        Node.WriteTo(Opt, Result);
+        L.Same(Head + '<a>x#1;y</a>', L.Show(Result));
+    end;
+
+    [Test]
+    procedure Options_Utf8Stream()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS, TextEncoding::UTF8);
+        Ok := L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS);
+        L.Same('ok ' + Head8 + '<a>x#1;y</a>', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure Options_StreamThatHoldsText()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        OutS.WriteText('abc');
+        Ok := L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS);
+        L.Same('ok abc' + Head8 + '<a>x#1;y</a>', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure Options_TwoValidDocuments()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.TryStream(L.InDoc(XmlElement.Create('a')), OutS);
+        Ok := L.TryStream(L.InDoc(XmlElement.Create('b')), OutS) and Ok;
+        L.Same('ok ' + Head8 + '<a />' + Head8 + '<b />', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure Namespace_WithAttribute_StreamWithoutOptions()
+    var
+        Row: Record "NB XI Row" temporary;
+        E: XmlElement;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        E := XmlElement.Create('a', L.Bad(1));
+        E.SetAttribute('b', '1');
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.TryPlainStream(L.InDoc(E), OutS);
+        L.Same('ok ' + Head8 + '#13;#10;<a b="1" xmlns="x#1;y" />', L.Answer(Ok, Row));
+    end;
+}
+
+// A write after the one that raised: main never raised, so no state of main's is left to go on from.
+codeunit 78624 "NB XI AfterStop"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB XI Lib";
+
+    [Test]
+    procedure Options_StopThenValidDocument()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS);
+        Ok := L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
+    end;
+}
