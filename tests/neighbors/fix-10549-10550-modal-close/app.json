@@ -1,0 +1,14 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-10549fe5e001",
+  "name": "Neighbors: modal close veto and marked-only OK",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 64656, "to": 64661 },
+    { "from": 69160, "to": 69169 }
+  ],
+  "dependencies": []
+}
