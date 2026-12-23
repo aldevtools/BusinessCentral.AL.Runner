@@ -325,14 +325,15 @@ fn a_servers_request_reads_the_day_it_began_and_not_an_earlier_requests() {
         return;
     };
     let yday = date_text(SystemClock::wall() - DAY);
+    // The stamped row is an install row: its stamp is 12 hours before the tests' clock, on the same day (ADR-045).
     assert_eq!(
         before.0,
-        format!("Today={yday} Stamp={yday}T12:34:56.789Z"),
+        format!("Today={yday} Stamp={yday}T00:34:56.789Z"),
         "{before:?}"
     );
     assert_eq!(before.1, "Some(\"ran\")");
     // The next request, today, takes neither yesterday's clock nor yesterday's baseline (the day is in its key).
-    assert_eq!(after.0, format!("Today={day} Stamp={day}T12:34:56.789Z"), "{after:?}");
+    assert_eq!(after.0, format!("Today={day} Stamp={day}T00:34:56.789Z"), "{after:?}");
     assert_eq!(after.1, "Some(\"ran\")");
     // And the request after it takes today's baseline, kept by the server.
     assert_eq!(again, (after.0.clone(), "Some(\"kept\")".to_string()));
