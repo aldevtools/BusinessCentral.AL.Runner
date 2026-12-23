@@ -11,10 +11,41 @@
 use super::*;
 use crate::pages::pinned_shape::props_in;
 use crate::pages::pinned_shape::trace_log_routine;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_ir as ir;
 
 impl Session {
+    /// The mode and `with_record` `load_first_row` goes on with. A test's OpenNew of a StandardDialog or NavigatePage
+    /// arrives as `Edit` (`open_mode`). The row OnOpenPage left Rec on goes first (`open_new_on_onopenpage_row`); else the
+    /// first row of the view (assumption open-new-dialog-first-row). A dialog whose OnOpenPage left Rec on a stored row of a
+    /// view with several rows is in neither: it starts a new row, as before.
+    pub(super) fn open_new_load(
+        &mut self,
+        st: &St,
+        mode: PageMode,
+        with_record: bool,
+    ) -> Result<(PageMode, bool), Signal> {
+        let dialog = mode == PageMode::Edit && st.borrow().test_opened_new;
+        if mode != PageMode::New && !dialog {
+            return Ok((mode, with_record));
+        }
+        if let Some(with_record) = self.open_new_on_onopenpage_row(st)? {
+            // A NavigatePage whose OnOpenPage inserted its rows opens on the row Rec stands on as OpenEdit does with that
+            // record (al-runner issue 7811; OpenNewTempOnOpenPageRow.al:525 NavTempTwo_OpenNew_SetValue_Close shows the
+            // second of two rows).
+            assume(Assumption::OpenNewTempNavigatePageEditsInsertedRow);
+            st.borrow_mut().mode = PageMode::Edit;
+            return Ok((PageMode::Edit, with_record));
+        }
+        if dialog && !(self.rec_on_stored_row(st)? && self.view_row_count(st)? > 1) {
+            assume(Assumption::OpenNewDialogFirstRow);
+            return Ok((mode, with_record));
+        }
+        st.borrow_mut().mode = PageMode::New;
+        Ok((PageMode::New, with_record))
+    }
+
     /// Whether OpenNew of this page opens on the row OnOpenPage inserted, and with which `with_record` (`load_first_row`);
     /// `None`: the OpenNew it had (a new row, OnNewRecord). How it opened: the test's own OpenNew of a top-level page, not
     /// modal, not in lookup mode, no record handed. Then one of two shapes:

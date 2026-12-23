@@ -13,6 +13,7 @@ impl Session {
         // OpenNew of a Worksheet fails with NotSupportedPageViewMode (corpus pages/extensions/
         // corpus:"LT BL Implicit Creation"/Worksheet_OpenNew), before OnInit or OnOpenPage run (corpus:"LT Y8 OpenNew Page Types"/Y8_OpenNew_Worksheet_Triggers,
         // `log=` empty for a worksheet that declares both).
+        let asked = mode;
         let mode = match self.open_on(st, OpenRoute::TestOpenNew, mode) {
             OpenOn::FirstRow(first_row) => first_row,
             OpenOn::AsAsked | OpenOn::InsertDenied => mode,
@@ -34,6 +35,7 @@ impl Session {
         st.borrow_mut().modal = false;
         st.borrow_mut().page_run = None;
         self.pages.test_open = true;
+        st.borrow_mut().test_opened_new = asked == PageMode::New;
         self.open_page(st, mode, None, None).map(|_| Value::Null)
     }
 
@@ -436,7 +438,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.new_row_inserted_by_trigger = false;
-            s.test_opened_new = test_open && mode == PageMode::New;
+            s.test_opened_new = test_open && s.test_opened_new && mode != PageMode::View;
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
@@ -1104,20 +1106,7 @@ impl Session {
         {
             return Err(self.insert_denied_open_error(st)?);
         }
-        if let Some(with_record) = (mode == PageMode::New)
-            .then(|| self.open_new_on_onopenpage_row(st))
-            .transpose()?
-            .flatten()
-        {
-            // A NavigatePage whose OnOpenPage inserted its rows opens on the row Rec stands on as OpenEdit does with that
-            // record (al-runner issue 7811; OpenNewTempOnOpenPageRow.al:525 NavTempTwo_OpenNew_SetValue_Close shows the
-            // second of two rows; corpus 4623dffc, not in the runner's pin yet).
-            al_builtins::assumptions::assume(
-                al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow,
-            );
-            st.borrow_mut().mode = PageMode::Edit;
-            return self.load_first_row(st, PageMode::Edit, with_record);
-        }
+        let (mode, with_record) = self.open_new_load(st, mode, with_record)?;
         if mode == PageMode::New {
             // corpus testpage/TestPageCreateModeNewRecordArgs.al:212-239: OnOpenPage, then
             // OnNewRecord with BelowxRec true and xRec on the last row.

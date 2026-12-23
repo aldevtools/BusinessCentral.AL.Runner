@@ -102,9 +102,8 @@ impl Session {
                 if [editable, insert, modify].contains(&Flag::Other) {
                     return OpenOn::AsAsked;
                 }
-                // A StandardDialog or NavigatePage opens on its first row (assumption open-new-dialog-first-row).
+                // A StandardDialog or NavigatePage opens as OpenEdit does; `open_new_load` picks the row.
                 if dialog {
-                    assume(Assumption::OpenNewDialogFirstRow);
                     return OpenOn::FirstRow(PageMode::Edit);
                 }
                 if card && insert == Flag::False {
