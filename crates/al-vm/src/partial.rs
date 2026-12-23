@@ -565,15 +565,20 @@ impl Session {
                 let partial = !matches!(b.have, FieldSet::All);
                 // After Clear a partial buffer holds no field (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear
                 // SetLoadFields_ThenRead_AndClear `afterClear.name` No), and so does a whole fetched row (record/load-fields/
-                // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). Neither pin writes to the
-                // record after the Clear; any write since (an assignment, Validate, TransferFields, FieldRef.Value, Insert)
-                // is not pinned (al-runner issue 7632).
+                // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). After a write to a
+                // stored field every field reads loaded, system fields too (assumption `load-fields-clear-then-write`).
                 if b.cleared {
                     if self.untouched_since_fresh(t, &r) {
                         return Ok(Value::Boolean(false));
                     }
+                    // A buffer that differs only in a column that is not stored (CalcFields) is not a measured write.
+                    let fresh = self.initial_fields(t.object as usize);
+                    if r.assigned || (0..r.fields.len()).any(|p| stored(p) && !fresh[p].identical(&r.fields[p])) {
+                        assume(Assumption::LoadFieldsClearThenWrite);
+                        return Ok(Value::Boolean(true));
+                    }
                     return unsupported(
-                        "AreFieldsLoaded after Clear of a fetched record and a write to it (not pinned)",
+                        "AreFieldsLoaded after Clear of a fetched record and a change of a column that is not stored (not pinned)",
                     );
                 }
                 let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
