@@ -7305,13 +7305,6 @@
 96249 WF3_PlusNoBoth_Line3_Action
 96249 WF3_Plus_Line2_Action
 96249 WF3_Plus_Line3_Action
-96380 ClosingDate_Length
-96380 ClosingDate_Length_Number
-96380 DefinedDateTime_Length
-96380 DefinedDate_Length
-96380 DefinedDate_Length_Number
-96380 Field_Forms
-96380 Literal_And_Field_Forms
 96382 BigInteger_Length
 96382 BigInteger_Length_Number
 96382 Byte_Length
@@ -7350,13 +7343,9 @@
 96387 Duration_Quotients_2
 96387 Duration_Quotients_InRange_1
 96389 Boolean_Decimal_Length_OtherFormats
-96389 DateTime_Length_OtherFormats
-96389 Date_Length_OtherFormats
 96389 DecimalField_Length
 96389 Integer_Length_OtherFormats
 96389 Record_RecordRef_Length
-96389 StandardFormatString9_Length
-96389 StandardFormatString_Length_1
 96389 StandardFormatString_Length_2
 96389 StandardFormatString_Length_3
 96389 StandardFormatString_Length_4
