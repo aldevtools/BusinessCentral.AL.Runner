@@ -1,27 +1,43 @@
 //! `TestField.SetValue` on the primary key field of a row the page has loaded: BC changes nothing.
 //!
-//! The control keeps its value and nothing is raised, also for a text longer than the field, on OpenView, OpenEdit and a
-//! page run with RunPageMode = View, over a stored or temporary source, on a Card, a List or a part (assumption
-//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests"; corpus:"RBK Rename Blank Shapes"/PageClose_FromBlank). The deciding fact is the key: a field outside it is written.
-//! Shapes the probe does not measure keep the ordinary write: a composite or non-Code key (a composite one shows the value
-//! and renames nothing, not served), a key with a validate trigger or subscriber (it runs), a TableRelation, a new row (also once the page stored it).
+//! The control keeps its value and nothing is raised, also for a text longer than the field (assumption
+//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests"; corpus:"RBK Rename Blank Shapes"/PageClose_FromBlank). The
+//! deciding fact is the key: a field outside it is written.
+//!
+//! Only the measured shapes are served; every other one keeps the ordinary write. Measured: a single Code key; a Card or
+//! List over a stored or temporary table, or a ListPart over a temporary one; OpenView, OpenEdit, or a trapped view-mode
+//! run; no edit pending on the page, its host or parts; no new row on the page since it opened; no property on the field,
+//! the control or its groups beyond names and captions; no trigger, subscriber or TableRelation.
 //!
 //! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
 
+use al_ir::PageType;
+
 use super::*;
+
+/// The control, group and field properties the measured pages and tables carry; any other one is not measured.
+const INERT: [&str; 4] = ["applicationarea", "caption", "tooltip", "dataclassification"];
+
+fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
+    names.all(|n| INERT.iter().any(|i| n.eq_ignore_ascii_case(i)))
+}
 
 impl Session {
     pub(super) fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let top = host.clone().unwrap_or_else(|| st.clone());
         {
             let s = st.borrow();
-            // A row the page started itself (OpenNew, New()) stays unmeasured after it is stored: `draft_start` holds then.
-            let started = |p: &PageState| p.draft || p.draft_start.is_some();
-            let host_is_new = s
-                .host
-                .as_ref()
-                .and_then(|(h, _)| h.upgrade())
-                .is_some_and(|h| started(&h.borrow()));
-            if started(&s) || s.cursor != Cursor::Row || s.typed_before_key || s.lookup_setting_value || host_is_new {
+            let t = top.borrow();
+            let opened = t.opened_by_test || (t.caught_by_trap && t.mode == PageMode::View);
+            let pending = |p: &PageState| p.dirty || p.had_new_row;
+            if !opened
+                || t.modal
+                || t.host.is_some()
+                || pending(&t)
+                || t.parts.iter().any(|(_, c)| !Rc::ptr_eq(c, st) && pending(&c.borrow()))
+                || pending(&s)
+            {
                 return Ok(false);
             }
         }
@@ -29,15 +45,22 @@ impl Session {
             return Ok(false);
         }
         let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
+        let page_type = |p: &St| engine.object_facts[p.borrow().object as usize].page_type.clone();
+        let measured_page = match host {
+            None => matches!(page_type(st), Some(PageType::Card | PageType::List)),
+            Some(_) => page_type(st) == Some(PageType::from_text("listpart")) && self.page_rec(st).borrow().temporary,
+        };
+        let page = page_of(&engine, st);
+        let ctl = &page.controls[idx];
         let ir::Binding::Field(pos) = ctl.binding else {
             return Ok(false);
         };
-        if ctl.trigger("onvalidate").is_some()
+        let mut groups = std::iter::successors(ctl.parent, |p| page.controls[*p].parent);
+        if !measured_page
+            || ctl.trigger("onvalidate").is_some()
             || !ctl.ext_triggers.is_empty()
-            || ["editable", "tablerelation", "valuesallowed"]
-                .iter()
-                .any(|p| ctl.prop(p).is_some())
+            || !inert(ctl.props.iter().map(|(k, _)| k))
+            || !groups.all(|g| inert(page.controls[g].props.iter().map(|(k, _)| k)))
         {
             return Ok(false);
         }
@@ -53,6 +76,9 @@ impl Session {
         if table.keys.first().map(Vec::as_slice) != Some(&[pos][..])
             || !matches!(field.ty, RtType::Code(_))
             || field.relation
+            || !self
+                .control_field(st, idx)
+                .is_some_and(|f| inert(f.properties.iter().map(|(k, _)| k)))
             || field.on_validate.is_some()
             || !field.ext_before_validate.is_empty()
             || !field.ext_after_validate.is_empty()
