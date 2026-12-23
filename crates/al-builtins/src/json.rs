@@ -7,7 +7,10 @@
 //! `Get` shares the child. Behaviour the corpus does not pin (error texts,
 //! duplicate keys, out-of-range indexes) raises `Signal::Unsupported`.
 //!
-//! Entry points: `Handle`, `JsonCell`, `JsonNode`, `Scalar`.
+//! A variable's cell is its node, except for a `LibraryValue::JsonWrapper`: a variable of its own over a node that an
+//! array copy shares (`wrapper_copy`). Reach the node through `node_handle`, never through the variable's cell.
+//!
+//! Entry points: `Handle`, `JsonCell`, `JsonNode`, `Scalar`, `node_handle`, `wrapper_copy`.
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
@@ -164,9 +167,9 @@ fn rewrap(var: &Handle, node: &Handle) {
 
 /// The copy `CopyArray` and an array passed by value make of the Json element `v`: a variable of its own over the same
 /// node. A member added through the copy shows in the source and the other way round; `ReadFrom` and `SetValue` on one of
-/// them give that one a new node and leave the other (WRAPPER_COPY_PINS). `v` becomes such a variable too, so a
-/// `ReadFrom` on the source leaves the copy. Another value, and a Json value whose content is not pinned
-/// ([`unpinned_object`]), is cloned as before.
+/// them give that one a new node and leave the other (assumption json-array-element-copy-own-variable). `v` becomes such
+/// a variable too, so a `ReadFrom` on the source leaves the copy. Another value, and a Json value whose content is not
+/// pinned ([`unpinned_object`]), is cloned as before.
 pub fn wrapper_copy(v: &Value) -> Value {
     let Value::Library(name, var) = v else {
         return v.clone();
@@ -174,14 +177,21 @@ pub fn wrapper_copy(v: &Value) -> Value {
     let Ok(node) = handle_of(v) else {
         return v.clone();
     };
+    crate::assumptions::assume(crate::assumptions::Assumption::JsonArrayElementCopyOwnVariable);
     if Rc::ptr_eq(var, &node) {
         // The variable cell is the node itself: move the node into a cell of its own, where its container and its
         // children find it, and leave the variable as the first wrapper over it.
         let split = Rc::new(RefCell::new(std::mem::take(&mut *var.borrow_mut())));
         if let Some(container) = parent_of(&split) {
             with_node(&container, |n| match n {
-                JsonNode::Object(kids) => kids.iter_mut().filter(|(_, c)| Rc::ptr_eq(c, var)).for_each(|(_, c)| *c = split.clone()),
-                JsonNode::Array(kids) => kids.iter_mut().filter(|c| Rc::ptr_eq(c, var)).for_each(|c| *c = split.clone()),
+                JsonNode::Object(kids) => kids
+                    .iter_mut()
+                    .filter(|(_, c)| Rc::ptr_eq(c, var))
+                    .for_each(|(_, c)| *c = split.clone()),
+                JsonNode::Array(kids) => kids
+                    .iter_mut()
+                    .filter(|c| Rc::ptr_eq(c, var))
+                    .for_each(|c| *c = split.clone()),
                 JsonNode::Scalar(_) => {}
             });
         }
@@ -2303,6 +2313,49 @@ pub fn write_text(h: &Handle, out: &mut String) -> Result<(), Signal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn json_variable(node: Handle) -> Value {
+        Value::Library(crate::library_kind::LibraryKind::JsonObject, node)
+    }
+
+    fn cell_of(v: &Value) -> &Handle {
+        match v {
+            Value::Library(_, h) => h,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A container keeps its member, not the variable cell that held it: after a copy, the variable can take a new node.
+    #[test]
+    fn a_copy_of_a_member_moves_the_node_into_a_cell_the_container_holds() {
+        let member = new_handle(JsonNode::Object(Vec::new()));
+        let container = new_handle(JsonNode::Array(vec![member.clone()]));
+        adopt_children(&container);
+        let source = json_variable(member.clone());
+        let copy = wrapper_copy(&source);
+        let node = node_handle(cell_of(&copy));
+        assert!(Rc::ptr_eq(&node, &node_handle(cell_of(&source))));
+        assert!(!Rc::ptr_eq(&node, &member));
+        assert!(with_node(
+            &container,
+            |n| matches!(n, JsonNode::Array(k) if Rc::ptr_eq(&k[0], &node))
+        ));
+        assert!(parent_of(&node).is_some_and(|p| Rc::ptr_eq(&p, &container)));
+    }
+
+    /// A text that does not parse leaves both variables of a copy over the node they shared.
+    #[test]
+    fn a_failed_read_from_keeps_the_shared_node() {
+        let source = json_variable(new_handle(JsonNode::Object(Vec::new())));
+        let mut copy = wrapper_copy(&source);
+        let shared = node_handle(cell_of(&source));
+        let read = read_text_into(true, Some(&mut copy), "{", Some("object"), Reader::ReadFromText);
+        assert!(matches!(read, Ok(Value::Boolean(false))), "{read:?}");
+        assert!(Rc::ptr_eq(&node_handle(cell_of(&copy)), &shared));
+        read_text_into(true, Some(&mut copy), "{}", Some("object"), Reader::ReadFromText).unwrap();
+        assert!(!Rc::ptr_eq(&node_handle(cell_of(&copy)), &shared));
+        assert!(Rc::ptr_eq(&node_handle(cell_of(&source)), &shared));
+    }
 
     /// `"\uD800"` alone is half of a surrogate pair: real BC keeps it in the text, which this runtime cannot hold until
     /// ADR-068 is built, so the parse refuses instead of giving U+FFFD (hard rule 4). A whole pair still reads.

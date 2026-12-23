@@ -752,6 +752,24 @@ fn a_deferred_shape_refuses_with_its_own_reason() {
     }
 }
 
+/// A variable of its own over a node a copy shares (`json::wrapper_copy`) has no form in the image, and the replay check
+/// renders it as such a variable.
+#[test]
+fn a_json_variable_over_a_shared_node_is_rendered_and_refuses() {
+    let mut f = fx();
+    let empty = Value::Library(LibraryKind::JsonObject, Rc::new(RefCell::new(LibraryValue::Empty)));
+    f.set("Strm", al_builtins::json::wrapper_copy(&empty));
+    let lines = f.session.state_lines().lines;
+    assert!(
+        lines.iter().any(|l| l.contains("JsonObject variable over ")),
+        "{lines:?}"
+    );
+    match refused(&mut f) {
+        NotImaged::Value { what, .. } => assert!(what.contains("shared node"), "{what}"),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn a_handle_held_outside_the_globals_refuses() {
     let mut f = fx();
