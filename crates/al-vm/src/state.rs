@@ -122,6 +122,9 @@ pub(crate) struct TxState {
 /// (`Session::end_open_transaction`). A field that must outlive one of them does not belong here.
 #[derive(Default)]
 pub(crate) struct OpenTx {
+    /// A read that starts the transaction ran while the test session opens the company
+    /// (`Session::note_company_open_read`).
+    pub(crate) read_started: bool,
     /// The rows (table object, company, primary key) a Record Modify wrote, or a Get read while its table was locked by
     /// `LockTable`, since the last Commit or rollback: a stale buffer from the Insert of the transaction before may then be
     /// written (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, `Session::stale_verdict`).
@@ -245,6 +248,11 @@ impl UnpinnedLock {
 }
 
 impl TxLocks {
+    /// Whether `why` is the first cause noted, alone or beside others (`note_unpinned`).
+    pub(crate) fn first_unpinned_is(&self, why: UnpinnedLock) -> bool {
+        self.lock_unpinned == Some(why) || self.lock_unpinned == Some(UnpinnedLock::Other(why.text()))
+    }
+
     /// Notes the cause `why`. Beside another cause it is [`UnpinnedLock::Other`], under the text of the first but for a locking read's:
     /// a rule that serves one cause alone does not see the two as that one.
     pub(crate) fn note_unpinned(&mut self, why: UnpinnedLock) {
@@ -1315,6 +1323,16 @@ pub(crate) struct LockedTable {
 }
 
 impl OpenTx {
+    /// The open transaction's locks are Record.LockTable calls and nothing else.
+    pub(crate) fn only_lock_table(&self) -> bool {
+        let l = &self.locks;
+        l.lock_tx
+            && !l.isolation_lock
+            && l.lock_unpinned.is_none()
+            && !l.recref_lock_tx
+            && !self.locked_tables.is_empty()
+    }
+
     /// A LockTable through `r`, a Record or a RecordRef, ran.
     pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState) {
         self.locked_tables.push(LockedTable {
@@ -1380,8 +1398,10 @@ impl OpenTx {
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
             runner_tx: _,
+            read_started,
         } = self;
-        rows_touched.is_empty()
+        !read_started
+            && rows_touched.is_empty()
             && tables_inserted.is_empty()
             && locked_tables.is_empty()
             && writes.is_empty()

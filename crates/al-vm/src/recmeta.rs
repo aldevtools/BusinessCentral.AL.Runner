@@ -599,6 +599,13 @@ impl Session {
                             let key = (r.table, r.company.clone());
                             self.tx.open.locks.note_isolation_lock(key.0, key.1);
                         }
+                        // In the company open it starts nothing: no write transaction, and a set of the transaction
+                        // type takes effect (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+                        (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) if self.opening_company => {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction,
+                            );
+                        }
                         (ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK, true) => {
                             self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
                                 "a locking ReadIsolation on a temporary table",
