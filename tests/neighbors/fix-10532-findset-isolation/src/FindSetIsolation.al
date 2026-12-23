@@ -946,7 +946,7 @@ codeunit 50100 "NB FindSet Isolation Tests"
         Commit();
         R.ReadIsolation := IsolationLevel::UpdLock;
         Obs := Format(Database.IsInWriteTransaction());
-        Check(Obs, '?');
+        Check(Obs, 'No');
     end;
 
     [Test]
@@ -960,7 +960,7 @@ codeunit 50100 "NB FindSet Isolation Tests"
         R.FindSet(true);
         Temp.Copy(R);
         Obs := Format(Temp.ReadIsolation());
-        Check(Obs, '?');
+        Check(Obs, 'UpdLock');
     end;
 
     local procedure Seed()
