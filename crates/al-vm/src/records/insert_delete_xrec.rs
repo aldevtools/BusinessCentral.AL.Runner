@@ -49,7 +49,7 @@ use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, ExtXrecMiss, WatchedBy};
 use super::insert_delete_cells::{CellReads, ExtLayout, layout_measured};
 use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
-    XrecReaders, writes_view,
+    XrecReaders,
 };
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
@@ -1320,9 +1320,10 @@ impl Session {
     /// - `Get`, `Init`, `Clear`, `SetLoadFields`, `TransferFields` and `Validate` in a trigger of the table or of its
     ///   extension, in each trigger position of a single `Insert(true)` and `Delete(true)` and of the rows of a
     ///   `DeleteAll(true)` (al-runner PR 11106 review round 2, cells `C_S1_*` to `C_S6_*`, acts 3 to 9, corpus PR 2478);
-    /// - `Modify()` and `Modify(false)` of the xRec of the innermost call of its table, there and in a procedure that got
-    ///   the xRec (acts 13 and 14; [`Session::xrec_modify_before_version_compare`]). `Modify(true)` is not on the list
-    ///   (review round 3, cells `N_*_7` to `N_*_9`, corpus PR 2478: not served yet);
+    /// - `Modify()`, `Modify(false)` and `Modify(true)` of the xRec of the innermost call of its table, there and in a
+    ///   procedure that got the xRec (acts 13 and 14, and review round 3, cells `N_S1_EBD_7` to `N_S1_EBD_9`, corpus PR
+    ///   2478: its modify triggers run, then the `Delete` raises DB:RecordChanged;
+    ///   [`Session::xrec_modify_before_version_compare`]);
     /// - the reads of XRecInsDelObjects.al:112-137 `LogTrigger` in code of a table extension (`GetFilters`, `MarkedOnly`,
     ///   `CurrentKey`, `Count`), and the table's metadata (`metadata`: it reads neither its buffer nor its view), as on main.
     pub(super) fn insert_delete_xrec_op(
@@ -1353,7 +1354,7 @@ impl Session {
             | RecordOp::TransferFields
             | RecordOp::Validate => in_table_code,
             RecordOp::Modify => {
-                matches!(args.first(), None | Some(Value::Boolean(false)))
+                matches!(args.first(), None | Some(Value::Boolean(_)))
                     && self.xrec_of_innermost_call(rec)
                     && !self.xrec_modify_before_version_compare(rec)?
             }

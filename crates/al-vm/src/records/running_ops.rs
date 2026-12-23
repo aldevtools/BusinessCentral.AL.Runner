@@ -226,7 +226,7 @@ impl Session {
         }
     }
 
-    /// A `Modify()` or `Modify(false)` through the xRec of the innermost running call of its table, or a by-value copy
+    /// A `Modify` (with either RunTrigger value: review round 3, cells `N_S1_*_7` to `N_S1_*_9`, corpus PR 2478) through the xRec of the innermost running call of its table, or a by-value copy
     /// of it, while a `Delete` of its table runs in a
     /// trigger of an extended table: the row version it writes is its product, so the delete raises DB:RecordChanged
     /// ([`Session::before_row_write`]), for an extension's and the table's own trigger, a partial and a whole record
@@ -238,7 +238,6 @@ impl Session {
             && nested.of_al
             && nested.outside_try
             && !nested.guarded
-            && !nested.run_trigger
             && self.xrec_of_innermost_call(rec)
             && (self.running_ops.borrow().iter().rev())
                 .find(|o| o.depth != depth && o.table == table)
