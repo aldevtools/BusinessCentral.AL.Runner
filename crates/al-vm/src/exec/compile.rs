@@ -1353,7 +1353,7 @@ impl<'a> Compiler<'a> {
                 let at = self.emit(Op::Assert {
                     end: 0,
                     from: self.next,
-                    lone: crate::fieldref_value_into::lone_write(body),
+                    lone: LoneBody::of(body),
                 });
                 self.block(body)?;
                 let end = self.here();
