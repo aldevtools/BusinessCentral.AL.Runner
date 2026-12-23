@@ -142,13 +142,15 @@ impl Workspace {
 
     /// The one of `twins` that the publisher name `parts`, written in `file`, names; `None` outside the measured shapes. The
     /// shapes are measured on codeunit twins that each have a namespace (events/subscriber-namespace/: two
-    /// codeunits "Shared Name" in namespaces of two apps), so `kind` must be `Codeunit` and every twin must have a namespace.
+    /// codeunits "Shared Name" in namespaces of two apps), so `kind` is `Codeunit` or a measured table shape, and every twin
+    /// given here has a namespace.
     /// Table twins are picked by the same shapes, for the subscription the table cells measure: a manual subscriber, an empty
     /// element and an event [`Self::table_subscription_beyond_pin`] reads (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests",
     /// and the twin-table cells `TwTable*Tests.al`, corpus PR 2378, not pinned yet). The number of twins is not a step. The
     /// second value is whether the pick goes beyond the pin (an assumption).
     /// Then each shape is required by equality:
-    /// - a qualified name in a file with a namespace: the one twin whose namespace is the written one (the reporter's alc 18.1
+    /// - a qualified name: the one twin whose namespace is the written one (in a file without a namespace beyond the pin, twin
+    ///   access cells, corpus PR 2560) (the reporter's alc 18.1
     ///   compiles `Codeunit::Repro.Copy."Shared Name"` in a file of namespace Repro.Tests, issue 8171;
     ///   corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta, each qualified name, file namespace LT.SN.Tests);
     /// - a plain name in a file with a namespace that exactly one twin has (corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingAlpha, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingBeta), whatever the
@@ -157,7 +159,7 @@ impl Workspace {
     ///   8171, alc 18.1 binds through `using Repro.Copy;` to 51655; corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta).
     ///
     /// Not picked: page and other kinds of twins; a twin without a namespace; an id two objects have; a file without a
-    /// namespace, for a qualified name (not measured) and a plain one (alc ignores its `using`s, AL0789, and reports AL0275,
+    /// namespace, for a plain name (alc ignores its `using`s, AL0789, and reports AL0275,
     /// must-not-compile 3171); `using`s of two twins' namespaces
     /// (AL0275, 3172); no `using` of a twin's namespace (AL0118, 3173); two twins in the namespace that decides.
     fn pick_twin(
@@ -178,16 +180,17 @@ impl Workspace {
         if !measured || by_id {
             return None;
         }
-        let (object, own_over_using) = self.twin_named(file, parts, twins)?;
+        let (object, beyond) = self.twin_named(file, parts, twins)?;
         if kind != ObjKind::Table {
-            return Some((object, false));
+            // A codeunit twin picked beyond the pin: the qualified name of a file without a namespace only.
+            return Some((object, parts.len() > 1 && beyond));
         }
         let beyond_pin = self.table_subscription_beyond_pin(object, sub.event)?;
-        Some((object, beyond_pin || own_over_using))
+        Some((object, beyond_pin || beyond))
     }
 
-    /// The twin the names of `parts` and of `file` pick, and whether the file's own namespace won over a `using` of another
-    /// twin's namespace.
+    /// The twin the names of `parts` and of `file` pick, and whether the pick is beyond the pin: the file's own namespace won
+    /// over a `using` of another twin's, or a file without a namespace wrote the qualified name.
     fn twin_named(&self, file: usize, parts: &[String], twins: &[usize]) -> Option<(usize, bool)> {
         let in_ns = |ns: &Option<String>| -> Vec<usize> {
             twins
@@ -207,10 +210,12 @@ impl Workspace {
             return Some((*one, false));
         }
         let f = &self.files[file];
-        let file_ns = Some(f.namespace.clone()?);
         if parts.len() > 1 {
-            return only(in_ns(&Some(parts[..parts.len() - 1].join(".")))).map(|o| (o, false));
+            // A file without a namespace goes beyond the pin (twin access cells, corpus PR 2560: assumed).
+            let qualified = only(in_ns(&Some(parts[..parts.len() - 1].join("."))));
+            return qualified.map(|o| (o, f.namespace.is_none()));
         }
+        let file_ns = Some(f.namespace.clone()?);
         let own = in_ns(&file_ns);
         let used: Vec<usize> = f.usings.iter().flat_map(|u| in_ns(&Some(u.clone()))).collect();
         if !own.is_empty() {
@@ -420,6 +425,15 @@ mod tests {
         }
     }
 
+    /// Twin access cells, corpus PR 2560: beyond the pin, so through the assumption.
+    #[test]
+    fn a_qualified_name_in_a_file_without_a_namespace_picks_the_named_twin() {
+        for (parts, want_a) in [(&["A", "Pub"][..], true), (&["B", "Pub"][..], false)] {
+            let (got, a, b) = resolve("", parts);
+            assert_eq!(picked(&got), Some((if want_a { a } else { b }, true)), "{parts:?} {got:?}");
+        }
+    }
+
     #[test]
     fn every_other_shape_picks_none() {
         for (header, parts) in [
@@ -428,9 +442,6 @@ mod tests {
             ("namespace S;", &["Pub"][..]),
             ("namespace S;\nusing A;\nusing B;", &["Pub"][..]),
             ("namespace S;", &["C", "Pub"][..]),
-            // A qualified name in a file without a namespace: the probe's qualified subscribers sit in a file with one.
-            ("", &["A", "Pub"][..]),
-            ("", &["B", "Pub"][..]),
         ] {
             let (got, a, b) = resolve(header, parts);
             assert_eq!(got, PublisherRef::Unpicked(vec![a, b]), "{header:?} {parts:?}");
@@ -447,7 +458,6 @@ mod tests {
             (global, cu_b, ObjKind::Codeunit, "namespace S;", &["B", "Pub"][..]),
             (global, cu_b, ObjKind::Codeunit, "", &["Pub"][..]),
             (tab_a, tab_b, ObjKind::Table, "", &["Pub"][..]),
-            (tab_a, tab_b, ObjKind::Table, "", &["A", "Pub"][..]),
             (
                 tab_a,
                 tab_b,

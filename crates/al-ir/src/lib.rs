@@ -2364,8 +2364,8 @@ pub enum PublisherRef {
     /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests"); for table twins the TableSubscriber
     /// tests of the first two.
     Picked { object: u32, twins: Vec<u32> },
-    /// As [`Self::Picked`] for a table twin, in a shape only the twin-table cells of corpus PR 2378 measure (an event kind, an
-    /// `Access = Internal` twin or an own namespace over a `using` that the pin above has none of): the event runs through the
+    /// As [`Self::Picked`], in a shape the pin above has none of and only the twin-table cells (corpus PR 2378: table twins) or
+    /// the twin access cells (corpus PR 2560: table and codeunit twins) measure: the event of every twin runs through the
     /// assumption `subscriber-publisher-table-twins`.
     PickedAssumed { object: u32, twins: Vec<u32> },
     /// Several visible objects have the kind and name, and the file names none of them by a measured rule: raising the event
