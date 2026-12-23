@@ -20,9 +20,9 @@ use al_builtins::value::{RtType, Value};
 impl Session {
     /// `None` when `ty` is no Media or MediaSet field, `v` is no Text or Code, or the value is written in none of the three
     /// measured ways. A Variant raises BC's Evaluate error, whatever it holds: the input as held, `Media` or `MediaSet`
-    /// (FieldRefValueMediaReadBack.al has no Variant cell: corpus PR number missing). A value written as a Text, Code or Label,
-    /// or a `FieldRef.Value()` call of a Text, is the Guid the field is assigned, an InvalidGuidFormat error, or the refusal of
-    /// an ID the session holds no media for. A `FieldRef.Value()` of a Code is not measured.
+    /// (corpus PR 2531, FieldRefMediaWrittenForms.al). A value written as a Text, Code or Label, or a `FieldRef.Value()`
+    /// call of a Text, is the Guid the field is assigned, an InvalidGuidFormat error, or the refusal of an ID the session
+    /// holds no media for. A `FieldRef.Value()` of a Code is not measured.
     pub(crate) fn fieldref_media_text(&self, ty: &RtType, v: &Value) -> Option<Result<Value, Signal>> {
         let (RtType::Library(kind @ (LibraryKind::Media | LibraryKind::MediaSet)), Value::Text(s) | Value::Code(s)) =
             (ty, v)
