@@ -318,14 +318,14 @@ impl Session {
     /// Whether an empty Provider of `link` is the shape corpus:"LT PX Provider Outside FB" pins: a read-only repeater part
     /// of a chain `chain_outside_pinned_areas` names, on a Card the test opened itself. Every other shape of "no row" rests
     /// on assumption provider-empty-shows-no-row.
-    pub(super) fn pinned_empty_provider(&self, host: &St, link: &ir::PartLink) -> bool {
+    pub(super) fn pinned_empty_provider(&self, host: &St, control: usize, link: &ir::PartLink) -> bool {
         let object = host.borrow().object as usize;
         self.chain_outside_pinned_areas(host)
             && host.borrow().opened_by_test
             && self.engine.object_facts[object].page_type == Some(ir::PageType::Card)
-            && link
-                .provider
-                .and_then(|provider| self.link_page(host, provider))
+            && link.provider.is_some()
+            && self
+                .link_page(host, control)
                 .is_some_and(|p| self.says_editable_false(&p) && self.has_repeater(&p))
     }
 
@@ -341,7 +341,8 @@ impl Session {
             .part_link
             .as_ref()?
             .provider?;
-        let pass = self.provider_passes(&host, provider, &self.link_page(&host, provider)?);
+        // `link_page` of the linked control is its Provider's page.
+        let pass = self.provider_passes(&host, provider, &self.link_page(&host, idx)?);
         Some((host, idx, pass))
     }
 

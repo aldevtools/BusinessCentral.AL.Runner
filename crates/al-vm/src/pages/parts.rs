@@ -1489,7 +1489,7 @@ impl Session {
         }
         if !empty.is_empty() {
             // The blank value and "no row" differ only while a row is stored under the blank value.
-            if !self.pinned_empty_provider(host, link) && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
+            if !self.pinned_empty_provider(host, control, link) && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
             }
             for at in empty {
