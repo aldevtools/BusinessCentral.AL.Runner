@@ -1,0 +1,494 @@
+table 77160 "NB CIA Row"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+codeunit 77161 "NB CIA Log"
+{
+    SingleInstance = true;
+
+    var
+        Lines: Text;
+
+    procedure Add(Line: Text)
+    begin
+        Lines += Line + ';';
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Lines;
+        Lines := '';
+    end;
+}
+
+page 77162 "NB CIA Plain"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(Unsaved)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.Name := 'changed';
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(FilterWalk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.SetFilter("No.", '<>A');
+                    Rec.FindFirst();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(Ascend)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.SetAscending("No.", false);
+                    Rec.FindFirst();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(Deleted)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.Delete();
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(Renamed)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.Rename('Z');
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(NoClose)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(CloseError)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Error('after %1', Rec."No.");
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+            action(Twice)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Rec.Next(-1);
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+}
+
+page 77163 "NB CIA Veto"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('Q ' + Rec."No.");
+        exit(false);
+    end;
+}
+
+page 77164 "NB CIA Find"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+}
+
+page 77165 "NB CIA Ext"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+}
+
+page 77166 "NB CIA Subscribed"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+}
+
+page 77167 "NB CIA Card"
+{
+    PageType = Card;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+}
+
+page 77168 "NB CIA Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+}
+
+page 77169 "NB CIA Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB CIA Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 77170 "NB CIA Ext Extension" extends "NB CIA Ext"
+{
+    layout
+    {
+        modify(NameF) { Visible = true; }
+    }
+}
+
+codeunit 77171 "NB CIA Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB CIA Subscribed", 'OnOpenPageEvent', '', false, false)]
+    local procedure OnOpen()
+    begin
+    end;
+}
