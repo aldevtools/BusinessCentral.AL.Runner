@@ -1604,13 +1604,23 @@ pub fn evaluate_memberless_var_option_element(
 ///
 /// A rejected text gives `false` with the result used.
 pub fn evaluate_option_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    option_field(c, a, true)
+    option_field(c, a, Named::Directly)
 }
 
-/// [`evaluate_option_field`] of a field named directly (`direct`) or through a FieldRef.
-fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+/// How an `Evaluate` names the Option field it reads into.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Named {
+    Directly,
+    ByFieldRef,
+    /// Through a FieldRef, with the text NUL, which `into_field_ref` hands on as the empty text.
+    ByFieldRefFromNul,
+}
+
+/// [`evaluate_option_field`] of a field named as `named` says.
+fn option_field(c: &mut dyn Ctx, a: &mut [Value], named: Named) -> Result<Value, Signal> {
+    let direct = named == Named::Directly;
     if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
-        return translated_caption::field(c, a, direct);
+        return translated_caption::field(c, a, named);
     }
     // An OptionCaption that repeats the member names (fifth argument 3): the measured shapes read as captions do, every other
     // shape as a field without these captions (`option_text::same_as_names_measured`).
@@ -1651,11 +1661,22 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value,
     // A blank text into a field with captions: `option_blank` decides from the blank names and captions.
     let (by_caption, by_name) = if t.is_empty() && !no_caption {
         let call = option_blank::BlankCall {
-            text: text.as_str(),
-            direct_plain_caption: direct && a.get(4).is_none(),
+            text: if named == Named::ByFieldRefFromNul {
+                "\0"
+            } else {
+                text.as_str()
+            },
+            source: match (direct, a.get(4)) {
+                (true, None) => option_blank::CaptionSource::Plain,
+                (true, Some(_)) => option_blank::CaptionSource::Ml,
+                (false, _) => option_blank::CaptionSource::FieldRef,
+            },
             ret_used: c.ret_used(),
             language: c.language(),
-            format_zero: matches!(a.get(2), Some(Value::Integer(0))),
+            number: match a.get(2) {
+                Some(Value::Integer(n)) => *n,
+                _ => 0,
+            },
         };
         let caps: Vec<&str> = captions.split(',').collect();
         (option_blank::blank_text(&names, &caps, &call)?, None)
@@ -2051,9 +2072,9 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
     // InvalidOptionString with the result unused (corpus:"LT FM Fields Tests"/FieldRef_Evaluate_Option_1,
     // corpus PR 1256; al-runner issue 7472).
     if let (Some(captions), Value::Option(..)) = (&target.option_captions, &current) {
-        let text = match crate::native::text_of(&a[1]) {
-            Some(t) if t.as_str() == "\0" => Value::Text(String::new().into()),
-            _ => a[1].clone(),
+        let (text, named) = match crate::native::text_of(&a[1]) {
+            Some(t) if t.as_str() == "\0" => (Value::Text(String::new().into()), Named::ByFieldRefFromNul),
+            _ => (a[1].clone(), Named::ByFieldRef),
         };
         let mut args = vec![
             current,
@@ -2061,7 +2082,7 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
             Value::Integer(number as i32),
             Value::Text(captions.clone().into()),
         ];
-        let ok = option_field(c, &mut args, false)?;
+        let ok = option_field(c, &mut args, named)?;
         if matches!(ok, Value::Boolean(true)) {
             target.rec.borrow_mut().fields[target.pos] = args.swap_remove(0);
         }
@@ -2269,7 +2290,7 @@ fn evaluate_with_max(
                 None => return unsupported(format!("Evaluate of `{text}` into Version (only a.b.c.d is pinned)")),
             }
         }
-        Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number == 0)?,
+        Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number)?,
         Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,

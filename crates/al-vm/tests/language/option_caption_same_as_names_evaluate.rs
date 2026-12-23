@@ -15,6 +15,8 @@ table 69820 "NB Pair Row"
         field(3; Trio; Option) { OptionMembers = Alpha,Beta,Gamma; OptionCaption = 'Alpha,Beta,Gamma'; }
         field(4; Hue; Option) { OptionMembers = Red,Green; OptionCaption = 'Red,Green'; }
         field(5; Coded; Option) { OptionMembers = A1,B2; OptionCaption = 'A1,B2'; }
+        field(6; Solo; Option) { OptionMembers = Red; OptionCaption = 'Red'; }
+        field(7; Quad; Option) { OptionMembers = Red,Green,Blue,Gray; OptionCaption = 'Red,Green,Blue,Gray'; }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -54,6 +56,20 @@ codeunit 69821 C
         exit(Format(R) + '|' + Format(Ord));
     end;
 
+    procedure Solo(T: Text): Text
+    var Row: Record "NB Pair Row"; R: Boolean;
+    begin
+        R := Evaluate(Row.Solo, T);
+        exit(Format(R));
+    end;
+
+    procedure Quad(T: Text): Text
+    var Row: Record "NB Pair Row"; R: Boolean;
+    begin
+        R := Evaluate(Row.Quad, T);
+        exit(Format(R));
+    end;
+
     procedure Trio(T: Text): Text
     var Row: Record "NB Pair Row"; R: Boolean; Ord: Integer;
     begin
@@ -82,7 +98,7 @@ fn statement(start: i32, t: &str) -> Result<al_builtins::value::Value, al_builti
 }
 
 // The reporter's repro of al-runner issue 8355 (BC 28.4 and 29.0: `2` and `99` true and stored, `-1` false and the value
-// kept) and the other texts of corpus PR 1577 OBC_Option_PairOrdinals, on the assumption `option-caption-same-as-names-ordinal`.
+// kept) and the other texts of corpus:"LT OBC Evaluate"/OBC_Option_PairOrdinals.
 #[test]
 fn a_number_past_the_members_of_a_field_whose_captions_are_its_names_is_stored() {
     for (start, t, want) in [
@@ -105,14 +121,21 @@ fn a_number_past_the_members_of_a_field_whose_captions_are_its_names_is_stored()
     }
 }
 
-// Only the members the evidence declares (`Alpha,Beta`) are measured: other members whose captions are their names read as a
-// field without captions, as on main, and a number past them refuses.
+// Two or three members named by letters only read the same numbers (corpus:"LT OBC Evaluate More"/OBC_More_OneTwoOrdinals,
+// corpus:"LT OBC Evaluate More"/OBC_More_ABOrdinals, corpus:"LT OBC Evaluate More"/OBC_More_TrioOrdinals).
 #[test]
-fn other_letter_names_whose_captions_are_the_names_read_as_a_field_without_captions() {
+fn other_letter_names_whose_captions_are_the_names_read_a_number_past_the_members() {
     use al_builtins::value::Value;
-    for t in ["2", "99", "-1"] {
-        let why = refusal(run("Hue", vec![Value::Text(t.into())]));
-        assert!(why.contains("neither an ordinal nor a member name"), "[{t}] {why}");
+    for (routine, t, want) in [
+        ("Hue", "2", "Yes|2"),
+        ("Hue", "3", "Yes|3"),
+        ("Hue", "99", "Yes|99"),
+        ("Hue", "-1", "No|0"),
+        ("Trio", "2", "Yes|2"),
+        ("Trio", "3", "Yes|3"),
+        ("Trio", "-1", "No|0"),
+    ] {
+        assert_eq!(text(run(routine, vec![Value::Text(t.into())])), want, "{routine} [{t}]");
     }
 }
 
@@ -188,15 +211,18 @@ fn a_member_of_a_field_whose_captions_are_its_names_reads_as_before() {
     assert_eq!(text(pair(1, "")), "No|1");
 }
 
-// Texts, forms and fields corpus PR 1577 did not measure keep main's refusal.
+// Texts, forms and fields the corpus does not measure keep main's refusal.
 #[test]
 fn an_unmeasured_number_past_the_members_is_refused() {
     use al_builtins::value::Value;
     for r in [
-        pair(0, "3"),
+        pair(0, "7"),
         pair(0, " 2"),
         statement(0, "2"),
-        run("Trio", vec![Value::Text("3".into())]),
+        run("Trio", vec![Value::Text("7".into())]),
+        // One member, and four: the corpus measures two and three.
+        run("Solo", vec![Value::Text("99".into())]),
+        run("Quad", vec![Value::Text("99".into())]),
         // A member name with a character other than a letter: no evidence measured one.
         run("Coded", vec![Value::Text("2".into())]),
     ] {

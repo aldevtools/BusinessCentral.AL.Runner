@@ -162,27 +162,25 @@ pub(super) fn field(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::text
 }
 
 /// The shapes measured for `Evaluate` into an Option field whose OptionCaption repeats its member names entry by entry (the
-/// lowering's fifth argument 3): corpus PR 1577 (format-evaluate/EvalOptionBlankCaptions.al OBC_Option_PairOrdinals) and the
-/// reporter's repro of al-runner issue 8355. What every piece of evidence shares: the field named directly, the members `Alpha`
-/// and `Beta` (OBC_Option_PairOrdinals and the reporter's repro both declare these), no format number, GlobalLanguage
-/// 1033, with the result used the texts
-/// `2`, `99`, `+2`, `2147483647`, `-1` and `2147483648`, as a statement `99` and `-1`. On these the field reads as one with
-/// other captions (`evaluate::option_field`), on the assumption [`Assumption::OptionCaptionSameAsNamesOrdinal`]. Every other
-/// shape reads as a field without these captions ([`field`]), as before.
+/// lowering's fifth argument 3), a number past the members or below 0: the field named directly, two or three members named by
+/// letters only, no format number, GlobalLanguage 1033, with the result used the texts `2`, `3`, `99`, `+2`, `2147483647`, `-1`
+/// and `2147483648`, as a statement `99` and `-1` (corpus:"LT OBC Evaluate"/OBC_Option_PairOrdinals `Alpha,Beta`,
+/// corpus:"LT OBC Evaluate More"/OBC_More_OneTwoOrdinals, corpus:"LT OBC Evaluate More"/OBC_More_ABOrdinals,
+/// corpus:"LT OBC Evaluate More"/OBC_More_TrioOrdinals `Alpha,Beta,Gamma`). On these the field reads as one with other captions
+/// (`evaluate::option_field`). Every other shape reads as a field without these captions ([`field`]), as before.
 pub(super) fn same_as_names_measured(c: &dyn Ctx, a: &[Value], direct: bool) -> bool {
     let Some(text) = crate::native::text_of(&a[1]) else {
         return false;
     };
-    let members = matches!(&a[0], Value::Option(_, m) if m[..] == ["Alpha", "Beta"]);
+    let letters = |m: &String| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphabetic());
+    let members = matches!(&a[0], Value::Option(_, m) if matches!(m.len(), 2 | 3) && m.iter().all(letters));
     let text_measured = if c.ret_used() {
-        matches!(text.as_str(), "2" | "99" | "+2" | "2147483647" | "-1" | "2147483648")
+        matches!(
+            text.as_str(),
+            "2" | "3" | "99" | "+2" | "2147483647" | "-1" | "2147483648"
+        )
     } else {
         matches!(text.as_str(), "99" | "-1")
     };
-    let measured =
-        direct && members && matches!(a.get(2), Some(Value::Integer(0))) && c.language() == 1033 && text_measured;
-    if measured {
-        crate::assumptions::assume(crate::assumptions::Assumption::OptionCaptionSameAsNamesOrdinal);
-    }
-    measured
+    direct && members && matches!(a.get(2), Some(Value::Integer(0))) && c.language() == 1033 && text_measured
 }
