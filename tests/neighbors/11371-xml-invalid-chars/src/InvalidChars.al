@@ -41,7 +41,7 @@ codeunit 78621 "NB XI Lib"
     procedure Same(Want: Text; Got: Text)
     begin
         if Want <> Got then
-            Error('want [%1] got [%2]', Want, Got);
+            Error('want [%1] got [%2]', Want, Show(Got));
     end;
 
     [TryFunction]
@@ -101,13 +101,15 @@ codeunit 78621 "NB XI Lib"
     var
         InS: InStream;
         B: Byte;
+        Code: Integer;
         C: Text[1];
     begin
         Row.Body.CreateInStream(InS);
         while not InS.EOS() do begin
             InS.Read(B);
-            if (B < 32) or (B > 126) then
-                Result += '#' + Format(B) + ';'
+            Code := B;
+            if (Code < 32) or (Code > 126) then
+                Result += '#' + Format(Code) + ';'
             else begin
                 C[1] := B;
                 Result += C;
@@ -145,6 +147,31 @@ codeunit 78622 "NB XI Pinned"
         E := XmlElement.Create('a');
         E.Add(XmlText.Create(L.Bad(1)));
         L.Same('x&#x1;y', E.InnerXml());
+    end;
+
+    // The value's place is the same as in the measured cells; the other children are written as always.
+    [Test]
+    procedure InnerXml_TextBesideComment()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a', '', L.Bad(1));
+        E.Add(XmlComment.Create('c'));
+        L.Same('x&#x1;y<!--c-->', E.InnerXml());
+    end;
+
+    [Test]
+    procedure Options_CommentAfterElement()
+    var
+        E: XmlElement;
+        Doc: XmlDocument;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlElement.Create('b'));
+        E.Add(XmlComment.Create(L.Bad(1)));
+        Doc := L.InDoc(E);
+        L.Same('Argument before', L.OptText(Doc));
+        L.Same('Argument ' + Head8 + '<a><b /><!--', L.OptStream(Doc));
     end;
 
     [Test]

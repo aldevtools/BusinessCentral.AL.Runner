@@ -387,8 +387,8 @@ pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Opti
     }))
 }
 
-/// Writes `kept`, what [`kept_before_value`] or [`kept_with_options`] kept of `h` (a document's declaration made to say `utf-8` by the caller), at the
-/// stream's position: the byte order mark first at position 0, also when `kept` is empty (77583 `xmltext`,
+/// Writes `kept`, what [`kept_before_value`] or [`kept_with_options`] kept of `h` (a document's declaration made to say
+/// `utf-8` by the caller), at the stream's position: the byte order mark first at position 0, also when `kept` is empty (77583 `xmltext`,
 /// XmlWriteToStreamWriters.al:224, and `textnode`: 3 bytes); the position stays (XmlWriteToStreamReceivers.al:17-:20).
 /// Nothing for an XmlAttribute (77583 `attribute`).
 pub(super) fn write_kept(h: &Handle, stream: &mut Value, kept: &str) -> Result<(), Signal> {

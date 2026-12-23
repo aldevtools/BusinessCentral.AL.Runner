@@ -75,6 +75,7 @@ pub(super) fn node_write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>,
 /// the character
 /// - one of [`MEASURED_IN_TEXT`] in a text of the root;
 /// - U+0001 in a comment, CDATA or processing instruction of the root, or in the root's first attribute or namespace.
+/// The root's other children are written before it as in a valid document.
 ///
 /// Every other shape keeps main's result, the text written whole without an error.
 fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwritable) -> bool {

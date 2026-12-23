@@ -1,1 +1,17 @@
 # key	entry
+# The writes main did without the error, and InnerXml with the raw character.
+NB XI Pinned::ControlCharacterInInnerXml	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI Pinned::InnerXml_CodeFFFF	PINNED corpus:"Xml Invalid Chars Elem Paths"/ElemText_InnerXml_Disallowed
+NB XI Pinned::InnerXml_TextBesideComment	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths the text child; the comment beside it is written as always
+NB XI Pinned::InnerXml_TextNodeAdded	PINNED corpus:"Xml Invalid Chars Paths"/TextNode_u0001_AllPaths
+NB XI Pinned::Options_Attribute	PINNED corpus:"Xml Invalid Chars Paths"/SetAttrValue_u0001_AllPaths
+NB XI Pinned::Options_CData	PINNED corpus:"Xml Invalid Chars Paths"/CData_u0001_AllPaths
+NB XI Pinned::Options_Comment	PINNED corpus:"Xml Invalid Chars Paths"/Comment_u0001_AllPaths
+NB XI Pinned::Options_CommentAfterElement	PINNED corpus:"Xml Invalid Chars Paths"/Comment_u0001_AllPaths the comment child of the root; the element before it is written as always
+NB XI Pinned::Options_Namespace	PINNED corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths
+NB XI Pinned::Options_ProcessingInstruction	PINNED corpus:"Xml Invalid Chars Paths"/PIData_u0001_AllPaths
+NB XI Pinned::Options_Text	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+# Pinned too (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths); the error carries the entry of every WriteTo without options.
+NB XI Pinned::Namespace_StreamWithoutOptions	ASSUMED xml-invalid-chars
+# Main passes because its first WriteTo does not raise; the stream after the error is not measured for a second document.
+NB XI AfterStop::Options_StopThenValidDocument	REFUSED WriteTo(OutStream) right after a WriteTo that stopped at a character
