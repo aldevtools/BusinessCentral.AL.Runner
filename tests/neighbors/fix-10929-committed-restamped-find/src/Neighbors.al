@@ -819,6 +819,25 @@ codeunit 98304 "CR Find Tests"
         Scenario.Check('report', Walk.Result(), '20,10,5,');
     end;
 
+    // The page hands its own record to itself: source and target of the copy are one record.
+    [Test]
+    [HandlerFunctions('HandsToSelf')]
+    procedure Page_Hands_Its_Record_To_Itself()
+    var
+        Row: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Row.Id := 3;
+        Row.Insert();
+        Page.Run(Page::"CR Card", Row);
+    end;
+
+    [PageHandler]
+    procedure HandsToSelf(var Card: Page "CR Card")
+    begin
+        Scenario.Check('hand to self', Card.HandToSelf(), '3');
+    end;
+
     [PageHandler]
     procedure OpenCardShown(var Card: TestPage "CR Open Card")
     begin
@@ -843,6 +862,13 @@ page 98305 "CR Card"
             field(Id; Rec.Id) { ApplicationArea = All; }
         }
     }
+
+    procedure HandToSelf(): Text
+    begin
+        CurrPage.SetRecord(Rec);
+        CurrPage.GetRecord(Rec);
+        exit(Format(Rec.Id));
+    end;
 
     procedure DoNext(): Text
     begin

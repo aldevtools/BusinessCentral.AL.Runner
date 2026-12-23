@@ -18,3 +18,4 @@ CR Find Tests::SentAlone_InsertBuffer_SetRecord_SetTableView_PageNext	ASSUMED re
 CR Find Tests::OneSend_InsertBuffer_GetRecord_Next	ASSUMED restamped-committed-find,ran-after-refused-step (corpus PR 2355)
 CR Find Tests::SentAlone_InsertBuffer_GetRecord_Next	ASSUMED restamped-committed-find,ran-after-refused-step (corpus PR 2355)
 CR Find Tests::SentAlone_InsertBuffer_PageRun	ASSUMED restamped-committed-find,ran-after-refused-step (corpus PR 2355)
+CR Find Tests::Page_Hands_Its_Record_To_Itself	ASSUMED ran-after-refused-step (main panics with a double borrow when a page hands its own record to itself; the head serves it)

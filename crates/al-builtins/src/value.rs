@@ -1405,6 +1405,20 @@ impl RecordState {
         self.holds_own_insert = src.holds_own_insert;
     }
 
+    /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
+    pub fn copy_buffer(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+        if !std::ptr::eq(dst, src) {
+            dst.borrow_mut().take_buffer(&src.borrow());
+        }
+    }
+
+    /// `take_buffer_marks` between two record variables, which may be one and the same (`CurrPage.GetRecord(Rec)`).
+    pub fn copy_buffer_marks(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+        if !std::ptr::eq(dst, src) {
+            dst.borrow_mut().take_buffer_marks(&src.borrow());
+        }
+    }
+
     /// Takes the record's filters off as a write of them (`Page.SetSelectionFilter` into a record, Rec of a list page included).
     pub fn clear_filters(&mut self) {
         self.filters.clear();
