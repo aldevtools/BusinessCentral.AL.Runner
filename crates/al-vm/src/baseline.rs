@@ -709,7 +709,8 @@ impl Session {
     /// The pinned later read of an own sequence (`then`: as `OnRun` left it): made with `CompanySpecific = false`, a number
     /// taken by `OnRun`, then one Restart and nothing else on it. The later codeunits see it as `OnRun` left it
     /// (codeunits/run-onrun/SeqCarry.al:371-372 `OnRun`, :411 the Restart, read by :508, :516 and :536). Repeated Restarts
-    /// with nothing between them are not in the pin and keep main's clean answer.
+    /// with nothing between them are not in the pin and keep main's clean answer; corpus PR 2585 measures the same read
+    /// after two, three and ten.
     fn own_restart_pinned(&self, key: &(String, String), then: &crate::sessionops::Sequence) -> bool {
         key.0.is_empty() && then.last.is_some() && self.access_notes.only_restarted.get(key) == Some(&true)
     }

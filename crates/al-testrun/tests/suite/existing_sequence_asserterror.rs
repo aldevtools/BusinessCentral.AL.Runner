@@ -326,10 +326,7 @@ codeunit {reader} "P5 {name} Reader"
         ("UW", then("UW", "Rows.Put('UW-B1'); asserterror Error(InnerErr);")),
         ("KE", then("KE", "asserterror Error(InnerErr);")),
         // A failed isolated event subscriber is rolled back: after the Restart, and with the Restart inside it.
-        (
-            "IA",
-            then("IA", "Publisher.Fail('P5IA', false);"),
-        ),
+        ("IA", then("IA", "Publisher.Fail('P5IA', false);")),
         ("IR", "Publisher.Fail('P5IR', true);".to_string()),
     ];
     let mut src = vec![
