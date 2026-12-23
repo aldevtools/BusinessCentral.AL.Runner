@@ -235,13 +235,16 @@ impl Session {
         if empty && !(page_type == "card" && row == Row::Changed) {
             return Ok(());
         }
-        assume(Assumption::CloseSaveErrorPageTypes);
+        // The action itself answers as on main (and as corpus Y45SaveBeforeAction.al Card_ModifyError_OK pins on a Card), so
+        // it is not flagged: the mark below flags the later steps it changes. Only the second save is a step of its own.
         let retries = empty || source == Source::TestField;
-        if retries
-            && let Err(again) = self.save_row(st)
-            && !matches!(again, Signal::Error(_))
-        {
-            return Err(again);
+        if retries {
+            assume(Assumption::CloseSaveErrorPageTypes);
+            if let Err(again) = self.save_row(st)
+                && !matches!(again, Signal::Error(_))
+            {
+                return Err(again);
+            }
         }
         st.borrow_mut().close.save_failed_at_close(true);
         self.note_failed_edit(st, retries);
