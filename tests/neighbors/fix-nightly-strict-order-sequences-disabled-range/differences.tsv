@@ -1,0 +1,2 @@
+# key	entry
+# BC 27 has no TestRunnerHub: it runs these under Codeunit isolation, and nothing differs there.

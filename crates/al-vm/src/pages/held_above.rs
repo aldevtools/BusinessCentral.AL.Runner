@@ -10,8 +10,10 @@
 //! list-first-above-held-rows, corpus PRs 1823, 1899 and 1911). Previous on the top row held steps up the same way, answers false
 //! and leaves the cursor there; Close then reads the cursor row unless it stands on the first row of the view, before any code
 //! the close runs (`held_above_close.rs`, al-runner issue 10469). After a step back that reached the first row of the view,
-//! Previous there answers false and reads nothing, and after a read-on Close then reads that row (assumption
-//! list-previous-on-top-held-row-steps-up, corpus PR 1969, the probe of issue 10338; `PreviousOnTopRow`).
+//! Previous there answers false and reads nothing, and after a read-on Close then reads that row
+//! (corpus:"LT PnF Find List Moves"/WD_DayList_TwentyPrevious_ThenPreviousFromTheTopRowHeld,
+//! testpage/PnF06FindListMoves.al:2904, al-runner issue 10338;
+//! `PreviousOnTopRow`).
 //! Every other move from that state is refused: Last, GoToKey and GoToRecord belong to al-runner issue 9500. A First that finds
 //! no row above the rows held is refused, and so is every move after First: BC then reads the cursor row when the page closes
 //! (corpus PR 1899 WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`; corpus PR 1823
@@ -23,9 +25,6 @@ use super::*;
 use crate::pages::state::PreviousOnTopRow;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
-
-/// The assumption of Previous on the top row held, of the moves after it and of the read Close then makes (al-runner issue 10338).
-const PREVIOUS_ON_TOP_ROW: Assumption = Assumption::ListPreviousOnTopHeldRowStepsUp;
 
 impl Session {
     /// A move on a list whose open read stepped back from a full first window over the rows above it, with the client holding
@@ -92,7 +91,6 @@ impl Session {
     /// reads the cursor row (`rows_held_above_read_at_close`), before any code the close runs (`held_above_close.rs`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
         self.close_code_around_previous_on_top_row(st)?;
-        assume(PREVIOUS_ON_TOP_ROW);
         let mut new_rows = self.step_up_from_the_rows_held(st, 0, held)?;
         let left_on = new_rows.len();
         let (shown, stored) = {
@@ -130,7 +128,6 @@ impl Session {
                 h.previous_on_top_row = Some(PreviousOnTopRow::FirstRowAfterReadOn { triggers_run });
             }
         }
-        assume(PREVIOUS_ON_TOP_ROW);
         Ok(false)
     }
 
@@ -180,7 +177,6 @@ impl Session {
                 ));
             }
         };
-        assume(PREVIOUS_ON_TOP_ROW);
         Ok(served)
     }
 
@@ -218,7 +214,6 @@ impl Session {
                 (_, Some(_)) if unsaved => {}
                 (PreviousOnTopRow::SteppedUp { .. }, Some(0)) => continue,
                 (_, Some(at)) => {
-                    assume(PREVIOUS_ON_TOP_ROW);
                     self.close_code_around_previous_on_top_row(&page)?;
                     self.read_held_row(&page, at)?;
                     continue;

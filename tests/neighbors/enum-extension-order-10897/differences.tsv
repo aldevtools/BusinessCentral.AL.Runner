@@ -1,8 +1,0 @@
-# key	entry
-# Main lists the values of the extensions by file and place. Every test here passes with the order that corpus PR 2338 reads, by object id.
-NEO Tests::FieldRef_ByIndex	ASSUMED enum-extension-value-order (corpus PR 2338)
-NEO Tests::FieldRef_Lists	ASSUMED enum-extension-value-order (corpus PR 2338)
-NEO Tests::Names_OneFile	ASSUMED enum-extension-value-order (corpus PR 2338)
-NEO Tests::Ordinals_Files	ASSUMED enum-extension-value-order (corpus PR 2338)
-NEO Tests::Ordinals_OneFile	ASSUMED enum-extension-value-order (corpus PR 2338)
-NEO Tests::Page_Options	ASSUMED enum-extension-value-order (corpus PR 2338)

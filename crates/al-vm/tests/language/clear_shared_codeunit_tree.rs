@@ -1,6 +1,6 @@
 //! ClearAll of a global codeunit variable whose store is a tree ("CWT", ClearSharedCodeunitWhseTree.al, corpus PR 1620,
 //! merged, not pinned; assumption clear-all-register-tree): a node RecordRef or FieldRef another variable shares refuses.
-//! The neighbor app tests/neighbors/fix-9194-tree runs the same shapes against a main binary.
+//! The neighbor app fix-9194-tree of runner PR 9211 runs the same shapes against a main binary.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 

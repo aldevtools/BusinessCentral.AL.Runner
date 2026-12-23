@@ -1,0 +1,2 @@
+# key	entry
+C::Plain	PINNED corpus:"LT XOV Tests"/T1_DeleteAll_Range (the copy a Validate gets in the own OnDelete of a DeleteAll row is pinned: no xrec-copy-at-call)

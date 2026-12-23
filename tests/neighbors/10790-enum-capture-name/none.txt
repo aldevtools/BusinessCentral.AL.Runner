@@ -1,1 +1,0 @@
-Tooling output only: the captured value of an Enum (captureValues, the debugger) is its member name instead of its caption (ADR-030 decision 4); Format, Message and errors keep the caption, so no AL code sees a difference. Pinned by crates/al-testrun/tests/suite/capture_enum.rs.
