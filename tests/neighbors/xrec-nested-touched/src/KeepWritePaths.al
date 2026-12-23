@@ -1,5 +1,6 @@
 // Neighbor rows that keep main's answer: a Modify(true) before the row is written that does not run on the inserting Rec
-// itself (a RecordRef, a Variant copy), and an Insert through a RecordRef. No cell measures them.
+// itself (a RecordRef, a Variant copy): no cell measures them. And an Insert through a RecordRef taken from a read record,
+// where the Modify runs on Rec (corpus PR 2555 SidHeld_RefTab).
 table 50140 "XWP Row"
 {
     DataClassification = SystemMetadata;
@@ -98,7 +99,7 @@ codeunit 50143 "XWP Tests"
     end;
 
     [Test]
-    procedure Keep_OuterRecordRefInsert_ModifyTrue()
+    procedure OuterRecordRefInsert_ModifyTrue_SystemId()
     var
         Row: Record "XWP Row";
         Setup: Codeunit "XWP Setup";
@@ -108,6 +109,7 @@ codeunit 50143 "XWP Tests"
         Ref.GetTable(Row);
         Setup.Arm(3);
         asserterror Ref.Insert(true);
-        Error('OBS %1', GetLastErrorText());
+        if StrPos(GetLastErrorText(), 'SystemId') = 0 then
+            Error('OBS %1', GetLastErrorText());
     end;
 }

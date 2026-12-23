@@ -464,6 +464,22 @@ fn a_record_keeps_the_note_on_its_filters_writer() {
     assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
 }
 
+/// The SystemId of the row a buffer holds comes back with it, and the state lines tell two buffers apart that differ in it
+/// only: a Modify inside the next Insert reads it (`records/modify_in_insert.rs`).
+#[test]
+fn a_record_keeps_the_system_id_of_the_row_it_holds() {
+    let mut f = fx();
+    f.run("FillTemps");
+    let ours = record_of(f.get("T1"));
+    ours.borrow_mut().row_id = None;
+    let none = f.session.state_lines();
+    ours.borrow_mut().row_id = Some([7; 16]);
+    assert_ne!(none, f.session.state_lines());
+    let mut twin = round_trip(&mut f.session);
+    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
+    assert_eq!(theirs.borrow().row_id, Some([7; 16]));
+}
+
 fn ref_array(v: Value) -> Rc<RefCell<Vec<Value>>> {
     match v {
         Value::Array(a) => a,

@@ -129,6 +129,105 @@ codeunit 50113 "XMA Delete Subs"
     end;
 }
 
+// Inserts the held row under a new key while OnInsert modifies Rec: which error the Modify raises.
+codeunit 50114 "XMA Held"
+{
+    SingleInstance = true;
+
+    var
+        State: Codeunit "XMA State";
+        NewId: Boolean;
+        WithId: Boolean;
+        Expected: Text;
+
+    procedure Arm(SetNewId: Boolean; SetWithId: Boolean; SetExpected: Text)
+    begin
+        NewId := SetNewId;
+        WithId := SetWithId;
+        Expected := SetExpected;
+    end;
+
+    procedure InsertRow(var Row: Record "XMA Row")
+    var
+        Other: Record "XMA Row";
+    begin
+        Row.K := 'NEW';
+        Row.Val := 'buf';
+        if NewId then
+            Row.SystemId := CreateGuid();
+        State.Arm('modify');
+        asserterror
+        begin
+            if WithId then
+                Row.Insert(true, true)
+            else
+                Row.Insert(true);
+            if Other.Count() = 0 then;
+        end;
+        CheckError();
+    end;
+
+    procedure InsertRef(var Ref: RecordRef)
+    var
+        Other: Record "XMA Row";
+    begin
+        Ref.Field(1).Value := 'NEW';
+        Ref.Field(2).Value := 'buf';
+        if NewId then
+            Ref.Field(Ref.SystemIdNo).Value := CreateGuid();
+        State.Arm('modify');
+        asserterror
+        begin
+            if WithId then
+                Ref.Insert(true, true)
+            else
+                Ref.Insert(true);
+            if Other.Count() = 0 then;
+        end;
+        CheckError();
+    end;
+
+    local procedure CheckError()
+    begin
+        if StrPos(GetLastErrorText(), Expected) = 0 then
+            Error('OBS error %1', GetLastErrorText());
+    end;
+}
+
+interface "XMA IGo"
+{
+    procedure Go(Row: Record "XMA Row");
+}
+
+codeunit 50115 "XMA Impl" implements "XMA IGo"
+{
+    procedure Go(Row: Record "XMA Row")
+    var
+        Held: Codeunit "XMA Held";
+    begin
+        Held.InsertRow(Row);
+    end;
+}
+
+codeunit 50116 "XMA Pub"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnByValue(Row: Record "XMA Row")
+    begin
+    end;
+}
+
+codeunit 50117 "XMA Pub Subs"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"XMA Pub", 'OnByValue', '', false, false)]
+    local procedure OnByValue(Row: Record "XMA Row")
+    var
+        Held: Codeunit "XMA Held";
+    begin
+        Held.InsertRow(Row);
+    end;
+}
+
 codeunit 50112 "XMA Tests"
 {
     Subtype = Test;
@@ -136,6 +235,7 @@ codeunit 50112 "XMA Tests"
 
     var
         State: Codeunit "XMA State";
+        Held: Codeunit "XMA Held";
 
     local procedure Store(NewKey: Code[20])
     var
@@ -371,6 +471,10 @@ codeunit 50112 "XMA Tests"
         Row: Record "XMA Row";
         Src: Record "XMA Row";
         Other: Record "XMA Row";
+        Pub: Codeunit "XMA Pub";
+        Impl: Codeunit "XMA Impl";
+        Go: Interface "XMA IGo";
+        Ref: RecordRef;
     begin
         State.Arm('');
         Other.DeleteAll();
@@ -378,6 +482,24 @@ codeunit 50112 "XMA Tests"
         Store('EX');
         Store('OUT');
         case Source of
+            'byvalue', 'subvalue', 'ifcvalue':
+                Row.Get('OUT');
+            'bysystemid':
+                begin
+                    Src.Get('OUT');
+                    Row.GetBySystemId(Src.SystemId);
+                end;
+            'settable':
+                begin
+                    Src.Get('OUT');
+                    Ref.GetTable(Src);
+                    Ref.SetTable(Row);
+                end;
+            'refread':
+                begin
+                    Ref.Open(Database::"XMA Row");
+                    Ref.FindLast();
+                end;
             'owninsert':
                 begin
                     Row.K := 'FIRST';
@@ -410,21 +532,27 @@ codeunit 50112 "XMA Tests"
                     Row := Src;
                 end;
         end;
-        Row.K := 'NEW';
-        Row.Val := 'buf';
-        if NewId then
-            Row.SystemId := CreateGuid();
-        State.Arm('modify');
-        asserterror
-        begin
-            if WithId then
-                Row.Insert(true, true)
+        Held.Arm(NewId, WithId, Expected);
+        case Source of
+            'byvalue':
+                ByValue(Row);
+            'subvalue':
+                Pub.OnByValue(Row);
+            'ifcvalue':
+                begin
+                    Go := Impl;
+                    Go.Go(Row);
+                end;
+            'refread':
+                Held.InsertRef(Ref);
             else
-                Row.Insert(true);
-            if Other.Count() = 0 then;
+                Held.InsertRow(Row);
         end;
-        if StrPos(GetLastErrorText(), Expected) = 0 then
-            Error('OBS error %1', GetLastErrorText());
+    end;
+
+    local procedure ByValue(Row: Record "XMA Row")
+    begin
+        Held.InsertRow(Row);
     end;
 
     [Test]
@@ -474,5 +602,78 @@ codeunit 50112 "XMA Tests"
     procedure SourceAssignKeptId_DoesNotExist()
     begin
         SourceInsert('assign', false, true, 'does not exist');
+    end;
+
+    // The held row through a by-value parameter, SetTable, GetBySystemId and a RecordRef read (corpus PR 2555).
+    [Test]
+    procedure SourceByValueNewId_SystemId()
+    begin
+        SourceInsert('byvalue', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceByValueKeptId_DoesNotExist()
+    begin
+        SourceInsert('byvalue', false, true, 'does not exist');
+    end;
+
+    [Test]
+    procedure SourceSubscriberValueNewId_SystemId()
+    begin
+        SourceInsert('subvalue', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceSubscriberValueKeptId_DoesNotExist()
+    begin
+        SourceInsert('subvalue', false, true, 'does not exist');
+    end;
+
+    [Test]
+    procedure SourceInterfaceValueNewId_SystemId()
+    begin
+        SourceInsert('ifcvalue', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceInterfaceValueKeptId_DoesNotExist()
+    begin
+        SourceInsert('ifcvalue', false, true, 'does not exist');
+    end;
+
+    [Test]
+    procedure SourceSetTableNewId_SystemId()
+    begin
+        SourceInsert('settable', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceSetTableKeptId_DoesNotExist()
+    begin
+        SourceInsert('settable', false, true, 'does not exist');
+    end;
+
+    [Test]
+    procedure SourceGetBySystemIdNewId_SystemId()
+    begin
+        SourceInsert('bysystemid', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceGetBySystemIdKeptId_DoesNotExist()
+    begin
+        SourceInsert('bysystemid', false, true, 'does not exist');
+    end;
+
+    [Test]
+    procedure SourceRecordRefReadNewId_SystemId()
+    begin
+        SourceInsert('refread', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceRecordRefReadKeptId_DoesNotExist()
+    begin
+        SourceInsert('refread', false, true, 'does not exist');
     end;
 }

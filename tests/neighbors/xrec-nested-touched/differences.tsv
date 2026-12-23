@@ -114,4 +114,11 @@ XMA Tests::SourceAssignReplacedId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2
 XMA Tests::SourceFindNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
 XMA Tests::SourceOwnModifyNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
 XMA Tests::SourceOwnRenameReplacedId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
-XMA Tests::SourceOwnInsertKeptId_DoesNotExist	ASSUMED xrec-copy-at-call corpus PR 2555 SidSources_OwnIns_Keep_T
+XMA Tests::SourceOwnInsertKeptId_DoesNotExist	PINNED corpus:"LT XSM Tests"/Own_Modify_Insert the Modify takes the normal write path; corpus PR 2555 measures the kept id of an own Insert
+XMA Tests::SourceByValueNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceSubscriberValueNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceInterfaceValueNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceSetTableNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceGetBySystemIdNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceRecordRefReadNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XWP Tests::OuterRecordRefInsert_ModifyTrue_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555 SidHeld_RefTab
