@@ -144,10 +144,10 @@ impl Session {
         }
     }
 
-    /// A record that moves by value, into a RecordRef (`GetTable`), a Variant (`:=`) or a by-value parameter (a procedure, an event
-    /// publisher, an interface method), is a use of it: [`Session::connection_check`]'s error with no default connection (corpus PR
-    /// 2479, FieldIndexKeyOrder.al, and corpus PR 2527, CrmRecordToVariant.al; assumption `recordref-gettable-crm-connection`). None of
-    /// them reads a row, so rows after a rollback do not matter to them.
+    /// A record that moves by value is a use of it: into a RecordRef (`GetTable`), into a Variant (`:=`, or the result an `exit` gives)
+    /// or into a by-value parameter (a procedure, an event publisher, an interface method). With no default connection it raises
+    /// [`Session::connection_check`]'s error (corpus PR 2479, FieldIndexKeyOrder.al, and corpus PR 2527, CrmRecordToVariant.al;
+    /// assumption `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
     pub(crate) fn handover_connection_check(&self, src: &Rec) -> Result<(), Signal> {
         match self.connection_check(src) {
             Err(e @ Signal::Error(_)) => {

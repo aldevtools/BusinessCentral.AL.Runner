@@ -2782,6 +2782,9 @@ impl Session {
             }
         };
         self.exited_with_value = ret.is_some();
+        if let (Some(RtType::Variant), Some(Value::Record(rc))) = (&r.ret, &ret) {
+            self.handover_connection_check(rc)?;
+        }
         let value = match (&r.ret, ret, r.ret_local) {
             (Some(t), Some(v), _) => ops::convert_plain(v, t)?,
             (Some(_), None, Some(l)) => frame.locals[l].clone(),
