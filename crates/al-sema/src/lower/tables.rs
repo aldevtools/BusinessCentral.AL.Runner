@@ -1064,8 +1064,7 @@ impl Lowerer<'_> {
             }
         }
         // Where an extension's key follows the added one, or the path order differs from the object order.
-        let key_order_assumed =
-            (added_key && keys.len() > 1) || !key_owners.iter().filter(|&&o| o != oi).is_sorted();
+        let key_order_assumed = (added_key && keys.len() > 1) || !key_owners.iter().filter(|&&o| o != oi).is_sorted();
         let key_declared_in: Vec<Option<u32>> = key_owners
             .iter()
             .enumerate()

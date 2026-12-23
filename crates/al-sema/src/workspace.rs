@@ -982,7 +982,10 @@ impl Workspace {
     /// upper-cased (assumption `table-extension-key-order`).
     pub fn key_order_path(&self, o: usize) -> (String, String) {
         let file = &self.files[self.objects[o].file];
-        (self.apps[file.app].id.clone(), file.path.replace('\\', "/").to_uppercase())
+        (
+            self.apps[file.app].id.clone(),
+            file.path.replace('\\', "/").to_uppercase(),
+        )
     }
 
     /// The extensions of object `i`, in object order.

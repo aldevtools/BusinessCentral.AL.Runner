@@ -1194,7 +1194,7 @@ impl Merges {
                     }
                 }
             }
-            for (e, c) in &adds {
+            for (_, c) in &adds {
                 for m in &c.modifies {
                     for f in table
                         .fields
