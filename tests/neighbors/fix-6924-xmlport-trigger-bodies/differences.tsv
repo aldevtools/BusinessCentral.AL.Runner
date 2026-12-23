@@ -1,4 +1,4 @@
-# Main refused every port here (the trigger bodies were no list of measured assignments). Head serves the tests below by corpus PR 2361 and 2541 (XpRt*.al). The Refused_* tests of NB TB Refused run on neither side, but Refused_ErrorUnusedResult refuses mid-run after the assumption.
+# Main refused every port here (the trigger bodies were no list of measured assignments). Head serves the tests below by corpus PR 2361 and 2541 (XpRt*.al). The Refused_* tests of NB TB Refused run on neither side; Refused_ErrorUnusedResult refuses mid-run on head, so it has an entry.
 # key	entry
 NB TB Tests::Report_Utf16	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2361, XpRtShapes.al:728-:938, XpRtCalls.al; with PR 2069 and 2076)
 NB TB Tests::Report_Utf8	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2361, XpRtShapes.al:728-:938, XpRtCalls.al; with PR 2069 and 2076)
@@ -12,3 +12,4 @@ NB TB Tests::Served_ErrorUsedResult	ASSUMED xmlport-root-once-zero-lines (corpus
 NB TB Tests::Served_Skip	ASSUMED xmlport-root-once-zero-lines (corpus PR 2541, XpRtSteps.al *_Skip)
 NB TB Tests::Served_ErrorUnusedAfterWrite	ASSUMED xmlport-root-once-zero-lines (corpus PR 2541, XpRtSteps.al *_InsertError_Unused)
 NB TB Tests::Served_PageRunUnhandled	ASSUMED xmlport-root-once-zero-lines (corpus PR 2541, XpRtSteps.al *_PageRun, *_PageRun_Unused)
+NB TB Refused::Refused_ErrorUnusedResult	REFUSED XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with a failed Get

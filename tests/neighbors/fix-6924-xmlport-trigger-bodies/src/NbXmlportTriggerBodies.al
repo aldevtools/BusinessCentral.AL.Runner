@@ -1321,6 +1321,56 @@ codeunit 88940 "NB TB Tests"
         Doc := Run(Xmlport::"NB TB U16 Local Only", TextEncoding::UTF16);
         Has(Doc, '<TestIndicator />');
     end;
+
+    [Test]
+    procedure Served_Skip()
+    var
+        Doc: Text;
+    begin
+        // A line trigger that skips line 10: the document holds line 20 alone (XpRtSteps.al *_Skip).
+        Doc := Run(Xmlport::"NB TB Skips", TextEncoding::UTF8);
+        if (Doc.IndexOf('<Desadv>') = 0) or (Doc.IndexOf('<Desadv>') <> Doc.LastIndexOf('<Desadv>')) then
+            Error('expected one line in %1', Doc);
+    end;
+
+    [Test]
+    procedure Served_ErrorUnusedAfterWrite()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+    begin
+        // A line trigger that writes a row and then fails, the result of Export not used: the wrapped text is raised.
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        asserterror Xmlport.Export(Xmlport::"NB TB Write Then Error", OutS, Head);
+        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: after write' then
+            Error('got %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Served_PageRunUnhandled()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+    begin
+        // The wrapped "Unhandled UI" text, the result of Export used and not used (XpRtSteps.al *_PageRun).
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        if Xmlport.Export(Xmlport::"NB TB Page Run", OutS, Head) then
+            Error('expected false');
+        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Unhandled UI: Page 88936' then
+            Error('got %1', GetLastErrorText());
+        ClearLastError();
+        asserterror Xmlport.Export(Xmlport::"NB TB Page Run", OutS, Head);
+        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Unhandled UI: Page 88936' then
+            Error('unused: got %1', GetLastErrorText());
+    end;
 }
 
 codeunit 88941 "NB TB Refused"
@@ -1415,17 +1465,6 @@ codeunit 88941 "NB TB Refused"
     end;
 
     [Test]
-    procedure Served_Skip()
-    var
-        Doc: Text;
-    begin
-        // A line trigger that skips line 10: the document holds line 20 alone (XpRtSteps.al *_Skip).
-        Doc := Run(Xmlport::"NB TB Skips", TextEncoding::UTF8);
-        if (Doc.IndexOf('<Desadv>') = 0) or (Doc.IndexOf('<Desadv>') <> Doc.LastIndexOf('<Desadv>')) then
-            Error('expected one line in %1', Doc);
-    end;
-
-    [Test]
     procedure Refused_FiltersOwnRecord()
     var
         Doc: Text;
@@ -1471,23 +1510,6 @@ codeunit 88941 "NB TB Refused"
     end;
 
     [Test]
-    procedure Served_ErrorUnusedAfterWrite()
-    var
-        Blob: Record "NB TB Blob";
-        Head: Record "NB TB Head";
-        OutS: OutStream;
-    begin
-        // A line trigger that writes a row and then fails, the result of Export not used: the wrapped text is raised.
-        Seed();
-        Head.Get('H1');
-        Head.SetRecFilter();
-        Blob.Data.CreateOutStream(OutS);
-        asserterror Xmlport.Export(Xmlport::"NB TB Write Then Error", OutS, Head);
-        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: after write' then
-            Error('got %1', GetLastErrorText());
-    end;
-
-    [Test]
     procedure Refused_OtherErrorKind()
     var
         Blob: Record "NB TB Blob";
@@ -1529,28 +1551,6 @@ codeunit 88941 "NB TB Refused"
         Seed();
         Blob.Data.CreateOutStream(OutS);
         Xmlport.Export(Xmlport::"NB TB Report", OutS);
-    end;
-
-    [Test]
-    procedure Served_PageRunUnhandled()
-    var
-        Blob: Record "NB TB Blob";
-        Head: Record "NB TB Head";
-        OutS: OutStream;
-    begin
-        // The wrapped "Unhandled UI" text, the result of Export used and not used (XpRtSteps.al *_PageRun).
-        Seed();
-        Head.Get('H1');
-        Head.SetRecFilter();
-        Blob.Data.CreateOutStream(OutS);
-        if Xmlport.Export(Xmlport::"NB TB Page Run", OutS, Head) then
-            Error('expected false');
-        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Unhandled UI: Page 88936' then
-            Error('got %1', GetLastErrorText());
-        ClearLastError();
-        asserterror Xmlport.Export(Xmlport::"NB TB Page Run", OutS, Head);
-        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: Unhandled UI: Page 88936' then
-            Error('unused: got %1', GetLastErrorText());
     end;
 
     [Test]
