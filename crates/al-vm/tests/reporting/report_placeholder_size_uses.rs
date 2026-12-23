@@ -250,6 +250,8 @@ fn report_placeholder_size_in_strsubstno_only_logged_runs() {
 
 #[test]
 fn report_placeholder_size_in_strsubstno_is_refused_where_its_digits_would_be_read() {
+    // `Format` of the size is the size text itself (al-runner issue 11423).
+    assert_eq!(al_testkit::text(run("FormatOfSize")), "\u{FDD5}");
     for p in [
         "SubstStrLen",
         "SubstMessage",
@@ -257,7 +259,6 @@ fn report_placeholder_size_in_strsubstno_is_refused_where_its_digits_would_be_re
         "SubstField",
         "SubstAsTemplate",
         "MessageWithSize",
-        "FormatOfSize",
         "SubstAsMessageValue",
         "SubstAsErrorValue",
         "SubstAsConfirmValue",

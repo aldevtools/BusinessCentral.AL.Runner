@@ -347,7 +347,9 @@ none of them yet (a later change raises them in the pinned order).
   unbounded `Text` (`ops::convert`) and to `Session.LogMessage` (`placeholder_output::size_guard`); every other use is refused,
   with SQL counters active or not: a comparison (also with `''`), a concatenation, a `Message`, `Error` or `Confirm` value, any other builtin or .NET member, a `Text[n]`, a
   `Code`, a Variant and a record field (`write_as_general`). Microsoft's Email code does this to log an attachment's size
-  (`EmailDispatcher.LogAttachments`). `Format` of the size stays refused.
+  (`EmailDispatcher.LogAttachments`). Since al-runner issue 11423, `Format` of the size gives the same size text, a `+`
+  join keeps it one, and arithmetic on the size gives an unknown number (`unknown_number`, which owns the list): the run
+  refuses where a test or a trigger sees the value, not where it is computed.
 - A run that would print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) is refused, as "What stays
   refused" says. An Excel layout run checks the layout event subscribers and the layout selections before it raises its pinned
   error, as the RDLC and Word runs do.
@@ -972,6 +974,8 @@ test that never reads the field again is not run.
   `TransferFields` already has for them decides before any value is read (a refusal, or the type error).
 - Already refused before this amendment, kept: `TestField`, `FieldError`, `Format` of the field and of `FieldRef.Value`, a
   report column, an XmlPort field, `JsonObject.Add`, `IsDirty`, `TransferFields` into a field of another type.
+- Since al-runner issue 11423 AL's `Format` of the field or of `FieldRef.Value` gives the size text; every other `Format`
+  of the list above still refuses.
 
 ## Amendment 2026-11-13: the save answer as a table of measured cells, and merged Word text (Accepted, owner 2026-11-13)
 
