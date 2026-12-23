@@ -43,7 +43,13 @@ table 69980 "PIN Row"
             SetFilter(Id, '1..9');
         if Mode = 7 then
             WriteXRec();
+        if Mode = 8 then
+            Rec.WriteXRecOnRec();
         Validate(Aux, 9);
+    end;
+    procedure WriteXRecOnRec()
+    begin
+        xRec.Note := 'W';
     end;
     procedure WriteXRec()
     begin
@@ -54,6 +60,27 @@ tableextension 69984 "PIN Ext" extends "PIN Row"
 {
     fields { field(69984; Extra; Integer) { } }
     // trigger
+}
+table 69985 "PIN Two"
+{
+    fields
+    {
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+        field(3; Aux; Integer)
+        {
+            trigger OnValidate()
+            var Log: Codeunit "PIN Log";
+            begin
+                Log.Add(xRec.GetFilters());
+            end;
+        }
+    }
+    keys { key(PK; A, B) { } }
+    trigger OnDelete()
+    begin
+        Validate(Aux, 9);
+    end;
 }
 codeunit 69981 "PIN Log"
 {
@@ -116,6 +143,29 @@ codeunit 69982 C
         R.DeleteAll(true);
         Error(Log.Take());
     end;
+    procedure Two(Field: Integer)
+    var R: Record "PIN Two"; Log: Codeunit "PIN Log";
+    begin
+        R.A := 1; R.B := 2; R.Insert(false);
+        if Field = 1 then R.SetRange(A, 1);
+        if Field = 2 then R.SetRange(B, 2);
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    procedure Isolated()
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log";
+    begin
+        R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
+        R.ReadIsolation := IsolationLevel::UpdLock;
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    [Test] procedure LaterKeyField() begin Two(2); end;
+    [Test] procedure FirstKeyField() begin Two(1); end;
+    [Test] procedure IsolatedRows() begin Isolated(); end;
+    [Test] procedure XRecWrittenThroughRec() begin Rows(8); end;
     [Test] procedure XRecWrittenInProcedure() begin Rows(7); end;
     [Test] procedure TwoEndedRangeOffKey() begin Filtered(1); end;
     [Test] procedure AlternativesOffKey() begin Filtered(2); end;
@@ -209,7 +259,9 @@ fn a_callers_filter_form_no_cell_runs_marks_the_copy() {
     for test in ["TwoEndedRangeOffKey", "AlternativesOffKey", "TwoFilters"] {
         assert!(run_without_subscriber(test), "{test}");
     }
-    assert!(!run_without_subscriber("OneValueOffKey"));
+    for test in ["OneValueOffKey", "LaterKeyField", "FirstKeyField", "IsolatedRows"] {
+        assert!(run_without_subscriber(test), "{test}");
+    }
 }
 
 #[test]
@@ -218,4 +270,9 @@ fn a_triggers_own_view_form_no_cell_runs_marks_the_copy() {
         assert!(run(test).1, "{test}");
     }
     assert!(!run("OwnRangeSetFilter").1);
+}
+
+#[test]
+fn a_write_to_xrec_in_a_procedure_called_on_rec_marks_the_copy() {
+    assert!(run("XRecWrittenThroughRec").1);
 }
