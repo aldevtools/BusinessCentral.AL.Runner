@@ -3017,6 +3017,7 @@ codeunit 53780 "NB9 T81"
         Seen: Codeunit "NB9 Seen";
         Host: TestPage "NB9 Host P";
         Count: Codeunit "NB9 Count";
+        Fact: TestPage "NB9 Host Fact";
 
     [Test]
     [HandlerFunctions('Handle')]
@@ -3028,6 +3029,7 @@ codeunit 53780 "NB9 T81"
         Rel.Init();
         Rel."No." := 'R1';
         Rel.Insert(false);
+        Fact.Trap();
         Host.OpenEdit();
         Host."R b".Lookup();
         if not Seen.Take() then
@@ -3108,6 +3110,72 @@ codeunit 53782 "NB9 T83"
     begin
         Seen.Mark(true);
         Count.Forget();
+        LookupPage.Close();
+    end;
+}
+codeunit 53783 "NB9 T84"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Count: Codeunit "NB9 Count";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeTakesItsOwnTrap()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Count.OwnTrap();
+        LookupPage.Close();
+    end;
+}
+codeunit 53784 "NB9 T85"
+{
+    Subtype = Test;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host P";
+        Numbers: Record "NB9 Rel int";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure CalleeIsATableProcedure()
+    var
+        Rel: Record "NB9 Rel b";
+    begin
+        Seen.Take();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."R b".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look b")
+    begin
+        Seen.Mark(true);
+        Numbers.Note();
         LookupPage.Close();
     end;
 }

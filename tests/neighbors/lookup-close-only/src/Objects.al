@@ -1585,6 +1585,10 @@ table 53688 "NB9 Rel int"
     {
         key(PK; "No.") { Clustered = true; }
     }
+
+    procedure Note()
+    begin
+    end;
 }
 page 53690 "NB9 Look int"
 {
@@ -1842,8 +1846,11 @@ codeunit 53674 "NB9 Count"
     end;
 
     procedure Trapped()
-    var
-        Shown: TestPage "NB9 Host Fact";
+    begin
+        Page.Run(Page::"NB9 Host Fact");
+    end;
+
+    procedure OwnTrap()
     begin
         Held2.Trap();
         Page.Run(Page::"NB9 Host Fact");
