@@ -179,7 +179,7 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
-                // TestIsolation = Codeunit, and the Find method whose load runs (`records/blob_saves.rs`).
+                // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,
                 // The login replay key holds the codeunit only when the login read it (`StartKey::codeunit`, ADR-073
                 // amendment 2026-12-19), not in the state lines; `Key::test_codeunit` is a detail the lookup reads.
@@ -230,6 +230,9 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
+                background_unmeasured,
+                background_measured_at,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
@@ -371,6 +374,7 @@ macro_rules! session_fields {
                 validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
+                shared_views => |s: &Session| s.shared_views.at_rest(),
                 write_trigger_runs => |s: &Session| s.write_trigger_runs.is_empty(),
                 plain_proc_xrec => |s: &Session| s.plain_proc_xrec.is_empty(),
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,

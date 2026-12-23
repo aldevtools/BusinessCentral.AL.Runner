@@ -1378,6 +1378,8 @@ mod company_data_tests;
 #[cfg(test)]
 mod company_open_marks_tests;
 #[cfg(test)]
+mod company_open_order_tests;
+#[cfg(test)]
 mod company_open_task_tests;
 mod compile_halt;
 mod compiled;

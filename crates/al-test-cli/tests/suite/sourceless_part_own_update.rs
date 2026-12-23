@@ -1,14 +1,14 @@
 //! A part without a source table whose procedure, called from its host, runs `CurrPage.Update` (al-runner issues 10340 and
 //! 10372, `pages::part_kept_view` → `pages::no_source_part_pins`). The measured shapes are served under assumption
 //! `sourceless-part-own-update`; every other shape is refused, and the tests after a refused one still run. The pages are
-//! those of the neighbor app (tests/neighbors/10340-sourceless-part-kept-view): the reporter's repro under other names.
+//! those of the neighbor app (fixtures/10340-sourceless-part-kept-view): the reporter's repro under other names.
 //! The corpus cells themselves are testpage/parts/NoSrcPartOwnUpdate.al.
 
 use al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate as A;
 use al_testrun::Outcome;
 
-const PAGES: &str = include_str!("../../../../tests/neighbors/10340-sourceless-part-kept-view/src/Pages.al");
-const TESTS: &str = include_str!("../../../../tests/neighbors/10340-sourceless-part-kept-view/src/Tests.al");
+const PAGES: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/Pages.al");
+const TESTS: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/Tests.al");
 
 /// The codeunit of the neighbor app that runs the reporter's test.
 const REPORTER: &str = "NSP Action Update";
