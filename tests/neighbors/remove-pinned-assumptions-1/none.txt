@@ -1,0 +1,1 @@
+removes two assumption marks whose corpus tests are pinned; no test result changes, only the flag (corpus codeunits 61421 and 74073)

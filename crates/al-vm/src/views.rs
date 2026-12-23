@@ -373,8 +373,8 @@ impl Session {
             .filter(|f| f.field == pos && f.group == r.filter_group)
             .map(|f| {
                 self.enum_ml_filter_check(&table, f)?;
-                // `<>'XYZ-* '`: corpus PR 1503 (open) record/filters/PlaceholderWildcardSuffix.al Text_NotEqualPlaceholder_StarSuffixValues;
-                // assumption `filter-placeholder-wildcard-edges`.
+                // `<>'XYZ-* '`: corpus:"REC PhWildSfx Tests" record/filters/PlaceholderWildcardSuffix.al
+                // Text_NotEqualPlaceholder_StarSuffixValues.
                 if let Some(p) = f.expr.edge_blank_not_like() {
                     return Ok(format!("<>'{p}'"));
                 }
