@@ -69,13 +69,14 @@ pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> bool
     std::mem::replace(&mut r.load.write_mark, true)
 }
 
-/// Whether a field holds what a fresh record's does: `now` is the `fresh` value, or a Blob that differs only in `persisted`.
-/// The Modify of a temporary row sets that on the Blobs of the buffer, which its xRec shares; no one wrote the field
-/// (assumption `load-fields-written`: the xRec of a temporary Modify reads as not loaded).
-fn as_fresh(fresh: &Value, now: &Value) -> bool {
-    fresh.identical(now)
-        || matches!((fresh, now), (Value::Blob(a), Value::Blob(b))
-            if a.borrow().differing_fields(&b.borrow()) == ["persisted"])
+/// Whether `now` differs from the `fresh` value of a field only in the `persisted` and `refetch` flags of a Blob. Neither
+/// is a write of the field: the Modify of a temporary row sets `persisted` on the Blobs of the buffer, which its xRec
+/// shares, and a `:=` sets `refetch` on the Blobs of its source.
+fn only_blob_flags(fresh: &Value, now: &Value) -> bool {
+    matches!((fresh, now), (Value::Blob(a), Value::Blob(b)) if {
+        let differs = a.borrow().differing_fields(&b.borrow());
+        !differs.is_empty() && differs.iter().all(|f| matches!(*f, "persisted" | "refetch"))
+    })
 }
 
 /// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
@@ -637,10 +638,18 @@ impl Session {
 
     /// Whether nothing was written to `r` since it was fresh: no field assignment and every field identical to a fresh
     /// record's. A Validate, TransferFields, Insert or Modify that changed a field shows as a buffer that differs from a
-    /// fresh one; one that wrote only fresh values does not.
+    /// fresh one; one that wrote only fresh values does not. On a record without the write mark the flags of
+    /// `only_blob_flags` do not count, so the xRec of a temporary Modify, and both sides of a `:=` from a record that was
+    /// never fetched, read as not loaded (assumption `load-fields-written`). With the mark they count: the record then
+    /// reads as loaded without that assumption, as a temporary record does after an Insert of default values.
     fn untouched_since_fresh(&mut self, t: &TableDef, r: &al_builtins::value::RecordState) -> bool {
         let fresh = self.initial_fields(t.object as usize);
-        !r.assigned && fresh.len() == r.fields.len() && fresh.iter().zip(r.fields.iter()).all(|(a, b)| as_fresh(a, b))
+        !r.assigned
+            && fresh.len() == r.fields.len()
+            && fresh
+                .iter()
+                .zip(r.fields.iter())
+                .all(|(a, b)| a.identical(b) || (!r.load.write_mark && only_blob_flags(a, b)))
     }
 
     /// `Record.LoadFields(Fields)`: on a record that was never fetched it does not read the row (the buffer keeps
