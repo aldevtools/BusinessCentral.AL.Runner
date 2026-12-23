@@ -20,7 +20,10 @@ impl Session {
         let r = rec.borrow();
         let id = system_id_of(t, &r.fields).filter(|_| !r.temporary);
         let version = row_version(t, &r.fields);
-        id.is_some_and(|id| r.row_id.is_some_and(|(v, held)| (version == 0 || v == version) && held != id))
+        id.is_some_and(|id| {
+            r.row_id
+                .is_some_and(|(v, held)| (version == 0 || v == version) && held != id)
+        })
     }
 
     /// Before the write of a `Modify`, `Modify(true)` or `Rename` of `rec` (table `t`), after its events and triggers, also
