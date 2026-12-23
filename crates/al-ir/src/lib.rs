@@ -1838,11 +1838,7 @@ impl Control {
 /// Whether the Key virtual table rows of a table with this `TableType` value were measured for Removed and disabled
 /// keys: none written, Normal and Temporary.
 pub fn key_rows_measured(table_type: Option<&str>) -> bool {
-    table_type.is_none_or(|v| {
-        ["Normal", "Temporary"]
-            .iter()
-            .any(|t| v.trim().eq_ignore_ascii_case(t))
-    })
+    table_type.is_none_or(|v| ["Normal", "Temporary"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)))
 }
 
 /// A key declared with `ObsoleteState = Removed` (see [`Table::removed_keys`]).
