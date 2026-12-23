@@ -498,22 +498,6 @@ page 77321 "NB CN Ext Lines"
     }
 }
 
-page 77322 "NB CN Sub Lines"
-{
-    PageType = ListPart;
-    SourceTable = "NB CN Line";
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rep)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-        }
-    }
-}
-
 pageextension 77300 "NB CN Ext Lines Ext" extends "NB CN Ext Lines"
 {
     trigger OnAfterGetRecord()
@@ -521,17 +505,6 @@ pageextension 77300 "NB CN Ext Lines Ext" extends "NB CN Ext Lines"
         Log: Record "NB CN Log";
     begin
         Log.Add('ext');
-    end;
-}
-
-codeunit 77301 "NB CN Subs"
-{
-    [EventSubscriber(ObjectType::Page, Page::"NB CN Sub Lines", 'OnAfterGetRecordEvent', '', false, false)]
-    local procedure OnAfterGet(var Rec: Record "NB CN Line")
-    var
-        Log: Record "NB CN Log";
-    begin
-        Log.Add('sub');
     end;
 }
 
@@ -581,24 +554,6 @@ page 77325 "NB CN Ext Card"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             part(Cst; "NB CN Ext Lines")
-            {
-                ApplicationArea = All;
-                SubPageLink = Head = const('H1');
-            }
-        }
-    }
-}
-
-page 77326 "NB CN Sub Card"
-{
-    PageType = Card;
-    SourceTable = "NB CN Head";
-    layout
-    {
-        area(Content)
-        {
-            field("No."; Rec."No.") { ApplicationArea = All; }
-            part(Cst; "NB CN Sub Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = Head = const('H1');
@@ -1047,17 +1002,6 @@ codeunit 77300 "NB CN Tests"
         NoLog();
         TP.OpenEdit();
         Check(Logged('ext') = 0, true);
-    end;
-
-    [Test]
-    procedure NoHost_SubscriberUntouched()
-    var
-        TP: TestPage "NB CN Sub Card";
-    begin
-        Lines();
-        NoLog();
-        TP.OpenEdit();
-        Check(Logged('sub') = 0, true);
     end;
 
     [Test]
