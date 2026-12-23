@@ -175,23 +175,16 @@ fn issue_10437_a_dependency_app_has_the_overloads_of_its_own_runtime() {
     assert_ne!(outcome_of(Some((18, 0))), Outcome::Pass);
 }
 
-/// The repro's table is extended (Microsoft's Test Runner adds fields to its own Test Method Line), so an extension that
-/// declares no trigger is measured. One that declares a trigger is not, and neither is a write to its field.
+/// No measured cell of a several-pair `ModifyAll` has a table that a table extension extends, so such a table is not
+/// run, whatever the extension declares.
 #[test]
-fn issue_10437_an_extension_without_triggers_keeps_the_table_measured() {
-    let extended = |members: &str, args: &str| {
-        let call = calling(args).replace(
-            "begin\n        Row.ModifyAll",
-            "begin\n        Row.Insert();\n        Row.ModifyAll",
-        );
-        let extension = format!("tableextension 50493 \"MAP Sema Ext\" extends \"MAP Sema Row\" {{ {members} }}\n");
-        run(&format!("{call}{extension}"), "30.0")[0].1.clone()
-    };
-    let fields = "fields { field(50000; C; Integer) { } }";
-    assert_eq!(extended(fields, "A, 1, B, 2"), Outcome::Pass);
-    assert_ne!(
-        extended(&format!("{fields} trigger OnModify() begin end;"), "A, 1, B, 2"),
-        Outcome::Pass
+fn issue_10437_an_extended_table_is_not_run() {
+    let call = calling("A, 1, B, 2").replace(
+        "begin\n        Row.ModifyAll",
+        "begin\n        Row.Insert();\n        Row.ModifyAll",
     );
-    assert_ne!(extended(fields, "A, 1, C, 2"), Outcome::Pass);
+    assert_eq!(run(&call, "30.0")[0].1, Outcome::Pass);
+    let extension =
+        "tableextension 50493 \"MAP Sema Ext\" extends \"MAP Sema Row\" { fields { field(50000; C; Integer) { } } }\n";
+    assert_ne!(run(&format!("{call}{extension}"), "30.0")[0].1, Outcome::Pass);
 }
