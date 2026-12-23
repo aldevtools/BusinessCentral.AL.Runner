@@ -1,9 +1,0 @@
-# key	entry
-# Main's flagged shapes keep their answer under this entry (main had them under its key-shapes and source-lengths entries); a shape main refused keeps main's refusal unless a measured family of the cited probe holds every fact of the read.
-NBK RFN Tests::Measured_IntKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
-NBK RFN Tests::Measured_IntKeyToCodeInt	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
-NBK RFN Tests::Measured_IntKeyNotBlankToIntCode	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
-NBK RFN Tests::Measured_IntKeyNotBlankToCodeInt	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
-NBK RFN Tests::Measured_CodeKeyToIntCode	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
-NBK RFN Tests::Measured_CodeKeyToCodeInt	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
-NBK RFN Tests::Control_IntKeyToKeyFive	ASSUMED relation-field-no-without-field (corpus PR 1745; main served it under the old entry)
