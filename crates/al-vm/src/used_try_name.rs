@@ -52,6 +52,10 @@ impl Session {
         if caller == base && !event && self.is_test_method(self.frames[base], self.call_stack[base].routine) {
             return Some(pinned(self.routine_at(base).1.name.clone()));
         }
+        // The cells run in a test: a session that runs a plain procedure keeps the unpinned text.
+        if !self.is_test_method(self.frames[base], self.call_stack[base].routine) {
+            return None;
+        }
         let name = self
             .measured_user(user)
             .then(|| self.measured_caller_name(caller))

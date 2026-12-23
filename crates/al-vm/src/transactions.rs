@@ -929,6 +929,9 @@ impl Session {
         if !self.no_transaction() && !self.request_handler_refuses_write(method) {
             return Ok(());
         }
+        if method == RecordOp::Insert && self.isolated_subscriber_in_used_try() {
+            return Ok(());
+        }
         match method {
             RecordOp::Insert
             | RecordOp::Modify

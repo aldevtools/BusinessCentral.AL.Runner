@@ -68,6 +68,19 @@ impl Session {
         }
     }
 
+    /// Whether an isolated subscriber raised in a TryFunction whose result is used makes a write under TransactionModel::None: it has no
+    /// transaction, but the error is the try's (`gate_used_try_write`), not the missing transaction (corpus PR 2514, T6, an Insert).
+    pub(crate) fn isolated_subscriber_in_used_try(&self) -> bool {
+        let in_try = !self.engine.write_in_try_allowed
+            && self.no_transaction()
+            && !self.events.isolated_subscribers.is_empty()
+            && self.used_try_in_this_world();
+        if in_try {
+            assume(Assumption::IsolatedSubscriberOwnTransaction);
+        }
+        in_try
+    }
+
     /// The subscriber [`Session::isolated_subscriber_enter`] pushed (`isolate`) returned: its frame.
     pub(crate) fn isolated_subscriber_leave(&mut self, isolate: bool) -> Option<IsolatedFrame> {
         if !isolate {

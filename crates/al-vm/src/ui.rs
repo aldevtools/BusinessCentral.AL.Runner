@@ -430,9 +430,15 @@ impl Session {
         // An error raised inside a Message or Confirm handler comes out of the dialog call with the test framework's prefix
         // on its code (corpus:"Probe Unhandled Ui"/ErrorInsideHandler_ComesOutOfTheMessageCall_AsTestWrappedDialog: text as raised, code TestWrapped:Dialog). A StrMenu
         // handler's error keeps its own code (corpus:"LT PnC Unhandled Ui"/Handler_Error_StrMenu `Dialog`).
-        // The missing transaction of a write below a request page handler keeps its code too (corpus PR 2504, B1, B2, B4 and B5).
+        // The missing transaction of a write below a request page handler keeps its code too (corpus PR 2504, B1, B2, B4 and B5), as does
+        // a TryFunctionWrite there (corpus PR 2523, S6).
         match result {
-            Err(Signal::Error(e)) if e.code == "DB:BWTMissing" && self.in_request_handler() => {
+            Err(Signal::Error(e))
+                if matches!(
+                    e.code.as_str(),
+                    "DB:BWTMissing" | crate::transactions::TRY_FUNCTION_WRITE
+                ) && self.in_request_handler() =>
+            {
                 assume(Assumption::RequestPageHandlerNoTransaction);
                 Err(Signal::Error(e))
             }

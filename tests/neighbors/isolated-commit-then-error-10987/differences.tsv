@@ -59,3 +59,4 @@ NB Snap Tests::HandlerInsertsTrue	ASSUMED request-page-handler-no-transaction (c
 NB Snap Tests::HandlerTruncates	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_SnapshotTruncate)
 NB Snap Tests::OnInitReport	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_InitReport_Insert_RaisesTransactionStopped)
 NB Snap Tests::PendingInCaller	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_PendingWrite_ReportRun_RaisesTransactionStopped)
+NB IsoMore Tests::None_UsedTryWritesNothing	ASSUMED isolated-subscriber-own-transaction (corpus PR 2514 T6)
