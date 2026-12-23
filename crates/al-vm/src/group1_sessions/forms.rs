@@ -16,10 +16,11 @@
 use super::*;
 
 impl Session {
-    /// The entry forms corpus PR 2446 measured (RECFG1OtherVariable.Codeunit.al `FormSetGroup1`, table 67487): one filter
-    /// or more, each on a field outside the primary key, of type Integer, Boolean, Option, Enum, Code or Date, stored or a
-    /// FlowFilter field, set outside the install session places of [`Group1InstallShape`]. The filter text is the filter engine's (SetRange of one value and from..to, SetFilter with `|`,
-    /// `<>..&<>..` and a wildcard are the measured ones); the gate reads the field, not the text.
+    /// The entry forms corpus PR 2446 measured (RECFG1OtherVariable.Codeunit.al `FormSetGroup1`, table 67487): set by a
+    /// Record variable outside the install session places of [`Group1InstallShape`]; one filter or more, each on a field
+    /// outside the primary key, of type Integer, Boolean, Option, Enum, Code or Date, stored or a FlowFilter field. The
+    /// filter text is the filter engine's (SetRange of one value and from..to, SetFilter with `|`, `<>..&<>..` and a
+    /// wildcard are the measured ones); the gate reads the field, not the text.
     pub(super) fn entry_forms_measured(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
@@ -29,7 +30,8 @@ impl Session {
         };
         // An entry set in the measured places of an app's install session ([`Group1InstallShape`]) keeps main's answer:
         // the probe sets its entries in the test session, and install code runs before every test.
-        e.ends == Ends::Never
+        e.setter == Some(VarKind::Record)
+            && e.ends == Ends::Never
             && !e.filters.is_empty()
             && e.filters.iter().all(|f| {
                 let measured_type = t.fields.get(f.field).is_some_and(|d| {
@@ -48,7 +50,7 @@ impl Session {
     }
 
     /// A call of corpus PR 2446 (assumption `group-one-filter-forms-other-variable`) on a variable that holds no group 1
-    /// filter, while a Record variable's entry in a form of [`Self::entry_forms_measured`] is in group 1: the reader's
+    /// filter, while an entry in a form of [`Self::entry_forms_measured`] is in group 1: the reader's
     /// own filters are all in group 0 (`setrange tag 1..3`, `copyfilters`), its order is the measured one
     /// ([`reader_order_measured`]), and a write runs no code ([`Self::shared_write_runs_no_code`]).
     pub(super) fn forms_read(&self, rec: &Rec, e: &Entry, op: Group1Op, args: &[Value]) -> bool {
@@ -69,8 +71,7 @@ impl Session {
             (Group1Op::Record(RecordOp::CopyFilters), _) => false,
             _ => true,
         };
-        e.setter == Some(VarKind::Record)
-            && own_in_group_0
+        own_in_group_0
             && order
             && source_measured
             && reader.is_some_and(|r| forms_call(r, op, group, args.len()))
@@ -79,8 +80,8 @@ impl Session {
     }
 
     /// SetRange(Field) in group 1 by a Record variable that holds no group 1 filter (`FormTakeBack`): the entry loses the
-    /// filter of that field and keeps the others (a field without a filter there: corpus PR 2583); an entry that loses its last filter stays as taken back, as after
-    /// [`Group1Set::ClearByAnother`].
+    /// filter of that field and keeps the others (a field without a filter there: corpus PR 2583); an entry that loses its
+    /// last filter stays as taken back, as after [`Group1Set::ClearByAnother`].
     pub(super) fn take_back_field(&mut self, table: u32, field: usize) {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
         if let Some(e) = self.global_group1.filters.by_table.get_mut(&table) {

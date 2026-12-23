@@ -712,9 +712,7 @@ impl Session {
                     _ => None,
                 });
                 let pinned = self.entry_pinned(rec, e) && field == e.filters.first().map(|f| f.field);
-                let forms = e.setter == Some(VarKind::Record)
-                    && self.is_al_record_call(method, rec)
-                    && self.entry_forms_measured(rec, e);
+                let forms = self.is_al_record_call(method, rec) && self.entry_forms_measured(rec, e);
                 match field {
                     _ if pinned => Some(Group1Set::ClearByAnother),
                     Some(field) if forms => Some(Group1Set::TakeBackField(field)),
@@ -905,23 +903,20 @@ impl Session {
         {
             return Ok(use_);
         }
-        if shared {
-            if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefMetadataGlobalFilter);
-            }
-            return Ok(Group1Use::Shared {
-                table,
-                filters: entry.filters.clone(),
-                step,
-            });
-        }
         // The filter forms and calls of corpus PR 2446 (merged, not in the pinned corpus yet).
-        if !taken_back
+        let forms = !shared
+            && !taken_back
             && own.is_empty()
             && (step != LoopStep::Next || in_loop())
-            && self.forms_read(rec, entry, op, args)
-        {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
+            && self.forms_read(rec, entry, op, args);
+        if shared || forms {
+            if forms {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable,
+                );
+            } else if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefMetadataGlobalFilter);
+            }
             return Ok(Group1Use::Shared {
                 table,
                 filters: entry.filters.clone(),
