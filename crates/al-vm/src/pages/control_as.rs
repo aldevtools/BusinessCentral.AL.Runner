@@ -1,0 +1,182 @@
+//! What TestField `AsInteger()`, `AsDecimal()`, `AsBoolean()`, `AsDate()`, `AsTime()` and `AsDateTime()` answer or raise for
+//! the value a control holds. It depends on the kind of the value alone: not on what the control is bound to, its page or
+//! how the page was opened (corpus:"LT ASC Var Tests", corpus:"LT ASC Field Tests", corpus:"LT ASC Shape Tests").
+
+use super::error_code;
+use al_builtins::native::{Signal, unsupported};
+use al_builtins::ops;
+use al_builtins::value::{RtType, Value};
+use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
+use std::str::FromStr;
+
+/// The kind of value the client holds for the control, with its name in BC's "Invalid Conversion" text.
+enum Held<'a> {
+    Text(&'a str),
+    Whole(&'static str, i64),
+    Decimal(Decimal),
+    Boolean(bool),
+    Temporal(&'a Value),
+    Duration,
+    Guid,
+}
+
+fn held(v: &Value) -> Option<Held<'_>> {
+    Some(match v {
+        Value::Text(s) | Value::Code(s) => Held::Text(s.as_str()),
+        // The client's text of a formula is without the angle brackets (FormulaSet).
+        Value::DateFormula(s) => Held::Text(s.trim_start_matches('<').trim_end_matches('>')),
+        Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) => Held::Whole("Int32", i64::from(*n)),
+        Value::BigInteger(n) => Held::Whole("Int64", *n),
+        Value::Decimal(d) => Held::Decimal(*d),
+        Value::Boolean(b) => Held::Boolean(*b),
+        Value::Date(..) | Value::Time(_) | Value::DateTime(_) => Held::Temporal(v),
+        Value::Duration(_) => Held::Duration,
+        Value::Guid(_) => Held::Guid,
+        _ => return None,
+    })
+}
+
+fn invalid(source: &str, to: &RtType) -> Signal {
+    let destination = match to {
+        RtType::Integer => "NavInteger",
+        RtType::Decimal => "NavDecimal",
+        RtType::Boolean => "NavBoolean",
+        RtType::Date => "NavDate",
+        _ => "NavTime",
+    };
+    error_code(
+        format!("Invalid Conversion. Source: {source}, Destination: {destination}."),
+        "Argument",
+    )
+}
+
+fn bad_format(text: &str) -> Signal {
+    error_code(
+        format!("The input string '{text}' was not in a correct format."),
+        "AL:Format",
+    )
+}
+
+/// An exception of BC's that no AL code catches, so no test can go on past it.
+fn uncatchable(method: &str) -> Signal {
+    match unsupported::<()>(format!(
+        "{method} on a TestPage control of this type (BC raises an exception no AL code catches)"
+    )) {
+        Err(signal) => signal,
+        Ok(()) => unreachable!("unsupported is always an error"),
+    }
+}
+
+/// .NET's number whitespace.
+fn number_trim(s: &str) -> &str {
+    s.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'))
+}
+
+/// A whole number as AsTime reads it: 0 is `0T`, and `n` is the time `n - 1` milliseconds after midnight.
+fn time_of(n: i64) -> Result<Value, Signal> {
+    const MILLISECONDS_PER_DAY: i64 = 86_400_000;
+    match n {
+        i64::MIN..0 => Err(error_code("The time is not valid.", "InvalidTime")),
+        0..=MILLISECONDS_PER_DAY => Ok(Value::Time(n)),
+        _ => unsupported("AsTime of a number past the last time of a day (not pinned)"),
+    }
+}
+
+fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
+    let trimmed = number_trim(text);
+    let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    let whole = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    match to {
+        RtType::Integer => match trimmed.parse::<i32>() {
+            Ok(n) => Ok(Value::Integer(n)),
+            Err(_) => Err(invalid("String", to)),
+        },
+        RtType::Boolean if trimmed.eq_ignore_ascii_case("true") => Ok(Value::Boolean(true)),
+        RtType::Boolean if trimmed.eq_ignore_ascii_case("false") => Ok(Value::Boolean(false)),
+        RtType::Boolean | RtType::Date => Err(invalid("String", to)),
+        RtType::Time => match trimmed.parse::<i32>() {
+            Ok(n) => time_of(i64::from(n)),
+            Err(_) if whole => Err(error_code(
+                "Value was either too large or too small for an Int32.",
+                "AL:Overflow",
+            )),
+            Err(_) => Err(bad_format(text)),
+        },
+        RtType::Decimal => {
+            if whole {
+                if let Ok(d) = Decimal::from_str(trimmed) {
+                    return Ok(Value::Decimal(d));
+                }
+            }
+            // The rejected texts with a digit that are measured hold a letter (an exponent, a date formula), a time's
+            // colon, or a date's slashes or inner hyphens. Any other is left unanswered.
+            match ops::convert(original, to) {
+                Ok(d) => Ok(d),
+                Err(_)
+                    if !text.bytes().any(|b| b.is_ascii_digit())
+                        || text.bytes().any(|b| b.is_ascii_alphabetic() || matches!(b, b':' | b'/'))
+                        || digits.contains('-') =>
+                {
+                    Err(bad_format(text))
+                }
+                Err(_) => unsupported("AsDecimal of a Text control whose text has digits but is no number (not pinned)"),
+            }
+        }
+        _ => Err(uncatchable("AsDateTime")),
+    }
+}
+
+/// `v`, the value of a control, as the type `to` its As* method returns.
+pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
+    let Some(kind) = held(&v) else {
+        return ops::convert(v, to);
+    };
+    match (kind, to) {
+        (Held::Temporal(_), RtType::Integer) => Err(uncatchable("AsInteger")),
+        (Held::Temporal(_), RtType::Decimal) => Err(uncatchable("AsDecimal")),
+        (Held::Temporal(_), RtType::Boolean) => Err(invalid("DateTime", to)),
+        // A time has no date and a date or a date time no time, blank aside.
+        (Held::Temporal(Value::Time(t)), RtType::Date) | (Held::Temporal(Value::DateTime(t)), RtType::Date) => {
+            match t {
+                0 => Ok(Value::default_for(to)),
+                _ => Err(error_code("The date is not valid.", "DateInvalid")),
+            }
+        }
+        (Held::Temporal(Value::Date(t, _)), RtType::Time) => match t {
+            0 => Ok(Value::default_for(to)),
+            _ => Err(error_code("The time is not valid.", "InvalidTime")),
+        },
+        (Held::Temporal(Value::DateTime(t)), RtType::Time) => match t {
+            0 => Ok(Value::default_for(to)),
+            _ => Err(error_code("The time is not valid.", "InvalidTime")),
+        },
+        (Held::Temporal(_), _) => ops::convert(v, to),
+        (_, RtType::DateTime) => Err(uncatchable("AsDateTime")),
+        (Held::Text(text), _) => {
+            let text = text.to_string();
+            text_as(&text, to, v)
+        }
+        (Held::Duration, _) => Err(invalid("TimeSpan", to)),
+        (Held::Guid, _) => Err(invalid("Guid", to)),
+        (Held::Boolean(b), RtType::Integer) => Ok(Value::Integer(i32::from(b))),
+        (Held::Boolean(b), RtType::Decimal) => Ok(Value::Decimal(Decimal::from(u8::from(b)))),
+        (Held::Boolean(b), RtType::Time) => time_of(i64::from(b)),
+        (Held::Boolean(_), RtType::Date) => Err(invalid("Boolean", to)),
+        (Held::Whole(source, _), RtType::Boolean) => Err(invalid(source, to)),
+        (Held::Whole(_, n), RtType::Time) => time_of(n),
+        // A decimal is rounded to a whole number first, a half to the even neighbor (Dec25, Dec27, Dec35, DecNegative,
+        // DecThousand).
+        (Held::Decimal(d), RtType::Integer | RtType::Time) => {
+            let whole = d.round();
+            match (whole.to_i32(), to) {
+                (Some(n), RtType::Integer) => Ok(Value::Integer(n)),
+                // A negative number that rounds to 0 is not measured.
+                (Some(n), _) if n != 0 || !d.is_sign_negative() || d.is_zero() => time_of(i64::from(n)),
+                _ => ops::convert(v, to),
+            }
+        }
+        (Held::Decimal(_), RtType::Boolean | RtType::Date) => Err(invalid("Decimal", to)),
+        _ => ops::convert(v, to),
+    }
+}

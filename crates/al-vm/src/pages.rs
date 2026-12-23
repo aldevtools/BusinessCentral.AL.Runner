@@ -319,6 +319,7 @@ mod ext_validate_part_reads;
 mod factbox_part_editable;
 mod failed_step_blank;
 mod fn_controls;
+mod control_as;
 mod format;
 mod format_procedure;
 mod format_type11;

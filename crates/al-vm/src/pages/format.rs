@@ -146,6 +146,16 @@ impl Session {
 
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
+            // AsDateTime of a field that holds no date or time raises on a page with no row what no AL code catches
+            // (corpus:"LT ASC Shape Tests", TestField_As_EmptyListTextEmpty has no AsDateTime cell).
+            let temporal = self
+                .control_field(st, idx)
+                .is_some_and(|f| matches!(f.ty, RtType::Date | RtType::Time | RtType::DateTime));
+            if matches!(to, RtType::DateTime) && !temporal {
+                return unsupported(
+                    "AsDateTime on a TestPage control of this type (BC raises an exception no AL code catches)",
+                );
+            }
             return Ok(Value::default_for(to));
         }
         if let Some(answer) = self.failed_step_as(st, idx, to) {
@@ -156,22 +166,7 @@ impl Session {
             _ => rfn::ControlRead::Other,
         };
         let v = self.control_value_read(st, idx, read)?;
-        // AsDecimal of a Text control that holds no number: '', ' ' and a word raise AL:Format naming the text
-        // (corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_BlankZeroControlAndEmptyText, corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_TextControlWithNumberAndNonNumber). A text with digits that does not convert is not pinned.
-        if let (RtType::Decimal, Value::Text(t)) = (to, &v) {
-            let t = t.to_string();
-            return match ops::convert(v, to) {
-                Ok(d) => Ok(d),
-                Err(_) if !t.chars().any(|c| c.is_ascii_digit()) => Err(error_code(
-                    format!("The input string '{t}' was not in a correct format."),
-                    "AL:Format",
-                )),
-                Err(_) => {
-                    unsupported("AsDecimal of a Text control whose text has digits but is no number (not pinned)")
-                }
-            };
-        }
-        ops::convert(v, to)
+        super::control_as::control_value_as(v, to)
     }
 
     /// A control bound to the page's record reads blank when the page shows no row: whatever its
