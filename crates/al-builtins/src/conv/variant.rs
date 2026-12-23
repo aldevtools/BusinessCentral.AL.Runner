@@ -61,8 +61,14 @@ pub const AT_ASSIGNMENT: i32 = 1 << 12;
 /// The code of `Variant.Into#1` for a Variant used as an AL condition (`if V then`, `while`, `until`, `not V`).
 pub const AS_CONDITION: i32 = 1 << 13;
 
-fn into(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let v = a.first().cloned().unwrap_or(Value::Null);
+    let held = matches!(v, Value::CaptionedOption(_));
+    super::option_field_variant::conversion_error(ctx.language(), held, into_slot(v, a))
+}
+
+/// `v` into the slot the second argument of `Variant.Into#1` names.
+fn into_slot(v: Value, a: &[Value]) -> Result<Value, Signal> {
     let code = match a.get(1) {
         Some(Value::Integer(c)) => *c,
         _ => return Ok(v),

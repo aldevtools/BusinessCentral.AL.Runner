@@ -153,6 +153,18 @@ pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
     }
 }
 
+/// `result`, the conversion of a Variant into a typed slot; `held`: the Variant held a captioned Option field. The text of
+/// the TypeConversion error in another language than 1033 is in no pinned corpus case (BC translates it: corpus PR 2594,
+/// localization/app-xliff/TranslatedOptionSwitchDa.al), so the English text is refused there.
+pub(super) fn conversion_error(language: i32, held: bool, result: Result<Value, Signal>) -> Result<Value, Signal> {
+    match result {
+        Err(Signal::Error(e)) if held && language != 1033 && e.code == "TypeConversion" => unsupported(
+            "the TypeConversion error of an Option field's value in a Variant in another language than 1033 (its text is not pinned)",
+        ),
+        other => other,
+    }
+}
+
 /// Whether builtin `name` reads its arguments as [`read_text`] gives them: `StrSubstNo`, `Error` and `Message`, which put
 /// them into a text.
 pub(super) fn reads_text(name: &str) -> bool {
@@ -336,6 +348,15 @@ mod tests {
 
     fn text(s: &str) -> Value {
         Value::Text(s.into())
+    }
+
+    #[test]
+    fn a_conversion_error_of_a_held_field_is_refused_in_another_language() {
+        let raised = || crate::native::raise::<Value>("x", "TypeConversion");
+        let refused = |r: Result<Value, Signal>| matches!(r, Err(Signal::Unsupported(_)));
+        assert!(refused(conversion_error(1030, true, raised())));
+        assert!(!refused(conversion_error(1033, true, raised())));
+        assert!(!refused(conversion_error(1030, false, raised())));
     }
 
     #[test]
