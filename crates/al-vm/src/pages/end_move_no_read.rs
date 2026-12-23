@@ -44,7 +44,7 @@ impl Session {
                 s.cursor,
                 s.draft,
                 s.dirty,
-                s.view_read_to_end,
+                s.window.read_to_end,
             )
         };
         let at = match how {

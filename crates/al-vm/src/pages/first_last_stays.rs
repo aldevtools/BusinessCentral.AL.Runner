@@ -761,7 +761,7 @@ impl Session {
         }
         let key = self.row_key(&self.page_rec(c))?;
         let s = c.borrow();
-        let on_first = s.window_from_start
+        let on_first = s.window.from_start
             && s.cursor == Cursor::Row
             && s.window.first().is_some_and(|w| Self::same_key(&w.key, &key));
         Ok(!s.window.is_empty() && !on_first)

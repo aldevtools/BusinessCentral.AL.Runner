@@ -1,0 +1,10 @@
+{
+  "id": "6c1d0a4e-3b52-4f7e-8a19-5e2f7c9d8116",
+  "name": "Neighbors report InherentPermissions round 16",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 51500, "to": 51599 }]
+}

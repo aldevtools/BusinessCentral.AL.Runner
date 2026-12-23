@@ -81,7 +81,7 @@ impl Session {
         let r = self.populate_window(part);
         let mut p = part.borrow_mut();
         p.landing_first = false;
-        p.window_from_start = true;
+        p.window.from_start = true;
         r
     }
 
@@ -114,8 +114,8 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(part);
-        let rows = self.view_rows(&rec, Self::WINDOW)?;
-        if rows.len() >= Self::WINDOW {
+        let rows = self.view_rows(&rec, load_size())?;
+        if fills_a_load(rows.len()) {
             return Ok(false);
         }
         let Some(first) = rows.first() else {
