@@ -606,12 +606,32 @@ impl Session {
                         "Could not process node {}. The following error occurred: {}",
                         n.xml_name, e.message
                     );
+                    // GetLastErrorCode names the export as the raiser (corpus XpRtEmpty.al): `XmlPortNodeProcess:Dialog` and
+                    // `XmlPortNodeProcess:MissingUIHandler`, the result of the call used or not.
+                    e.code = format!("XmlPortNodeProcess:{}", e.code);
                 }
                 inst.borrow_mut().xp_text.push((XP_NODE_FAILED, kind.mark().into()));
                 Err(Signal::Error(e))
             }
             other => other,
         }
+    }
+
+    /// What the stream holds after a trigger ended the export: the elements written before it, each one complete and closed
+    /// (the failing line is left out); the declaration alone, without a line end, when the root's own trigger failed
+    /// (corpus XpRtEmpty.al, both encodings).
+    pub(super) fn xp_write_partial(blob: &al_builtins::stream::BlobRef, rows: &[Elem], utf8: bool) {
+        let encoding = if utf8 { "UTF-8" } else { "UTF-16" };
+        let mut text = al_builtins::xmlport::serialize_roots(rows, encoding);
+        if rows.is_empty() {
+            text.truncate(text.len() - "\r\n".len());
+        }
+        let bytes = if utf8 {
+            text.into_bytes()
+        } else {
+            al_builtins::xmlport::utf16_bom_bytes(&text)
+        };
+        al_builtins::stream::write_bytes(blob, &bytes);
     }
 
     /// Whether a trigger of the export on `inst` ended in an error that `xp_export_node_failed` answers.

@@ -690,6 +690,14 @@ const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 /// the caller's.
 const XP_LINK_GROUP: i32 = 4;
 
+/// The filter group of the link of linked element `n` where it is ANDed with the passed record's filters: below a measured
+/// root-with-lines element (`xp_link_filter`). `None`: the link replaces the filter of the record's current group.
+fn link_group(schema: &Schema, n: &ir::XmlNode) -> Option<i32> {
+    n.link_node
+        .filter(|&l| shape::zero_once_root_with_lines(schema, l))
+        .map(|_| XP_LINK_GROUP)
+}
+
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;
 
