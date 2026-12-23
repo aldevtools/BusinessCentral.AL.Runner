@@ -1947,17 +1947,12 @@ impl Session {
                 let database_blobs = Self::renamed_database_blobs(rec, &old);
                 // More values than the primary key has fields (corpus:"LT RfT Write"/Rename_Variants `rename_too_many`).
                 if args.len() > t.keys[0].len() {
-                    return Err(Signal::Error(Box::new(AlError {
-                        message: "The number of field arguments does not match the primary key size.".into(),
-                        code: "RenameArgument".into(),
-                        call_stack: String::new(),
-                        ..Default::default()
-                    })));
+                    return Err(self.rename_argument_count_error());
                 }
                 for (n, &field) in t.keys[0].iter().enumerate() {
                     let ty = t.fields[field].ty.clone();
                     if let Some(v) = args.get(n) {
-                        new[field] = ops::convert(v.clone(), &ty)?;
+                        new[field] = self.rename_argument(v, &ty)?;
                     }
                 }
                 self.refuse_selected_company_rename(rec.borrow().temporary, &t, &old, &new)?;

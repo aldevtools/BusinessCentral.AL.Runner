@@ -63,8 +63,6 @@ evaluate-record-id-unknown-table-number
 evaluate-short-date-rejected-last-error
 ext-request-control-unshown-base-variable
 ext-request-trigger-order
-ext-validate-variable-control-after-property-reads
-ext-validate-variable-control-page-types
 failed-insert-system-id-temp-and-with-id
 feature-key-rows-container-measured
 fieldref-option-text
@@ -133,9 +131,7 @@ list-new-line-extra-code-factbox
 list-new-line-save-record-repro
 list-new-line-writes-other-table
 list-next-onto-last-held-row-reads-on
-list-open-full-window-rows-before
 list-previous-on-top-held-row-close-code-reads-first
-list-previous-on-top-held-row-steps-up
 list-reopen-after-mode-switch
 list-resources-names-order
 list-search-json
@@ -168,7 +164,6 @@ part-left-view-test-filter
 part-link-again-after-host-refill
 part-opened-view-at-host-open
 part-opened-view-without-update
-part-refill-from-host-variable
 part-update-first-row-find-forward
 part-view-kept-at-host-move
 partner-login-azure-ad-subscribers
@@ -221,7 +216,6 @@ transaction-type-set-after-start
 transferfields-removed-field
 transferfields-removed-source
 tree-validate-view-refresh
-typed-new-host-unlinked-part-visible-saves
 unassigned-setters
 update-report-by-session-type
 update-report-library-in-asserterror

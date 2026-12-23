@@ -811,7 +811,15 @@ fn moved_blob(
     };
     let Some(cell) = cell else { return Ok(v) };
     Ok(Value::Blob(match cell {
-        Cell::Copy => cell_copy(b),
+        Cell::Copy => {
+            let copy = cell_copy(b);
+            // Record.Copy and a by-value parameter of a temporary row nobody loaded: Insert and Modify do not write that Blob
+            // (`records/blob_saves.rs`; BlobInsertUnloadedTempForms.al H_Copy, H_ByValue; BlobModifyUnloadedTemp.al Other_Copy_*).
+            if matches!(how, BlobMove::RecordCopy { .. } | BlobMove::RecordByValue { .. }) {
+                copy.borrow_mut().temp_read = b.borrow().temp_read;
+            }
+            copy
+        }
         Cell::Unread => new_blob(),
         Cell::UnreadRow => copy_blob_db_row_of(b, uncompressed),
     }))

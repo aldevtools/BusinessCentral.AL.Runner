@@ -1,2 +1,0 @@
-# The strict-order walk runs every codeunit in one chain (chain_walk.rs).
---strict-order

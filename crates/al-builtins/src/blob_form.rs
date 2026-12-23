@@ -425,7 +425,7 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            29,
+            28,
             "every field of the set buffer but `live_view` is apart from a new one's: {all:?}"
         );
     }
