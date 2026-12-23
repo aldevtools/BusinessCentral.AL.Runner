@@ -1,16 +1,20 @@
-//! A part without a source table that asks for its own `CurrPage.Update` from a procedure an action or a control's OnValidate
-//! of its host calls (al-runner issue 10340). The part has no Rec, so `keep_part_view` keeps no view for it and sends it here.
-//! On BC the Update runs no trigger of the part or the host, and the part shows the globals its procedure set; a part's
-//! OnAfterGetCurrRecord runs once after the action, as after any action (corpus testpage/parts/NoSrcPartOwnUpdate.al:535
-//! PartWithAGCR_ActionPartUpdateFalse_AGCROnceAfterAction). That answer is served under assumption
-//! `sourceless-part-own-update` only for the pages of a measured cell, line for line as `pinned_body.rs` renders them, and
-//! only on the routes and asks measured on those pages; every other shape is refused. The probe's hidden part (cell 13,
-//! NoSrcPartOwnUpdate.al:481) never reaches this gate: `keep_part_view` returns before it, so that cell passes unflagged.
+//! A part without a source table that asks for its own `CurrPage.Update` while an action or a control's OnValidate of its
+//! top-level host runs: a procedure the host's action, its control's OnValidate or a row trigger rerun after the action calls
+//! (al-runner issues 10340 and 10372). The part has no Rec, so `keep_part_view` keeps no view for it and sends it here. On
+//! BC the Update runs no trigger of the part or the host, and the part shows the globals its procedure set; a part's
+//! OnAfterGetCurrRecord runs once after the action, as after any action (corpus testpage/parts/NoSrcPartOwnUpdate.al
+//! PartWithAGCR_ActionPartUpdateFalse_AGCROnceAfterAction). An ask during the open or a host move never reaches this gate.
 //!
-//! The cells: the probe of corpus PR 1980, testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 "TP NSU Own Update
-//! Tests") with its pages in NoSrcPartOwnUpdatePages.al, and the reporter's repro of issue 10340, whose evidence is the
-//! reporter's run on a Business Central container (the issue's bc-container.txt: the part shows the row's message). Name
-//! slots of the reporter's cell: `«T»` the host's table, `«P»` the part page. Entry point:
+//! Served under assumption `sourceless-part-own-update`, two ways (`no_source_part_own_update`):
+//! - the pages of a measured cell, line for line as `pinned_body.rs` renders them, on the routes and asks measured on those
+//!   pages (`cells`): the probe of corpus PR 1980, testpage/parts/NoSrcPartOwnUpdate.al (codeunit 62470 "TP NSU Own Update
+//!   Tests") with its pages in NoSrcPartOwnUpdatePages.al, and the reporter's repro of issue 10340, whose evidence is the
+//!   reporter's run on a Business Central container (the issue's bc-container.txt). Name slots of the reporter's cell:
+//!   `«T»` the host's table, `«P»` the part page. A control's OnValidate is served only this way;
+//! - an action's ask on other pages, in the shape the cells of corpus PRs 1980, 2427 and 2512 agree on
+//!   (`measured_shape`).
+//!
+//! The probe's hidden part (cell 13) never reaches this gate: `keep_part_view` returns before it. Entry point:
 //! `Session::no_source_part_own_update` (by `keep_part_view`).
 
 use super::page_run_close::PageRunCall::{self, StaticWithRecord, StaticWithoutRecord, VariableRunOnly};
@@ -483,6 +487,48 @@ fn cells() -> Vec<Cell> {
     ]
 }
 
+/// The routes on which an action's ask is measured on a host of page type `page_type` (lower case, empty when the page
+/// states none), over a table or not.
+fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
+    use Route::{Edit, Modal, New, Trapped, View};
+    match (page_type, has_source) {
+        // ListHost (View), ListHostOpenEdit, ListHostOpenNew, the Trapped*ListHost cells, ModalListHost.
+        ("list", true) => &[
+            View,
+            Edit,
+            New,
+            Trapped(StaticWithoutRecord),
+            Trapped(StaticWithRecord),
+            Trapped(VariableRunOnly),
+            Modal,
+        ],
+        // CardHostNoTrigger (View) and the Card_* cells.
+        ("card", true) => &[
+            View,
+            Edit,
+            New,
+            Trapped(StaticWithRecord),
+            Trapped(VariableRunOnly),
+            Modal,
+        ],
+        // DocHost (View) and the Doc_* cells. OpenNew is not measured on a Document with an action.
+        ("document", true) => &[View, Edit, Trapped(StaticWithRecord), Trapped(VariableRunOnly), Modal],
+        // ListPlusHost, WorksheetHost, NoPageTypeHost, NavigateHost_ActionPartUpdate_NextKeepsText.
+        ("listplus" | "worksheet" | "navigatepage" | "", true) => &[View],
+        // NoSrcCardHost, NoSrcListHost, NoSrcNoPageTypeHost.
+        ("card" | "list" | "", false) => &[View],
+        _ => &[],
+    }
+}
+
+/// The row and find triggers no page shown as a part, at any depth below the host, may declare in `measured_shape`.
+const ROW_TRIGGERS: [&str; 4] = [
+    "onaftergetcurrrecord",
+    "onaftergetrecord",
+    "onfindrecord",
+    "onnextrecord",
+];
+
 /// What asked for the part's Update now: the action of `name`, or a host control's OnValidate.
 enum Asked {
     Action(String),
@@ -504,24 +550,80 @@ impl Session {
     /// the module): served when the pages are a measured cell's and the route and the ask are measured on them; refused
     /// otherwise.
     pub(in crate::pages) fn no_source_part_own_update(&mut self, part: &St, host: &St) -> Result<(), Signal> {
-        let Some(runs) = self.no_source_part_cell(part, host) else {
-            return unsupported(format!(
-                "CurrPage.Update of a part without a source table, asked from its host, on pages no cell of {PROBE} or \
-                 the reporter's repro measures (al-runner issue 10340)"
-            ));
-        };
-        let measured = match (Self::no_source_part_route(host), self.no_source_part_asked(host)) {
-            (Some(route), Some(asked)) => runs.iter().any(|&(r, ask)| r == route && ask.is(&asked)),
+        let route = Self::no_source_part_route(host);
+        let asked = self.no_source_part_asked(host);
+        let cell = match (route, &asked, self.no_source_part_cell(part, host)) {
+            (Some(route), Some(asked), Some(runs)) => runs.iter().any(|&(r, ask)| r == route && ask.is(asked)),
             _ => false,
         };
-        if !measured {
+        let shape = matches!(asked, Some(Asked::Action(_)))
+            && route.is_some_and(|route| self.measured_shape(part, host, route));
+        if !cell && !shape {
             return unsupported(format!(
-                "CurrPage.Update of a part without a source table, asked from its host on a route or from an action or \
-                 control the cell of these pages does not measure ({PROBE}; al-runner issue 10340)"
+                "CurrPage.Update of a part without a source table, asked from its host, in a shape no cell of {PROBE} or \
+                 the reporter's repro measures (al-runner issue 10372)"
             ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate);
         Ok(())
+    }
+
+    /// Whether an action's ask of `part` on `host`, opened on `route`, is in the shape the cells agree on, whatever the
+    /// pages' code is:
+    /// - a CardPart with no parts of its own;
+    /// - no part below the host, at any depth and this one included, with a row or find trigger or an event subscriber
+    ///   (such a part is served only as a measured cell's pages);
+    /// - the part shown when the host opened, or, on a Document after OpenEdit, shown later (NST_ExtDoc_AGCR_UpdFalse_
+    ///   GoTo_PartFollowsRow);
+    /// - a host page type, source and route of `routes`;
+    /// - a host with no OnAfterGetRecord (BC shows a part that trigger updates later than this runner does,
+    ///   NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow), no OnFindRecord or OnNextRecord (BC reruns them after the action), no
+    ///   event subscriber, and no OnAfterGetCurrRecord from a page extension but on a Document (this runner reruns a List
+    ///   host's on First(), ExtAGCRListHost_ActionPartUpdateFalse_ExtAGCROnceAfterAction).
+    fn measured_shape(&mut self, part: &St, host: &St, route: Route) -> bool {
+        let (shown, hidden) = {
+            let h = host.borrow();
+            let is_part = |(_, c): &(usize, St)| Rc::ptr_eq(c, part);
+            (h.parts.iter().any(is_part), h.hidden_parts.iter().any(is_part))
+        };
+        if !shown && !hidden {
+            return false;
+        }
+        let engine = self.engine();
+        let host_object = host.borrow().object as usize;
+        let host_type = engine.object_facts[host_object].page_type_lower();
+        let part_type = engine.object_facts[part.borrow().object as usize].page_type_lower();
+        if part_type != "cardpart" || page_of(&engine, part).controls.iter().any(|c| c.part_page.is_some()) {
+            return false;
+        }
+        if hidden && (host_type, route) != ("document", Route::Edit) {
+            return false;
+        }
+        if !routes(host_type, self.has_source(host)).contains(&route) {
+            return false;
+        }
+        let ext_curr_rec = page_of(&engine, host)
+            .ext_triggers
+            .iter()
+            .any(|(n, _, _)| n == "onaftergetcurrrecord");
+        if (ext_curr_rec && host_type != "document")
+            || engine.events.any_subscriber_of(host_object)
+            || ["onaftergetrecord", "onfindrecord", "onnextrecord"]
+                .iter()
+                .any(|t| self.declares_or_ext_declares(host, t))
+        {
+            return false;
+        }
+        let mut below = parts_of(host);
+        while let Some(p) = below.pop() {
+            if engine.events.any_subscriber_of(p.borrow().object as usize)
+                || ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(&p, t))
+            {
+                return false;
+            }
+            below.extend(parts_of(&p));
+        }
+        true
     }
 
     /// The routes and asks of the cell whose pages `host` and its parts are, `part` one of its direct parts; `None` when they
@@ -582,6 +684,16 @@ impl Session {
             _ => None,
         }
     }
+}
+
+/// The pages `page` shows or hides as parts.
+fn parts_of(page: &St) -> Vec<St> {
+    let page = page.borrow();
+    page.parts
+        .iter()
+        .chain(&page.hidden_parts)
+        .map(|(_, c)| c.clone())
+        .collect()
 }
 
 /// Whether page `host_object` with part pages `part_objects` (in control order) over `table` read as `cell`: each page and
