@@ -56,6 +56,16 @@ table 50154 "Shared Wide"
     local procedure OnBiz()
     begin
     end;
+
+    procedure Int()
+    begin
+        OnInt();
+    end;
+
+    [InternalEvent(false)]
+    local procedure OnInt()
+    begin
+    end;
 }
 
 table 50155 "Shared Internal"
@@ -101,6 +111,26 @@ tableextension 50156 "Shared Wide Ext" extends "Shared Wide"
 
     [IntegrationEvent(false, false)]
     local procedure OnExtPing()
+    begin
+    end;
+
+    procedure ExtBiz()
+    begin
+        OnExtBiz();
+    end;
+
+    [BusinessEvent(false)]
+    local procedure OnExtBiz()
+    begin
+    end;
+
+    procedure ExtInt()
+    begin
+        OnExtInt();
+    end;
+
+    [InternalEvent(false)]
+    local procedure OnExtInt()
     begin
     end;
 }

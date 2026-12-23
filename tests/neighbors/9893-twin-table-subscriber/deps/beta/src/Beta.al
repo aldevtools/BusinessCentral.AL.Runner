@@ -56,6 +56,16 @@ table 50102 "Shared Wide"
     local procedure OnBiz()
     begin
     end;
+
+    procedure Int()
+    begin
+        OnInt();
+    end;
+
+    [InternalEvent(false)]
+    local procedure OnInt()
+    begin
+    end;
 }
 
 table 50103 "Shared Internal"

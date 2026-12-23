@@ -7,6 +7,9 @@ Twin Table More Tests::PingThreeTwins	PINNED corpus:"LT SN Own Ns Tests" (the nu
 Twin Table More Tests::BusinessEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, a BusinessEvent of a twin)
 Twin Table More Tests::InsertEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, OnAfterInsertEvent of Insert(true))
 Twin Table More Tests::TableExtensionEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, an event of a table extension of the twin)
+Twin Table More Tests::InternalEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, an InternalEvent of a twin)
+Twin Table More Tests::TableExtensionBusinessEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, a BusinessEvent of a table extension of the twin)
+Twin Table More Tests::TableExtensionInternalEventOfTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnAlphaTests.al, an InternalEvent of a table extension of the twin)
 Twin Table More Tests::InternalTwin	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnDeltaTests.al, an Access = Internal twin)
 Twin Table Own Using Tests::PingOwnNamespaceOverUsing	ASSUMED subscriber-publisher-table-twins (corpus PR 2378: TwTableOwnGammaUsingBetaTests.al, own namespace over a using)
 Twin Table Refused Tests::ModifyEventOfTwin	REFUSED event onaftermodifyevent: codeunit "Twin Table Refused Tests".OnModify subscribes to "Shared Wide"

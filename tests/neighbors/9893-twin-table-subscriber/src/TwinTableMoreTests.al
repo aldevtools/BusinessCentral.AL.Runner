@@ -72,6 +72,47 @@ codeunit 50157 "Twin Table More Tests"
     end;
 
     [Test]
+    procedure InternalEventOfTwin()
+    var
+        Row: Record Neighbor.Alpha."Shared Wide";
+        Other: Record Neighbor.Beta."Shared Wide";
+    begin
+        Log := '';
+        BindSubscription(this);
+        Row.Int();
+        Other.Int();
+        UnbindSubscription(this);
+        if Log <> 'int;' then
+            Error('log: %1', Log);
+    end;
+
+    [Test]
+    procedure TableExtensionBusinessEventOfTwin()
+    var
+        Row: Record Neighbor.Alpha."Shared Wide";
+    begin
+        Log := '';
+        BindSubscription(this);
+        Row.ExtBiz();
+        UnbindSubscription(this);
+        if Log <> 'extbiz;' then
+            Error('log: %1', Log);
+    end;
+
+    [Test]
+    procedure TableExtensionInternalEventOfTwin()
+    var
+        Row: Record Neighbor.Alpha."Shared Wide";
+    begin
+        Log := '';
+        BindSubscription(this);
+        Row.ExtInt();
+        UnbindSubscription(this);
+        if Log <> 'extint;' then
+            Error('log: %1', Log);
+    end;
+
+    [Test]
     procedure InternalTwin()
     var
         Row: Record Neighbor.Alpha."Shared Internal";
@@ -114,5 +155,23 @@ codeunit 50157 "Twin Table More Tests"
     local procedure OnInternalPing()
     begin
         Log += 'internal;';
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Shared Wide", OnInt, '', false, false)]
+    local procedure OnInt()
+    begin
+        Log += 'int;';
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Shared Wide", OnExtBiz, '', false, false)]
+    local procedure OnExtBiz()
+    begin
+        Log += 'extbiz;';
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Shared Wide", OnExtInt, '', false, false)]
+    local procedure OnExtInt()
+    begin
+        Log += 'extint;';
     end;
 }
