@@ -57,7 +57,6 @@ impl Session {
                 from: first - 1,
                 to,
                 insert_value_read: (measured, rv.sent_by, first == last, read) == (true, SentBy::Modify, true, true),
-                alone: first == last,
                 committed_at: 0,
             });
         }
@@ -254,14 +253,15 @@ impl Session {
         }
     }
 
-    /// Whether `restamped_find` serves the find of buffer `r` on table `t` although the table holds a restamped row, through
-    /// the assumption `restamped-committed-find` (corpus PR 2355, RowVersionCommittedRestampedFind.al: a committed restamped
-    /// row R is an ordinary row found by its row version). BC's row version of R lies in [R's Insert version, `committed_at`]
-    /// (`mark0/R` less, `mark1 at least R`; the cells `>other` and `<other`, R after the other table's row, place it above rows this
-    /// runtime stamps after the Insert, which no bound inside the span can tell apart: those finds keep the refusal). This runtime's
-    /// answer is BC's when the span holds exactly one noted row, the row is alone in its send and committed, every filter on
-    /// SystemRowVersion answers the same for every version of the span (`constant_on`), and a sort on the row version has no
-    /// other row in the span to be ordered against.
+    /// Whether `restamped_find` serves the find of buffer `r` on table `t` although the table holds restamped rows, through
+    /// the assumption `restamped-committed-find` (corpus PR 2355, RowVersionCommittedRestampedFind.al and
+    /// RowVersionCommittedRestampedMany.al: a committed restamped row R is an ordinary row found by its row version, and
+    /// restamped rows of one send keep their Insert order). BC's row version of R lies in [R's Insert version,
+    /// `committed_at`] (`mark0/R` less, `mark1 at least R`; the cells `>other` and `<other`, R after the other table's row,
+    /// place it above rows this runtime stamps after the Insert, which no bound inside the span can tell apart: those finds
+    /// keep the refusal). This runtime's answer is BC's when every restamped row the table holds is committed, every filter on
+    /// SystemRowVersion answers the same for every version of each row's span (`constant_on`), and a sort on the row version
+    /// has no row that is not restamped in any span to be ordered against.
     fn committed_find_served(&self, cx: &AccessContext, t: &TableDef, r: &RecordState) -> Result<bool, Signal> {
         let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
             return Ok(false);
@@ -274,27 +274,27 @@ impl Session {
                 _ => None,
             })
             .collect();
-        let mut held = versions.iter().copied().filter(|&v| self.restamped(t.object, v, false));
-        let (Some(v), None) = (held.next(), held.next()) else {
-            return Ok(false);
-        };
-        let mut notes = self
-            .restamped_rows
-            .iter()
-            .filter(|x| x.table == t.object && x.from < v && v <= x.to);
-        let (Some(note), None) = (notes.next(), notes.next()) else {
-            return Ok(false);
-        };
-        let hi = note.committed_at;
-        if (note.alone, hi >= v) != (true, true) {
-            return Ok(false);
+        let mut spans = Vec::new();
+        for &v in versions.iter().filter(|&&v| self.restamped(t.object, v, false)) {
+            let mut hi = None;
+            for x in &self.restamped_rows {
+                if x.table != t.object || !(x.from < v && v <= x.to) {
+                    continue;
+                }
+                if x.committed_at < v {
+                    return Ok(false);
+                }
+                hi = hi.max(Some(x.committed_at));
+            }
+            let Some(hi) = hi else {
+                return Ok(false);
+            };
+            spans.push((v, hi));
         }
         let on_version = |f: &&FieldFilter| self.shows_row_version(t, f.field);
-        let filters_served = r
-            .filters
-            .iter()
-            .filter(on_version)
-            .all(|f| t.fields[f.field].id == ROW_VERSION && constant_on(&f.expr, v, hi + 1));
+        let filters_served = r.filters.iter().filter(on_version).all(|f| {
+            t.fields[f.field].id == ROW_VERSION && spans.iter().all(|&(v, hi)| constant_on(&f.expr, v, hi + 1))
+        });
         let sorted_served = t.keys.get(r.key).is_none_or(|k| {
             let on_row_version = |&&p: &&usize| self.shows_row_version(t, p);
             let sorted = k.iter().any(|p| on_row_version(&p));
@@ -302,7 +302,9 @@ impl Session {
                 || k.iter()
                     .filter(|p| on_row_version(p))
                     .all(|&p| t.fields[p].id == ROW_VERSION)
-                    && versions.iter().all(|&w| w == v || !(v < w && w <= hi))
+                    && versions.iter().all(|&w| {
+                        self.restamped(t.object, w, false) || spans.iter().all(|&(v, hi)| !(v < w && w <= hi))
+                    })
         });
         Ok(filters_served && sorted_served)
     }

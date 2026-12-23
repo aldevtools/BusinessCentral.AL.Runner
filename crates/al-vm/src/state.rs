@@ -374,9 +374,6 @@ pub(crate) struct RestampedRows {
     /// SystemRowVersion was read before a Modify sent the higher row version, sent by a Commit or a measured read
     /// (`Session::send_pending_insert`). A read of its SystemRowVersion gives the Insert's value.
     pub(crate) insert_value_read: bool,
-    /// The send handed the row's Insert alone (one row in the pending entry): the only shape the committed find serves
-    /// (assumption `restamped-committed-find`).
-    pub(crate) alone: bool,
     /// `Database.LastUsedRowVersion()` after the Commit that made the row durable (`Session::note_restamped_committed`), 0 while
     /// the row's transaction is open. BC's row version of the row lies at most there (corpus PR 2355, `mark1 at least R`).
     pub(crate) committed_at: i64,
