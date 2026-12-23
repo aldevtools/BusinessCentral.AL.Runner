@@ -195,9 +195,11 @@ fn the_pinned_shape_closes_as_the_corpus_pins() {
 /// where main ran the test, else main's refusal).
 #[test]
 fn a_page_outside_the_pinned_shape_keeps_mains_behavior() {
+    // Without parts the page's own close code runs after the handler's error (assumption
+    // `modal-handler-error-close-outside-lookup`, BC cells D0_SA_Herr_Allow and, for the record form, C0_SRA_Herr_Allow).
     assert_eq!(
         run("NoParts", "none", 7),
-        Outcome::Fail("OBS handler error | Dialog | ".into())
+        Outcome::Fail("OBS handler error | Dialog | Q LookupCancel; C; ".into())
     );
     assert_refused("NoParts", "close", 0, "an error in OnClosePage");
     assert_eq!(
