@@ -1458,11 +1458,9 @@ impl Session {
             "Duplicate" => {
                 // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
                 // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
-                let copy = rec.borrow().clone();
-                Ok(handle(
-                    "RecordRef",
-                    LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
-                ))
+                let copy = Rc::new(RefCell::new(rec.borrow().clone()));
+                self.second_holder_of(&copy, &rec);
+                Ok(handle("RecordRef", LibraryValue::RecordRef(copy)))
             }
             "SystemIdNo" | "SystemCreatedAtNo" | "SystemCreatedByNo" | "SystemModifiedAtNo" | "SystemModifiedByNo" => {
                 let field = method.trim_end_matches("No").replace("SystemIdNo", "SystemId");
@@ -1777,8 +1775,9 @@ impl Session {
                 d.version_entry = entry;
             }
             // The Blobs move as `BlobMove::set_table` says.
-            if let Some(how) = BlobMove::set_table(args.len(), share) {
-                self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
+            match BlobMove::set_table(args.len(), share) {
+                Some(how) => self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?,
+                None => self.second_holder(&mut d),
             }
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
             d.filters = s.filters.clone();

@@ -6,7 +6,7 @@ use crate::stream::{BlobBuf, BlobCell, BlobRef, new_blob};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// The link between buffers that were one buffer before a field write took its own copy ([`copy_for_field_write`]). `writes`
+/// The link between buffers that were one buffer before a second holder took its own copy ([`own_content`]). `writes`
 /// counts the content writes into all of them, `seen` those this buffer holds. While the two are equal, this buffer shows
 /// what the one shared buffer would show.
 #[derive(Debug, Clone, Default)]
@@ -16,8 +16,8 @@ pub struct SharedBefore {
 }
 
 impl BlobBuf {
-    /// A write changed this buffer's content in place, or a new `OutStream` was created on it: no variable that holds it
-    /// shows the saved state any more (`BlobRef::saved`). The buffers it was one with do not receive the write.
+    /// A write changed this buffer's content in place: no variable that holds it shows the saved state any more
+    /// (`BlobRef::saved`). A new `OutStream` without a write is no content write. The buffers it was one with do not receive the write.
     pub fn content_written(&mut self) {
         self.saved_epoch = self.saved_epoch.wrapping_add(1);
         if let Some(s) = &mut self.shared_before {
@@ -38,16 +38,24 @@ impl BlobBuf {
     }
 }
 
-/// The copy a write of a saved value into one field takes while another holder has the buffer `b` (corpus PR 2497,
-/// Y49BlobSaveMoves.al: a later write into the source does not reach the target, and the reverse). The slot starts
-/// without the saved state; everything else stays as the shared buffer has it, and the two stay linked ([`SharedBefore`]).
-pub fn copy_for_field_write(b: &BlobRef) -> BlobRef {
-    let copy = {
-        let mut source = b.borrow_mut();
-        source.shared_before.get_or_insert_default();
-        source.clone()
-    };
-    BlobRef::of(BlobCell::new(copy))
+/// Whether the slot `b` is in a state the two-holder probes measured (`blob-compare-record-states`): content this variable
+/// saved, or content of a stored row that a `CalcFields` loaded, with no write since.
+pub fn held_content(b: &BlobRef) -> bool {
+    let buf = b.borrow();
+    !buf.bytes.is_empty() && (b.saved() || (buf.db_row && buf.loaded && !buf.written))
+}
+
+/// The buffer a second holder of the value in `b` takes: Business Central gives every record variable its own Blob content.
+/// The copy shows what `b` shows and starts with the saved state of `b`'s slot; a later content write, `Clear` or
+/// `CalcFields` on one does not reach the other, and the two stay linked ([`SharedBefore`]) so a look at one after a write
+/// into the other is flagged (`blob-compare-record-states`; corpus PR 2497, the save moves file, and the two-holder
+/// probe of al-runner pull request 11134).
+pub fn own_content(b: &BlobRef) -> BlobRef {
+    let link = b.borrow_mut().shared_before.get_or_insert_default().clone();
+    let mut copy = copy_for_assignment(b);
+    copy.borrow_mut().shared_before = Some(link);
+    copy.set_saved(b.saved());
+    copy
 }
 
 /// The unloaded copy a Get of a temporary record hands out for a persisted Blob.

@@ -111,10 +111,10 @@ pub struct BlobBuf {
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,
-    /// Counts what ends the saved state of every variable that holds this buffer: a content write and
-    /// `CreateOutStream` (`BlobBuf::content_written`). A variable's slot keeps the count of its save (`BlobRef::saved`).
+    /// Counts what ends the saved state of every variable that holds this buffer: a content write
+    /// (`BlobBuf::content_written`). A variable's slot keeps the count of its save (`BlobRef::saved`).
     pub saved_epoch: u32,
-    /// Set on the buffers that a field write split (`blob_copies::copy_for_field_write`); other copies drop it.
+    /// Set on the buffers that a second holder split (`blob_copies::own_content`); other copies drop it.
     pub shared_before: Option<crate::blob_copies::SharedBefore>,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
     /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison
@@ -1279,7 +1279,6 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.loaded = true;
         buf.refetch = false;
         buf.persisted = false;
-        buf.content_written();
         crate::stream_self_copy::open(&mut buf);
         edits
     };

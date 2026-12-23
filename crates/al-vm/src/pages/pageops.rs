@@ -1085,6 +1085,7 @@ impl Session {
                     if st.borrow().typed_handler && self.has_source(st) {
                         let rec = self.page_rec(st);
                         al_builtins::value::RecordState::copy_buffer(&rec, r);
+                        self.second_holder_of(&rec, r);
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
                     }

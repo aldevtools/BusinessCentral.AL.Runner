@@ -25,7 +25,9 @@ use crate::Session;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::{AssignedWrite, copy_blob_db_row_of, copy_for_assignment, copy_for_field_write, new_blob};
+use al_builtins::stream::{
+    AssignedWrite, copy_blob_db_row_of, copy_for_assignment, held_content, new_blob, own_content,
+};
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
 use al_ir::{Attribute, Const};
 use std::cell::RefCell;
@@ -833,21 +835,49 @@ fn cell_copy(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
 }
 
 /// `v` as a write of one field of a record, which holds `cur` now, stores it: the field's slot does not take the saved
-/// state (`BlobRef::saved`), and the source's slot keeps its own. A saved value another holder still has is copied
-/// (`copy_for_field_write`: a look at either after a later write into the other is flagged); the field's own buffer
-/// written back into it stays where it is (a stream created on it keeps writing there). A move of a whole record keeps
-/// the state, as do Delete, a rollback and a `Validate` without a value, which write no value into the field
-/// (`blob-compare-record-states`; corpus PR 2497, Y49BlobSaveMoves.al). Every write of a
-/// value into one field comes here: through [`moved`], and from `Record.Validate`, which stores its value without it.
+/// state (`BlobRef::saved`), and the source's slot keeps its own. Content another holder still has comes as the target's
+/// own ([`own_content`]); the field's own buffer written back into it stays where it is (a stream created on it keeps
+/// writing there). A move of a whole record keeps the state, as do Delete, a rollback and a `Validate` without a value,
+/// which write no value into the field (`blob-compare-record-states`; corpus PR 2497, the save moves file). Every write
+/// of a value into one field comes here: through [`moved`], and from `Record.Validate`, which stores its value without it.
 pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
     let Value::Blob(mut b) = v else { return v };
     let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
     // `b` is one holder; a second one is the source of the value.
-    if !own && b.saved() && !b.borrow().bytes.is_empty() && std::sync::Arc::strong_count(&b) > 1 {
-        return Value::Blob(copy_for_field_write(&b));
+    if !own && std::sync::Arc::strong_count(&b) > 1 && held_content(&b) {
+        b = own_content(&b);
     }
     b.set_saved(false);
     Value::Blob(b)
+}
+
+impl Session {
+    /// The Blobs of `rec`, a second record variable that just took its fields over from another by a route that hands
+    /// them on as they are (`RecordRef.Duplicate`, `SetTable(Rec, false)`, `Page.SetRecord` inside a Page-typed handler).
+    /// Business Central gives each variable its own content with the giver's saved state: a write, `Clear`, `CalcFields`,
+    /// field write or save by one changes only its own (`blob-compare-record-states`, the two-holder probe of al-runner
+    /// pull request 11134: a stored record, a field without the `Compressed` property, content loaded or saved). Every
+    /// other state comes as before.
+    pub(crate) fn second_holder(&self, rec: &mut RecordState) {
+        if rec.temporary {
+            return;
+        }
+        for &(pos, kind) in self.engine.table_facts[rec.table as usize].blob_fields.iter() {
+            if let Some(Value::Blob(b)) = rec.fields.get_mut(pos)
+                && kind == FieldKind::Plain
+                && held_content(b)
+            {
+                *b = own_content(b);
+            }
+        }
+    }
+
+    /// [`Session::second_holder`] of `dst` after it took the fields of `src`, which may be one and the same variable.
+    pub(crate) fn second_holder_of(&self, dst: &RefCell<RecordState>, src: &RefCell<RecordState>) {
+        if !std::ptr::eq(dst, src) {
+            self.second_holder(&mut dst.borrow_mut());
+        }
+    }
 }
 
 impl BlobMove {
