@@ -1352,7 +1352,7 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
-            } else if !find_page && !self.settle_marked_only_without_update(st)? {
+            } else if !find_page {
                 self.refuse_first_row_left_view_after_action(st)?;
                 // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
                 // the rows of its window as it opens plus one (corpus:"PC Reads Probe":
@@ -2029,7 +2029,7 @@ impl Session {
         st.borrow_mut().landing_first = false;
         r?;
         st.borrow_mut().window.from_start = true;
-        self.hold_marked_first_rows(st)
+        Ok(())
     }
 
     /// `CurrPage.Update` in a control's OnValidate that changed the filters of the page's record, on a list (a Worksheet or a
@@ -2338,7 +2338,7 @@ impl Session {
             s.window.set_rows(rows);
             s.window.from_start = true;
             s.settled_first_row = true;
-        } else if read_first && (marked_by_action || self.holds_marked_read(st, view_left, back.len() + rows.len())) {
+        } else if read_first && marked_by_action {
             // An action marked rows, turned MarkedOnly on and called CurrPage.Update(false): the client holds the marked rows this
             // refresh read, from the first of them, and a GoToRecord steps from the first (pages/onopenpage-moves-rec/
             // corpus:"LT SU Refill Key Tests"/Name_Action_Mark `goto 3` `Yes/3:R2;R2;R2;C2;R5;R5;R5;C5;R3;R3;R3;C3;`, corpus:"LT SU Refill Key Tests"/Id_Action_Mark
