@@ -2758,6 +2758,9 @@ impl Session {
         } else {
             crate::group1_sessions::Group1Use::Own
         };
+        if method == RecordOp::CopyFilters && matches!(group1, crate::group1_sessions::Group1Use::Shared { .. }) {
+            self.note_copy_of_set(table, args);
+        }
         // ADR-062: a denial of a method AL code calls raises BC's error where its shape is pinned.
         if self.permission_checks() {
             self.permission_from_al = true;

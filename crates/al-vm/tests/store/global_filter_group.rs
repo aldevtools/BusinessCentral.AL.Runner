@@ -59,6 +59,19 @@ codeunit 70951 C
         exit(Kept.Count());
     end;
 
+    procedure CopyFiltersThenHolderTakesBack(): Integer
+    var R: Record "LT Glob Row"; Kept: Record "LT Glob Row";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 3);
+        R.FilterGroup(0);
+        Kept.CopyFilters(R);
+        R.FilterGroup(1);
+        R.SetRange(Qty);
+        R.FilterGroup(0);
+        exit(Kept.Count());
+    end;
+
     procedure CountFresh(): Integer
     var R: Record "LT Glob Row";
     begin
@@ -248,6 +261,15 @@ fn a_copy_that_kept_the_filter_after_the_holder_took_it_back_reads_its_own() {
     assert_eq!(int(b.run_in("C", "CopyAfterHolderTookItBack")), 1);
     let hits = al_builtins::assumptions::take_hits();
     assert!(hits.is_empty(), "{hits:?}");
+}
+
+// No cell reads the copy a CopyFilters made after the holder took the set back: main refuses the program, and so does this.
+#[test]
+fn the_holder_s_take_back_after_copy_filters_is_refused() {
+    let mut b = Built::from_source(SRC);
+    b.run_in("C", "Seed").unwrap();
+    let r = b.run_in("C", "CopyFiltersThenHolderTakesBack");
+    assert!(unsupported(r).contains("after CopyFilters"));
 }
 
 #[test]

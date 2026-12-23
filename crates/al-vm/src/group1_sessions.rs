@@ -64,6 +64,8 @@ struct Entry {
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
     made_in: MadeIn,
+    /// CopyFilters on a variable that did not hold the set took it from one that did ([`Session::note_copy_of_set`]).
+    copied: bool,
 }
 
 /// Where a set was made, which decides what the end of an app's install session does to it
@@ -90,6 +92,7 @@ struct ImagedEntry<F> {
     worker: WorkerReads,
     by_rule: bool,
     made_in: MadeIn,
+    copied: bool,
 }
 
 impl<F> ImagedEntries<F> {
@@ -99,7 +102,7 @@ impl<F> ImagedEntries<F> {
         for (t, e) in &self.0 {
             let filters = e.filters.iter().map(&f).collect::<Option<Vec<G>>>()?;
             let (signature, setter, worker) = (e.signature.clone(), e.setter, e.worker);
-            let (by_rule, made_in) = (e.by_rule, e.made_in);
+            let (by_rule, made_in, copied) = (e.by_rule, e.made_in, e.copied);
             out.push((
                 *t,
                 ImagedEntry {
@@ -109,6 +112,7 @@ impl<F> ImagedEntries<F> {
                     worker,
                     by_rule,
                     made_in,
+                    copied,
                 },
             ));
         }
@@ -227,6 +231,7 @@ impl Group1Filters {
                         setter: e.setter,
                         worker: e.worker,
                         by_rule: e.by_rule,
+                        copied: e.copied,
                         made_in: e.made_in,
                     },
                 )
@@ -252,6 +257,7 @@ impl Group1Filters {
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     by_rule: e.by_rule,
+                    copied: e.copied,
                     made_in: e.made_in,
                 };
                 (*t, entry)
@@ -340,7 +346,7 @@ impl Group1Filters {
 impl Session {
     /// Notes what group 1 of table `table` holds after `rec` ran the set `set`; `by_record`: a Record variable of AL code
     /// ran it.
-    fn note_group1(&mut self, table: u32, rec: &Rec, by_record: bool, set: Group1Set) {
+    fn note_group1(&mut self, table: u32, rec: &Rec, by_record: bool, set: Group1Set) -> Result<(), Signal> {
         let old = self.global_group1.filters.by_table.get(&table);
         let temporary_not_at_clears = match set {
             Group1Set::TemporaryNotAtSet => Some((Rc::downgrade(rec), 2)),
@@ -361,9 +367,17 @@ impl Session {
             _ => own.cloned().collect(),
         };
         let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
+        let copied = old.is_some_and(|e| e.copied);
+        // No cell reads the copy after this take-back, and the runner refused the CopyFilters before (issue 10646).
+        if filters.is_empty() && copied && matches!(set, Group1Set::Holder) {
+            return unsupported(
+                "taking the filter in filter group 1 (the global group) back after CopyFilters copied it to another \
+                 record (not pinned)",
+            );
+        }
         if filters.is_empty() && (old.is_none() || matches!(set, Group1Set::Holder) && !by_rule) {
             self.global_group1.filters.by_table.remove(&table);
-            return;
+            return Ok(());
         }
         let setter = VarKind::of(by_record, rec.borrow().temporary);
         let made_in = match self.install_without_client {
@@ -385,8 +399,18 @@ impl Session {
             temporary_not_at_clears,
             by_rule,
             made_in,
+            copied,
         };
         self.global_group1.filters.by_table.insert(table, entry);
+        Ok(())
+    }
+
+    /// A CopyFilters that reads the set through [`Self::group1_use`] copies it where `args` hold the record that has it.
+    pub(crate) fn note_copy_of_set(&mut self, table: u32, args: &[Value]) {
+        if let (Some(e), Some(Value::Record(src))) = (self.global_group1.filters.by_table.get_mut(&table), args.first())
+        {
+            e.copied |= !e.signature.is_empty() && group1_signature(&src.borrow()) == e.signature;
+        }
     }
 
     /// The routine whose body runs now is one of the two whose sets corpus:"LT G1S Install Session Tests" measured, in the
@@ -422,6 +446,7 @@ impl Session {
                 worker: WorkerReads::None,
                 by_rule: true,
                 made_in: MadeIn::Session,
+                copied: false,
             };
             true
         });
@@ -665,7 +690,7 @@ impl Session {
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
-        self.note_group1(table, rec, by_record, set);
+        self.note_group1(table, rec, by_record, set)?;
         Ok(r)
     }
 
