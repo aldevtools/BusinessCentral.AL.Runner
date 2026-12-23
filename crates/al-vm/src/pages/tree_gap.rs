@@ -41,7 +41,10 @@ pub enum TreeGap {
     /// One gap, and it was a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
     /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`.
     DeletedOtherTable,
-    /// Any other write, or a second gap.
+    /// Two or more gaps, each a DeleteAll of a Record of another table than the page's: the log clearing between the steps
+    /// of the SQ cells (`validate_left_row.rs`, `any_view`).
+    DeletedOtherTableAgain,
+    /// Any other write, or a second gap of another kind.
     Other,
 }
 
@@ -51,6 +54,7 @@ impl TreeGap {
         match (self, inserts_only, deleted_other_table) {
             (TreeGap::None, true, _) => TreeGap::OneInsert { after: calls },
             (TreeGap::None, false, true) => TreeGap::DeletedOtherTable,
+            (TreeGap::DeletedOtherTable | TreeGap::DeletedOtherTableAgain, false, true) => TreeGap::DeletedOtherTableAgain,
             _ => TreeGap::Other,
         }
     }

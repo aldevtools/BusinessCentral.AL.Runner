@@ -18,6 +18,7 @@
 //! filter that leaves no row) and `window_at_settled_row` (the rows the client holds after it).
 
 use super::pinned_shape::PLAIN_PROPERTIES;
+use super::refresh_new_line::EarlierCalls;
 use super::*;
 use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -32,6 +33,22 @@ pub(super) struct LeftRow {
     ends_pinned: bool,
     /// A fact of the cell is outside what the corpus pins and inside what assumption `list-left-row-settle-widened` measured.
     assumed: bool,
+    /// A fact of the cell is outside both and inside what assumption `list-left-row-settle-any-view` measured (`any_view_cell`).
+    any_view: bool,
+}
+
+impl LeftRow {
+    /// Marks the run with the assumptions the cell runs through; `end`: the row settled on is the first of the view, or the view
+    /// is empty (pinned only in the `ends_pinned` cells; an `any_view` cell has its own measure of the two ends).
+    fn assume(self, end: bool) {
+        use al_builtins::assumptions::{Assumption, assume};
+        if self.any_view {
+            assume(Assumption::ListLeftRowSettleAnyView);
+        }
+        if self.assumed || (end && !self.ends_pinned && !self.any_view) {
+            assume(Assumption::ListLeftRowSettleWidened);
+        }
+    }
 }
 
 /// What `settles_left_row` found: the page declares no row trigger (main's refresh), or it is in a left-row cell.
@@ -102,20 +119,17 @@ impl Session {
         if !open_edit && !open_view {
             return Ok(None);
         }
-        let (Some(props_assumed), Some(state_assumed)) = (
+        let (Some((props_assumed, other_control_props)), Some(state_assumed)) = (
             self.left_row_page_props(st),
             self.left_row_page_run_time_state(st, open_edit),
         ) else {
             return Ok(None);
         };
-        let mut assumed = extensions == 1 || subscribed || props_assumed || state_assumed;
-        // The filter group and whether the filter is set before the Update: the corpus pins these cells; the others are measured
-        // by the probe.
-        let pinned: &[(i32, bool)] = if open_edit {
-            &[(0, true), (0, false), (2, true), (2, false)]
-        } else {
-            &[(0, true), (2, false)]
-        };
+        let page_assumed = extensions == 1 || subscribed || props_assumed || state_assumed;
+        // The test's calls before the running SetValue: value reads and GoToKey, or also SetValue calls of controls bound to page
+        // variables (the Sales Type and Item No. steps of every SQ cell but `Nofilt`: `any_view`).
+        let reads_before = self.var_control_written_after(st, false, EarlierCalls::LeftRow);
+        let calls_measured = reads_before || self.var_control_written_after(st, false, EarlierCalls::LeftRowAfterVarWrites);
         if !([curr, get, new, find, next] == [true, false, false, false, false]
             && matches!(
                 onvalidate.saves.as_slice(),
@@ -124,18 +138,74 @@ impl Session {
             && !without_curr
             && onvalidate.positioned.is_none()
             && Self::same_values(&start.fields, &rec.borrow().fields)
-            && self.var_control_written_after(st, false, true))
+            && calls_measured)
         {
             return Ok(None);
         }
         let table = self.table(&rec)?;
+        // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
+        // not move the view); a Commit or rollback since then emptied the log: not measured.
+        let page_table = table.object;
+        if !self
+            .tx
+            .writes_since(onvalidate.record_writes)
+            .is_some_and(|w| w.iter().all(|w| w.table != page_table))
+        {
+            return Ok(None);
+        }
+        // The view the cells read: primary key ascending, no marks, filter group 0 (SetGroupFilter puts it back).
+        {
+            let r = rec.borrow();
+            if !(r.marks.is_empty()
+                && !r.marked_only
+                && r.key == 0
+                && r.adhoc.is_none()
+                && r.ascending
+                && r.field_descending == 0
+                && r.filter_group == 0)
+            {
+                return Ok(None);
+            }
+        }
+        let filtered_update = onvalidate.update_on_filtered_view == Some(true);
+        let Some(cell) = self.left_row_filters(st, start, &rec, subscribed, open_edit, filtered_update)? else {
+            return Ok(None);
+        };
+        Ok(Some(LeftRow {
+            assumed: cell.assumed || page_assumed,
+            any_view: cell.any_view || other_control_props || !reads_before,
+            ..cell
+        }))
+    }
+
+    /// The part of `left_row_cell` that reads the filters of `rec`, the page's record, when the OnValidate began (`start`) and
+    /// now. `None` for filters no cell measures.
+    /// - The corpus cells and those of assumption `list-left-row-settle-widened`: none before, or the one range filter on the
+    ///   primary key that holds every row; after it one more filter, of a single value, on a field outside the primary key, in
+    ///   filter group 0 or 2. `filtered_update`: the OnValidate set it before its Update.
+    /// - `any_view`: every other set of filters on stored fields in filter groups 0 and 2, before and after. The SQ cells
+    ///   (corpus pull request 2568, SqTestsA.al) measure six kinds, with the same result as for the single-value filter: range
+    ///   and SetFilter filters in group 0 on two primary-key fields before the OnValidate (Sales Type, Item No.), then in group
+    ///   2 an upper range on a primary-key field (`KStart`), `''|W..` on a field outside it (`KEnd`), both (`OnlyValid`), both
+    ///   set before the Update (`KBefore`), both in group 0 (`KGroup0`), a single value (`KPrice`), and each of them taken away
+    ///   again (`Off`). The settle reads the rows of the view only (`Session::settled_row`), not how a filter is written.
+    fn left_row_filters(
+        &mut self,
+        st: &St,
+        start: &ValidateStart,
+        rec: &Rec,
+        subscribed: bool,
+        open_edit: bool,
+        filtered_update: bool,
+    ) -> Result<Option<LeftRow>, Signal> {
+        let table = self.table(rec)?;
         // The filters when the OnValidate began: none (the corpus cells), or the one range filter on the primary key that OnOpenPage
         // of the page or its extension sets and that holds every row of the table (SetFilter("No.", 'A..F') over rows A to F:
         // SpPropertyTests1.al:254 P04, :311 P05, SpExtensionTests.al:478 E5), which leaves the view as it was. The key is one Code
         // field (the cells' "No."), the filter is still the one OnOpenPage left (`open_page_filters`: not OnInit, not a row trigger)
         // and no subscriber exists (S1 has none that sets a filter).
-        match start.filters.as_slice() {
-            [] => {}
+        let start_assumed = match start.filters.as_slice() {
+            [] => Some(false),
             [k] if k.group == 0
                 && !subscribed
                 && table.keys[0] == [k.field]
@@ -147,61 +217,57 @@ impl Session {
                     .open_page_filters
                     .as_ref()
                     .is_some_and(|f| crate::records::same_filters(f, &start.filters))
-                && self.filter_admits_every_row(&rec, k)? =>
+                && self.filter_admits_every_row(rec, k)? =>
             {
-                assumed = true;
+                Some(true)
             }
-            _ => return Ok(None),
-        }
-        // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
-        // not move the view); a Commit or rollback since then emptied the log: not measured.
-        let page_table = table.object;
-        if !self
-            .tx
-            .writes_since(onvalidate.record_writes)
-            .is_some_and(|w| w.iter().all(|w| w.table != page_table))
-        {
-            return Ok(None);
-        }
-        let r = rec.borrow();
-        // The view the cells read: primary key ascending, no marks, filter group 0 (SetGroupFilter puts it back).
-        if !(r.marks.is_empty()
-            && !r.marked_only
-            && r.key == 0
-            && r.adhoc.is_none()
-            && r.ascending
-            && r.field_descending == 0
-            && r.filter_group == 0)
-        {
-            return Ok(None);
-        }
-        // The filter the OnValidate set is the one after the filters it began with.
-        let Some((f, before)) = r.filters.split_last() else {
-            return Ok(None);
+            _ => None,
         };
-        if before.len() != start.filters.len()
-            || !before
-                .iter()
-                .zip(&start.filters)
-                .all(|(a, b)| a.field == b.field && a.group == b.group)
-        {
-            return Ok(None);
-        }
-        let combo = (f.group, onvalidate.update_on_filtered_view == Some(true));
-        assumed |= !pinned.contains(&combo);
-        let single_filter = matches!(f.group, 0 | 2)
-            && !table.keys[0].contains(&f.field)
-            && match &f.expr {
-                FilterExpr::Eq(_) => true,
-                FilterExpr::Range(Some(a), Some(b)) => {
-                    Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
+        let r = rec.borrow();
+        // The filter the OnValidate set is the one after the filters it began with.
+        let set = r.filters.split_last().filter(|(f, before)| {
+            before.len() == start.filters.len()
+                && before
+                    .iter()
+                    .zip(&start.filters)
+                    .all(|(a, b)| a.field == b.field && a.group == b.group)
+                && matches!(f.group, 0 | 2)
+                && !table.keys[0].contains(&f.field)
+                && match &f.expr {
+                    FilterExpr::Eq(_) => true,
+                    FilterExpr::Range(Some(a), Some(b)) => {
+                        Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
+                    }
+                    _ => false,
                 }
-                _ => false,
+        });
+        if let (Some(start_assumed), Some((f, _))) = (start_assumed, set) {
+            // The filter group and whether the filter is set before the Update: the corpus pins these cells; the others are
+            // measured by the probe of `list-left-row-settle-widened`.
+            let pinned: &[(i32, bool)] = if open_edit {
+                &[(0, true), (0, false), (2, true), (2, false)]
+            } else {
+                &[(0, true), (2, false)]
             };
-        // The two ends of the view: under OpenView in both of its cells, under OpenEdit only in the cell with the filter set
-        // after the Update in filter group 2.
-        let ends_pinned = open_view || combo == (2, false);
-        Ok(single_filter.then_some(LeftRow { ends_pinned, assumed }))
+            let combo = (f.group, filtered_update);
+            // The two ends of the view: under OpenView in both of its cells, under OpenEdit only in the cell with the filter set
+            // after the Update in filter group 2.
+            return Ok(Some(LeftRow {
+                ends_pinned: !open_edit || combo == (2, false),
+                assumed: start_assumed || !pinned.contains(&combo),
+                any_view: false,
+            }));
+        }
+        let measured = |filters: &[FieldFilter]| {
+            filters
+                .iter()
+                .all(|f| matches!(f.group, 0 | 2) && table.fields[f.field].stored)
+        };
+        Ok((measured(&start.filters) && measured(&r.filters)).then_some(LeftRow {
+            ends_pinned: false,
+            assumed: false,
+            any_view: true,
+        }))
     }
 
     /// Whether the page's extensions are the ones the cells measure: none, or one (of the page's app, E1 to E6, or of another
@@ -278,12 +344,13 @@ impl Session {
     /// :254 and :311), and SaveValues = true. Not measured: SaveValues = false, Editable, InsertAllowed, ModifyAllowed,
     /// SourceTableView and every other property (the new line and blank-row reads depend on them). The value of PageType is read
     /// in `left_row_cell`.
-    fn left_row_page_props(&self, st: &St) -> Option<bool> {
+    fn left_row_page_props(&self, st: &St) -> Option<(bool, bool)> {
         const SHOWS_TEXT: [&str; 4] = ["applicationarea", "tooltip", "caption", "usagecategory"];
         const MEASURED_CONTROL: [&str; 3] = ["editable", "visible", "showcaption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let mut assumed = !self.page_property_true(st, "DelayedInsert");
+        let mut other_control_props = false;
         let page_props = &engine.program.objects[object].properties;
         for (k, _) in page_props {
             let k = k.to_ascii_lowercase();
@@ -305,13 +372,14 @@ impl Session {
                 if SHOWS_TEXT.contains(&k.as_str()) {
                     continue;
                 }
-                if !MEASURED_CONTROL.contains(&k.as_str()) {
-                    return None;
+                if MEASURED_CONTROL.contains(&k.as_str()) {
+                    assumed = true;
+                } else {
+                    other_control_props = true;
                 }
-                assumed = true;
             }
         }
-        Some(assumed)
+        Some((assumed, other_control_props))
     }
 
     /// `None` when page `st` has a run-time state the cells do not measure: `CurrPage.Editable(false)` in OnOpenPage under
@@ -377,10 +445,7 @@ impl Session {
         let at_settled = Rc::new(RefCell::new(rec.borrow().clone()));
         at_settled.borrow_mut().fields = settled.to_vec().into();
         let first = !self.has_row_before(&at_settled)?;
-        // The cell runs through assumption `list-left-row-settle-widened` when a fact is outside the corpus pins.
-        if cell.assumed || (first && !cell.ends_pinned) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleWidened);
-        }
+        cell.assume(first);
         Ok(Some(LeftSettle::Cell { first }))
     }
 
@@ -401,9 +466,7 @@ impl Session {
         let Some(cell) = self.left_row_cell(st, start, without_curr)? else {
             return Ok(false);
         };
-        if cell.assumed || !cell.ends_pinned {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleWidened);
-        }
+        cell.assume(true);
         self.show_no_row(st, rec);
         if st.borrow().test_open_edit() {
             let r = (|| {
