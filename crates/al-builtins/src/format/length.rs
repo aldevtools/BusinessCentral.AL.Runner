@@ -667,7 +667,13 @@ mod tests {
                 (Ok(n.to_string()), vec![FormatLengthIntegerExact])
             );
         }
-        let (result, hits) = fmt_hits(&Value::Integer(321), 3, 9);
+        // Format 9 is the row of corpus pull request 2557 (FormatIntegerLengths.al, `Int_P1234_Dec_F9`): positive lengths only.
+        use crate::assumptions::Assumption::DecimalInIntegerParameter;
+        assert_eq!(
+            fmt_hits(&Value::Integer(321), 3, 9),
+            (Ok("321".to_string()), vec![DecimalInIntegerParameter])
+        );
+        let (result, hits) = fmt_hits(&Value::Integer(321), -3, 9);
         assert!(refused(result) && hits.is_empty());
     }
 
