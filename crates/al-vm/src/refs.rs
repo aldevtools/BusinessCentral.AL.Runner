@@ -193,7 +193,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let (temporary, read_isolation) = {
             let r = rec.borrow();
-            (r.temporary, r.read_isolation)
+            (r.temporary, r.read_isolation.assigned())
         };
         let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
         self.lock_table_wait_check(t, temporary, args, via)?;

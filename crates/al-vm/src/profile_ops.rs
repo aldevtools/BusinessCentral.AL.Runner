@@ -234,7 +234,7 @@ impl Session {
                 Vec::new()
             },
             for_update: op == RecordOp::FindSet && flag(0) == Some(true),
-            isolation: r.read_isolation,
+            isolation: r.read_isolation.assigned(),
             run_trigger: match op {
                 RecordOp::Insert | RecordOp::Modify | RecordOp::Delete => Some(flag(0).unwrap_or(false)),
                 RecordOp::ModifyAll => Some(flag(2).unwrap_or(false)),

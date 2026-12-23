@@ -25,6 +25,9 @@ impl Session {
         let mut st = rc.borrow().copy_as_new_variable();
         // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
         st.row_source = self.row_source_carried(rc);
+        // The callee's getter does not answer UpdLock after the caller's FindSet(true) (`A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop`,
+        // corpus PR 2060: `copy` iso=Default, `caller after` UpdLock).
+        st.read_isolation.forget_find_for_update();
         if st.temporary {
             st.temp_id = Some(self.new_by_value_temp_id(rc));
         }

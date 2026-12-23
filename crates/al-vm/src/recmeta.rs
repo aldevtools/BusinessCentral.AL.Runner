@@ -22,6 +22,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
+use al_builtins::read_isolation::ReadIsolation;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::{Store, TableDef};
@@ -561,8 +562,13 @@ impl Session {
         match args.first() {
             None => {
                 let r = rec.borrow();
-                let i = if is_iso {
-                    r.read_isolation
+                let i = if is_iso && r.read_isolation.found_for_update() {
+                    // A FindSet(true) on a database table answers UpdLock from then on, whatever level was assigned before
+                    // (corpus PR 2060, record/filters/ByValueHandOnView.al `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop`).
+                    assume(Assumption::FindsetForUpdateReadIsolation);
+                    ISOLATION_UPDLOCK
+                } else if is_iso {
+                    r.read_isolation.assigned()
                 } else {
                     r.security_filtering_read()?
                 };
@@ -571,8 +577,8 @@ impl Session {
             Some(Value::Option(i, _)) => {
                 let mut r = rec.borrow_mut();
                 if is_iso {
-                    let before = r.read_isolation;
-                    r.read_isolation = *i;
+                    let before = r.read_isolation.assigned();
+                    r.read_isolation = ReadIsolation::level(*i);
                     // The ASSIGNMENT of UpdLock or RepeatableRead on a database table opens the write transaction, the
                     // read under it does not (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState `updlock_set`,
                     // corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockRead, corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockSetWithoutRead; corpus PR 896 corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetAfterCommit_FirstRead,
@@ -810,7 +816,7 @@ impl Session {
                 let temporary = rec.borrow().temporary;
                 self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-                rec.borrow_mut().read_isolation = 0;
+                rec.borrow_mut().read_isolation = Default::default();
                 // On a database table it starts the write transaction, on a temporary one not
                 // (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_).
                 if !rec.borrow().temporary {

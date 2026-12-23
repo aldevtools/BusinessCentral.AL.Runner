@@ -142,7 +142,7 @@ impl Session {
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
-            read_isolation: 0,
+            read_isolation: Default::default(),
             // A record in a test run is Validated (corpus record/TestSecurityFilteringContracts.al:161-175).
             security_filtering: 0,
             declared_security_filtering: 0,
@@ -235,7 +235,7 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.company.is_none()
         && rec.unpinned_buffer.is_none()
         && rec.run_page_link.is_none()
-        && rec.read_isolation == 0
+        && rec.read_isolation.assigned() == 0
         && rec.load.list.request().is_none()
         && !rec.load.partial
         && rec.auto_calc.is_empty()

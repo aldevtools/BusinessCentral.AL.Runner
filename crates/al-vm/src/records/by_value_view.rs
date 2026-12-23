@@ -372,7 +372,7 @@ fn measured_view(s: &RecordState, state_dropped: bool, item_view: bool) -> bool 
 /// corpus:"BVV By Value View Tests" has these. SecurityFiltering of a by-value parameter is pinned on its own
 /// (corpus:"LT SF Flow", `RecordState::security_filtering_unpinned`).
 fn measured_state(s: &RecordState) -> bool {
-    !load_after_read(s) && s.auto_calc.is_empty() && (s.read_isolation == 0 || !s.filters.is_empty())
+    !load_after_read(s) && s.auto_calc.is_empty() && (s.read_isolation.assigned() == 0 || !s.filters.is_empty())
 }
 
 /// Whether `s` reads a table of the session company with a view of its own: no ChangeCompany, no CRM table, no link filter of
@@ -386,12 +386,12 @@ fn session_table_view(s: &RecordState) -> bool {
 /// level (corpus:"BTD Read Isolation Tests"; corpus PR 2382 at cd74fcd8b, open,
 /// record/filters/ByValueReadIsolationView.al codeunit 82732: every level, with no, one and several filters).
 pub(crate) fn default_read_isolation(copy: &mut RecordState) {
-    copy.read_isolation = 0;
+    copy.read_isolation = Default::default();
 }
 
 /// Whether `s` holds no SetAutoCalcFields and ReadIsolation at its default.
 fn plain_state(s: &RecordState) -> bool {
-    s.auto_calc.is_empty() && s.read_isolation == 0
+    s.auto_calc.is_empty() && s.read_isolation.assigned() == 0
 }
 
 /// Whether `s` holds a SetLoadFields and a buffer (`load.buffer` is set by a read and kept by `Clear`), whichever came
@@ -558,7 +558,7 @@ fn holds_fresh_view(s: &RecordState) -> bool {
         && s.company.is_none()
         && s.run_page_link.is_none()
         && s.auto_calc.is_empty()
-        && s.read_isolation == 0
+        && s.read_isolation.assigned() == 0
         && s.load.list.request().is_none()
 }
 

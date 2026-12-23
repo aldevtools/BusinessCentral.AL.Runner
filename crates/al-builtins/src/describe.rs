@@ -307,7 +307,7 @@ pub(crate) mod tests {
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
-            read_isolation: 0,
+            read_isolation: Default::default(),
             security_filtering: 0,
             declared_security_filtering: 0,
             declared_security_filtering_unpinned: false,
