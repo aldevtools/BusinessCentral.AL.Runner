@@ -56,6 +56,8 @@ pub(crate) enum TrigKind {
     PreItem,
     PostItem,
     PostReport,
+    /// `OnPreRendering` (`reports/pre_rendering.rs`).
+    PreRendering,
     /// Every other trigger: what the calls do there is not pinned.
     Other,
 }
@@ -1651,6 +1653,7 @@ impl Session {
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
     pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+        self.report.quit_at_pre_rendering = None;
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
@@ -1703,7 +1706,10 @@ impl Session {
                 return Ok(false);
             }
         }
-        self.report_pre_rendering(run, report.on_pre_rendering)?;
+        if self.report_pre_rendering(run, report.on_pre_rendering)? {
+            self.report.quit_at_pre_rendering = Some(Rc::downgrade(&run.base));
+            return Ok(false);
+        }
         if let Some(r) = report.on_post {
             self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
         }
@@ -2543,6 +2549,16 @@ impl Session {
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
                 Ok(Value::Boolean(saved))
+            }
+            // A Quit in OnPreRendering ends the SaveAs with nothing written and no error (`report-rendering-payload`).
+            Ok(false)
+                if self
+                    .report
+                    .quit_at_pre_rendering
+                    .take()
+                    .is_some_and(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst))) =>
+            {
+                Ok(Value::Boolean(false))
             }
             Ok(false) => unsupported("CurrReport.Quit during a SaveAs (what the dataset holds is not pinned)"),
             Err(Signal::Error(e)) => {

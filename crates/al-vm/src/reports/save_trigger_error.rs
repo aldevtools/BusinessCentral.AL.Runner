@@ -675,16 +675,15 @@ impl Session {
         }
         let report = schema.report();
         if al_builtins::json::is_rendering_payload_unreadable(&e) {
-            // The statement form raises it, whatever the layout and the extensions
-            // (corpus:"LT AB Tests"/RenderSaveAsPdf, RenderSaveAsWord, RenderSaveAsXml).
+            // Whatever the layout, the extensions and the report that raised it (a nested one's statement form passes it on):
+            // the statement form raises it (corpus:"LT AB Tests"/RenderSaveAsPdf, RenderSaveAsWord, RenderSaveAsXml); with
+            // the answer used SaveAs answers false and holds it (`report-rendering-payload`).
             if !call.result_used {
                 return Err(Signal::Error(e));
             }
-            if report.layout == ir::ReportLayout::None {
-                assumptions::assume(Assumption::ReportRenderingPayload);
-                self.hold_error(*e)?;
-                return Ok(Value::Boolean(false));
-            }
+            assumptions::assume(Assumption::ReportRenderingPayload);
+            self.hold_error(*e)?;
+            return Ok(Value::Boolean(false));
         }
         match (report.layout, !report.extensions.is_empty()) {
             // With no layout the error reaches the caller

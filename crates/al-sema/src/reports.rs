@@ -861,6 +861,13 @@ pub fn changes_a_run(ext: &ast::Object) -> bool {
         || ext.sections().any(|s| !s.name().eq_ignore_ascii_case("requestpage"))
 }
 
+/// Whether `OnPreRendering` triggers are all that reportextension `ext` changes a run with (procedures run only when called).
+pub(crate) fn changes_only_pre_rendering(ext: &ast::Object) -> bool {
+    ext.sections().next().is_none()
+        && ext.triggers().next().is_some()
+        && ext.triggers().all(|t| t.name().eq_ignore_ascii_case("OnPreRendering"))
+}
+
 /// Walks reportextension `obj`. Only what the corpus pins is understood
 /// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`, `OnPreRendering`,
 /// `modify(Item)` with its two triggers, `add(Item)` of columns, and `addfirst`, `addlast`, `addbefore` and
