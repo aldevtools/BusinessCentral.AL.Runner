@@ -67,15 +67,23 @@ page 78624 "NPI Card"
 {
     PageType = Card;
     SourceTable = "NPI Row";
+}
 
-    [IntegrationEvent(false, false)]
-    procedure OnPageEvent(var Hits: Text)
+codeunit 78627 "NPI Log"
+{
+    SingleInstance = true;
+
+    var
+        Seen: Text;
+
+    procedure Add(Hit: Text)
     begin
+        Seen += Hit;
     end;
 
-    procedure Raise() Hits: Text
+    procedure Hits(): Text
     begin
-        OnPageEvent(Hits);
+        exit(Seen);
     end;
 }
 
@@ -111,16 +119,20 @@ codeunit 78625 "NPI Subscribers"
         Rec.Hits += 'name';
     end;
 
-    [EventSubscriber(ObjectType::Page, 78624, 'OnPageEvent', '', false, false)]
-    local procedure PageBareId(var Hits: Text)
+    [EventSubscriber(ObjectType::Page, 78624, 'OnOpenPageEvent', '', false, false)]
+    local procedure PageBareId(var Rec: Record "NPI Row")
+    var
+        Log: Codeunit "NPI Log";
     begin
-        Hits += 'bare';
+        Log.Add('bare');
     end;
 
-    [EventSubscriber(ObjectType::Page, Page::"NPI Card", 'OnPageEvent', '', false, false)]
-    local procedure PageName(var Hits: Text)
+    [EventSubscriber(ObjectType::Page, Page::"NPI Card", 'OnClosePageEvent', '', false, false)]
+    local procedure PageName(var Rec: Record "NPI Row")
+    var
+        Log: Codeunit "NPI Log";
     begin
-        Hits += 'name';
+        Log.Add('name');
     end;
 
     [EventSubscriber(ObjectType::Report, Report::78622, 'OnReportEvent', '', false, false)]
@@ -195,12 +207,12 @@ codeunit 78626 "NPI Tests"
     [Test]
     procedure PageByBareIdAndName()
     var
-        Card: Page "NPI Card";
-        Hits: Text;
+        Log: Codeunit "NPI Log";
+        Card: TestPage "NPI Card";
     begin
-        Hits := Card.Raise();
-        if (Hits <> 'barename') and (Hits <> 'namebare') then
-            Error('got %1', Hits);
+        Card.OpenView();
+        Card.Close();
+        Expect('barename', Log.Hits());
     end;
 
     [Test]
