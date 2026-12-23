@@ -73,7 +73,7 @@ fn run(only: &[u32], cache: Option<&std::path::Path>) -> CorpusRuntime {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     CorpusRuntime::try_run_suites_with(
@@ -234,7 +234,7 @@ fn run_lazy(only: &[u32], cache: &std::path::Path, base: &str) -> (CorpusRuntime
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     let loader = std::sync::Arc::new(TextLoader {
