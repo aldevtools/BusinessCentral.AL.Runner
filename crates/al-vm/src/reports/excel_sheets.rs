@@ -17,7 +17,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::Signal;
 use al_builtins::value::{Instance, LibraryValue, Value};
@@ -149,8 +149,7 @@ impl Session {
 
     /// Whether `inst` is the instance a pinned call claimed.
     fn excel_sheets_claimed(&self, inst: &super::Inst) -> bool {
-        (self.report.excel_sheets.claimed.as_ref())
-            .is_some_and(|w| w.upgrade().is_some_and(|c| Rc::ptr_eq(&c, inst)))
+        (self.report.excel_sheets.claimed.as_ref()).is_some_and(|w| w.upgrade().is_some_and(|c| Rc::ptr_eq(&c, inst)))
     }
 
     /// Marks a use of `inst`, a report with the property, that rests on the property changing nothing. Called where every
