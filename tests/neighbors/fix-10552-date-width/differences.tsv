@@ -1,0 +1,29 @@
+# key	entry
+Neighbors Date Width Tests::LiteralDateInNine	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::LiteralDateInNineFormat0	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::VariantDateInNine	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::DateMinusTwentyKeeps	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length
+Neighbors Date Width Tests::ClosingDateInTwenty	PINNED corpus:"FLN Date Lengths"/ClosingDate_Length
+Neighbors Date Width Tests::ClosingDateMinusTwentyFormat9	PINNED corpus:"FLN Date Lengths"/ClosingDate_Length_Number
+Neighbors Date Width Tests::DateInTwentyFormat9	PINNED corpus:"FLN Date Lengths"/DefinedDate_Length_Number
+Neighbors Date Width Tests::DateInTwentyFormat3	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
+Neighbors Date Width Tests::DateTimeMinusNineCuts	PINNED corpus:"FLN Date Lengths"/DefinedDateTime_Length
+Neighbors Date Width Tests::DateTimeInTwenty	PINNED corpus:"FLN Date Lengths"/DefinedDateTime_Length
+Neighbors Date Width Tests::DateTimeMinusTwentyKeeps	PINNED corpus:"FLN Date Lengths"/DefinedDateTime_Length
+Neighbors Date Width Tests::DateTimeInTwentyFiveFormat1	PINNED corpus:"FLN Length Neighbors"/DateTime_Length_OtherFormats
+Neighbors Date Width Tests::DateTimeMinusNineFormat1	PINNED corpus:"FLN Length Neighbors"/DateTime_Length_OtherFormats
+Neighbors Date Width Tests::UndefinedDateInTwenty	PINNED corpus:"FLN Date Lengths"/UndefinedDate_Length
+Neighbors Date Width Tests::UndefinedDateMinusTwenty	PINNED corpus:"FLN Date Lengths"/UndefinedDate_Length
+Neighbors Date Width Tests::UndefinedDateTimeInTwentyFormat9	PINNED corpus:"FLN Date Lengths"/UndefinedDateTime_Length
+Neighbors Date Width Tests::ClosingDayStringInTen	PINNED corpus:"FLN Date Lengths"/ClosingDate_Length_Number
+Neighbors Date Width Tests::ClosingDayStringMinusTen	PINNED corpus:"FLN Date Lengths"/ClosingDate_Length_Number
+Neighbors Date Width Tests::RecordFieldDateInNine	PINNED corpus:"FLN Date Lengths"/Field_Forms
+Neighbors Date Width Tests::NineStringUndefinedDateInTwelve	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringUndefinedDateMinusTwelve	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringUndefinedDateTimeInThree	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringUndefinedDateTimeMinusTwelve	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringDateInThirty	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringDateMinusThree	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringClosingDateInTwelve	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringClosingDateMinusThirty	ASSUMED format-length-nine-string (corpus PR 2613)
+Neighbors Date Width Tests::NineStringDateInTwelve	PINNED corpus:"FLN Length Neighbors"/StandardFormatString9_Length

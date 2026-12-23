@@ -817,6 +817,7 @@ impl Session {
         match &schema.engine.program.objects[object].report {
             Some(r) => match r.run_refusal() {
                 None => {
+                    self.dataset_limit_assumed(inst);
                     self.excel_sheets_assumed(inst);
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
@@ -875,6 +876,7 @@ impl Session {
 
     /// First use of an instance: its globals are made and, for a report, `OnInitReport` runs once.
     pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+        self.dataset_limit_assumed(inst);
         self.excel_sheets_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
@@ -1361,7 +1363,6 @@ impl Session {
         self.report.region_property = outer_property;
         self.report.curr_report_language = outer_language;
         self.report.report_preview_pinned.pop();
-        self.keep_dataset_cancel(schema.report());
         ran.map(|_| ())
     }
 
@@ -2402,8 +2403,8 @@ impl Session {
                 return Err(Signal::Error(Box::new(e)));
             }
         }
-        // A limit is measured for SaveAs to an Xml stream only (`dataset_limit.rs`).
-        if format != "Xml" || matches!(target, SaveTarget::File(_)) {
+        // A limit is measured for SaveAs to a stream only (`dataset_limit.rs`).
+        if matches!(target, SaveTarget::File(_)) {
             self.dataset_limit_refuses_output(&schema)?;
         }
         // ADR-040 and its amendments: the save table (`report_save`).
@@ -2416,8 +2417,8 @@ impl Session {
                 }
             }
         }
-        if format == "Excel" && (matches!(output, SaveOutput::Rendered(_)) || custom.is_some()) {
-            self.excel_sheets_file_refused(&inst, &schema)?;
+        if format == "Excel" && custom.is_some() {
+            self.excel_sheets_merger_refused(&inst, &schema)?;
         }
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();

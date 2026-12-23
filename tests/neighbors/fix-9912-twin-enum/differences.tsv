@@ -1,0 +1,22 @@
+# key	entry
+NB Twin Tests::ArrayElement	ASSUMED enum-member-of-field-type
+NB Twin Tests::CallResult	ASSUMED enum-member-of-field-type
+NB Twin Tests::CaseLabel	ASSUMED enum-member-of-field-type
+NB Twin Tests::LocalRecordRead	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageExtBareField	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageExtBareWithGlobalOfTwin	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageExtGlobalRecord	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageExtLocalRecord	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageExtRecField	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageExtXRecField	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageGlobalRecord	ASSUMED enum-member-of-field-type
+NB Twin Tests::PageXRecField	ASSUMED enum-member-of-field-type
+NB Twin Tests::QueryTriggerLocal	ASSUMED enum-member-of-field-type
+NB Twin Tests::ReportExtDataItem	ASSUMED enum-member-of-field-type
+NB Twin Tests::ReportTrigger	ASSUMED enum-member-of-field-type
+NB Twin Tests::TableNoBare	ASSUMED enum-member-of-field-type
+NB Twin Tests::TableNoRec	ASSUMED enum-member-of-field-type
+NB Twin Tests::ThisGlobal	ASSUMED enum-member-of-field-type
+NB Twin Tests::WithRecord	ASSUMED enum-member-of-field-type
+NB Twin Tests::WithRecordMember	ASSUMED enum-member-of-field-type
+NB Twin Tests::XmlPortTableElement	ASSUMED enum-member-of-field-type

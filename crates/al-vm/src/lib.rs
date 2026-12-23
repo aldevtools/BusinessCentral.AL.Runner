@@ -84,6 +84,7 @@ pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
+pub use profile_ops::{FieldName, OpFilter, OpStat};
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
@@ -131,6 +132,7 @@ mod globaltriggers;
 pub mod group1_sessions;
 mod hostvalues;
 mod http;
+mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
@@ -160,6 +162,7 @@ mod permission_triggers;
 mod permissions;
 mod platform;
 mod profile;
+mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
@@ -1006,6 +1009,9 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
+    /// The sequences whose calls in a later codeunit pass through assumption `later-codeunit-sequences`: those of the
+    /// baseline the session started from and those `later_read_step_fate` answered (`Baseline::later_codeunit_sequences`).
+    pub(crate) later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1510,6 +1516,13 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
+/// The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
+fn too_many_registers(routine: &str) -> Signal {
+    Signal::unsupported(format!(
+        "routine `{routine}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them"
+    ))
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1688,6 +1701,7 @@ impl Session {
             company_built: false,
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             demo_written: Default::default(),
             gl_setup_written: false,
             setup_caption_read_early: false,
@@ -1791,8 +1805,6 @@ impl Session {
     pub fn start_test_method(&mut self) {
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
-        // Whether a pending cancel of `MaximumDatasetSize` reaches the next test method is not measured: it starts with none.
-        self.report.pending_dataset_cancel = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this
@@ -2537,6 +2549,7 @@ impl Session {
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
             blob_transfer::Argument::measured_call(engine.program.objects[object].kind, r, measured_event);
+        let mut entry = Ok(());
         for (i, a) in args.drain(..).enumerate().take(r.params) {
             // No arm below is for these pairs, and the last one hands them back unchanged.
             if passed_unchanged(&a, &r.locals[i].ty) {
@@ -2544,6 +2557,7 @@ impl Session {
                 continue;
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
+            entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
             let argument =
                 blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
@@ -2726,7 +2740,9 @@ impl Session {
             Form::Captured => engine.exec.captured_chunk(&engine.program, object, routine),
             Form::Debug => engine.exec.debug_chunk(&engine.program, object, routine),
         };
-        let mut outcome = if let Some(chunk) = chunk {
+        let mut outcome = if entry.is_err() {
+            entry
+        } else if let Some(chunk) = chunk {
             if exec::counting() {
                 exec::STATS
                     .bytecode_calls
@@ -2737,12 +2753,9 @@ impl Session {
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
             self.run_chunk(chunk, &mut frame)
         } else {
-            // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
-            Err(Signal::unsupported(format!(
-                "routine `{}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them",
-                r.name
-            )))
+            Err(too_many_registers(&r.name))
         };
+        outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {
             self.cap_leave_frame(&outcome);
         }

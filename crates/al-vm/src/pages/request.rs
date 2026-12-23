@@ -571,6 +571,8 @@ impl Session {
         if schema.report().transaction_type.is_some() {
             return unsupported("SaveAsXml of a report that declares a TransactionType (not pinned)");
         }
+        // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
+        self.dataset_limit_refuses_output(&schema)?;
         let (written, run) = self.request_page_report_run(st, object, &inst, &schema)?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
@@ -629,9 +631,6 @@ impl Session {
                 BeforeRun::Dataset | BeforeRun::False(_) => unreachable!("a request page save answers after its run"),
             }
         };
-        if format == "Excel" && placeholder.is_some() {
-            self.excel_sheets_file_refused(&inst, &schema)?;
-        }
         // What the handler sees of a layout without a file, or of a processing-only report, is not pinned here.
         let report = schema.report();
         if report.layout_file_missing || report.processing_only {
@@ -668,7 +667,6 @@ impl Session {
         inst: &Inst,
         schema: &crate::reports::Schema,
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
-        self.dataset_limit_refuses_output(schema)?;
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();
             schema
@@ -1303,7 +1301,7 @@ impl Session {
                 "VERSION" => {}
                 "SORTING" => {
                     let wanted: Option<Vec<usize>> = inner.split(',').map(by_id).collect();
-                    key = wanted.and_then(|w| t.keys.iter().position(|k| k.len() >= w.len() && k[..w.len()] == w[..]));
+                    key = wanted.and_then(|w| self.first_key_starting_with(t.object, &t.keys, &w));
                     if key.is_none() {
                         return unsupported(format!("a view with a sorting no key has: {view}"));
                     }

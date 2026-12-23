@@ -417,12 +417,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
         item_views: _,
         dataset,
-        // Read and cleared by the run that was canceled.
-        limit_canceled: _,
-        pending_dataset_cancel,
     } = r;
     !rebind_after_run
-        && pending_dataset_cancel.is_none()
         && curr_report_language.is_none()
         && format_region.is_none()
         && weaks.none(variable_culture, |c| reads::lives(&c.inst))

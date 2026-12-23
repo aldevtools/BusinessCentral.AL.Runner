@@ -10,7 +10,8 @@
 //! does not pin, converted as before.
 //!
 //! An Integer of 0, 1 or 31 on a Date field, in the frames a cell measured, is [`integer_into_date_field`] (corpus PRs 1979,
-//! 2084, 2021, 1629 and 1984, issue 9264), next to [`never_temporal`], which answers every number above 31.
+//! 2084, 2021, 1629, 1984, 2219, 2220 and 2259, issue 9264), next to [`never_temporal`], which answers every number
+//! above 31.
 
 use crate::format::FormatCtx;
 use crate::native::{AlError, Signal};
@@ -35,8 +36,8 @@ fn error(message: String, code: &str) -> Signal {
     }))
 }
 
-/// The Evaluate error of a text that is no Date (corpus:"LT Y67 FV Tests"/Validate_Into_D_A#'biginteger' `biginteger`; fieldref-value-convert in
-/// `fieldref_value_temporal::fieldref_value_into_temporal`).
+/// The Evaluate error of a text that is no Date (corpus:"LT Y67 FV Tests"/Validate_Into_D_A#'biginteger' `biginteger`;
+/// fieldref-value-convert in `fieldref_value_temporal::fieldref_value_into_temporal`).
 pub(crate) fn date_settings_error(f: &str) -> String {
     format!(
         "The format of the Date '{f}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
@@ -178,8 +179,8 @@ fn no_number(s: &str) -> bool {
 
 /// Whether the Format text of `v` cannot be a date, a time or a datetime, so that BC's Evaluate of it fails: a text with a
 /// letter or empty, a Guid, a Boolean, a Duration, a caption, a negative or fractional number or one above 31. An Integer of
-/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1979, 2084, 2021, 1629 and 1984
-/// measured on a Date field.
+/// 0 to 31 is not on it: [`integer_into_date_field`] answers the 0, 1 and 31 corpus PRs 1979, 2084, 2021, 1629, 1984,
+/// 2219, 2220 and 2259 measured on a Date field.
 fn never_temporal(v: &Value) -> bool {
     match v {
         Value::Text(s) | Value::Code(s) => {
@@ -229,7 +230,8 @@ pub enum WriteFrame {
 pub struct FieldWrite {
     /// What lowering saw of the value (`None`: a value of another static type or form, or a write no AL call wrote).
     pub written: Option<WrittenArg>,
-    /// The field is Normal and outside the primary key, of a non-temporary record of the session's company.
+    /// The field is Normal, of a non-temporary record of the session's company, and outside the primary key or in a primary key of
+    /// a layout with a cell.
     pub measured_field: bool,
     /// The frame the write runs in (`None`: any other).
     pub frame: Option<WriteFrame>,
@@ -239,19 +241,31 @@ pub struct FieldWrite {
 /// FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session: the date-format
 /// error of the value's text, code Evaluate:Conversion; the caller leaves the field unchanged (issue 9264, assumption
 /// `fieldref-value-integer-into-date`). Served by the facts of the write `w`, each by equality: `X` named by a local or
-/// by-value parameter of static type Integer (`w.written`), the field Normal, outside the key, of a non-temporary
-/// record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
+/// by-value parameter of static type Integer (`w.written`), the field Normal, outside the primary
+/// key or in one of a layout with a cell, of a non-temporary record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
 /// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
 ///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
 ///   record states, corpus PR 1979 (merged at 3c7c62f8, not yet pinned), FvcIntegerIntoDateRecordStates.al:152-374; the
-///   typed 1 by both calls in the five non-temporary RecordRef states of corpus PR 2084 (open, at e8d2b4d5), the same
-///   file :160-222, :455-681;
+///   typed 1 by both calls in the five non-temporary RecordRef states of corpus PR 2084 (merged, not yet pinned, at
+///   e8d2b4d5), the same file :160-222, :455-681;
 /// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (merged at
-///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
+///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293;
+/// - both frames, into a Date field of a key: 0, 1 and 31, typed, by `Value(X)` and `:= X`. Corpus PR 2219 (merged at
+///   998c1074, not yet pinned), FvcIntegerIntoSecondaryKeyDate.al:118-1183, measured a plain secondary key by three routes; corpus
+///   PR 2220 (merged at c697211c, not yet pinned) other secondary keys (FvcIntegerIntoDateKeyPositions.al:161-2246,
+///   FvcIntegerIntoDateKeyShapes.al:286-3763), the primary key (FvcIntegerIntoPrimaryKeyDate.al:163-904,
+///   FvcIntegerIntoDateKeyShapes.al:3766-4879) and other current keys and stored rows (FvcIntegerIntoKeyDateStates.al:193-2160);
+///   corpus PR 2259 (open, at 902c51a2) more shapes of both (FvcIntegerIntoDateMoreKeyShapes.al:552-4787), the routes, current keys
+///   and record states of a primary key (FvcIntegerIntoPrimaryKeyDateRoutes.al:208-2749) and keys of another app
+///   (FvcIntegerIntoDateOtherAppKey.al:108-453); corpus PR 2273 (merged at 588ca7c1, not yet pinned) the other
+///   writes, record states, routes and key properties of a primary key (FvcIntegerIntoPkDateOtherWrites.al:537-4944,
+///   FvcIntegerIntoPkDateStoredRows.al:257-7762, FvcIntegerIntoPkDateKeyProperties.al:536-4749); corpus
+///   PR 2276 (merged at 728e01ec, not yet pinned) the rest of its key routes, `FieldIndex`, a second write and a
+///   FieldRef taken before the read (FvcIntegerIntoPkDateKeyRouteWrites.al:261-6309).
 ///
 /// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
-/// `fieldref_value_written_id` says why). The record state and the steps before the write are no
-/// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 9cc33b52,
+/// `fieldref_value_written_id` says why). The record state, the route and the steps before the write are no
+/// fact. In the primary key corpus PRs 2220, 2259, 2273, 2276 and 2321 vary them. Outside it 1979's nine states, 2084's five and the six steps of corpus PR 2021 (merged, not yet pinned, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the
 /// same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
 /// as before. BC 27's conversion error (the `#else` readings of the same lines) is main's answer in [`temporal_into`].
@@ -282,8 +296,8 @@ pub fn integer_into_date_field(
     })
 }
 
-/// The conversion of `v` into a field of type `t`. `from28`: the target is BC 28 or later (the gate FieldRefTextNumberEvaluateErrorFrom28,
-/// al-vm `fieldref_validate.rs`).
+/// The conversion of `v` into a field of type `t`. `from28`: the target is BC 28 or later (the gate
+/// FieldRefTextNumberEvaluateErrorFrom28, al-vm `fieldref_validate.rs`).
 pub fn variant_into_field(v: &Value, t: &RtType, from28: bool, ctx: &dyn FormatCtx) -> Option<Result<Value, Signal>> {
     let (eval_name, _) = target_names(t)?;
     let text = || crate::format::try_format(v, 0, 0, ctx).ok();
