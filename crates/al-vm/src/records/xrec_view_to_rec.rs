@@ -11,6 +11,9 @@
 //! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, everything while a page's OnInit runs
 //! ([`SharedViews::page_trigger_starts`]), and a page's own pair in the triggers of [`PAGE_TRIGGERS_OWN_VIEWS`].
 //!
+//! Main's answer includes the pinned write of the next paragraph. Where the one-view copy does not reach the nest's
+//! record, for any reason, the record takes that write alone ([`Session::shared_view_before`] decides).
+//!
 //! The copy is flagged when the partner's view is read (`RecordState::view_assumption`), not when it is made. One shape
 //! is pinned and stays clean: `xRec.SetRange(Field, Value)` and `xRec.MarkedOnly(true)` in a field OnValidate trigger of
 //! a table (or in up to three procedures of the table it calls) show on Rec in the trigger and on the record variable
@@ -26,7 +29,7 @@
 
 use super::nested_validate::{NESTED_VALIDATES_MEASURED, ValidateRun};
 use crate::Session;
-use crate::records::{Rec, same_filters};
+use crate::records::{Rec, ValidateSite, same_filters};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
@@ -61,7 +64,8 @@ pub(crate) struct SharedViews {
     /// [`PAGE_TRIGGERS_OWN_VIEWS`] runs, or the page's OnInit wrote a view and left the two different.
     apart: Vec<(Handle, Handle)>,
     /// The OnInit triggers of pages and request pages running now. While one runs no pair is made one and no write is
-    /// copied, in its own code and in the table code it starts (main's answer).
+    /// copied, in its own code and in the table code it starts (main's answer: the pinned write of the module header
+    /// alone).
     on_inits: u32,
 }
 
@@ -160,6 +164,14 @@ impl SharedViews {
         }
         served
     }
+}
+
+/// Who takes a write of the view: the partners that take the whole view, and the record of the pinned Validate nest
+/// (module header) when it is none of them.
+#[derive(Default)]
+pub(crate) struct ViewTakers {
+    one_view: Vec<Rec>,
+    alone: Option<Rec>,
 }
 
 /// The view of a record: what the measured cells compare.
@@ -408,19 +420,23 @@ impl Session {
         flag_at_read(&mut o);
     }
 
-    /// Before `method` runs on `rec`: the partners of `rec` that have its view now, when the method writes the view. None
-    /// inside a `DeleteAll` or a `ModifyAll`: a pair made before it copies no write made there. While a page's OnInit
-    /// runs, only the record of the pinned Validate nest (module header), which main serves there too.
-    pub(crate) fn shared_view_before(&self, method: RecordOp, rec: &Rec) -> Vec<Rec> {
-        let views = &self.shared_views;
+    /// Before `method` runs on `rec`, when it writes the view: who takes that write ([`Session::shared_view_after`]).
+    pub(crate) fn shared_view_before(&self, method: RecordOp, rec: &Rec) -> ViewTakers {
         if !view_writer(method) {
-            return Vec::new();
+            return ViewTakers::default();
         }
-        if views.on_inits != 0 {
-            let nest = self.measured_nest_record(rec).filter(|p| !Rc::ptr_eq(p, rec));
-            return nest.into_iter().collect();
-        }
-        if views.pairs.is_empty() || views.bulk_ops != 0 {
+        let one_view = self.one_view_partners(rec);
+        let alone = self
+            .measured_nest_record(rec)
+            .filter(|p| !Rc::ptr_eq(p, rec) && !one_view.iter().any(|f| Rc::ptr_eq(f, p)));
+        ViewTakers { one_view, alone }
+    }
+
+    /// The partners of `rec` that have its view now. None inside a `DeleteAll` or a `ModifyAll` (a pair made before it
+    /// copies no write made there) and none while a page's OnInit runs.
+    fn one_view_partners(&self, rec: &Rec) -> Vec<Rec> {
+        let views = &self.shared_views;
+        if views.on_inits != 0 || views.bulk_ops != 0 || views.pairs.is_empty() {
             return Vec::new();
         }
         // Every handle a chain of pairs links to `rec`: the xRec of a Validate and the xRec of the trigger that called it
@@ -446,15 +462,14 @@ impl Session {
         found
     }
 
-    /// After `method` ran on `rec`: `partners` ([`Session::shared_view_before`]) take its view. First what main already
-    /// gave an xRec of a running call (`Session::pull_xrec_view`, with its own flag); a view that still differs is
-    /// copied and flagged at its read, except in the pinned shape of the module header.
-    pub(crate) fn shared_view_after(&self, method: RecordOp, rec: &Rec, args: &[Value], partners: Vec<Rec>) {
-        for p in partners {
-            if self.shared_views.on_inits != 0 {
-                self.pinned_write_alone(method, rec, args, &p);
-                continue;
-            }
+    /// After `method` ran on `rec`: the partners take its view. First what main already gave an xRec of a running call
+    /// (`Session::pull_xrec_view`, with its own flag); a view that still differs is copied and flagged at its read,
+    /// except in the pinned shape of the module header. The nest's record that is no partner takes the pinned write alone.
+    pub(crate) fn shared_view_after(&self, method: RecordOp, rec: &Rec, args: &[Value], takers: ViewTakers) {
+        if let Some(p) = takers.alone {
+            self.pinned_write_alone(method, rec, args, &p);
+        }
+        for p in takers.one_view {
             self.pull_xrec_view(&p);
             let view = {
                 let (r, o) = (rec.borrow(), p.borrow());
@@ -468,7 +483,20 @@ impl Session {
             view.put(&mut o);
             if !pinned {
                 flag_at_read(&mut o);
+                self.flag_ref_record(&p);
             }
+        }
+    }
+
+    /// `p` took a view. When it is the record of a RecordRef that a `FieldRef.Validate` runs on, the test is flagged now:
+    /// the reads of a RecordRef and its FieldRefs do not look at `RecordState::view_assumption`.
+    fn flag_ref_record(&self, p: &Rec) {
+        let held = self
+            .validate_sites
+            .iter()
+            .any(|v| v.site == Some(ValidateSite::FieldRef) && std::ptr::eq(v.rec.as_ptr(), Rc::as_ptr(p)));
+        if held {
+            assume(Assumption::XRecRecOneView);
         }
     }
 
@@ -496,7 +524,7 @@ impl Session {
         }
     }
 
-    /// While a page's OnInit runs: the pinned write of `method` on the nest's xRec `x` gives the nest's record `p` that
+    /// The pinned write of `method` on the nest's xRec `x` gives the nest's record `p` that
     /// filter or MarkedOnly state and nothing else of the view (main's answer, the pins of the module header).
     fn pinned_write_alone(&self, method: RecordOp, x: &Rec, args: &[Value], p: &Rec) {
         if !self.pinned_nest_write(method, x, args, p) {

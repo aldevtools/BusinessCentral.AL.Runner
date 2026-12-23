@@ -766,7 +766,8 @@ impl Session {
 
     /// Whether the Validates `runs` of one record `rec` (the innermost one's trigger in frame `o`, the code running now in
     /// frame `i - 1`) are the nest record/validate/XRecNestedValidateShapes.al measured, corpus:"XNV Tests": every
-    /// fact by equality, the record untouched. The one place that says what the measured nest is; `nested_validate_xrec` and
+    /// fact by equality, the record untouched, or holding the view the one-view rule copied to it
+    /// (`xrec_view_to_rec`, assumption `xrec-rec-one-view`): without that rule the record is untouched. The one place that says what the measured nest is; `nested_validate_xrec` and
     /// `xrec_view_to_rec` both read it.
     pub(super) fn nest_shape_measured(&self, rec: &Rec, runs: &[&ValidateRun]) -> bool {
         let (Some(first), Some(innermost)) = (runs.first(), runs.last()) else {
@@ -784,7 +785,8 @@ impl Session {
             && ((o + 1)..i).all(|d| self.routine_at(d).1.attributes.is_empty())
             && Self::buffer_of_own_insert(&rec.borrow())
             && self.buffer_version_measured(&rec.borrow(), first.depth, runs)
-            && super::XrecView::of(&rec.borrow()).untouched()
+            && (super::XrecView::of(&rec.borrow()).untouched()
+                || rec.borrow().view_assumption == Some(Assumption::XRecRecOneView))
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)
