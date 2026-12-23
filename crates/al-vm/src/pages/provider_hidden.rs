@@ -187,7 +187,7 @@ impl Session {
     }
 
     /// Whether part `i` is the Provider of another part.
-    fn part_is_provider(&self, st: &St, i: usize) -> bool {
+    pub(super) fn part_is_provider(&self, st: &St, i: usize) -> bool {
         let engine = self.engine();
         page_of(&engine, st)
             .controls
@@ -313,6 +313,63 @@ impl Session {
         } else {
             ProviderPass::NoRow
         }
+    }
+
+    /// A test call on a Provider part that stands on a row now (it saved or typed a line of its own) ends what its last
+    /// read found.
+    pub(super) fn forget_provider_loaded_no_row(&mut self, st: &St) {
+        if st.borrow().provider_loaded_no_row && self.standing_pass(st) == Some(ProviderPass::Row) {
+            st.borrow_mut().provider_loaded_no_row = false;
+        }
+    }
+
+    /// `provider_passes` of part `st` as it stands; `None` outside a host.
+    fn standing_pass(&self, st: &St) -> Option<ProviderPass> {
+        let (host, idx) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))?;
+        Some(self.provider_passes(&host, idx, st))
+    }
+
+    /// Whether Provider part `st`, which loaded no row, stays without one for First() and GoToKey although a row its
+    /// filters admit was stored behind it: both answer No and read nothing until the host moves it (assumption
+    /// provider-empty-shows-no-row). With no row behind it, the moves do what they do on any empty part.
+    pub(super) fn provider_keeps_no_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().provider_loaded_no_row || self.standing_pass(st) == Some(ProviderPass::Row) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let filters = rec.borrow().filters.iter().cloned().collect();
+        if self.stored_rows_passing(&rec, filters)? == 0 {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+        Ok(true)
+    }
+
+    /// The one empty Provider still refused: a CardPart in `area(FactBoxes)` with no row at all. BC runs that CardPart's
+    /// OnNewRecord and OnAfterGetCurrRecord as the host moves onto a row without lines, which is not modelled (al-runner issue
+    /// 11177).
+    pub(super) fn refuse_empty_card_part_factbox_provider(
+        &self,
+        host: &St,
+        provider: usize,
+        st: &St,
+    ) -> Result<(), Signal> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        if st.borrow().cursor == Cursor::None
+            && page_of(&engine, host).controls[provider].factbox
+            && engine.object_facts[object].page_type_lower() == "cardpart"
+        {
+            return unsupported(
+                "a part linked through a CardPart Provider part in area(FactBoxes) that shows no row (the CardPart's blank \
+                 record triggers there are not modelled)",
+            );
+        }
+        Ok(())
     }
 
     /// Whether an empty Provider of `link` is the shape corpus:"LT PX Provider Outside FB" pins: a read-only repeater part

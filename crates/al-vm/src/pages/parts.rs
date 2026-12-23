@@ -1350,8 +1350,10 @@ impl Session {
             c.part_first_fill = first_fill;
         }
         let loaded = self.load_first_row(child, mode, from_row);
+        let no_row = self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
         {
             let mut c = child.borrow_mut();
+            c.provider_loaded_no_row = no_row;
             c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
@@ -1414,7 +1416,8 @@ impl Session {
                     let no_provider_row = link
                         .provider
                         .is_some_and(|provider| self.provider_passes(host, provider, src_page) == ProviderPass::NoRow);
-                    if no_provider_row {
+                    if let (true, Some(provider)) = (no_provider_row, link.provider) {
+                        self.refuse_empty_card_part_factbox_provider(host, provider, src_page)?;
                         empty.push(fresh.len());
                     }
                     let value = if src_page.borrow().cursor == Cursor::None || unsaved_host || no_provider_row {
@@ -2307,6 +2310,7 @@ impl Session {
     ) -> Result<(), Signal> {
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
         self.note_call_on_part_without_provider_row(child)?;
+        self.forget_provider_loaded_no_row(child);
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }

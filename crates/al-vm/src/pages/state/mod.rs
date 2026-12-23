@@ -1090,6 +1090,8 @@ pub struct PageState {
     /// A sibling part saved a row before a host SetValue and this unlinked part over the same table read it and shows it
     /// (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue `U.AGR(D1/30000 ...);U.AGCR(D1/30000 x=/0)`): the fields of the row it stands on.
     pub shows_sibling_save: Option<Vec<Value>>,
+    /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
+    pub provider_loaded_no_row: bool,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
     /// A host that is a new, unsaved record while a part linked by a field shows rows of the blank key: only Close, OK, New()

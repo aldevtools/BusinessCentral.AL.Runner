@@ -277,6 +277,7 @@ closed_check! {
     agcr_started: agcr_started.is_none(),
     agcr_after_new: !*agcr_after_new,
     shows_sibling_save: shows_sibling_save.is_none(),
+    provider_loaded_no_row: !*provider_loaded_no_row,
     part_accessed: !*part_accessed,
     new_host_part_rows: !*new_host_part_rows,
     trapped_empty_part_skipped: !*trapped_empty_part_skipped,
