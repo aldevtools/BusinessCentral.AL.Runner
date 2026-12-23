@@ -67,7 +67,7 @@ OVR Cells Message::da_msg_bare_v	ASSUMED translated-option-fieldref-value-text c
 OVR Cells Message::da_msg_frvalue	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Message::da_msg_unused_v	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Message::da_msg_v	ASSUMED translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Message::en_msg_rowopt	ASSUMED ran-after-refused-step corpus PR 2594
+OVR Cells Message::en_msg_rowopt	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
 OVR Cells NoFile::de_nofile_taken1030_format	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Readers::da_assign_code	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Readers::da_assign_text	ASSUMED translated-option-fieldref-value-text corpus PR 2594
@@ -159,4 +159,11 @@ OVR Next::VariantCopy_Format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the 
 OVR Next::VariantParameter_Format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Next::VariantReturn_Format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Next::Variant_Of_RowField	ASSUMED ran-after-refused-step corpus PR 2594
-OVR Conversion Refusal::UnmeasuredTextRead	REFUSED the text of a held Option field's TypeConversion in this language and place
+OVR Conversion Refusal::UnmeasuredTextRead	REFUSED GetLastErrorText of an error whose text is not pinned
+OVR Cells Message::da_msg_rowopt	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Cells Readers::da_textfield_assign_v	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Conversion Refusal::MeasuredGermanText	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Main Kept::NoCaptionEqualConstants	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Main Kept::NoCaptionEqualVariants	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Measured::Assign_Code	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Measured::Assign_Text	ASSUMED translated-option-fieldref-value-text corpus PR 2594

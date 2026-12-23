@@ -1,5 +1,5 @@
-// `SetFilter(F, '%1..%2', X, X)` on an Option field outside the measured shapes (no OptionCaption, so no caption a
-// translation could change): GetFilter and GetFilters keep main's text. Nothing on BC measures this text.
+// `SetFilter(F, '%1..%2', X, X)` on an Option field without OptionCaption: GetFilter and GetFilters show both ends, as
+// BC does in open corpus probe 2594 (TranslatedOptionCaptionFiltersDa.al:377-383, :418-424). Main showed one.
 codeunit 91611 "OVR Main Kept"
 {
     Subtype = Test;
@@ -10,7 +10,7 @@ codeunit 91611 "OVR Main Kept"
         Row: Record "LT DK Row";
     begin
         Row.SetFilter(NoOptionCaption, '%1..%2', Row.NoOptionCaption::Bb, Row.NoOptionCaption::Bb);
-        Check(Row.GetFilter(NoOptionCaption) + ' # ' + Row.GetFilters(), 'Bb # NoOptionCaption: Bb');
+        Check(Row.GetFilter(NoOptionCaption) + ' # ' + Row.GetFilters(), 'Bb..Bb # NoOptionCaption: Bb..Bb');
     end;
 
     [Test]
@@ -22,7 +22,7 @@ codeunit 91611 "OVR Main Kept"
         Row.NoOptionCaption := Row.NoOptionCaption::Bb;
         V := Row.NoOptionCaption;
         Row.SetFilter(NoOptionCaption, '%1..%2', V, V);
-        Check(Row.GetFilter(NoOptionCaption), 'Bb');
+        Check(Row.GetFilter(NoOptionCaption), 'Bb..Bb');
     end;
 
     local procedure Check(Got: Text; Want: Text)
