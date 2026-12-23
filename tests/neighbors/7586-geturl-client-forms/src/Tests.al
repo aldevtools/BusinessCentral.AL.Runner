@@ -639,15 +639,6 @@ codeunit 50201 "N7586 Tests"
         R.GetTable(Int);
         U := GetUrl(ClientType::Phone, '', ObjectType::Table, 50204, R, true);
     end;
-}
-
-codeunit 50202 "N7586 Assert"
-{
-    procedure AreEqual(Expected: Text; Actual: Text)
-    begin
-        if Expected <> Actual then
-            Error('expected %1 but was %2', Expected, Actual);
-    end;
 
     // The seeded published queries (corpus PR 2540, "GU7586 Seeded Queries").
     [Test]
@@ -673,4 +664,13 @@ codeunit 50202 "N7586 Assert"
 
     [Test]
     procedure Default_Query101_Record() var Row: Record "N7586 Row"; U: Text; begin Prepared(Row); U := GetUrl(ClientType::Default, CompanyName(), ObjectType::Query, 101, Row, true); if U <> '' then Error(U); end;
+}
+
+codeunit 50202 "N7586 Assert"
+{
+    procedure AreEqual(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected %1 but was %2', Expected, Actual);
+    end;
 }
