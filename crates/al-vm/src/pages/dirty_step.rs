@@ -275,14 +275,10 @@ impl Session {
     /// A save the client made before a step, at call depth `depth`, that failed with an AL error of the table's OnModify: no
     /// error reaches the test, GetLastErrorText holds it and the page counts one validation error on no control
     /// (Y45SaveBeforeAction.al:1808 Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,
-    /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). The SystemId error of a Modify is held the same way
-    /// (corpus PR 2555 `StepSave_*`). Another error passes through.
+    /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). Another error passes through.
     fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
-            Err(Signal::Error(e))
-                if (e.code == "Dialog" || e.code == Self::SYSTEM_ID_ERROR)
-                    && st.borrow().save_failure_depth == Some(depth) =>
-            {
+            Err(Signal::Error(e)) if e.code == "Dialog" && st.borrow().save_failure_depth == Some(depth) => {
                 let mut s = st.borrow_mut();
                 s.save_failed = true;
                 s.errors.push((usize::MAX, e.message.clone()));
@@ -381,11 +377,8 @@ impl Session {
             self.mark_closed(st);
             return Ok(Value::Null);
         }
-        let card_step = matches!(name, PageMethod::Next | PageMethod::Previous)
-            && self.is_card(st)
-            && st.borrow().host.is_none()
-            && st.borrow().dirty;
-        if !card_step {
+        let card_next = name == PageMethod::Next && self.is_card(st) && st.borrow().host.is_none() && st.borrow().dirty;
+        if !card_next {
             let lent = self.lend_view_line(st, call)?;
             let r = self.test_page_op(method, st, args);
             Self::end_view_line_step(st, lent);
@@ -397,9 +390,7 @@ impl Session {
         let depth = self.frames.len();
         st.borrow_mut().save_failure_depth = None;
         let r = self.test_page_op(method, st, args);
-        // Previous holds the SystemId error only; what it does with another one is measured (`StepSave_*`), not served yet.
-        let failed = matches!(&r, Err(Signal::Error(e)) if name == PageMethod::Next || e.code == Self::SYSTEM_ID_ERROR)
-            && st.borrow().save_failure_depth == Some(depth);
+        let failed = matches!(&r, Err(Signal::Error(_))) && st.borrow().save_failure_depth == Some(depth);
         if !failed {
             return r;
         }

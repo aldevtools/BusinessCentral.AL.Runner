@@ -270,6 +270,8 @@ impl TxLocks {
 pub(crate) enum WriteOfAl {
     Insert,
     Modify,
+    /// The Modify statement of AL code on a RecordRef: the one statement of this list that is not on a Record variable.
+    RecordRefModify,
     ModifyAll,
     /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
     Delete,

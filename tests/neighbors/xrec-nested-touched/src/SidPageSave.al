@@ -1,6 +1,5 @@
-// Neighbor rows of a test page save that raises the SystemId error (xrec-copy-at-call, corpus PR 2555 StepSave_*): a step
-// or an action holds it, a typed key keeps main's refusal because the row of the save is not stored, and a List's Next is
-// not a held step.
+// Neighbor rows of a row a test page saves while its OnModifyRecord assigns another SystemId: the SystemId error is a rule of
+// a Modify or Rename statement of AL code, so a page save keeps main's answer (al-runner issue 11381 holds what BC shows).
 table 50150 "XSP Row"
 {
     DataClassification = SystemMetadata;
@@ -10,6 +9,22 @@ table 50150 "XSP Row"
         field(2; Val; Text[30]) { }
     }
     keys { key(PK; K) { Clustered = true; } }
+}
+
+// The same SystemId assigned by a table trigger, for the writes of AL code that are and are not a Modify or Rename statement.
+table 50160 "XSP Trig Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; Val; Text[30]) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+    trigger OnModify()
+    begin
+        Rec.SystemId := CreateGuid();
+    end;
 }
 
 page 50150 "XSP Card"
@@ -81,7 +96,7 @@ codeunit 50150 "XSP Tests"
     end;
 
     [Test]
-    procedure CardNext_HoldsSystemIdError()
+    procedure CardNext_KeepsMain()
     var
         Card: TestPage "XSP Card";
         Answer: Boolean;
@@ -95,7 +110,7 @@ codeunit 50150 "XSP Tests"
     end;
 
     [Test]
-    procedure CardPrevious_HoldsSystemIdError()
+    procedure CardPrevious_KeepsMain()
     var
         Card: TestPage "XSP Card";
         Answer: Boolean;
@@ -109,7 +124,7 @@ codeunit 50150 "XSP Tests"
     end;
 
     [Test]
-    procedure CardAction_HoldsSystemIdError()
+    procedure CardAction_KeepsMain()
     var
         Card: TestPage "XSP Card";
     begin
@@ -122,7 +137,7 @@ codeunit 50150 "XSP Tests"
     end;
 
     [Test]
-    procedure CardTypedKey_CloseKeepsRefusal()
+    procedure CardTypedKey_CloseKeepsMain()
     var
         Card: TestPage "XSP Card";
     begin
@@ -136,7 +151,7 @@ codeunit 50150 "XSP Tests"
     end;
 
     [Test]
-    procedure ListNext_DoesNotHold()
+    procedure ListNext_KeepsMain()
     var
         List: TestPage "XSP List";
     begin
@@ -146,5 +161,36 @@ codeunit 50150 "XSP Tests"
         List.Val.SetValue('pg');
         List.Next();
         Error('OBS %1 %2', List.ValidationErrorCount(), GetLastErrorCode());
+    end;
+
+    local procedure SeedTrig(var Row: Record "XSP Trig Row")
+    begin
+        Row.DeleteAll();
+        Row.K := 'R1';
+        Row.Insert();
+        Row.Get('R1');
+    end;
+
+    [Test]
+    procedure ModifyAllTrue_KeepsMain()
+    var
+        Row: Record "XSP Trig Row";
+    begin
+        SeedTrig(Row);
+        Row.ModifyAll(Val, 'all', true);
+        Row.Get('R1');
+        Error('OBS %1', Row.Val);
+    end;
+
+    [Test]
+    procedure RecordRefModify_RaisesSystemId()
+    var
+        Row: Record "XSP Trig Row";
+        Ref: RecordRef;
+    begin
+        SeedTrig(Row);
+        Ref.GetTable(Row);
+        Ref.Modify(true);
+        Error('OBS no error');
     end;
 }

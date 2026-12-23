@@ -826,7 +826,7 @@ impl Session {
                     };
                 }
                 // The SystemId error comes after the triggers and before the stale-row one (`changed_system_id.rs`).
-                let other_id = Self::holds_other_system_id(&t, rec);
+                let other_id = caller.is_al_statement() && Self::holds_other_system_id(&t, rec);
                 if !other_id
                     && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored.as_deref())?
                 {
@@ -883,7 +883,9 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
-                self.changed_system_id(&t, rec)?;
+                if caller.is_al_statement() {
+                    self.changed_system_id(&t, rec)?;
+                }
                 // A trigger put the id back: the check left out above.
                 if other_id
                     && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored_row.as_deref())?
@@ -1973,7 +1975,7 @@ impl Session {
                 // A stale record gets DB:RecordChanged before the blank-key error (stale_rename.rs).
                 // Rec with another SystemId than its row's: after the triggers, behind that error (`changed_system_id.rs`).
                 let mut stale = self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0);
-                if !Self::holds_other_system_id(&t, rec) {
+                if !from_al || !Self::holds_other_system_id(&t, rec) {
                     std::mem::replace(&mut stale, Ok(()))?;
                 }
                 let blank_key = self.blank_key_rename(&cx, rec, &t, &refs, &old, &new, from_al)?;
@@ -2014,7 +2016,12 @@ impl Session {
                 // Names the new key (`changed_system_id.rs`).
                 // Either error leaves Rec as it was before the Rename, a trigger's writes undone too (corpus PR 2555 `SidMatrix_*`,
                 // the variable after the error).
-                if let Err(e) = self.changed_system_id(&t, rec).and(stale) {
+                let system_id = if from_al {
+                    self.changed_system_id(&t, rec)
+                } else {
+                    Ok(())
+                };
+                if let Err(e) = system_id.and(stale) {
                     rec.borrow_mut().fields = old.clone().into();
                     return Err(e);
                 }

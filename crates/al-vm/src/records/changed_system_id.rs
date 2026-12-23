@@ -1,4 +1,4 @@
-//! The error of a `Modify` or `Rename` of a record whose SystemId is not the one of the row its buffer holds: "You cannot
+//! The error of a `Modify` or `Rename` statement of AL code on a record whose SystemId is not the one of the row its buffer holds: "You cannot
 //! change the value of the SystemId field.". A rule of the buffer alone: no running operation, place of the statement or key is
 //! a fact of it. An `Insert` meets it most often, because it gives Rec a new SystemId before its triggers run.
 
@@ -39,9 +39,6 @@ impl Drop for HeldBeforeInsert<'_> {
 }
 
 impl Session {
-    /// The code of the error [`Session::changed_system_id`] raises.
-    pub(crate) const SYSTEM_ID_ERROR: &str = "19@1438";
-
     /// Whether `rec` (table `t`) is in the state [`Session::changed_system_id`] raises for. Read before the triggers too: the
     /// stale-row check, which runs before them, then waits until after them (corpus PR 2555 `SidMatrix_GetMoveSid_*`,
     /// `SidMatrix_GetMoveHis_*`: the triggers run, then the SystemId error comes and not the stale-row one).
@@ -55,8 +52,9 @@ impl Session {
         })
     }
 
-    /// Before the write of a `Modify`, `Modify(true)` or `Rename` of `rec` (table `t`), after its events and triggers, also
-    /// with the result used: raises the SystemId error, code `19@1438`, while `rec`
+    /// Before the write of a `Modify`, `Modify(true)` or `Rename` statement of AL code on `rec` (table `t`), on a Record
+    /// variable or a RecordRef (`ModifyCaller::is_al_statement`, `TxState::rename_from_al`; a row a page saves or renames keeps
+    /// the answer without this check, al-runner issue 11381), after its events and triggers, also with the result used: raises the SystemId error, code `19@1438`, while `rec`
     /// - is not temporary (XRecRecMethodsSTests.al:768-793, the header there),
     /// - holds the version of a stored row ([`RecordState::row_id`]; not another row's, which its version field then shows;
     ///   `Init` empties that field and keeps the row), whatever put it there (corpus PR 2555, not yet pinned,
@@ -84,7 +82,7 @@ impl Session {
                 self.caption(t),
                 self.identification(t, &fields)?
             ),
-            code: Self::SYSTEM_ID_ERROR.into(),
+            code: "19@1438".into(),
             call_stack: String::new(),
             ..Default::default()
         })))
