@@ -30,6 +30,9 @@ impl Session {
     ) -> Result<Value, Signal> {
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
         let deleted = self.delete_row(t, rec, run, None, None)?;
+        if !self.is_al_record_call(RecordOp::Delete, rec) {
+            self.refuse_under_delete_mask(t, rec)?;
+        }
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
