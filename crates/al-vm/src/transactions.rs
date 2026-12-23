@@ -207,6 +207,14 @@ impl Session {
         {
             return Ok(true);
         }
+        // In the company open a locking RecordRef.ReadIsolation read of an earlier subscriber leaves a write transaction
+        // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+        if self.opening_company
+            && (self.tx.open.locks).first_unpinned_is(crate::state::UnpinnedLock::RecordRefReadIsolation)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+            return Ok(true);
+        }
         // Only reads under a locking isolation set in an earlier transaction whose effect is pinned: no write transaction
         // (corpus:"LT NP4 Misc Tests" Y9_*_SetBeforeCommit_FirstRead, corpus PR 896).
         let unpinned = match self.tx.open.locks.lock_unpinned {
@@ -984,6 +992,23 @@ impl Session {
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
 
+    /// Before a step of OnCompanyOpenCompleted in the company the test session opens: unlike OnCompanyOpen's
+    /// subscribers, which share one transaction and its type, it starts with no write transaction, no lock, no started
+    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2501:"LT COS Tests", assumption
+    /// `company-open-pending-transaction`).
+    pub fn commit_before_completed_step(&mut self) {
+        use al_builtins::assumptions::{Assumption, assume};
+        if self.tx.phase == TxPhase::Write || self.tx.open.locks.any() {
+            assume(Assumption::CompanyOpenPendingTransaction);
+            self.commit_transaction();
+        }
+        // A read alone leaves nothing to commit: only the start it made ends.
+        self.tx.open.read_started = false;
+        if self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+            self.set_company_open_type(crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS);
+        }
+    }
+
     /// Makes every change so far durable (and a Truncate of this transaction final).
     pub fn commit_transaction(&mut self) {
         self.note_commit_for_version_entries();
@@ -1001,6 +1026,7 @@ impl Session {
         self.truncate_undo.clear();
         // Rows at or below this rowversion are durable: a buffer older than one of them is stale.
         self.tx.committed_row_version = self.next_row_version;
+        self.note_restamped_committed();
         // A transaction a lock opened counts as one that wrote: MinimumActiveRowVersion after it is not pinned.
         self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write || self.tx.open.locks.lock_tx;
         self.tx.last_commit = Some(crate::state::LastCommit {

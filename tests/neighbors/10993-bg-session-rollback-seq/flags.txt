@@ -1,3 +1,0 @@
-# BC 28 and 29 only: the cells of corpus PR 2399 (BgSessionRollback.al) run under RequiredTestIsolation = Disabled.
---isolation
-required

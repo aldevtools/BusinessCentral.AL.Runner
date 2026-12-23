@@ -1,4 +1,0 @@
-# S10 reads a second company; no backup data (probe-part-reload-r1 ran so).
---companies
-CRONUS International Ltd.,OTHER
---no-test-data

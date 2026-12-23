@@ -101,6 +101,8 @@ struct Parked {
     isolation_from_hub: bool,
     error_scopes: errorcollect::Scopes,
     request_handler: Option<crate::reports::request_handler::RequestHandler>,
+    /// The starting session opens the company; the new session does not (`Session::opening_company`).
+    opening_company: bool,
 }
 
 impl Session {
@@ -199,6 +201,7 @@ impl Session {
             isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
             error_scopes: std::mem::take(&mut self.error_scopes),
             request_handler: self.report.request_handler.take(),
+            opening_company: std::mem::replace(&mut self.opening_company, false),
         };
         self.background_session = true;
         let mut args = vec![Value::Integer(codeunit)];
@@ -249,6 +252,7 @@ impl Session {
         self.isolation_from_hub = parked.isolation_from_hub;
         self.error_scopes = parked.error_scopes;
         self.report.request_handler = parked.request_handler;
+        self.opening_company = parked.opening_company;
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
         // is not modelled. A session that ends before its Timeout is not stopped (not measured: the probe's session
