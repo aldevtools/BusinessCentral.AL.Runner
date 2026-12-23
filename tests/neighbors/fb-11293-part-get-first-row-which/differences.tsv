@@ -1,0 +1,5 @@
+# key	entry
+# corpus PR 2141's host Get onto the part's first row (OpenFirstRowCopyAndMoves.al at 9a79f35, :977 and :1034); main asks
+# `=><` there. Every other test flips one fact of that shape and keeps main's result.
+NB HMP Tests::OfcHostGetFirst_OpenView_Measured	ASSUMED host-moves-part-rec-before-first-read (corpus PR 2141 HostMovesPartToFirst_OpenView_PartFirstRow)
+NB HMP Tests::OfcHostGetFirst_FourRows_OpenView_Measured	ASSUMED host-moves-part-rec-before-first-read (corpus PR 2141 HostMovesPartToFirst_OpenView_PartFirstRow_FourRows)
