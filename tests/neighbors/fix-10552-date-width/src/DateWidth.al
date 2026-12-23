@@ -138,6 +138,27 @@ codeunit 78620 "Neighbors Date Width Tests"
     end;
 
     [Test]
+    procedure ClosingDayStringInTen()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(ClosingDate(DMY2Date(15, 1, 2024)), 10, '<Closing><Day>'), '       C15');
+    end;
+
+    [Test]
+    procedure ClosingDayStringMinusTen()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(ClosingDate(DMY2Date(15, 1, 2024)), -10, '<Closing><Day>'), 'C15');
+    end;
+
+    [Test]
+    procedure ClosingDayStringInNineKept()
+    begin
+        GlobalLanguage(1033);
+        Check(Format(ClosingDate(DMY2Date(15, 1, 2024)), 9, '<Closing><Day>'), '      C15');
+    end;
+
+    [Test]
     procedure DateMinusTwentyFormat1Kept()
     begin
         GlobalLanguage(1033);

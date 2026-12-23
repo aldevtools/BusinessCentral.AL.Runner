@@ -373,6 +373,8 @@ const STRING_LENGTH_CELLS: &[(Temporal, &str, usize, &[i32])] = {
     use Temporal::*;
     const UNDEFINED_LADDER: &[i32] = &[1, 5, 30, -1, -5, -30];
     &[
+        // corpus:"FLN Date Lengths"/ClosingDate_Length_Number (`C15`).
+        (ClosingDate, "<Closing><Day>", 3, &[10, -10]),
         // corpus:"FLN Fmt Strings"/Date_Year4Month2_Length.
         (Date, YEAR4_MONTH, 7, &[1, 5, 6, 7, 10, -1, -5, -6, -7, -10]),
         // corpus:"FLN Date Lengths"/FormatString_Year4_Length, corpus:"FLN Date Lengths"/DefinedDate_Length_Number (WorkDate and 2024-01-15); corpus:"FLN Fmt Strings"/Date_Year4Month2Day2_Length.
