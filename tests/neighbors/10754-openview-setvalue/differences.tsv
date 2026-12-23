@@ -1,0 +1,3 @@
+# key	entry
+NB Tests::CodeKeyServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2506; issue 10754: the key of a loaded row keeps its value)
+NB Tests::CodeKeyTooLongServed	ASSUMED testpage-stored-key-setvalue (corpus PR 2506; issue 10754: a longer value raises nothing)

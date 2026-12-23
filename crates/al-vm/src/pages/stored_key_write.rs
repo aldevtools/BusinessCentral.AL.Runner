@@ -2,9 +2,9 @@
 //!
 //! The control keeps its value and nothing is raised, also for a text longer than the field, on OpenView, OpenEdit and a
 //! page run with RunPageMode = View, over a stored or temporary source, on a Card, a List or a part (assumption
-//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests"). The deciding fact is the key: a field outside it is written.
+//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests"; corpus:"RBK Rename Blank Shapes"/PageClose_FromBlank). The deciding fact is the key: a field outside it is written.
 //! Shapes the probe does not measure keep the ordinary write: a composite or non-Code key (a composite one shows the value
-//! and renames nothing, not served), a key with a validate trigger or subscriber (it runs), a TableRelation, a new row.
+//! and renames nothing, not served), a key with a validate trigger or subscriber (it runs), a TableRelation, a new row (also once the page stored it).
 //!
 //! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
 
@@ -14,8 +14,14 @@ impl Session {
     pub(super) fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         {
             let s = st.borrow();
-            let host_is_new = s.host.as_ref().and_then(|(h, _)| h.upgrade()).is_some_and(|h| h.borrow().draft);
-            if s.draft || s.cursor != Cursor::Row || s.typed_before_key || s.lookup_setting_value || host_is_new {
+            // A row the page started itself (OpenNew, New()) stays unmeasured after it is stored: `draft_start` holds then.
+            let started = |p: &PageState| p.draft || p.draft_start.is_some();
+            let host_is_new = s
+                .host
+                .as_ref()
+                .and_then(|(h, _)| h.upgrade())
+                .is_some_and(|h| started(&h.borrow()));
+            if started(&s) || s.cursor != Cursor::Row || s.typed_before_key || s.lookup_setting_value || host_is_new {
                 return Ok(false);
             }
         }
@@ -29,7 +35,9 @@ impl Session {
         };
         if ctl.trigger("onvalidate").is_some()
             || !ctl.ext_triggers.is_empty()
-            || ["editable", "tablerelation", "valuesallowed"].iter().any(|p| ctl.prop(p).is_some())
+            || ["editable", "tablerelation", "valuesallowed"]
+                .iter()
+                .any(|p| ctl.prop(p).is_some())
         {
             return Ok(false);
         }
