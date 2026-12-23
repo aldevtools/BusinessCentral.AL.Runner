@@ -273,6 +273,27 @@ codeunit 77128 "NB IsoMore Tests"
             Error('expected %1, got %2', Expected, Got);
     end;
 
+    local procedure CheckTry(Scenario: Code[10])
+    var
+        Row: Record "NB IsoRun Row";
+    begin
+        if not Codeunit.Run(Codeunit::"NB IsoMore Seeder") then
+            Error('not seeded: %1', GetLastErrorText());
+        if not TryRaise(Scenario) then
+            Error('the TryFunction returned false');
+        Row.SetFilter("Entry No.", '>3');
+        if not Row.IsEmpty() then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryRaise(Scenario: Code[10])
+    var
+        Publisher: Codeunit "NB IsoMore Publisher";
+    begin
+        Publisher.Raise(Scenario);
+    end;
+
     // I1
     [Test]
     procedure UsedInstanceImportStays()
@@ -425,6 +446,15 @@ codeunit 77128 "NB IsoMore Tests"
     procedure None_InsertWithoutError()
     begin
         Check('KN5', ': 20=subscriber');
+    end;
+
+    // T5 of corpus PR 2514 under None: a TryFunction whose result is used refuses the subscriber's write. The text of the swallowed error
+    // is not read.
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure None_UsedTryWritesNothing()
+    begin
+        CheckTry('KN5');
     end;
 
     [RequestPageHandler]
