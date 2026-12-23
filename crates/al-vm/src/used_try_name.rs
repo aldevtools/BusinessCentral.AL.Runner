@@ -1,0 +1,100 @@
+//! What a TryFunctionWrite error names: the caller of the procedure that uses the result of the TryFunction. The one owner of
+//! that name; `transactions.rs` raises the error.
+//!
+//! Pinned: a helper of the test method uses it, so the test method is named (corpus:"LT CU Try Tests"/TryInsertThenError_IfNotForm); the
+//! test method uses it itself, so the root scope of the runner is (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3:
+//! 'RunTests' under the classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0); the OnRun of a
+//! guarded `Codeunit.Run` ([`Session::guarded_run_caller`]). Every deeper caller goes through assumption
+//! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9). Any other caller has no name: the error is
+//! raised with an unpinned text.
+
+use crate::Session;
+use al_builtins::assumptions::{Assumption, assume, inherited_in};
+use al_ir::ObjKind;
+
+/// The name a TryFunctionWrite error gives.
+pub(crate) struct TryScope {
+    name: String,
+    /// It rests on assumption `try-function-write-caller-name`.
+    assumed: bool,
+}
+
+impl TryScope {
+    /// The name, for the text of an error that is raised.
+    pub(crate) fn name(&self) -> &str {
+        if self.assumed {
+            assume(Assumption::TryFunctionWriteCallerName);
+        }
+        &self.name
+    }
+}
+
+impl Session {
+    /// The name for a TryFunction whose result the routine on top of the call stack uses.
+    pub(crate) fn used_try_scope(&self) -> Option<TryScope> {
+        let pinned = |name: String| TryScope { name, assumed: false };
+        if let Some(report) = self.request_handler_report() {
+            return Some(pinned(report));
+        }
+        let base = self.test_frame_base();
+        let user = (self.call_stack.len()).checked_sub(1).filter(|&u| u > base);
+        let Some(user) = user else {
+            // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
+            let target = self.engine.target.as_ref();
+            let root = al_version::test_runner_root_scope(target);
+            return Some(pinned(inherited_in(target, root).to_string()));
+        };
+        if self.tx.guarded_runs.last() == Some(&user) {
+            return self.guarded_run_caller(base, user).map(pinned);
+        }
+        let caller = user - 1;
+        let event = self.call_stack[caller].event;
+        if caller == base && !event && self.is_test_method(self.frames[base], self.call_stack[base].routine) {
+            return Some(pinned(self.routine_at(base).1.name.clone()));
+        }
+        let name = self
+            .measured_user(user)
+            .then(|| self.measured_caller_name(caller))
+            .flatten()?;
+        Some(TryScope { name, assumed: true })
+    }
+
+    /// The OnRun of a guarded `Codeunit.Run`, frame `user`, uses the result: what is named is the routine that called the run, when a
+    /// helper of the test method did (errors/Y68Small.al:191-201, 221-225 'RunMode'). The test method calling the run
+    /// itself is not pinned.
+    fn guarded_run_caller(&self, base: usize, user: usize) -> Option<String> {
+        (user == base + 2 && self.is_test_method(self.frames[base], self.call_stack[base].routine))
+            .then(|| self.routine_at(base + 1).1.name.clone())
+    }
+
+    /// Whether the cells have the routine of frame `user` as the one that uses the result: a procedure, an event subscriber and a
+    /// `[MessageHandler]`. A trigger and the other handlers are not measured.
+    fn measured_user(&self, user: usize) -> bool {
+        let (_, routine) = self.routine_at(user);
+        !routine.is_trigger
+            && (routine.attributes.iter()).all(|a| {
+                let name = a.name.to_ascii_lowercase();
+                name == "messagehandler" || !name.ends_with("handler")
+            })
+    }
+
+    /// The name of the routine of frame `caller`, for the kinds the cells have: a procedure (S1 to S3, S6, S7), the publisher of the
+    /// event a subscriber handles (S4, S5), the OnRun of a `Codeunit.Run` as a statement (S8) and the OnValidate of a table field, with the
+    /// field (S9).
+    fn measured_caller_name(&self, caller: usize) -> Option<String> {
+        let (object, routine) = self.routine_at(caller);
+        if !routine.is_trigger {
+            return Some(routine.name.clone());
+        }
+        match (object.kind, routine.field) {
+            (ObjKind::Codeunit, None) if routine.name.eq_ignore_ascii_case("OnRun") => {
+                (!self.tx.guarded_runs.contains(&caller)).then(|| "OnRun".to_string())
+            }
+            (ObjKind::Table, Some(field)) if routine.name.eq_ignore_ascii_case("OnValidate") => {
+                let field = object.table.as_ref()?.fields.get(field)?;
+                Some(format!("{} - OnValidate", field.name))
+            }
+            _ => None,
+        }
+    }
+}

@@ -2,7 +2,8 @@
 //! `DB:BWTMissing`; what it starts has one of its own and writes (assumption `request-page-handler-no-transaction`).
 //!
 //! Own code is the handler and what it calls: a procedure of another codeunit, a subscriber, a table trigger, and the UI handler its
-//! Message, Confirm, StrMenu, notification, Hyperlink, Page.Run or Page.RunModal reaches. Started are the page's
+//! Message, Confirm, StrMenu, notification, Hyperlink, Page.Run, Page.RunModal, FilterPageBuilder, session settings or Report.Run
+//! reaches. Started are the page's
 //! triggers and a TestPage ([`Session::outside_request_handler`]), and a Codeunit.Run, a report and an import, which run in a
 //! transaction world of their own (`Tx::tx_world`). Under TransactionModel::AutoRollback the test's transaction stays open, so
 //! everything writes. One rule for `Run`, `RunModal` and `RunRequestPage`, with and without TransactionType = Snapshot (corpus PR
@@ -135,22 +136,31 @@ impl Session {
         Err(no_transaction_error())
     }
 
-    /// What a TryFunctionWrite error names, the caller of the code that uses the result of the TryFunction: the report when the handler
-    /// itself uses it, the handler when a procedure it calls does (corpus PR 2514, T1 to T3).
-    pub(crate) fn request_handler_scope(&self) -> Option<String> {
-        let handler = self.own_request_handler()?;
-        if handler.depth + 2 == self.call_stack.len() {
-            let routine = self.call_stack[handler.depth].routine;
-            return Some(
-                self.engine.program.objects[self.frames[handler.depth]].routines[routine]
-                    .name
-                    .clone(),
-            );
-        }
-        if handler.depth + 1 != self.call_stack.len() {
-            return None;
-        }
+    /// The report whose request page the running routine handles, as a TryFunctionWrite error names it: it calls the handler
+    /// (`used_try_name.rs`; corpus PR 2494).
+    pub(crate) fn request_handler_report(&self) -> Option<String> {
+        let handler = self
+            .own_request_handler()
+            .filter(|h| h.depth + 1 == self.call_stack.len())?;
         let report = &self.engine.program.objects[handler.report];
         Some(format!("Report {} - {}", report.id.unwrap_or_default(), report.name))
+    }
+
+    /// Runs the `[ReportHandler]` that takes over a report run: own code of the request page handler that made the run (corpus PR 2523,
+    /// H4), though the run has a transaction world of its own already.
+    pub(crate) fn in_report_handler<T>(&mut self, call: impl FnOnce(&mut Session) -> T) -> T {
+        let handler = self.report.request_handler;
+        let world = self.tx.tx_world;
+        if let Some(h) = (self.report.request_handler.as_mut()).filter(|h| h.own_code && h.world + 1 == world) {
+            h.world = world;
+        }
+        let r = call(self);
+        self.report.request_handler = handler;
+        r
+    }
+
+    /// Runs the `[HttpClientHandler]`, which no cell measures below a request page handler: it writes as before.
+    pub(crate) fn in_http_handler<T>(&mut self, call: impl FnOnce(&mut Session) -> T) -> T {
+        self.outside_request_handler(false, call)
     }
 }

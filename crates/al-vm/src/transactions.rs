@@ -13,6 +13,7 @@
 use crate::caught_errors::TrappedBy;
 use crate::consistent_marks::{ArgRecord, DropCells, MarkerUses, RunArg, RunEnd, RunStart};
 use crate::storage_checkpoint::NotKept;
+use crate::used_try_name::TryScope;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unsupported;
@@ -36,8 +37,8 @@ pub(crate) const TRY_FUNCTION_WRITE: &str = "TryFunctionWrite";
 
 /// A TryFunction call on the call stack whose result is used (`Session::enter_used_try`).
 pub(crate) struct UsedTry {
-    /// The scope name the TryFunctionWrite error names; `None` where it is not pinned.
-    scope: Option<String>,
+    /// What the TryFunctionWrite error names; `None` where it is not pinned.
+    scope: Option<TryScope>,
     /// `tx_world` when the call began.
     pub(crate) world: usize,
     /// `Codeunit.Run` calls begun inside the call that have not ended.
@@ -295,39 +296,9 @@ impl Session {
         self.tx.open.deferred_insert.take().map(|d| d.error)
     }
 
-    /// A TryFunction call whose result is used begins: `consumer` is the frame count of the caller that uses the
-    /// result. What the TryFunctionWrite error names is the caller of that procedure: the test method when a helper
-    /// of it uses the result (corpus:"LT CU Try Tests"/TryInsertThenError_IfNotForm), the test
-    /// runner's root scope when the test method uses it itself (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3: 'RunTests' under the
-    /// classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0). Any other caller is not pinned:
-    /// the error is raised with an unpinned text.
+    /// A call of TryFunction `routine` of `object` whose result the running routine uses begins.
     pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
-        let base = self.test_frame_base();
-        let handler = self.request_handler_scope();
-        let scope = match self.call_stack.len() - base {
-            _ if handler.is_some() => handler,
-            // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
-            0 | 1 => {
-                let name = al_version::test_runner_root_scope(self.engine.target.as_ref());
-                Some(al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), name).to_string())
-            }
-            // The OnRun of a guarded `Codeunit.Run` uses the result: what is named is the routine that called the run, when a
-            // helper of the test method did (errors/Y68Small.al:191-201, 221-225 'RunMode'). The test method
-            // calling the run itself is not pinned.
-            n if self.tx.guarded_runs.last() == Some(&(base + n - 1)) => {
-                let (o, r) = (self.frames[base], self.call_stack[base].routine);
-                (n == 3 && self.is_test_method(o, r)).then(|| {
-                    let (o1, r1) = (self.frames[base + 1], self.call_stack[base + 1].routine);
-                    self.engine.program.objects[o1].routines[r1].name.clone()
-                })
-            }
-            2 => {
-                let (o, r) = (self.frames[base], self.call_stack[base].routine);
-                self.is_test_method(o, r)
-                    .then(|| self.engine.program.objects[o].routines[r].name.clone())
-            }
-            _ => None,
-        };
+        let scope = self.used_try_scope();
         self.tx.used_tries.push(UsedTry {
             scope,
             world: self.tx.tx_world,
@@ -400,7 +371,8 @@ impl Session {
         Err(match &t.scope {
             Some(scope) => Signal::Error(Box::new(AlError {
                 message: format!(
-                    "Call to the function '{function}' is not allowed inside the call to '{scope}' when it is used as a TryFunction."
+                    "Call to the function '{function}' is not allowed inside the call to '{}' when it is used as a TryFunction.",
+                    scope.name()
                 ),
                 code: TRY_FUNCTION_WRITE.into(),
                 ..Default::default()

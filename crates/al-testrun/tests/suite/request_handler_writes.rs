@@ -444,6 +444,8 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         },
     );
     let assumed = Some("request-page-handler-no-transaction");
+    // The name in the text is an assumption of its own.
+    let named = Some("request-page-handler-no-transaction try-function-write-caller-name");
     let mut wrong = Vec::new();
     for (test, id) in [
         ("Run_Insert", None),
@@ -453,9 +455,9 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         ("Run_Isolated", None),
         ("Page_Isolated", assumed),
         ("Run_Session", None),
-        ("Run_TryIsolated", assumed),
-        ("Page_TryIsolated", assumed),
-        ("Run_TryIsolatedModify", assumed),
+        ("Run_TryIsolated", named),
+        ("Page_TryIsolated", named),
+        ("Run_TryIsolatedModify", named),
         ("Run_PlainTryIsolated", None),
         ("Run_Notification", assumed),
         ("Page_Notification", assumed),
@@ -490,8 +492,9 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
     ] {
         let results = rt.results();
         let r = results.iter().find(|r| r.test == test).expect(test);
-        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
-        if !matches!(r.outcome, Outcome::Pass) || ids != id.into_iter().collect::<Vec<_>>() {
+        let mut ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        ids.sort_unstable();
+        if !matches!(r.outcome, Outcome::Pass) || ids.join(" ") != id.unwrap_or_default() {
             wrong.push(format!("{test}: {:?} {ids:?}", r.outcome));
         }
     }

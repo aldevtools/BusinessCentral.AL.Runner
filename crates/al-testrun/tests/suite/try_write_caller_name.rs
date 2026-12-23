@@ -33,7 +33,7 @@ fn issue_11124_the_try_write_text_names_the_caller_of_the_procedure_that_uses_th
         ("Handler_ThreeDeep", vec![handler, name]),
         ("Handler_OtherCodeunit", vec![handler, name]),
         ("Handler_Subscriber", vec![handler, name]),
-        ("Handler_IsolatedSubscriber", vec![handler, name]),
+        ("Handler_IsolatedSubscriber", vec![name]),
         ("Handler_MessageHandler", vec![handler, name]),
         ("Test_TwoDeep", vec![name]),
         ("Test_CodeunitRun", vec![name]),

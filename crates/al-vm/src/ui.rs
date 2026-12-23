@@ -598,7 +598,8 @@ impl Session {
         if !bound {
             return Ok(None);
         }
-        let (answer, mut finals) = self.dispatch_ui_returning(UiKind::HttpClient, "", vec![request, response])?;
+        let (answer, mut finals) =
+            self.in_http_handler(|s| s.dispatch_ui_returning(UiKind::HttpClient, "", vec![request, response]))?;
         let response = finals.pop().unwrap_or(Value::Null);
         Ok(Some((answer, response)))
     }

@@ -225,6 +225,7 @@ mod transactions;
 mod translations;
 mod ui;
 mod unopened_refs;
+mod used_try_name;
 mod user_account_keys;
 mod user_email;
 mod user_password;
