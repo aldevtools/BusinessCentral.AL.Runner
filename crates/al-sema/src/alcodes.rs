@@ -16,7 +16,7 @@
 //!   these checks.
 //!
 //! The codes the checker itself reports (`check/`, where types are known) are AL0118, AL0122, AL0135, AL0139,
-//! AL0132, AL0161 and AL0398 (and AL0175 for Char - Text, AL0172 for unary minus on an Enum, Option or Duration; AL0126, AL0129 and AL0133 for the assignment form of a builtin method); they are listed in [`IMPLEMENTED`] or, where only some shapes are decided, [`NOT_CHECKED`].
+//! AL0132, AL0136, AL0161 and AL0398 (and AL0175 for Char - Text, AL0172 for unary minus on an Enum, Option or Duration; AL0126, AL0129 and AL0133 for the assignment form of a builtin method); they are listed in [`IMPLEMENTED`] or, where only some shapes are decided, [`NOT_CHECKED`].
 //! The implicit-conversion rules of `check/conv.rs` add AL0129, AL0130, AL0133, AL0174, AL0175, AL0369, AL0698 and AL0777
 //! for the shapes the compile matrix measured; those are listed in [`NOT_CHECKED`], with what is decided.
 //!
@@ -118,7 +118,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0122",
-        "an enum assigned to an enum of another type whose target does not state AssignmentCompatibility = true; an Integer variable assigned to a Text; a text literal of two or more characters assigned to an Integer; an Enum variable, enum value or Enum field to a Decimal; Decimal or Integer to Boolean, Date to Text, Boolean, Text or Decimal to Date, Variant or a one-character literal to an Enum, a Record to an Integer; `CurrPage.Caption` to an Integer (cases 3211, 3212), a call without arguments of an own procedure returning an Integer to a Text (case 3214), `P.M()` on a local Page variable of a procedure returning nothing (case 3215); and every rejected cell of the implicit-conversion compile matrix in the contexts `:=`, `+=`, `exit`, `x in [...]`, a case label and the false branch of `c ? a : b` (check/conv.rs, tests/conversion_matrix.rs)",
+        "an enum assigned to an enum of another type whose target does not state AssignmentCompatibility = true; an Integer variable assigned to a Text; a text literal of two or more characters assigned to an Integer; an Enum variable, enum value or Enum field to a Decimal; Decimal or Integer to Boolean, Date to Text, Boolean, Text or Decimal to Date, Variant or a one-character literal to an Enum, a Record to an Integer; `CurrPage.Caption` to an Integer (cases 3211, 3212), a call without arguments of an own procedure returning an Integer to a Text (case 3214), `P.M()` on a local Page variable of a procedure returning nothing (case 3215); and every rejected cell of the implicit-conversion compile matrix in the contexts `:=`, `+=`, `exit`, `x in [...]`, a case label and the false branch of `c ? a : b` (check/conv.rs, tests/conversion_matrix.rs); an empty start literal or a longer end literal of a `for ... to` loop over a Char, the other bound a one-character literal (check/for_loop.rs; cases 3801, 3802)",
     ),
     (
         "AL0124",
@@ -135,6 +135,10 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
         "AL0335",
         "a text attribute after a text element inside the same xmlport element (case 2253); none when alc skips it after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; case 4657, assumption `property-after-section`)",
+    ),
+    (
+        "AL0136",
+        "a `for ... to` loop whose loop variable is a Text without a length (check/for_loop.rs; cases 0288, 3803); other loop variable types and `downto` are not judged",
     ),
     (
         "AL0161",
