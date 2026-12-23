@@ -5,29 +5,7 @@ codeunit 130441 "NB LEF Tests"
     // Each test reads GetLastErrorText(true), GetLastErrorText() or GetLastErrorCode after a shape next to a measured one
     // and raises what it read, so that main and head compare by outcome and by message.
 
-    [Test]
-    procedure FieldError_LineBreakInMessage()
-    var
-        Row: Record "NB LEF Row";
-        Info: ErrorInfo;
-        Lf: Text[2];
-    begin
-        Lf[1] := 13;
-        Lf[2] := 10;
-        Info.Message := 'a' + Lf + 'b';
-        asserterror Row.FieldError(Name, Info);
-        Report();
-    end;
-
-    [Test]
-    procedure FieldError_BlankDecimal_Message()
-    var
-        Row: Record "NB LEF Row";
-    begin
-        asserterror Row.FieldError(Amount, ErrorInfo.Create('literal'));
-        Report();
-    end;
-
+    // Order: rows equal on both, rows main refused, rows refused on both (a refusal flags the tests after it).
     [Test]
     procedure FieldError_BlankInteger_NoInfo()
     var
@@ -42,46 +20,6 @@ codeunit 130441 "NB LEF Tests"
     procedure Collected_VariableMessage_ScopeEnd()
     begin
         CollectVariable();
-    end;
-
-    [Test]
-    procedure Collected_Reraised()
-    begin
-        asserterror CollectAndReraise();
-        Report();
-    end;
-
-    [Test]
-    procedure JsonValue_AsBigInteger_Text()
-    var
-        Value: JsonValue;
-        I: BigInteger;
-    begin
-        Value.SetValue('x');
-        asserterror I := Value.AsBigInteger();
-        Report();
-    end;
-
-    [Test]
-    procedure JsonValue_AsTime_Text()
-    var
-        Value: JsonValue;
-        T: Time;
-    begin
-        Value.SetValue('x');
-        asserterror T := Value.AsTime();
-        Report();
-    end;
-
-    [Test]
-    procedure KeyIndex_OnePastLast()
-    var
-        Ref: RecordRef;
-        Key1: KeyRef;
-    begin
-        Ref.Open(Database::"NB LEF Row");
-        asserterror Key1 := Ref.KeyIndex(3);
-        Report();
     end;
 
     [Test]
@@ -102,49 +40,6 @@ codeunit 130441 "NB LEF Tests"
     begin
         Word := 'ab';
         asserterror C := Word[9];
-        Report();
-    end;
-
-    [Test]
-    procedure CodePosition_Zero()
-    var
-        Word: Code[10];
-        C: Char;
-        I: Integer;
-    begin
-        Word := 'AB';
-        asserterror C := Word[I];
-        Report();
-    end;
-
-    [Test]
-    procedure TwoDimArray_ElementZero()
-    var
-        Grid: array[2, 2] of Integer;
-        I: Integer;
-    begin
-        asserterror Grid[1, I] := 1;
-        Report();
-    end;
-
-    [Test]
-    procedure InStream_ReadText_Variable_NeverCreated()
-    var
-        S: InStream;
-        T: Text;
-    begin
-        asserterror S.Read(T);
-        Report();
-    end;
-
-    [Test]
-    procedure OutStream_WriteDecimal_NeverCreated()
-    var
-        S: OutStream;
-        D: Decimal;
-    begin
-        D := 1.5;
-        asserterror S.Write(D);
         Report();
     end;
 
@@ -181,18 +76,27 @@ codeunit 130441 "NB LEF Tests"
     end;
 
     [Test]
-    procedure FieldRef_FieldError_TextVariable()
+    procedure FieldError_LineBreakInMessage()
     var
         Row: Record "NB LEF Row";
-        Ref: RecordRef;
-        FRef: FieldRef;
-        Msg: Text;
+        Info: ErrorInfo;
+        Lf: Text[2];
     begin
-        Row.Code := 'A';
-        Ref.GetTable(Row);
-        FRef := Ref.Field(2);
-        Msg := 'x';
-        asserterror FRef.FieldError(Msg);
+        Lf[1] := 13;
+        Lf[2] := 10;
+        Info.Message := 'a' + Lf + 'b';
+        asserterror Row.FieldError(Name, Info);
+        Report();
+    end;
+
+    [Test]
+    procedure KeyIndex_OnePastLast()
+    var
+        Ref: RecordRef;
+        Key1: KeyRef;
+    begin
+        Ref.Open(Database::"NB LEF Row");
+        asserterror Key1 := Ref.KeyIndex(3);
         Report();
     end;
 
@@ -255,13 +159,99 @@ codeunit 130441 "NB LEF Tests"
     procedure FieldError_BlankOption_EmptyMessage()
     var
         Row: Record "NB LEF Removed Key";
-        Info: ErrorInfo;
     begin
-        asserterror Row.FieldError(Kind, Info);
+        asserterror Row.FieldError(Kind, ErrorInfo.Create());
         Report();
     end;
 
-    // Last: it is refused, and a refusal flags the tests after it.
+    [Test]
+    procedure Collected_Reraised()
+    begin
+        asserterror CollectAndReraise();
+        Report();
+    end;
+
+    [Test]
+    procedure JsonValue_AsBigInteger_Text()
+    var
+        Value: JsonValue;
+        I: BigInteger;
+    begin
+        Value.SetValue('x');
+        asserterror I := Value.AsBigInteger();
+        Report();
+    end;
+
+    [Test]
+    procedure JsonValue_AsTime_Text()
+    var
+        Value: JsonValue;
+        T: Time;
+    begin
+        Value.SetValue('x');
+        asserterror T := Value.AsTime();
+        Report();
+    end;
+
+    [Test]
+    procedure CodePosition_Zero()
+    var
+        Word: Code[10];
+        C: Char;
+        I: Integer;
+    begin
+        Word := 'AB';
+        asserterror C := Word[I];
+        Report();
+    end;
+
+    [Test]
+    procedure TwoDimArray_ElementZero()
+    var
+        Grid: array[2, 2] of Integer;
+        I: Integer;
+    begin
+        asserterror Grid[1, I] := 1;
+        Report();
+    end;
+
+    [Test]
+    procedure InStream_ReadText_Variable_NeverCreated()
+    var
+        S: InStream;
+        T: Text;
+    begin
+        asserterror S.Read(T);
+        Report();
+    end;
+
+    [Test]
+    procedure OutStream_WriteDecimal_NeverCreated()
+    var
+        S: OutStream;
+        D: Decimal;
+    begin
+        D := 1.5;
+        asserterror S.Write(D);
+        Report();
+    end;
+
+    [Test]
+    procedure FieldRef_FieldError_TextVariable()
+    var
+        Row: Record "NB LEF Row";
+        Ref: RecordRef;
+        FRef: FieldRef;
+        Msg: Text;
+    begin
+        Row.Code := 'A';
+        Ref.GetTable(Row);
+        FRef := Ref.Field(2);
+        Msg := 'x';
+        asserterror FRef.FieldError(Msg);
+        Report();
+    end;
+
     [Test]
     procedure FieldError_CustomDimensions()
     var
@@ -274,6 +264,15 @@ codeunit 130441 "NB LEF Tests"
         Info := ErrorInfo.Create('literal', true);
         Info.CustomDimensions(Dims);
         asserterror Row.FieldError(Name, Info);
+        Report();
+    end;
+
+    [Test]
+    procedure FieldError_BlankDecimal_Message()
+    var
+        Row: Record "NB LEF Row";
+    begin
+        asserterror Row.FieldError(Amount, ErrorInfo.Create('literal'));
         Report();
     end;
 
