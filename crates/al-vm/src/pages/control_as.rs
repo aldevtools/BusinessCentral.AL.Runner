@@ -107,6 +107,12 @@ fn no_time(t: i64, to: &RtType) -> Result<Value, Signal> {
     Err(error_code("The time is not valid.", "InvalidTime"))
 }
 
+/// Digits, an `e`, digits.
+fn exponent(s: &str) -> bool {
+    let number = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
+    s.split_once(['e', 'E']).is_some_and(|(m, e)| number(m) && number(e))
+}
+
 /// A hyphen with a digit on both sides, as a date text has.
 fn inner_hyphen(s: &str) -> bool {
     s.as_bytes()
@@ -143,10 +149,10 @@ fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
             }
         },
         RtType::Decimal => {
-            // The rejected texts with a digit that are measured hold a letter (an exponent, a date formula), a time's
-            // colon, or a date's slashes or inner hyphens. Any other is left unanswered.
-            // A blank or a word of a Text control is the pinned shape; of a Code or a DateFormula it is measured only.
+            // The rejected texts with a digit that are measured are an exponent, a time's colon, a date's slashes or inner
+            // hyphens, and a date formula. Any other is left unanswered. A blank or a word of a Text control is the pinned shape; of a Code or a DateFormula it is measured only.
             let pinned = matches!(original, Value::Text(_)) && !text.bytes().any(|b| b.is_ascii_digit());
+            let formula = matches!(original, Value::DateFormula(_));
             match ops::convert(original, to) {
                 Ok(d) => Ok(d),
                 // A plus sign before a whole number is measured; no more digits than a Decimal of the runner holds.
@@ -158,10 +164,10 @@ fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
                 }
                 Err(_)
                     if !text.bytes().any(|b| b.is_ascii_digit())
-                        || text
-                            .bytes()
-                            .any(|b| b.is_ascii_alphabetic() || matches!(b, b':' | b'/'))
-                        || inner_hyphen(digits) =>
+                        || formula
+                        || text.contains([':', '/'])
+                        || inner_hyphen(digits)
+                        || exponent(digits) =>
                 {
                     if !pinned {
                         measured();
