@@ -529,7 +529,8 @@ enum TriggerError {
     /// `Error(Text, ..)`: "Could not process node <element>. The following error occurred: <text>" (XpRtCalls.al:240,
     /// corpus PR 2541, XpRtSteps.al `*_Error`).
     Raised,
-    /// A failed `Record.Get`: the platform's own text (corpus PR 2541, XpRtSteps.al `*_GetFail`).
+    /// A failed `Record.Get`: the platform's own text and `DB:RecordNotFound`, neither wrapped (corpus PR 2541, XpRtSteps.al
+    /// `*_GetFail`; the code: corpus PR 2564, XpRtEmpty.al `*_Get`).
     NotFound,
     /// `Page.Run` of a page, or `Report.Run` of a report with a request page, that no handler takes: the platform's "Unhandled UI"
     /// text, wrapped as that of `Error` is (corpus PR 2541, XpRtSteps.al `*_PageRun`, `*_ReportRequest`).
@@ -559,14 +560,6 @@ impl TriggerError {
         }
     }
 
-    /// The text `xp_export_node_failed` finds beside `XP_NODE_FAILED`.
-    fn mark(self) -> &'static str {
-        match self {
-            TriggerError::Raised => "error",
-            TriggerError::NotFound => "not found",
-            TriggerError::Unhandled => "unhandled",
-        }
-    }
 }
 
 impl Session {
@@ -610,7 +603,7 @@ impl Session {
                     // `XmlPortNodeProcess:MissingUIHandler`, the result of the call used or not.
                     e.code = format!("XmlPortNodeProcess:{}", e.code);
                 }
-                inst.borrow_mut().xp_text.push((XP_NODE_FAILED, kind.mark().into()));
+                inst.borrow_mut().xp_text.push((XP_NODE_FAILED, String::new()));
                 Err(Signal::Error(e))
             }
             other => other,
@@ -641,8 +634,8 @@ impl Session {
 
     /// The end of an export of a measured root-with-lines port that a trigger ended with an error (`xp_run_lines_trigger`): the
     /// result of a used call is false and the error is the last error (XpRtCalls.al:240 _Mode3: `Ok := Xmlport.Export(..)`
-    /// false, `GetLastErrorText`). A call whose result is not used raises the error of `Error(Text)` (corpus PR 2541,
-    /// XpRtSteps.al `*_Unused`, the "Unhandled UI" ones too); that of a failed `Get` is not measured there and refused.
+    /// false, `GetLastErrorText`). A call whose result is not used raises the trigger's error (corpus PR 2541, XpRtSteps.al
+    /// `*_Unused`, the "Unhandled UI" ones too; a failed `Get`: corpus PR 2564, XpRtEmpty.al `*_Get_Unused`).
     pub(super) fn xp_export_node_failed(
         &mut self,
         inst: &Inst,
@@ -650,11 +643,6 @@ impl Session {
         result: Result<Value, Signal>,
     ) -> Result<Value, Signal> {
         let failed = Self::xp_node_failed(inst);
-        let not_found = inst
-            .borrow()
-            .xp_text
-            .iter()
-            .any(|(k, m)| *k == XP_NODE_FAILED && m == TriggerError::NotFound.mark());
         inst.borrow_mut().xp_text.retain(|(k, _)| *k != XP_NODE_FAILED);
         if failed {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroLines);
@@ -664,9 +652,6 @@ impl Session {
                 self.hold_error(*e)?;
                 Ok(Value::Boolean(false))
             }
-            Err(Signal::Error(_)) if not_found => unsupported(
-                "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with a failed Get, the result of the call not used (not pinned)",
-            ),
             other => other,
         }
     }

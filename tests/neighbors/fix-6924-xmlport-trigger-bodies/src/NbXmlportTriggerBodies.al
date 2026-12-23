@@ -679,7 +679,7 @@ xmlport 88927 "NB TB Commits"
 
 xmlport 88928 "NB TB Errors"
 {
-    // A line trigger whose Get fails: measured when the result of Export is used (corpus PR 2361 XpRtCalls.al error mode), refused when it is not.
+    // A line trigger whose Get fails: BC's own text and DB:RecordNotFound, the result of Export used or not (corpus PR 2564 XpRtEmpty.al *_Get).
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -1436,16 +1436,51 @@ codeunit 88940 "NB TB Tests"
         Blob: Record "NB TB Blob";
         Head: Record "NB TB Head";
         OutS: OutStream;
+        InS: InStream;
+        Part: Text;
+        Doc: Text;
         Ok: Boolean;
     begin
-        // A line trigger whose Get fails, the result of Export used: Export returns false (XpRtCalls.al error mode).
+        // A line trigger whose Get fails, the result of Export used: false, BC's text and code, the lines left out (XpRtEmpty.al *_First_Get).
         Seed();
         Head.Get('H1');
         Head.SetRecFilter();
         Blob.Data.CreateOutStream(OutS);
+        ClearLastError();
         Ok := Xmlport.Export(Xmlport::"NB TB Errors", OutS, Head);
         if Ok then
             Error('Export returned true');
+        if GetLastErrorText() <> 'The NB TB Source does not exist. Identification fields and values: No.=''MISSING''' then
+            Error('got %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'DB:RecordNotFound' then
+            Error('code %1', GetLastErrorCode());
+        Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
+        while not InS.EOS() do begin
+            InS.ReadText(Part);
+            Doc += Part;
+        end;
+        if (StrPos(Doc, '<TestIndicator>P</TestIndicator>') = 0) or (StrPos(Doc, '<Desadv>') <> 0) or (StrPos(Doc, '</Document>') = 0) then
+            Error('got %1', Doc);
+    end;
+
+    [Test]
+    procedure Served_GetFailUnusedResult()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+    begin
+        // A line trigger whose Get fails, the result of Export not used: the statement raises BC's text and code (XpRtEmpty.al *_Get_Unused).
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        ClearLastError();
+        asserterror Xmlport.Export(Xmlport::"NB TB Errors", OutS, Head);
+        if GetLastErrorText() <> 'The NB TB Source does not exist. Identification fields and values: No.=''MISSING''' then
+            Error('got %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'DB:RecordNotFound' then
+            Error('code %1', GetLastErrorCode());
     end;
 
     [Test]
@@ -1712,15 +1747,6 @@ codeunit 88941 "NB TB Refused"
     begin
         // A root trigger that assigns a field of the root record: refused.
         Doc := Run(Xmlport::"NB TB Assigns Field", TextEncoding::UTF8);
-    end;
-
-    [Test]
-    procedure Refused_ErrorUnusedResult()
-    var
-        Doc: Text;
-    begin
-        // A line trigger whose Get fails, the result of Export not used: not measured, refused.
-        Doc := Run(Xmlport::"NB TB Errors", TextEncoding::UTF8);
     end;
 
     [Test]
