@@ -1509,7 +1509,12 @@ impl Session {
             return Ok(None);
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
-        let grows = self.grows_one_block(st)?;
+        let mut grows = self.grows_one_block(st)?;
+        // `Last` over a gone last row keeps the earlier path where the block's moves onto gone rows are not measured.
+        if grows && how == PageMethod::Last && !self.stays_after_gone_move() {
+            let last = st.borrow().window.len() - 1;
+            grows = self.held_row_alive(st, last)?;
+        }
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
@@ -1704,11 +1709,12 @@ impl Session {
             return Ok(Some(done));
         }
         if grows {
-            // A gone row in a shape the block has no measure for: the generic move answers.
             if !self.held_row_alive(st, target)? {
-                return Ok(None);
-            }
-            if how == PageMethod::Next {
+                // A gone row in a shape the block has no measure for: the earlier path answers.
+                if held_above.is_none() && self.window_past_first_block_unpinned(st, how)? {
+                    return Ok(None);
+                }
+            } else if how == PageMethod::Next {
                 self.arrive_held(st, target)?;
                 return Ok(Some(true));
             }

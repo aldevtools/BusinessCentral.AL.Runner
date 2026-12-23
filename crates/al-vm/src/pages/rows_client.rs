@@ -1,6 +1,7 @@
 //! The reads of a move onto a row the client holds (`read_client_row`), split out of rows.rs.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -114,11 +115,20 @@ impl Session {
         }
         let grows = self.grows_one_block(st)?;
         st.borrow_mut().window.by_last = false;
-        let mut origin = origin;
+        // The row the list stood on; `None` once the scan of a block has dropped it because the table lost it.
+        let mut origin = Some(origin);
         let mut found = false;
-        if origin != 0 {
-            let r = self.arrive_held(st, 0);
-            self.torn_down_on_error(st, r)?;
+        if origin != Some(0) {
+            // The First step: onto a gone first row of a block it is the First move (corpus PR 2470).
+            let from = origin.unwrap_or(0);
+            let gone_first = grows && !self.held_row_alive(st, 0)?;
+            let rows = st.borrow().window.len();
+            if gone_first && self.moved_onto_deleted(st, PageMethod::First, from, 0, false)?.is_some() {
+                origin = Some(from - (rows - st.borrow().window.len()));
+            } else {
+                let r = self.arrive_held(st, 0);
+                self.torn_down_on_error(st, r)?;
+            }
             found = at_key(self, 0) == Some(true);
         }
         let mut idx = 1;
@@ -127,7 +137,7 @@ impl Session {
             // The key asked for was deleted by code after the list read it, and the cursor stands on the first row: the first step
             // of the scan is a move onto a gone row (corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_GoToKeyDeleted
             // Y80_Moved_NoNew_GoToKeyDeleted); the scan goes on over the rows the page holds afterwards.
-            if idx == 1 && origin == 0 && !gone_seen && at_key(self, 1) == Some(true) {
+            if idx == 1 && origin == Some(0) && !gone_seen && at_key(self, 1) == Some(true) {
                 gone_seen = self.moved_onto_deleted(st, PageMethod::Next, 0, 1, false)?.is_some();
                 if gone_seen {
                     continue;
@@ -136,14 +146,20 @@ impl Session {
             // A held row the table no longer has: the scan steps over it as Next does (corpus PR 2470).
             if grows
                 && !self.held_row_alive(st, idx)?
+                && self.held_row_alive(st, idx - 1)?
                 && self
                     .moved_onto_deleted(st, PageMethod::Next, idx - 1, idx, false)?
                     .is_some()
             {
-                if idx < origin {
-                    origin -= 1;
-                }
+                origin = match origin {
+                    Some(o) if o == idx => None,
+                    o => o.map(|o| o - usize::from(idx < o)),
+                };
                 continue;
+            }
+            // The end of the block is the end of the view: the scan asks no further.
+            if grows && idx + 1 == st.borrow().window.len() && st.borrow().window.eof {
+                assume(Assumption::ListMovesGrowOneBlock);
             }
             let r = self.arrive_held(st, idx);
             self.torn_down_on_error(st, r)?;
@@ -153,14 +169,35 @@ impl Session {
         // A miss whose walk ended on the row the list stood on stays there without another move (pages/
         // corpus:"LT SU Refill Key Tests" Id_Filter_Refill `goto 1 outside` `No/4:R2;R2;C2;R3;R3;C3;R4;R4;C4;`).
         let last = st.borrow().window.len() - 1;
-        if !found && gone_seen && st.borrow().new_line {
+        // A miss of a block goes over the blank line back to the row the list stood on, with the last row held as the xRec
+        // of its OnAfterGetCurrRecord; it stays on the line when the table lost that row (corpus PR 2470).
+        let over_the_line = !found && (grows || (gone_seen && st.borrow().new_line));
+        if over_the_line {
+            if grows {
+                assume(Assumption::ListMovesGrowOneBlock);
+            }
             // The scan over the rows ends on the new-row line (Y80_Moved_All_GoToKeyDeleted `...R:40;R:40;C:40;N:0;C:0;R:10;R:10;C:10`).
             self.land_on_new_line(st)?;
-            let mut s = st.borrow_mut();
-            s.draft = false;
-            s.cursor = Cursor::Row;
+            if let Some(origin) = origin {
+                {
+                    let mut s = st.borrow_mut();
+                    s.draft = false;
+                    s.cursor = Cursor::Row;
+                    if grows {
+                        // The reads after the blank line start over: OnAfterGetRecord sees a blank row as xRec.
+                        s.agr_xrec = None;
+                    }
+                }
+                if grows {
+                    let left = st.borrow().window[last].stored.clone();
+                    self.set_xrec(st);
+                    let r = self.read_client_row_from(st, origin, false, Some(left));
+                    self.torn_down_on_error(st, r)?;
+                    return Ok(Some(found));
+                }
+            }
         }
-        if !found && origin != last {
+        if let Some(origin) = origin.filter(|o| !found && *o != last) {
             let r = self.arrive_held(st, origin);
             self.torn_down_on_error(st, r)?;
         }
