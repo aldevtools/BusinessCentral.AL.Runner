@@ -1,5 +1,5 @@
 //! A record of a table with TableType = CRM that moves by value needs a default table connection (al-vm `crm.rs`
-//! `handover_connection_check`, assumption `recordref-gettable-crm-connection`; corpus PR 2527). Al-runner issue 10886.
+//! `handover_connection_check`, assumption `recordref-gettable-crm-connection`; corpus PRs 2527 and 2562). Al-runner issue 10886.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -31,9 +31,15 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         "V25_TemporaryRecordToPublisher",
         "Connected_ToLocalVariant",
         "Connected_ToOtherCodeunit",
+        "W10_TemporaryToTemporaryParameter",
+        "W12_VarPublisher_VarSubscriber",
+        "W15_RecordsToVarArrayParameter",
+        "Connected_RecordToRecord",
+        "Connected_RecordResultToRecord",
+        "Connected_RecordsToValueArrayParameter",
     ];
     let results = rt.results();
-    assert_eq!(results.len(), 28);
+    assert_eq!(results.len(), 48);
     let mut wrong = Vec::new();
     for r in results {
         let flagged = r.assumptions.iter().any(|a| a.info().id == id);

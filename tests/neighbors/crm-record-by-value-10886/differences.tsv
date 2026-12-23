@@ -1,5 +1,5 @@
 # key	entry
-# main moves the record and never looks at the connection. The two moves to a `var` parameter and of a temporary record, and the two controls
+# main moves the record and never looks at the connection. The moves to a `var` parameter and of a temporary record, and the controls
 # with a connection, answer as main.
 NBC Tests::V1_FilledToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V1)
 NBC Tests::V2_FilledToGlobalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V2)
@@ -22,5 +22,19 @@ NBC Tests::V19_RecordToUsedTryFunction	ASSUMED recordref-gettable-crm-connection
 NBC Tests::V22_ExitRecordDiscarded	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V22)
 NBC Tests::V23_ExitFilledDiscarded	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V23)
 NBC Tests::V24_FilledToValueRecordParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V24)
-NBC Tests::V15_ExitRecord_VarParameterKeepsItsValue	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V15)
-NBC Tests::V15_ExitRecord_CallStackNamesTheProcedure	ASSUMED recordref-gettable-crm-connection (corpus PR 2527 V15)
+NBC Tests::W1_RecordResultDiscarded	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W1)
+NBC Tests::W2_RecordResultToRecord	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W2)
+NBC Tests::W3_RecordResultToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W3)
+NBC Tests::W4_RecordResultToArrayElement	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W4)
+NBC Tests::W5_RecordResultToValueParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W5)
+NBC Tests::W6_RecordResultToValueRecordParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W6)
+NBC Tests::W7_NamedRecordResultToLocalVariant	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W7)
+NBC Tests::W8_RecordToRecord	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W8)
+NBC Tests::W9_StoredToTemporaryParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W9)
+NBC Tests::W11_VarPublisher_ValueSubscriber	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W11)
+NBC Tests::W13_VarVariantPublisher_ValueSubscriber	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W13)
+NBC Tests::W14_RecordsToValueArrayParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W14)
+NBC Tests::W16_FilledElementToValueArrayParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W16)
+NBC Tests::W20_NamedVariantResultFilledThenDisconnected	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W20)
+NBC Tests::W18_ExitRecord_VarParameterKeepsItsValue	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W18)
+NBC Tests::W19_ExitRecord_CallStackNamesTheProcedure	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W19)

@@ -144,10 +144,10 @@ impl Session {
         }
     }
 
-    /// A record that moves by value is a use of it: into a RecordRef (`GetTable`), into a Variant (`:=`, or the result an `exit` gives)
-    /// or into a by-value parameter (a procedure, an event publisher, an interface method). With no default connection it raises
-    /// [`Session::connection_check`]'s error (corpus PR 2479, FieldIndexKeyOrder.al, and corpus PR 2527, CrmRecordToVariant.al;
-    /// assumption `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
+    /// A record that moves by value is a use of it: into a RecordRef (`GetTable`), into a Variant or another record (`:=`), into a
+    /// by-value parameter, also as an element of an array (a procedure, an event publisher or subscriber, an interface method), or as the
+    /// result of a procedure. With no default connection it raises [`Session::connection_check`]'s error (corpus PR 2479,
+    /// FieldIndexKeyOrder.al, corpus PR 2527, CrmRecordToVariant.al, and corpus PR 2562, CrmRecordMoves.al; assumption `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
     pub(crate) fn handover_connection_check(&self, src: &Rec) -> Result<(), Signal> {
         match self.connection_check(src) {
             Err(e @ Signal::Error(_)) => {
@@ -158,11 +158,25 @@ impl Session {
         }
     }
 
-    /// How the body of routine `r` ended, with [`Session::handover_connection_check`] for the value an `exit` gives as its Variant result
-    /// (V15, V16, V22 and V23 of corpus PR 2527). The error is one of the routine: it is raised before the routine's frame is left, so its
-    /// `var` parameters keep what they got and the call stack names it. A result of a Record type is not measured.
-    pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, ended: Result<(), Signal>) -> Result<(), Signal> {
-        if let (Some(RtType::Variant), Err(Signal::Exit(Some(Value::Record(rc))))) = (&r.ret, &ended) {
+    /// How the body of routine `r` ended, with [`Session::handover_connection_check`] for its Variant or Record result, whether anybody
+    /// uses it or not: the value of an `exit`, or the named result (V15, V16, V22 and V23 of corpus PR 2527; W1 to W7 and W20 of corpus
+    /// PR 2562). The error is one of the routine: it is raised before the routine's frame is left, so its `var` parameters keep what they
+    /// got and the call stack names it (W18 and W19). A result nobody set, with no name, is not measured and is not checked.
+    pub(crate) fn result_connection_check(
+        &self,
+        r: &al_ir::Routine,
+        locals: &[Value],
+        ended: Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        if !matches!(r.ret, Some(RtType::Variant | RtType::Record(..))) || self.report.flow_unwind.is_some() {
+            return ended;
+        }
+        let result = match &ended {
+            Err(Signal::Exit(Some(v))) => Some(v),
+            Ok(()) | Err(Signal::Exit(None)) => r.ret_local.and_then(|l| locals.get(l)),
+            Err(_) => None,
+        };
+        if let Some(Value::Record(rc)) = result {
             self.handover_connection_check(rc)?;
         }
         ended

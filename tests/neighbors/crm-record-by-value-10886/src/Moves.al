@@ -1,5 +1,5 @@
-// A record of a table with TableType = CRM moved by value, with no table connection (corpus PR 2527, CrmRecordToVariant.al: the cell of each
-// test is in its name). "Filled": a Variant that took the record while a test connection was the default one, which is gone since.
+// A record of a table with TableType = CRM moved by value, with no table connection (V: corpus PR 2527, CrmRecordToVariant.al; W: corpus PR
+// 2562, CrmRecordMoves.al; the cell of each test is in its name). "Filled": a Variant that took the record while a test connection was the default one, which is gone since.
 table 50900 "NBC Row"
 {
     TableType = CRM;
@@ -29,11 +29,29 @@ codeunit 50902 "NBC Callee" implements "NBC ITake"
 
     [InternalEvent(false)]
     internal procedure OnTake(Value: Variant) begin end;
+
+    [InternalEvent(false)]
+    internal procedure OnVarRecordByValue(var Row: Record "NBC Row") begin end;
+
+    [InternalEvent(false)]
+    internal procedure OnVarRecordByVar(var Row: Record "NBC Row") begin end;
+
+    [InternalEvent(false)]
+    internal procedure OnVarVariant(var Value: Variant) begin end;
 }
 codeunit 50903 "NBC Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBC Callee", 'OnTake', '', false, false)]
     local procedure OnTake(Value: Variant) var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBC Callee", 'OnVarRecordByValue', '', false, false)]
+    local procedure TakesByValue(Row: Record "NBC Row") var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBC Callee", 'OnVarRecordByVar', '', false, false)]
+    local procedure TakesByVar(var Row: Record "NBC Row") var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBC Callee", 'OnVarVariant', '', false, false)]
+    local procedure TakesVariantByValue(Value: Variant) var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
 }
 codeunit 50904 "NBC Tests"
 {
@@ -69,6 +87,24 @@ codeunit 50904 "NBC Tests"
     [Test] procedure V24_FilledToValueRecordParameter() begin Raises('V24', false); end;
     [Test] procedure V25_TemporaryRecordToPublisher() begin Runs('V25', true); end;
 
+    [Test] procedure W1_RecordResultDiscarded() begin Raises('W1', true); end;
+    [Test] procedure W2_RecordResultToRecord() begin Raises('W2', true); end;
+    [Test] procedure W3_RecordResultToLocalVariant() begin Raises('W3', true); end;
+    [Test] procedure W4_RecordResultToArrayElement() begin Raises('W4', true); end;
+    [Test] procedure W5_RecordResultToValueParameter() begin Raises('W5', true); end;
+    [Test] procedure W6_RecordResultToValueRecordParameter() begin Raises('W6', true); end;
+    [Test] procedure W7_NamedRecordResultToLocalVariant() begin Raises('W7', true); end;
+    [Test] procedure W8_RecordToRecord() begin Raises('W8', false); end;
+    [Test] procedure W9_StoredToTemporaryParameter() begin Raises('W9', false); end;
+    [Test] procedure W10_TemporaryToTemporaryParameter() begin Runs('W10', true); end;
+    [Test] procedure W11_VarPublisher_ValueSubscriber() begin Raises('W11', false); end;
+    [Test] procedure W12_VarPublisher_VarSubscriber() begin Runs('W12', true); end;
+    [Test] procedure W13_VarVariantPublisher_ValueSubscriber() begin Raises('W13', false); end;
+    [Test] procedure W14_RecordsToValueArrayParameter() begin Raises('W14', false); end;
+    [Test] procedure W15_RecordsToVarArrayParameter() begin Runs('W15', true); end;
+    [Test] procedure W16_FilledElementToValueArrayParameter() begin Raises('W16', false); end;
+    [Test] procedure W20_NamedVariantResultFilledThenDisconnected() begin Raises('W20', true); end;
+
     [Test]
     procedure V19_RecordToUsedTryFunction()
     var
@@ -82,7 +118,7 @@ codeunit 50904 "NBC Tests"
 
     // The error an `exit` raises is an error of its procedure: what the procedure gave its var parameter stays, and the call stack names it.
     [Test]
-    procedure V15_ExitRecord_VarParameterKeepsItsValue()
+    procedure W18_ExitRecord_VarParameterKeepsItsValue()
     var
         Dest: Variant;
         Number: Integer;
@@ -95,7 +131,7 @@ codeunit 50904 "NBC Tests"
     end;
 
     [Test]
-    procedure V15_ExitRecord_CallStackNamesTheProcedure()
+    procedure W19_ExitRecord_CallStackNamesTheProcedure()
     var
         Dest: Variant;
         Number: Integer;
@@ -109,6 +145,9 @@ codeunit 50904 "NBC Tests"
     // The controls: a default test connection, so every move runs.
     [Test] procedure Connected_ToLocalVariant() begin Start(); Connect(); Act('V7'); end;
     [Test] procedure Connected_ToOtherCodeunit() begin Start(); Connect(); Act('V9'); if not Log.Get() then Error('it did not run'); end;
+    [Test] procedure Connected_RecordToRecord() begin Start(); Connect(); Act('W8'); end;
+    [Test] procedure Connected_RecordResultToRecord() begin Start(); Connect(); Act('W2'); end;
+    [Test] procedure Connected_RecordsToValueArrayParameter() begin Start(); Connect(); Act('W14'); end;
 
     local procedure Raises(Cell: Text; Ran: Boolean)
     begin
@@ -147,6 +186,8 @@ codeunit 50904 "NBC Tests"
         Dest: Variant;
         Held: Variant;
         Holders: array[2] of Variant;
+        OtherRow: Record "NBC Row";
+        Rows: array[2] of Record "NBC Row";
         Number: Integer;
     begin
         case Cell of
@@ -173,6 +214,23 @@ codeunit 50904 "NBC Tests"
             'V23': ReturnSource();
             'V24': IgnoreRecord(Source);
             'V25': Callee.OnTake(TemporaryRow);
+            'W1': GetRow();
+            'W2': OtherRow := GetRow();
+            'W3': Dest := GetRow();
+            'W4': Holders[1] := GetRow();
+            'W5': IgnoreValue(GetRow());
+            'W6': IgnoreRecord(GetRow());
+            'W7': Dest := GetNamedRow();
+            'W8': OtherRow := Row;
+            'W9': IgnoreTemporary(Row);
+            'W10': IgnoreTemporary(TemporaryRow);
+            'W11': Callee.OnVarRecordByValue(Row);
+            'W12': Callee.OnVarRecordByVar(Row);
+            'W13': Callee.OnVarVariant(Source);
+            'W14': IgnoreRecords(Rows);
+            'W15': IgnoreRecordsByVar(Rows);
+            'W16': begin Fill(Holders[1]); IgnoreVariants(Holders); end;
+            'W20': Dest := NamedVariantResult();
         end;
     end;
 
@@ -186,6 +244,13 @@ codeunit 50904 "NBC Tests"
     local procedure ReturnRow(): Variant var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
     local procedure CountAndReturnRow(var Number: Integer): Variant var Row: Record "NBC Row"; begin Log.Set(true); Number := 1; exit(Row); end;
     local procedure ReturnSource(): Variant begin Log.Set(true); exit(Source); end;
+    local procedure GetRow(): Record "NBC Row" var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
+    local procedure GetNamedRow() Result: Record "NBC Row" begin Log.Set(true); end;
+    local procedure NamedVariantResult() Result: Variant var Row: Record "NBC Row"; begin Log.Set(true); Connect(); Result := Row; Disconnect(); end;
+    local procedure IgnoreTemporary(Row: Record "NBC Row" temporary) begin Log.Set(true); end;
+    local procedure IgnoreRecords(Rows: array[2] of Record "NBC Row") begin Log.Set(true); end;
+    local procedure IgnoreRecordsByVar(var Rows: array[2] of Record "NBC Row") begin Log.Set(true); end;
+    local procedure IgnoreVariants(Values: array[2] of Variant) begin Log.Set(true); end;
     [TryFunction] local procedure TryTake(Value: Variant) begin Log.Set(true); end;
 
     local procedure Start() begin Disconnect(); Clear(GlobalHolder); Clear(Source); Log.Set(false); ClearLastError(); end;
