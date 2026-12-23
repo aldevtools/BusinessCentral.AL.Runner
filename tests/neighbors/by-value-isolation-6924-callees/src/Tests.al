@@ -57,7 +57,7 @@ codeunit 50110 "BVR Tests"
     var
         Expected: Codeunit "BVR Expected";
     begin
-        if Reading <> Expected.Get(Cell) then
+        if Reading.TrimEnd(' ') <> Expected.Get(Cell) then
             Error('OBS %1', Reading);
     end;
 

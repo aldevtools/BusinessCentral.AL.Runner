@@ -1,0 +1,41 @@
+//! The by-value calls no other rule of `records/by_value_view.rs` names (`Session::measured_callee`) whose copy still has the
+//! view of a fresh record: an interface call, and a procedure of a page, a report, a table or a table extension called from
+//! code or with a source the other rules leave out. Business Central gives every by-value Record parameter a record variable
+//! of its own; which object calls and which is called changes nothing in any cell. Entry point: `Session::fresh_call`.
+
+use super::{ByValueCall, Dispatch, Rec, fetched_row, group0_declared_view, normal_field};
+use crate::Session;
+use al_builtins::value::RecordState;
+use al_ir::ObjKind;
+
+impl Session {
+    /// Whether `call` hands `source` (its state: `s`) in a shape the cells of assumptions `by-value-callee-view` and, with a
+    /// SetLoadFields and a read, `by-value-load-fields-after-read` measure, each fact by equality:
+    /// - The callee is a procedure of a codeunit, page or report, called by name or through an interface (`Interface_*`,
+    ///   `PageCallee_*`, `ReportCallee_*`), or a procedure of a table or table extension called from a procedure (no
+    ///   trigger) with any record but xRec (`TableCallee_*`, `TableExtCallee_*`, `OwnTableLocal_ToOwn_*`,
+    ///   `OwnTableRec_ToOwn_UpdLock`). A page extension, report extension, XmlPort or query as the callee has no cell.
+    /// - The caller's view has one or more filters, each on a Normal field, and is one [`group0_declared_view`] names. A
+    ///   record without a filter keeps main's answer.
+    /// - No SetLoadFields, or one and the row as a read left it ([`fetched_row`]); no SetAutoCalcFields. The caller's
+    ///   ReadIsolation is no fact: the copy is at Default (`default_read_isolation`).
+    pub(super) fn fresh_call(&self, call: &ByValueCall, source: &Rec, s: &RecordState) -> bool {
+        let callee = &self.engine.program.objects[call.callee];
+        let table = self.engine.program.objects[s.table as usize].table.as_ref();
+        let callee_measured = match callee.kind {
+            ObjKind::Codeunit | ObjKind::Page | ObjKind::Report => true,
+            ObjKind::Table | ObjKind::TableExtension => {
+                self.frame_back(0).is_some_and(|(_, r, _)| !r.is_trigger) && !call.rec_is(callee.xrec_slot, source)
+            }
+            _ => false,
+        };
+        matches!(call.dispatch, Dispatch::Direct | Dispatch::Interface)
+            && callee_measured
+            && s.unpinned_buffer.is_none()
+            && !s.filters.is_empty()
+            && s.filters.iter().all(|f| normal_field(table, f.field))
+            && group0_declared_view(s)
+            && (s.load.list.request().is_none() || fetched_row(s))
+            && s.auto_calc.is_empty()
+    }
+}
