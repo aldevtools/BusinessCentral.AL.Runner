@@ -201,6 +201,11 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         ),
     ];
     let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, _)| run(SRC, codeunit)).collect();
-    let want: Vec<_> = neighbors.iter().map(|&(_, test)| (test, VIEW_REFUSED, false)).collect();
+    // XRecToOwnProc is also flagged: the card's OnOpenPage hands out Rec and xRec with one view (`xrec-rec-one-view`,
+    // corpus PR 2490), and the action writes xRec's view before it passes xRec. A refused test is no pass.
+    let want: Vec<_> = neighbors
+        .iter()
+        .map(|&(codeunit, test)| (test, VIEW_REFUSED, codeunit == "BVPP N XRec"))
+        .collect();
     check(&outcomes, &want);
 }

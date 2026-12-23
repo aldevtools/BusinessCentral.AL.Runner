@@ -279,13 +279,15 @@ fn a_set_of_the_first_20_characters_of_a_longer_name_is_refused() {
 
 #[test]
 fn no_match_shapes_no_case_measures_are_refused() {
-    for test in [
-        "ModifyAllOfTheFilterFieldInTheTest",
-        "DeleteAllOnANonKeyFilterInTheTest",
-        "NoMatchDeleteAllThroughARecordRef",
-    ] {
-        refused(test, "a filter that matches no row");
-    }
+    // BC 28.5 denies these (the fixture run as a standalone app); corpus PR 2487 measures the axes. Assumption
+    // inherent-permissions-lower-case-letters.
+    let outcome = &result("ModifyAllOfTheFilterFieldInTheTest").outcome;
+    assert!(
+        matches!(outcome, Outcome::Fail(why) if why.starts_with("Sorry, ")),
+        "{outcome:?}"
+    );
+    assert_eq!(result("DeleteAllOnANonKeyFilterInTheTest").outcome, Outcome::Pass);
+    refused("NoMatchDeleteAllThroughARecordRef", "through a RecordRef");
 }
 
 #[test]

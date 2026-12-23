@@ -1,0 +1,15 @@
+# key	entry
+NT11105 Tests::cu_mark_fields	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2490)
+NT11105 Tests::cu_reset_fields	ASSUMED xrec-insert-delete-call
+NT11105 Tests::cu_setfilter_count	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2490)
+NT11105 Tests::cu_setfilter_fields	ASSUMED xrec-insert-delete-call
+NT11105 Tests::cu_setkey_fields	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2490)
+NT11105 Tests::cu_setrange_count	ASSUMED xrec-copy-at-call,xrec-insert-delete-call
+NT11105 Tests::cu_setrange_fields	ASSUMED xrec-insert-delete-call
+NT11105 Tests::none_none_fields	ASSUMED xrec-insert-delete-call
+NT11105 Tests::sub_mark_fields	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2490)
+NT11105 Tests::sub_reset_fields	ASSUMED xrec-insert-delete-call
+NT11105 Tests::sub_setfilter_count	ASSUMED xrec-insert-delete-call,xrec-rec-one-view (corpus PR 2490)
+NT11105 Tests::sub_setfilter_fields	ASSUMED xrec-insert-delete-call
+NT11105 Tests::sub_setkey_fields	ASSUMED xrec-insert-delete-call
+NT11105 Tests::sub_setrange_count	ASSUMED xrec-copy-at-call,xrec-insert-delete-call
