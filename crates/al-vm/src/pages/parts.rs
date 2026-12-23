@@ -2223,6 +2223,7 @@ impl Session {
         if let Some(host) = &host_of {
             self.run_deferred_part_pass(host)?;
         }
+        self.assume_no_row_reached(child);
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;

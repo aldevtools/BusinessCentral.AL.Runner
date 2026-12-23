@@ -1,6 +1,7 @@
 //! What a part linked by `const(..)` shows when its host cannot give it a row (al-runner issue 11290). The `const`
 //! filter does not read the host, so without this the part finds its lines also where BC shows none. Entry points:
-//! `keep_no_row_on_recordless_host` (`sync_part`) and `const_card_part_no_row` (`TestField.Editable()`).
+//! `keep_no_row_on_recordless_host` (`sync_part`), `assume_no_row_reached` (every test call on a part, and page code that
+//! reaches it) and `const_card_part_no_row` (`TestField.Editable()`).
 //!
 //! BC's rules, the same on BC 27.5, 28.5 and 29.0 (assumption const-part-shows-no-row, until the corpus pins the probe:
 //! PartUnderGroupRowState.al, codeunit 81132, corpus PR 2588):
@@ -18,6 +19,14 @@ use al_builtins::record_op::RecordOp;
 /// The filter group of the filter that leaves a part without rows. No `FilterGroup(..)` of AL reads or writes it, so the
 /// part's own filters read as before.
 const NO_ROW_GROUP: i32 = -2;
+
+/// The part page's triggers that show the missing row also where nothing reaches the part.
+const SEES_NO_ROW: [&str; 4] = [
+    "onaftergetrecord",
+    "onaftergetcurrrecord",
+    "onqueryclosepage",
+    "onclosepage",
+];
 
 impl PartControl {
     /// The part controls the `const` cells have: a Card or a Document, every link a `const(..)`, without a property or
@@ -55,7 +64,6 @@ impl Session {
         let mut r = rec.borrow_mut();
         r.filters.retain(|f| f.group != NO_ROW_GROUP);
         if let Some(field) = none {
-            al_builtins::assumptions::assume(Assumption::ConstPartShowsNoRow);
             r.filters.push(FieldFilter {
                 typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
@@ -65,7 +73,34 @@ impl Session {
                 group: NO_ROW_GROUP,
             });
         }
+        drop(r);
+        if none.is_some() && SEES_NO_ROW.iter().any(|t| self.runs_trigger(child, t)) {
+            al_builtins::assumptions::assume(Assumption::ConstPartShowsNoRow);
+        }
         Ok(())
+    }
+
+    /// Flags the test as it reaches part `part` while it is left without rows: before that the test sees nothing of it.
+    pub(in crate::pages) fn assume_no_row_reached(&self, part: &St) {
+        if self.has_source(part)
+            && self
+                .page_rec(part)
+                .borrow()
+                .filters
+                .iter()
+                .any(|f| f.group == NO_ROW_GROUP)
+        {
+            al_builtins::assumptions::assume(Assumption::ConstPartShowsNoRow);
+        }
+    }
+
+    /// Whether trigger `name` (lower case) of page `st` runs code: its own, an extension's or a subscriber's.
+    fn runs_trigger(&self, st: &St, name: &str) -> bool {
+        self.declares_or_ext_declares(st, name)
+            || self
+                .engine()
+                .events
+                .is_subscribed(st.borrow().object as usize, &format!("{name}event"))
     }
 
     /// New() on a part a host on no record left without rows finds its rows again: no cell calls New() there, so what
@@ -80,8 +115,9 @@ impl Session {
     }
 
     /// Whether part `child` would find lines of its `const(..)` link on a host that stands on no record. Only the test's
-    /// OpenEdit and OpenView are measured there; a part with its own OnFindRecord or OnNextRecord finds its rows itself and
-    /// is not measured.
+    /// OpenEdit and OpenView are measured there. Not measured: a part with its own OnFindRecord or OnNextRecord (it finds
+    /// its rows itself), one whose OnNewRecord would run for the blank line of an empty part, and one another part links
+    /// through as its Provider.
     fn recordless_host_part(&mut self, child: &St) -> Result<bool, Signal> {
         let Some(pc) = self.measured_host_part(child, false) else {
             return Ok(false);
@@ -95,8 +131,23 @@ impl Session {
         Ok(measured
             && !self.declares(child, "onfindrecord")
             && !self.declares(child, "onnextrecord")
+            && !self.runs_trigger(child, "onnewrecord")
+            && !self.provides_a_link(child)
             // Only where a line matches is the answer another than without the filter.
             && self.part_has_a_line(child)?)
+    }
+
+    fn provides_a_link(&self, child: &St) -> bool {
+        let Some((host, idx)) = child.borrow().host.clone() else {
+            return false;
+        };
+        host.upgrade().is_some_and(|host| {
+            let engine = self.engine();
+            page_of(&engine, &host)
+                .controls
+                .iter()
+                .any(|c| c.part_link.as_ref().is_some_and(|l| l.provider == Some(idx)))
+        })
     }
 
     fn part_has_a_line(&mut self, child: &St) -> Result<bool, Signal> {

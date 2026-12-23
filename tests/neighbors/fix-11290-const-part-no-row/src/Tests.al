@@ -212,6 +212,443 @@ page 77306 "NB CN NoSrc"
     }
 }
 
+table 77302 "NB CN Log"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; Msg; Text[50]) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+
+    procedure Add(NewMsg: Text)
+    begin
+        "Entry No." := 0;
+        Msg := CopyStr(NewMsg, 1, MaxStrLen(Msg));
+        Insert();
+    end;
+}
+
+page 77310 "NB CN Get Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Qty; Rec.Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add('OnAfterGetRecord');
+    end;
+}
+
+page 77311 "NB CN Curr Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Qty; Rec.Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add('OnAfterGetCurrRecord');
+    end;
+}
+
+page 77312 "NB CN New Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Qty; Rec.Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add('OnNewRecord');
+    end;
+}
+
+page 77313 "NB CN Code Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Qty; Rec.Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure CurrentNo(): Code[10]
+    begin
+        exit(Rec."No.");
+    end;
+}
+
+page 77314 "NB CN Get Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Get Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
+page 77315 "NB CN Curr Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Curr Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
+page 77316 "NB CN New Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN New Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
+page 77317 "NB CN Code Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Code Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadPart)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Record "NB CN Log";
+                begin
+                    Log.Add(CurrPage.Cst.Page.CurrentNo());
+                end;
+            }
+        }
+    }
+}
+
+page 77318 "NB CN Prov Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+            part(Det; "NB CN Code Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field(Head), "No." = field("No.");
+                Provider = Cst;
+            }
+        }
+    }
+}
+
+page 77319 "NB CN Open Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add(Format(Rec.Count()));
+    end;
+}
+
+page 77320 "NB CN Close Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnClosePage()
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add(Rec."No.");
+    end;
+}
+
+page 77321 "NB CN Ext Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 77322 "NB CN Sub Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+pageextension 77300 "NB CN Ext Lines Ext" extends "NB CN Ext Lines"
+{
+    trigger OnAfterGetRecord()
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add('ext');
+    end;
+}
+
+codeunit 77301 "NB CN Subs"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB CN Sub Lines", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure OnAfterGet(var Rec: Record "NB CN Line")
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add('sub');
+    end;
+}
+
+page 77323 "NB CN Open Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Open Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
+page 77324 "NB CN Close Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Close Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
+page 77325 "NB CN Ext Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Ext Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
+page 77326 "NB CN Sub Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Sub Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
+page 77327 "NB CN Query Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB CN Line";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rep)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.Add(Rec."No.");
+        exit(true);
+    end;
+}
+
+page 77328 "NB CN Query Card"
+{
+    PageType = Card;
+    SourceTable = "NB CN Head";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Cst; "NB CN Query Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = const('H1');
+            }
+        }
+    }
+}
+
 codeunit 77300 "NB CN Tests"
 {
     Subtype = Test;
@@ -496,6 +933,143 @@ codeunit 77300 "NB CN Tests"
         DeleteLines();
         TP.OpenEdit();
         Check(TP.UEn.Qty.Editable(), true);
+    end;
+
+    local procedure Logged(Msg: Text): Integer
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.SetRange(Msg, Msg);
+        exit(Log.Count());
+    end;
+
+    local procedure NoLog()
+    var
+        Log: Record "NB CN Log";
+    begin
+        Log.DeleteAll();
+    end;
+
+    [Test]
+    procedure NoHost_Untouched()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Close();
+    end;
+
+    [Test]
+    procedure NoHost_GetRecordUntouched()
+    var
+        TP: TestPage "NB CN Get Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        Check(Logged('OnAfterGetRecord') = 0, true);
+    end;
+
+    [Test]
+    procedure NoHost_GetCurrRecordUntouched()
+    var
+        TP: TestPage "NB CN Curr Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        Check(Logged('OnAfterGetCurrRecord') = 0, true);
+    end;
+
+    [Test]
+    procedure NoHost_NewRecordUntouched()
+    var
+        TP: TestPage "NB CN New Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        Check(Logged('OnNewRecord') = 0, true);
+    end;
+
+    [Test]
+    procedure NoHost_HostCodeReadsPart()
+    var
+        TP: TestPage "NB CN Code Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        TP.ReadPart.Invoke();
+        Check(Logged('') = 1, true);
+    end;
+
+    [Test]
+    procedure NoHost_ProviderPart()
+    var
+        TP: TestPage "NB CN Prov Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        Check(TP.Det.First(), true);
+    end;
+
+    [Test]
+    procedure NoHost_OpenPageTrigger()
+    var
+        TP: TestPage "NB CN Open Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        Check(Logged('0') = 1, true);
+    end;
+
+    [Test]
+    procedure NoHost_ClosePageTrigger()
+    var
+        TP: TestPage "NB CN Close Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        TP.Close();
+        Check(Logged('') = 1, true);
+    end;
+
+    [Test]
+    procedure NoHost_ExtTriggerUntouched()
+    var
+        TP: TestPage "NB CN Ext Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        Check(Logged('ext') = 0, true);
+    end;
+
+    [Test]
+    procedure NoHost_SubscriberUntouched()
+    var
+        TP: TestPage "NB CN Sub Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        Check(Logged('sub') = 0, true);
+    end;
+
+    [Test]
+    procedure NoHost_QueryClosePageTrigger()
+    var
+        TP: TestPage "NB CN Query Card";
+    begin
+        Lines();
+        NoLog();
+        TP.OpenEdit();
+        TP.Close();
+        Check(Logged('') = 1, true);
     end;
 
     local procedure DeleteLines()
