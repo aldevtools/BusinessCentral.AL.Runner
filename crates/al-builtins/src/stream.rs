@@ -16,6 +16,7 @@
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
+pub use crate::stream_call_stack::write_over;
 use crate::value::{LibraryValue, Value};
 
 /// The assignment a Blob buffer came from (`BlobBuf::assigned_write`). `CalcFields` of a database record never inserted reads
@@ -94,6 +95,8 @@ pub struct BlobBuf {
     /// there (corpus:"LT Q File Probes"/Write_Record_RecordId_BinaryAndTextMode `invalid stream mode: FileBinary`).
     pub file: bool,
     pub file_streams: crate::file_streams::FileStreams,
+    /// A call stack text was written into the content (`stream_call_stack`). A copy keeps it.
+    pub call_stack_text: bool,
     /// The id of the `DotNet` System.IO.Stream an `OutStream` on this buffer was given to (al-vm `dotnet/blob_stream.rs`), or 0.
     /// `CreateOutStream` and `Import` set it back to 0: what the .NET stream does after that is not pinned.
     pub dotnet_view: u32,
@@ -496,6 +499,7 @@ pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
         loaded,
         fetched: loaded,
         render_pending: b.render_pending.clone(),
+        call_stack_text: b.call_stack_text,
         inserted: b.inserted,
         utf16_binary: b.utf16_binary,
         ..Default::default()
@@ -569,7 +573,12 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
 /// Writes `bytes` at byte `at` (over what is there, then past the end), moves the buffer's write position to the end, and
 /// answers whether the write started at the end of what the buffer held and the position it ended at. `at` is clamped to the
 /// length; a buffer whose first write replaces an unloaded row's content writes from 0.
-pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (bool, usize) {
+pub(crate) fn write_bytes_at_pos(b: &BlobRef, at: usize, bytes: &[u8]) -> (bool, usize) {
+    write_chunk(b, at, bytes, None)
+}
+
+/// [`write_bytes_at_pos`], with the Text the bytes were encoded from, if any (`stream_call_stack::write_over`).
+fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> (bool, usize) {
     let mut buf = b.borrow_mut();
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
@@ -603,9 +612,7 @@ pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (b
     {
         buf.render_pending = Some(over);
     }
-    let overlap = bytes.len().min(buf.bytes.len() - at);
-    buf.bytes[at..at + overlap].copy_from_slice(&bytes[..overlap]);
-    buf.bytes.extend_from_slice(&bytes[overlap..]);
+    write_over(&mut buf, at, bytes, text);
     buf.content_edits = buf.content_edits.wrapping_add(1);
     buf.write_pos = at + bytes.len();
     buf.loaded = true;
@@ -680,7 +687,7 @@ fn msdos_table_byte(c: char) -> Option<u8> {
 /// The bytes a Windows stream keeps the call stack mark (`native::CALL_STACK_MARK`, U+FDD0) as: its UTF-8 form. In code page
 /// 1252 they would be `ï·` and the undefined byte 0x90, which no text a Windows stream wrote holds next to each other
 /// (0x90 is written only for U+0090).
-const CALL_STACK_MARK_BYTES: &[u8] = "\u{FDD0}".as_bytes();
+pub(crate) const CALL_STACK_MARK_BYTES: &[u8] = "\u{FDD0}".as_bytes();
 
 /// Unicode of cp1252 bytes 0x80..=0x9F (the undefined ones map to themselves, as .NET does).
 const CP1252_HIGH: [u16; 32] = [
@@ -752,6 +759,12 @@ impl Encoding {
     }
 
     pub fn decode(self, b: &[u8]) -> String {
+        self.decode_content(b, true)
+    }
+
+    /// [`Encoding::decode`]; with `call_stack` off the bytes of the call stack mark are ordinary bytes of a single-byte
+    /// encoding (`InState::decode`).
+    pub(crate) fn decode_content(self, b: &[u8], call_stack: bool) -> String {
         match self {
             Encoding::Utf8 => String::from_utf8_lossy(b).into_owned(),
             Encoding::Utf16 => {
@@ -762,7 +775,7 @@ impl Encoding {
                 let mut out = String::with_capacity(b.len());
                 let mut i = 0;
                 while i < b.len() {
-                    if b[i..].starts_with(CALL_STACK_MARK_BYTES) {
+                    if call_stack && b[i..].starts_with(CALL_STACK_MARK_BYTES) {
                         out.push(crate::native::CALL_STACK_MARK);
                         i += CALL_STACK_MARK_BYTES.len();
                         continue;
@@ -782,7 +795,7 @@ impl Encoding {
                 let mut out = String::with_capacity(b.len());
                 let mut i = 0;
                 while i < b.len() {
-                    if b[i..].starts_with(CALL_STACK_MARK_BYTES) {
+                    if call_stack && b[i..].starts_with(CALL_STACK_MARK_BYTES) {
                         out.push(crate::native::CALL_STACK_MARK);
                         i += CALL_STACK_MARK_BYTES.len();
                         continue;
@@ -805,18 +818,7 @@ impl Encoding {
         if self != Encoding::MsDos {
             return true;
         }
-        // The bytes of the call stack mark read back as the mark (`decode`), whatever code page 437 would make of them.
-        let mut rest = b;
-        let mut plain = Vec::with_capacity(b.len());
-        while let Some((&x, tail)) = rest.split_first() {
-            if rest.starts_with(CALL_STACK_MARK_BYTES) {
-                rest = &rest[CALL_STACK_MARK_BYTES.len()..];
-            } else {
-                plain.push(x);
-                rest = tail;
-            }
-        }
-        plain.iter().all(|&x| {
+        b.iter().all(|&x| {
             x < 0x80 || CP437_AS_READ.iter().any(|(p, _)| *p == x) || {
                 let c = CP437_HIGH[usize::from(x - 0x80)] as u32;
                 c <= 0xFF || u16::try_from(c).is_ok_and(|u| CP1252_HIGH.contains(&u))
@@ -1414,6 +1416,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     };
     let b = blob_of(r)?;
     let mut buf = b.borrow_mut();
+    buf.call_stack_text = false;
     buf.bytes = bytes;
     buf.content_edits = buf.content_edits.wrapping_add(1);
     buf.write_pos = 0;
@@ -1447,7 +1450,7 @@ fn blob_length_of(c: &mut dyn Ctx, r: Option<&mut Value>, sign_only: bool) -> NR
     buf.observe()?;
     // Only the sign is pinned for a call stack text: it is not empty (corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob).
     if !sign_only {
-        crate::stream_call_stack::refuse_length(&buf.bytes, "Blob.Length")?;
+        crate::stream_call_stack::refuse_length(buf.call_stack_text, &buf.bytes, "Blob.Length")?;
     }
     if !buf.loaded {
         // Before CalcFields the length is the stored size. An empty blob is 0 (corpus:"PA Stream Contracts":
@@ -1878,7 +1881,7 @@ pub(crate) fn read_all_text(stream: &mut Value) -> Result<String, Signal> {
                 unsupported("BigText.Read of a UTF-16 stream with an odd number of bytes (not pinned)")
             }
             // Every MS-DOS byte reads as `decode` gives (corpus:"STR ReadText MsDos High Bytes", corpus branch al-runtime-rs-staging-r6963).
-            _ => Ok(enc.decode(body)),
+            _ => Ok(s.decode(body)),
         }
     })
 }
@@ -1944,7 +1947,8 @@ fn in_length(ctx: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> N
         return Ok(size);
     }
     with_in_of(r, true, |s| {
-        s.with_data(|d| crate::stream_call_stack::refuse_length(d, "InStream.Length"))?;
+        let call_stack = s.holds_call_stack_text();
+        s.with_data(|d| crate::stream_call_stack::refuse_length(call_stack, d, "InStream.Length"))?;
         Ok(Value::BigInteger(s.len() as i64))
     })
 }
@@ -2066,6 +2070,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     {
         return answer;
     }
+    let mut call_stack = false;
     let mut enc_used = Encoding::Windows;
     crate::stream_cleared::refuse_cleared_read_text(r.as_deref(), a)?;
     let text = with_in_of(r, false, |s| {
@@ -2146,7 +2151,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             (
                 // Every MS-DOS byte reads as `decode` gives (corpus:"STR ReadText MsDos High Bytes", corpus branch
                 // al-runtime-rs-staging-r6963).
-                if invalid_utf8 { String::new() } else { enc.decode(&line) },
+                if invalid_utf8 { String::new() } else { s.decode(&line) },
                 consumed,
                 invalid_utf8,
                 cut_unpinned,
@@ -2174,11 +2179,12 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         }
         // The line holds the mark of untracked call stack frames, which may hold line breaks: where the line ends in BC is not
         // known (a JSON text of a call stack has none and reads back equal, corpus:"LT WD Call Stack Write Text"/WD_ReporterShapes).
-        s.past_call_stack_mark |= crate::stream_call_stack::holds_mark(&text);
+        call_stack = crate::stream_call_stack::holds_mark(&text) && s.holds_call_stack_text();
+        s.past_call_stack_mark |= call_stack;
         enc_used = enc;
         Ok(text)
     })?;
-    if crate::stream_call_stack::holds_mark(&text) && ctx.ret_used() {
+    if call_stack && ctx.ret_used() {
         crate::stream_call_stack::refuse_count("InStream.ReadText")?;
     }
     // The count is the bytes of the text in the stream's encoding, without the terminators (a UTF-16 `ab` is 4).
@@ -2263,7 +2269,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             a[0] = Value::Text(String::new().into());
             return Ok(Value::Integer(0));
         }
-        let (text, count) = with_in(r, |s| {
+        let (text, count) = with_in(r.as_deref_mut(), |s| {
             crate::stream_call_stack::refuse_position(s, "Read")?;
             let got = match s.enc {
                 Encoding::Utf8 => crate::stream_read_len::utf8(s, n)?,
@@ -2272,7 +2278,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             };
             Ok((got.text, got.count))
         })?;
-        if used && crate::stream_call_stack::holds_mark(&text) {
+        if used && crate::stream_call_stack::holds_mark(&text) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;
         }
         a[0] = Value::Text(text.into());
@@ -2316,7 +2322,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     // the caller's assignment, which truncates to its length (:InStreamRead_Text_ReturnValueIsLength).
     if matches!(a[0], Value::Text(_) | Value::Code(_)) {
         let used = c.ret_used();
-        let (taken, count) = with_in(r, |s| {
+        let (taken, count) = with_in(r.as_deref_mut(), |s| {
             crate::stream_call_stack::refuse_position(s, "Read")?;
             if s.enc == Encoding::Utf16 {
                 let got = crate::stream_read_len::utf16(s, None)?;
@@ -2369,9 +2375,9 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             // stream of the default and the MS-DOS encoding (corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read
             // `utf8 none`, `utf8 msdos`, `trunc none`).
             s.pos += consumed;
-            Ok((s.enc.decode(body), counted))
+            Ok((s.decode(body), counted))
         })?;
-        if used && crate::stream_call_stack::holds_mark(&taken) {
+        if used && crate::stream_call_stack::holds_mark(&taken) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;
         }
         a[0] = match a[0] {
@@ -2496,7 +2502,8 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
 /// Writes the bytes of `text` to `b`: a text that holds rendered content marks the buffer (ADR-040 amendment 2026-11-12, P7 and
 /// A4; `rendered_text::mark_written`).
 fn write_text_bytes(b: &BlobRef, bytes: &[u8], text: &str) {
-    let appended = write_bytes_at(b, bytes);
+    let at = b.borrow().write_pos;
+    let (appended, _) = write_chunk(b, at, bytes, Some(text));
     if crate::rendered_text::holds(text) {
         crate::rendered_text::mark_written(&mut b.borrow_mut(), crate::rendered_text::written_mark(text), appended);
     }
