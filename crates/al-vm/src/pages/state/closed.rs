@@ -229,6 +229,7 @@ closed_check! {
     gone_blank_shows_line: !*gone_blank_shows_line,
     gone_new_line_settled: !*gone_new_line_settled,
     pinned_end: pinned_end.is_none(),
+    unlinked_served_log: unlinked_served_log.is_none(),
     validate_view: validate_view.is_new(),
     empty_selection_given: !*empty_selection_given,
     row_before_write: row_before_write.is_none(),

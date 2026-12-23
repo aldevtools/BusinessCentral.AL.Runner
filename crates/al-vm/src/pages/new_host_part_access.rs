@@ -554,7 +554,8 @@ impl Session {
                 view_filter: view,
                 sibling_parts: siblings,
                 user_filter: false,
-                temporary: false,
+                host_temporary: false,
+                part_temporary: false,
             };
             // Every trigger a set admits by name runs a measured body (`new_host_part_bodies.rs`).
             let bodies = |s: &Self| {
