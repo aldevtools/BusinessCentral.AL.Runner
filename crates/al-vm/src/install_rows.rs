@@ -142,7 +142,10 @@ impl Session {
         let def = || self.engine.tables.get(table as usize)?.as_ref();
         if let Some(Value::DateTime(at)) = fields.get(pos)
             && def().is_some_and(|t| is_created_at(t, pos))
-            && self.marked_stamps(table).iter().any(|(from, to)| (from..=to).contains(&at))
+            && self
+                .marked_stamps(table)
+                .iter()
+                .any(|(from, to)| (from..=to).contains(&at))
         {
             self.carry_created(table);
             return None;

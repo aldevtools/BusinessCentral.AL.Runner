@@ -60,7 +60,8 @@ impl MemStore {
 
 /// Whether `row` holds a DateTime the question of `kept` asks for.
 pub(super) fn row_in_range(kept: &Option<KeptRange>, row: &Row) -> bool {
-    kept.as_ref().is_some_and(|(_, field, ranges, _)| holds(row, *field, ranges))
+    kept.as_ref()
+        .is_some_and(|(_, field, ranges, _)| holds(row, *field, ranges))
 }
 
 #[cfg(test)]
