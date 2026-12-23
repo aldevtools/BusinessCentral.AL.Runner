@@ -11,14 +11,17 @@ use crate::value::Value;
 use std::cmp::Ordering;
 
 /// The text of `v` (`s`) in standard format `standard` with a length no type rule of `format_value` took. A length of 0
-/// keeps the text.
-pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<String, FormatFail> {
+/// keeps the text. `language` is the language `Format` runs in (`FormatCtx::language`); a format region never gets here.
+pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32, language: i32) -> Result<String, FormatFail> {
     let chars = s.chars().count();
     let fit = fit(chars, length);
     if length == 0 {
         return Ok(s);
     }
-    if measured(v, standard, fit, length > 0) || measured_length(v, standard, chars, length) {
+    if measured(v, standard, fit, length > 0)
+        || measured_length(v, standard, chars, length)
+        || date_standard_cell(v, standard, fit, language)
+    {
         // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
         return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
     }
@@ -103,6 +106,34 @@ fn measured_length(v: &Value, standard: i32, chars: usize, length: i32) -> bool 
         (Value::Time(_), _, _, _) => time_cell(v, standard, chars, length),
         _ => false,
     }
+}
+
+/// The cells of corpus PR 2601 (open; format-evaluate/format-length/FormatLengthDateStandard.al, codeunit "FLN Date Std
+/// Lengths", assumption `format-length-date-standard`): the kind of Date and the standard formats measured with a length. Both
+/// signs of a length as long as the text or longer; 0D has no text, so only longer. A shorter length is `format_value`'s cut.
+const DATE_STANDARD_CELLS: &[(Temporal, &[i32])] = &[
+    // :55-:68 (5, 6), :106-:126 (1, 2, 3), :157-:170 (4, 7); a Date field, a literal and StrSubstNo in 6: :390-:409.
+    (Temporal::Date, &[1, 2, 3, 4, 5, 6, 7]),
+    // :229-:242. Formats 4 and 7 of a closing Date have no text the runner knows without a length (:273-:286).
+    (Temporal::ClosingDate, &[1, 2]),
+    // :327-:350; a blank Date field in 6: :438-:449.
+    (Temporal::UndefinedDate, &[3, 4, 5, 6, 7, 8]),
+];
+
+/// Whether `Format(v, length, standard)` of a Date, whose text the length does not cut, is a cell of `DATE_STANDARD_CELLS`. The
+/// probe runs under language 1033 only. Marks the assumption.
+fn date_standard_cell(v: &Value, standard: i32, fit: Ordering, language: i32) -> bool {
+    let cell = language == 1033
+        && matches!(fit, Ordering::Less | Ordering::Equal)
+        && temporal_kind(v).is_some_and(|kind| {
+            DATE_STANDARD_CELLS
+                .iter()
+                .any(|&(k, standards)| k == kind && standards.contains(&standard))
+        });
+    if cell {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStandard);
+    }
+    cell
 }
 
 /// Whether `Format(v, length, standard)` of a defined Time, whose text without a length has `chars` characters, is a measured
@@ -675,7 +706,6 @@ mod tests {
             (Value::Integer(42), 5, 2),
             (Value::Integer(42), 5, 1),
             (Value::Date(day, false), 20, 0),
-            (Value::Date(day, false), 30, 4),
             (stamp.clone(), 30, 0),
             (dec.clone(), -10, 9),
             (Value::Boolean(true), -10, 2),
@@ -1023,7 +1053,6 @@ mod tests {
             (&Value::DateTime(0), 2, 0),
             (&Value::DateTime(0), -20, 0),
             (&undefined, 3, 1),
-            (&undefined, 10, 4),
             (&Value::DateTime(0), 8, 9),
             (&Value::DateTime(0), 31, 0),
             (&Value::Code("AB".into()), -2, 0),
@@ -1316,6 +1345,45 @@ mod tests {
         for length in [12, 30, -12] {
             let r = fmt_string(&time, length, STANDARD_FORMAT_0);
             assert!(refused_by_string(&r), "{length}: {r:?}");
+        }
+    }
+
+    /// The cells of corpus PR 2601 run under language 1033 only, and only for the kinds and standard formats it measures.
+    #[test]
+    fn a_date_in_a_standard_format_takes_a_length_under_language_1033_only() {
+        use crate::assumptions::Assumption::FormatLengthDateStandard;
+        struct Language(i32);
+        impl FormatCtx for Language {
+            fn enum_name(&self, _: u32, _: i32) -> String {
+                String::new()
+            }
+            fn language(&self) -> i32 {
+                self.0
+            }
+        }
+        let day = day_from_civil(2022, 1, 2);
+        let date = Value::Date(day, false);
+        assert_eq!(
+            fmt_hits(&date, 6, 6),
+            (Ok("220102".into()), vec![FormatLengthDateStandard])
+        );
+        // Any longer length of a measured kind and format, not only the probe's own.
+        assert_eq!(fmt_hits(&date, 30, 4).1, vec![FormatLengthDateStandard]);
+        assert_eq!(
+            fmt_hits(&Value::Date(0, false), 10, 4),
+            (Ok(" ".repeat(10)), vec![FormatLengthDateStandard])
+        );
+        for language in [1030, 1031, 1036, 1053] {
+            for (v, standard) in [(&date, 6), (&date, 1), (&Value::Date(0, false), 6)] {
+                let r = format_value(v, 10, standard, &Language(language));
+                assert!(refused(r), "{v:?} {standard} under {language}");
+            }
+        }
+        // A kind or a standard format the probe does not measure: a closing Date in 3, 5 and 6 (no text is pinned without a
+        // length) and in 4 and 7 (the runner knows none).
+        for standard in [3, 4, 5, 6, 7] {
+            let (r, hits) = fmt_hits(&Value::Date(day, true), 30, standard);
+            assert!(refused(r) && hits.is_empty(), "{standard}");
         }
     }
 
