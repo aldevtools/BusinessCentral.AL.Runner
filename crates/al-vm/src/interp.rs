@@ -2060,7 +2060,7 @@ impl Session {
                                             replaced_longer: b.replaced_longer,
                                             call_stack_text: b.call_stack_text,
                                             inserted: b.inserted,
-                                            // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
+                                            // The first write into a copy of an unloaded Blob takes its content's place (`UNLOADED_WRITE`).
                                             db_row: false,
                                             utf16_binary: b.utf16_binary,
                                             // Every other field starts as a new buffer's (not persisted, no stream).

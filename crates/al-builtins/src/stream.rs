@@ -191,9 +191,9 @@ pub const MEDIA_PNG_STORED_REENCODED: &str = "the Tenant Media Content of an imp
 /// The mark on the Tenant Media Content of a .jpg file holding a PNG (`media::jpg_holding_png`): BC re-encodes it.
 pub const MEDIA_JPG_HOLDING_PNG: &str = "Media.ImportFile of a .jpg holding a PNG";
 
-/// The mark a stream write puts on a Blob of a record read without `CalcFields` while the stored content is longer than what
-/// was written: what the Blob holds then is not pinned (AL Runner issue 5681). A write that reaches the stored content's end
-/// clears it (`write_bytes`): both readings agree then (corpus:"LT BlobCalc":
+/// The mark `CreateOutStream` puts on a Blob with stored content that nobody loaded and that is no database row's: until the
+/// first write, which takes the place of the content (`replace_unread_content`), a look at it is refused (AL Runner issue
+/// 5681). Any other write that reaches the content's end clears it too: both readings agree then (corpus:"LT BlobCalc":
 /// BlobCalcFields_UnsavedContent_Result, BlobCalcFields_AfterModifyAndClear_Result).
 pub const UNLOADED_WRITE: &str = "Blob.CreateOutStream without CalcFields";
 
@@ -1285,8 +1285,8 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             return Ok(Value::Null);
         }
         // That case writes over content the record holds. Another unloaded Blob (a temporary record's, a copy of an unloaded
-        // one) is not pinned: it is marked until a write reaches the stored content's end (`UNLOADED_WRITE`). A mark from an
-        // earlier stream stays, as the stored bytes still decide what the Blob holds.
+        // one) is marked until the first write takes the place of the content (`UNLOADED_WRITE`). A mark from an earlier
+        // stream stays, as the stored bytes still decide what the Blob holds.
         let unloaded_content = !buf.loaded && !buf.bytes.is_empty();
         buf.dotnet_view = 0;
         if unloaded_content {

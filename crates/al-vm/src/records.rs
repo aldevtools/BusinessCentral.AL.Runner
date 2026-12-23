@@ -1985,7 +1985,10 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, (pending, replaced_longer), (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, (pending, replaced_longer), (inserted, call_stack_text)) = match stored
+                .as_ref()
+                .map(|row| row[pos].clone())
+            {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
