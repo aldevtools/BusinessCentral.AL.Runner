@@ -153,13 +153,11 @@ fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
         matches!(copied.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XRecRecOneView)),
         "Z Copy: {copied:?}"
     );
-    for codeunit in ["Z CuProc"] {
-        let o = run(codeunit);
-        assert!(
-            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
-            "{codeunit}: {o:?}"
-        );
-    }
+    let o = run("Z CuProc");
+    assert!(
+        matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
+        "Z CuProc: {o:?}"
+    );
 }
 
 /// A `DeleteAll` row: the views are not made one, so a filter set on xRec in the row's OnDelete records no `xrec-rec-one-view`
