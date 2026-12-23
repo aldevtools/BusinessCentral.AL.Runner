@@ -98,21 +98,28 @@ impl Session {
         }
     }
 
-    /// What a failed write of control `idx` raises. Under a language that translates a CaptionClass field, Business
-    /// Central words the whole error in that language (corpus-pr2612:"LT CapLang Caption"), which is not served: the
-    /// write keeps the refusal of the caption read.
-    pub(super) fn failed_write(&mut self, st: &St, idx: usize, error: Signal) -> Signal {
-        if !matches!(error, Signal::Error(_) | Signal::Unsupported(_)) {
-            return error;
+    /// The caption a SetValue on control `idx` reads for its error texts. Under a language that translates a CaptionClass
+    /// field, Business Central words a whole error raised after this read in that language
+    /// (corpus-pr2612:"LT CapErr Caption"), which is not served: such an error keeps the refusal of the caption read
+    /// (`failed_write`). An error raised before it (a part's row saved first) reaches the test.
+    pub(super) fn write_caption(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
+        let caption = self.control_caption(st, idx)?;
+        if let ControlCaption::RefusedOnMain { why, .. } = self.control_caption_translation(st, idx)? {
+            st.borrow_mut().write_caption_refusal = Some(why);
         }
-        match self.control_caption_translation(st, idx) {
-            Ok(ControlCaption::RefusedOnMain { why, .. }) => Signal::unsupported(why),
+        Ok(caption)
+    }
+
+    /// What a failed SetValue raises (`write_caption`).
+    pub(super) fn failed_write(st: &St, error: Signal) -> Signal {
+        match (&error, st.borrow_mut().write_caption_refusal.take()) {
+            (Signal::Error(_) | Signal::Unsupported(_), Some(why)) => Signal::unsupported(why),
             _ => error,
         }
     }
 
     /// The sentence of an entry `named` that control `idx` of type `ty` cannot take. A `3,` class leaves a Boolean no
-    /// caption to name (corpus-pr2612:"LT CapLang Caption").
+    /// caption to name (corpus-pr2612:"LT CapErr Caption").
     pub(super) fn unacceptable_value(&self, st: &St, idx: usize, ty: &RtType, named: &str, caption: &str) -> String {
         if caption.is_empty() && matches!(ty, RtType::Boolean) && self.shows_empty_class_text(st, idx) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);

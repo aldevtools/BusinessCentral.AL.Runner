@@ -307,7 +307,8 @@ impl Session {
             WrittenCaption::Expr(expr) => {
                 let class = self.field_caption_class_value(t, pos, rec, &expr)?;
                 match expression_class(&class) {
-                    ExprCaption::FieldCaption => Ok(String::new()),
+                    ExprCaption::FieldCaption if self.caption_class_field(t, pos) => Ok(String::new()),
+                    ExprCaption::FieldCaption => Ok(self.field_caption(t, pos)),
                     ExprCaption::Text(c) => self.expression_text_caption(&class, c),
                     // An empty answer of a subscriber leaves the Caption (`field_caption_checked`).
                     ExprCaption::Translate => {

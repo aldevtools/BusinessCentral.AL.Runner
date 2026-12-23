@@ -91,7 +91,7 @@ impl Session {
                 Ok(name)
             }
             // A literal text with no comma and no subscriber: the caption read is refused, the error texts name the text
-            // itself (corpus-pr2612:"LT CapLang Caption").
+            // itself (corpus-pr2612:"LT CapErr Caption").
             Err(Signal::Unsupported(_)) => match self
                 .field_property(t, pos, "CaptionClass")
                 .and_then(|v| crate::recmeta::string_literal(&v))

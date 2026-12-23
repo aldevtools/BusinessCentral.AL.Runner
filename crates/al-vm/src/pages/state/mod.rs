@@ -984,6 +984,8 @@ pub struct PageState {
     pub empty_selection_given: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
+    /// Why a translation file refuses the caption the SetValue in progress read (`Session::write_caption`).
+    pub write_caption_refusal: Option<String>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
     /// issue 7820; `host_moved_part_rec.rs`, issue 10668); taken by `page_first_row`.
     pub part_refind_forward: bool,
