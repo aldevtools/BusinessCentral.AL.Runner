@@ -88,13 +88,12 @@ fn read_only_details(src: &str) -> String {
     src.replace(at, &format!("{at} Editable = false;"))
 }
 
-const NO_PROVIDER_ROW: &str = "a part linked through a Provider part that shows no row";
 
 #[test]
 fn an_empty_provider_excludes_the_blank_key_detail_of_a_read_only_part() {
     assert_eq!(text(run(&read_only_details(SOURCE), "EmptyProvider")), "/ten");
-    let why = refusal(run(SOURCE, "EmptyProvider"));
-    assert!(why.contains(NO_PROVIDER_ROW), "{why}");
+    // An editable linked part of the Content area shows no row either.
+    assert_eq!(text(run(SOURCE, "EmptyProvider")), "/ten");
 }
 
 #[test]
@@ -134,8 +133,7 @@ fn an_extension_linked_listpart_does_not_match_a_blank_key_detail() {
          part(Detail; \"PF Details\") {{ Provider = Lines; SubPageLink = \"Line Ref\" = field(\"Line No.\"); }} }} }} }}"
     );
     assert_eq!(text(run(&read_only_details(&src), "EmptyProvider")), "/ten");
-    let why = refusal(run(&src, "EmptyProvider"));
-    assert!(why.contains(NO_PROVIDER_ROW), "{why}");
+    assert_eq!(text(run(&src, "EmptyProvider")), "/ten");
 }
 
 #[test]
