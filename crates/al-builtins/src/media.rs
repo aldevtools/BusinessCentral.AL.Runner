@@ -343,6 +343,15 @@ fn import_rest(v: &Value) -> Result<Vec<u8>, Signal> {
     }
 }
 
+impl InState {
+    /// Flags the run when it uses a stream whose position an import kept (`media::import_rest`).
+    pub(crate) fn note_use_after_import(&self) {
+        if self.kept_by_media_import {
+            crate::assumptions::assume(crate::assumptions::Assumption::MediaImportKeepsPosition);
+        }
+    }
+}
+
 /// Marks the stream an import took `rest` from without moving it, and hands the bytes back.
 fn keep_position(s: &mut InState, rest: Vec<u8>) -> Vec<u8> {
     // The moved reader has its own pin; an empty rest leaves nothing to see.

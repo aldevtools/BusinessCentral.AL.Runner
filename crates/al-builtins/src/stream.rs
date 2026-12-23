@@ -1164,36 +1164,9 @@ impl InState {
         }
     }
 
-    /// Flags the run when it uses a stream whose position an import kept (`media::import_rest`).
-    pub(crate) fn note_use_after_import(&self) {
-        if self.kept_by_media_import {
-            crate::assumptions::assume(crate::assumptions::Assumption::MediaImportKeepsPosition);
-        }
-    }
-
     pub fn rest(&self) -> Vec<u8> {
         let pos = self.pos;
         self.with_data(|d| d[pos.min(d.len())..].to_vec())
-    }
-
-    /// The bytes of a placeholder report output from the read position on, for a byte copy that does not look at them
-    /// (`placeholder_output`; [`InState::rest`] counts as a read of the content). Empty for any other stream.
-    pub(crate) fn placeholder_rest(&self) -> Vec<u8> {
-        let Source::Live(b) = &self.source else {
-            return Vec::new();
-        };
-        let buf = b.borrow();
-        if crate::placeholder_output::of(&buf).is_none() {
-            return Vec::new();
-        }
-        buf.bytes[self.pos.min(buf.bytes.len())..].to_vec()
-    }
-
-    /// [`InState::placeholder_rest`], and moves past what it took.
-    pub fn drain_placeholder(&mut self) -> Vec<u8> {
-        let rest = self.placeholder_rest();
-        self.pos += rest.len();
-        rest
     }
 
     /// Takes the bytes from the read position on and moves to the end.

@@ -411,3 +411,25 @@ pub fn pdf_in(r: Option<&Value>, a: &mut [Value], what: PdfRead) -> Option<Resul
         }
     }))
 }
+
+impl crate::stream::InState {
+    /// The bytes of a placeholder report output from the read position on, for a byte copy that does not look at them
+    /// (`placeholder_output`; [`crate::stream::InState::rest`] counts as a read of the content). Empty for any other stream.
+    pub(crate) fn placeholder_rest(&self) -> Vec<u8> {
+        let crate::stream::Source::Live(b) = &self.source else {
+            return Vec::new();
+        };
+        let buf = b.borrow();
+        if of(&buf).is_none() {
+            return Vec::new();
+        }
+        buf.bytes[self.pos.min(buf.bytes.len())..].to_vec()
+    }
+
+    /// [`crate::stream::InState::placeholder_rest`], and moves past what it took.
+    pub fn drain_placeholder(&mut self) -> Vec<u8> {
+        let rest = self.placeholder_rest();
+        self.pos += rest.len();
+        rest
+    }
+}
