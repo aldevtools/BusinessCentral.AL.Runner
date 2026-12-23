@@ -298,9 +298,7 @@ impl Session {
     /// The page shows no row: the controls read blank and First() answers false (`H(//,first=No)`).
     fn show_no_row_after_empty_open(&mut self, st: &St) {
         let mut s = st.borrow_mut();
-        s.cursor = Cursor::None;
-        s.draft = false;
-        s.blank_on_open = true;
+        s.set_no_row(super::super::blank_record::NoRow::Blank);
     }
 
     /// A stamped key value failed its validation (`second_pass`: in the second landing, after the first passed): OnNewRecord

@@ -166,7 +166,7 @@ fn a_failed_tests_rollback_right_after_the_asserterror_keeps_the_kept_restart() 
 fn asserterror_shapes_beside_the_cells_are_refused() {
     let o = cells(TestIsolation::Codeunit);
     for (test, key) in [
-        // Cell N1 for corpus PR 2458 takes a Next after the Record write; its CI has not run.
+        // Cell N1 of corpus PR 2458 takes a Next after the Record write: measured by that PR's CI, refused as on main.
         ("C_NXReads", "'P5NX'"),
         ("C_WBReads", "'P5WB'"),
         ("C_RDReads", "'P5RD'"),

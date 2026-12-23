@@ -136,7 +136,7 @@ fn plain_at(checkpoint: &HashMap<Key, (String, bool, bool)>, slot: &Key) -> bool
         .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false))
 }
 
-fn loose(scope: &str, name: &str) -> Key {
+pub(crate) fn loose(scope: &str, name: &str) -> Key {
     (scope.to_string(), name.trim_end_matches(' ').to_lowercase())
 }
 
@@ -766,6 +766,9 @@ impl Session {
         }
         for a in self.unmeasured.assumed.get(&key).into_iter().flatten() {
             assume(*a);
+        }
+        if self.access_notes.from_tests.contains(&key) {
+            assume(Assumption::DisabledTestSequenceNextCodeunit);
         }
         Ok(())
     }

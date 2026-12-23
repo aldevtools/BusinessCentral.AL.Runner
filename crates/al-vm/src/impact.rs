@@ -46,7 +46,7 @@ pub struct Touches {
     pub routines: HashSet<(usize, usize)>,
     /// Tables read without a record operation on them: a FlowField's source table, a query's data items, a TableRelation
     /// check, the caption of a list (`Session::note_indirect_read`). For the discovery pass of the `bccontainerhelper`
-    /// driver (al-testrun `Scratch::read_tables`); not part of the impact index: `is_empty` and the keys leave it out.
+    /// driver (al-testrun `Scratch::read_tables`), and a table key of the impact index; `is_empty` leaves it out.
     pub indirect_reads: HashSet<u32>,
 }
 
@@ -156,9 +156,32 @@ impl crate::Session {
         }
     }
 
+    /// Which .NET calls mark the trace (ADR-050 decision 4).
+    ///
+    /// The company open of the test session marks nothing: it runs in every session, so one call there would mark every
+    /// codeunit (a workspace login subscriber that reaches Microsoft's telemetry code does). The workspace objects it
+    /// ran are in `entered`, and the open's trace is part of the record of its codeunit (al-testrun `record_trace`
+    /// takes it with the first test's; with the trace on no session takes a login another one ran, `coverage_at_rest`),
+    /// so a change that reaches such an object selects the codeunit.
+    ///
+    /// A call with only dependency-app routines on its part of the stack, in code that no test's own code started, is
+    /// no test's state either: the install baseline with `Company-Initialize`, a step of the test runner around a test
+    /// method (`in_runner_step`: the `Permissions Mock` start makes a `PermissionTestHelper` before every method), and
+    /// the `GetDatabaseTableTriggerSetup` ask of a table's first write. The ask's part of the stack starts at the ask,
+    /// also inside one of the others: a workspace routine below it made the write, not the call.
     #[inline]
     pub(crate) fn note_dotnet(&self) {
-        if !self.coverage.impact_on {
+        if !self.coverage.impact_on || self.opening_company {
+            return;
+        }
+        let program = &self.engine.program;
+        let platform_started = self.in_install_scope() || self.runner_steps > 0;
+        let started = self.events.db_setup_ask.or(platform_started.then_some(0));
+        if let Some(from) = started
+            && self.frames[from..]
+                .iter()
+                .all(|&o| program.apps[program.objects[o].app as usize].dependency)
+        {
             return;
         }
         if let Some(t) = self.coverage.impact.borrow_mut().as_mut() {

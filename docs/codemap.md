@@ -150,7 +150,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
-- `record_fields.rs`: `Fields`, a record's field buffer, with the one value mark al-vm `platform/relation_field_no_readers/marks.rs` owns. Entry: `Fields`.
+- `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088). Entry: `Marks`.
 - `load_list.rs`: The SetLoadFields list; its one reader marks a list SetTable handed on. Entry: `LoadList::request`.
 - `value.rs`: Runtime values (ADR-010). Entry: `Value`.
@@ -242,6 +242,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
 - `workspace/implied_use.rs`: Apps whose compile used an implied dependency. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
+- `xmlports/namespaces.rs`: XmlPort Namespaces rules. Entry: `resolve`.
 
 ### al-syntax
 
@@ -321,7 +322,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
-- `company_open_marks.rs`: Install marks of the company-open step, carried by what it wrote. Entry: `Followed::finish`.
+- `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -340,6 +341,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: The `--test-suites` file. Entry: `TestSuites`.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
+- `runtime/written/own_entries.rs`: entry points of code outside Microsoft's apps, the sequences behind them. Entry: `ReachIndex::own_entries_take`.
 - `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.
 
 ### alrunner-cli
@@ -387,37 +389,38 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
-- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app: its declared dependencies, plus Application for an `application` floor. Entry: `module_dependencies`.
+- `field_error_flag.rs`: what `GetLastErrorText(true)` answers for a `FieldError` and for a collected one at the scope end. Entry: `Shape`.
+- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
+- `rename_value.rs`: a `Rename` argument (Record or RecordRef) converted to its key field, with the flag's text where it fails.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable. Entry: `clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called tree. Entry: `uncalled_tree_pair`.
-- `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree. Entry: `self_tree`.
-- `clear_shared_codeunit/temp_rows.rs`: ClearAll of an unshared store with temp rows. Entry: `bound_temp_stores`, `temp_rows_refusal`.
-- `clear_shared_codeunit/tableno_temp_store.rs`: ClearAll of a TableNo store with temp rows. Entry: `tableno_temp_store`.
-- `clear_shared_codeunit/walk.rs`: ClearAll over the instances a global reaches (NP 9512). Entry: `clear_all_walk_in_place`.
+- `clear_shared_codeunit/` (5 files): its parts, by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
-- `pages/` (184 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
+- `pages/` (185 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
-- `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`.
+- `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`, `Session::forget_refusal`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
 - `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/key_entry.rs`: What another record reads of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
+- `geturl/base.rs`: The base of a `GetUrl` address, from the server address or the public settings. Entry: `Session::url_base`.
+- `geturl/address.rs`: One public base address setting read into scheme, host, port and instance. Entry: `Address::parse`.
+- `geturl/api_company.rs`: The Api address of a company with public base addresses. Entry: `Session::api_company`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: The two measured setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
@@ -430,6 +433,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
+- `isolated_commit.rs`: What an isolated subscriber's error puts back. Entry: `Session::isolated_subscriber_restore`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
@@ -477,7 +481,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: A Modify through a stale buffer, and the Modify after a failed guarded Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source, for Modify after a failed Insert. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (4 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`
+- `reports/` (5 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.
@@ -499,6 +503,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
 - `login_image/json.rs`: A JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Resource files a session read; changed texts. Entry: `Session::resource_reads`, `TextsRead`.
+- `test_object.rs`: The session's test codeunit; one noting accessor. Entry: `Session::test_object`.
 - `sqlcount.rs`: The model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `Session::task_scheduler_op`.
 - `temp_blob_impl_field.rs`: Blob fields of a temp record streamed. Entry: `Session::note_temp_blob_impl_field`.

@@ -72,6 +72,15 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.outside_request_handler(|s| s.page_op_in_world(method, recv, args))
+    }
+
+    fn page_op_in_world(
+        &mut self,
+        method: PageOp,
+        recv: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
@@ -342,10 +351,10 @@ impl Session {
         }
     }
 
-    /// A call that only reads, on a page, a control or the filter, and runs no page code: a field's value (`field_read`; a
-    /// `Value` with an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable,
-    /// Enabled, Visible, HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded, the filter's
-    /// GetFilter and CurrentKey). Its answer does not depend on what a part shows, and it changes nothing.
+    /// A call that only reads, on a page or a control, and runs no page code: a field's value (`field_read`; a `Value` with
+    /// an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable, Enabled, Visible,
+    /// HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded). Its answer does not depend on
+    /// what a part shows, and it changes nothing. The filter's reads are `filter_read`.
     pub(super) fn method_only_reads(m: PageMethod) -> bool {
         Self::field_read(m)
             || matches!(
@@ -362,9 +371,12 @@ impl Session {
                     | PageMethod::ValidationErrorCount
                     | PageMethod::GetValidationError
                     | PageMethod::IsExpanded
-                    | PageMethod::GetFilter
-                    | PageMethod::CurrentKey
             )
+    }
+
+    /// A call on the test's filter that only reads it: `GetFilter`, `CurrentKey`.
+    pub(super) fn filter_read(m: PageMethod) -> bool {
+        matches!(m, PageMethod::GetFilter | PageMethod::CurrentKey)
     }
 
     /// A call that reads a field's value and changes nothing.
@@ -386,6 +398,7 @@ impl Session {
     /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
     fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
         self.refuse_after_part_insert(st, Some(name), false)?;
+        self.refuse_after_swallowed_part_save(st, name, None)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"
@@ -397,14 +410,11 @@ impl Session {
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
+        if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
+            return Ok(v);
+        }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
-            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.
-            if name == PageMethod::Last {
-                return Ok(Value::Boolean(false));
-            }
-            return unsupported(format!(
-                "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
-            ));
+            return super::open::part_call_after_link_validate_failed(name);
         }
         if name != PageMethod::Close || st.borrow().unpinned_close {
             self.refuse_unpinned_state(st)?;
@@ -705,6 +715,7 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
+        st.borrow_mut().updates_asked += 1;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
         self.note_part_update_after_refill(st, save);

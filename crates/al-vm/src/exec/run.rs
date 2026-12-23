@@ -6,7 +6,7 @@ use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
 use al_builtins::describe::Describe;
-use al_builtins::native::Signal;
+use al_builtins::native::{ErrorOrigin, Signal};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 
@@ -279,7 +279,8 @@ impl Session {
                             B::Add => x.checked_add(y).map(Value::Integer),
                             B::Sub => x.checked_sub(y).map(Value::Integer),
                             B::Mul => x.checked_mul(y).map(Value::Integer),
-                            B::Mod if y != 0 => Some(Value::Integer(x.wrapping_rem(y))),
+                            // The smallest Integer mod -1 overflows (corpus:"LT ScT Int Arith"/Integer_Overflow `min_mod_neg`): `None` takes the general path.
+                            B::Mod if y != 0 => x.checked_rem(y).map(Value::Integer),
                             B::Eq => Some(Value::Boolean(x == y)),
                             B::Ne => Some(Value::Boolean(x != y)),
                             B::Lt => Some(Value::Boolean(x < y)),
@@ -786,7 +787,19 @@ impl Session {
                 )));
             };
             let i = int(&f.locals[b as usize])?;
-            Self::char_at(&t, i)?
+            Self::char_at(&t, i).map_err(|e| {
+                // The flag hides the index 0 of a Text read (corpus PR 2462, LTExRaiseSitesExcludeFlag.al
+                // `ArrayIndex_AssertError` `text_index_zero`).
+                if i == 0 && matches!(f.locals[a as usize], Value::Text(_)) {
+                    let redacted = ErrorOrigin::Redacted(
+                        "The value of INDEXING parameter 1 is outside of the permitted range. The current value is: <redacted>. The permitted range is: from 1 to 2,147,483,647."
+                            .into(),
+                    );
+                    al_builtins::native::flag_measured(e, redacted)
+                } else {
+                    e
+                }
+            })?
         };
         release(f, a, nl);
         release(f, b, nl);

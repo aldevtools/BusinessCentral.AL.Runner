@@ -528,7 +528,7 @@ impl Lowerer<'_> {
                 let mut out = Vec::new();
                 for (i, a) in args.iter().enumerate() {
                     let p = sig.params.get(i).ok_or("too many arguments")?;
-                    if let Some(arg) = self.run_on_client_arg(p.by_var, &p.ty, a) {
+                    if let Some(arg) = self.dotnet_param_arg((object, routine), p.by_var, &p.ty, a)? {
                         out.push(arg);
                         continue;
                     }
@@ -780,18 +780,8 @@ impl Lowerer<'_> {
                         .to_string()
                 } else if id == "Dialog.Error#2" && args.first().is_some_and(|a| a.kind() != SyntaxKind::Literal) {
                     self.error_variant_id(args)
-                } else if id.starts_with("ErrorInfo.Create#")
-                    && args.len() == 1
-                    && matches!(
-                        self.error_text_form(&args[0]),
-                        al_builtins::native::ErrorTextForm::Literal
-                    )
-                {
-                    // The form of the message is what `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)` answers
-                    // by (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
-                    "ErrorInfo.CreateLiteral#1".to_string()
-                } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
-                    self.field_error_variant_id(&id, args)
+                } else if let Some(form_id) = self.error_text_variant_id(&id, args) {
+                    form_id
                 } else if let Some(typed_id) = self.typed_argument_id(&id, receiver_node.as_ref(), args) {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
@@ -1350,6 +1340,24 @@ impl Lowerer<'_> {
             ErrorTextForm::Other => "Dialog.ErrorNotLiteral#1",
         }
         .to_string()
+    }
+
+    /// The catalog id of a call whose `GetLastErrorText(true)` depends on how its text is written, other than `Error`.
+    fn error_text_variant_id(&self, id: &str, args: &[SyntaxNode]) -> Option<String> {
+        use al_builtins::native::ErrorTextForm;
+        let literal = || matches!(self.error_text_form(&args[0]), ErrorTextForm::Literal);
+        if id.starts_with("ErrorInfo.Create#") && matches!(args.len(), 1 | 2) && literal() {
+            // The form of the message is what `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)` answers by
+            // (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
+            Some("ErrorInfo.CreateLiteral#1".to_string())
+        } else if matches!(id, "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
+            Some(self.field_error_variant_id(id, args))
+        } else if id.starts_with("FieldRef.FieldError#") && args.len() == 1 && literal() {
+            // Only a literal is measured on a FieldRef (corpus-pr2462:"LT EXI FieldError Info"/FieldRefForms).
+            Some("FieldRef.FieldErrorLiteral#1".to_string())
+        } else {
+            None
+        }
     }
 
     /// The catalog id of `FieldError(Field, Text)`: as for `Error`, the flag's text depends on how the text is written.

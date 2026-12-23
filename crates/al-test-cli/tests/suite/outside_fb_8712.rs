@@ -8,10 +8,10 @@ use al_builtins::assumptions::Assumption::{self, ListNewLineExtraCode};
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/8712-new-line-extra-code/src/Probe.al");
+const PROBE: &str = include_str!("../fixtures/8712-new-line-extra-code/Probe.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8712-new-line-extra-code/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8712-new-line-extra-code/Neighbors.al");
 
 /// `r`, the outcome of test `name`, is main's refusal at the landing's refresh.
 pub(super) fn assert_main_refusal(name: &str, r: &Outcome) {

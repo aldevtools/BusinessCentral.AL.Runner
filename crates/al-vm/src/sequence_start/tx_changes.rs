@@ -260,7 +260,8 @@ impl Session {
     /// supported major under runner 130450 (assumption `later-codeunit-sequences`): an asserterror of an `Error` with a
     /// literal text after one Restart, Delete, or Delete and Insert of a sequence, CompanyWide or not, with any Exists,
     /// Current and Next of it since, each Next before any table is reached (R1, D3, O5 take it before the write; cell N1
-    /// written for corpus PR 2458 takes one after it, its CI has not run: that shape stays refused as on main). A Record write between the step and the asserterror undoes it; with nothing reached it is
+    /// of corpus PR 2458 takes one after it, measured by that PR's CI on every supported major: the shape stays refused as
+    /// on main). A Record write between the step and the asserterror undoes it; with nothing reached it is
     /// kept. Every fact is read by equality.
     fn later_read_step_fate(&self, key: &Key, c: &TxChange, by: RollbackBy) -> Option<Fate> {
         let notes = &self.access_notes;
@@ -316,6 +317,7 @@ impl Session {
         self.access_notes.deletes_undone.clear();
         self.access_notes.tx_changes.clear();
         self.access_notes.held.clear();
+        self.access_notes.inserts_open.clear();
         self.access_notes.rollback_by = None;
         self.end_body_refusals();
     }

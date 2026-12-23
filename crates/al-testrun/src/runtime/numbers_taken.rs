@@ -41,6 +41,7 @@ pub(super) fn onrun_left(
         after_refused: None,
         as_started,
         hub_disabled: false,
+        followed: Default::default(),
     }
 }
 
@@ -91,6 +92,7 @@ fn left_after_tests(
                 after_refused: None,
                 as_started: false,
                 hub_disabled: false,
+                followed: Default::default(),
             }
         }
         None => return None,
@@ -134,6 +136,43 @@ fn left_after_tests(
     }
     Some(left)
 }
+
+/// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, a later codeunit does not
+/// find as BC leaves it; then the sequences of `changed` that are followed by name (`Carried::followed`), and those of
+/// them that run on assumption `disabled-test-sequence-next-codeunit` (`Baseline::sequences_from_tests`). `followed`: the
+/// codeunit declares `RequiredTestIsolation = Disabled` (not a runner's `TestIsolation = Disabled`), ran whole and rolled
+/// no transaction back. Then a sequence it inserted, kept with a Commit statement and took no number from is there in
+/// the next codeunit as inserted. With the Insert and the Commit in its OnRun trigger: "SQFI Setup F" inserts and
+/// commits, and the next codeunit's first `Next` returns the seed (corpus:"SQFI F CM C A"/A_DrawThenCommitKind, the value
+/// asserted by its Z_Report as `a:seedoff=S+0`). With both in one test method body: corpus-pr2492:"SQDN R W2", assumed. An
+/// Insert and a Commit at two sites, an Insert without that Commit, numbers taken (from an older sequence or an inserted
+/// one), a Restart, a Delete and isolated storage stay as they are.
+pub(super) fn disabled_unpinned(
+    session: &al_vm::Session,
+    start: &al_vm::Baseline,
+    followed: bool,
+    changed: &al_vm::StorageSet,
+) -> (al_vm::StorageSet, SequenceKeys, SequenceKeys) {
+    let mut unpinned = changed.clone();
+    if !followed {
+        return (unpinned, Default::default(), Default::default());
+    }
+    let inserted = session.sequences_inserted_and_committed(start);
+    let mut names = session.sequence_keys_differ(start);
+    names.retain(|k| !inserted.contains_key(k));
+    if names.is_empty() {
+        unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::Sequences);
+    }
+    unpinned.seq = al_vm::SeqScope::Keys(names);
+    let from_tests = (inserted.iter())
+        .filter(|(_, site)| **site == al_vm::SequenceSite::TestBody)
+        .map(|(k, _)| k.clone())
+        .collect();
+    (unpinned, inserted.into_keys().collect(), from_tests)
+}
+
+/// Number sequences by (company, name).
+pub(super) type SequenceKeys = std::collections::BTreeSet<(String, String)>;
 
 /// Any number sequence: the numbers taken or the restart or delete is not followed by name.
 fn any_sequence() -> al_vm::StorageSet {
