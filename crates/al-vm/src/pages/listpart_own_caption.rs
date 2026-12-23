@@ -31,7 +31,7 @@
 //!   - a write on the new line, also a refused one, on a page variable, a key field or Description
 //!     (OpenEdit_New_Set..._Caption): still `- 0`;
 //!   - OpenEdit over no row, before New() or a write: `- 0` too (the first Caption of OpenEdit_EmptyTable_New_Caption and _NoMatch_);
-//!     (no cell moves on that line);
+//!     (no cell moves on that line or on the New() line);
 //!   - SetValue and CurrPage.Caption with a filter on the key, the page's DataCaptionFields or both, SetValue after a move
 //!     and twice, CurrPage.Caption then Next(): the caption, then the key (the _SetValue_ and _CurrPageCaption_ cells);
 //!   - a blank CurrPage.Caption literal is not replaced: ` - R1 ∙ 10000` (OpenView_BlankCurrPageCaption_Caption, _Space).
@@ -45,8 +45,8 @@
 //!   variable's run, lookup mode, a mode switched by an action, a RunModal whose result is used);
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
-//! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a write of a key field on a
-//!   new line; a write or a move on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
+//! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a write of a key field or a
+//!   move on a new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
 //!   on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's
 //!   DataCaptionFields and a filter the List rule adds the filter value, which no cell measures; without, both rules read
 //!   the caption alone, as main does);
@@ -131,7 +131,7 @@ impl Session {
         if shape == Shape::NewAfterOpenEdit && !self.no_key_field_written(st)? {
             return Ok(None);
         }
-        if shape == Shape::OpenEditOverNoRow && !not_moved(st) {
+        if matches!(shape, Shape::NewAfterOpenEdit | Shape::OpenEditOverNoRow) && !not_moved(st, shape) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -174,18 +174,28 @@ impl Session {
     }
 }
 
-/// Whether the test's calls on page `st` since it opened are only the ones the no-row cells make: the open, a filter,
-/// value reads and Caption reads. No cell moves on the empty view.
-fn not_moved(st: &St) -> bool {
-    Session::test_calls(st).is_some_and(|calls| {
-        calls.iter().all(|c| {
-            matches!(
-                c,
-                TestCall::Read
-                    | TestCall::Page(PageMethod::OpenEdit | PageMethod::Caption | PageMethod::SetFilter)
-                    | TestCall::Other(PageMethod::SetFilter)
-            )
-        })
+/// Whether the test made no unmeasured call while the page stood on the new line of `shape`. After New() the cells make
+/// only value reads, Caption reads and writes. On the line OpenEdit over no row stands on they make only the open, a filter,
+/// value reads and Caption reads. No cell moves on either line (a move before New() is measured: _Last_, _Middle_).
+fn not_moved(st: &St, shape: Shape) -> bool {
+    let Some(calls) = Session::test_calls(st) else {
+        return false;
+    };
+    if shape == Shape::NewAfterOpenEdit {
+        let new = calls.iter().rposition(|c| *c == TestCall::Page(PageMethod::New));
+        return new.is_some_and(|n| {
+            calls[n + 1..].iter().all(|c| {
+                matches!(c, TestCall::Read | TestCall::Write(_) | TestCall::Page(PageMethod::Caption))
+            })
+        });
+    }
+    calls.iter().all(|c| {
+        matches!(
+            c,
+            TestCall::Read
+                | TestCall::Page(PageMethod::OpenEdit | PageMethod::Caption | PageMethod::Filter)
+                | TestCall::Other(PageMethod::SetFilter)
+        )
     })
 }
 

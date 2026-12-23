@@ -9,3 +9,4 @@ NB LF Tests::NewThenSetDescription_Measured	ASSUMED listpart-own-caption-as-card
 NB LF Tests::FdcfFilter_SetValue_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2559, merged: ListPartPageOwnCaptionNeighbours.al OpenEdit_FdcfFilter_SetValue_Caption)
 NB LF Tests::FdcfFilter_CurrPageCaption_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2559, merged: ListPartPageOwnCaptionNeighbours.al OpenView_FdcfFilter_CurrPageCaption_Caption)
 NB LF Tests::BlankCurrPageCaption_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2559, merged: ListPartPageOwnCaptionNeighbours.al OpenView_BlankCurrPageCaption_Caption)
+NB LF Tests::OpenEditOverNoRow_Filter_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2559, merged: ListPartPageOwnCaptionNeighbours.al OpenEdit_NoMatch_New_Caption)
