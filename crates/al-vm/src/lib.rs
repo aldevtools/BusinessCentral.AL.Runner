@@ -53,6 +53,7 @@ pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
+pub use test_runner_host::effective_test_permissions;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
@@ -62,6 +63,7 @@ mod ctx;
 mod debug;
 mod exec;
 mod interp;
+mod isolated_commit;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
@@ -75,6 +77,7 @@ pub use exec::{disassemble as exec_disassemble, report as exec_report};
 pub use faultsite::FaultFrame;
 pub(crate) use interp::constant;
 #[doc(hidden)]
+pub use platform::objects::{listed_facts, metadata_fact};
 pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
 pub use profile::frame_name as profile_frame_name;
 pub use profile::{
@@ -983,6 +986,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
+    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
+    pub(crate) background_unmeasured: bool,
+    /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
+    pub(crate) background_measured_at: u64,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1186,6 +1193,9 @@ pub struct Session {
     /// Run", al-testrun `runner_reset.rs`): `PermissionTestHelper.AddEffectivePermissionSet` runs there on the assumption
     /// `runner-permission-sets-grant-all` instead of refusing.
     pub runner_permission_step: bool,
+    /// The TestPermissions of the running test method (`effective_test_permissions`) and the test codeunit it was set for, as the runner's
+    /// reset step found them; `None` outside a test method (an OnRun, an install). Read by `test_method_permissions_disabled`.
+    pub test_method_permissions: Option<(Option<usize>, String)>,
     /// ADR-066 decision 1: the test codeunit run of a test runner codeunit (`test_runner_host.rs`).
     pub(crate) runner_host: test_runner_host::RunnerHost,
     /// `al-runner test --ignore-permission-mock`: a test that assigns a permission set itself
@@ -1663,6 +1673,8 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
+            background_unmeasured: false,
+            background_measured_at: 0,
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
@@ -1687,6 +1699,7 @@ impl Session {
             hub_disabled: false,
             blob_saves: Default::default(),
             runner_permission_step: false,
+            test_method_permissions: None,
             runner_host: Default::default(),
             ignore_permission_mock: false,
             permissions_off: false,
@@ -1754,6 +1767,9 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
+        // No permission is lowered yet: what a session run before this one on the thread left in the thread-local that new
+        // instances read must not make this run's first instances (the `Permissions Mock` of its first test) born restricted.
+        al_builtins::value::set_born_restricted(false);
         session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
@@ -2478,7 +2494,7 @@ impl Session {
         if self.coverage.cells.is_some() {
             self.tap_cells(object, routine, &instance);
         }
-        self.first_use(&instance)?;
+        self.first_use(&instance, routine)?;
         self.note_caller_writes(&instance, object, routine)?;
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
