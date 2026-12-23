@@ -94,4 +94,4 @@ NB SQO Table View Tests::SQ_B_TableView0_N_leaves_Edit	ASSUMED list-left-row-set
 # OnInit filter that OnOpenPage removed: no filter stands, served like no filter.
 NB SQO Source Tests::OnInit0_OnOpenRemoves_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
 # Main serves it too; only the run-order flag of an earlier refused test on main differs.
-NB SQO Source Tests::OnInit0_OnOpenRemoves_none_empty_Edit	ASSUMED list-left-row-settle-widened, served on main and head
+NB SQO Source Tests::OnInit0_OnOpenRemoves_none_empty_Edit	ASSUMED list-left-row-settle-widened (corpus PR 2568)
