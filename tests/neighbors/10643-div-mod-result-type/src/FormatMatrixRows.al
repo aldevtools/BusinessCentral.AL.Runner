@@ -51,6 +51,25 @@ codeunit 73010 "NB10643 Format Field Matrix"
     end;
 
     [Test]
+    procedure Unit_NoExpr_PinnedPlaces()
+    var
+        Rec: Record "NB10643 Field Matrix";
+    begin
+        Rec.U2 := 0.125;
+        Expect('[0.125]', '[' + Format(Rec.U2, 0, 0) + ']');
+        Expect('[0.125]', '[' + Format(Rec.U2, 0, 9) + ']');
+    end;
+
+    [Test]
+    procedure Unit_NoExpr_UnpinnedPlaces()
+    var
+        Rec: Record "NB10643 Field Matrix";
+    begin
+        Rec.U2 := 1.12345;
+        Expect('[1.12345]', '[' + Format(Rec.U2, 0, 0) + ']');
+    end;
+
+    [Test]
     procedure Unit_NoExpr_WithDP()
     var
         Rec: Record "NB10643 Field Matrix";

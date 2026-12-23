@@ -645,7 +645,8 @@ impl Lowerer<'_> {
     /// corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs); a unit amount (type 2) without one keeps every digit
     /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
     /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
-    /// and its siblings _2 to _4). Mode 0: the places always hold. `None` for any other argument or field.
+    /// and its siblings _2 to _4). Mode 4 is mode 2 with `DecimalPlaces` declared beside it, which no pin measures
+    /// (`al-builtins` `unit_amount_pinned`). Mode 0: the places always hold. `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -669,7 +670,7 @@ impl Lowerer<'_> {
             ) {
                 (Some("1"), None) => return Some(("2:2".into(), 1)),
                 (Some("2"), Some("''")) => return Some(("2:5".into(), 0)),
-                (Some("2"), None) => return Some(("2:5".into(), 2)),
+                (Some("2"), None) => return Some(("2:5".into(), 4)),
                 _ => {}
             }
         }

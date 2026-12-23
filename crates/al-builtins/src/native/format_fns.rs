@@ -83,7 +83,8 @@ pub(super) fn format_decimal_field(
     // When the places hold (`al-sema` `decimal_field_places`): mode 1, an amount field without AutoFormatExpression, rounds from
     // BC 28 only; BC 27 writes every digit (format-evaluate/AtPrecisionStandardFormat2.al:684-723, `#else` side, and
     // :883-967). Mode 2, a unit amount without one, has its places under `FIELD_FORMAT_STRINGS` (:883-967) and in standard
-    // formats 0 and 9 (corpus pull request 2579, FormatDecimalFieldMatrix.al: `5.00`); elsewhere it keeps every digit.
+    // formats 0 and 9 (corpus pull request 2579, FormatDecimalFieldMatrix.al: `5.00`); elsewhere it keeps every digit. Mode 4 is
+    // mode 2 beside `DecimalPlaces`.
     let mode = int_arg(args, 4).unwrap_or(0);
     let gated = mode == 1;
     let plain = |ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]| {
@@ -99,7 +100,7 @@ pub(super) fn format_decimal_field(
     }
     let field_string =
         matches!(args.get(2), Some(Value::Text(t) | Value::Code(t)) if FIELD_FORMAT_STRINGS.contains(&t.as_str()));
-    if mode == 2 && !field_string && !matches!(args.get(2), None | Some(Value::Integer(0 | 9))) {
+    if matches!(mode, 2 | 4) && !field_string && !matches!(args.get(2), None | Some(Value::Integer(0 | 9))) {
         return plain(ctx, r, args);
     }
     // A format string: one with a `<Precision,..>` code formats the value by itself, the field's places do not matter
@@ -150,7 +151,9 @@ pub(super) fn format_decimal_field(
         }
         // Served only by the matrix probe: a unit amount without an expression (mode 2), a `2:` minimum (mode 3, al-sema
         // `decimal_field_places`) and format 9 of an amount of under two decimals (corpus pull request 2579).
-        if matches!(mode, 2 | 3) || (gated && std == 9 && d.normalize().scale() < 2) {
+        if (matches!(mode, 2..=4) && !unit_amount_pinned(mode, len, std, *d))
+            || (gated && std == 9 && d.normalize().scale() < 2)
+        {
             crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
         }
         let mut text = crate::pagefmt::decimal_text(d, places);
@@ -170,6 +173,13 @@ pub(super) fn format_decimal_field(
         return places_in_length(text, std, len);
     }
     plain(ctx, r, args)
+}
+
+/// A unit amount without an expression or DecimalPlaces (mode 2) as corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs
+/// and _DeDe assert it (format-evaluate/AtPrecisionStandardFormat2.al:663-790): standard format 0 or 9 without a length, of a value
+/// with three or four decimals (1234.5678, -0.005).
+fn unit_amount_pinned(mode: i64, len: i32, std: i32, d: rust_decimal::Decimal) -> bool {
+    mode == 2 && len == 0 && matches!(std, 0 | 9) && matches!(d.normalize().scale(), 3 | 4)
 }
 
 /// The length of a Decimal field with places (`format::length::decimal_field_places`) as a value.
