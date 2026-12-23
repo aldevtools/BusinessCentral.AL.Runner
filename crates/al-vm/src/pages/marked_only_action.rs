@@ -44,9 +44,10 @@ impl Session {
     }
 
     /// Such an action whose refresh read the list again from Rec's row: it holds the `rows` it read, the marked ones, when
-    /// Rec's row stayed in the view and they fit a window (MarkedOnlyModal.al PageBoth_MarkedOnly_SeveralMarks_Enumerated).
+    /// Rec's row stayed in the view and they are fewer than one load reads, the one limit of this module (no cell holds more marked
+    /// rows; MarkedOnlyModal.al PageBoth_MarkedOnly_SeveralMarks_Enumerated).
     pub(super) fn holds_marked_read(&self, st: &St, view_left: bool, rows: usize) -> bool {
-        let held = !view_left && !exceeds_a_load(rows) && self.marked_only_without_update(st);
+        let held = !view_left && !fills_a_load(rows) && self.marked_only_without_update(st);
         if held {
             assume(Assumption::MarkedOnlyAfterAction);
         }
@@ -54,7 +55,7 @@ impl Session {
     }
 
     /// Before the refresh of such an action: a view without a marked row, or a list without OnAfterGetRecord whose marked
-    /// rows fit a window around Rec. `true` when the view is empty and the page is done (no refresh follows).
+    /// rows are fewer than one load reads. `true` when the view is empty and the page is done (no refresh follows).
     pub(super) fn settle_marked_only_without_update(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.marked_only_without_update(st) {
             return Ok(false);
