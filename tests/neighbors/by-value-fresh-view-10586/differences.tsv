@@ -45,15 +45,15 @@ BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_Group0	REFUSED MarkedOnly o
 BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_Group2	REFUSED MarkedOnly on a TableType = CRM table
 BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_LoadFields	REFUSED MarkedOnly on a TableType = CRM table
 BVC Crm By Value Tests::Conn_TempRec_VarPub_PlainSub_Mark	REFUSED MarkedOnly on a TableType = CRM table
-BVW AutoCalc Tests::Conn_TempRec_ByValuePub_PlainSub_AutoCalc	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW AutoCalc Tests::Conn_TempRec_VarPub_PlainSub_AutoCalc	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW AutoCalc Tests::TempRec_VarPub_TempSub_AutoCalc	REFUSED same result as main (a temporary parameter keeps main's view); only the refused test named before it differs
-BVW Isolation Tests::Conn_TempRec_ByValuePub_PlainSub_Isolation	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW Isolation Tests::Conn_TempRec_VarPub_PlainSub_Isolation	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW Isolation Tests::TempRec_VarPub_TempSub_Isolation	REFUSED same result as main (a temporary parameter keeps main's view); only the refused test named before it differs
-BVW Company Tests::Conn_TempRec_ByValuePub_PlainSub_Company	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW Company Tests::Conn_TempRec_VarPub_PlainSub_Company	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW PageLink Tests::Conn_TempRec_ByValuePub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW PageLink Tests::Conn_StoredRec_ByValuePub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW PageLink Tests::Conn_TempRec_VarPub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
-BVW PageLink Tests::Conn_StoredRec_VarPub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection (main refuses too, with another text)
+BVW AutoCalc Tests::Conn_TempRec_ByValuePub_PlainSub_AutoCalc	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW AutoCalc Tests::Conn_TempRec_VarPub_PlainSub_AutoCalc	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW AutoCalc Tests::TempRec_VarPub_TempSub_AutoCalc	ASSUMED ran-after-refused-step same result as main (a temporary parameter keeps main's view); only the refused test named before it differs
+BVW Isolation Tests::Conn_TempRec_ByValuePub_PlainSub_Isolation	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW Isolation Tests::Conn_TempRec_VarPub_PlainSub_Isolation	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW Isolation Tests::TempRec_VarPub_TempSub_Isolation	ASSUMED ran-after-refused-step same result as main (a temporary parameter keeps main's view); only the refused test named before it differs
+BVW Company Tests::Conn_TempRec_ByValuePub_PlainSub_Company	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW Company Tests::Conn_TempRec_VarPub_PlainSub_Company	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW PageLink Tests::Conn_TempRec_ByValuePub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW PageLink Tests::Conn_StoredRec_ByValuePub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW PageLink Tests::Conn_TempRec_VarPub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned
+BVW PageLink Tests::Conn_StoredRec_VarPub_PlainSub_PageLink	REFUSED CurrentCompany on a TableType = CRM table through a table connection: not pinned

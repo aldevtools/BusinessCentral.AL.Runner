@@ -5,7 +5,7 @@ ByValueSubscriberView => {
     probe: "Corpus PR 2500 (merged, not yet pinned) and corpus PR 2517 (open), their cells. Still to measure: a subscriber of a page's or a report's event, a table extension's event, the sender a table's event hands by value. Not served: a parameter declared temporary keeps main's answer, also where corpus PR 2517 shows that BC drops the publisher record's company, SetAutoCalcFields and ReadIsolation.",
     awaiting: Awaiting {
         issues: &[10586],
-        cases: &[r#"corpus-pr2500:"BVM Fresh View Tests""#, r#"corpus-pr2517:"BVC Crm By Value Tests""#, r#"corpus-pr2517:"BVW Group1 Tests""#, r#"corpus-pr2517:"BVW Company Tests""#],
+        cases: &[r#"corpus-pr2500:"BVM Fresh View Tests""#, r#"corpus-pr2517:"BVC Crm By Value Tests""#, r#"corpus-pr2517:"BVW Crm State Tests""#],
         since: "2026-12-22",
     },
 }
