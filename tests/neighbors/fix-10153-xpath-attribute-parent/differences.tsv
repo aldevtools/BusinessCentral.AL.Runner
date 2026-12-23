@@ -44,3 +44,7 @@ NXA Attr Matrix::Node_Cleared_PinnedPath	ASSUMED xml-xpath-attribute-context (co
 NXA Attr Matrix::Node_NotFound_PinnedPath	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
 NXA Attr Matrix::Output_Left_Empty_Stays_Empty	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
 NXA Attr Matrix::Unassigned_Attribute_Clear_States	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Managers::Kinds_And_Places_Statement	ASSUMED xml-xpath-attribute-context (corpus PR 2536, issue 10153)
+NXA Attr Managers::Kinds_And_Places_Used	ASSUMED xml-xpath-attribute-context (corpus PR 2536, issue 10153)
+NXA Attr Managers::Manager_States_Statement	ASSUMED xml-xpath-attribute-context (corpus PR 2536, issue 10153)
+NXA Attr Managers::Manager_States_Used	ASSUMED xml-xpath-attribute-context (corpus PR 2536, issue 10153)

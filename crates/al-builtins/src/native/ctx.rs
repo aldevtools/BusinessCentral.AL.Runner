@@ -428,10 +428,14 @@ pub trait Ctx: FormatCtx {
     fn evaluate_field_target(&mut self, _v: &Value) -> Option<Result<FieldTarget, Signal>> {
         None
     }
-    /// The declared values of enum object `id` as (ordinal, name), in declaration order with
-    /// extension values after them. `None` when the context has no program.
+    /// The declared values of enum object `id` as (ordinal, name), for a lookup by one of them: their order
+    /// is not the one AL sees ([`Self::enum_member_list`]). `None` when the context has no program.
     fn enum_members(&self, _id: u32) -> Option<Vec<(i32, String)>> {
         None
+    }
+    /// [`Self::enum_members`] in the order AL sees the list in.
+    fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
+        self.enum_members(id)
     }
     /// The captions the values of enum object `id` declare, as (ordinal, caption).
     fn enum_captions(&self, _id: u32) -> Vec<(i32, String)> {

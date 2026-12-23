@@ -11,7 +11,7 @@
 //!
 //! Submodules: `unassigned_element` (members of an unassigned XmlElement measured by
 //! corpus:"LT UH Unassigned XmlElement"), `dom` (node store), `parse`, `write`, `write_to`, `xpath`,
-//! `select`, `queries`, `read`, `read_tree`, `tree`, `edit`, `attrs`, `names`, `node_types`, `lists`,
+//! `end_tag` (the end-tag mark of an element), `select`, `queries`, `read`, `read_tree`, `tree`, `edit`, `attrs`, `names`, `node_types`, `lists`,
 //! `manager`, `attr_context` (SelectNodes and SelectSingleNode from an attribute), `cycles` (frees the node-parent cycles no variable reaches), `create_names` (the name check of XmlElement.Create and XmlAttribute.Create: the
 //! invalid names xml/XmlNameValidity.al, XmlElement.al and XmlAttributes.al pin raise BC's error; al-
 //! runner issue 7964 item 1). Entry points: `native_for` (mod.rs), `XmlCell`, `XData` (dom.rs),
@@ -33,6 +33,7 @@ mod cycles;
 mod dom;
 mod edit;
 mod emptied;
+mod end_tag;
 mod lists;
 mod manager;
 mod names;
@@ -57,6 +58,7 @@ pub use cycles::sweep as sweep_cycles;
 use dom::*;
 use edit::*;
 pub use emptied::{Emptied, emptied_of, mark_cleared, set_emptied_of};
+use end_tag::*;
 use lists::*;
 use manager::*;
 use names::*;
@@ -71,8 +73,10 @@ use write::*;
 
 pub(crate) use dom::uninitialized;
 pub use dom::{XData, XMLNS_URI, XmlCell};
+pub use end_tag::EndTag;
 pub use lists::node_list_items;
 pub use manager::{NsDecl, NsScopes};
+pub(crate) use parse::UNDECLARED_PREFIX;
 pub(crate) use queries::variant_node_is_element;
 pub(crate) use read_tree::{read_tree, read_tree_in};
 pub use unassigned_element::is_node_of_unassigned_element;

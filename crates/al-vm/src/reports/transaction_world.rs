@@ -10,6 +10,7 @@
 //! `transaction_type.rs`.
 
 use super::Schema;
+use crate::state::RequestPagePhase;
 use crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS as UPDATE_NO_LOCKS;
 use crate::transactions::{TxModel, TxPhase};
 use crate::{Session, Signal};
@@ -21,6 +22,81 @@ const UPDATE: i32 = 1;
 const SNAPSHOT: i32 = 2;
 const BROWSE: i32 = 3;
 const REPORT: i32 = 4;
+
+/// `RunningReport::typed_world` of a run of `schema`: its own TransactionType when it `enters` a world, Update or Snapshot (any other is
+/// refused by [`Session::report_enter_world`]).
+pub(super) fn typed_world(schema: &Schema, enters: bool, world: usize) -> Option<(i32, usize)> {
+    match schema.report().transaction_type.as_deref() {
+        Some("update") if enters => Some((UPDATE, world)),
+        Some("snapshot") if enters => Some((SNAPSHOT, world)),
+        _ => None,
+    }
+}
+
+impl Session {
+    /// Sets who has control in the request page of the innermost report run and returns who had it.
+    pub(crate) fn request_page_phase(&mut self, phase: RequestPagePhase) -> RequestPagePhase {
+        match self.report.report_running.last_mut() {
+            Some(run) => std::mem::replace(&mut run.request_page, phase),
+            None => RequestPagePhase::Closed,
+        }
+    }
+
+    /// The request page of the innermost run closed and the report goes on: what its page wrote is committed when the report's
+    /// TransactionType is Snapshot, so it stays when the report's own code is refused later (corpus PR 2472,
+    /// ReportSnapshotWritePlaces.al: Snapshot_OpenPageThenDataItem_*). Without a TransactionType a run that fails commits nothing
+    /// (corpus:"Test TxModel Report Run"/TxReportRun_Test12_RequestPageReportThatFailsCommitsNothing).
+    pub(super) fn commit_snapshot_page(&mut self) -> Result<(), Signal> {
+        let typed = self.report.report_running.last().and_then(|r| r.typed_world);
+        if typed != Some((SNAPSHOT, self.tx.tx_world)) || !self.in_write_transaction()? {
+            return Ok(());
+        }
+        if self.tx.try_depth > 0 {
+            return unsupported(
+                "a report of TransactionType = Snapshot inside a TryFunction whose request page wrote (whether it commits is not pinned)",
+            );
+        }
+        assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
+        self.commit_world();
+        Ok(())
+    }
+
+    /// Whether the `[RequestPageHandler]`'s own code runs for a report of TransactionType = Snapshot: it finds no transaction, as the
+    /// handler of a RunRequestPage does (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_RequestPageHandler_*). What it sets
+    /// off has one and writes: a Codeunit.Run is a world of its own, and a page's triggers run [`Self::outside_request_handler`]
+    /// (Snapshot_Handler_* there).
+    pub(crate) fn in_snapshot_handler(&self) -> bool {
+        self.report.report_running.last().is_some_and(|r| {
+            matches!(r.request_page, RequestPagePhase::Handler(_))
+                && r.typed_world == Some((SNAPSHOT, self.tx.tx_world))
+        })
+    }
+
+    /// Runs a page operation: while it runs, the page's triggers have control, not the `[RequestPageHandler]` that called it.
+    pub(crate) fn outside_request_handler<T>(&mut self, body: impl FnOnce(&mut Session) -> T) -> T {
+        let runs = self.report.report_running.last();
+        if !runs.is_some_and(|r| matches!(r.request_page, RequestPagePhase::Handler(_))) {
+            return body(self);
+        }
+        let handler = self.request_page_phase(RequestPagePhase::Page);
+        let r = body(self);
+        self.request_page_phase(handler);
+        r
+    }
+
+    /// What a TryFunctionWrite error names when a Snapshot report's `[RequestPageHandler]` uses the result of the TryFunction
+    /// itself: its caller, the report (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_TryFunction_*).
+    pub(crate) fn snapshot_handler_scope(&self) -> Option<String> {
+        let run = self
+            .report
+            .report_running
+            .last()
+            .filter(|_| self.in_snapshot_handler())?;
+        let own = RequestPagePhase::Handler(self.call_stack.len().checked_sub(1)?);
+        let report = &self.engine.program.objects[run.inst.upgrade()?.borrow().object as usize];
+        (run.request_page == own).then(|| format!("Report {} - {}", report.id.unwrap_or_default(), report.name))
+    }
+}
 
 /// Where the open transaction began, and which of the steps the corpus cells vary have run in it since: the moment an
 /// Update report without its request page runs at (`OpenTx::moment`). The start of a test method and an AL `Commit` in the
@@ -218,15 +294,24 @@ impl Session {
         shows_page: bool,
         call: ReportCall,
     ) -> Result<bool, Signal> {
+        let report = schema.report();
+        let processing_or_layout =
+            report.processing_only || matches!(report.default_layout_kind.as_str(), "rdlc" | "word");
+        self.note_report_call(processing_or_layout && report.transaction_type.is_none());
         // Every report run ends the moment it ran at; a run that enters no world keeps it, counted (`Moment::runs`).
         let moment = self.tx.open.moment.take();
         let (differs, update_report) = match schema.report().transaction_type.as_deref() {
             None => (false, false),
             Some("update") => (true, true),
             // Snapshot runs when no write is pending (corpus:"Probe Report Contracts":
-            // 509-525); with a pending write what BC does is not pinned.
+            // 509-525). A write pending in the caller or from the report's own OnInitReport stops it, under AutoCommit
+            // (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_InitReport_*, Snapshot_PendingWrite_ReportRun_*).
             Some("snapshot") => {
                 if self.in_write_transaction()? {
+                    if self.tx_model == TxModel::AutoCommit {
+                        assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
+                        return Err(crate::transactions::transaction_stopped());
+                    }
                     return unsupported(format!(
                         "TransactionType = snapshot on report \"{}\" with a pending write (not pinned)",
                         schema.name()

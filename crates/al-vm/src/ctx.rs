@@ -717,6 +717,11 @@ impl al_builtins::native::Ctx for Session {
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
         Some(self.read_enum(id).enum_values.clone())
     }
+    fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
+        let mut members = self.enum_members(id)?;
+        self.enum_list_order(id, &mut members, |(v, _)| *v, None);
+        Some(members)
+    }
     fn evaluate_record_id(
         &mut self,
         text: &str,
@@ -1104,7 +1109,14 @@ impl Session {
                         s.runner_sets_insert(&rc)?;
                     }
                     let before = s.begin_al_record_call(method, &rc);
+                    // Only a call on an AL Record can account for accesses during a duplicate-copy hook.
+                    let watch = s.tx.open.locks.failed_insert_hook_get.is_some()
+                        && method == al_builtins::record_op::RecordOp::Get;
+                    let start = watch.then(|| s.store.accesses());
                     let r = s.record_op_from_al(method, &rc, args);
+                    if let Some(start) = start {
+                        s.note_failed_insert_hook_get(&rc, args, start);
+                    }
                     s.end_al_record_call(before);
                     s.setfilter_from_al = false;
                     r

@@ -7,8 +7,9 @@
 //! no path.
 //!
 //! The clean pass is [`PINS`]: the cells of corpus:"LT P97 Attr Query" (method, manager form, attached or detached,
-//! path, namespace manager state) for an XmlAttribute receiver, the result used and a never-assigned output. A manager state no cell measured (see [`Manager::Unmeasured`]) is not served: the call keeps main's result. Every other shape (an XmlNode holding an
-//! attribute, another cell, the statement form, an output that holds nodes) runs through the assumption
+//! path, namespace manager state) for an XmlAttribute receiver, the result used and a never-assigned output. Every other
+//! shape (an XmlNode holding an attribute, another cell or manager state, the statement form, an output that holds
+//! nodes) runs through the assumption
 //! `xml-xpath-attribute-context` (al-runner issue 10153, corpus PR 1883). An unassigned XmlAttribute raises
 //! NotInitialized naming XmlNode in SelectNodes(Path, List) and SelectSingleNode(Path, Node); the three cells of
 //! Select_Uninitialised are pinned, a cleared or missed-Get variable (`Clear` marks the cell, so it reads as flagged), the statement form and the other
@@ -22,18 +23,16 @@ pub(super) enum Method {
     Single,
 }
 
-/// The namespace manager a call passes: none (the overload without one), a never-assigned variable, one bound to
-/// exactly the prefix `m` for `urn:n` (the only two managers corpus:"LT P97 Attr Query"/Select_WithNamespaceManager
-/// passes: `Empty` and `Mgr`), or one with other live bindings declared at the base scope (assumed, corpus PR 2121).
-/// Every other manager (initialized with no binding, a scope open or a binding removed) is `Unmeasured`: the call keeps
-/// main's result.
+/// The namespace manager a call passes, as far as a pinned cell tells managers apart: none (the overload without one),
+/// a never-assigned variable, or one bound to exactly the prefix `m` for `urn:n` (the only two managers
+/// corpus:"LT P97 Attr Query"/Select_WithNamespaceManager passes: `Empty` and `Mgr`). The state of every other manager
+/// does not change the answer (assumed): it only keeps the call off the clean pass.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Manager {
     None,
     Unassigned,
     PinnedBinding,
-    Bound,
-    Unmeasured,
+    Other,
 }
 
 impl Manager {
@@ -42,14 +41,14 @@ impl Manager {
         match a.get(i) {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 LibraryValue::Empty => Manager::Unassigned,
-                LibraryValue::XmlNamespaces(v) => match v.base_scope_pairs() {
-                    Some(p) if p == [("m".to_string(), "urn:n".to_string())] => Manager::PinnedBinding,
-                    Some(p) if !p.is_empty() => Manager::Bound,
-                    _ => Manager::Unmeasured,
-                },
-                _ => Manager::Unmeasured,
+                LibraryValue::XmlNamespaces(v)
+                    if v.base_scope_pairs().is_some_and(|p| p == [("m".to_string(), "urn:n".to_string())]) =>
+                {
+                    Manager::PinnedBinding
+                }
+                _ => Manager::Other,
             },
-            _ => Manager::Unmeasured,
+            _ => Manager::Other,
         }
     }
 }
@@ -177,7 +176,25 @@ fn fresh_output(out: &Value) -> bool {
     }
 }
 
-fn pinned(call: &Call, attached: bool) -> bool {
+/// Where the attribute of a pinned cell sits: `Some(true)` on the root element of a document, `Some(false)` made by
+/// `XmlAttribute.Create` and never on an element. Every cell of the pin file uses an attribute with no prefix and no
+/// namespace; every other kind and place is `None`.
+fn pinned_place(h: &Handle) -> Option<bool> {
+    if !attribute_without_namespace(h) {
+        return None;
+    }
+    match parent_of(h) {
+        None => never_attached(h).then_some(false),
+        Some(element) => parent_of(&element)
+            .is_some_and(|d| with(&d, |d| matches!(d, XData::Document { .. })))
+            .then_some(true),
+    }
+}
+
+fn pinned(call: &Call, h: &Handle) -> bool {
+    let Some(attached) = pinned_place(h) else {
+        return false;
+    };
     PINS.iter().any(|p| {
         p.method == call.method && p.manager == call.manager && p.attached == attached && p.paths.contains(&call.path)
     })
@@ -196,10 +213,6 @@ pub(super) fn select_from_attribute(
     if !with(h, |d| matches!(d, XData::Attribute { .. })) {
         return None;
     }
-    // A manager state no cell measured (initialized with no binding, a scope open, a binding removed) keeps main's result.
-    if call.manager == Manager::Unmeasured {
-        return None;
-    }
     // Only these two types can hold an attribute; the probe measures both.
     if !matches!(receiver, "XmlAttribute" | "XmlNode") {
         return Some(unsupported(format!(
@@ -207,8 +220,7 @@ pub(super) fn select_from_attribute(
         )));
     }
     let used = c.ret_used();
-    let attached = parent_of(h).is_some();
-    if !(used && receiver == "XmlAttribute" && fresh_output(out) && pinned(&call, attached)) {
+    if !(used && receiver == "XmlAttribute" && fresh_output(out) && pinned(&call, h)) {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlXpathAttributeContext);
     }
     Some(if used {
@@ -270,13 +282,70 @@ mod tests {
     #[test]
     fn a_pinned_cell_is_matched_by_every_fact() {
         let call = |method, manager, path| Call { method, manager, path };
-        assert!(pinned(&call(Method::Nodes, Manager::None, "text()"), true));
-        assert!(!pinned(&call(Method::Single, Manager::None, "text()"), true));
-        assert!(!pinned(&call(Method::Nodes, Manager::PinnedBinding, "."), true));
-        assert!(pinned(&call(Method::Nodes, Manager::Unassigned, "../m:c"), true));
-        assert!(!pinned(&call(Method::Nodes, Manager::Unassigned, "../n:c"), true));
-        assert!(!pinned(&call(Method::Nodes, Manager::Bound, "../m:c"), true));
-        assert!(!pinned(&call(Method::Nodes, Manager::None, "../c"), false));
+        let doc = new_node(XData::Document {
+            decl: None,
+            children: Vec::new(),
+        });
+        let root = element();
+        set_parent(&root, Some(&doc));
+        let attached = attribute("");
+        set_parent(&attached, Some(&root));
+        let detached = attribute("");
+        assert!(pinned(&call(Method::Nodes, Manager::None, "text()"), &attached));
+        assert!(!pinned(&call(Method::Single, Manager::None, "text()"), &attached));
+        assert!(!pinned(&call(Method::Nodes, Manager::PinnedBinding, "."), &attached));
+        assert!(pinned(&call(Method::Nodes, Manager::Unassigned, "../m:c"), &attached));
+        assert!(!pinned(&call(Method::Nodes, Manager::Unassigned, "../n:c"), &attached));
+        assert!(!pinned(&call(Method::Nodes, Manager::Other, "../m:c"), &attached));
+        assert!(!pinned(&call(Method::Nodes, Manager::None, "../c"), &detached));
+    }
+
+    #[test]
+    fn only_a_plain_attribute_in_a_measured_place_is_pinned() {
+        let doc = new_node(XData::Document {
+            decl: None,
+            children: Vec::new(),
+        });
+        let root = element();
+        set_parent(&root, Some(&doc));
+        let nested = element();
+        set_parent(&nested, Some(&root));
+        let lone = element();
+        let on = |parent: &Handle, ns: &str| {
+            let a = attribute(ns);
+            set_parent(&a, Some(parent));
+            a
+        };
+        assert_eq!(pinned_place(&on(&root, "")), Some(true));
+        assert_eq!(pinned_place(&attribute("")), Some(false));
+        // A namespaced or prefixed attribute, an element of no document, a nested element, a removed attribute.
+        assert_eq!(pinned_place(&on(&root, "urn:n")), None);
+        assert_eq!(pinned_place(&attribute("urn:n")), None);
+        assert_eq!(pinned_place(&on(&lone, "")), None);
+        assert_eq!(pinned_place(&on(&nested, "")), None);
+        let removed = on(&root, "");
+        set_parent(&removed, None);
+        assert_eq!(pinned_place(&removed), None);
+    }
+
+    fn element() -> Handle {
+        new_node(XData::Element {
+            prefix: String::new(),
+            local: "r".into(),
+            ns: String::new(),
+            attrs: Vec::new(),
+            children: Vec::new(),
+            end_tag: EndTag::No,
+        })
+    }
+
+    fn attribute(ns: &str) -> Handle {
+        new_node(XData::Attribute {
+            prefix: String::new(),
+            local: "x".into(),
+            ns: ns.into(),
+            value: "2".into(),
+        })
     }
 
     fn manager_after(steps: &[&str]) -> Value {
@@ -312,35 +381,19 @@ mod tests {
     }
 
     #[test]
-    fn only_a_base_scope_manager_state_is_measured() {
+    fn only_the_base_scope_binding_is_the_pinned_manager() {
         let state = |steps: &[&str]| Manager::of_arg(&[manager_after(steps)], 0);
         assert_eq!(state(&["add_m"]), Manager::PinnedBinding);
-        assert_eq!(state(&["add_m", "add_p"]), Manager::Bound);
-        // An initialized manager with no binding, a binding in an inner scope (alone or over the base one), a scope left
-        // open and a removed binding are states no cell measured.
-        assert_eq!(state(&["push", "pop"]), Manager::Unmeasured);
-        assert_eq!(state(&["push", "add_m"]), Manager::Unmeasured);
-        assert_eq!(state(&["add_m", "push"]), Manager::Unmeasured);
-        assert_eq!(state(&["add_m", "push", "add_p"]), Manager::Unmeasured);
-        assert_eq!(state(&["add_m", "remove_m"]), Manager::Unmeasured);
-        assert_eq!(Manager::of_arg(&[], 0), Manager::Unmeasured);
-    }
-
-    #[test]
-    fn an_unmeasured_manager_keeps_the_xpath() {
-        let at = new_node(XData::Attribute {
-            prefix: String::new(),
-            local: "x".into(),
-            ns: String::new(),
-            value: "2".into(),
-        });
-        let call = Call {
-            method: Method::Nodes,
-            manager: Manager::Unmeasured,
-            path: "..",
-        };
-        let out = Value::Library("XmlNodeList".into(), Default::default());
-        assert!(select_from_attribute(&mut TestCtx::default(), "XmlAttribute", &at, call, &out).is_none());
+        for other in [
+            &["add_m", "add_p"][..],
+            &["push", "pop"],
+            &["push", "add_m"],
+            &["add_m", "push"],
+            &["add_m", "push", "add_p"],
+            &["add_m", "remove_m"],
+        ] {
+            assert_eq!(state(other), Manager::Other, "{other:?}");
+        }
     }
 
     #[test]
