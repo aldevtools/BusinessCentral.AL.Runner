@@ -147,6 +147,7 @@ codeunit 50909 "NBR Tests"
     local procedure Method(Cell: Text; Expected: Text)
     var
         Bound: Record "NBC Row";
+        Fresh: Record "NBC Row";
         Other: Record "NBC Row";
         Ref: RecordRef;
         Got: Text;
@@ -211,7 +212,7 @@ codeunit 50909 "NBR Tests"
                 'Connected_SetAscending': begin Connect(); Bound.SetAscending(K, false); Got := Format(Bound.GetAscending(K)); Want := 'No'; end;
                 'Connected_SetLoadFields': begin Connect(); Bound.SetLoadFields(A); end;
                 'Connected_MarkedOnlyCount': begin Connect(); Clear(Bound); Bound.Insert(); Clear(Bound); Bound.Insert(); Bound.Mark(true); Bound.MarkedOnly(true); Got := Format(Bound.Count()); Want := '1'; end;
-                'Connected_LoadFieldsGet': begin Connect(); Clear(Bound); Bound.A := 7; Bound.Insert(); Other.SetLoadFields(K); Other.Get(Bound.K); Got := Format(Other.A); Want := '7'; end;
+                'Connected_LoadFieldsGet': begin Connect(); Fresh.A := 7; Fresh.Insert(); Other.SetLoadFields(K); Other.Get(Fresh.K); Got := Format(Other.A); Want := '7'; end;
                 else Error('no cell %1', Cell);
             end;
             Error('it ran');

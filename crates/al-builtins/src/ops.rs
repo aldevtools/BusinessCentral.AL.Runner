@@ -674,6 +674,7 @@ pub fn record_ref_into_record(rec: &crate::value::RecordState) -> Result<Value, 
         return unsupported("a RecordRef of another company into a Record (not pinned)".to_string());
     }
     let mut st = rec.clone();
+    st.crm_opened.into_new_record();
     st.key = 0;
     st.adhoc = None;
     st.ascending = true;
