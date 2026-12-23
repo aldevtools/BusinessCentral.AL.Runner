@@ -234,17 +234,11 @@ pub fn writes_var_on_error(id: crate::builtin_id::BuiltinId) -> bool {
 fn not_found_read() -> Signal {
     assume(Assumption::ModuleInfoReadAfterFailedLookup);
     Signal::Uncatchable(Box::new(AlError {
-        message: NOT_FOUND_READ.into(),
+        message: "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance \
+                  of an object."
+            .into(),
         ..Default::default()
     }))
-}
-
-const NOT_FOUND_READ: &str = "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set \
-                              to an instance of an object.";
-
-/// Whether `e` is the error of [`not_found_read`].
-pub fn is_not_found_read(e: &AlError) -> bool {
-    e.message == NOT_FOUND_READ
 }
 
 /// The apps on the call stack, each once, innermost first

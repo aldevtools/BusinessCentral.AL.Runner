@@ -272,12 +272,14 @@ impl Session {
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
             Ok(Value::Boolean(false))
-                if self.failed_session_served(&session_error, timeout_ms, plain_record, no_record) =>
+                if self.failed_session_served(&session_error, false, timeout_ms, plain_record, no_record) =>
             {
                 Ok(id)
             }
             // An error no AL code catches ends the session as any other: the run did not trap it, so it is the signal.
-            Err(Signal::Uncatchable(e)) if self.failed_session_served(&e, timeout_ms, plain_record, no_record) => {
+            Err(Signal::Uncatchable(e))
+                if self.failed_session_served(&e, true, timeout_ms, plain_record, no_record) =>
+            {
                 Ok(id)
             }
             Ok(_) => refuse("an error in the new session"),
@@ -293,24 +295,31 @@ impl Session {
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below (with no Record, for the `ModuleInfo` read's error only); a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
+    /// error of the kinds below (with no Record, for an `uncatchable` one only); a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
     /// show to depend on the writes before it) keeps main's answer.
-    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool, no_record: bool) -> bool {
+    fn failed_session_served(
+        &self,
+        e: &AlError,
+        uncatchable: bool,
+        timeout_ms: Option<i64>,
+        plain_record: bool,
+        no_record: bool,
+    ) -> bool {
         use al_builtins::native::ExceptionKind as K;
         // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
         // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
         // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
-        // The .NET exception of a `ModuleInfo` read ([`al_builtins::moduleinfo::is_not_found_read`]) by the StartSession
-        // cells of its assumption, without and with a Commit before the read, with no Record and with a Record handed over.
-        let not_found_read = al_builtins::moduleinfo::is_not_found_read(e);
-        let measured_error = not_found_read
+        // `uncatchable`: the error arrived as `Signal::Uncatchable`, the .NET exception of a `ModuleInfo` read, its one
+        // raise site. By the StartSession cells of its assumption, without and with a Commit before the read, with no Record
+        // and with a Record handed over. An AL `Error` with the same text is not it.
+        let measured_error = uncatchable
             || match e.exception {
                 K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
                 K::Unknown => e.code == "DB:RecordExists",
                 _ => false,
             };
-        let measured_record = plain_record || (no_record && not_found_read);
+        let measured_record = plain_record || (no_record && uncatchable);
         let shape = timeout_ms.is_none() && measured_record && measured_error && !self.background_unmeasured;
         let target = self.engine.target.as_ref();
         let served = shape

@@ -69,6 +69,23 @@ codeunit 50784 "SR Quick"
         Res.Insert();
     end;
 }
+codeunit 50786 "SR Same Text"
+{
+    trigger OnRun()
+    begin
+        Error('Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance of an object.');
+    end;
+}
+codeunit 50787 "SR Read"
+{
+    trigger OnRun()
+    var
+        Info: ModuleInfo;
+    begin
+        if NavApp.GetModuleInfo('{0D6F1E2A-0000-4000-8000-0000000000AB}', Info) then;
+        if Info.Name() = '' then;
+    end;
+}
 codeunit 50785 "SR Tests"
 {
     Subtype = Test;
@@ -170,6 +187,20 @@ codeunit 50785 "SR Tests"
         Row.Get(10);
         StartSession(Sid, Codeunit::"SR Sleeper", CompanyName(), Row);
     end;
+    [Test] procedure ReadAfterFailedLookup()
+    var
+        Sid: Integer;
+    begin
+        Seed();
+        if not StartSession(Sid, Codeunit::"SR Read") then Error('not started');
+    end;
+    [Test] procedure ErrorWithTheReadsText()
+    var
+        Sid: Integer;
+    begin
+        Seed();
+        StartSession(Sid, Codeunit::"SR Same Text");
+    end;
     [Test] procedure TimeoutPassed()
     var
         Row: Record "SR Row";
@@ -187,6 +218,8 @@ fn results() -> Vec<(String, Outcome, Vec<&'static str>)> {
         isolation: Some(TestIsolation::Disabled),
         ..Default::default()
     };
+    // A target of the 28 series, where a failed session's rollback is measured (assumption `failed-session-rolls-back`).
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
@@ -197,7 +230,7 @@ fn results() -> Vec<(String, Outcome, Vec<&'static str>)> {
         vec![al_sema::AppKind::Workspace],
         &[],
         &Default::default(),
-        None,
+        Some(&target),
         Default::default(),
         &[SuiteRun::everything()],
         &opts,
@@ -251,6 +284,20 @@ fn a_session_that_sleeps_is_refused() {
     let r = results();
     assert!(
         matches!(&of(&r, "SleepsWithoutTimeout").1, Outcome::NotRun(m) if m.contains("Sleep")),
+        "{r:?}"
+    );
+}
+
+/// An `Error` of AL code with the text of the `ModuleInfo` read's exception is not that exception: with no Record handed over
+/// only the read's error is measured, and the text never decides (assumption `failed-session-rolls-back`).
+#[test]
+fn an_al_error_with_the_text_of_the_module_info_read_is_not_that_error() {
+    let r = results();
+    let read = of(&r, "ReadAfterFailedLookup");
+    assert_eq!(read.1, Outcome::Pass, "{r:?}");
+    assert!(read.2.contains(&"failed-session-rolls-back"), "{read:?}");
+    assert!(
+        matches!(&of(&r, "ErrorWithTheReadsText").1, Outcome::NotRun(m) if m.contains("an error in the new session")),
         "{r:?}"
     );
 }
