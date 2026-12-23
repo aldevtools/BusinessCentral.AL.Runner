@@ -6,9 +6,9 @@
 //! The reading follows OnFindRecord and every procedure it calls, path by path, for one ask (`=>`, or the `=><` asked after
 //! a false answer). A branch on `Which = '<text>'` (or `<>`) follows that ask. Each path ends in an outcome: what it answers (the result of a find, the constant `true` or
 //! `false`, or a value the reading does not know) and how it read Rec (`Reads`). A find leaves Rec on the first row of the
-//! unchanged view (`Find(Which)`, `FindSet`) or on the last (`FindLast`, `Find('+')`). The reading also lists the fields of
+//! unchanged view (`Find(Which)`, `FindSet`), on the last (`FindLast`, `Find('+')`) or on the row of a `Get`. The reading also lists the fields of
 //! Rec the code reads.
-//! Rec's code may only read fields and call those four finds; besides that only value and text builtins (`VALUE_FAMILIES`,
+//! Rec's code may only read fields and call those finds and `Get` with constants; besides that only value and text builtins (`VALUE_FAMILIES`,
 //! `SYSTEM_VALUES`) and procedures are called: no other record, no page, report, codeunit, dialog, session or event is
 //! reached, and nothing writes Rec or the Which. An `Error` is allowed only directly after a `case`, with no `else` and every
 //! branch ending in `exit`, on a global the code does not write (never on the Which). Anything else, or anything the reading does not know, is `Unmeasured`. Entry point: `first_find_outcomes`.
@@ -53,6 +53,8 @@ impl Reads {
     pub(super) const FIND_LAST: Reads = Reads(2);
     pub(super) const FIND_PLUS: Reads = Reads(4);
     pub(super) const FIND_SET: Reads = Reads(8);
+    /// `Get` with constants: it moves Rec to the stored row of that key.
+    pub(super) const GET: Reads = Reads(16);
 
     /// No find, or finds of one kind: what a cell runs on one path.
     pub(super) fn one_kind(self) -> bool {
@@ -292,6 +294,11 @@ fn last_stmt(body: &[ir::Stmt]) -> Option<&ir::Stmt> {
 /// A statement that is an `Error` call.
 fn is_error(st: &ir::Stmt) -> bool {
     matches!(st, ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) if id.name().starts_with("Dialog.") && id.method() == "Error")
+}
+
+/// An argument that is a constant.
+fn constant(a: &ir::Arg) -> bool {
+    matches!(a, ir::Arg::Value(e) if matches!(bare(e), ir::Expr::Const(_)))
 }
 
 /// `e` without the conversions the compiler inserts.
@@ -613,7 +620,7 @@ impl Reader<'_> {
         }
     }
 
-    /// A builtin: on Rec only `Find` with the Which (found, Rec stays); otherwise a value builtin, with no record among its
+    /// A builtin: on Rec only the finds of `Reads`; otherwise a value builtin, with no record among its
     /// operands.
     fn builtin(
         &mut self,
@@ -635,6 +642,7 @@ impl Reader<'_> {
                     _ => return Err(Unmeasured),
                 },
                 (ids::RECORD_FINDLAST_1, []) => Reads::FIND_LAST,
+                (ids::RECORD_GET_1, keys) if keys.iter().all(constant) => Reads::GET,
                 (ids::RECORD_FINDSET_1 | ids::RECORD_FINDSET_2, []) => Reads::FIND_SET,
                 _ => return Err(Unmeasured),
             };

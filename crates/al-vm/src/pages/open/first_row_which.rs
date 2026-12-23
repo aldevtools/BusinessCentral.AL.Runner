@@ -27,9 +27,12 @@ const TEXT_30: RtType = RtType::Text(Some(30));
 pub(in crate::pages) enum Forward {
     No,
     PastTheFirstRow,
-    /// With `lands_last`, a true answer to `=>` may leave Rec on the last row (`FindLast`, `Find('+')`).
+    /// With `lands_last`, a true answer to `=>` may leave Rec on the last row (`FindLast`, `Find('+')`); with
+    /// `second_moves`, a true answer to the second ask may leave it off the first row (`FindLast`, `Get`), on a surface the
+    /// cells measure that on.
     OnTheFirstRow {
         lands_last: bool,
+        second_moves: bool,
     },
 }
 
@@ -48,6 +51,8 @@ struct Served {
     uses_other: bool,
     /// A true answer may leave Rec on the last row (`FindLast`, `Find('+')`).
     lands_last: bool,
+    /// The second ask may move Rec off the first row, on a surface that is measured (`Forward::OnTheFirstRow`).
+    second_moves: bool,
 }
 
 /// The kind of the one field Rec's buffer holds apart from its stored row.
@@ -72,8 +77,8 @@ impl Session {
         }
         Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
             Forward::PastTheFirstRow
-        } else if let Some(lands_last) = self.onopenpage_left_rec_on_the_first_row(st)? {
-            Forward::OnTheFirstRow { lands_last }
+        } else if let Some(forward) = self.onopenpage_left_rec_on_the_first_row(st)? {
+            forward
         } else {
             Forward::No
         })
@@ -85,9 +90,13 @@ impl Session {
     /// `*_SetSystemId` cells; corpus PR 2505 OpenFirstRowAnswers.al, the FalseAnswer cells :702, FindThenFalse :714,
     /// FindLastThenFalse :750, FalseComparison :798, FalseThenTrueWithoutFind :810, AlwaysFalse :822). Only `first_find_measured` code gets here, which answers false only where a cell does.
     ///
-    /// `None` when no row is shown, else whether a `=>` answer may have left Rec on the last row.
+    /// `None` when no row is shown, else whether the answer that showed it may have left Rec off the first row.
     pub(super) fn find_at_open(&mut self, st: &St, which: &str, forward: Forward) -> Result<Option<bool>, Signal> {
-        let Forward::OnTheFirstRow { lands_last } = forward else {
+        let Forward::OnTheFirstRow {
+            lands_last,
+            second_moves,
+        } = forward
+        else {
             return Ok(self.nav_find(st, which)?.then_some(false));
         };
         let rec = self.page_rec(st);
@@ -96,7 +105,7 @@ impl Session {
             return Ok(Some(lands_last));
         }
         *rec.borrow_mut() = before;
-        Ok(self.nav_find(st, "=><")?.then_some(false))
+        Ok(self.nav_find(st, "=><")?.then_some(second_moves))
     }
 
     /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
@@ -159,7 +168,7 @@ impl Session {
     /// temporary source its OnOpenPage moved Rec (`onopenpage_kept_rec`); the view in its primary key, ascending in
     /// every field, with no mark; Rec's buffer the stored row (`rec_holds_its_stored_row`), the state every source
     /// above leaves; OnFindRecord's code one whose every outcome a cell measures (`first_find_measured`).
-    fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<Option<bool>, Signal> {
+    fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<Option<Forward>, Signal> {
         if !self.page_code_measured(st) || st.borrow().onopenpage_kept_rec || !self.first_row_route_measured(st) {
             return Ok(None);
         }
@@ -201,13 +210,17 @@ impl Session {
             return Ok(None);
         }
         let other = self.other_answers_measured(st, held, list_open_view);
-        let Some(Served { uses_other, lands_last }) = self.first_find_measured(st, held, other) else {
+        let Some(Served {
+            uses_other,
+            lands_last,
+            second_moves,
+        }) = self.first_find_measured(st, held, other, list_open_view)
+        else {
             return Ok(None);
         };
         // A true answer from the last row steps back over the view as it opens; a view the runner's read does not serve so
         // keeps main's `=><` (no new refusal).
-        // Of a part, only the host's last one: no cell has a later part next to a part that lands on the last row.
-        if lands_last && !(self.no_part_follows(st) && self.open_read_from_the_last_row_served(&rec)?) {
+        if (lands_last || second_moves) && !self.open_read_from_the_last_row_served(&rec)? {
             return Ok(None);
         }
         // Not pinned yet: corpus PRs 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
@@ -216,13 +229,16 @@ impl Session {
             // Not pinned yet: corpus PRs 2249 and 2505 (`onopenpage-first-row-other-answers`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
         }
-        Ok(Some(lands_last))
+        Ok(Some(Forward::OnTheFirstRow {
+            lands_last,
+            second_moves,
+        }))
     }
 
     /// Whether an answer to `=>` other than the plain ones of `first_find_measured` (a find with the Which, or true over an
     /// exact buffer) is measured with Rec's buffer `held` on this route (corpus PR 2249 OpenFirstRowConsumers.al, the
-    /// database and temporary Lists opened with OpenView; corpus PR 2505 OpenFirstRowAnswers.al, whose header says what is
-    /// not measured):
+    /// database and temporary Lists opened with OpenView; corpus PRs 2505 OpenFirstRowAnswers.al and 2567
+    /// OpenFirstRowCombos.al, whose headers say what is not measured):
     /// - the stored row: a temporary List on every route and its ListPart (:702 - :1154, the FalseAnswer and FindLastAnswer cells), a database List opened with
     ///   OpenView (:1038, :1053); a filtered view only on the temporary OpenView (:1262, :1274);
     /// - SystemId assigned or a count: a List opened with OpenView, temporary or database, unfiltered (:834 - :966; 2249);
@@ -264,14 +280,23 @@ impl Session {
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
     /// with Rec's buffer `held`; `uses_other` when that takes more than the plain ones. Plain, measured by every cell of the
     /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,
-    /// with `other` (`other_answers_measured`): false, true with no read, a value the reading does not know (true or false,
-    /// each measured), and `FindSet`, `FindLast` or `Find('+')` in place of the Which, one kind of find on a path
-    /// (corpus PR 2505 OpenFirstRowAnswers.al, the OpenView cells :690 FindAnswer to :798 FalseComparison); the code may then read the changed field
-    /// (2249 reads the counts and SystemId; 2505 SystemId :834, and the Date FlowFilter in FlowFilterFindAnswer :1014 and FlowFilterFalseAnswer :1026).
-    /// A count outside the counted table's key is measured only so. Any other code keeps main's `=><`: once it ran with
-    /// `=>`, main's path cannot be taken up again (review rounds 17 to 19).
-    fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
-        use super::first_find_body::{Answer, Reads, first_find_outcomes};
+    /// with `other` (`other_answers_measured`): false, true with no read, a value the reading does not know, and `FindSet`,
+    /// `FindLast` or `Find('+')` in place of the Which, one kind of find on a path (corpus PRs 2505 and 2567, the modes A to
+    /// J); the code may then read the changed field. A count outside the counted table's key is measured only so.
+    ///
+    /// Where `=>` can answer false, the second ask's code is read too: the answers of the modes A to J (a find with the
+    /// Which, true or false with no find), and `FindLast` or a `Get` answering true (2567 OpenFirstRowCombos.al modes K :202 and M :204). K and M
+    /// are measured on a temporary List opened with OpenView and on its ListPart with no later part, plain and unfiltered
+    /// (:1874 - :1907). The cells of the other surfaces run one body that holds every mode, so elsewhere K or M is served only
+    /// next to a find with the Which, and the part keeps main's refusal there.
+    ///
+    /// Two surfaces are measured for fewer answers. A changed buffer on a database List: the answers of 2249's body (false,
+    /// `FindLast`, then a find with the Which). A part with a later part: the modes B, E and J (2567 :1838 - :1862); a body
+    /// of other answers is served only when it holds both B's and E's.
+    ///
+    /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
+    fn first_find_measured(&self, st: &St, held: Held, other: bool, list_open_view: bool) -> Option<Served> {
+        use super::first_find_body::{Answer, Outcome, Reads, first_find_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
         let routine = page_of(&engine, st)
@@ -282,25 +307,43 @@ impl Session {
         let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
             return None;
         };
+        let (temporary, filtered) = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            (r.temporary, !r.filters.is_empty())
+        };
+        let last_part = self.no_part_follows(st);
+        let database_change = !temporary && held != Held::Exactly;
+        let moves_measured = temporary
+            && !filtered
+            && held == Held::Exactly
+            && last_part
+            && (list_open_view || st.borrow().host.is_some());
+        let which = |o: &Outcome| matches!((o.answer, o.reads), (Answer::Found | Answer::True, Reads::WHICH));
+        let found_which = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::WHICH);
+        let no_find_false = |o: &Outcome| (o.answer, o.reads) == (Answer::False, Reads::NONE);
+        let found_last = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::FIND_LAST);
         let read = |ask| first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok();
         let mut reading = read("=>")?;
-        // A false answer is followed by `=><`: only the answers the cells give there (a find with the Which, true or false
-        // with no read; corpus PR 2505 OpenFirstRowAnswers.al `Answer`).
+        let mut second_moves = false;
         if reading
             .outcomes
             .iter()
             .any(|o| matches!(o.answer, Answer::False | Answer::Unknown))
         {
             let second = read("=><")?;
+            let moves = |o: &Outcome| found_last(o) || (o.answer, o.reads) == (Answer::True, Reads::GET);
             let measured = second.outcomes.iter().all(|o| {
-                matches!(
-                    (o.answer, o.reads),
-                    (Answer::Found | Answer::True, Reads::WHICH) | (Answer::True | Answer::False, Reads::NONE)
-                )
+                which(o) || no_find_false(o) || moves(o) || (o.answer, o.reads) == (Answer::True, Reads::NONE)
             });
-            if !measured {
+            let can_move = second.outcomes.iter().any(moves);
+            if !measured
+                || (can_move && !moves_measured && !second.outcomes.iter().any(found_which))
+                || (database_change && !second.outcomes.iter().all(found_which))
+            {
                 return None;
             }
+            second_moves = can_move && moves_measured;
             reading.rec_fields.extend(second.rec_fields);
         }
         let mut uses_other = match held {
@@ -311,15 +354,30 @@ impl Session {
             match (o.answer, o.reads) {
                 (Answer::Found | Answer::True, Reads::WHICH) => {}
                 (Answer::True, Reads::NONE) if held == Held::Exactly => {}
-                (_, reads) if reads.one_kind() => uses_other = true,
+                (_, reads) if reads.one_kind() && reads != Reads::GET => uses_other = true,
                 _ => return None,
             }
         }
-        let lands_last = reading
-            .outcomes
+        let outcomes = &reading.outcomes;
+        let of_2249_and_b_e_j = |o: &Outcome| which(o) || no_find_false(o) || found_last(o);
+        if uses_other && database_change && !outcomes.iter().all(of_2249_and_b_e_j) {
+            return None;
+        }
+        if uses_other
+            && !last_part
+            && !outcomes.iter().all(of_2249_and_b_e_j)
+            && !(outcomes.iter().any(no_find_false) && outcomes.iter().any(found_last))
+        {
+            return None;
+        }
+        let lands_last = outcomes
             .iter()
             .any(|o| o.answer != Answer::False && matches!(o.reads, Reads::FIND_LAST | Reads::FIND_PLUS));
-        (!reading.outcomes.is_empty() && (other || !uses_other)).then_some(Served { uses_other, lands_last })
+        (!outcomes.is_empty() && (other || !uses_other)).then_some(Served {
+            uses_other: uses_other || second_moves,
+            lands_last,
+            second_moves,
+        })
     }
 
     /// The page of `st` is unextended with no subscriber and declares OnOpenPage, OnFindRecord, OnNextRecord and

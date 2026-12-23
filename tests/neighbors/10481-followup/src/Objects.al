@@ -1524,6 +1524,315 @@ page 79740 "NB FOA Two Part Host"
     end;
 }
 
+page 79741 "NB FOA Db Second FindLast"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.FindLast());
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79742 "NB FOA Second Get"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        Rec.Get('R2');
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79743 "NB FOA Db Second Get"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        Rec.Get('R2');
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79744 "NB FOA First Get"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+        begin
+            Rec.Get('R1');
+            exit(true);
+        end;
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79745 "NB FOA Db SysId Set"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(Rec.FindSet());
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79746 "NB FOA Set Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(Rec.FindSet());
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79747 "NB FOA Set Two Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA Set Part") { ApplicationArea = All; }
+            part(Later; "NB FOA Later Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
 codeunit 79790 "NB FOA Tests"
 {
     Subtype = Test;
@@ -1861,13 +2170,13 @@ codeunit 79790 "NB FOA Tests"
     end;
 
     [Test]
-    procedure SecondAskFindLast_KeepsMain()
+    procedure SecondAskFindLast_Served()
     var
         P: TestPage "NB FOA Second FindLast";
     begin
         Initialize();
         P.OpenView();
-        CheckFirst('=><;', 'R3', P.NoCtl.Value());
+        CheckFirst('=>;=><;', 'R3', P.NoCtl.Value());
         P.Close();
     end;
 
@@ -1938,9 +2247,75 @@ codeunit 79790 "NB FOA Tests"
     end;
 
     [Test]
-    procedure LastPart_LaterPart_KeepsMain()
+    procedure LastPart_LaterPart_Served()
     var
         P: TestPage "NB FOA Two Part Host";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=>;', 'R3', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure DbSecondAskFindLast_KeepsMain()
+    var
+        P: TestPage "NB FOA Db Second FindLast";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R3', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SecondAskGet_Served()
+    var
+        P: TestPage "NB FOA Second Get";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=>;=><;', 'R2', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure DbSecondAskGet_KeepsMain()
+    var
+        P: TestPage "NB FOA Db Second Get";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R2', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure FirstAskGet_KeepsMain()
+    var
+        P: TestPage "NB FOA First Get";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure DbSystemIdFindSet_KeepsMain()
+    var
+        P: TestPage "NB FOA Db SysId Set";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure FindSetPart_LaterPart_KeepsMain()
+    var
+        P: TestPage "NB FOA Set Two Part Host";
     begin
         Initialize();
         P.OpenView();
