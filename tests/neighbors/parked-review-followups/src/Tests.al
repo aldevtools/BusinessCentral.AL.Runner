@@ -219,6 +219,27 @@ page 50795 "NHL Locked Group"
     trigger OnOpenPage() begin CurrPage.Editable(false); end;
 }
 
+// Served beyond the cells: a `where(..)` view on a ListPart, and a false group that is an expression or an outer group.
+page 50796 "NHL Forms"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+    layout
+    {
+        area(Content)
+        {
+            group(Off)
+            {
+                Editable = false;
+                part(ViewWhere; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(<> 99)); }
+                group(Inner) { Editable = true; part(Nested; "NHL Lines") { SubPageLink = Head = const('H1'); } }
+            }
+            group(Expr) { Editable = Flag; part(ExprGroup; "NHL Lines") { SubPageLink = Head = const('H1'); } }
+        }
+    }
+    var Flag: Boolean;
+}
+
 codeunit 50790 "NHL Tests"
 {
     Subtype = Test;
@@ -834,5 +855,38 @@ codeunit 50790 "NHL Tests"
         TP.OpenEdit();
         if Format(TP.Const1.Note.Editable()) <> 'Yes' then
             Error('Keep_Off_LockedConst: got %1, want Yes', Format(TP.Const1.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Forms_ViewWhere()
+    var
+        TP: TestPage "NHL Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.ViewWhere.Note.Editable()) <> 'No' then
+            Error('Off_Forms_ViewWhere: got %1, want No', Format(TP.ViewWhere.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Forms_Nested()
+    var
+        TP: TestPage "NHL Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Nested.Note.Editable()) <> 'No' then
+            Error('Off_Forms_Nested: got %1, want No', Format(TP.Nested.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Off_Forms_ExprGroup()
+    var
+        TP: TestPage "NHL Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.ExprGroup.Note.Editable()) <> 'No' then
+            Error('Off_Forms_ExprGroup: got %1, want No', Format(TP.ExprGroup.Note.Editable()));
     end;
 }

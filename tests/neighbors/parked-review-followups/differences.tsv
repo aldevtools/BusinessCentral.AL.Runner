@@ -31,3 +31,6 @@ NHL Tests::EdF_Plus_CardP_OpenEdit	ASSUMED part-field-under-host-state (corpus P
 NHL Tests::EdF_Plus_CardP_OpenView	ASSUMED part-field-under-host-state (corpus PR 2513)
 NHL Tests::EdF_Plus_LinesTrue_OpenEdit	ASSUMED part-field-under-host-state (corpus PR 2513)
 NHL Tests::EdF_Plus_LinesTrue_OpenView	ASSUMED part-field-under-host-state (corpus PR 2513)
+NHL Tests::Off_Forms_ViewWhere	ASSUMED part-field-under-host-state (corpus PR 2513)
+NHL Tests::Off_Forms_Nested	ASSUMED part-field-under-host-state (corpus PR 2513)
+NHL Tests::Off_Forms_ExprGroup	ASSUMED part-field-under-host-state (corpus PR 2513)
