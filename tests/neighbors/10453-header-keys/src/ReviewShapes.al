@@ -252,4 +252,75 @@ codeunit 96903 "HK Review Shapes"
         H.Add('expect', Secret('abc'));
         Error(State(H, 'Expect'));
     end;
+
+    [Test]
+    procedure EmptySecretCacheControl()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.TryAddWithoutValidation('Cache-Control', Secret(''));
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure BlankSecretCacheControl()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.TryAddWithoutValidation('Cache-Control', Secret(' '));
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure AddedEmptySecretCacheControl()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.Add('Cache-Control', Secret(''));
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure EmptySecretCacheControlThenEmptyText()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.TryAddWithoutValidation('Cache-Control', Secret(''));
+        H.Add('Cache-Control', '');
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure EmptyTextCacheControlKeepsItsPlace()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.TryAddWithoutValidation('Cache-Control', '');
+        H.Add('X-A', '1');
+        H.TryAddWithoutValidation('Cache-Control', 'a b');
+        Error(State(H, 'Cache-Control'));
+    end;
+
+    [Test]
+    procedure EmptyTextCacheControlThenADirective()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.TryAddWithoutValidation('Cache-Control', '');
+        H.Add('X-A', '1');
+        H.Add('Cache-Control', 'no-store');
+        Error(State(H, 'Cache-Control'));
+    end;
 }
