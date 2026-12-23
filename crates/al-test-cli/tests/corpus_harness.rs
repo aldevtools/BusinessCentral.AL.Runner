@@ -155,14 +155,19 @@ fn main_passed_by_bc(versions: &[VersionEntry]) -> Vec<(String, BTreeSet<CaseId>
 }
 
 /// The test codeunits the shared run selects, computed from the oracle files and the not-passing lists of the pin, so
-/// that no corpus bump has to edit a list here: one of every suite (all of the isolation probe, whose failures are
-/// compared as a whole), one of the `json` and of the `record` area, one whose cases differ between the oracles, and
-/// three that the lists say the runtime passes on some versions only.
+/// that no corpus bump has to edit a list here: one of every suite of the main pass and of the first pass with an
+/// environment of its own (all of the isolation probe, whose failures are compared as a whole), one of the `json` and of the `record` area, one whose cases differ between the oracles, and
+/// three that the lists say the runtime passes on some versions only. A further pass compiles the corpus once more
+/// for each version and adds no code path of the report; the CI jobs `corpus run BC 27/28/29` run every pass.
 fn selection() -> BTreeSet<u32> {
-    let versions = oracle_file().versions;
+    let cfg = oracle_file();
+    let versions = cfg.versions;
     let mut out = BTreeSet::new();
-    for s in versions.iter().flat_map(|v| &v.suites) {
-        let cases = suite_cases(s).into_iter().map(|c| c.id.codeunit);
+    let run_passes = versions
+        .iter()
+        .flat_map(|v| al_test_cli::pass::passes(v).into_iter().take(2));
+    for s in run_passes.flat_map(|(view, _)| view.suites) {
+        let cases = suite_cases(&s).into_iter().map(|c| c.id.codeunit);
         if s.format == OracleFormat::Xunit {
             out.extend(cases);
         } else {
@@ -170,7 +175,7 @@ fn selection() -> BTreeSet<u32> {
         }
     }
     let passed_by_bc = main_passed_by_bc(&versions);
-    let areas = declared_areas(&oracle_file().corpus_app);
+    let areas = declared_areas(&cfg.corpus_app);
     let common = drift::common(&passed_by_bc);
     for area in ["json", "record"] {
         let first = common.iter().find(|c| areas[&c.codeunit] == area);
@@ -1802,11 +1807,14 @@ fn the_other_test_apps_are_reported_apart_from_the_main_one() {
         let r = run.json(v.major);
         let suites = r["suites"].as_array().unwrap();
         for s in &v.suites {
-            let got = suites
-                .iter()
-                .find(|x| x["name"] == s.name.as_str())
-                .unwrap_or_else(|| panic!("BC {}: no suite {}", v.major, s.name));
+            let got = suites.iter().find(|x| x["name"] == s.name.as_str());
             let cases = run.selected_of(suite_cases(s));
+            // A pass without a selected case does not run, so its suites are not listed.
+            if cases.is_empty() {
+                assert!(got.is_none(), "BC {}: suite {} has no selected case", v.major, s.name);
+                continue;
+            }
+            let got = got.unwrap_or_else(|| panic!("BC {}: no suite {}", v.major, s.name));
             let failed = cases.iter().filter(|c| c.bc_failed).count();
             let what = format!("BC {} {}", v.major, s.name);
             assert_eq!(got["counts"]["total"], cases.len() - failed, "{what}");
@@ -1821,14 +1829,20 @@ fn the_other_test_apps_are_reported_apart_from_the_main_one() {
 // and the implied-app suites (`extra_dirs`) each run in a pass of their own, and their reports join the version's.
 #[test]
 fn a_version_without_an_isolation_oracle_lists_the_onprem_and_own_pass_suites_only() {
-    let r = all_versions().json(27);
+    let run = all_versions();
+    let r = run.json(27);
     let names: Vec<_> = r["suites"]
         .as_array()
         .unwrap()
         .iter()
         .map(|s| s["name"].as_str().unwrap())
         .collect();
-    let configured: Vec<String> = version(27).suites.into_iter().map(|s| s.name).collect();
+    let configured: Vec<String> = version(27)
+        .suites
+        .into_iter()
+        .filter(|s| !run.selected_of(suite_cases(s)).is_empty())
+        .map(|s| s.name)
+        .collect();
     assert_eq!(names, configured);
     assert!(!names.iter().any(|n| n.starts_with("isolation")), "{names:?}");
 }
