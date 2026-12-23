@@ -648,6 +648,7 @@ impl Session {
         }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
+        self.isolated_subscriber_tx_end(commit);
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,

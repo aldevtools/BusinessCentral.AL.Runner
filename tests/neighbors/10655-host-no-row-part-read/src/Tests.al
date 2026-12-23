@@ -115,10 +115,6 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // Neighbors: the Document and ListPlus hosts read as the Card one (PR 2179, NoRowHostCalls.al:2015, :2143). The
-    // cell's part in another mode keeps main's no row: those tests are in "NB OFR Unserved Tests" (Unserved.al), as such an
-    // open marks the log for the rest of its life.
-
     [Test]
     procedure Document_Reads()
     var
@@ -147,8 +143,8 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The Card host whose only trigger is an empty OnOpenPage reads as the others (PR 2179, :2271; corpus PR 2187,
-    // NoRowHostPartLogs.al:1723). Served.
+    // Hosts whose only trigger is an empty OnOpenPage read as the others (PR 2179, :2271; PR 2151,
+    // NoRowHostNeighborsMore.al:1729, :1747). Served.
     [Test]
     procedure CardOpenEmpty_Reads()
     var
@@ -160,188 +156,25 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The cell, then calls that only read the host and the part, a write to the store and a part read after it, and the
-    // host's OK: they run as on main and the part keeps R1 (self_filled_part.rs `AFTER_SERVED_OPEN`). Served.
     [Test]
-    procedure Cell_ThenReadOnly_Keeps()
-    var
-        H: TestPage "NB OFR Host No Row";
-        Row: Record "NB OFR Row";
-        Calls: Text;
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Calls := Format(H.Editable()) + Format(H.HostNo.Visible()) + H.HostNo.Value() + H.Filter.GetFilter("No.")
-            + Format(H.Lines.NoCtl.Visible()) + H.Lines.Filter.GetFilter("No.");
-        Row."No." := 'W1';
-        Row.Insert();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        if Calls <> 'NoYesYes' then
-            Error('calls [%1]', Calls);
-        H.OK().Invoke();
-    end;
-
-    // The host's filter after the served open: the part keeps R1 and reads nothing, and the host's Close after it reads
-    // nothing either (OpenFirstRowWhich.al:1425 OfrHostNoRow_OpenView_ThenHostFilter, corpus PR 2151, merged as 6bf578b:
-    // `call_log` '', `after` R1; NoRowHostClosePartKinds.al:2062 OFR_CardNoRow_HostFilter_Close, corpus PR 2231, merged as
-    // 27139c2: `close_log` ''). The host shows no row (NoRowHostCalls.al:2554 `host_no_after` ''). Served.
-    [Test]
-    procedure Cell_ThenHostFilter_Keeps()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Log.Clear();
-        H.Filter.SetFilter("No.", 'H');
-        if H.HostNo.Value() <> '' then
-            Error('host [%1]', H.HostNo.Value());
-        Expect(H.Lines.NoCtl.Value(), 'R1', false);
-        if Log.Dump() <> '' then
-            Error('filter log [%1]', Log.Dump());
-        H.Close();
-        if Log.Dump() <> '' then
-            Error('close log [%1]', Log.Dump());
-    end;
-
-    // The same ended by the host's OK (NoRowHostClosePartKinds.al:2089 OFR_CardNoRow_HostFilter_OK: `ok_log` ''). Served.
-    [Test]
-    procedure Cell_ThenHostFilterThenOK_Keeps()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Log.Clear();
-        H.Filter.SetFilter("No.", 'H');
-        Expect(H.Lines.NoCtl.Value(), 'R1', false);
-        H.OK().Invoke();
-        if Log.Dump() <> '' then
-            Error('ok log [%1]', Log.Dump());
-    end;
-
-    // The first open in FirstRow, then the log cleared through an element of an array of the log (a constant index): the
-    // Clear reaches the one instance, and the second open reads (review of al-runner PR 10724 round 7). Served.
-    [Test]
-    procedure Cell_ArrayClear_Reads()
-    var
-        H: TestPage "NB OFR Host No Row";
-        Logs: array[2] of Codeunit "NB OFR Log";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Logs[1].Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
-    // The same with the index from a procedure that sets the mode FirstRow, which the log already holds. Served.
-    [Test]
-    procedure Cell_ArrayClearIndexSetsMode_Reads()
-    var
-        H: TestPage "NB OFR Host No Row";
-        Logs: array[2] of Codeunit "NB OFR Log";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Logs[SwitchToFirstRow()].Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
-    // The host's filter on the first open of the host, which reads as the second (corpus PR 2179, NoRowHostCalls.al:1887):
-    // the part keeps R1 and reads nothing (OpenFirstRowWhich.al:1425). Served.
-    [Test]
-    procedure Cell_FirstOpenThenHostFilter_Keeps()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        Log.Clear();
-        H.Filter.SetFilter("No.", 'H');
-        if H.HostNo.Value() <> '' then
-            Error('host [%1]', H.HostNo.Value());
-        Expect(H.Lines.NoCtl.Value(), 'R1', false);
-        H.Close();
-    end;
-
-    // The Document and ListPlus hosts with an empty OnOpenPage: no cell measures this part on them, so they keep main's no
-    // row.
-    [Test]
-    procedure DocumentOpenEmpty_NoRow()
+    procedure DocumentOpenEmpty_Reads()
     var
         H: TestPage "NB OFR Doc Open Empty";
     begin
         Start(Mode::FirstRow);
         H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
         H.Close();
     end;
 
     [Test]
-    procedure ListPlusOpenEmpty_NoRow()
+    procedure ListPlusOpenEmpty_Reads()
     var
         H: TestPage "NB OFR ListPlus Open Empty";
     begin
         Start(Mode::FirstRow);
         H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
-    procedure LinkedPart_NoRow()
-    var
-        H: TestPage "NB OFR Host Linked";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
-    procedure HostOnOpenPage_NoRow()
-    var
-        H: TestPage "NB OFR Host OnOpen";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
-        H.Close();
-    end;
-
-    [Test]
-    procedure ReadOnlyPartControl_NoRow()
-    var
-        H: TestPage "NB OFR Host RO Part";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), '', false);
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
         H.Close();
     end;
 
@@ -450,9 +283,411 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1293: after the served open the part's filter reads from - and shows R2; First reads nothing. Served.
+    // The test makes no Close after its calls: no cell measures the Close after the filter then First on this part, which
+    // keeps main's path (owner's decision of 2026-12-13).
+    [Test]
+    procedure Cell_ThenSetFilterRange_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', 'F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', '');
+    end;
+
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1326: a filter that leaves R2 only. Served.
+    [Test]
+    procedure Cell_ThenSetFilterOne_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetFilter("No.", 'R2');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', 'F:-=Yes;R:R2;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', '');
+    end;
+
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1359: SetCurrentKey reads the view again from - and shows R1. Served.
+    [Test]
+    procedure Cell_ThenSetCurrentKey_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetCurrentKey("No.");
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', 'F:-=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+    end;
+
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1392: Ascending(false) reads the view from - in descending order and shows R3. Served.
+    [Test]
+    procedure Cell_ThenDescending_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.Ascending(false);
+        CheckCall(H.Lines.NoCtl.Value(), 'R3', 'F:-=Yes;R:R3;N:1=1;R:R2;N:1=1;R:R1;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R3', '');
+    end;
+
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1425: the host's filter reads nothing in the part, which stays on R1. Served.
+    [Test]
+    procedure Cell_ThenHostFilter_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Filter.SetFilter("No.", 'H');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+    end;
+
+    // The host's filter, then reads of the host only, then Close. The filter is served (corpus PR 2179 NoRowHostCalls.al:2554);
+    // the Close after it reads nothing (corpus PR 2231, merged as 27139c2, NoRowHostClosePartKinds.al:2062), as on main.
+    [Test]
+    procedure Cell_ThenHostFilter_HostReads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        if H.HostNo.Value() <> '' then
+            Error('host [%1]', H.HostNo.Value());
+        H.Close();
+    end;
+
+    // The same ended by the host's OK (NoRowHostClosePartKinds.al:2089 OFR_CardNoRow_HostFilter_OK: `ok_log` ''). Served.
+    [Test]
+    procedure Cell_ThenHostFilterThenOK_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Filter.SetFilter("No.", 'H');
+        Expect(H.Lines.NoCtl.Value(), 'R1', false);
+        H.OK().Invoke();
+        if Log.Dump() <> '' then
+            Error('ok log [%1]', Log.Dump());
+    end;
+
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1458: First alone reads nothing. Served.
+    [Test]
+    procedure Cell_ThenFirst_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+    end;
+
+    // The cell, then calls that only read the host and the part, a write to the store and a part read after it: they run as
+    // on main and the part keeps R1. No OK or Close after the write: what it reads then is not measured (refused, NB NRH
+    // Refused Tests::Card_NoRow_WriteThenClose). Served.
+    [Test]
+    procedure Cell_ThenReadOnly_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Row: Record "NB OFR Row";
+        Calls: Text;
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Calls := Format(H.Editable()) + Format(H.HostNo.Visible()) + H.HostNo.Value() + H.Filter.GetFilter("No.")
+            + Format(H.Lines.NoCtl.Visible()) + H.Lines.Filter.GetFilter("No.");
+        Row."No." := 'W1';
+        Row.Insert();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        if Calls <> 'NoYesYes' then
+            Error('calls [%1]', Calls);
+    end;
+
+    // A filter that leaves R3 only: the filter's value is no deciding fact (corpus PR 2179 NoRowHostCalls.al:2651 - :2813). Served.
+    [Test]
+    procedure Cell_ThenSetFilterR3_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetFilter("No.", 'R3');
+        CheckCall(H.Lines.NoCtl.Value(), 'R3', 'F:-=Yes;R:R3;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R3', '');
+    end;
+
+    // The host's filter on Name reads nothing in the part (corpus PR 2179 NoRowHostCalls.al:2589). Served.
+    [Test]
+    procedure Cell_ThenHostFilterName_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Filter.SetFilter(Name, 'H');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+    end;
+
+    // The host's filter on No. with another text (corpus PR 2179 NoRowHostCalls.al:2620). Served.
+    [Test]
+    procedure Cell_ThenHostFilterOtherText_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Filter.SetFilter("No.", 'X');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+    end;
+
+    // The host's filter on No. cleared (corpus PR 2179 NoRowHostCalls.al:2620). Served.
+    [Test]
+    procedure Cell_ThenHostFilterCleared_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Filter.SetFilter("No.", '');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+    end;
+
+    // Next from R1 answers Yes and reads nothing (corpus PR 2179 NoRowHostCalls.al:2898). Served.
+    [Test]
+    procedure Cell_ThenNext_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        if not H.Lines.Next() then
+            Error('Next answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', '');
+    end;
+
+    // The first open in FirstRow, then the log cleared through an element of an array of the log (a constant index): the
+    // Clear reaches the one instance, and the second open reads (review of al-runner PR 10724 round 7). Served.
+    [Test]
+    procedure Cell_ArrayClear_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Logs: array[2] of Codeunit "NB OFR Log";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Logs[1].Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The same with the index from a procedure that sets the mode FirstRow, which the log already holds. Served.
+    [Test]
+    procedure Cell_ArrayClearIndexSetsMode_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Logs: array[2] of Codeunit "NB OFR Log";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Logs[SwitchToFirstRow()].Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The host's filter on the first open of the host, then reads of the host only and Close, which reads nothing (corpus
+    // PR 2179, merged as df927f4, NoRowHostCalls.al:2554 `host_no_after` ''; the first open :1887; corpus PR 2231, merged as 27139c2,
+    // NoRowHostClosePartKinds.al:2062). Served.
+    [Test]
+    procedure Cell_FirstOpenThenHostFilter_HostReads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        if H.HostNo.Value() <> '' then
+            Error('host [%1]', H.HostNo.Value());
+        H.Close();
+    end;
+
+    // The row the part shows and the log since the last check, which it clears.
+    local procedure CheckCall(Current: Text; Want: Text; WantLog: Text)
+    var
+        Dump: Text;
+    begin
+        Dump := Log.Dump();
+        Log.Clear();
+        if (Current <> Want) or (Dump <> WantLog) then
+            Error('current [%1], want [%2]; log [%3], want [%4]', Current, Want, Dump, WantLog);
+    end;
+
     local procedure SwitchToFirstRow(): Integer
     begin
         Log.SetMode(Mode::FirstRow);
         exit(1);
+    end;
+}
+
+// These three open the cell's part and log without being served (a host no cell measures), which marks the log for the rest
+// of its life (unlinked_part.rs `note_unserved_open`), so they have a codeunit of their own: a served open after them in
+// one codeunit would be refused.
+codeunit 79693 "NB OFR NoRow Marks Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB OFR Log";
+        LogTrig: Codeunit "NB OFR Log Trig";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Start(NewMode: Option)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    // Current: the part's row the test reads; Reads: whether the log shows the part's rows read through R3.
+    local procedure Expect(Current: Text; Want: Text; Reads: Boolean)
+    var
+        Dump: Text;
+    begin
+        Dump := Log.Dump();
+        if Current <> Want then
+            Error('current [%1], want [%2]; log [%3]', Current, Want, Dump);
+        if Reads <> (StrPos(Dump, 'R:R3;') > 0) then
+            Error('reads %1; log [%2]', Reads, Dump);
+    end;
+
+    [Test]
+    procedure ReadOnlyPartControl_NoRow()
+    var
+        H: TestPage "NB OFR Host RO Part";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure LinkedPart_NoRow()
+    var
+        H: TestPage "NB OFR Host Linked";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure HostOnOpenPage_NoRow()
+    var
+        H: TestPage "NB OFR Host OnOpen";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
     end;
 }

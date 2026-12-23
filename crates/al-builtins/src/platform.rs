@@ -408,6 +408,167 @@ pub fn provider(id: u32) -> Option<Provider> {
         .map(|(_, _, p)| *p)
 }
 
+/// What a changed object must differ in for a platform table to differ (`--affected`, ADR-050 decision 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    /// Anything of the object.
+    Object,
+    /// Its row of AllObj (`al-vm` `listed_facts`): type, id, name and what else that row serves.
+    Listed,
+    /// Its row of AllObjWithCaption, and for an extension the row of the object it extends.
+    Captioned,
+    /// Its row of CodeUnit Metadata (a codeunit) or of Table Metadata (a table) (`al-vm` `metadata_fact`).
+    Metadata,
+}
+
+/// Which objects a platform table shows: what its rows are made from, or what a write to it checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rows {
+    /// The objects of every kind.
+    Every(Shown),
+    /// The objects of these kinds, as `ObjKind::label` names them. An empty list: no object.
+    Kinds(&'static [(&'static str, Shown)]),
+}
+
+/// No object: the rows are host facts, apps, constants of a fresh tenant, or what AL code wrote.
+const NO_OBJECT: Rows = Rows::Kinds(&[]);
+/// All Profile: the profiles, their extensions (kind `object`) and the page a RoleCenter names (`al-vm`
+/// `platform/profiles.rs`, `profile_seeds`). Tenant Profile Setting: its seed rows and each write are linked to the
+/// All Profile row (`platform/profile_settings.rs`, `tenant_profile_setting_check`). Tenant Profile and Tenant Profile
+/// Page Metadata: their writes are checked against the profile rows (`platform/profiles.rs`).
+const PROFILES: Rows = Rows::Kinds(&[
+    ("profile", Shown::Object),
+    ("object", Shown::Object),
+    ("page", Shown::Object),
+]);
+/// Tenant Report Layout and Tenant Report Layout Cfg: an Insert reads whether the report exists, its ProcessingOnly
+/// and the layouts of the report and of its extensions (`al-vm` `tenant_layouts.rs`, `tenant_layout_cfg.rs` `cfg_part`).
+const REPORTS: Rows = Rows::Kinds(&[("report", Shown::Object), ("reportextension", Shown::Object)]);
+
+/// Per registered platform table, stored or virtual, which objects it shows: a change of another object leaves every
+/// row and every write check of the table as it was (`--affected`, ADR-050 decision 4). The one owner of that answer.
+/// Each entry is what the table's provider, seed and write checks in `al-vm` read. A registered table without an
+/// entry can show an object of any kind (`tests::the_tables_without_row_kinds`); a table the registry does not hold
+/// shows none ([`row_kinds`]).
+pub const ROW_KINDS: &[(u32, Rows)] = &[
+    (2_000_000_038, Rows::Every(Shown::Listed)),
+    (2_000_000_058, Rows::Every(Shown::Captioned)),
+    // CodeUnit Metadata: one row per codeunit; TableNo is the id of the table it names (`platform/objects.rs`).
+    (
+        2_000_000_137,
+        Rows::Kinds(&[("codeunit", Shown::Metadata), ("table", Shown::Listed)]),
+    ),
+    // Table Metadata: one row per table; LookupPageId and DrillDownPageId are the id of the page they name, and
+    // DataCaptionFields names fields a table extension can add.
+    (
+        2_000_000_136,
+        Rows::Kinds(&[
+            ("table", Shown::Metadata),
+            ("tableextension", Shown::Object),
+            ("page", Shown::Listed),
+        ]),
+    ),
+    // Field: the fields of tables and table extensions and, for OptionString, the members of enums and their
+    // extensions (`platform/fields.rs`). Key: the keys of tables and table extensions.
+    (
+        2_000_000_041,
+        Rows::Kinds(&[
+            ("table", Shown::Object),
+            ("tableextension", Shown::Object),
+            ("enum", Shown::Object),
+            ("enumextension", Shown::Object),
+        ]),
+    ),
+    (
+        2_000_000_063,
+        Rows::Kinds(&[("table", Shown::Object), ("tableextension", Shown::Object)]),
+    ),
+    (2_000_000_178, PROFILES),
+    (2_000_000_083, PROFILES),
+    (2_000_000_177, PROFILES),
+    (2_000_000_187, PROFILES),
+    (2_000_000_232, REPORTS),
+    (2_000_000_249, REPORTS),
+    // Device: an Insert asks whether a subscriber of its insert events exists, before any event is raised (`al-vm`
+    // `records.rs`, `device_write`). Only codeunits hold subscribers.
+    (2_000_000_130, Rows::Kinds(&[("codeunit", Shown::Object)])),
+    // Host facts and generated rows (`platform/host_tables.rs`, `identity.rs`, `integer.rs`, `date.rs`): Integer,
+    // Date, Session, Active Session, Feature Key, Printer, Table Synch. Setup, Server Instance, Time Zone, Windows
+    // Language, Language Selection.
+    (2_000_000_026, NO_OBJECT),
+    (2_000_000_007, NO_OBJECT),
+    (2_000_000_009, NO_OBJECT),
+    (2_000_000_110, NO_OBJECT),
+    (2_000_000_211, NO_OBJECT),
+    (2_000_000_039, NO_OBJECT),
+    (2_000_000_135, NO_OBJECT),
+    (2_000_000_112, NO_OBJECT),
+    (2_000_000_164, NO_OBJECT),
+    (2_000_000_045, NO_OBJECT),
+    (2_000_000_050, NO_OBJECT),
+    // The apps of the program, not their objects (`platform/apps.rs`): NAV App Installed App, NAV App Extra,
+    // Installed Application, Published Application.
+    (2_000_000_153, NO_OBJECT),
+    (2_000_000_157, NO_OBJECT),
+    (2_000_000_212, NO_OBJECT),
+    (2_000_000_206, NO_OBJECT),
+    // The stored tables that hold only constants of a fresh tenant (`platform/seed.rs`) and what AL code or a step of
+    // the runtime wrote, and whose write checks read no object (`records/platform_rows.rs`, `table_op_checks`): the
+    // code that writes a row selects by the other rules.
+    (2_000_000_196, NO_OBJECT),
+    (2_000_000_237, NO_OBJECT),
+    (2_000_000_078, NO_OBJECT),
+    (2_000_000_189, NO_OBJECT),
+    (2_000_000_006, NO_OBJECT),
+    (2_000_000_120, NO_OBJECT),
+    (2_000_000_053, NO_OBJECT),
+    (2_000_000_068, NO_OBJECT),
+    (2_000_000_095, NO_OBJECT),
+    (2000000159, NO_OBJECT),
+    (2000000073, NO_OBJECT),
+    (2_000_000_165, NO_OBJECT),
+    (2_000_000_166, NO_OBJECT),
+    (2_000_000_253, NO_OBJECT),
+    (2_000_000_182, NO_OBJECT),
+    (2_000_000_121, NO_OBJECT),
+    (2_000_000_175, NO_OBJECT),
+    (2_000_000_096, NO_OBJECT),
+    (2_000_000_098, NO_OBJECT),
+    (2_000_000_076, NO_OBJECT),
+    (2_000_000_168, NO_OBJECT),
+    (2_000_000_132, NO_OBJECT),
+    (2_000_000_205, NO_OBJECT),
+    (2_000_000_201, NO_OBJECT),
+    (2_000_000_146, NO_OBJECT),
+    (2_000_000_233, NO_OBJECT),
+    (2_000_000_179, NO_OBJECT),
+    (2_000_000_255, NO_OBJECT),
+    (2_000_000_114, NO_OBJECT),
+    (2_000_000_170, NO_OBJECT),
+    (2_000_000_115, NO_OBJECT),
+    (2_000_000_228, NO_OBJECT),
+    (2_000_000_199, NO_OBJECT),
+    (2_000_000_194, NO_OBJECT),
+    (2_000_000_293, NO_OBJECT),
+    (2_000_000_238, NO_OBJECT),
+    (2_000_000_144, NO_OBJECT),
+    (2_000_000_080, NO_OBJECT),
+    (2_000_000_145, NO_OBJECT),
+    (2_000_000_297, NO_OBJECT),
+    (2_000_000_292, NO_OBJECT),
+    (2_000_000_248, NO_OBJECT),
+];
+
+/// Which objects platform table `id` shows ([`ROW_KINDS`]). `None`: a registered table without an entry, which can
+/// show any object. A table the registry does not hold shows none: `al-vm` refuses every read of a platform table
+/// without a provider (`Virtual::Unprovided`), and a table of an app holds only what AL code wrote.
+pub fn row_kinds(id: u32) -> Option<Rows> {
+    match provider(id) {
+        None => Some(NO_OBJECT),
+        Some(_) => ROW_KINDS.iter().find(|(t, _)| *t == id).map(|(_, rows)| *rows),
+    }
+}
+
 /// The computed-table provider of platform table `id`, if it is one.
 pub fn virtual_table(id: u32) -> Option<Virtual> {
     match provider(id)? {
@@ -810,6 +971,55 @@ pub const SYSTEM_OBJECT_BASE: u32 = 2_000_000_000;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The registered tables without an entry in `ROW_KINDS`: a reader of one runs on any change (`--affected`). A new
+    /// registered table shows up here until its entry says which objects it shows. The three coverage tables hold a
+    /// row per code line of every object; the others are computed from objects and not read through yet.
+    #[test]
+    fn the_tables_without_row_kinds() {
+        let mut without: Vec<&str> = REGISTRY
+            .iter()
+            .chain(LATER_MAJORS)
+            .filter(|(id, _, _)| row_kinds(*id).is_none())
+            .map(|(_, name, _)| *name)
+            .collect();
+        without.sort();
+        assert_eq!(
+            without,
+            [
+                "API Webhook Entity",
+                "Aggregate Permission Set",
+                "Application Object Metadata",
+                "Code Coverage",
+                "Code Coverage Test Lookup",
+                "Code Coverage Tests Run",
+                "Event Subscription",
+                "Expanded Permission",
+                "License Permission",
+                "Media",
+                "Metadata Permission",
+                "Metadata Permission Set",
+                "Metadata Permission Set Rel.",
+                "Page Action",
+                "Page Control Field",
+                "Page Metadata",
+                "Permission",
+                "Permission Set",
+                "Query Metadata",
+                "Report Data Items",
+                "Report Layout List",
+                "Report Metadata",
+                "Table Relations Metadata",
+                "Tenant Media",
+                "XmlPort Metadata",
+            ]
+        );
+        // Every entry names a registered table, once.
+        for (i, (id, _)) in ROW_KINDS.iter().enumerate() {
+            assert!(provider(*id).is_some(), "{id} is not registered");
+            assert!(ROW_KINDS[..i].iter().all(|(other, _)| other != id), "{id} twice");
+        }
+    }
 
     #[test]
     fn ids_are_unique_system_ids() {
