@@ -2,7 +2,6 @@
 //! StartSession or a Variant, becomes. Entry: `Session::record_by_value`.
 
 use crate::{Session, records};
-use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
@@ -84,12 +83,7 @@ impl Session {
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
-    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Result<Value, Signal> {
-        for v in a.borrow().iter() {
-            if let Value::Record(rc) = v {
-                self.handover_connection_check(rc)?;
-            }
-        }
+    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
         let items: Vec<Value> = a
             .borrow()
             .iter()
@@ -104,6 +98,6 @@ impl Session {
                 other => other.clone(),
             })
             .collect();
-        Ok(Value::Array(Rc::new(RefCell::new(items))))
+        Value::Array(Rc::new(RefCell::new(items)))
     }
 }

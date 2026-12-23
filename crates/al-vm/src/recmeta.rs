@@ -1112,9 +1112,6 @@ impl Session {
             Some(v) => ops::truthy(v)?,
             None => false,
         };
-        if by_record {
-            self.handover_connection_check(src)?;
-        }
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
         }
@@ -1136,6 +1133,9 @@ impl Session {
                 "The COPY function can only be used with the shareTable argument set to true if both records are temporary.".into(),
                 "Argument",
             ));
+        }
+        if by_record {
+            self.handover_connection_check(src)?;
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).

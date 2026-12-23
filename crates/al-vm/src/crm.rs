@@ -177,13 +177,20 @@ impl Session {
         }
     }
 
-    /// The connection check for the record `rec` handed to a by-value parameter of type `into`. A temporary record handed to an event
-    /// subscriber's record parameter is not measured and is not checked.
-    pub(crate) fn argument_connection_check(&self, rec: &Rec, into: &RtType, subscriber: bool) -> Result<(), Signal> {
-        if subscriber {
-            return self.handover_connection_check(rec);
+    /// The connection check for the argument `a` of a parameter of type `into`, when it is a by-value one: a record, or each element of an
+    /// array. It is
+    /// an error of the routine that takes the value: a subscriber is in the call stack of the error (E3, E4, E5, E9, E10 and E11 of
+    /// corpus PR 2581), and a by-value parameter of a publisher that no by-value subscriber takes checks nothing (E1, E2, E6 to E8).
+    pub(crate) fn argument_connection_check(&self, a: &Value, into: &RtType, by_var: bool) -> Result<(), Signal> {
+        match (a, into) {
+            _ if by_var => Ok(()),
+            (Value::Record(rc), _) => self.move_connection_check(rc, into),
+            (Value::Array(items), RtType::Array(_, el)) => items
+                .borrow()
+                .iter()
+                .try_for_each(|v| self.argument_connection_check(v, el, false)),
+            _ => Ok(()),
         }
-        self.move_connection_check(rec, into)
     }
 
     /// How the body of routine `r` ended, with the connection check for the value of its `exit`, a Variant or a Record, whether anybody
@@ -232,7 +239,9 @@ impl Session {
             | RecordOp::SetFilter
             | RecordOp::Ascending => return Ok(()),
             // Methods that touch neither the rows nor the connection: they act on the variable as for any table.
-            RecordOp::TableName
+            // Copy with the connection, a stored or a temporary source: Copy_*_Conn_* of corpus PR 2581.
+            RecordOp::Copy
+            | RecordOp::TableName
             | RecordOp::TableCaption
             | RecordOp::FieldName
             | RecordOp::FieldCaption

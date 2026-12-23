@@ -1934,7 +1934,8 @@ impl Session {
     }
 
     /// The checks of `:=` into the record variable `dst`. It takes no record of another table; that only happens through a Variant
-    /// (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack). A stored CRM record is used by the value it takes (W24 of corpus PR 2562).
+    /// (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack), and that error comes before the one of a CRM record without a connection (T1, T3
+    /// and T7 of corpus PR 2581). A stored CRM record is used by the value it takes (W24 of corpus PR 2562).
     fn record_variable_takes(&self, dst: &records::Rec, src: &records::Rec, how: Store) -> Result<(), Signal> {
         if dst.borrow().table != src.borrow().table {
             return Err(crate::transactions::al_error_code(
@@ -1943,6 +1944,7 @@ impl Session {
             ));
         }
         if how == Store::Assign {
+            self.handover_connection_check(src)?;
             self.handover_connection_check(dst)?;
         }
         Ok(())
@@ -1983,9 +1985,6 @@ impl Session {
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
         // (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         if let Value::Record(src) = &v {
-            if how == Store::Assign {
-                self.handover_connection_check(src)?;
-            }
             // A Variant that holds a record takes the new value whole, whatever table it comes from: it is no record variable
             // (Library - Variable Storage.Dequeue into one `RecVar` that held a Contact, then a Segment Header; Tests-Marketing).
             // A Variant holding another record is replaced (by the by-value copy below), so it holds the new record whole, as a
@@ -1995,6 +1994,9 @@ impl Session {
             // to (a temporary record's rows): replacing that gave the callee an empty table (Find Record
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
             let into_variant = matches!(self.place_type(p, f), RtType::Variant);
+            if into_variant && how == Store::Assign {
+                self.handover_connection_check(src)?;
+            }
             let replaces_variant = into_variant
                 && match self.read(p, f) {
                     Ok(Value::Record(d)) => !Rc::ptr_eq(&d, src),
