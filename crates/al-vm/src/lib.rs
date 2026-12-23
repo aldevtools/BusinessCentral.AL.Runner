@@ -2541,7 +2541,7 @@ impl Session {
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
             if let (Value::Record(rc), false) = (&a, by_var) {
-                self.handover_connection_check(rc)?;
+                self.argument_connection_check(rc, &r.locals[i].ty, subscriber)?;
             }
             let argument =
                 blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);

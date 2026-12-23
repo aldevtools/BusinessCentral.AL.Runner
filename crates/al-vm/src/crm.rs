@@ -166,17 +166,33 @@ impl Session {
         Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument"))
     }
 
-    /// How the body of routine `r` ended, with the connection check for the value of its `exit`, whether anybody uses the result or
-    /// not. A Variant result: the value is a stored CRM record (V15, V16, V22 and V23 of corpus PR 2527). A Record result: the value or
-    /// the result is one (W1 and W26 of corpus PR 2562). The error is one of the routine: it is raised before the routine's frame is
-    /// left, so its `var` parameters keep what they got and the call stack names it (W18, W19 and W27). A body that ends without
-    /// `exit(value)` moves nothing (W21 and W22).
+    /// [`Session::handover_connection_check`] for the record `rec` that goes into a new value of type `into`, a by-value parameter or a
+    /// result: a Record of a CRM table that is not declared temporary is used by the value it takes, a temporary record included (W26 and
+    /// W35 of corpus PR 2562; W10 and W34 for a declared temporary one).
+    fn move_connection_check(&self, rec: &Rec, into: &RtType) -> Result<(), Signal> {
+        self.handover_connection_check(rec)?;
+        match into {
+            RtType::Record(t, false) if self.engine.object_facts[*t as usize].crm() => self.handover_needs_connection(),
+            _ => Ok(()),
+        }
+    }
+
+    /// The connection check for the record `rec` handed to a by-value parameter of type `into`. A temporary record handed to an event
+    /// subscriber's record parameter is not measured and is not checked.
+    pub(crate) fn argument_connection_check(&self, rec: &Rec, into: &RtType, subscriber: bool) -> Result<(), Signal> {
+        if subscriber {
+            return self.handover_connection_check(rec);
+        }
+        self.move_connection_check(rec, into)
+    }
+
+    /// How the body of routine `r` ended, with the connection check for the value of its `exit`, a Variant or a Record, whether anybody
+    /// uses the result or not (V15, V16, V22 and V23 of corpus PR 2527, W1 of corpus PR 2562). The error is one of the routine: it is
+    /// raised before the routine's frame is left, so its `var` parameters keep what they got and the call stack names it (W18, W19 and
+    /// W27). A body that ends without `exit(value)` moves nothing (W21, W22 and W37).
     pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, ended: Result<(), Signal>) -> Result<(), Signal> {
         if let (Some(ret), Err(Signal::Exit(Some(Value::Record(rc))))) = (&r.ret, &ended) {
-            self.handover_connection_check(rc)?;
-            if matches!(ret, RtType::Record(t, false) if self.engine.object_facts[*t as usize].crm()) {
-                self.handover_needs_connection()?;
-            }
+            self.move_connection_check(rc, ret)?;
         }
         ended
     }

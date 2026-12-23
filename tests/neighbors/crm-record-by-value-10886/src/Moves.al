@@ -10,6 +10,11 @@ table 50900 "NBC Row"
     }
     keys { key(PK; K) { Clustered = true; } }
 }
+table 50905 "NBC Ordinary"
+{
+    fields { field(2; A; Integer) { } }
+    keys { key(PK; A) { Clustered = true; } }
+}
 interface "NBC ITake"
 {
     procedure Take(Value: Variant);
@@ -121,6 +126,13 @@ codeunit 50904 "NBC Tests"
     [Test] procedure W31_TransferFieldsIntoTemporary() begin Raises('W31', false); end;
     [Test] procedure W32_ExitStoredFromTemporaryResult() begin Raises('W32', true); end;
     [Test] procedure W33_RecordsToPublisherWithArray() begin Raises('W33', false); end;
+    [Test] procedure W34_ExitTemporaryFromTemporaryResult() begin Runs('W34', true); end;
+    [Test] procedure W35_TemporaryToValueRecordParameter() begin Raises('W35', false); end;
+    [Test] procedure W36_TemporaryToTemporary() begin Runs('W36', false); end;
+    [Test] procedure W37_NamedVariantResultDiscarded() begin Runs('W37', true); end;
+    [Test] procedure W38_TemporaryInVariantToStored() begin Raises('W38', false); end;
+    [Test] procedure W39_CopyTemporaryIntoTemporary() begin Runs('W39', false); end;
+    [Test] procedure W40_TransferFieldsIntoOrdinaryTable() begin Raises('W40', false); end;
 
     [Test]
     procedure W27_ExitRecordResult_VarParameterKeepsItsValue()
@@ -217,6 +229,8 @@ codeunit 50904 "NBC Tests"
         Held: Variant;
         Holders: array[2] of Variant;
         OtherRow: Record "NBC Row";
+        OtherTemporaryRow: Record "NBC Row" temporary;
+        Ordinary: Record "NBC Ordinary";
         Rows: array[2] of Record "NBC Row";
         Number: Integer;
     begin
@@ -272,6 +286,13 @@ codeunit 50904 "NBC Tests"
             'W31': TemporaryRow.TransferFields(Row);
             'W32': GetTemporaryDeclared();
             'W33': Callee.OnRecords(Rows);
+            'W34': GetTemporaryFromTemporary();
+            'W35': IgnoreRecord(TemporaryRow);
+            'W36': OtherTemporaryRow := TemporaryRow;
+            'W37': NamedVariantResult();
+            'W38': begin Dest := TemporaryRow; Row := Dest; end;
+            'W39': OtherTemporaryRow.Copy(TemporaryRow);
+            'W40': Ordinary.TransferFields(Row);
         end;
     end;
 
@@ -288,6 +309,7 @@ codeunit 50904 "NBC Tests"
     local procedure GetRow(): Record "NBC Row" var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
     local procedure GetRowByBareExit(): Record "NBC Row" begin Log.Set(true); exit; end;
     local procedure GetTemporaryRow(): Record "NBC Row" var TemporaryRow: Record "NBC Row" temporary; begin Log.Set(true); exit(TemporaryRow); end;
+    local procedure GetTemporaryFromTemporary(): Record "NBC Row" temporary var TemporaryRow: Record "NBC Row" temporary; begin Log.Set(true); exit(TemporaryRow); end;
     local procedure GetTemporaryDeclared(): Record "NBC Row" temporary var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
     local procedure CountAndGetRow(var Number: Integer): Record "NBC Row" var Row: Record "NBC Row"; begin Log.Set(true); Number := 1; exit(Row); end;
     local procedure GetNamedRow() Result: Record "NBC Row" begin Log.Set(true); end;

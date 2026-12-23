@@ -48,3 +48,6 @@ NBC Tests::W31_TransferFieldsIntoTemporary	ASSUMED recordref-gettable-crm-connec
 NBC Tests::W32_ExitStoredFromTemporaryResult	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W32)
 NBC Tests::W33_RecordsToPublisherWithArray	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W33)
 NBC Tests::W27_ExitRecordResult_VarParameterKeepsItsValue	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W27)
+NBC Tests::W35_TemporaryToValueRecordParameter	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W35)
+NBC Tests::W38_TemporaryInVariantToStored	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W38)
+NBC Tests::W40_TransferFieldsIntoOrdinaryTable	ASSUMED recordref-gettable-crm-connection (corpus PR 2562 W40)

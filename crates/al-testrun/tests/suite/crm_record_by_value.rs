@@ -36,12 +36,16 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         "W15_RecordsToVarArrayParameter",
         "W21_NamedRecordResultDiscarded",
         "W22_BareExitDiscarded",
+        "W34_ExitTemporaryFromTemporaryResult",
+        "W36_TemporaryToTemporary",
+        "W37_NamedVariantResultDiscarded",
+        "W39_CopyTemporaryIntoTemporary",
         "Connected_RecordToRecord",
         "Connected_RecordResultToRecord",
         "Connected_RecordsToValueArrayParameter",
     ];
     let results = rt.results();
-    assert_eq!(results.len(), 60);
+    assert_eq!(results.len(), 67);
     let mut wrong = Vec::new();
     for r in results {
         let flagged = r.assumptions.iter().any(|a| a.info().id == id);
