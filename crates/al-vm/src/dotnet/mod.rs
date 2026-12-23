@@ -1417,7 +1417,7 @@ impl Session {
                 let session = self.dotnet.session.as_mut().expect("opened by dotnet_ready");
                 stream_failure(&clr_type, session.stream_write(handle, &bytes))?;
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    st.pos = st.len();
+                    st.pos.set(st.len());
                 }
                 self.close_temporary_entry_stream(out)
             }
@@ -1660,7 +1660,7 @@ impl Session {
         for (idx, n) in &reply.streams.consumed {
             if let Some((_, h, base)) = book.ins.iter().find(|(i, _, _)| i == idx) {
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    st.pos = (base + n).min(st.len());
+                    st.pos.set((base + n).min(st.len()));
                 }
             }
         }
@@ -1757,7 +1757,7 @@ impl Session {
             Value::Library(_, h) => match &*h.borrow() {
                 // A stream at its start sends its bytes; one that stands further on sends all its bytes and its position, since
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
-                LibraryValue::InStream(st) if st.pos == 0 => {
+                LibraryValue::InStream(st) if st.pos.get() == 0 => {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStream(st.rest())
                 }
@@ -1766,7 +1766,7 @@ impl Session {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStreamAt {
                         bytes: st.with_data(<[u8]>::to_vec),
-                        at: st.pos.min(st.len()),
+                        at: st.pos.get().min(st.len()),
                     }
                 }
                 LibraryValue::OutStream(blob, _, open, opened_at, _) => {

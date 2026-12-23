@@ -148,7 +148,7 @@ fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&V
         && !headers.unnamed_secret_header
         && headers.secret.is_empty();
     let measured_stream = matches!(stream, Some(Value::Library(_, cell)) if matches!(&*cell.borrow(),
-        LibraryValue::InStream(s) if s.on_blob_field && s.pos == 0 && s.uses == 0 && !s.shared_by_assign
+        LibraryValue::InStream(s) if s.on_blob_field && s.pos.get() == 0 && s.uses == 0 && !s.shared_by_assign
             && !s.handed_to_content && !s.owner_gone && !s.not_initialized));
     if measured_type && measured_content && measured_stream && c.http_probe_1424_measured() {
         return Ok(true);

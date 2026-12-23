@@ -1042,9 +1042,9 @@ pub fn read_in(stream: Option<&Value>, ret_used: bool, what: &str) -> Option<Res
         None => return None,
     };
     let utf8 = s.enc == crate::stream::Encoding::Utf8;
-    let read = read_whole(src, s.pos == 0, ret_used, utf8, what);
+    let read = read_whole(src, s.pos.get() == 0, ret_used, utf8, what);
     Some(read.map(|(text, taken)| {
-        s.pos = taken;
+        s.pos.set(taken);
         text
     }))
 }

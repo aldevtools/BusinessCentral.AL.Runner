@@ -41,7 +41,7 @@ pub(crate) fn utf8(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
         return unsupported("InStream.Read(Text, Length) with a negative length on a UTF-8 stream (not pinned)");
     };
     let rest = s.rest();
-    let mark = s.pos == 0 && rest.starts_with(&[0xEF, 0xBB, 0xBF]);
+    let mark = s.pos.get() == 0 && rest.starts_with(&[0xEF, 0xBB, 0xBF]);
     if mark && n == 0 {
         s.len0_over_mark = true;
         return Ok(LenRead {
@@ -104,7 +104,7 @@ pub(crate) fn utf8(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
         );
     }
     let text = String::from_utf8_lossy(&body[..i]).into_owned();
-    s.pos += start + i + extra;
+    s.pos.advance(start + i + extra);
     Ok(LenRead { text, count: i + 1 })
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn single_byte(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
     }
     let consumed = i + usize::from(rest.get(i) == Some(&0));
     let text = s.enc.decode(taken);
-    s.pos += consumed;
+    s.pos.advance(consumed);
     debug_assert!(matches!(s.enc, Encoding::Windows | Encoding::MsDos));
     Ok(LenRead { text, count: consumed })
 }
@@ -164,7 +164,7 @@ pub(crate) fn utf16(s: &mut InState, n: Option<i32>) -> Result<LenRead, Signal> 
         });
     }
     let rest = s.rest();
-    let start = if s.pos == 0 && rest.starts_with(&[0xFF, 0xFE]) {
+    let start = if s.pos.get() == 0 && rest.starts_with(&[0xFF, 0xFE]) {
         2
     } else {
         0
@@ -212,7 +212,7 @@ pub(crate) fn utf16(s: &mut InState, n: Option<i32>) -> Result<LenRead, Signal> 
         // Only a byte alone is left.
         consumed += after.len();
     }
-    s.pos += start + consumed;
+    s.pos.advance(start + consumed);
     Ok(LenRead {
         text: String::from_utf16_lossy(&units),
         count: units.len() * 2 + 2,

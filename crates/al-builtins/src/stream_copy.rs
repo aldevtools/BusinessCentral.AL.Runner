@@ -114,7 +114,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             // past the 12 bytes, no text, nothing to copy elsewhere).
             let end = out.borrow().visible().len() + if start.detached { bytes.len() } else { 0 };
             if let LibraryValue::InStream(s) = &mut *in_state(Some(&mut a[1]))? {
-                s.pos = end;
+                s.pos.set(end);
             }
         }
         None => write_bytes(&out, &bytes),
@@ -148,7 +148,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         } else {
             None
         };
-        let from = shared.map_or(s.pos, |start| start.at);
+        let from = shared.map_or(s.pos.get(), |start| start.at);
         let left = s.len().saturating_sub(from);
         // A shared start answers for an empty Blob too (a stored row read without CalcFields, StoredRowGet_CopyCount3_Error: the
         // error below), so the empty-stream answers of main apply only without one.
@@ -202,12 +202,12 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
                 // The copy-from InStream stands at p + 2n afterwards, Position 2n + 1 from 0 (corpus PR 1978
                 // ImageHandlerSelfCopyAfterCount.al, Counts 3 to 5 on Blobs of 6 and 10 bytes, after a read of 2 and after
                 // WriteText('X'): AfterCount_*; the copy writes at p + n, so p + 2n is where it stopped writing).
-                s.pos = p + 2 * n;
+                s.pos.set(p + 2 * n);
                 buf.visible()[p..p + n].to_vec()
             }
             None => {
                 let taken = s.rest()[..n].to_vec();
-                s.pos += n;
+                s.pos.advance(n);
                 taken
             }
         };

@@ -25,7 +25,7 @@ pub fn line_break_source(ctx: &dyn Ctx, v: &mut Value, out_form: bool) -> Result
                 "Base64Convert.ToBase64(InStream, true ...) of a stream other than the one Blob.CreateInStream made with the default encoding on the Blob a Temp Blob holds, after one WriteText of the default encoding, used only by ReadText with a length, never assigned (not measured)",
             );
         };
-        if out_form && s.pos != 0 {
+        if out_form && s.pos.get() != 0 {
             return unsupported(
                 "Base64Convert.ToBase64(InStream, true, OutStream) on a stream not at position 0 (not measured)",
             );
@@ -70,7 +70,7 @@ fn measured_line_break_stream(ctx: &dyn Ctx, s: &InState, out_form: bool) -> Opt
         s.on_blob_field,
         s.enc,
         s.created_edits,
-        s.pos,
+        s.pos.get(),
         s.uses,
         s.shared_by_assign,
     );
@@ -94,7 +94,7 @@ fn measured_line_break_stream(ctx: &dyn Ctx, s: &InState, out_form: bool) -> Opt
     }
     let issue_9322 = (
         out_form,
-        s.pos,
+        s.pos.get(),
         s.text_len_reads,
         buf.bytes.len(),
         buf.bytes.is_ascii(),

@@ -215,7 +215,7 @@ pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> Resolved<bool> {
 
 /// Whether `Media.ImportStream` and `MediaSet.ImportStream` (3 arguments) load the bytes as a picture when the MIME type is an
 /// `image/*` one, and raise "The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG."
-/// for bytes that are none: `true` on 27 and 28 (open corpus PR 2216, tests/al-language/streams/media/MediaImportMimeValidation.al
+/// for bytes that are none: `true` on 27 and 28 (corpus PR 2216, tests/al-language/streams/media/MediaImportMimeValidation.al
 /// `Media_ImportStream_ImageMime_NotAPicture_Raises`, `#if not BC29PLUS`; bc-linux 27.5 and 28.5, and the reporter's Windows
 /// BC 27.0.38460 and 28.0.54819 for image/webp, al-runner issue 10777), `false` on 29, where the probe's `#if BC29PLUS` test pins
 /// only that image/webp is not validated. bc-linux 29.0 imports every non-picture bytes under every `image/*` MIME type, SaaS BC 29

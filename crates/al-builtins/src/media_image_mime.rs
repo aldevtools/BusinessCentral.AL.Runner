@@ -3,9 +3,9 @@
 //! On major 27 and 28 a MIME type that is one of the picture types makes BC load the bytes as a picture, and bytes that are none
 //! raise "The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG." (code
 //! `ImageLoadError:Argument`) before any media, Tenant Media row or set is made. The bytes decide, not the type
-//! (corpus-pr2216:"LT MV Import Mime", open corpus PR 2216, tests/al-language/streams/media/MediaImportMimeValidation.al,
+//! (corpus-pr2216:"LT MV Import Mime", corpus PR 2216, tests/al-language/streams/media/MediaImportMimeValidation.al,
 //! `Media_ImportStream_ImageMime_NotAPicture_Raises` and `MediaSet_ImportStream_ImageMime_NotAPicture_Raises`, `#if not BC29PLUS`;
-//! assumption `media-image-mime-validated`; the signature, source and state cells are in open corpus PR 2531,
+//! assumption `media-image-mime-validated`; the signature, source and state cells are in corpus PR 2531,
 //! MediaImportMimeSignatures.al). Every other call keeps the import `media::import_object` makes.
 //!
 //! Entry point: `check`.

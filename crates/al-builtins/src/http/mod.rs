@@ -414,7 +414,7 @@ mod tests {
         with_content(Some(&mut content), |state| state.headers.borrow_mut().items.clear()).unwrap();
         let mut stream =
             crate::stream::InState::of_blob_field(crate::stream::new_blob(), crate::stream::Encoding::Utf8);
-        stream.pos = 3;
+        stream.pos.set(3);
         let mut args = [lib("InStream", LibraryValue::InStream(stream))];
         assert!(matches!(
             content::write_from_stream(&mut ctx, Some(&mut content), &mut args),
@@ -423,7 +423,7 @@ mod tests {
         let Value::Library(_, cell) = &args[0] else {
             panic!("expected an InStream");
         };
-        assert!(matches!(&*cell.borrow(), LibraryValue::InStream(s) if !s.handed_to_content && s.pos == 3));
+        assert!(matches!(&*cell.borrow(), LibraryValue::InStream(s) if !s.handed_to_content && s.pos.get() == 3));
     }
 
     #[test]

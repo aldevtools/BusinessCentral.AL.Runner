@@ -13,6 +13,28 @@ table 50100 "NB Row"
     }
 }
 
+report 50101 "NB Rep"
+{
+    DefaultRenderingLayout = Rdlc;
+
+    dataset
+    {
+        dataitem(Number; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(N; Number) { }
+        }
+    }
+    rendering
+    {
+        layout(Rdlc)
+        {
+            Type = RDLC;
+            LayoutFile = 'src/NB.rdl';
+        }
+    }
+}
+
 codeunit 50100 "NB10777 Mime"
 {
     Subtype = Test;
@@ -751,5 +773,74 @@ codeunit 50100 "NB10777 Mime"
         InS.Read(B);
         if InS.Position <> 2 then
             Error('position %1 after one byte', InS.Position);
+    end;
+
+    // One row per reader that borrows the position directly; none of them asks for Position, so only the reader can flag.
+    local procedure Imported(var Row: Record "NB Row"; var TempBlob: Codeunit "Temp Blob"; var InS: InStream)
+    begin
+        Stream(Ppng, TempBlob, InS);
+        Row.Pic.ImportStream(InS, 'd', 'image/png');
+    end;
+
+    [Test]
+    procedure K_Reader_ReadByte()
+    var
+        Row: Record "NB Row" temporary;
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        B: Byte;
+        Code: Integer;
+    begin
+        Imported(Row, TempBlob, InS);
+        InS.Read(B);
+        Code := B;
+        if Code <> 137 then
+            Error('first byte %1', Code);
+    end;
+
+    [Test]
+    procedure K_Reader_Base64()
+    var
+        Row: Record "NB Row" temporary;
+        TempBlob: Codeunit "Temp Blob";
+        Base64: Codeunit "Base64 Convert";
+        InS: InStream;
+    begin
+        Imported(Row, TempBlob, InS);
+        if Base64.ToBase64(InS) = '' then
+            Error('nothing');
+    end;
+
+    [Test]
+    procedure K_Reader_DotNetStream()
+    var
+        Row: Record "NB Row" temporary;
+        TempBlob: Codeunit "Temp Blob";
+        Zip: Codeunit "Data Compression";
+        InS: InStream;
+    begin
+        Imported(Row, TempBlob, InS);
+        Zip.CreateZipArchive();
+        Zip.AddEntry(InS, 'a.png');
+        Zip.CloseZipArchive();
+    end;
+
+    [Test]
+    procedure K_Reader_PlaceholderCopy()
+    var
+        Row: Record "NB Row" temporary;
+        Pdf: Codeunit "Temp Blob";
+        Copy: Codeunit "Temp Blob";
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Pdf.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB Rep", '', ReportFormat::Pdf, OutS);
+        Pdf.CreateInStream(InS);
+        Row.Pic.ImportStream(InS, 'd', 'application/pdf');
+        Copy.CreateOutStream(OutS);
+        CopyStream(OutS, InS);
+        if Copy.Length() = 0 then
+            Error('nothing copied');
     end;
 }
