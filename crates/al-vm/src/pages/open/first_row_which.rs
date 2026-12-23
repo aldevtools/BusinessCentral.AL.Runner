@@ -27,7 +27,10 @@ const TEXT_30: RtType = RtType::Text(Some(30));
 pub(in crate::pages) enum Forward {
     No,
     PastTheFirstRow,
-    OnTheFirstRow,
+    /// With `lands_last`, a true answer to `=>` may leave Rec on the last row (`FindLast`, `Find('+')`).
+    OnTheFirstRow {
+        lands_last: bool,
+    },
 }
 
 /// Rec's buffer against its stored row, in a measured shape (`rec_holds_its_stored_row`).
@@ -69,8 +72,8 @@ impl Session {
         }
         Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
             Forward::PastTheFirstRow
-        } else if self.onopenpage_left_rec_on_the_first_row(st)? {
-            Forward::OnTheFirstRow
+        } else if let Some(lands_last) = self.onopenpage_left_rec_on_the_first_row(st)? {
+            Forward::OnTheFirstRow { lands_last }
         } else {
             Forward::No
         })
@@ -81,17 +84,19 @@ impl Session {
     /// with that answer: true reads on from where OnFindRecord left Rec, false shows no row (corpus PR 2249, the
     /// `*_SetSystemId` cells; corpus PR 2505 OpenFirstRowAnswers.al, the FalseAnswer cells :702, FindThenFalse :714,
     /// FindLastThenFalse :750, FalseComparison :798, FalseThenTrueWithoutFind :810, AlwaysFalse :822). Only `first_find_measured` code gets here, which answers false only where a cell does.
-    pub(super) fn find_at_open(&mut self, st: &St, which: &str, forward: Forward) -> Result<bool, Signal> {
-        if forward != Forward::OnTheFirstRow {
-            return self.nav_find(st, which);
-        }
+    ///
+    /// `None` when no row is shown, else whether a `=>` answer may have left Rec on the last row.
+    pub(super) fn find_at_open(&mut self, st: &St, which: &str, forward: Forward) -> Result<Option<bool>, Signal> {
+        let Forward::OnTheFirstRow { lands_last } = forward else {
+            return Ok(self.nav_find(st, which)?.then_some(false));
+        };
         let rec = self.page_rec(st);
         let before = rec.borrow().clone();
         if self.nav_find(st, which)? {
-            return Ok(true);
+            return Ok(Some(lands_last));
         }
         *rec.borrow_mut() = before;
-        self.nav_find(st, "=><")
+        Ok(self.nav_find(st, "=><")?.then_some(false))
     }
 
     /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
@@ -154,9 +159,9 @@ impl Session {
     /// temporary source its OnOpenPage moved Rec (`onopenpage_kept_rec`); the view in its primary key, ascending in
     /// every field, with no mark; Rec's buffer the stored row (`rec_holds_its_stored_row`), the state every source
     /// above leaves; OnFindRecord's code one whose every outcome a cell measures (`first_find_measured`).
-    fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         if !self.page_code_measured(st) || st.borrow().onopenpage_kept_rec || !self.first_row_route_measured(st) {
-            return Ok(false);
+            return Ok(None);
         }
         let rec = self.page_rec(st);
         let pk = self.table(&rec)?.keys[0].clone();
@@ -187,22 +192,23 @@ impl Session {
             s.host.is_none() && s.opened_by_test && !s.caught_by_trap && s.mode == PageMode::View
         };
         if !view_measured || !self.rec_on_a_stored_row(st)? {
-            return Ok(false);
+            return Ok(None);
         }
         let Some(held) = self.rec_holds_its_stored_row(&rec, list_open_view)? else {
-            return Ok(false);
+            return Ok(None);
         };
         if !self.on_first_row_of_view(&rec)? {
-            return Ok(false);
+            return Ok(None);
         }
         let other = self.other_answers_measured(st, held, list_open_view);
         let Some(Served { uses_other, lands_last }) = self.first_find_measured(st, held, other) else {
-            return Ok(false);
+            return Ok(None);
         };
         // A true answer from the last row steps back over the view as it opens; a view the runner's read does not serve so
         // keeps main's `=><` (no new refusal).
-        if lands_last && !self.open_read_from_the_last_row_served(&rec)? {
-            return Ok(false);
+        // Of a part, only the host's last one: no cell has a later part next to a part that lands on the last row.
+        if lands_last && !(self.no_part_follows(st) && self.open_read_from_the_last_row_served(&rec)?) {
+            return Ok(None);
         }
         // Not pinned yet: corpus PRs 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
@@ -210,7 +216,7 @@ impl Session {
             // Not pinned yet: corpus PRs 2249 and 2505 (`onopenpage-first-row-other-answers`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
         }
-        Ok(true)
+        Ok(Some(lands_last))
     }
 
     /// Whether an answer to `=>` other than the plain ones of `first_find_measured` (a find with the Which, or true over an
@@ -239,6 +245,22 @@ impl Session {
         state && !self.declares(st, "oninit")
     }
 
+    /// Whether the page of `st` is its own, or a part with no other part after it on its host.
+    fn no_part_follows(&self, st: &St) -> bool {
+        let Some((host, control)) = st.borrow().host.clone() else {
+            return true;
+        };
+        let Some(host) = host.upgrade() else { return false };
+        let object = host.borrow().object as usize;
+        let engine = self.engine();
+        engine.program.objects[object].page.as_ref().is_some_and(|p| {
+            p.controls
+                .iter()
+                .skip(control + 1)
+                .all(|c| c.kind != al_ir::ControlKind::Part)
+        })
+    }
+
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
     /// with Rec's buffer `held`; `uses_other` when that takes more than the plain ones. Plain, measured by every cell of the
     /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,
@@ -260,7 +282,27 @@ impl Session {
         let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
             return None;
         };
-        let reading = first_find_outcomes(&engine.program, page, routine, rec_slot).ok()?;
+        let read = |ask| first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok();
+        let mut reading = read("=>")?;
+        // A false answer is followed by `=><`: only the answers the cells give there (a find with the Which, true or false
+        // with no read; corpus PR 2505 OpenFirstRowAnswers.al `Answer`).
+        if reading
+            .outcomes
+            .iter()
+            .any(|o| matches!(o.answer, Answer::False | Answer::Unknown))
+        {
+            let second = read("=><")?;
+            let measured = second.outcomes.iter().all(|o| {
+                matches!(
+                    (o.answer, o.reads),
+                    (Answer::Found | Answer::True, Reads::WHICH) | (Answer::True | Answer::False, Reads::NONE)
+                )
+            });
+            if !measured {
+                return None;
+            }
+            reading.rec_fields.extend(second.rec_fields);
+        }
         let mut uses_other = match held {
             Held::Exactly => false,
             Held::Field(i, kind) => kind == Changed::CountOutsideKey || reading.rec_fields.contains(&i),

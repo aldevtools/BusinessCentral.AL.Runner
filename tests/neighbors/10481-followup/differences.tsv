@@ -8,3 +8,4 @@ NB FOA Tests::ErrorAfterExitingCase_Served	ASSUMED onopenpage-first-row-find-for
 NB FOA Tests::LastRow_20Rows_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PRs 2249, 2505)
 NB FOA Tests::LastRow_ThenMoves_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PRs 2249, 2505)
 NB FOA Tests::DbLastRow_OpenView_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PRs 2249, 2505)
+NB FOA Tests::LastPart_Alone_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PRs 2249, 2505)

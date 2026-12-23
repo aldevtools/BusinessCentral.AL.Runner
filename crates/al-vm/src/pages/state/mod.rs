@@ -551,7 +551,7 @@ pub struct PageState {
     pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
-    /// The landing running now follows a first-row `=>` (`open/first_row_which.rs`).
+    /// The landing running now follows a first-row `=>` answer that may have read the last row (`open/first_row_which.rs`).
     pub first_row_forward_landing: bool,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).

@@ -1,17 +1,17 @@
-//! What the code of the open's first OnFindRecord can do on the first-row rule, read before it runs (al-runner issue 10481,
+//! What the code of the open's OnFindRecord can do on the first-row rule, read before it runs (al-runner issue 10481,
 //! review rounds 17 to 19 of runner PR 10506; al-runner issue 11156). The first-row rule asks that OnFindRecord `=>` where
 //! main asks `=><`. Once the code has run with `=>`, main's path cannot be taken up again, so the rule serves only code whose
 //! every outcome a cell measures, and every other code keeps main's `=><` from the start.
 //!
-//! The reading follows OnFindRecord and every procedure it calls, path by path, for the ask `=>`. A branch on `Which = '=>'`
-//! (or `<>`) follows that ask. Each path ends in an outcome: what it answers (the result of a find, the constant `true` or
+//! The reading follows OnFindRecord and every procedure it calls, path by path, for one ask (`=>`, or the `=><` asked after
+//! a false answer). A branch on `Which = '<text>'` (or `<>`) follows that ask. Each path ends in an outcome: what it answers (the result of a find, the constant `true` or
 //! `false`, or a value the reading does not know) and how it read Rec (`Reads`). A find leaves Rec on the first row of the
 //! unchanged view (`Find(Which)`, `FindSet`) or on the last (`FindLast`, `Find('+')`). The reading also lists the fields of
 //! Rec the code reads.
 //! Rec's code may only read fields and call those four finds; besides that only value and text builtins (`VALUE_FAMILIES`,
 //! `SYSTEM_VALUES`) and procedures are called: no other record, no page, report, codeunit, dialog, session or event is
-//! reached, and nothing writes Rec or the Which. The one `Error` allowed is the guard after a `case` whose every branch
-//! exits. Anything else, or anything the reading does not know, is `Unmeasured`. Entry point: `first_find_outcomes`.
+//! reached, and nothing writes Rec or the Which. An `Error` is allowed only directly after a `case`, with no `else` and every
+//! branch ending in `exit`, on a global the code does not write (never on the Which). Anything else, or anything the reading does not know, is `Unmeasured`. Entry point: `first_find_outcomes`.
 
 use al_builtins::builtin_id::ids;
 use al_ir as ir;
@@ -20,9 +20,6 @@ use al_ir as ir;
 pub(super) struct Unmeasured;
 
 type Read<T> = Result<T, Unmeasured>;
-
-/// The ask the reading follows.
-const WHICH: &str = "=>";
 
 /// What a value is, as far as the answer goes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -171,19 +168,23 @@ pub(super) struct Reading {
     pub(super) rec_fields: Vec<usize>,
 }
 
-/// The outcomes of OnFindRecord (`routine` of page `page`, whose Rec is global `rec_slot`) asked `=>`, path by path.
+/// The outcomes of OnFindRecord (`routine` of page `page`, whose Rec is global `rec_slot`) asked `ask`, path by path.
 pub(super) fn first_find_outcomes(
     program: &ir::Program,
     page: usize,
     routine: usize,
     rec_slot: usize,
+    ask: &str,
 ) -> Read<Reading> {
     let mut reader = Reader {
         program,
         page,
         rec_slot,
+        ask,
         stack: Vec::new(),
         rec_fields: Vec::new(),
+        written: Vec::new(),
+        guards: Vec::new(),
     };
     let r = program.objects[page].routines.get(routine).ok_or(Unmeasured)?;
     // OnFindRecord(Which: Text): its one parameter is the Which.
@@ -203,6 +204,10 @@ pub(super) fn first_find_outcomes(
             locals: Vec::new(),
         },
     )?;
+    // A guard after a `case` on a global the code writes may be reached by a value that code gave it.
+    if reader.guards.iter().any(|g| reader.written.contains(g)) {
+        return Err(Unmeasured);
+    }
     outcomes.sort_unstable();
     outcomes.dedup();
     let mut rec_fields = reader.rec_fields;
@@ -215,10 +220,16 @@ struct Reader<'a> {
     program: &'a ir::Program,
     page: usize,
     rec_slot: usize,
+    /// The Which the trigger is asked.
+    ask: &'a str,
     /// The calls being read, to stop at recursion. Depth is no limit (round 19, HIGH 4): with no recursion the call chain
     /// ends with the program, and the paths are bounded by the Boolean locals, so every reading finishes.
     stack: Vec<(usize, usize)>,
     rec_fields: Vec<usize>,
+    /// The globals written, as (object, slot).
+    written: Vec<(usize, usize)>,
+    /// The globals an `Error` guard's `case` is on, as (object, slot).
+    guards: Vec<(usize, usize)>,
 }
 
 /// The routine being read, with the places that stand for Rec and for the Which.
@@ -253,18 +264,24 @@ impl Frame<'_> {
     }
 }
 
-/// A `case` with no `else` whose every branch ends in `exit`.
-fn exiting_case(st: &ir::Stmt) -> bool {
+/// The global a `case` with no `else` is on, when its every branch ends in `exit`.
+fn exiting_case(st: &ir::Stmt) -> Option<usize> {
     let ir::Stmt::Case {
-        branches, otherwise, ..
+        scrutinee,
+        branches,
+        otherwise,
     } = st
     else {
-        return false;
+        return None;
     };
-    last_stmt(otherwise).is_none()
+    let ir::Expr::Load(ir::Place::Global(global)) = bare(scrutinee) else {
+        return None;
+    };
+    (last_stmt(otherwise).is_none()
         && branches
             .iter()
-            .all(|(_, b)| matches!(last_stmt(b), Some(ir::Stmt::Exit(_))))
+            .all(|(_, b)| matches!(last_stmt(b), Some(ir::Stmt::Exit(_)))))
+    .then_some(*global)
 }
 
 /// The last statement of `body`, a position mark aside.
@@ -322,8 +339,8 @@ impl Reader<'_> {
         mut paths: Vec<Path>,
         done: &mut Vec<Outcome>,
     ) -> Read<Vec<Path>> {
-        // Whether the statement before was a `case` whose every branch exits.
-        let mut after_exiting_case = false;
+        // The global the statement before was an exiting `case` on.
+        let mut after_exiting_case = None;
         for st in stmts {
             if paths.is_empty() {
                 break;
@@ -332,7 +349,10 @@ impl Reader<'_> {
                 continue;
             }
             // `case Mode of ... exit(..) ... end; Error(..)`: the guard for a value no branch lists. The path ends there.
-            if after_exiting_case && is_error(st) {
+            if let Some(global) = after_exiting_case
+                && is_error(st)
+            {
+                self.guards.push((f.object, global));
                 return Ok(Vec::new());
             }
             after_exiting_case = exiting_case(st);
@@ -456,7 +476,7 @@ impl Reader<'_> {
         }
     }
 
-    /// The branch a test of the Which against a text takes on the ask `=>` (`Which = '=>'`, `'=>' <> Which`), or
+    /// The branch a test of the Which against a text takes on the ask (`Which = '=>'`, `'=>' <> Which`), or
     /// `None` for any other condition.
     fn which_test(&self, f: &Frame, cond: &ir::Expr) -> Option<bool> {
         let ir::Expr::Binary(op @ (ir::BinOp::Eq | ir::BinOp::Ne), a, b) = bare(cond) else {
@@ -471,7 +491,7 @@ impl Reader<'_> {
             }
             _ => return None,
         };
-        let same = text == WHICH;
+        let same = text == self.ask;
         Some(if *op == ir::BinOp::Eq { same } else { !same })
     }
 
@@ -489,7 +509,11 @@ impl Reader<'_> {
                 Ok(())
             }
             ir::Place::Global(_) if self.is_rec(f, place) => Err(Unmeasured),
-            ir::Place::Global(_) | ir::Place::Field(..) => Ok(()),
+            ir::Place::Global(g) => {
+                self.written.push((f.object, *g));
+                Ok(())
+            }
+            ir::Place::Field(..) => Ok(()),
             ir::Place::Index(base, at) => {
                 for e in at {
                     match bare(e) {

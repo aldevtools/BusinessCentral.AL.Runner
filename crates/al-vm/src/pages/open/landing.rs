@@ -313,7 +313,12 @@ impl Session {
         } else {
             which
         };
-        if !host_shows_no_row && self.find_at_open(st, which, forward)? {
+        let found = if host_shows_no_row {
+            None
+        } else {
+            self.find_at_open(st, which, forward)?
+        };
+        if let Some(read_from_the_last) = found {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
             // [HP.OnInsertRecord: | H.OnInsert:]`). Not modelled: refused.
@@ -350,7 +355,7 @@ impl Session {
             }
             st.borrow_mut().cursor = Cursor::Row;
             st.borrow_mut().landing_first = true;
-            st.borrow_mut().first_row_forward_landing = forward == Forward::OnTheFirstRow;
+            st.borrow_mut().first_row_forward_landing = read_from_the_last;
             let r = self.arrive(st);
             st.borrow_mut().landing_first = false;
             st.borrow_mut().first_row_forward_landing = false;
