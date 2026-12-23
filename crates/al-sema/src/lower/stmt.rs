@@ -587,6 +587,10 @@ impl Lowerer<'_> {
             // beside it, the currency's places win (corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow
             // `0.010` with a currency of 3:3, `0.00` without one; corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_Procedure).
             (Some("1"), Some(e)) if !e.starts_with('\'') => None,
+            // A literal expression of an amount or unit amount, and no expression or a literal of types 10 and 11: the
+            // AutoFormat wins (corpus pull request 2579, FormatDecimalFieldMatrix.al, the `_DP` settings).
+            (Some("1" | "2"), Some(_)) | (Some("10" | "11"), None) => None,
+            (Some("10" | "11"), Some(e)) if e.starts_with('\'') => None,
             _ => Some(format!(
                 "Format of Decimal field {} with DecimalPlaces and an AutoFormat beside it (not pinned: only AutoFormatType = 1 \
                  with a blank AutoFormatExpression is)",
@@ -614,12 +618,29 @@ impl Lowerer<'_> {
         let (Ty::Decimal, Some(kind)) = (&f.ty, kind) else {
             return Ok(lowered);
         };
+        let prop = |n: &str| {
+            f.properties
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(n))
+                .map(|(_, v)| v.trim().to_string())
+        };
+        let expr = prop("AutoFormatExpression");
+        let literal = expr.as_deref().is_some_and(|e| e.starts_with('\''));
+        let matrix_only = prop("DecimalPlaces").is_some()
+            && match kind.as_str() {
+                "1" | "2" => literal && expr.as_deref() != Some("''"),
+                "10" | "11" => literal || expr.is_none(),
+                _ => false,
+            };
         let guard = ir::Expr::Builtin {
             id: super::call::builtin_id("System.AutoFormatWriterGuard#1")?,
             receiver: None,
-            args: vec![ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(
-                kind.parse().expect("a resolved type is a number"),
-            )))],
+            args: vec![
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(
+                    kind.parse().expect("a resolved type is a number"),
+                ))),
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(matrix_only))),
+            ],
             ret_used: true,
         };
         Ok(ir::Expr::Ternary(
@@ -666,6 +687,7 @@ impl Lowerer<'_> {
             ) {
                 (Some("1"), None) => return Some(("2:2".into(), 1)),
                 (Some("2"), Some("''")) => return Some(("2:5".into(), 0)),
+                (Some("2"), None) => return Some(("2:5".into(), 2)),
                 _ => {}
             }
         }
@@ -677,8 +699,18 @@ impl Lowerer<'_> {
         {
             return None;
         }
-        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
-            return Some((p.replace(' ', ""), 0));
+        // Beside an AutoFormat of type 1, 2, 10 or 11 the DecimalPlaces do not count (corpus pull request 2579,
+        // FormatDecimalFieldMatrix.al, the `_DP` settings). `2:` is a minimum with no maximum (the same file, `DP2_`).
+        let formatted = matches!(prop("AutoFormatType").as_deref(), Some("1" | "2" | "10" | "11"));
+        if let Some(p) = prop("DecimalPlaces").filter(|_| !formatted) {
+            let p = p.replace(' ', "");
+            let open = p.strip_suffix(':').filter(|min| min.parse::<u32>().is_ok());
+            if let Some(min) = open {
+                return Some((format!("{min}:28"), 3));
+            }
+            if digits(&p) {
+                return Some((p, 0));
+            }
         }
         let expr = prop("AutoFormatExpression");
         match prop("AutoFormatType").as_deref() {

@@ -592,15 +592,14 @@ pub(crate) fn lone_standard_format(
     Some(Err(refused()))
 }
 
-/// `text` of a Decimal field with places in standard format 0 (the default) or 9 in a positive length: right-aligned, a longer
-/// text cut (assumption `decimal-in-integer-parameter`, corpus pull request 2557 FormatDecimalFieldLengths.al:
-/// DecimalPlaces 2:5, texts `12.30`, `12.34568`, `-12.30`, `-12.34568` and `0.00`, lengths 4 to 100, formats 0, 9 and none, the same
-/// for every length source; `Fld_N12p3456789_Int_F0`: `-12.3456` in 8). The cells' texts hold digits, `.` and `-` only: a text with
-/// a thousands separator, a negative length and other formats keep `none_measured`.
+/// `text` (the length-0 text) of a Decimal field with places in standard format 0 (the default) or 9: a positive length
+/// right-aligns it and cuts a longer text, a negative length leaves it as it is, thousands separators included (assumption
+/// `decimal-in-integer-parameter`: corpus pull request 2557 FormatDecimalFieldLengths.al, and corpus pull request 2579 FormatDecimalFieldMatrix.al over 40
+/// property settings of DecimalPlaces and AutoFormat, the same for every length source). Other formats keep `none_measured`.
 pub(crate) fn decimal_field_places(text: String, standard: i32, length: i32) -> Result<String, FormatFail> {
-    if matches!(standard, 0 | 9) && length > 0 && text.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-')) {
+    if matches!(standard, 0 | 9) && length != 0 {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
-        return Ok(align_cut(text, length));
+        return Ok(if length > 0 { align_cut(text, length) } else { text });
     }
     none_measured("a Decimal field with places", text, length)
 }

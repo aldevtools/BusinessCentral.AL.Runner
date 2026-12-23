@@ -29,6 +29,21 @@ pub(crate) fn format(ctx: &mut dyn Ctx, args: &[Value], expr: &str) -> Result<Va
         Some(Value::Integer(n)) => Some(*n),
         Some(_) => None,
     };
+    // A length in formats 0 and 9: the text without it, then the field's length rule; a blank expression formats the plain
+    // Decimal with the length (corpus pull request 2579, FormatDecimalFieldMatrix.al `AF11_Va`, `AF11_Bl`).
+    if let (Some(len @ (..=-1 | 1..)), Some(number @ (0 | 9))) = (int(1), int(2)) {
+        if expr.trim().is_empty() {
+            let plain =
+                lookup("System.Format#1").ok_or_else(|| Signal::unsupported("System.Format#1 not registered"))?;
+            let mut a = [args[0].clone(), Value::Integer(len), Value::Integer(number)];
+            return plain(ctx, None, &mut a);
+        }
+        let bare = [args[0].clone(), Value::Integer(0), Value::Integer(number)];
+        let Value::Text(text) = format(ctx, &bare, expr)? else {
+            return refuse(format!("Format of an AutoFormatType 11 field gave no text (`{expr}`)"));
+        };
+        return crate::native::places_in_length(text.to_string(), number, len);
+    }
     let (Some(0), Some(number)) = (int(1), int(2)) else {
         return refuse(format!(
             "Format of an AutoFormatType 11 field with a length or a format that is no number (the format string `{expr}`)"

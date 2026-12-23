@@ -26,6 +26,7 @@ mod error;
 mod error_fns;
 mod format_field_codes;
 mod format_fns;
+pub(crate) use format_fns::places_in_length;
 mod messages;
 mod registry;
 mod session_fns;

@@ -86,11 +86,11 @@ NB10643 Format Zero And Amount::Fld_Amt1_Neg	ASSUMED decimal-in-integer-paramete
 NB10643 Format Zero And Amount::Fld_Amt1_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	29
 NB10643 Format Zero And Amount::Fld_Amt1_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	28
 NB10643 Format Zero And Amount::Fld_Amt1_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)	29
-NB10643 Format Zero And Amount::Fld_Amt1_Zero	REFUSED Format of an amount field (AutoFormatType 1 without AutoFormatExpression)	28
-NB10643 Format Zero And Amount::Fld_Amt1_Zero	REFUSED Format of an amount field (AutoFormatType 1 without AutoFormatExpression)	29
-NB10643 Format Field Places::Fld_Cust10_Neg	ASSUMED decimal-in-integer-parameter,ran-after-refused-step (corpus pull request 2557)
-NB10643 Format Field Places::Fld_Cust10_Pos	ASSUMED decimal-in-integer-parameter,ran-after-refused-step (corpus pull request 2557)
-NB10643 Format Field Places::Fld_Cust10_Zero	ASSUMED decimal-in-integer-parameter,ran-after-refused-step (corpus pull request 2557)
+NB10643 Format Zero And Amount::Fld_Amt1_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Zero And Amount::Fld_Amt1_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Places::Fld_Cust10_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Places::Fld_Cust10_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Places::Fld_Cust10_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
 NB10643 Format Field Places::Fld_DP00_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_DP00_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_DP00_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
@@ -103,3 +103,19 @@ NB10643 Format Field Places::Fld_DP22_Zero	ASSUMED decimal-in-integer-parameter 
 NB10643 Format Field Places::Fld_DP35_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_DP35_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
 NB10643 Format Field Places::Fld_DP35_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2557)
+NB10643 Format Field Matrix::Amt1_Format9_Whole	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Blank10_DP_Ignored	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Comma_Text	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Custom10_DP_Ignored	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Custom11_Length	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::FormatString_Length	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Negative_Length	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Open_KeepsDigits	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Open_Maximum	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Unit_NoExpr_PadsToTwo	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Matrix::Unit_NoExpr_WithDP	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Places::Fld_Unit2_Neg	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Field Places::Fld_Unit2_Pos	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Unmeasured::Format_DecField_Grouped_Length20	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Unmeasured::Format_DecField_NegativeLength	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
+NB10643 Format Zero And Amount::Fld_Unit2_Zero	ASSUMED decimal-in-integer-parameter (corpus pull request 2579)
