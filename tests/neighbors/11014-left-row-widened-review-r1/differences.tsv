@@ -1,8 +1,0 @@
-# key	entry
-# Assumed: the probe of corpus branch p1220-probe-sales-prices-shape (no pull request yet: no-open-probe:SalesPricesShape); cell in the test name.
-# Every other test of this app is refused on main and on head (a shape without a cell keeps main's answer): no row.
-N11014R Tests::CrossApp_ExtOpenAndCurr_B_G1	ASSUMED list-left-row-settle-widened,ran-after-refused-step
-N11014R Tests::CrossApp_X1_B_G1	ASSUMED list-left-row-settle-widened,ran-after-refused-step
-N11014R Tests::EditableFalseInGetCurr_B_G9	ASSUMED list-left-row-settle-widened,ran-after-refused-step
-N11014R Tests::EditableFalseInValidate_B_G9	ASSUMED list-left-row-settle-widened,ran-after-refused-step
-N11014R Tests::KeyFilterOnOpenPage_B_G1	ASSUMED list-left-row-settle-widened,ran-after-refused-step

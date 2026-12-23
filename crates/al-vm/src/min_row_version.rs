@@ -29,6 +29,8 @@ pub(crate) struct IsoMin {
     unpinned: bool,
 }
 
+use al_builtins::assumptions::Assumption;
+
 impl IsoMin {
     /// Holds what a new session holds (`install_left.rs`): no value taken.
     pub(crate) fn as_new(&self) -> bool {
@@ -37,16 +39,21 @@ impl IsoMin {
 }
 
 impl Session {
+    /// The first row version after the committed ones, where the committed ones are known.
+    fn first_row_version_after_commit(&self) -> Option<i64> {
+        ((self.engine.test_data.is_none() || self.restored_row_version > 0) && self.tx.committed_row_version > 0)
+            .then(|| self.tx.committed_row_version + 1)
+    }
+
     /// The value LastUsedRowVersion() + 1 when nothing uncommitted stands in the way: no write transaction is open, every
     /// row version handed out is committed, and the last row version of the test data is known (a configuration package
     /// or a `.bacpac` may hold rows that sort after the session's own). With no row version handed out yet
     /// LastUsedRowVersion() reports 1 while the first row gets 1: no value.
     fn min_row_version_now(&self) -> Option<i64> {
-        ((self.engine.test_data.is_none() || self.restored_row_version > 0)
-            && self.tx.committed_row_version > 0
-            && self.tx.phase != crate::transactions::TxPhase::Write
-            && self.tx.committed_row_version == self.next_row_version)
-            .then(|| self.tx.committed_row_version.max(1) + 1)
+        self.first_row_version_after_commit().filter(|_| {
+            self.tx.phase != crate::transactions::TxPhase::Write
+                && self.tx.committed_row_version == self.next_row_version
+        })
     }
 
     /// The test runner starts the tests of a test codeunit (TestIsolation = Codeunit, or RequiredTestIsolation = Function on
@@ -127,6 +134,15 @@ impl Session {
         // pins the bounds 0 <= value <= LastUsedRowVersion() + 1 only.
         if self.tx.phase == crate::transactions::TxPhase::Write || self.tx.last_commit_wrote || self.tx.open.locks.any()
         {
+            // While the company opens BC answers there: a subscriber after another one's LockTable or Insert, or after a
+            // Commit of writes, reads a positive value (corpus-pr2501:"LT COS Tests", assumption
+            // `company-open-pending-transaction`).
+            if self.opening_company {
+                if let Some(v) = self.first_row_version_after_commit() {
+                    al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
+                    return Ok(Value::BigInteger(v));
+                }
+            }
             return unsupported(
                 "Database.MinimumActiveRowVersion in a write transaction or after a Commit that made writes durable (the exact value is not pinned; probe wanted)",
             );

@@ -24,12 +24,14 @@
 //! `run.rs`). Entry points: `SetModel::compose`, `Session::assign_permission_set`, `permission_gate`,
 //! `permissions_lowered_at_end`.
 
+use crate::globaltriggers::GlobalOp;
 use crate::{Engine, Session};
 
 // The permission cells corpus:"LT PC Probes" and corpus:"LT IA Inherent Lower Case" pin, a child of this module.
 mod permission_probed;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
+use permission_probed::grant::Calc;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -637,6 +639,17 @@ pub(crate) enum Op {
 }
 
 impl Op {
+    /// The word of BC's texts and codes (`IndirectRead`, `DB:ClientReadDenied`).
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Op::Read => "Read",
+            Op::Insert => "Insert",
+            Op::Modify => "Modify",
+            Op::Delete => "Delete",
+            Op::Execute => "Execute",
+        }
+    }
+
     /// The permission in plain words, for messages.
     fn describe(self) -> &'static str {
         match self {
@@ -852,15 +865,17 @@ impl Session {
     ///
     /// The license caps what the sets allow (ADR-062 amendment 1 point 5): an access the sets allow goes on to
     /// [`Session::license_verdict`] when the license limits some table (license_ceiling.rs).
-    fn permission_verdict(&mut self, access: Access, target: Option<usize>, flowfield: bool) -> Verdict {
-        match self.sets_verdict(access, target, flowfield) {
-            Verdict::Allow if self.engine.license_caps() => self.license_verdict(access, target, flowfield),
+    fn permission_verdict(&mut self, access: Access, target: Option<usize>, calc: Calc) -> Verdict {
+        match self.sets_verdict(access, target, calc) {
+            Verdict::Allow if self.engine.license_caps() => {
+                self.license_verdict(access, target, calc == Calc::FlowField)
+            }
             v => v,
         }
     }
 
     /// The permission sets' part of [`Session::permission_verdict`]: Allow in an unrestricted session.
-    fn sets_verdict(&mut self, access: Access, target: Option<usize>, flowfield: bool) -> Verdict {
+    fn sets_verdict(&mut self, access: Access, target: Option<usize>, calc: Calc) -> Verdict {
         let Some(caller) = self.permission_caller.or_else(|| self.frames.last().copied()) else {
             return Verdict::Allow;
         };
@@ -917,14 +932,14 @@ impl Session {
                 None => {}
             }
         }
-        // The indirect letters of attributes on the stack: (levels, frame index), read once the object grant is known.
-        let mut letters: Vec<(Levels, usize)> = Vec::new();
+        // The attributes on the stack with a lower-case letter for this access, read once the object grant is known.
+        let mut lower: Vec<(Levels, usize)> = Vec::new();
         for (i, (&object, frame)) in self.frames.iter().zip(&self.call_stack).enumerate() {
             for g in model.inherent_of(&engine, object, frame.routine).iter() {
                 match g {
                     Ok(Some((k, id, l))) if *k == access.kind && *id == access.id => {
                         if l[p] == 2 {
-                            letters.push((*l, i));
+                            lower.push((*l, i));
                         } else {
                             u = merge(u, l[p]);
                         }
@@ -939,39 +954,22 @@ impl Session {
         }
         // The object grant `G`: the caller's own `Permissions` property (pin 4: corpus:"LT Y19 Perm Composition"/Y19_P7_FrameRule, the frame's
         // object only). Code of an extension object: below.
-        let grant = if flowfield {
-            true
-        } else if o.kind.extended().is_some() {
-            // The shapes corpus:"LT PC Probes" pins (`permissions/permission_probed/extension_code.rs`).
-            match self.extension_code_grant(access, caller) {
-                Some(g) => g,
-                None => {
-                    return Verdict::Refuse(format!(
-                        "the code of {} {} makes an access the assigned permission sets do not grant directly; which Permissions property covers an extension object's code is not pinned (ADR-062)",
-                        o.kind, o.name
-                    ));
-                }
-            }
-        } else {
-            match &*model.object_grants(&engine, caller) {
-                Ok(c) => c.level_of(access.kind, access.id, p) != 0,
-                Err(why) => {
-                    return Verdict::Refuse(format!(
-                        "the Permissions property of {} {} is not read: {why}",
-                        o.kind, o.name
-                    ));
-                }
-            }
+        // A CalcFields or CalcSums needs none (corpus:"LT Y24 Perm Reads" for a FlowField; corpus PR 2487 for CalcSums).
+        let grant = match calc {
+            Calc::FlowField | Calc::Sums => true,
+            _ => match self.object_grant_of(access, caller) {
+                Ok(g) => g,
+                Err(why) => return Verdict::Refuse(why),
+            },
         };
-        // An indirect letter in the shape corpus:"LT IA Inherent Lower Case" pins gives the indirect level (`permission_probed/inherent_letter.rs`).
-        let u_before = u;
-        for (l, i) in letters {
-            if self.inherent_letter_measured(access, l, i, caller, target, u_before, grant) {
-                u = merge(u, 2);
-            } else {
-                unpinned = Some("an indirect [InherentPermissions] attribute".into());
+        // A lower-case letter raises a blank level to indirect (`permission_probed/inherent_letter.rs`).
+        if u == 0 && assumed != 2 && !lower.is_empty() {
+            match self.lower_case_level(access, &lower, caller, target, grant, calc == Calc::Sums) {
+                Ok(level) => u = level,
+                Err(why) => unpinned = Some(why.into()),
             }
         }
+        let letter_beside_level = !lower.is_empty() && (assumed == 2 || eff.level(access) == 2);
         let decision = match decide(u, grant) {
             Decision::Deny { .. } if assumed != 0 && decide(merge(u, assumed), grant) == Decision::Allow => {
                 assume(Assumption::InherentPermissionsIndirectAndObjects);
@@ -980,7 +978,12 @@ impl Session {
             d => d,
         };
         match decision {
-            Decision::Allow => Verdict::Allow,
+            Decision::Allow => {
+                if calc == Calc::Sums && self.object_grant_of(access, caller) != Ok(true) {
+                    assume(Assumption::InherentPermissionsLowerCaseLetters);
+                }
+                Verdict::Allow
+            }
             Decision::Deny { .. } if unpinned.is_some() => Verdict::Refuse(format!(
                 "a permission denial ({}) where an inherent permission is not read: {}",
                 access.describe(),
@@ -991,7 +994,13 @@ impl Session {
                 access.describe(),
                 eff.why_incomplete.join("; ")
             )),
-            Decision::Deny { indirect } => Verdict::Deny { indirect, by: caller },
+            Decision::Deny { indirect } => {
+                // Cells of corpus PR 2487: the sets' own level and a lower-case letter are both indirect.
+                if letter_beside_level {
+                    assume(Assumption::InherentPermissionsLowerCaseLetters);
+                }
+                Verdict::Deny { indirect, by: caller }
+            }
         }
     }
 
@@ -1033,7 +1042,7 @@ impl Session {
             if op == Op::Read && ALWAYS_READABLE.contains(&id) {
                 continue;
             }
-            match self.permission_verdict(Access { kind: 0, id, op }, Some(object), false) {
+            match self.permission_verdict(Access { kind: 0, id, op }, Some(object), Calc::No) {
                 Verdict::Allow => {}
                 Verdict::Refuse(why) => refused = refused.or(Some(why)),
                 Verdict::Deny { .. } if temporary => {
@@ -1155,7 +1164,7 @@ impl Session {
         if access.kind < 0 {
             return Verdict::Allow;
         }
-        self.permission_verdict(access, Some(object), false)
+        self.permission_verdict(access, Some(object), Calc::No)
     }
 
     /// Execute on `object`, used by code of another object (Codeunit.Run, a report run, XmlPort.Export, Query.Open, a call on a
@@ -1370,7 +1379,7 @@ impl Session {
             id,
             op: Op::Read,
         };
-        match self.permission_verdict(access, Some(table), true) {
+        match self.permission_verdict(access, Some(table), Calc::FlowField) {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             Verdict::Deny { .. } if self.permission_page_calc => Err(Signal::unsupported(unpinned_denial(
@@ -1402,7 +1411,8 @@ impl Session {
                         "a FlowField over an empty source table; Y24PermReads.al pins it with rows",
                     )));
                 }
-                Err(self.denial_error(access, "IndirectRead", "Read", by))
+                let denied = Err(self.denial_error(access, "IndirectRead", "Read", by));
+                self.in_other_company(rec, access, true, denied)
             }
         }
     }
@@ -1461,7 +1471,7 @@ impl Session {
             id,
             op: Op::Read,
         };
-        match self.permission_verdict(access, Some(table), true) {
+        match self.permission_verdict(access, Some(table), Calc::FlowField) {
             Verdict::Allow => Ok(false),
             Verdict::Refuse(why) if self.shadow_active => {
                 self.shadow_note("unknown", "flowfield page control", &why);
@@ -1510,7 +1520,7 @@ impl Session {
             if ALWAYS_READABLE.contains(&id) {
                 continue;
             }
-            match self.permission_verdict(access, Some(table), false) {
+            match self.permission_verdict(access, Some(table), Calc::No) {
                 Verdict::Allow => {}
                 Verdict::Refuse(why) => return Err(Signal::unsupported(why)),
                 Verdict::Deny { indirect, by } => {
@@ -1568,13 +1578,21 @@ impl Session {
         }
         // The reads the runtime makes for a running xmlport count as the xmlport's.
         self.permission_caller = if from_al { None } else { self.permission_run_object };
-        let verdict = self.permission_verdict(access, Some(object), false);
+        let calc = if method == al_builtins::record_op::RecordOp::CalcSums {
+            Calc::Sums
+        } else {
+            Calc::No
+        };
+        let verdict = self.permission_verdict(access, Some(object), calc);
         self.permission_caller = None;
         match verdict {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             Verdict::Deny { by, .. } if let Some(close) = self.extension_page_denial(access, by) => Err(close),
-            Verdict::Deny { indirect, by } => self.write_denied(method, rec, args, access, indirect, by, caller),
+            Verdict::Deny { indirect, by } => {
+                let denied = self.write_denied(method, rec, args, access, indirect, by, caller);
+                self.in_other_company(rec, access, indirect, denied)
+            }
         }
     }
 
@@ -1587,8 +1605,8 @@ impl Session {
     /// filter that matches no row: `permission_bulk_no_match.rs`), RecordRef writes the same (Y19_P6_RecordRef),
     /// trigger writes (Y19_P3_*);
     /// `Indirect<Op>` when the code's object grants the access (Y19_P4_IndirectDeleteAndModify, corpus:"LT P116 Indirect"/P116_CodeunitWithPermissionsProperty, corpus:"LT P116 Indirect"/P116_CodeunitWithoutPermissionsProperty);
-    /// `<app>` the app of the code (corpus:"LT Y19 Perm Cross App"). DeleteAll and ModifyAll without triggers on an empty table raise
-    /// nothing (corpus:"LT P116 Mock Basics"/P116_ReadOnlySet). A read of a system table: `permission_system_table_reads.rs` in its measured
+    /// `<app>` the app of the code (corpus:"LT Y19 Perm Cross App"). DeleteAll and ModifyAll on an empty table raise nothing
+    /// (without triggers corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, else assumed). A read of a system table: `permission_system_table_reads.rs` in its measured
     /// shape, else the refusal.
     #[allow(clippy::too_many_arguments)]
     fn write_denied(
@@ -1636,18 +1654,30 @@ impl Session {
             }
             return self.read_denied(method, rec, args, access, indirect, by, caller);
         }
-        let word = match access.op {
-            Op::Insert => "Insert",
-            Op::Modify => "Modify",
-            Op::Delete => "Delete",
-            _ => return refuse("ADR-062 section 2"),
-        };
+        if !matches!(access.op, Op::Insert | Op::Modify | Op::Delete) {
+            return refuse("ADR-062 section 2");
+        }
+        let word = access.op.word();
+        // With database events on, BC raises the event before the denial of a write that touches no row or an existing
+        // key (corpus PR 2487). The gate raises none, so it refuses that write.
         match method {
             R::Insert if self.row_exists(rec)? => {
-                return refuse("an Insert of a key that exists (which error comes first is not pinned)");
+                let t = self.table(rec)?;
+                let triggers = !matches!(args, [] | [Value::Boolean(false)]);
+                let global = self.global_enabled(&t, GlobalOp::Insert)?;
+                self.row_state_write_denial(access, caller, triggers || global)?;
             }
+            // Rename's arguments are the new key: it has no RunTrigger.
             R::Modify | R::Delete | R::Rename if !self.row_exists(rec)? => {
-                return refuse("on a row that does not exist (which error comes first is not pinned)");
+                let t = self.table(rec)?;
+                let triggers = method != R::Rename && matches!(args, [Value::Boolean(true)]);
+                let op = match method {
+                    R::Modify => GlobalOp::Modify,
+                    R::Delete => GlobalOp::Delete,
+                    _ => GlobalOp::Rename,
+                };
+                let global = self.global_enabled(&t, op)?;
+                self.row_state_write_denial(access, caller, triggers || global)?;
             }
             R::Insert | R::Modify | R::Delete | R::Rename => {}
             R::ModifyAll | R::DeleteAll => {
@@ -1659,24 +1689,66 @@ impl Session {
                     R::ModifyAll => args.len() > 2 && matches!(args.last(), Some(Value::Boolean(true))),
                     _ => matches!(args.last(), Some(Value::Boolean(true))),
                 };
+                let op = if method == R::ModifyAll {
+                    GlobalOp::Modify
+                } else {
+                    GlobalOp::Delete
+                };
                 if rows == 0 {
-                    return if triggers {
-                        refuse("on an empty table with triggers (TestMockBasics.al:47-50 pins it without)")
-                    } else {
-                        Ok(())
-                    };
+                    // Over an empty table BC raises nothing without Read, also row by row and with RunTrigger (corpus PR
+                    // 2487). Without either, corpus:"LT P116 Mock Basics"/P116_ReadOnlySet pins it.
+                    if triggers && (indirect || caller != crate::permission_bulk_no_match::RecordCaller::Record) {
+                        return refuse(
+                            "on an empty table with triggers, through a RecordRef or with the object's Permissions",
+                        );
+                    }
+                    if triggers || self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)? {
+                        assume(Assumption::InherentPermissionsLowerCaseLetters);
+                    }
+                    return Ok(());
                 }
                 let filters = rec.borrow().filters.clone();
                 let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
                     .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
+                // A bulk write that goes row by row reads first, so over no row it raises a denied read and nothing
+                // else: a subscriber of the table's events (also an unbound manual one), the table's trigger with
+                // RunTrigger, or database events on (corpus PR 2487).
+                if matching == 0 && (self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)?) {
+                    self.row_state_write_denial(access, caller, false)?;
+                    let read = self.permission_gate_record(R::Count, rec, &[], caller);
+                    // In a TryFunction whose result is used, no cell says whether this raises the read denial or the
+                    // write error.
+                    let name = method.name().to_ascii_uppercase();
+                    if matches!(read, Err(Signal::Error(_))) && self.gate_used_try_write(&name).is_err() {
+                        return refuse(
+                            "a row-by-row bulk write over no matching row without Read in a used TryFunction",
+                        );
+                    }
+                    return read;
+                }
                 if matching == 0 && !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
-                    return refuse(
-                        "with a filter that matches no row of a table with rows, in a shape no probe measured \
-                         (record/Y19PermWrites.al:294-307 and record/Y19PermNoMatchShapes.al pin some)",
-                    );
+                    self.row_state_write_denial(access, caller, triggers)?;
                 }
             }
+            // Truncate of an empty table raises nothing (corpus PR 2487).
+            R::Truncate if self.truncates_empty_table(rec, caller)? => return Ok(()),
+            // A denied Truncate of a table with rows raises the text of a denied Delete, through a Record or a RecordRef,
+            // whether its filters select a row or not (corpus PR 2487).
+            R::Truncate => assume(Assumption::InherentPermissionsLowerCaseLetters),
             _ => return refuse("ADR-062 section 2"),
+        }
+        // A write in a TryFunction whose result is used raises TryFunctionWrite before the permission check; a Truncate
+        // there has its own error (corpus PR 2487).
+        match method {
+            R::Truncate => self.gate_truncate_try_function()?,
+            _ => self
+                .gate_used_try_write(&method.name().to_ascii_uppercase())
+                // The write error replaces the permission denial (corpus PR 2487).
+                .inspect_err(|e| {
+                    if matches!(e, Signal::Error(_)) {
+                        assume(Assumption::InherentPermissionsLowerCaseLetters);
+                    }
+                })?,
         }
         let heads = self.engine.program.objects.heads();
         let name = &heads[rec.borrow().table as usize].name;
@@ -1701,6 +1773,33 @@ impl Session {
         ))
     }
 
+    fn bulk_goes_by_row(
+        &self,
+        t: &al_data::TableDef,
+        method: al_builtins::record_op::RecordOp,
+        run_trigger: bool,
+    ) -> bool {
+        use al_builtins::record_op::RecordOp as R;
+        let (events, trigger) = match method {
+            R::ModifyAll => (["onbeforemodifyevent", "onaftermodifyevent"], "OnModify"),
+            _ => (["onbeforedeleteevent", "onafterdeleteevent"], "OnDelete"),
+        };
+        events
+            .iter()
+            .any(|e| self.engine.events.is_subscribed(t.object as usize, e))
+            || (run_trigger && self.table_trigger(t, trigger).is_some())
+    }
+
+    /// The name of the table object with id `id`, as BC's texts name it.
+    pub(crate) fn table_name_of_id(&self, id: u32) -> &str {
+        let heads = self.engine.program.objects.heads();
+        heads
+            .iter()
+            .find(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(id))
+            .map(|o| o.name.as_str())
+            .unwrap_or_default()
+    }
+
     /// BC's permission error: `text_word` in the message (`Read`, `IndirectRead`, `Insert`, ...), `code_word` in the code
     /// (`DB:Client<code_word>Denied`); `by` is the object whose code makes the access (its app names the error).
     pub(crate) fn denial_error(&self, access: Access, text_word: &str, code_word: &str, by: usize) -> Signal {
@@ -1715,11 +1814,7 @@ impl Session {
             ));
         }
         let heads = self.engine.program.objects.heads();
-        let name = heads
-            .iter()
-            .find(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(access.id))
-            .map(|o| o.name.as_str())
-            .unwrap_or_default();
+        let name = self.table_name_of_id(access.id);
         let app = self
             .engine
             .program
@@ -1764,8 +1859,7 @@ impl Session {
     ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
     /// - on an empty table nothing raises a permission error and the method answers as usual.
     ///
-    /// A method that finds no row on a table that has rows: [`Session::read_no_match`]. A Next and an indirect CalcSums are not
-    /// pinned: they refuse.
+    /// A method that finds no row on a table that has rows: [`Session::read_no_match`].
     #[allow(clippy::too_many_arguments)]
     fn read_denied(
         &mut self,
@@ -1816,7 +1910,7 @@ impl Session {
             let found = al_data::Store::get(&*self.store_for(rec)?, &cx, &t, &pk)
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             return if found.is_some() {
-                Err(self.read_denial(method, access, indirect, by))
+                Err(self.read_denial(method, args, access, indirect, by))
             } else {
                 Ok(())
             };
@@ -1841,7 +1935,7 @@ impl Session {
             let found = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             return if found > 0 && *g != [0; 16] {
-                Err(self.read_denial(method, access, indirect, by))
+                Err(self.read_denial(method, args, access, indirect, by))
             } else {
                 Ok(())
             };
@@ -1853,7 +1947,7 @@ impl Session {
         };
         if method == R::Find && exact {
             return if self.row_exists(rec)? {
-                Err(self.read_denial(method, access, indirect, by))
+                Err(self.read_denial(method, args, access, indirect, by))
             } else if self.key_is_blank(rec, &t)? {
                 // A blank key finds no row and raises nothing (corpus:"LT AE Dependency Reads" `Customer_find_eq`).
                 Ok(())
@@ -1867,24 +1961,45 @@ impl Session {
         }
         let n = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
+        // A CalcSums is denied whether a row matches or not (corpus PR 2487).
+        if method == R::CalcSums {
+            // The matrix has the level from permission sets and attributes. Where the sets allow and the license caps the
+            // read, no cell has the answer: main's refusal.
+            if matches!(
+                self.sets_verdict(access, Some(t.object as usize), Calc::Sums),
+                Verdict::Allow
+            ) {
+                return refuse(
+                    "a read shape other than a CalcSums the permission sets deny (the license denies this one)",
+                );
+            }
+            // Main raised this with a matching row, by code without the grant.
+            if n == 0 || self.object_grant_of(access, by) == Ok(true) {
+                assume(Assumption::InherentPermissionsLowerCaseLetters);
+            }
+            return Err(self.denial_error(access, "IndirectRead", "Read", by));
+        }
         if n == 0 {
             // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`).
             if method == R::FindFirst {
                 return Err(self.read_denial_no_match(access, indirect, by));
             }
-            return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
+            let answer = self.read_no_match(method, rec, args, access, indirect, by, caller, total);
+            return match answer {
+                Err(Signal::Unsupported(refusal)) => self
+                    .probed_no_row_read(method, rec, args, access, indirect, by, caller)
+                    .unwrap_or(Err(Signal::Unsupported(refusal))),
+                answer => answer,
+            };
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).
             R::Next if !filters.is_empty() || !self.key_is_blank(rec, &t)? => {
                 refuse("Next on a record with a filter or a position")
             }
-            R::Next => Err(self.read_denial(method, access, indirect, by)),
+            R::Next => Err(self.read_denial(method, args, access, indirect, by)),
             R::Find | R::FindFirst | R::FindLast | R::FindSet | R::Count | R::CountApprox | R::IsEmpty => {
-                Err(self.read_denial(method, access, indirect, by))
-            }
-            R::CalcSums if !indirect && self.session_read_level(access) == 0 => {
-                Err(self.denial_error(access, "IndirectRead", "Read", by))
+                Err(self.read_denial(method, args, access, indirect, by))
             }
             _ => refuse("a read shape other than the ones Y24PermReads.al pins"),
         }
@@ -1919,12 +2034,6 @@ impl Session {
         }
         self.permission_from_al = self.permission_checks();
         self.record_op(al_builtins::record_op::RecordOp::Count, rec, &mut [])
-    }
-
-    /// The level the assigned sets give `access` before inherent permissions and object grants.
-    fn session_read_level(&self, access: Access) -> u8 {
-        // An unrestricted session (checked only for the license) holds Yes from its sets.
-        self.permissions.as_ref().map_or(1, |e| e.level(access))
     }
 
     /// Whether every field of `rec`'s primary key holds its blank value.
