@@ -89,6 +89,26 @@ fn an_element_of_a_returned_array_runs_for_every_measured_shape() {
             "exit(Format(S.G()[2][3]))",
             "23",
         ),
+        (
+            "procedure G() R: array[2] of Code[10] begin R[2] := 'b'; end;",
+            "exit(S.G()[2])",
+            "B",
+        ),
+        (
+            "procedure G() R: array[2] of Option A,B,C begin R[2] := 2; end;",
+            "exit(Format(S.G()[2], 0, 9))",
+            "2",
+        ),
+        (
+            "procedure G() R: array[2] of Time begin R[2] := 010000T; end;",
+            "exit(Format(S.G()[2], 0, 9))",
+            "01:00:00",
+        ),
+        (
+            "procedure G() R: array[2] of JsonObject begin R[2].Add('n', 1); end;",
+            "exit(Format(S.G()[2].Contains('n'), 0, 9))",
+            "true",
+        ),
     ] {
         let src = format!(
             "codeunit 50101 Src {{ {members} }}
@@ -114,7 +134,7 @@ fn an_index_past_the_end_of_a_returned_array_raises_the_index_error_after_the_pr
 }
 
 // An index that calls a procedure, with or without parentheses, and any number of dimensions (corpus PR 2367,
-// ReturnedArrayIndexCall.al): the receiver runs first, then the index, then the element is read off the array as it is then
+// ReturnedArrayElement.al; corpus PR 2543, ReturnedArrayIndexCall.al): the receiver runs first, then the index, then the element is read off the array as it is then
 // (live for `exit(Global)`, the value at return for a named result).
 #[test]
 fn an_index_call_and_any_number_of_dimensions_read_the_measured_element() {
@@ -143,13 +163,13 @@ fn an_element_of_any_other_returned_array_is_refused() {
             "procedure G(): array[2, 3] of Integer begin end;",
             "exit(Format(ArrayLen(S.G()[2])))",
         ),
-        ("procedure G(): array[2] of Code[10] begin end;", "exit(S.G()[1])"),
-        ("procedure G(): array[2] of Text begin end;", "exit(S.G()[1])"),
-        ("procedure G(): array[2] of Option begin end;", "exit(Format(S.G()[1]))"),
-        ("procedure G(): array[2] of Time begin end;", "exit(Format(S.G()[1]))"),
         (
-            "procedure G(): array[2] of JsonObject begin end;",
-            "S.G()[1].Add('a', 1); exit('')",
+            "procedure G(): array[2] of BigText begin end;",
+            "exit(Format(S.G()[1].Length))",
+        ),
+        (
+            "procedure G(): array[2] of RecordRef begin end;",
+            "exit(Format(S.G()[1].Number))",
         ),
         (
             "procedure G(): array[3] of Integer begin end;",

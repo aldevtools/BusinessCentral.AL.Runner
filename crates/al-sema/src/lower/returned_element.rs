@@ -38,7 +38,7 @@ impl Lowerer<'_> {
 
     /// `Call()[i]`, `Call()[i, j]` and `Call()[i][j]`: an element of the array a procedure returns (al-runner issue 9890). A call
     /// result is not a place, so the array is evaluated and the element read off it. What BC does is measured by corpus
-    /// pull requests 2367 (`ReturnedArrayElement.al`) and NEWPR (`ReturnedArrayTypes.al`); two cells are pinned (`is_pinned_returned_element`), the rest runs through
+    /// pull requests 2367 (`ReturnedArrayElement.al`) and 2543 (`ReturnedArrayIndexCall.al`, `ReturnedArrayTypes.al`); two cells are pinned (`is_pinned_returned_element`), the rest runs through
     /// the assumption `returned-array-element`. The shape, each fact by equality with the cells:
     /// - the call is a call of a procedure of a codeunit, an interface or a table (a variable, a parameter, an array element,
     ///   `this`, the object's own call, a call result and a record method are all measured, so the receiver is not read);

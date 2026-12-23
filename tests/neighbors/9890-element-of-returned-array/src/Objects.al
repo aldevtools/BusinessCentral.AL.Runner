@@ -148,10 +148,57 @@ codeunit 50300 "R Provider"
 
     procedure GetJson() Result: array[2] of JsonObject
     begin
+        Result[2].Add('n', 2);
     end;
 
     procedure GetRecs() Result: array[2] of Record "R Row"
     begin
+        Result[1].Id := 5;
+        Result[2].Id := 6;
+    end;
+
+    procedure BumpText(): Integer
+    begin
+        Texts[2] := 'zz';
+        exit(2);
+    end;
+
+    procedure BumpDecimal(): Integer
+    begin
+        Decs[2] := 9.125;
+        exit(2);
+    end;
+
+    procedure BumpBoolean(): Integer
+    begin
+        Bools[2] := false;
+        exit(2);
+    end;
+
+    procedure BumpDate(): Integer
+    begin
+        Dates[2] := 20090909D;
+        exit(2);
+    end;
+
+    procedure CopiedTexts() Result: array[2] of Text[10]
+    begin
+        CopyArray(Result, Texts, 1);
+    end;
+
+    procedure CopiedDecimals() Result: array[2] of Decimal
+    begin
+        CopyArray(Result, Decs, 1);
+    end;
+
+    procedure CopiedBooleans() Result: array[2] of Boolean
+    begin
+        CopyArray(Result, Bools, 1);
+    end;
+
+    procedure CopiedDates() Result: array[2] of Date
+    begin
+        CopyArray(Result, Dates, 1);
     end;
 
     procedure GetIntsNamedExit() Result: array[3] of Integer
@@ -879,6 +926,58 @@ codeunit 50310 "R Tests"
         CheckError();
     end;
 
+    [Test]
+    procedure RecordElementField()
+    var
+        P: Codeunit "R Provider";
+    begin
+        Check(P.GetRecs()[2].Id, 6);
+        Check(P.GetRecs()[P.Next()].Id, 5);
+    end;
+
+    [Test]
+    procedure JsonElement()
+    var
+        P: Codeunit "R Provider";
+    begin
+        if not P.GetJson()[2].Contains('n') then Error('json');
+        P.GetJson()[1].Add('a', 1);
+        if P.GetJson()[1].Contains('a') then Error('a copy is made per call');
+    end;
+
+    [Test]
+    procedure CodeElement()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        if P.GetCodes()[2] <> 'B' then Error('code');
+    end;
+
+    [Test]
+    procedure IndexCallTextDecimalBooleanDateLive()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        if P.GetTexts()[P.BumpText()] <> 'zz' then Error('text');
+        if P.GetDecimals()[P.BumpDecimal()] <> 9.125 then Error('decimal');
+        if P.GetBooleans()[P.BumpBoolean()] then Error('boolean');
+        if P.GetDates()[P.BumpDate()] <> 20090909D then Error('date');
+    end;
+
+    [Test]
+    procedure IndexCallTextDecimalBooleanDateCopied()
+    var
+        P: Codeunit "R Provider";
+    begin
+        P.Seed();
+        if P.CopiedTexts()[P.BumpText()] <> 'cdefghij' then Error('text');
+        if P.CopiedDecimals()[P.BumpDecimal()] <> 2.25 then Error('decimal');
+        if not P.CopiedBooleans()[P.BumpBoolean()] then Error('boolean');
+        if P.CopiedDates()[P.BumpDate()] <> 20260202D then Error('date');
+    end;
+
     local procedure BumpCaller(var A: array[3] of Integer): Integer
     begin
         A[2] := 99;
@@ -937,31 +1036,6 @@ codeunit 50311 "R Refused Tests"
         Pg: Page "R Page";
     begin
         if Pg.GetInts()[1] <> 0 then Error('page');
-    end;
-
-    [Test]
-    procedure RecordElementField()
-    var
-        P: Codeunit "R Provider";
-    begin
-        if P.GetRecs()[1].Id <> 0 then Error('rec');
-    end;
-
-    [Test]
-    procedure JsonElementAdd()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.GetJson()[1].Add('a', 1);
-    end;
-
-    [Test]
-    procedure CodeElement()
-    var
-        P: Codeunit "R Provider";
-    begin
-        P.Seed();
-        if P.GetCodes()[2] <> 'B' then Error('code');
     end;
 
     [Test]
