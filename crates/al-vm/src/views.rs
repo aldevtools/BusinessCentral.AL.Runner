@@ -416,7 +416,7 @@ impl Session {
 
     /// `Target.CopyFilters(Source)`: the source's filters replace the target's; the target forgets the row it holds, so the next
     /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero). The target
-    /// also takes the source's filter group where [`copied_filter_group`] has it measured.
+    /// also takes the source's filter group (assumption `copy-filters-filter-group`).
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
@@ -424,12 +424,12 @@ impl Session {
         if !Rc::ptr_eq(src, rec) {
             let (filters, group) = {
                 let s = src.borrow();
-                (s.filters.clone(), copied_filter_group(&s, &rec.borrow()))
+                (s.filters.clone(), s.filter_group)
             };
             let mut r = rec.borrow_mut();
             r.filters = filters;
             r.position = None;
-            if let Some(group) = group {
+            if r.filter_group != group {
                 r.filter_group = group;
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopyFiltersFilterGroup);
             }
@@ -903,14 +903,6 @@ impl Session {
         }
         Ok(())
     }
-}
-
-/// The filter group a `CopyFilters` moves the target `dst` into (assumption `copy-filters-filter-group`): the group of `src`,
-/// whatever group either record stood in. `None` keeps the target's group: the two already agree, or both records are
-/// temporary, which no run measured.
-fn copied_filter_group(src: &RecordState, dst: &RecordState) -> Option<i32> {
-    let measured = !(src.temporary && dst.temporary);
-    (measured && src.filter_group != dst.filter_group).then_some(src.filter_group)
 }
 
 /// The parts of a view, `WORD(body)` one after the other, each word upper-cased with the text between its brackets (brackets

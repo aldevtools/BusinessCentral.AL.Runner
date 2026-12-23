@@ -115,11 +115,6 @@ impl RootRun<'_> {
             // Another app's install session begins: the group 1 filters of the one before are gone (al-vm
             // `group1_sessions.rs`). The dependency apps' per-company part runs in the session company.
             self.begin_install_session(session, app);
-            session.set_group1_install_shape(crate::install::group1_trigger_shape(
-                self.lowered,
-                !no_company,
-                (oi, ri),
-            ));
         } else {
             self.install_app = None;
         }
@@ -142,7 +137,6 @@ impl RootRun<'_> {
         };
         session.set_no_client(false);
         session.set_install_without_client(false);
-        session.end_group1_install_routine(called.is_ok());
         if is_step {
             session.set_company_build(false);
             for m in session.stop_capturing_messages() {
@@ -232,19 +226,9 @@ impl RootRun<'_> {
         skipped: &[al_vm::SkippedInstall],
         session_company: bool,
     ) -> Result<(), crate::install::Stopped> {
-        session.set_group1_install_shape(if session_company {
-            al_vm::group1_sessions::Group1InstallShape::Login(crate::login::after_login_subscribers(
-                self.lowered,
-                &session.engine.events,
-            ))
-        } else {
-            al_vm::group1_sessions::Group1InstallShape::Off
-        });
         let open = in_install_session(session, |s| {
             crate::install::company_open(self.lowered, s, skipped, true)
         });
-        session.end_group1_install_routine(open.is_ok());
-        session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
         open
     }
 
