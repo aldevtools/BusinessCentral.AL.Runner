@@ -1,7 +1,9 @@
 //! By-value copies of records and arrays (ADR-010): what a record or array passed by value, or handed to an event,
 //! StartSession or a Variant, becomes. Entry: `Session::record_by_value`.
 
+use crate::records::Dispatch;
 use crate::{Session, records};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
@@ -14,6 +16,22 @@ impl Session {
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
         Value::Record(Rc::new(RefCell::new(st)))
+    }
+
+    /// The copy a by-value Record parameter gets stands in the session company, also where the caller's record stands in
+    /// another one after ChangeCompany (assumption `by-value-session-company`). Measured: a procedure called by name, of a
+    /// codeunit or a table; every other callee keeps the caller's company (main). A subscriber's copy takes
+    /// `subscriber_view`, which does this itself. A copy of a caller that stands in the session company is not touched.
+    pub(crate) fn by_value_session_company(&self, copy: &mut RecordState, callee: usize, dispatch: Dispatch) {
+        let kind = self.engine.program.objects[callee].kind;
+        if copy.company.is_some()
+            && dispatch == Dispatch::Direct
+            && matches!(kind, al_ir::ObjKind::Codeunit | al_ir::ObjKind::Table)
+        {
+            copy.company = None;
+            copy.change_company_called = false;
+            assume(Assumption::ByValueSessionCompany);
+        }
     }
 
     /// A record passed by value is a copy (ADR-010), of an xRec of a running call with Rec's view now (`pull_xrec_view`). A
