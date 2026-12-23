@@ -13,6 +13,13 @@
   ],
   "runtime": "16.0",
   "target": "OnPrem",
-  "dependencies": [],
+  "dependencies": [
+    {
+      "id": "9a3c5e71-2b4d-4f86-a1c9-7d0e3b5f2a64",
+      "name": "Install Clock Neighbors Dep",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    }
+  ],
   "features": []
 }

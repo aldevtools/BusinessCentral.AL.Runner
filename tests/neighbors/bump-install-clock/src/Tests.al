@@ -34,6 +34,18 @@ codeunit 50329 "IC Clean Tests"
             Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
     end;
 
+    // A table only the dependency's one install routine writes: a sort on the stamp is not an assumption.
+    [Test]
+    procedure OneRoutineTable_SortOnCreatedAt()
+    var
+        Row: Record "ICD Own";
+    begin
+        Row.SetCurrentKey(SystemCreatedAt);
+        Row.FindFirst();
+        if Row.Id <> 1 then
+            Error('first row %1', Row.Id);
+    end;
+
     local procedure LoggedIn(): DateTime
     var
         ActiveSession: Record "Active Session";
@@ -184,6 +196,98 @@ codeunit 50330 "IC Clock Tests"
         Row.Get(1);
         if Row.SystemCreatedAt >= LoggedIn() then
             Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure DependencyPlainInsertInSharedTable_CreatedAt()
+    var
+        Row: Record "ICD Shared";
+    begin
+        Row.Get(100);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure CheckedInsertInDependencyTable_CreatedAt()
+    var
+        Row: Record "ICD Shared";
+    begin
+        Row.Get(1);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure OneRoutineTable_OlderThanLogin()
+    var
+        Row: Record "ICD Own";
+    begin
+        Row.Get(1);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure PlainInsertOfAnEventSubscriber_CreatedAt()
+    var
+        Row: Record "IC Subscriber Rows";
+    begin
+        Row.Get(3);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure CompanyOpenRecordRefTable_CreatedAt()
+    var
+        Row: Record "IC Open Ref";
+    begin
+        Row.Get(1);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure CompanyOpenRecordRefRow_CreatedAt()
+    var
+        Row: Record "IC Open Ref";
+    begin
+        Row.Get(3);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure CompanyOpenCopyRowsTable_CreatedAt()
+    var
+        Row: Record "IC Open Copy";
+    begin
+        Row.Get(11);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure QueryMaxOfCreatedAt()
+    var
+        MaxQuery: Query "IC Max Created";
+    begin
+        MaxQuery.Open();
+        MaxQuery.Read();
+        if MaxQuery.MaxCreated >= LoggedIn() then
+            Error('max %1, login %2', MaxQuery.MaxCreated, LoggedIn());
+    end;
+
+    [Test]
+    procedure FlowFieldMaxOfCreatedAt()
+    var
+        Host: Record "IC Flow Host";
+    begin
+        Host.Insert();
+        Host.CalcFields(MaxCreated);
+        if Host.MaxCreated >= LoggedIn() then
+            Error('max %1, login %2', Host.MaxCreated, LoggedIn());
     end;
 
     local procedure LoggedIn(): DateTime

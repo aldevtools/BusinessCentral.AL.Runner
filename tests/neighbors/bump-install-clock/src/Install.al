@@ -11,6 +11,11 @@ codeunit 50320 "IC Install First"
         OtherPart: Record "IC Other Part";
         CopySource: Record "IC Copy Source";
         OpenWritten: Record "IC Open Written";
+        TriggerRow: Record "IC Trigger";
+        SubscriberRows: Record "IC Subscriber Rows";
+        OpenRef: Record "IC Open Ref";
+        OpenCopy: Record "IC Open Copy";
+        Shared: Record "ICD Shared";
     begin
         Checked.Id := 1;
         Checked.Day := Today();
@@ -29,6 +34,16 @@ codeunit 50320 "IC Install First"
         if CopySource.Insert() then;
         OpenWritten.Id := 1;
         if OpenWritten.Insert() then;
+        SubscriberRows.Id := 1;
+        if SubscriberRows.Insert() then;
+        TriggerRow.Id := 1;
+        if TriggerRow.Insert() then;
+        OpenRef.Id := 1;
+        if OpenRef.Insert() then;
+        OpenCopy.Id := 11;
+        if OpenCopy.Insert() then;
+        Shared.Id := 1;
+        if Shared.Insert() then;
     end;
 }
 
@@ -41,8 +56,20 @@ codeunit 50321 "IC Install Second"
         Checked: Record "IC Checked";
         SecondTable: Record "IC Second Table";
         ThroughRef: Record "IC Through Ref";
+        SubscriberRows: Record "IC Subscriber Rows";
+        OpenRef: Record "IC Open Ref";
+        OpenCopy: Record "IC Open Copy";
+        Shared: Record "ICD Shared";
         Ref: RecordRef;
     begin
+        SubscriberRows.Id := 2;
+        if SubscriberRows.Insert() then;
+        OpenRef.Id := 2;
+        if OpenRef.Insert() then;
+        OpenCopy.Id := 12;
+        if OpenCopy.Insert() then;
+        Shared.Id := 2;
+        if Shared.Insert() then;
         Checked.Id := 2;
         if Checked.Insert() then;
         SecondTable.Id := 1;
@@ -91,5 +118,39 @@ codeunit 50323 "IC Company Open"
     begin
         OpenWritten.Id := 2;
         if OpenWritten.Insert() then;
+    end;
+}
+
+codeunit 50324 "IC Install Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"IC Trigger", 'OnAfterInsertEvent', '', false, false)]
+    local procedure AddRow()
+    var
+        SubscriberRows: Record "IC Subscriber Rows";
+    begin
+        SubscriberRows.Id := 3;
+        SubscriberRows.Insert();
+    end;
+}
+
+codeunit 50325 "IC Company Open Other Forms"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure WriteOnOpen()
+    var
+        OpenRef: Record "IC Open Ref";
+        OpenCopy: Record "IC Open Copy";
+        Ref: RecordRef;
+        Transfer: DataTransfer;
+    begin
+        OpenRef.Id := 3;
+        Ref.GetTable(OpenRef);
+        if Ref.Insert() then;
+        // DataTransfer works in upgrade and installation code only: the test session's company open must not reach it.
+        if Session.GetExecutionContext() = ExecutionContext::Install then begin
+            Transfer.SetTables(Database::"IC Copy Source", Database::"IC Open Copy");
+            Transfer.AddFieldValue(OpenCopy.FieldNo(Id), OpenCopy.FieldNo(Id));
+            Transfer.CopyRows();
+        end;
     end;
 }

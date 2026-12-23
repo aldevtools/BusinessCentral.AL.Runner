@@ -97,3 +97,70 @@ table 50309 "IC Second Table"
     }
     keys { key(PK; Id) { } }
 }
+table 50310 "IC Subscriber Rows"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Day; Date) { }
+        field(3; Work; Date) { }
+    }
+    keys { key(PK; Id) { } }
+}
+table 50311 "IC Trigger"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Day; Date) { }
+        field(3; Work; Date) { }
+    }
+    keys { key(PK; Id) { } }
+}
+table 50312 "IC Open Ref"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Day; Date) { }
+        field(3; Work; Date) { }
+    }
+    keys { key(PK; Id) { } }
+}
+table 50313 "IC Open Copy"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Day; Date) { }
+        field(3; Work; Date) { }
+    }
+    keys { key(PK; Id) { } }
+}
+table 50314 "IC Flow Host"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Day; Date) { }
+        field(3; Work; Date) { }
+        field(4; MaxCreated; DateTime)
+        {
+            FieldClass = FlowField;
+            CalcFormula = max("IC Checked".SystemCreatedAt);
+        }
+    }
+    keys { key(PK; Id) { } }
+}
+query 50340 "IC Max Created"
+{
+    QueryType = Normal;
+
+    elements
+    {
+        dataitem(Checked; "IC Checked")
+        {
+            column(MaxCreated; SystemCreatedAt) { Method = Max; }
+        }
+    }
+}
