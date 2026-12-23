@@ -113,6 +113,7 @@ closed_check! {
     open_read: !*open_read,
     before_first_open_row: !*before_first_open_row,
     part_first_fill: part_first_fill.is_none(),
+    part_open_row: part_open_row.is_none(),
     ext_columns_shown: ext_columns_shown.is_empty(),
     no_row: untouched(no_row),
     empty_open_fields: empty_open_fields.is_none(),
