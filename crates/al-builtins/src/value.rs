@@ -197,10 +197,9 @@ pub enum Value {
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.
     SqlCount(SqlCount),
-    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`), with the placeholder's mark and the number type of
-    /// the slot that holds it: a number known only to be greater than 0, so only a comparison with 0 is answered
-    /// (`crate::placeholder_output::size`).
-    PlaceholderSize(std::sync::Arc<str>, SqlType),
+    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: only a comparison
+    /// with 0 is answered, and only where it is certain (`crate::unknown_number`).
+    PlaceholderSize(Rc<crate::unknown_number::UnknownNumber>),
 }
 
 /// A counter value (`Value::SqlCount`, see `crate::sqlcount`).
@@ -2655,8 +2654,8 @@ impl Value {
             // its own type. An Integer expression in a BigInteger variable answers BigInteger (types/decimal-integer/
             // corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours; corpus:"LT ScT Mixed Defaults"/Variant_Types); a whole number of another
             // type in a Decimal variable answers Decimal (corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours).
-            Value::PlaceholderSize(_, ty) => {
-                k == match ty {
+            Value::PlaceholderSize(n) => {
+                k == match n.ty {
                     SqlType::Integer => "integer",
                     SqlType::BigInteger => "biginteger",
                     SqlType::Decimal => "decimal",

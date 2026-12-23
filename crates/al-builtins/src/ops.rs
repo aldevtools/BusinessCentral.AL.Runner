@@ -60,7 +60,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         return Err(Signal::unsupported(why.to_string()));
     }
     if let Value::PlaceholderSize(..) = &v {
-        return crate::placeholder_output::size_convert(v, t);
+        return crate::unknown_number::convert(v, t);
     }
     if let Value::SqlCount(c) = &v {
         return crate::sqlcount::convert(*c, v, t);
@@ -611,7 +611,9 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             return decimal_overflow::sum_difference_product(op, (l, a), (r, b));
         }
     }
-    crate::placeholder_output::size_text_pair("a concatenation or another operator", l, r)?;
+    if op != Arith::Add {
+        crate::placeholder_output::size_text_pair("an operator other than +", l, r)?;
+    }
     // An arithmetic cell of the conversion matrix (`conv`).
     if let Some(res) = crate::conv::arith_cell(op, l, r) {
         return res;
@@ -927,8 +929,8 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     if matches!(l, V::SqlCount(_)) || matches!(r, V::SqlCount(_)) {
         return crate::sqlcount::arith(op, l, r);
     }
-    if let (V::PlaceholderSize(m, _), _) | (_, V::PlaceholderSize(m, _)) = (l, r) {
-        return Err(crate::placeholder_output::size_refusal(m, "arithmetic"));
+    if matches!(l, V::PlaceholderSize(_)) || matches!(r, V::PlaceholderSize(_)) {
+        return crate::unknown_number::arith(op, l, r);
     }
     // An Option takes part in arithmetic as its ordinal, an Integer (corpus:"PR Option Integer Probe"/OptionMember_AsInteger:
     // `Opt + 1`, `Opt * 2`).
@@ -1642,7 +1644,7 @@ pub fn compare(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Unknown(a), V::Unknown(b)) if a == b => return Ok(Ordering::Equal),
         (V::Unknown(why), _) | (_, V::Unknown(why)) => return Err(Signal::unsupported(why.to_string())),
         (V::SqlCount(_), _) | (_, V::SqlCount(_)) => return crate::sqlcount::order(l, r),
-        (V::PlaceholderSize(..), _) | (_, V::PlaceholderSize(..)) => {
+        (V::PlaceholderSize(_), _) | (_, V::PlaceholderSize(_)) => {
             return crate::placeholder_output::size_order(l, r);
         }
         // A text with half of a surrogate pair is equal only to the same units, and the empty text comes before any other

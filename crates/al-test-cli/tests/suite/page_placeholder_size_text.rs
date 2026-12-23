@@ -201,15 +201,16 @@ codeunit 50976 "PSA Served"
 
     [Test]
     procedure CaseOnTheSize()
-    var A: Text; B: Text;
+    var A: Text; B: Text; N: Integer;
     begin
+        N := S.Size();
         case S.Size() of
             1: A := 'one';
             2 .. 1000, 1024: begin A := 'some'; B := 'b'; end;
             else A := 'many';
         end;
         case true of
-            S.Size() < 1000: A := 'small';
+            N < 1000: A := 'small';
             else A := 'large';
         end;
     end;
@@ -328,5 +329,9 @@ fn an_unknown_number_stays_unknown_until_it_is_seen() {
 fn a_look_at_an_unknown_number_refuses() {
     let all = al_testkit::outcomes_in(SRC, "PSA Refused");
     let wrong: Vec<_> = all.iter().filter(|(_, o)| !refused(o)).collect();
-    assert!(all.len() == 32 && wrong.is_empty(), "{} tests, not refused: {wrong:#?}", all.len());
+    assert!(
+        all.len() == 32 && wrong.is_empty(),
+        "{} tests, not refused: {wrong:#?}",
+        all.len()
+    );
 }

@@ -31,7 +31,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use crate::native::Signal;
-use crate::value::{RtType, Value};
+use crate::value::Value;
 
 /// The start of every placeholder mark.
 const PREFIX: &str = "a placeholder ";
@@ -186,7 +186,7 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
 /// is refused with [`size_refusal`].
 pub fn size(mark: &Arc<str>) -> Value {
     SIZE_MADE.store(true, std::sync::atomic::Ordering::Relaxed);
-    Value::PlaceholderSize(mark.clone(), crate::value::SqlType::Integer)
+    crate::unknown_number::size(mark)
 }
 
 /// Set by [`size`] and never cleared: whether a placeholder's size may exist in this process. A size can be held in a
@@ -301,12 +301,20 @@ pub fn size_text(mark: &str, template: &str) -> Result<Value, Signal> {
 /// filter counts a value it cannot compare as not passing, a List or Dictionary as not equal) or read its number, so the
 /// answer would be made up. The one allowed use: `Variant.Is*` on a Variant that holds it, which asks only the type of the slot
 /// that held it (`Value::is_kind`); Library Assert's `AreEqual`/`AreNotEqual` ask it.
-pub fn size_guard(name: &str, recv: Option<&Value>, args: &[Value]) -> Result<(), Signal> {
+pub fn size_guard(
+    ctx: &mut dyn crate::native::Ctx,
+    name: &str,
+    recv: Option<&Value>,
+    args: &[Value],
+) -> Result<Option<Value>, Signal> {
     if let Some(refusal) = take_unanswered() {
         return Err(refusal);
     }
+    if let Some(answer) = crate::unknown_number::builtin(ctx, name, args) {
+        return Ok(Some(answer));
+    }
     let held = |v: Option<&Value>| match v {
-        Some(Value::PlaceholderSize(m, _)) => Some(m.clone()),
+        Some(Value::PlaceholderSize(n)) => Some(n.mark.clone()),
         _ => None,
     };
     let allowed_from = if name == STR_SUBST_NO { 1 } else { args.len() };
@@ -317,12 +325,16 @@ pub fn size_guard(name: &str, recv: Option<&Value>, args: &[Value]) -> Result<()
     if let Some(m) = refused {
         return Err(size_refusal(&m, &format!("{name} given the value")));
     }
-    if !takes_size_text(name) && args.iter().chain(recv).any(is_size_text) {
+    let takes_text = match name {
+        STR_SUBST_NO => !args.first().is_some_and(is_size_text),
+        _ => takes_size_text(name),
+    };
+    if !takes_text && args.iter().chain(recv).any(is_size_text) {
         return Err(size_text_refusal(&format!("{name} given the value")));
     }
     match held(recv) {
         Some(m) if !name.starts_with("Variant.Is") => Err(size_refusal(&m, &format!("{name} on the value"))),
-        _ => Ok(()),
+        _ => Ok(None),
     }
 }
 
@@ -345,45 +357,26 @@ pub fn size_refusal_text(mark: &str, what: &str) -> String {
 /// refuses a filter or a sort on such a field itself (al-data `MemStore::unknown_read`), and `format` refuses `Format`.
 pub fn size_read(v: &Value, what: &str) -> Result<(), Signal> {
     match v {
-        Value::PlaceholderSize(m, _) => Err(size_refusal(m, what)),
+        Value::PlaceholderSize(n) => Err(size_refusal(&n.mark, what)),
         _ => Ok(()),
     }
 }
 
-/// A size held in a slot of type `t`: an Integer, BigInteger or Decimal keeps it with the slot's type, a Variant as it is
-/// (`Value::is_kind` answers that type); any other type would read it.
-pub fn size_convert(v: Value, t: &RtType) -> Result<Value, Signal> {
-    use crate::value::SqlType;
-    let Value::PlaceholderSize(m, _) = &v else {
-        return Ok(v);
-    };
-    let ty = match t {
-        RtType::Variant => return Ok(v),
-        RtType::Integer => SqlType::Integer,
-        RtType::BigInteger => SqlType::BigInteger,
-        RtType::Decimal => SqlType::Decimal,
-        _ => return Err(size_refusal(m, "a conversion to another type")),
-    };
-    Ok(Value::PlaceholderSize(m.clone(), ty))
+/// The order of `l` and `r` where either is a placeholder's size or computed from one, refused when it has no certain answer
+/// (`unknown_number::order`).
+pub fn size_order(l: &Value, r: &Value) -> Result<Ordering, Signal> {
+    if let Some(certain) = crate::unknown_number::order(l, r) {
+        return Ok(certain);
+    }
+    let mark = crate::unknown_number::undecided(l, r).expect("size_order is called with a placeholder size");
+    let refusal = size_refusal(&mark, "a comparison other than with 0");
+    UNANSWERED.with(|u| *u.borrow_mut() = Some(mark));
+    Err(refusal)
 }
 
-/// The order of `l` and `r` where either is a placeholder's size: greater than the number 0, and refused against anything else.
-pub fn size_order(l: &Value, r: &Value) -> Result<Ordering, Signal> {
-    let zero = |v: &Value| match v {
-        Value::Integer(n) => *n == 0,
-        Value::BigInteger(n) => *n == 0,
-        Value::Decimal(d) => d.is_zero(),
-        _ => false,
-    };
-    match (l, r) {
-        (Value::PlaceholderSize(..), o) if zero(o) => Ok(Ordering::Greater),
-        (o, Value::PlaceholderSize(..)) if zero(o) => Ok(Ordering::Less),
-        (Value::PlaceholderSize(m, _), _) | (_, Value::PlaceholderSize(m, _)) => {
-            UNANSWERED.with(|u| *u.borrow_mut() = Some(m.clone()));
-            Err(size_refusal(m, "a comparison other than with 0"))
-        }
-        _ => unreachable!("size_order is called with a placeholder size"),
-    }
+/// Forgets the comparison [`size_order`] just refused: its caller found that no answer is needed (al-vm `exec/open_branch.rs`).
+pub fn answer_not_needed() {
+    UNANSWERED.with(|u| u.borrow_mut().take());
 }
 
 /// `InStream.EOS`, `Read` into a Byte or a Char, and `ReadText(Text, Length)` (`length`) of the PDF placeholder, as AL values:

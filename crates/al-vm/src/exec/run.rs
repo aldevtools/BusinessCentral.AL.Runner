@@ -175,6 +175,19 @@ impl Session {
         let nl = chunk.nlocals;
         let code = &chunk.code[..];
         let mut pc = start;
+        /// The result of an operator on registers `$a` and `$b`. An error goes on, unless it is a comparison without an answer in the
+        /// condition of an `if` or a `case` that needs none (`open_branch`): then the code after the statement runs next.
+        macro_rules! or_open {
+            ($result:expr, $a:expr, $b:expr) => {
+                match $result {
+                    Ok(v) => v,
+                    Err(e) => {
+                        pc = self.open_branch(chunk, f, pc - 1, ($a, $b), e)?;
+                        continue;
+                    }
+                }
+            };
+        }
         /// A typed Integer arithmetic op: the operands are Integers by the compiler's proof; any other kind takes the generic path.
         macro_rules! int_op {
             ($op:ident, $d:expr, $a:expr, $b:expr) => {{
@@ -195,7 +208,7 @@ impl Session {
                     let r = *x $cmp *y;
                     f.locals[d as usize] = Value::Boolean(r);
                 } else {
-                    self.typed_fallback(ir::BinOp::$op, &Value::Null, d, a, b, f, nl, false)?;
+                    or_open!(self.typed_fallback(ir::BinOp::$op, &Value::Null, d, a, b, f, nl, false), a, b);
                 }
             }};
         }
@@ -209,7 +222,7 @@ impl Session {
                     }
                 } else {
                     Self::note_typed_fallback();
-                    let v = Self::binary_op(ir::BinOp::$op, &f.locals[a as usize], &f.locals[b as usize])?;
+                    let v = or_open!(Self::binary_op(ir::BinOp::$op, &f.locals[a as usize], &f.locals[b as usize]), a, b);
                     release(f, a, nl);
                     release(f, b, nl);
                     if !ops::truthy(&v)? {
@@ -263,7 +276,7 @@ impl Session {
                 Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
-                    let v = Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?;
+                    let v = or_open!(Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize]), a, b);
                     release(f, a, nl);
                     release(f, b, nl);
                     set(&mut f.locals[d as usize], v);
@@ -294,7 +307,7 @@ impl Session {
                     };
                     let v = match fast {
                         Some(v) => v,
-                        None => Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?,
+                        None => or_open!(Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize]), a, b),
                     };
                     release(f, a, nl);
                     release(f, b, nl);
@@ -467,20 +480,29 @@ impl Session {
                 Op::BlobFieldRead { r, read } => self.op_blob_field_read(f, r, read)?,
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
-                    if ops::compare(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Equal {
+                    if or_open!(ops::compare(&f.locals[a as usize], &f.locals[b as usize]), a, b)
+                        == std::cmp::Ordering::Equal
+                    {
                         pc = t as usize;
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
                 Op::JumpLt { a, b, t } => {
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Less
+                    if or_open!(
+                        ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize]),
+                        a,
+                        b
+                    ) == std::cmp::Ordering::Less
                     {
                         pc = t as usize;
                     }
                 }
                 Op::JumpGt { a, b, t } => {
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])?
-                        == std::cmp::Ordering::Greater
+                    if or_open!(
+                        ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize]),
+                        a,
+                        b
+                    ) == std::cmp::Ordering::Greater
                     {
                         pc = t as usize;
                     }
@@ -1109,7 +1131,7 @@ impl Session {
             });
         }
         if al_builtins::placeholder_output::sizes_made() {
-            al_builtins::placeholder_output::size_guard("a DotNet member", None, &values)?;
+            al_builtins::placeholder_output::size_guard(self, "a DotNet member", None, &values)?;
         }
         let rendered = if al_builtins::rendered_text::active() {
             self.rendered_dotnet_guard(site.ty, &recv, &site.op, &values)?
@@ -1230,7 +1252,10 @@ impl Session {
             crate::sqlcount::guard(site.id, recv, values)?;
         }
         if al_builtins::placeholder_output::sizes_made() {
-            al_builtins::placeholder_output::size_guard(site.id.name(), recv, values)?;
+            let answer = al_builtins::placeholder_output::size_guard(self, site.id.name(), recv, values)?;
+            if answer.is_some() {
+                return Ok(answer);
+            }
         }
         if al_builtins::rendered_text::active() {
             al_builtins::rendered_text::guard(site.id.name(), recv, values, site.ret_used)?;
