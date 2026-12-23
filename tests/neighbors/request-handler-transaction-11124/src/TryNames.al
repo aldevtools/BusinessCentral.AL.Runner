@@ -115,9 +115,41 @@ codeunit 50829 "RN Table Subscriber"
     [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterInsertEvent', '', false, false)]
     local procedure AfterInsert(var Rec: Record "RN Source")
     var
+        Place: Codeunit "RN Place";
         Writer: Codeunit "RN Writer";
     begin
-        if Writer.TryWrite() then;
+        if not (Place.Get() in ['AfterModify', 'AfterDelete', 'AfterRename']) then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterModifyEvent', '', false, false)]
+    local procedure AfterModify(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'AfterModify' then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterDelete(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'AfterDelete' then
+            if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterRenameEvent', '', false, false)]
+    local procedure AfterRename(var Rec: Record "RN Source")
+    var
+        Place: Codeunit "RN Place";
+        Writer: Codeunit "RN Writer";
+    begin
+        if Place.Get() = 'AfterRename' then
+            if Writer.TryWrite() then;
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterValidateEvent', 'Tag', false, false)]
@@ -263,6 +295,42 @@ codeunit 50826 "RN Tests"
     end;
 
     [Test]
+    procedure Database_Modify()
+    var
+        Source: Record "RN Source" temporary;
+    begin
+        Start('AfterModify');
+        Source.Id := 1;
+        Source.Insert();
+        asserterror Source.Modify();
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_Delete()
+    var
+        Source: Record "RN Source" temporary;
+    begin
+        Start('AfterDelete');
+        Source.Id := 1;
+        Source.Insert();
+        asserterror Source.Delete();
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_Rename()
+    var
+        Source: Record "RN Source" temporary;
+    begin
+        Start('AfterRename');
+        Source.Id := 1;
+        Source.Insert();
+        asserterror Source.Rename(2);
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
     procedure Database_ValidateByTestMethod()
     var
         Source: Record "RN Source";
@@ -284,6 +352,15 @@ codeunit 50826 "RN Tests"
     procedure Handler_ConfirmHandler()
     begin
         RunReport('confirm', 'PageOk');
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageUsesTry')]
+    procedure Test_MessageHandler()
+    begin
+        Start('');
+        asserterror Message('m');
+        CheckName('Test_MessageHandler');
     end;
 
     // The code has no prefix, unlike any other error out of a ConfirmHandler.
