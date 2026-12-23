@@ -143,6 +143,7 @@ pub(crate) fn frame_head(program: &ir::Program, object: usize, routine: usize) -
             routine,
             pos,
             instance: std::ptr::null(),
+            stored_rec: false,
             serial: 0,
         },
     )?;

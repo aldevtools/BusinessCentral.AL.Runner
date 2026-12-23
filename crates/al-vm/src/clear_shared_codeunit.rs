@@ -21,7 +21,7 @@ mod temp_rows;
 mod uncalled_tree;
 mod walk;
 
-pub(crate) use uncalled_tree::RunCaller;
+pub(crate) use uncalled_tree::{RunCaller, runs_on_stored_record};
 pub(crate) use walk::TestLocals;
 
 use super::*;

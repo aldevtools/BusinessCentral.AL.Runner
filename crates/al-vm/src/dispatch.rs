@@ -231,6 +231,7 @@ impl Session {
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),
+            stored_rec: false,
             serial: self.calls_made,
         });
         self.profile_enter(object, routine, true);

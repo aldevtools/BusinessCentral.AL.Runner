@@ -232,6 +232,17 @@ const fn library(held: Held, guarded: bool) -> Path {
     real_path(4, Runner::Library(Library { held, guarded }))
 }
 
+/// Whether a routine of `object` on `instance` is a table's on a record that is not temporary. A walk of the call stack
+/// cannot read a frame's record later ([`crate::CallFrame::instance`] is an address), so each call notes it.
+pub(crate) fn runs_on_stored_record(object: &al_ir::Object, instance: &Rc<RefCell<Instance>>) -> bool {
+    object.kind == al_ir::ObjKind::Table
+        && object.rec_slot.is_some_and(|slot| {
+            instance.try_borrow().is_ok_and(|i| {
+                matches!(i.globals.get(slot), Some(Value::Record(rec)) if rec.try_borrow().is_ok_and(|r| !r.temporary))
+            })
+        })
+}
+
 /// The references to the owner instance when its `Run` begins in a measured path: the one variable that holds it (1650
 /// runs the owner only through the declared variable: ClearSharedCodeunitNeverCalledShapes.al LocalProc :617, LocalOwner
 /// :682) and the receiver moved into the Run. A parameter copy, a variable of the test or of another codeunit adds one.
@@ -599,13 +610,11 @@ impl Session {
         self.reached_from_test_method(top).then_some(Library { held, guarded })
     }
 
-    /// Whether frame `i` runs a public procedure that a table declares, not as an event: the "CNP Pick Journal"
-    /// procedures of LibraryLocalDepth_TableProc_* (ClearSharedCodeunitLibraryLocal.al). The record it runs on is not read.
+    /// Whether frame `i` runs a public procedure that a table declares, on a record that is not temporary, not as an event:
+    /// the "CNP Pick Journal" procedures of LibraryLocalDepth_TableProc_* (ClearSharedCodeunitCallPaths.al :1495-:1565).
     fn is_table_procedure_call(&self, i: usize) -> bool {
-        self.frame_routine(i).is_some_and(|(object, _, routine)| {
-            self.engine.program.objects[object].kind == al_ir::ObjKind::Table
-                && !routine.is_trigger
-                && access(routine) == Some(Access::Public)
+        self.frame_routine(i).is_some_and(|(_, _, routine)| {
+            self.call_stack[i].stored_rec && !routine.is_trigger && access(routine) == Some(Access::Public)
         })
     }
 

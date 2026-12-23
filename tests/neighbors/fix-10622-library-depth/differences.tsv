@@ -1,7 +1,6 @@
 NB Depth Test::FourLocalHops	ASSUMED clear-all-uncalled-register-tree (corpus PR 1723)
 NB Depth Test::InterfaceFromTestLocal	ASSUMED clear-all-uncalled-register-tree (corpus PR 1723)
 NB Depth Test::LocalAboveAndBelowPublic	ASSUMED clear-all-uncalled-register-tree (corpus PR 1723)
-NB Depth Test::TemporaryRecordTableProcedure	ASSUMED clear-all-uncalled-register-tree (corpus PR 1723)
 NB Depth Test::TestLocalThenTableProcedure	ASSUMED clear-all-uncalled-register-tree (corpus PR 1723)
 NB Depth Test::TestLocalsThenLibraryLocals	ASSUMED clear-all-uncalled-register-tree (corpus PR 1723)
 NB Depth Test::GlobalHolderStatementRunLocalHop	ASSUMED clear-all-uncalled-register-tree (corpus PR 1723)

@@ -55,17 +55,6 @@ codeunit 76050 "NB Depth Test"
     end;
 
     [Test]
-    procedure TemporaryRecordTableProcedure()
-    var
-        Journal: Record "NB Journal" temporary;
-        Row: Record "CKK Row" temporary;
-    begin
-        Start(Row);
-        Journal.Post(Row, 1, false);
-        Check();
-    end;
-
-    [Test]
     procedure GlobalHolderStatementRunLocalHop()
     var
         Lib: Codeunit "NB Global Lib";
@@ -73,6 +62,17 @@ codeunit 76050 "NB Depth Test"
     begin
         Start(Row);
         Lib.PostStatement(Row, 1, false);
+        Check();
+    end;
+
+    [Test]
+    procedure TemporaryRecordTableProcedure()
+    var
+        Journal: Record "NB Journal" temporary;
+        Row: Record "CKK Row" temporary;
+    begin
+        Start(Row);
+        Journal.Post(Row, 1, false);
         Check();
     end;
 
