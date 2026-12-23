@@ -570,8 +570,6 @@
 57409 Gsf_FrTxt_Empty
 57409 Gsf_RecTxt_TwoValuesOr
 57409 Int0_Bool
-57412 FilterGroup1_FieldRef
-57412 FilterGroup1_Record
 57561 EvaluateBack
 57561 WithLength
 58735 NewLine_SortedLiteralRelationLaterValueControlOnMarkFieldWithRelatedRowInactive_ShowsAndSavesTheRow
@@ -7781,8 +7779,6 @@
 97925 GoToRecord_TheRowOpenViewShows
 97925 GoToRecord_TheSameRowTwice
 97926 FieldNo_KeyFieldSetViewInGroup1ByAnother_ReturnsFieldNumbers
-97926 FieldNo_PageRecSetRangeInOnOpenPageGroup1_ReturnsFieldNumbers
-97926 FieldNo_RecordRefFieldRefSetRangeInGroup1_ReturnsFieldNumbers
 97926 FieldNo_RecordRefSetViewInGroup1_ReturnsFieldNumbers
 97926 FieldNo_SetViewInGroup1ByAnother_ReturnsFieldNumbers
 97926 FieldNo_TemporaryRecordSetRangeInGroup1_ReturnsFieldNumbers
@@ -7983,7 +7979,6 @@
 99534 RecZ_FlowRange_Fails
 99534 RecZ_FlowRange_PlainCommit
 99534 RecZ_G1_Ends
-99534 RecZ_G1_Fails
 99534 RecZ_G1_PlainCommit
 99534 RecZ_G2FlowKey_Ends
 99534 RecZ_G2FlowKey_Fails
