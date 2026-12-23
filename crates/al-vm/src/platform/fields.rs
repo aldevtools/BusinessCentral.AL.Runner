@@ -212,10 +212,7 @@ pub(super) fn relation_field_no_assumption(
     let c = Catalog::new(engine);
     let o = c.table_by_id(u32::try_from(*table).ok()?)?;
     let f = o.table.as_ref()?.fields.iter().find(|f| f.id as i32 == *no)?;
-    super::field_relation::relation_columns(&c, o, f, t, &mut row.to_vec())
-        .ok()
-        .flatten()
-        .map(|rest| rest.assumption)
+    super::field_relation::relation_columns(&c, o, f, t, &mut row.to_vec()).map(|rest| rest.assumption)
 }
 
 /// The Field rows of table object `o` (none for another kind of object). With `only`, the rows of the declared fields
@@ -729,7 +726,7 @@ fn field_row(
         },
     };
     r[pos(t, 27)] = blank.option(t, 27, dc);
-    super::field_relation::relation_columns(c, table, f, t, r)
+    Ok(super::field_relation::relation_columns(c, table, f, t, r))
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {

@@ -10,7 +10,7 @@
 //! the assumption `relation-field-no-without-field` where one measured family holds every fact of the read
 //! (`families::measured_family`, the cells in `field_relation/cells.tsv`), and everywhere else as main answered: main's flagged
 //! shapes (`main_shapes`), else main's refusal of the read (`not_measured`) or, for a modify() that ends in a condition, of both columns
-//! (`conditional_modify_unknown`).
+//! (`columns_unknown`).
 
 mod families;
 mod filter_branch;
@@ -34,15 +34,22 @@ pub(super) struct Rest {
 }
 
 /// Writes RelationTableNo and RelationFieldNo of field `f` of `table` into row `r`, with the assumption the values written
-/// rest on, if any. `Err`: the whole row is refused.
+/// rest on, if any. A column whose value is not known refuses its reads (`columns_unknown`).
 pub(super) fn relation_columns(
     c: &Catalog,
     table: &Object,
     f: &Field,
     t: &TableDef,
     r: &mut al_data::Row,
-) -> Result<Option<Rest>, String> {
+) -> Option<Rest> {
     let what = || format!("field '{}' of table '{}'", f.name, table.name);
+    let modify_ends_in_a_condition = || {
+        format!(
+            "{}, the TableRelation a tableextension adds ends in a condition",
+            what()
+        )
+    };
+    let not_compiled = |related: &str| format!("{}, whose related table `{related}` is not compiled", what());
     // The one related table of a relation: from the arms the runtime understands, or, for a relation
     // with a `filter(...)` condition, from the tables and fields the compile kept (`relation_meta`).
     // A relation a tableextension's `modify(..) { TableRelation }` extended (one property per object, the base's
@@ -57,7 +64,7 @@ pub(super) fn relation_columns(
     let mut table_too = false;
     if relations.len() > 1 {
         if relation_starts_with_if(relations[0]) {
-            return Ok(None);
+            return None;
         }
         table_too = !relations[1..].iter().all(|t| relation_ends_unconditional(t));
     }
@@ -70,12 +77,14 @@ pub(super) fn relation_columns(
                 let m = &metas[0];
                 Some((Some(m.table), m.field, c.objects[m.table].name.clone()))
             }
-            ([], []) if f.relation => return Err(format!("{}: the TableRelation is not understood", what())),
+            ([], []) if f.relation => {
+                return columns_unknown(t, &format!("{}, whose TableRelation is not understood", what()), r);
+            }
             ([], []) => None,
             // A relation whose only arm has an `if` condition is conditional too: 0 and 0
             // (corpus:"Probe Object Metadata Tables"/FieldTable_RelationTableNo_OfConditionalRelations,
             // EnumConditionRef; a `where(...)` clause does not make a relation conditional, :FilterConditionRef).
-            ([arm], _) if !arm.conditions.is_empty() => return Ok(None),
+            ([arm], _) if !arm.conditions.is_empty() => return None,
             ([arm], _) => Some((arm.table, arm.field, arm.table_name.clone())),
             // The same with conditions that leave no arm the runtime understands, each of a kind a cell has
             // ([`filter_branch::measured`]): 0 and 0, also when the branch names a field (corpus PR 2287,
@@ -83,34 +92,34 @@ pub(super) fn relation_columns(
             // FieldTable_FlowFilter, ConstBranch, BranchWhere, ModifyFilter and ExtensionFilter). Any other condition keeps main's
             // answer, the arm below (review of PR 10864, round 1, HIGH 1).
             ([], [m]) if !m.conditions.is_empty() && filter_branch::measured(table, m) => {
-                return Ok(Some(Rest {
+                return Some(Rest {
                     assumption: Assumption::RelationColumnsFilterBranch,
                     table_too: true,
-                }));
+                });
             }
             ([], [m]) => Some((Some(m.table), m.field, c.objects[m.table].name.clone())),
             // A conditional relation (if ... else if ...) reads 0 and 0 (record/
             // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
-            _ => return Ok(None),
+            _ => return None,
         };
     let names_field = matches!(single, Some((_, Some(_), _)));
     if table_too && (names_field || f.relation_set_by == RelationSetBy::SeveralModifies) {
-        return Ok(conditional_modify_unknown(t, &what(), r));
+        return columns_unknown(t, &modify_ends_in_a_condition(), r);
     }
     // Created By and Modified By relate to the User table's field 0 (record/
     // corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
     if matches!(f.id, 2_000_000_002 | 2_000_000_004) {
         r[pos(t, 21)] = Value::Integer(USER_TABLE as i32);
         r[pos(t, 22)] = Value::Integer(0);
-        return Ok(None);
+        return None;
     }
     if let Some((table_index, field, table_name)) = single {
         let Some(rt) = table_index else {
-            return Err(format!("{}: the related table `{table_name}` is not compiled", what()));
+            return columns_unknown(t, &not_compiled(&table_name), r);
         };
         let related = &c.objects[rt];
         let Some(related_schema) = &related.table else {
-            return Err(format!("{}: the related table `{table_name}` is not compiled", what()));
+            return columns_unknown(t, &not_compiled(&table_name), r);
         };
         r[pos(t, 21)] = Value::Integer(related.id.unwrap_or(0) as i32);
         let rest = Rest {
@@ -119,7 +128,7 @@ pub(super) fn relation_columns(
         };
         if let Some(p) = field {
             r[pos(t, 22)] = Value::Integer(related_schema.fields.get(p).map_or(0, |x| x.id) as i32);
-            return Ok(None);
+            return None;
         }
         // No field written: 0, the related table's number next to it.
         let relation = WithoutField {
@@ -134,25 +143,25 @@ pub(super) fn relation_columns(
         // Main's clean shape keeps main's clean answer, before any other.
         if relation.pinned_shape() {
             r[pos(t, 22)] = Value::Integer(0);
-            return Ok(None);
+            return None;
         }
         if relation.measured_family(table_too) {
             r[pos(t, 22)] = Value::Integer(0);
-            return Ok(Some(rest));
+            return Some(rest);
         }
         // No family holds the read: main's answer. RelationTableNo rests on the entry too, so neither column is served
         // (review of PR 10861, round 3, HIGH 1).
         if table_too {
-            return Ok(conditional_modify_unknown(t, &what(), r));
+            return columns_unknown(t, &modify_ends_in_a_condition(), r);
         }
         if relation.mains_flagged_shape(c) {
             r[pos(t, 22)] = Value::Integer(0);
-            return Ok(Some(rest));
+            return Some(rest);
         }
         r[pos(t, 22)] = not_measured(t, &what());
-        return Ok(None);
+        return None;
     }
-    Ok(None)
+    None
 }
 
 /// Main's refusal of a read of RelationFieldNo of a relation that names a table and no field, in no shape main served.
@@ -178,13 +187,12 @@ fn extensions_app(c: &Catalog, table: &Object) -> Option<u32> {
     apps.all(|a| a == first).then_some(first)
 }
 
-/// The two relation columns of a relation that a tableextension's `modify()` ends in a condition, in no measured shape: a
-/// read, a filter or an order that uses one is refused. The row's other columns do not come from the relation, so they read
-/// (corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_FilterAndGetBySystemId scans every Field row).
-fn conditional_modify_unknown(t: &TableDef, what: &str, r: &mut al_data::Row) -> Option<Rest> {
-    let whose = format!("{what}, the TableRelation a tableextension adds ends in a condition");
+/// Neither relation column of `whose` relation is known: a read, a filter or an order that uses one is refused. The row's
+/// other columns do not come from the relation, so they read (corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_FilterAndGetBySystemId
+/// scans every Field row).
+fn columns_unknown(t: &TableDef, whose: &str, r: &mut al_data::Row) -> Option<Rest> {
     for id in [21, 22] {
-        r[pos(t, id)] = super::unknown(t, id, &whose);
+        r[pos(t, id)] = super::unknown(t, id, whose);
     }
     None
 }

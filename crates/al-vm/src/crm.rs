@@ -271,11 +271,7 @@ impl Session {
         if self.global_enabled(t, op)? {
             return refuse("whether the database trigger runs is not pinned");
         }
-        if method == RecordOp::Rename && {
-            let (refs, unread) = self.rename_references(t)?;
-            self.refuse_unread_references(&unread)?;
-            !refs.is_empty()
-        } {
+        if method == RecordOp::Rename && !self.rename_references(t)?.is_empty() {
             return refuse("whether fields that relate to the table follow the rename is not pinned");
         }
         if method == RecordOp::Insert {

@@ -1590,6 +1590,31 @@ codeunit 50000 "T" { Subtype = Test;
     }
 }
 
+/// A relation the runner cannot read, or whose table is not in the program, leaves the two relation columns of the Field row
+/// unknown: a read of one is refused, the row's other columns read. The compiler checks both relations, so no corpus case can hold them.
+#[test]
+fn field_row_of_a_relation_the_runner_cannot_read_reads_its_other_columns() {
+    let src = r#"table 50001 "H" { fields { field(1; Id; Integer) { } field(2; NoTable; Code[20]) { TableRelation = "Not There"; }
+  field(3; NoField; Code[20]) { TableRelation = if (Nope = const(1)) "H"; } } keys { key(PK; Id) { Clustered = true; } } }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Names() var F: Record "Field"; begin F.Get(50001, 2); F.TestField(FieldName, 'NoTable'); F.Get(50001, 3); F.TestField(FieldName, 'NoField'); end;
+  [Test] procedure NoTableTable() var F: Record "Field"; begin F.Get(50001, 2); if F.RelationTableNo = 0 then; end;
+  [Test] procedure NoTableField() var F: Record "Field"; begin F.Get(50001, 2); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure NoFieldTable() var F: Record "Field"; begin F.Get(50001, 3); if F.RelationTableNo = 0 then; end;
+  [Test] procedure NoFieldField() var F: Record "Field"; begin F.Get(50001, 3); F.SetRange(RelationFieldNo, 0); if F.FindFirst() then; end; }"#;
+    let o = outcomes(src);
+    passes(&o, "Names");
+    for (name, text) in [
+        ("NoTableTable", "`Not There` is not compiled"),
+        ("NoTableField", "`Not There` is not compiled"),
+        ("NoFieldTable", "whose TableRelation is not understood"),
+        ("NoFieldField", "not"),
+    ] {
+        let why = not_run(&o, name);
+        assert!(why.contains(text), "{name}: {why}");
+    }
+}
+
 /// The code coverage tables hold nothing until a recording starts; after one they hold what ran
 /// (corpus:"Test Code Coverage Table", corpus:"Test Code Coverage Per Test"). `Line No.` is a source line.
 #[test]

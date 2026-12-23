@@ -341,7 +341,7 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
         ],
     );
     // A conditional modify() whose read no family holds serves neither relation column, so RelationFieldNo and
-    // RelationTableNo are refused alike (`conditional_modify_unknown` in crates/al-vm/src/platform/field_relation.rs).
+    // RelationTableNo are refused alike (`columns_unknown` in crates/al-vm/src/platform/field_relation.rs).
     for n in [
         "ModifyAddsACondition",
         "ModifyAddsAConditionTableNo",
