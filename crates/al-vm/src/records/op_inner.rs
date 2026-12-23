@@ -521,6 +521,7 @@ impl Session {
                 // xRec in the insert triggers is the buffer as it was before the SystemId is given: the SystemId an
                 // earlier insert left in the variable, else the null Guid (Insert_Events_TriggerFalseAndTrue).
                 let before_ins = before_insert(&t, rec);
+                let _held = super::changed_system_id::HeldBeforeInsert::of(rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
                 let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None, run);
                 self.assign_system_id(&t, rec, keep_id);
@@ -2182,9 +2183,8 @@ impl Session {
     ///   Insert(false, true) with an id set before; a database record by Insert(false, true) with an id set before. The
     ///   variable keeps the mark until a read of its SystemId marks the assumption (`failed_insert_id_read`).
     ///
-    /// Every other shape keeps what the variable holds (main). A variable whose id became null holds no row from then on
-    /// (`RecordState::row_id`), so a Modify inside its next Insert keeps main's answer: after a `Get` BC keeps the id of the
-    /// row through the failed Insert (corpus PR 2555 `SidHeld_FailIns`), which is not served yet (al-runner issue 11304).
+    /// Every other shape keeps what the variable holds (main). The row the variable held ends with the Insert
+    /// (`changed_system_id.rs` `HeldBeforeInsert`).
     fn null_system_id_after_failed_insert(
         &self,
         rec: &Rec,
@@ -2212,7 +2212,6 @@ impl Session {
                 r.failed_insert_id = assumed;
             }
             r.fields[i] = Value::Guid([0; 16]);
-            r.row_id = None;
         }
     }
 

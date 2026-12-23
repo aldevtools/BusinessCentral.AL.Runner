@@ -9,6 +9,35 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal};
 use al_data::TableDef;
 
+/// The row a record variable holds ([`RecordState::row_id`]) while an `Insert` of it runs, for the end of that Insert on
+/// every way out of it. An Insert that stores its row makes the variable hold that one. One that stores none (a queued or
+/// raised duplicate, an error of a trigger, a value the column cannot hold) leaves its new SystemId in the variable beside the
+/// old row, and ends the hold: no later write raises the SystemId error for it. Pinned for the queued duplicate
+/// (errors/error-texts/ErTRollback.al:175-190); the other ways keep main's answer. After a guarded duplicate BC still holds
+/// the row (corpus PR 2555 `SidHeld_FailIns`), which is not served yet (al-runner issue 11304).
+///
+/// [`RecordState::row_id`]: al_builtins::value::RecordState::row_id
+pub(super) struct HeldBeforeInsert<'a> {
+    rec: &'a Rec,
+    row: Option<(i64, [u8; 16])>,
+}
+
+impl<'a> HeldBeforeInsert<'a> {
+    pub(super) fn of(rec: &'a Rec) -> Self {
+        let row = rec.borrow().row_id;
+        Self { rec, row }
+    }
+}
+
+impl Drop for HeldBeforeInsert<'_> {
+    fn drop(&mut self) {
+        let mut r = self.rec.borrow_mut();
+        if r.row_id == self.row {
+            r.row_id = None;
+        }
+    }
+}
+
 impl Session {
     /// The code of the error [`Session::changed_system_id`] raises.
     pub(crate) const SYSTEM_ID_ERROR: &str = "19@1438";
