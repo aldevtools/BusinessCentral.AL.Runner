@@ -8,7 +8,7 @@ Neighbors Http States Tests::EmptyName_ResponseContentAfterAStreamWrite	PINNED c
 Neighbors Http States Tests::Handler_WroteNothing_ThenStreamWrite	PINNED corpus:"LT HtT Content Stream"/HttpResponseContent_WriteStream_ChangedTypesAcrossStreamStates
 Neighbors Http States Tests::Handler_WroteNothing_Type	PINNED corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing
 Neighbors Http States Tests::Handler_WroteStream_Type	PINNED corpus:"LT HtT Content Stream"/HttpContent_WriteStream_ResponseContentPreservesType
-Neighbors Http States Tests::Handler_WroteText_ClearThenStreamWrite	PINNED corpus:"LT HtT Content WriteStream Sh"/Cell10_ReadAsThenClear
+Neighbors Http States Tests::Handler_WroteText_ClearThenStreamWrite	PINNED corpus:"LT P87 Content Headers"/ClearAfterAdd
 Neighbors Http States Tests::Handler_WroteText_EmptyName	PINNED corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content
 Neighbors Http States Tests::Handler_WroteText_ThenStreamWrite	PINNED corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite
 Neighbors Http States Tests::Handler_WroteText_Type	PINNED corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content

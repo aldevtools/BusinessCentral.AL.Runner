@@ -1174,7 +1174,7 @@ fn set_cookie_max_age_past_the_integer_range_is_refused() {
 
 // The content of a response a handler filled takes a stream like one the test made: its Content-Type stays what the handler
 // left (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing, corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content),
-// and after a Clear it is the default (corpus:"LT HtT Content Text"/ClearContent).
+// and after a Clear it is the default (corpus:"LT P87 Content Headers"/ClearAfterAdd).
 #[test]
 fn a_stream_write_on_a_handler_filled_response_content_leaves_its_content_type() {
     let tests = r#"
