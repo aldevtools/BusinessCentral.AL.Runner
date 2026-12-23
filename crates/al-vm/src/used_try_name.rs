@@ -22,6 +22,9 @@ fn measured_database_event(routine: &al_ir::Routine) -> bool {
     routine.attributes.iter().any(|a| {
         let args = events::split_args(&a.text);
         a.name.eq_ignore_ascii_case("EventSubscriber")
+            && args
+                .first()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("ObjectType::Table"))
             && args.get(2).is_some_and(|event| {
                 matches!(
                     events::unquote(event).to_ascii_lowercase().as_str(),
@@ -87,19 +90,23 @@ impl Session {
         }
         let caller = user - 1;
         let event = self.call_stack[caller].event;
-        if self.call_stack[user].subscriber && !event {
+        let no_publisher = self.call_stack[user].subscriber && !event;
+        if !self.is_test_method(self.frames[base], self.call_stack[base].routine) {
+            return None;
+        }
+        if caller == base && !event && !no_publisher {
+            return Some(pinned(self.routine_at(base).1.name.clone()));
+        }
+        // The cells run in the session of the test: another one keeps the unpinned text.
+        if self.background_session || self.pages.bg_worker.is_some() {
+            return None;
+        }
+        if no_publisher {
             // The database raises the event, so no publisher stands above the subscriber.
             return measured_database_event(self.routine_at(user).1).then(|| TryScope {
                 name: DATABASE_EVENT_SCOPE.to_string(),
                 assumed: true,
             });
-        }
-        if caller == base && !event && self.is_test_method(self.frames[base], self.call_stack[base].routine) {
-            return Some(pinned(self.routine_at(base).1.name.clone()));
-        }
-        // The cells run in a test: a session that runs a plain procedure keeps the unpinned text.
-        if !self.is_test_method(self.frames[base], self.call_stack[base].routine) {
-            return None;
         }
         let name = self
             .measured_user(user)

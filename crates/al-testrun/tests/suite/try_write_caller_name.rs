@@ -72,3 +72,84 @@ fn issue_11124_the_try_write_text_names_the_caller_of_the_procedure_that_uses_th
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Shapes no cell has: they keep the refusal to read the text.
+const UNMEASURED: &str = r#"
+table 50830 "UN Row" { fields { field(1; Id; Integer) { } field(2; Tag; Text[30]) { } } keys { key(PK; Id) { } } }
+table 50831 "UN Source" { fields { field(1; Id; Integer) { } field(2; Tag; Text[30]) { } } keys { key(PK; Id) { } } }
+page 50830 "UN Card"
+{
+    SourceTable = "UN Source";
+    layout { area(Content) { field(Tag; Rec.Tag) { } } }
+}
+codeunit 50830 "UN Writer"
+{
+    [TryFunction] procedure TryWrite() var Row: Record "UN Row"; begin Row.Id := 2; Row.Insert(); end;
+}
+codeunit 50831 "UN Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"UN Card", 'OnAfterValidateEvent', 'Tag', false, false)]
+    local procedure AfterControl(var Rec: Record "UN Source")
+    var Writer: Codeunit "UN Writer";
+    begin if Writer.TryWrite() then; end;
+
+    [EventSubscriber(ObjectType::Table, Database::"UN Source", 'OnAfterInsertEvent', '', false, false)]
+    local procedure AfterInsert(var Rec: Record "UN Source")
+    var Writer: Codeunit "UN Writer";
+    begin if Writer.TryWrite() then; end;
+}
+codeunit 50832 "UN Insert" { trigger OnRun() var Source: Record "UN Source"; begin Source.Insert(); end; }
+codeunit 50833 "UN Session" { trigger OnRun()
+    var Row: Record "UN Row";
+    begin
+        if Codeunit.Run(Codeunit::"UN Insert") then;
+        Row.Id := 9; Row.Tag := CopyStr(GetLastErrorCode(), 1, 30); Row.Insert();
+    end;
+}
+codeunit 50834 "UN Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PageControl()
+    var Card: TestPage "UN Card";
+    begin
+        Card.OpenNew();
+        asserterror Card.Tag.SetValue('x');
+        Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure InSession()
+    var Row: Record "UN Row"; Id: Integer;
+    begin StartSession(Id, Codeunit::"UN Session"); if Row.Get(9) then Error('read: ' + Row.Tag); Error('no row'); end;
+}
+"#;
+
+#[test]
+fn issue_11124_a_page_event_and_a_session_without_a_test_keep_the_refusal() {
+    let opts = RunOptions {
+        isolation: Some(al_testrun::isolation::TestIsolation::Disabled),
+        ..Default::default()
+    };
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "a".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), UNMEASURED.to_string())],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &opts,
+    );
+    let wrong: Vec<String> = (rt.results().iter())
+        .filter(|r| !matches!(&r.outcome, Outcome::NotRun(why) if why.contains("scope name")))
+        .map(|r| format!("{}: {:?} {:?}", r.test, r.outcome, r.assumptions))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
