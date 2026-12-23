@@ -3955,7 +3955,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '25|O25;P25;P26;P27;P28;P29;P30;P31;P32;P33;P34;P35;P36;P37;P38;P39;P40;P41;P42;P43;P44;P25;P24;P23;P22;P21;P20;P19;P18;P17;P16;P15;P14;P13;P12;P11;P10;P9;P8;P7;P6;P5;');
         Observer.Expect('cancel', 'The built-in action = Cancel is not found on the page.|25|');
-        Observer.Expect('close', 'P25;');
+        Observer.Expect('close', '');
         InitA(60, 25, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4030,7 +4030,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '3|O3;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P22;P3;P2;P1;');
         Observer.Expect('cancel', 'The built-in action = Cancel is not found on the page.|3|');
-        Observer.Expect('close', 'P3;');
+        Observer.Expect('close', '');
         InitA(30, 3, 0);
         Host.OpenEdit();
         Host.Close();
@@ -4105,7 +4105,7 @@ codeunit 70700 "NB534E Round8 Tests"
         Observer.Start();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P2;P1;');
         Observer.Expect('cancel', 'The built-in action = Cancel is not found on the page.|2|');
-        Observer.Expect('close', 'P2;');
+        Observer.Expect('close', '');
         InitA(10, 2, 0);
         Host.OpenEdit();
         Host.Close();

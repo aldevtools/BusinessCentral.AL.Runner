@@ -51,7 +51,7 @@ page 70983 "NB534R12 Action Part"
         Walker: Codeunit "NB534N Walker";
 }
 
-page 70983 "NB534R12 Action Host"
+page 70986 "NB534R12 Action Host"
 {
     PageType = ListPlus;
     SourceTable = "NB534N Host Row";
@@ -133,7 +133,7 @@ page 70984 "NB534R12 Curr Part"
         Walker: Codeunit "NB534N Walker";
 }
 
-page 70984 "NB534R12 Curr Ask Host"
+page 70987 "NB534R12 Curr Ask Host"
 {
     PageType = ListPlus;
     SourceTable = "NB534N Host Row";
@@ -197,7 +197,7 @@ page 70985 "NB534R12 Past End Part"
         Walker: Codeunit "NB534N Walker";
 }
 
-page 70985 "NB534R12 Past End Host"
+page 70988 "NB534R12 Past End Host"
 {
     PageType = ListPlus;
     SourceTable = "NB534N Host Row";
@@ -275,7 +275,10 @@ codeunit 70983 "NB534R12 Row1 Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('action', '1|P1;B;P1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -293,7 +296,10 @@ codeunit 70983 "NB534R12 Row1 Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('action', '1|A;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -311,7 +317,10 @@ codeunit 70983 "NB534R12 Row1 Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('partnext', 'Yes|2|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -329,7 +338,10 @@ codeunit 70983 "NB534R12 Row1 Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('moves', 'YesYes|2|');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -346,7 +358,9 @@ codeunit 70983 "NB534R12 Row1 Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;U(G);P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;C1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 
     [Test]
@@ -363,6 +377,8 @@ codeunit 70983 "NB534R12 Row1 Tests"
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();
-        Observer.Finish();
+        Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
     end;
 }
