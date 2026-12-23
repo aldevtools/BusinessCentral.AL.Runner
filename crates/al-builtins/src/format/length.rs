@@ -20,7 +20,7 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32, language: i
     }
     if measured(v, standard, fit, length > 0)
         || measured_length(v, standard, chars, length)
-        || date_standard_cell(v, standard, fit, language)
+        || date_standard_cell(v, standard, fit, length > 0, language)
     {
         // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
         return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
@@ -121,16 +121,19 @@ const DATE_STANDARD_CELLS: &[(Temporal, &[i32])] = &[
 ];
 
 /// Whether `Format(v, length, standard)` of a Date, whose text the length does not cut, is a cell of `DATE_STANDARD_CELLS`. The
-/// probe runs under language 1033 only. Marks the assumption.
-fn date_standard_cell(v: &Value, standard: i32, fit: Ordering, language: i32) -> bool {
+/// probe runs under language 1033 only. A defined Date in formats 1 to 4 and a positive length is pinned (corpus:"FLN Length
+/// Neighbors"/Date_Length_OtherFormats, 15 January 2024 in 30 and in the text's own length); the other cells mark the assumption.
+fn date_standard_cell(v: &Value, standard: i32, fit: Ordering, positive: bool, language: i32) -> bool {
+    let kind = temporal_kind(v);
     let cell = language == 1033
         && matches!(fit, Ordering::Less | Ordering::Equal)
-        && temporal_kind(v).is_some_and(|kind| {
+        && kind.is_some_and(|kind| {
             DATE_STANDARD_CELLS
                 .iter()
                 .any(|&(k, standards)| k == kind && standards.contains(&standard))
         });
-    if cell {
+    let pinned = positive && kind == Some(Temporal::Date) && matches!(standard, 1..=4);
+    if cell && !pinned {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStandard);
     }
     cell
@@ -1367,8 +1370,10 @@ mod tests {
             fmt_hits(&date, 6, 6),
             (Ok("220102".into()), vec![FormatLengthDateStandard])
         );
-        // Any longer length of a measured kind and format, not only the probe's own.
-        assert_eq!(fmt_hits(&date, 30, 4).1, vec![FormatLengthDateStandard]);
+        // A positive length in formats 1 to 4 of a defined Date is pinned (corpus:"FLN Length Neighbors"/Date_Length_OtherFormats);
+        // any other longer length of a measured kind and format runs under the assumption, not only the probe's own.
+        assert_eq!(fmt_hits(&date, 30, 4).1, vec![]);
+        assert_eq!(fmt_hits(&date, -30, 4).1, vec![FormatLengthDateStandard]);
         assert_eq!(
             fmt_hits(&Value::Date(0, false), 10, 4),
             (Ok(" ".repeat(10)), vec![FormatLengthDateStandard])

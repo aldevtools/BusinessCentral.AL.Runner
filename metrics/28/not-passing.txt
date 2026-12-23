@@ -7355,7 +7355,6 @@
 96387 Duration_Quotients_InRange_1
 96389 Boolean_Decimal_Length_OtherFormats
 96389 DateTime_Length_OtherFormats
-96389 Date_Length_OtherFormats
 96389 DecimalField_Length
 96389 Integer_Length_OtherFormats
 96389 Record_RecordRef_Length
