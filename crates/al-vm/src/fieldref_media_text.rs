@@ -19,17 +19,23 @@ use al_builtins::value::{RtType, Value};
 
 impl Session {
     /// `None` when `ty` is no Media or MediaSet field, `v` is no Text or Code, or the value is written in none of the three
-    /// measured ways. A Variant raises BC's Evaluate error, whatever it holds: the input as held, `Media` or `MediaSet`
-    /// (corpus PR 2531, FieldRefMediaWrittenForms.al). A value written as a Text, Code or Label, or a `FieldRef.Value()`
+    /// measured ways. A Variant raises, whatever it holds: from major 28 the Evaluate error with the input as held, before
+    /// it `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` (corpus PR 2531, FieldRefMediaWrittenForms.al
+    /// `AssertEvaluate`). A value written as a Text, Code or Label, or a `FieldRef.Value()`
     /// call of a Text, is the Guid the field is assigned, an InvalidGuidFormat error, or the refusal of an ID the session
     /// holds no media for. A `FieldRef.Value()` of a Code is not measured.
-    pub(crate) fn fieldref_media_text(&self, ty: &RtType, v: &Value) -> Option<Result<Value, Signal>> {
+    pub(crate) fn fieldref_media_text(
+        &self,
+        ty: &RtType,
+        v: &Value,
+        written: Option<WrittenArg>,
+    ) -> Option<Result<Value, Signal>> {
         let (RtType::Library(kind @ (LibraryKind::Media | LibraryKind::MediaSet)), Value::Text(s) | Value::Code(s)) =
             (ty, v)
         else {
             return None;
         };
-        match self.written_arg {
+        match written {
             Some(WrittenArg::FieldRefText) => {}
             Some(WrittenArg::FieldRefFieldValue) if matches!(v, Value::Text(_)) => {}
             Some(WrittenArg::FieldRefVariant) => {
@@ -39,10 +45,17 @@ impl Session {
                 } else {
                     "MediaSet"
                 };
-                return Some(al_builtins::native::raise(
-                    format!("The value \"{}\" can't be evaluated into type {name}.", s.as_str()),
-                    "Evaluate:Argument",
-                ));
+                return Some(if self.has(al_version::Gate::FieldRefMediaVariantEvaluateErrorFrom28) {
+                    al_builtins::native::raise(
+                        format!("The value \"{}\" can't be evaluated into type {name}.", s.as_str()),
+                        "Evaluate:Argument",
+                    )
+                } else {
+                    al_builtins::native::raise(
+                        format!("Invalid Conversion. Source: NavVariant, Destination: Nav{name}."),
+                        "Argument",
+                    )
+                });
             }
             _ => return None,
         }

@@ -32,3 +32,7 @@ NM Text Guid::ZeroPlainTextIntoMedia	ASSUMED media-text-guid-and-tenant-media (c
 NM Text Guid::ZeroTextIntoMediaSet	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
 NM Text Guid::ZeroTextIntoMediaThroughValidate	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
 NM Text Guid::ZeroTextIntoMediaThroughValueCall	ASSUMED media-text-guid-and-tenant-media (corpus PR 2085)
+NM Text Guid::Nested_TextOuter_ValidateCall	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step (corpus PR 2531)
+NM Text Guid::Nested_TextOuter_ValidateAssign	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step (corpus PR 2531)
+NM Text Guid::Nested_VariantOuter_ValidateCall	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step (corpus PR 2531)
+NM Text Guid::Nested_VariantOuter_ValidateAssign	ASSUMED media-text-guid-and-tenant-media,ran-after-refused-step (corpus PR 2531)

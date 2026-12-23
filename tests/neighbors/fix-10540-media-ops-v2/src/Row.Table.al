@@ -10,6 +10,24 @@ table 69170 "NM Row"
         field(4; Src; Blob) { }
         field(5; Txt; Text[100]) { }
         field(6; G; Guid) { }
+        field(9; Nest; Text[100])
+        {
+            trigger OnValidate()
+            var
+                RecRef: RecordRef;
+                FR: FieldRef;
+                V: Variant;
+            begin
+                V := '{00000000-0000-0000-0000-000000000000}';
+                RecRef.GetTable(Rec);
+                FR := RecRef.Field(2);
+                if NestAssigns then
+                    FR.Validate := V
+                else
+                    FR.Validate(V);
+            end;
+        }
+        field(10; NestAssigns; Boolean) { }
         field(7; Trig; Media)
         {
             trigger OnValidate()

@@ -375,6 +375,52 @@ codeunit 69171 "NM Text Guid"
             Error('text');
     end;
 
+    local procedure AssertNested(OuterVariant: Boolean; InnerAssigns: Boolean)
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        T: Text;
+        V: Variant;
+    begin
+        NewRow(Row);
+        Row.NestAssigns := InnerAssigns;
+        Row.Modify();
+        RecRef.GetTable(Row);
+        FR := RecRef.Field(9);
+        T := 'x';
+        V := T;
+        if OuterVariant then
+            asserterror FR.Validate(V)
+        else
+            asserterror FR.Validate(T);
+        AssertEvaluate(ZeroBraced(), 'Media');
+    end;
+
+    [Test]
+    procedure Nested_TextOuter_ValidateCall()
+    begin
+        AssertNested(false, false);
+    end;
+
+    [Test]
+    procedure Nested_TextOuter_ValidateAssign()
+    begin
+        AssertNested(false, true);
+    end;
+
+    [Test]
+    procedure Nested_VariantOuter_ValidateCall()
+    begin
+        AssertNested(true, false);
+    end;
+
+    [Test]
+    procedure Nested_VariantOuter_ValidateAssign()
+    begin
+        AssertNested(true, true);
+    end;
+
     local procedure NewRow(var Row: Record "NM Row" temporary)
     begin
         Row.Init();
