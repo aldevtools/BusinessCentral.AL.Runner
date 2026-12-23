@@ -1578,6 +1578,9 @@ impl Session {
             // corpus:"Test Page New Row Line Tests"/EditableInsertable_NextPastLastDataRow_LandsOnTheNewRowLine), a part with OnFindRecord too (corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1
             // DocPart_OpenEdit_LinesOfH1 `part_walk = 10000,20000,0`); the page is asked nothing (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav). Whether a
             // page with OnNextRecord is asked before the line is pinned only for a temporary Worksheet: it is not (`C:;`).
+            if grows {
+                self.assume_end_kept(st)?;
+            }
             if st.borrow().new_line {
                 if self.declares(st, "onnextrecord") && !self.temp_worksheet_last_row_open(st, 1) {
                     return unsupported(

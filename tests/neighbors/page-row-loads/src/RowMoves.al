@@ -810,6 +810,13 @@ codeunit 94871 "RM LN"
             Error('Expected <%1>, got <%2>', Expected, Got);
     end;
 
+    // First in its codeunit: a test refused before it would flag its run.
+    [Test]
+    procedure L_19_open_app_newt()
+    begin
+        Cell(19, 'open', 'app', 'newt', 'open=r1..19x0..18;r1x19;r1x1;c1x0|state=@1|move=- @0 n+0x20;c0x0|then=0 @0|');
+    end;
+
     [Test]
     procedure L_20_last_none_newt()
     begin
@@ -844,12 +851,6 @@ codeunit 94871 "RM LN"
     procedure L_41_open_del5_newt()
     begin
         Cell(41, 'open', 'del5', 'newt', 'open=r1..20x0..19;r1x20;r1x1;c1x0|state=@1|move=- @0 r20x1;r21..40x20..39;n+0x41;c0x0|then=0 @0|');
-    end;
-
-    [Test]
-    procedure L_19_open_app_newt()
-    begin
-        Cell(19, 'open', 'app', 'newt', 'open=r1..19x0..18;r1x19;r1x1;c1x0|state=@1|move=- @0 n+0x20;c0x0|then=0 @0|');
     end;
 
     [Test]

@@ -1,7 +1,7 @@
 //! The loads that grow the one block of rows the client holds (`state/row_block.rs`): a move onto the last row held reads
 //! that row again and up to a load of rows after it, `Last` reads on to the end of the view in one load, `New()` reads one
 //! load when only one is held. Whether the end of the view is known is the block's own flag, set by the open and by a load.
-//! Entry points: `grows_one_block` (the shape measured), `note_end_at_full_open`, `grow_block_last`, `grow_block_at_new`,
+//! Entry points: `grows_one_block` (the shape measured), `note_end_at_full_open`, `assume_end_kept`, `grow_block_last`, `grow_block_at_new`,
 //! and `load_after_last_held` (the reads, also of a GoToKey scan).
 
 use super::pinned_shape::PinnedCode;
@@ -83,6 +83,24 @@ impl Session {
         rec.borrow_mut().fields = held;
         if !more? {
             st.borrow_mut().window.mark_end_known();
+        }
+        Ok(())
+    }
+
+    /// `Next` on the last row of a block whose end is known answers from the block. Where the table holds a row after that one
+    /// by now, only the measured rule of the block gives that answer (corpus PR 2470: a view of 20 rows at the open never
+    /// loads again), so the run is flagged then. No trigger runs and Rec is left as it was.
+    pub(super) fn assume_end_kept(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
+            return Ok(());
+        };
+        let held = rec.borrow().fields.clone();
+        rec.borrow_mut().fields = last.into();
+        let more = self.nav_next(st, 1);
+        rec.borrow_mut().fields = held;
+        if more? {
+            assume(Assumption::ListMovesGrowOneBlock);
         }
         Ok(())
     }
