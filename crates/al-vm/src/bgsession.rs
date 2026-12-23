@@ -61,8 +61,8 @@ impl BgWrite {
     }
 
     /// Whether a cell shows what a failed session leaves of this write. The app tables: BgSessionMatrix.al (corpus PR 2471).
-    /// Record Link: the direct Insert, Modify, Delete, ModifyAll and DeleteAll cells and the link cells of the same PR; the
-    /// commit controls of its Truncate and Rename cells show no effect of the statement, so those two are not measured.
+    /// Record Link: the direct Insert, Modify, Delete, ModifyAll and DeleteAll cells and the cells of linked rows in
+    /// BgSessionRecordLink.al (same PR); the commit controls of its Truncate and Rename cells show no effect of the statement, so those two are not measured.
     fn measured_on(self, table: BgTable) -> bool {
         use BgTable::{App, Other, RecordLink};
         match (self, table) {
@@ -274,7 +274,7 @@ impl Session {
     /// sees no error. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
-    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), media and IsolatedStorage (every scope), a
+    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
     /// error of the kinds below; a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
     /// show to depend on the writes before it) keeps main's answer.
