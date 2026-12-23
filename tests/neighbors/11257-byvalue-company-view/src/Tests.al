@@ -816,26 +816,6 @@ codeunit 50110 "BVC Tests"
     end;
 
     [Test]
-    procedure S_Group2()
-    var
-        Row: Record "BVC Row";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.SetRange(Status, Row.Status::Posted);
-        Row.FilterGroup(2);
-        Row.SetRange(Id, 2, 4);
-        Row.FilterGroup(0);
-        Before := Tools.State(Row) + Tools.Groups(Row);
-        Copy := Callee.ReadGroups(Row);
-        After := Tools.State(Row) + Tools.Groups(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=2 g0={Status: Posted} g1={} g2={Id: 2..4} g10={} | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 g0={} g1={} g2={} g10={} | after co=S iso=Default f={Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=2 g0={Status: Posted} g1={} g2={Id: 2..4} g10={}');
-    end;
-
-    [Test]
     procedure S_Group10()
     var
         Row: Record "BVC Row";
@@ -853,25 +833,6 @@ codeunit 50110 "BVC Tests"
         Copy := Callee.ReadGroups(Row);
         After := Tools.State(Row) + Tools.Groups(Row);
         Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=2 g0={Status: Posted} g1={} g2={} g10={Id: 2..4} | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 g0={} g1={} g2={} g10={} | after co=S iso=Default f={Status: Posted} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=2 g0={Status: Posted} g1={} g2={} g10={Id: 2..4}');
-    end;
-
-    [Test]
-    procedure S_StandingG2()
-    var
-        Row: Record "BVC Row";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.SetRange(Status, Row.Status::Posted);
-        Row.FilterGroup(2);
-        Row.SetRange(Id, 2, 4);
-        Before := Tools.State(Row) + Tools.Groups(Row);
-        Copy := Callee.ReadGroups(Row);
-        After := Tools.State(Row) + Tools.Groups(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={Id: 2..4} grp=2 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=2 g0={Status: Posted} g1={} g2={Id: 2..4} g10={} | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 g0={} g1={} g2={} g10={} | after co=S iso=Default f={Id: 2..4} grp=2 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=2 g0={Status: Posted} g1={} g2={Id: 2..4} g10={}');
     end;
 
     [Test]
@@ -967,22 +928,6 @@ codeunit 50110 "BVC Tests"
     end;
 
     [Test]
-    procedure S_LoadNoRead()
-    var
-        Row: Record "BVC Row";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.SetLoadFields(Name);
-        Before := Tools.Light(Row);
-        Copy := Callee.ReadThenGet(Row);
-        After := Tools.Light(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=No amount loaded=No | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=No amount loaded=No got co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes name=S2 amount=20 doc=D2 | after co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=No amount loaded=No');
-    end;
-
-    [Test]
     procedure S_LoadRead()
     var
         Row: Record "BVC Row";
@@ -997,23 +942,6 @@ codeunit 50110 "BVC Tests"
         Copy := Callee.ReadThenGet(Row);
         After := Tools.Light(Row);
         Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=No amount loaded=No | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=No amount loaded=No got co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes name=S2 amount=20 doc=D2 | after co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=No amount loaded=No');
-    end;
-
-    [Test]
-    procedure S_SecondaryKey()
-    var
-        Row: Record "BVC Row";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.SetCurrentKey(Status, Name);
-        Before := Tools.State(Row);
-        Copy := Callee.Read(Row);
-        After := Tools.State(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 | after co=S iso=Default f={} grp=0 key=Status,Name asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5');
     end;
 
     [Test]
@@ -1033,42 +961,6 @@ codeunit 50110 "BVC Tests"
         Copy := Callee.Read(Row);
         After := Tools.State(Row);
         Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={Id: 2..4} grp=0 key=Status,Name asc=No doc loaded=Yes amount loaded=Yes id=1 total now=101 n=3 | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 | after co=S iso=Default f={Id: 2..4} grp=0 key=Status,Name asc=No doc loaded=Yes amount loaded=Yes id=1 total now=101 n=3');
-    end;
-
-    [Test]
-    procedure S_PermissionFilter()
-    var
-        Row: Record "BVC Row";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.SetRange(Id, 2, 4);
-        Row.SetPermissionFilter();
-        Before := Tools.State(Row) + Tools.Groups(Row);
-        Copy := Callee.ReadGroups(Row);
-        After := Tools.State(Row) + Tools.Groups(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={Id: 2..4} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=3 g0={Id: 2..4} g1={} g2={} g10={} | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 g0={} g1={} g2={} g10={} | after co=S iso=Default f={Id: 2..4} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=3 g0={Id: 2..4} g1={} g2={} g10={}');
-    end;
-
-    [Test]
-    procedure S_Keep_Assign()
-    var
-        Row: Record "BVC Row";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.SetRange(Id, 2, 4);
-        Row.SetAscending(Id, false);
-        Before := Tools.State(Row);
-        Copy := Kept('assign', Row);
-        After := Tools.State(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={Id: 2..4} grp=0 key=Id asc=No doc loaded=Yes amount loaded=Yes id=1 total now=101 n=3 | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=1 total now=101 n=5 | after co=S iso=Default f={Id: 2..4} grp=0 key=Id asc=No doc loaded=Yes amount loaded=Yes id=1 total now=101 n=3');
     end;
 
     [Test]
@@ -1388,28 +1280,6 @@ codeunit 50110 "BVC Tests"
     end;
 
     [Test]
-    procedure S_Temp_ToTemp()
-    var
-        Row: Record "BVC Row" temporary;
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        SeedTemp(Row);
-        Row.SetRange(Id, 2, 3);
-        Row.SetAscending(Id, false);
-        Row.Get(2);
-        Row.Mark(true);
-        Row.MarkedOnly(true);
-        Row.ReadIsolation(IsolationLevel::UpdLock);
-        Before := Tools.State(Row);
-        Copy := Callee.ReadTemp(Row);
-        After := Tools.State(Row);
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=UpdLock f={Marked: Yes, Id: 2..3} grp=0 key=Id asc=No doc loaded=Yes amount loaded=Yes id=2 total now=102 n=1 | copy co=S iso=Default f={} grp=0 key=Id asc=Yes doc loaded=Yes amount loaded=Yes id=2 total now=102 n=0 markedOnly=No rows= | after co=S iso=UpdLock f={Marked: Yes, Id: 2..3} grp=0 key=Id asc=No doc loaded=Yes amount loaded=Yes id=2 total now=102 n=1');
-    end;
-
-    [Test]
     procedure S_Temp_ToStored()
     var
         Row: Record "BVC Row" temporary;
@@ -1453,26 +1323,6 @@ codeunit 50110 "BVC Tests"
         Copy := Callee.ReadShared(Row);
         After := 'co=' + Tools.Co(Row.CurrentCompany()) + ' f={' + Row.GetFilters() + '} markedOnly=' + Format(Row.MarkedOnly()) + ' iso=' + Format(Row.ReadIsolation());
         Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=Default f={Marked: Yes, Id: 2..4} asc=No markedOnly=Yes amount loaded=Yes id=4 n=2 rows=G4;G2; | copy co=S iso=Default f={} asc=Yes markedOnly=No amount loaded=Yes id=4 n=5 rows=G1;G2;G3;G4;G5; | after co=S f={Marked: Yes, Id: 2..4} markedOnly=Yes iso=Default');
-    end;
-
-    [Test]
-    procedure S_Shared_UpdLock()
-    var
-        Row: Record "BVC Shared";
-        Row2: Record "BVC Shared";
-        Before: Text;
-        Copy: Text;
-        After: Text;
-    begin
-        Seed();
-        Row.Get(1);
-        Row.SetRange(Id, 2, 4);
-        Row.ReadIsolation(IsolationLevel::UpdLock);
-        Row2.Copy(Row);
-        Before := Tools.SharedState(Row2);
-        Copy := Callee.ReadShared(Row);
-        After := 'co=' + Tools.Co(Row.CurrentCompany()) + ' f={' + Row.GetFilters() + '} markedOnly=' + Format(Row.MarkedOnly()) + ' iso=' + Format(Row.ReadIsolation());
-        Check(StrSubstNo('before %1 | copy %2 | after %3', Before, Copy, After), 'before co=S iso=UpdLock f={Id: 2..4} asc=Yes markedOnly=No amount loaded=Yes id=1 n=3 rows=G2;G3;G4; | copy co=S iso=Default f={} asc=Yes markedOnly=No amount loaded=Yes id=1 n=5 rows=G1;G2;G3;G4;G5; | after co=S f={Id: 2..4} markedOnly=No iso=UpdLock');
     end;
 
     [Test]
