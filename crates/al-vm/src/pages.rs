@@ -237,6 +237,7 @@ mod hand_on_cells;
 mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
+mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
@@ -1187,7 +1188,7 @@ impl Session {
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.
-    fn check_page_events(&self, st: &St) -> Result<(), Signal> {
+    fn check_page_events(&self, st: &St, handled: bool) -> Result<(), Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         // Subscribers that are compiled and subscribers that are declared and not (both would run
@@ -1204,7 +1205,7 @@ impl Session {
         let mut declared: Vec<_> = declared.collect();
         declared.sort();
         for (o, ev) in &declared {
-            if let Some(why) = self.no_source_event_refusal(&engine, st, **o, ev) {
+            if let Some(why) = self.no_source_event_refusal(&engine, st, **o, ev, handled) {
                 return unsupported(why);
             }
         }
