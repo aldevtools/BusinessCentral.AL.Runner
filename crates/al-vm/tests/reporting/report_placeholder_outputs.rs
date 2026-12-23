@@ -149,7 +149,6 @@ codeunit 50975 "RPO Tests"
     procedure ReadChar(): Text var Tmp: Record "RPO Row" temporary; I: InStream; C: Char; begin HtmlStream(Tmp, I); I.Read(C); exit(Format(C)); end;
     procedure ReadIntoText(): Text var Tmp: Record "RPO Row" temporary; I: InStream; Txt: Text; begin HtmlStream(Tmp, I); I.Read(Txt); exit(Txt); end;
     procedure Eos(): Boolean var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(I.EOS()); end;
-    procedure StreamLength(): BigInteger var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(I.Length()); end;
     procedure CopyCount() var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream; begin HtmlStream(Tmp, I); Tmp.Other.CreateOutStream(O); CopyStream(O, I, 3); end;
     procedure XmlReadFrom() var Tmp: Record "RPO Row" temporary; I: InStream; Doc: XmlDocument; begin HtmlStream(Tmp, I); XmlDocument.ReadFrom(I, Doc); end;
     procedure JsonReadFrom() var Tmp: Record "RPO Row" temporary; I: InStream; Obj: JsonObject; begin HtmlStream(Tmp, I); Obj.ReadFrom(I); end;
@@ -192,6 +191,8 @@ codeunit 50975 "RPO Tests"
     // ---- the size answers only as "greater than 0" -----------------------------------------------------------------
 
     procedure LengthAsANumber(): Text var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(StrSubstNo('%1 bytes', Tmp.Data.Length())); end;
+    procedure StreamLength(): Text var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(Format(I.Length() > 0) + '|' + Format(I.Length() = 0)); end;
+    procedure StreamLengthIsTheBlobs(): Boolean var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(I.Length() = Tmp.Data.Length()); end;
     procedure LengthOverAThousand(): Boolean var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(Tmp.Data.Length() > 1000); end;
     procedure FormatOfLength(): Text var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(Format(Tmp.Data.Length())); end;
     procedure LengthPlusOne(): Boolean var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(Tmp.Data.Length() + 1 > 0); end;
@@ -589,7 +590,6 @@ fn report_placeholder_every_read_of_the_content_is_refused() {
         "ReadText",
         "ReadChar",
         "Eos",
-        "StreamLength",
         "CopyCount",
         "XmlReadFrom",
         "JsonReadFrom",
@@ -625,6 +625,7 @@ const SIZE: &str = "the byte size of a placeholder";
 #[test]
 fn report_placeholder_the_size_answers_only_against_0() {
     assert_eq!(text("LengthThroughAWrapper"), "Yes|No|Yes|Yes");
+    assert_eq!(text("StreamLength"), "Yes|No");
     // `StrSubstNo('%1 bytes', size)` is no number either: it gives a marked text no function reads (al-runner issue 10446,
     // placeholder_output::size_text), so the digits are not the placeholder's.
     assert_eq!(text("LengthAsANumber"), "\u{fdd5} bytes");
@@ -633,6 +634,7 @@ fn report_placeholder_the_size_answers_only_against_0() {
         "FormatOfLength",
         "LengthPlusOne",
         "TwoLengthsEqual",
+        "StreamLengthIsTheBlobs",
         "FileLenAsANumber",
     ] {
         match run(p) {

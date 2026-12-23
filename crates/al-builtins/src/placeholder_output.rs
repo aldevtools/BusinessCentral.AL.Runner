@@ -5,12 +5,12 @@
 //! session's pending files). Unlike the other marks of section 4 the bytes are there, and three things are not a look at
 //! the content, because they answer as on BC whatever BC rendered:
 //!
-//! - presence and size: `Blob.HasValue`, `File.Exists` (F2, S2: it exists), and `Blob.Length` and `File.Len` as a size known only
-//!   to be greater than 0 (F5; [`Value::PlaceholderSize`], below);
+//! - presence and size: `Blob.HasValue`, `File.Exists` (F2, S2: it exists), and `Blob.Length`, `InStream.Length` and `File.Len` as a size
+//!   known only to be greater than 0 (F5; [`Value::PlaceholderSize`], below);
 //! - a stream on it: `Blob.CreateInStream`, `File.Open` and `File.CreateInStream` (only a read from the stream looks);
 //! - a byte copy: `CopyStream` into another blob or a file, a record copy and a stored Blob (the mark goes along).
 //!
-//! Every read of the bytes is refused with [`refusal`]: `Read`, `ReadText`, `EOS`, `InStream.Length`, hashes, Base64,
+//! Every read of the bytes is refused with [`refusal`]: `Read`, `ReadText`, `EOS`, hashes, Base64,
 //! `XmlDocument.ReadFrom`, Excel Buffer, Data Compression. A test that reads the content tests the renderer, which this
 //! runtime does not have; it is reported as not run, never as a wrong answer.
 //!
@@ -185,8 +185,18 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
 /// variable or a Variant, passed and returned (System Application's Temp Blob.Length() returns Blob.Length), and every other use
 /// is refused with [`size_refusal`].
 pub fn size(mark: &Arc<str>) -> Value {
+    size_as(mark, crate::value::SqlType::Integer)
+}
+
+/// The size of a stream on the placeholder `mark` (`InStream.Length`, a BigInteger): the length of the Blob the stream reads,
+/// wherever the stream stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State `whole-length`), so what [`size`] says of the Blob.
+pub fn stream_size(mark: &Arc<str>) -> Value {
+    size_as(mark, crate::value::SqlType::BigInteger)
+}
+
+fn size_as(mark: &Arc<str>, ty: crate::value::SqlType) -> Value {
     SIZE_MADE.store(true, std::sync::atomic::Ordering::Relaxed);
-    Value::PlaceholderSize(mark.clone(), crate::value::SqlType::Integer)
+    Value::PlaceholderSize(mark.clone(), ty)
 }
 
 /// Set by [`size`] and never cleared: whether a placeholder's size may exist in this process. A size can be held in a

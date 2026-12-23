@@ -1927,6 +1927,9 @@ fn in_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResu
     // A cleared stream raises (corpus:"LT Y62 Gone InStream"/GoneStream_Clear); the length of a stream WriteFrom took is its whole length
     // (GoneStream_HttpContentWriteFrom `kept stream after` len=23).
     crate::stream_cleared::refuse_cleared(r.as_deref())?;
+    if let Some(mark) = r.as_deref().and_then(crate::placeholder_output::of_in) {
+        return Ok(crate::placeholder_output::stream_size(&mark));
+    }
     with_in_of(r, true, |s| {
         s.with_data(|d| crate::stream_call_stack::refuse_length(d, "InStream.Length"))?;
         Ok(Value::BigInteger(s.len() as i64))

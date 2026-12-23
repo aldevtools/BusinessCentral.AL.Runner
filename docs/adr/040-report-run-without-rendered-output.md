@@ -328,7 +328,7 @@ none of them yet (a later change raises them in the pinned order).
   SectionBreaks_WordMergeDataItem_Pdf). So `EOS` before byte 5, `Read` into a Byte (or a Char on a single-byte encoding) of
   bytes 0-4, and `ReadText(Text, Length)` on a single-byte encoding that ends by byte 5 answer, and only while the buffer
   starts with those bytes (not a copy taken part way, not bytes AL wrote over them). Everything else is refused: a read past
-  byte 5, a line read, a UTF-8 or UTF-16 text read (the tier may decode ahead), `InStream.Length`, the exact size (the size
+  byte 5, a line read, a UTF-8 or UTF-16 text read (the tier may decode ahead), `InStream.Length` (a change is proposed in the amendment of 2026-12-23), the exact size (the size
   answers only against 0, as for the other placeholders), page counts, Base64 and hashes. The version after the signature is
   not BC's ('%PDF-1.3' in corpus:"LT REV More Forms"/REV_Execute_WithRecordRef_SubstituteArgsAndEvents, the placeholder's '1.4').
 - Five corpus cases had passed on the readable placeholder's made-up bytes and are listed as not passing (owner OK
@@ -1317,3 +1317,24 @@ hash cell covers (Part A applies), and every save the save table does not answer
   four-column dataset is measured with two rows as well. A field column over a field that states any property keeps Part A
   (it rendered before this widening; no cell measured such a field); BlankZero_IntegerZero (:664) binds another namespace
   than its report's, so it measures no render of a `BlankZero` field and that field keeps Part A as well.
+
+## Amendment 2026-12-23: the length of a stream on a placeholder answers against 0 (Proposed)
+
+Status: Proposed. Changes one clause of the amendment of 2026-11-12, which lists `InStream.Length` of a placeholder among the
+refused reads.
+
+### The problem
+
+`Blob.Length` and `File.Len` of a placeholder answer a comparison with 0; `InStream.Length` of a stream on the same Blob
+refuses. Base Application's table "Document Attachment" asks the stream: `ImportFromStream` raises an error when
+`AttachmentInStream.Length = 0` and else imports the stream into its Media field. So every test that attaches a saved report to
+a document is not run, though nothing in that path looks at the content.
+
+### Proposal
+
+`InStream.Length` of a stream on a marked placeholder is the same `Value::PlaceholderSize` as `Blob.Length`, with the type
+BigInteger: greater than 0, and refused in every other use (a number, `Format`, arithmetic, a comparison with anything but 0,
+also with the length of its own Blob). It follows from two pins: BC's output is not empty (corpus:"LT AM Report Output Tests"/Probe),
+and the length of a stream is the length of its whole Blob, wherever the stream stands
+(corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end). Every read of the bytes stays
+refused.
