@@ -10,8 +10,9 @@
 //! - `XmlDocument.ReadFrom` with an OutStream as its first argument: AL0133 (must-not-compile
 //!   3878-xmldocument-readfrom-outstream.al:1): two arguments, a local OutStream and a local XmlDocument,
 //!   the result assigned. The forms with XmlReadOptions and other argument types compile as before.
-//! - `Record.ModifyAll` with 2 to 5 pairs (runtime 30.0): AL0937 for a field named twice and AL0166 for a variable or a
-//!   literal where a field is named (compiler 30.0.47, the assumption `modifyall-several-pairs`).
+//! - `Record.ModifyAll`: AL0166 for a field of another record variable; with 2 to 5 pairs AL0937 for a field named
+//!   twice and AL0166 for a variable or a literal where a field is named (compiler 30.0.47, the assumption
+//!   `modifyall-several-pairs`).
 use super::fold_overflow::literal_text;
 use super::*;
 
@@ -42,12 +43,41 @@ impl Checker<'_> {
                 }
             }
             // `#1` is the one-pair form.
+            "Record.ModifyAll#1" => {
+                if let Some(nodes) = arg_nodes() {
+                    self.al_modify_all_receiver(sc, node, &nodes)
+                }
+            }
             "Record.ModifyAll#2" | "Record.ModifyAll#3" | "Record.ModifyAll#4" | "Record.ModifyAll#5" => {
                 if let Some(nodes) = arg_nodes() {
+                    self.al_modify_all_receiver(sc, node, &nodes);
                     self.al_modify_all_pairs(sc, &nodes)
                 }
             }
             _ => {}
+        }
+    }
+
+    /// AL0166 for a `ModifyAll` field named through anything but the receiver: another record variable or another
+    /// table's record, one pair or several (corpus PR 2498, cases 6093 to 6095 and the local compiles of al-runner issue
+    /// 10437). Another element of the receiver's own array compiles and writes the receiver's rows.
+    fn al_modify_all_receiver(&mut self, sc: &Scope, node: &SyntaxNode, nodes: &[SyntaxNode]) {
+        let Some(callee) = node.children().next() else { return };
+        let receiver = match callee.kind() {
+            SyntaxKind::MemberExpr => callee.children().next().and_then(|r| variable_name(&r)),
+            // Inside a `with` statement the implicit receiver is the `with` variable.
+            _ => sc.withs.is_empty().then(|| "rec".to_string()),
+        };
+        let Some(receiver) = receiver else { return };
+        for i in (0..nodes.len() - 1).step_by(2) {
+            let arg = &nodes[i];
+            if arg.kind() != SyntaxKind::MemberExpr || !matches!(self.res_at(sc, arg), Some(Res::Field { .. })) {
+                continue;
+            }
+            let base = arg.children().next().and_then(|b| variable_name(&b));
+            if base.is_some_and(|b| b != receiver) {
+                self.diag_not_a_member(sc, arg, i);
+            }
         }
     }
 
@@ -167,5 +197,18 @@ impl Checker<'_> {
                 "Argument 1: cannot convert from 'OutStream' to 'Text'".into(),
             );
         }
+    }
+}
+
+/// The variable `node` names, lower case: a bare name, `this.` name, or an element of a named array. `None` for every
+/// other expression.
+fn variable_name(node: &SyntaxNode) -> Option<String> {
+    match node.kind() {
+        SyntaxKind::NameRef => Some(name_of(node).to_lowercase()),
+        SyntaxKind::IndexExpr => variable_name(&node.children().next()?),
+        SyntaxKind::MemberExpr if node.children().next().is_some_and(|b| super::is_this_keyword(&b)) => {
+            variable_name(&node.children().nth(1)?)
+        }
+        _ => None,
     }
 }

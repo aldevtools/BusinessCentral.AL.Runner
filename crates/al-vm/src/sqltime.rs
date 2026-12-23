@@ -204,6 +204,8 @@ pub(crate) struct BadValue {
 /// What measured the Insert of a value the column cannot hold (`records/sql_range.rs`, `insert_sql_range`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum InsertEvidence {
+    /// Measured only for a ModifyAll with several pairs: no Insert of it runs.
+    ModifyAllOnly,
     /// The corpus pins it: 1753-01-01, 1752-12-31 (also as a closing date), 1753-01-01 00:00, 1752-12-31 12:00 and a DateTime
     /// that rounds past 9999-12-31 (P130DateFilters.al:255-293, :306-318).
     Pinned,
@@ -227,6 +229,9 @@ pub(crate) enum InsertEvidence {
 /// The kinds of value the column cannot hold that a write gate names.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum BadKind {
+    /// The Date and the DateTime of 1752-01-01 (`jan1752`).
+    DateJan1752,
+    DateTimeJan1752,
     /// A Date in 1753 that is not a closing date.
     Date1753,
     /// A closing date in 1753.
@@ -264,6 +269,12 @@ fn edge_days() -> (i64, i64, i64, i64) {
     )
 }
 
+/// 1752-01-01, the day ModifyAll with several pairs was measured with (al-runner issue 10437, local BC of the 30
+/// series). No Insert, Modify or Rename cell has it.
+fn jan1752() -> i64 {
+    i64::from(day_from_civil(1752, 1, 1))
+}
+
 /// A Date before 1754-01-01 the column cannot hold, or `None` when it fits. Pinned: 1753-01-01 and 1752-12-31 (also as a
 /// closing date) fail, 0D and 0001-01-01 store (P130DateFilters.al:255-293; 0001-01-01 reads back as it was written, :261-262,
 /// which a blank date would not: corpus:"LT DtT Arithmetic"/Date_Comparisons). Every other date in 1753 fails, a closing date
@@ -291,6 +302,7 @@ fn bad_date(d: i32, closing: bool) -> Result<Option<Shown>, Signal> {
         (d, false) if d > d1753 && d < d1754 => shown(BadKind::Date1753, InsertEvidence::Reporter),
         (d, true) if d >= d1753 && d < d1754 => shown(BadKind::ClosingDate1753, InsertEvidence::ProbePlain),
         (d, false) if d == d1700 => shown(BadKind::DatePre1753, InsertEvidence::ProbeOutside),
+        (d, false) if d == jan1752() => shown(BadKind::DateJan1752, InsertEvidence::ModifyAllOnly),
         _ => {
             return Err(Signal::unsupported(
                 "a Date before 1754-01-01 in a database table, other than the measured ones (not pinned)",
@@ -333,6 +345,13 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
                 value: "12/31/1752 12:00 PM".into(),
                 kind: BadKind::DateTime1752,
                 insert: InsertEvidence::Pinned,
+            }));
+        }
+        (d, 43_200_000) if d == jan1752() => {
+            return Ok(Some(Shown {
+                value: "01/01/1752 12:00 PM".into(),
+                kind: BadKind::DateTimeJan1752,
+                insert: InsertEvidence::ModifyAllOnly,
             }));
         }
         (d, _) if d < d1700 => return Err(refuse()),

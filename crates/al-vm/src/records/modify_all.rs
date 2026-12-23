@@ -1,7 +1,7 @@
 //! `ModifyAll`: one field and value pair, or (runtime 30.0) 2 to 5 pairs written together.
 //!
 //! Several pairs run through the assumption `modifyall-several-pairs`: one pass over the rows, each row gets every
-//! value and then one `Modify`. A temporary record, a platform table, RecordRef, a primary key, SystemId,
+//! value and then one `Modify`. A platform table, RecordRef, global Modify triggers, a primary key, SystemId,
 //! AutoIncrement or audit field in a pair, and a value its field cannot take are not measured and are not run.
 
 use super::*;
@@ -33,11 +33,8 @@ impl Session {
     fn modify_all_noted(&mut self, rec: &Rec, t: &TableDef, args: &[Value], of_al: bool) -> Result<Value, Signal> {
         let several = args.len() >= 4;
         if several {
-            let r = rec.borrow();
-            if r.temporary || self.table_id(t).is_none_or(|id| id >= FIRST_SYSTEM_TABLE) {
-                return unsupported(
-                    "ModifyAll of several fields on a temporary record or a platform table (not measured)",
-                );
+            if self.table_id(t).is_none_or(|id| id >= FIRST_SYSTEM_TABLE) {
+                return unsupported("ModifyAll of several fields on a platform table (not measured)");
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModifyallSeveralPairs);
         }
@@ -124,47 +121,21 @@ impl Session {
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         if several {
-            self.several_pairs_state(rec, t, &rows, &writes, bulk)?;
+            if self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)? {
+                return unsupported("ModifyAll of several fields with global Modify triggers (not measured)");
+            }
+            self.several_pairs_sql_range(rec, t, &writes, (of_al, bulk, rows.is_empty()))?;
+        } else {
+            self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         }
-        // Several pairs write no Date or DateTime field (al-sema `several_pairs_field`), so no value of theirs is one its
-        // SQL column cannot hold.
-        self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
         }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
         let r = self.modify_all_rows(rec, rows, &writes, (run_trigger, of_al), shared);
+        self.several_pairs_row = None;
         self.bulk_modify = outer;
         r
-    }
-
-    /// The run-time facts of the assumption `modifyall-several-pairs`, all of them measured (al-runner issue 10437: its
-    /// shapes S1 to S8 and its repro): at least one row, no MarkedOnly, no global Modify trigger, and, when the rows are
-    /// written by one `Modify` each with events or triggers (`!bulk`), no row that holds every value already. The bulk
-    /// form over such rows is the repro's. The facts known before the run are in al-sema `several_pairs_field`.
-    fn several_pairs_state(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        rows: &[Vec<Value>],
-        writes: &[(usize, Value)],
-        bulk: bool,
-    ) -> Result<(), Signal> {
-        let holds = |row: &Vec<Value>| {
-            writes
-                .iter()
-                .all(|(pos, value)| ops::compare(&row[*pos], value).is_ok_and(|o| o.is_eq()))
-        };
-        let measured = !rows.is_empty()
-            && !rec.borrow().marked_only
-            && (bulk || !rows.iter().any(holds))
-            && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
-        if !measured {
-            return unsupported(
-                "ModifyAll of several fields over no row, under MarkedOnly, with global triggers, or with triggers or events over a row that holds the values (not measured)",
-            );
-        }
-        Ok(())
     }
 
     fn modify_all_rows(
@@ -238,6 +209,9 @@ impl Session {
             // ModifyAll(.., true) of AL code on a Record variable modifies each row as its own Modify (`records/sql_range.rs`).
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
+            }
+            if writes.len() > 1 {
+                self.several_pairs_row = Some(copy.clone());
             }
             let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
             let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);

@@ -199,7 +199,7 @@ codeunit 50480 "MAP Tests"
     end;
 
     [Test]
-    procedure RefuseTemporary()
+    procedure ServedTemporary()
     var
         R: Record "MAP Row" temporary;
     begin
@@ -226,7 +226,7 @@ codeunit 50480 "MAP Tests"
     end;
 
     [Test]
-    procedure RefuseNoRow()
+    procedure ServedNoRow()
     var
         R: Record "MAP Row";
     begin
@@ -236,7 +236,7 @@ codeunit 50480 "MAP Tests"
     end;
 
     [Test]
-    procedure RefuseMarkedOnly()
+    procedure ServedMarkedOnly()
     var
         R: Record "MAP Row";
     begin
@@ -248,7 +248,7 @@ codeunit 50480 "MAP Tests"
     end;
 
     [Test]
-    procedure RefuseHeldWithTrigger()
+    procedure ServedHeldWithTrigger()
     var
         R: Record "MAP Row";
     begin
@@ -258,7 +258,7 @@ codeunit 50480 "MAP Tests"
     end;
 
     [Test]
-    procedure RefuseHeldWithSubscriber()
+    procedure ServedHeldWithSubscriber()
     var
         R: Record "MAP Row";
     begin

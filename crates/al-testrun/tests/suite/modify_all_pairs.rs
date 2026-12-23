@@ -49,25 +49,25 @@ fn issue_10437_several_pairs_run_through_the_assumption() {
         "ThreePairsFiltered",
         "FivePairs",
         "Subscribers",
+        "ServedTemporary",
+        "ServedHeldWithSubscriber",
+        "ServedHeldWithTrigger",
+        "ServedMarkedOnly",
+        "ServedNoRow",
     ] {
         let (_, outcome, ids) = of(test);
         assert_eq!(outcome, &Outcome::Pass, "{test}");
-        assert_eq!(ids, &["modifyall-several-pairs"], "{test}");
+        assert!(ids.contains(&"modifyall-several-pairs"), "{test}: {ids:?}");
     }
     let (_, outcome, ids) = of("OnePairRunTriggerVariable");
     assert_eq!((outcome, ids.len()), (&Outcome::Pass, 0));
     for (test, reason) in [
         ("RefuseValueTooLong", "a value its field cannot take"),
         ("RefusePrimaryKey", "a primary key field"),
-        ("RefuseSystemId", "normal Text, Integer, Decimal and Option fields"),
-        ("RefuseAudit", "normal Text, Integer, Decimal and Option fields"),
-        ("RefuseBoolean", "normal Text, Integer, Decimal and Option fields"),
-        ("RefuseFlowField", "normal Text, Integer, Decimal and Option fields"),
-        ("RefuseNoRow", "over no row"),
-        ("RefuseMarkedOnly", "MarkedOnly"),
-        ("RefuseHeldWithTrigger", "over a row that holds the values"),
-        ("RefuseHeldWithSubscriber", "over a row that holds the values"),
-        ("RefuseTemporary", "a temporary record or a platform table"),
+        ("RefuseSystemId", "of a normal table"),
+        ("RefuseAudit", "of a normal table"),
+        ("RefuseBoolean", "of a normal table"),
+        ("RefuseFlowField", "of a normal table"),
         ("RefuseRecordRef", "builtin RecordRef.ModifyAll#1 is not implemented"),
     ] {
         let (_, outcome, _) = of(test);
@@ -175,16 +175,38 @@ fn issue_10437_a_dependency_app_has_the_overloads_of_its_own_runtime() {
     assert_ne!(outcome_of(Some((18, 0))), Outcome::Pass);
 }
 
-/// No measured cell of a several-pair `ModifyAll` has a table that a table extension extends, so such a table is not
-/// run, whatever the extension declares.
+/// Extended tables, unique keys, array elements and dates before 1753: the cells of corpus PR 2498.
 #[test]
-fn issue_10437_an_extended_table_is_not_run() {
-    let call = calling("A, 1, B, 2").replace(
-        "begin\n        Row.ModifyAll",
-        "begin\n        Row.Insert();\n        Row.ModifyAll",
+fn issue_10437_the_extended_table_cells() {
+    let results = run(include_str!("modify_all_pairs_ext.al"), "30.0");
+    assert_eq!(results.len(), 13, "{results:?}");
+    for (test, outcome, _) in &results {
+        assert_eq!(outcome, &Outcome::Pass, "{test}");
+    }
+}
+
+/// A field named through another variable does not compile (AL0166), one pair or several; another element of the
+/// receiver's array does.
+#[test]
+fn issue_10437_a_field_of_another_variable_does_not_compile() {
+    let call = |args: &str| {
+        calling(args)
+            .replace("        V: Integer;\n", "        V: Integer;\n        Other: Record \"MAP Sema Row\";\n")
+    };
+    for args in ["Other.A, 1", "Other.A, 1, B, 2", "A, 1, Other.B, 2"] {
+        assert_ne!(run(&call(args), "30.0")[0].1, Outcome::Pass, "{args}");
+    }
+    assert_ne!(run(&call("Other.A, 1"), "29.0")[0].1, Outcome::Pass);
+    assert_eq!(run(&call("Row.A, 1"), "29.0")[0].1, Outcome::Pass);
+}
+
+/// Over no row, the error of a value the column cannot hold is measured only for a table without code.
+#[test]
+fn issue_10437_an_old_date_over_no_row() {
+    let src = calling("A, 1, D, 17520101D").replace("field(3; B; Integer) { }", "field(3; D; Date) { }");
+    let outcome = &run(&src, "30.0")[0].1;
+    assert!(
+        matches!(outcome, Outcome::Fail(f) if format!("{f:?}").contains("Cannot write the value")),
+        "{outcome:?}"
     );
-    assert_eq!(run(&call, "30.0")[0].1, Outcome::Pass);
-    let extension =
-        "tableextension 50493 \"MAP Sema Ext\" extends \"MAP Sema Row\" { fields { field(50000; C; Integer) { } } }\n";
-    assert_ne!(run(&format!("{call}{extension}"), "30.0")[0].1, Outcome::Pass);
 }

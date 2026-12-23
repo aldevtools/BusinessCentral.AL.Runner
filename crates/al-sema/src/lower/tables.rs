@@ -581,24 +581,27 @@ impl Lowerer<'_> {
     }
 
     /// The static facts of the assumption `modifyall-several-pairs` about a written field, all of them measured
-    /// (al-runner issue 10437: its shapes S1 to S8 and its repro): a normal field of type Text, Integer, Decimal or
-    /// Option, of a table of TableType Normal that no table extension extends. The facts known only at run time are in
+    /// (al-runner issue 10437 and corpus PR 2498): a normal field of type Text, Code, Integer, Decimal, Option, Date or
+    /// DateTime, of a table of TableType Normal, table extensions included. The facts known only at run time are in
     /// al-vm `records/modify_all.rs`.
     fn several_pairs_field(&self, table: usize, id: u32) -> L<()> {
         let field = self.members[table].fields.iter().find(|f| f.id == id);
         let measured_field = field.is_some_and(|f| {
             f.class == crate::members::FieldClass::Normal
-                && matches!(f.ty, Ty::Text(_) | Ty::Integer | Ty::Decimal | Ty::Option(_))
+                && matches!(
+                    f.ty,
+                    Ty::Text(_) | Ty::Code(_) | Ty::Integer | Ty::Decimal | Ty::Option(_) | Ty::Date | Ty::DateTime
+                )
         });
         let normal_table = self.ws.object_ast(table).properties().all(|p| {
             !p.name().eq_ignore_ascii_case("TableType") || p.value_text().trim().eq_ignore_ascii_case("Normal")
         });
-        if measured_field && normal_table && self.ws.extensions_of(table).is_empty() {
+        if measured_field && normal_table {
             return Ok(());
         }
         Err(
-            "ModifyAll of several fields is measured only for normal Text, Integer, Decimal and Option fields of a \
-             normal table without table extensions"
+            "ModifyAll of several fields is measured only for normal Text, Code, Integer, Decimal, Option, Date and \
+             DateTime fields of a normal table"
                 .into(),
         )
     }
