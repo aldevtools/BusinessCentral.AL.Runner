@@ -120,6 +120,12 @@ codeunit 77220 "NB FD Other Tests"
     end;
 
     [Test]
+    procedure Template_StandardFormat0_IntegerExact()
+    begin
+        Check('[0]', '[' + Format(0, 1, '<Standard Format,0>') + ']');
+    end;
+
+    [Test]
     procedure Template_StandardFormat1_Longer()
     begin
         Check('[  01/02/22]', '[' + Format(20220102D, 10, '<Standard Format,1>') + ']');
