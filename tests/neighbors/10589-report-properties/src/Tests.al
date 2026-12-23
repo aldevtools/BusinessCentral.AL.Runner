@@ -246,6 +246,7 @@ codeunit 77204 "NB RP Tests"
     procedure LimitRequestPageSaveAsXmlRefused()
     begin
         Seed(1, 0, 0);
+        Commit();
         Report.Run(Report::"NB RP Paged");
     end;
 
