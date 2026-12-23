@@ -52,11 +52,7 @@ impl Session {
         match &self.http_outbound_answer {
             None => {}
             Some(a) if !a.earlier_test && a.app == app && a.url == url => {
-                return if a.allow {
-                    real_request(url, true)
-                } else {
-                    Ok(failed_response(blocked()))
-                };
+                return answered(url, a.allow);
             }
             // Whether a stored answer covers another target or app, or reaches a later test, is not measured.
             Some(_) => return real_request(url, false),
@@ -86,10 +82,15 @@ impl Session {
                 rolls_back: self.tx_model == TxModel::AutoRollback,
             });
         }
-        if allow {
-            real_request(url, true)
-        } else {
-            Ok(failed_response(blocked()))
-        }
+        answered(url, allow)
+    }
+}
+
+/// What an answered prompt does with the request: it goes out, or it is blocked.
+fn answered(url: &str, allow: bool) -> Result<TestHttpResponseState, Signal> {
+    if allow {
+        real_request(url, true)
+    } else {
+        Ok(failed_response(blocked()))
     }
 }
