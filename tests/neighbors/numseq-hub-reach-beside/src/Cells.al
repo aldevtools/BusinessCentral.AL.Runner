@@ -1,4 +1,8 @@
-// Shapes next to the two rules. The runner keeps main's answer for them; the expected texts are BC's.
+// Shapes next to the two rules. The runner keeps main's answer for them.
+// The expected texts of the "HR B" cells are what BC gave. Those of R1 to R10 say nothing about Disabled isolation: their test
+// procedures hold both `asserterror` and `NumberSequence.`, and the BC observe route runs such a test under codeunit
+// isolation. So no BC answer under Disabled isolation exists for these cells. R3's text matched what that route gave; the
+// texts of R1, R2 and R4 to R10 did not.
 codeunit 50130 "HR B Make"
 {
     Subtype = Test;

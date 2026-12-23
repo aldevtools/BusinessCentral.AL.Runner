@@ -1,4 +1,8 @@
 // The shapes the two rules serve, and what follows them in the same codeunit.
+// The expected texts of HR X1 to X5 are the runner's rule, NOT a BC reading of these cells: their test procedures hold both
+// `asserterror` and `NumberSequence.`, and the BC observe route runs such a test under codeunit isolation, not under Disabled
+// isolation. The rule under Disabled isolation is measured by corpus pull requests 2429 (cell X3) and 2608 (cells D1 to D3),
+// which call NumberSequence through another codeunit. HR X3 is not measured under Disabled isolation.
 // X4 and X3 have the last ids: a cell the runner does not run stops every cell after it.
 codeunit 50110 "HR Make"
 {

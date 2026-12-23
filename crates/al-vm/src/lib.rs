@@ -84,6 +84,7 @@ pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
+pub use profile_ops::{FieldName, OpFilter, OpStat};
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
@@ -160,6 +161,7 @@ mod permission_triggers;
 mod permissions;
 mod platform;
 mod profile;
+mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;

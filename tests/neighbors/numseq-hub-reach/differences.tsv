@@ -1,4 +1,5 @@
 # key	entry
+# HR X1 to X5: the entries come from corpus pull requests 2429 and 2608. These cells have no BC reading under Disabled isolation (see src/Cells.al).
 # A_Seed writes a row and calls Commit(). On main it was not run, or flagged, because an earlier codeunit was not run.
 HR O1::A_Seed	PINNED corpus:"Test AssertError Rollback"/Record_Insert_Commit_UnrelatedAssertError_RowSurvives
 HR O1::B_Act	ASSUMED later-codeunit-sequences
