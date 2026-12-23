@@ -150,7 +150,7 @@ page 64657 "CRD Card"
         Details: Text;
 }
 
-codeunit 64657 "CRD Close Tests"
+codeunit 64700 "CRD Close Tests 64700"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -159,6 +159,7 @@ codeunit 64657 "CRD Close Tests"
         Observer: Codeunit "Probe Observer";
         Log: Codeunit "CRD Log";
         ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HNone')]
     procedure Dialog_Run_CloseVetoed_HandlerNone()
@@ -181,6 +182,31 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [PageHandler]
+    procedure HNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HNone:details', Dialog.Details.Value());
+        Observer.Observe('HNone:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+}
+
+codeunit 64701 "CRD Close Tests 64701"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('HOk')]
@@ -205,6 +231,39 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [PageHandler]
+    procedure HOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HOk:details', Dialog.Details.Value());
+        if not TryOk(Dialog) then
+            Observer.ObserveError('handler:ok');
+        Observer.Observe('HOk:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+
+    [TryFunction]
+    local procedure TryOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.OK().Invoke();
+    end;
+}
+
+codeunit 64702 "CRD Close Tests 64702"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HCancel')]
     procedure Dialog_Run_CloseVetoed_HandlerCancel()
@@ -227,6 +286,39 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [PageHandler]
+    procedure HCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HCancel:details', Dialog.Details.Value());
+        if not TryCancel(Dialog) then
+            Observer.ObserveError('handler:cancel');
+        Observer.Observe('HCancel:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+
+    [TryFunction]
+    local procedure TryCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Cancel().Invoke();
+    end;
+}
+
+codeunit 64703 "CRD Close Tests 64703"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('HClose')]
@@ -251,6 +343,39 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [PageHandler]
+    procedure HClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HClose:details', Dialog.Details.Value());
+        if not TryClose(Dialog) then
+            Observer.ObserveError('handler:close');
+        Observer.Observe('HClose:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+
+    [TryFunction]
+    local procedure TryClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Close();
+    end;
+}
+
+codeunit 64704 "CRD Close Tests 64704"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HNone')]
     procedure Dialog_Run_CloseAllowed_HandlerNone()
@@ -273,6 +398,31 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [PageHandler]
+    procedure HNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HNone:details', Dialog.Details.Value());
+        Observer.Observe('HNone:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+}
+
+codeunit 64705 "CRD Close Tests 64705"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('HOk')]
@@ -297,6 +447,39 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [PageHandler]
+    procedure HOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HOk:details', Dialog.Details.Value());
+        if not TryOk(Dialog) then
+            Observer.ObserveError('handler:ok');
+        Observer.Observe('HOk:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+
+    [TryFunction]
+    local procedure TryOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.OK().Invoke();
+    end;
+}
+
+codeunit 64706 "CRD Close Tests 64706"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HCancel')]
     procedure Dialog_Run_CloseAllowed_HandlerCancel()
@@ -320,6 +503,39 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [PageHandler]
+    procedure HCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HCancel:details', Dialog.Details.Value());
+        if not TryCancel(Dialog) then
+            Observer.ObserveError('handler:cancel');
+        Observer.Observe('HCancel:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+
+    [TryFunction]
+    local procedure TryCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Cancel().Invoke();
+    end;
+}
+
+codeunit 64707 "CRD Close Tests 64707"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HClose')]
     procedure Dialog_Run_CloseAllowed_HandlerClose()
@@ -342,6 +558,39 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [PageHandler]
+    procedure HClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HClose:details', Dialog.Details.Value());
+        if not TryClose(Dialog) then
+            Observer.ObserveError('handler:close');
+        Observer.Observe('HClose:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+
+    [TryFunction]
+    local procedure TryClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Close();
+    end;
+}
+
+codeunit 64708 "CRD Close Tests 64708"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('MNone')]
@@ -369,6 +618,32 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [ModalPageHandler]
+    procedure MNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MNone:details', Dialog.Details.Value());
+        Observer.Observe('MNone:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+}
+
+codeunit 64709 "CRD Close Tests 64709"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('MOk')]
     procedure Dialog_RunModal_CloseVetoed_HandlerOk()
@@ -395,6 +670,40 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [ModalPageHandler]
+    procedure MOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MOk:details', Dialog.Details.Value());
+        if not TryOk(Dialog) then
+            Observer.ObserveError('handler:ok');
+        Observer.Observe('MOk:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+
+    [TryFunction]
+    local procedure TryOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.OK().Invoke();
+    end;
+}
+
+codeunit 64710 "CRD Close Tests 64710"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('MCancel')]
     procedure Dialog_RunModal_CloseVetoed_HandlerCancel()
@@ -420,6 +729,40 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [ModalPageHandler]
+    procedure MCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MCancel:details', Dialog.Details.Value());
+        if not TryCancel(Dialog) then
+            Observer.ObserveError('handler:cancel');
+        Observer.Observe('MCancel:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+
+    [TryFunction]
+    local procedure TryCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Cancel().Invoke();
+    end;
+}
+
+codeunit 64711 "CRD Close Tests 64711"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('MClose')]
@@ -448,6 +791,40 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [ModalPageHandler]
+    procedure MClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MClose:details', Dialog.Details.Value());
+        if not TryClose(Dialog) then
+            Observer.ObserveError('handler:close');
+        Observer.Observe('MClose:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+
+    [TryFunction]
+    local procedure TryClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Close();
+    end;
+}
+
+codeunit 64712 "CRD Close Tests 64712"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('MNone')]
     procedure Dialog_RunModal_CloseAllowed_HandlerNone()
@@ -473,6 +850,32 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [ModalPageHandler]
+    procedure MNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MNone:details', Dialog.Details.Value());
+        Observer.Observe('MNone:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+}
+
+codeunit 64713 "CRD Close Tests 64713"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('MOk')]
@@ -500,6 +903,40 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [ModalPageHandler]
+    procedure MOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MOk:details', Dialog.Details.Value());
+        if not TryOk(Dialog) then
+            Observer.ObserveError('handler:ok');
+        Observer.Observe('MOk:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+
+    [TryFunction]
+    local procedure TryOk(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.OK().Invoke();
+    end;
+}
+
+codeunit 64714 "CRD Close Tests 64714"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('MCancel')]
     procedure Dialog_RunModal_CloseAllowed_HandlerCancel()
@@ -525,6 +962,40 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [ModalPageHandler]
+    procedure MCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MCancel:details', Dialog.Details.Value());
+        if not TryCancel(Dialog) then
+            Observer.ObserveError('handler:cancel');
+        Observer.Observe('MCancel:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+
+    [TryFunction]
+    local procedure TryCancel(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Cancel().Invoke();
+    end;
+}
+
+codeunit 64715 "CRD Close Tests 64715"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('MClose')]
@@ -553,6 +1024,40 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [ModalPageHandler]
+    procedure MClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MClose:details', Dialog.Details.Value());
+        if not TryClose(Dialog) then
+            Observer.ObserveError('handler:close');
+        Observer.Observe('MClose:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(var Dialog: Page "CRD Dialog")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+
+    [TryFunction]
+    local procedure TryClose(var Dialog: TestPage "CRD Dialog")
+    begin
+        Dialog.Close();
+    end;
+}
+
+codeunit 64716 "CRD Close Tests 64716"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HNone')]
     procedure Dialog_Run_CloseVetoed_HandlerNone_Plain()
@@ -573,6 +1078,25 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [PageHandler]
+    procedure HNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HNone:details', Dialog.Details.Value());
+        Observer.Observe('HNone:end', 'returning');
+    end;
+}
+
+codeunit 64717 "CRD Close Tests 64717"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('MNone')]
@@ -598,6 +1122,25 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [ModalPageHandler]
+    procedure MNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MNone:details', Dialog.Details.Value());
+        Observer.Observe('MNone:end', 'returning');
+    end;
+}
+
+codeunit 64718 "CRD Close Tests 64718"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HNoneC')]
     procedure Card_Run_CloseVetoed_HandlerNone()
@@ -621,6 +1164,31 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [PageHandler]
+    procedure HNoneC(var Dialog: TestPage "CRD Card")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HNoneC:details', Dialog.Details.Value());
+        Observer.Observe('HNoneC:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunCard(var Dialog: Page "CRD Card")
+    begin
+        Dialog.Run();
+    end;
+}
+
+codeunit 64719 "CRD Close Tests 64719"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HNoneC')]
     procedure Card_Run_CloseAllowed_HandlerNone()
@@ -643,6 +1211,31 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('next', 'reached');
         Observer.Verify();
     end;
+
+    [PageHandler]
+    procedure HNoneC(var Dialog: TestPage "CRD Card")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HNoneC:details', Dialog.Details.Value());
+        Observer.Observe('HNoneC:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunCard(var Dialog: Page "CRD Card")
+    begin
+        Dialog.Run();
+    end;
+}
+
+codeunit 64720 "CRD Close Tests 64720"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('MNoneC')]
@@ -670,6 +1263,32 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
+    [ModalPageHandler]
+    procedure MNoneC(var Dialog: TestPage "CRD Card")
+    begin
+        Log.Add('handler');
+        Observer.Observe('MNoneC:details', Dialog.Details.Value());
+        Observer.Observe('MNoneC:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRunModalCard(var Dialog: Page "CRD Card")
+    begin
+        ModalResult := Action::LookupOK;
+        ModalResult := Dialog.RunModal();
+    end;
+}
+
+codeunit 64721 "CRD Close Tests 64721"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
+
     [Test]
     [HandlerFunctions('HNone')]
     procedure Dialog_Run_Vetoed_SecondRunAfterHandlerReturned()
@@ -693,6 +1312,31 @@ codeunit 64657 "CRD Close Tests"
         Observer.Expect('events2', 'open,handler,qc:Cancel,open,handler,qc:Cancel');
         Observer.Verify();
     end;
+
+    [PageHandler]
+    procedure HNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+        Observer.Observe('HNone:details', Dialog.Details.Value());
+        Observer.Observe('HNone:end', 'returning');
+    end;
+
+    [TryFunction]
+    local procedure TryRun(var Dialog: Page "CRD Dialog")
+    begin
+        Dialog.Run();
+    end;
+}
+
+codeunit 64722 "CRD Close Tests 64722"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "CRD Log";
+        ModalResult: Action;
 
     [Test]
     [HandlerFunctions('MNone')]
@@ -720,72 +1364,6 @@ codeunit 64657 "CRD Close Tests"
         Observer.Verify();
     end;
 
-    [PageHandler]
-    procedure HCancel(var Dialog: TestPage "CRD Dialog")
-    begin
-        Log.Add('handler');
-        Observer.Observe('HCancel:details', Dialog.Details.Value());
-        if not TryCancel(Dialog) then
-            Observer.ObserveError('handler:cancel');
-        Observer.Observe('HCancel:end', 'returning');
-    end;
-
-    [PageHandler]
-    procedure HClose(var Dialog: TestPage "CRD Dialog")
-    begin
-        Log.Add('handler');
-        Observer.Observe('HClose:details', Dialog.Details.Value());
-        if not TryClose(Dialog) then
-            Observer.ObserveError('handler:close');
-        Observer.Observe('HClose:end', 'returning');
-    end;
-
-    [PageHandler]
-    procedure HNone(var Dialog: TestPage "CRD Dialog")
-    begin
-        Log.Add('handler');
-        Observer.Observe('HNone:details', Dialog.Details.Value());
-        Observer.Observe('HNone:end', 'returning');
-    end;
-
-    [PageHandler]
-    procedure HNoneC(var Dialog: TestPage "CRD Card")
-    begin
-        Log.Add('handler');
-        Observer.Observe('HNoneC:details', Dialog.Details.Value());
-        Observer.Observe('HNoneC:end', 'returning');
-    end;
-
-    [PageHandler]
-    procedure HOk(var Dialog: TestPage "CRD Dialog")
-    begin
-        Log.Add('handler');
-        Observer.Observe('HOk:details', Dialog.Details.Value());
-        if not TryOk(Dialog) then
-            Observer.ObserveError('handler:ok');
-        Observer.Observe('HOk:end', 'returning');
-    end;
-
-    [ModalPageHandler]
-    procedure MCancel(var Dialog: TestPage "CRD Dialog")
-    begin
-        Log.Add('handler');
-        Observer.Observe('MCancel:details', Dialog.Details.Value());
-        if not TryCancel(Dialog) then
-            Observer.ObserveError('handler:cancel');
-        Observer.Observe('MCancel:end', 'returning');
-    end;
-
-    [ModalPageHandler]
-    procedure MClose(var Dialog: TestPage "CRD Dialog")
-    begin
-        Log.Add('handler');
-        Observer.Observe('MClose:details', Dialog.Details.Value());
-        if not TryClose(Dialog) then
-            Observer.ObserveError('handler:close');
-        Observer.Observe('MClose:end', 'returning');
-    end;
-
     [ModalPageHandler]
     procedure MNone(var Dialog: TestPage "CRD Dialog")
     begin
@@ -794,65 +1372,10 @@ codeunit 64657 "CRD Close Tests"
         Observer.Observe('MNone:end', 'returning');
     end;
 
-    [ModalPageHandler]
-    procedure MNoneC(var Dialog: TestPage "CRD Card")
-    begin
-        Log.Add('handler');
-        Observer.Observe('MNoneC:details', Dialog.Details.Value());
-        Observer.Observe('MNoneC:end', 'returning');
-    end;
-
-    [ModalPageHandler]
-    procedure MOk(var Dialog: TestPage "CRD Dialog")
-    begin
-        Log.Add('handler');
-        Observer.Observe('MOk:details', Dialog.Details.Value());
-        if not TryOk(Dialog) then
-            Observer.ObserveError('handler:ok');
-        Observer.Observe('MOk:end', 'returning');
-    end;
-
-    [TryFunction]
-    local procedure TryRun(var Dialog: Page "CRD Dialog")
-    begin
-        Dialog.Run();
-    end;
-
     [TryFunction]
     local procedure TryRunModal(var Dialog: Page "CRD Dialog")
     begin
         ModalResult := Action::LookupOK;
         ModalResult := Dialog.RunModal();
-    end;
-
-    [TryFunction]
-    local procedure TryRunCard(var Dialog: Page "CRD Card")
-    begin
-        Dialog.Run();
-    end;
-
-    [TryFunction]
-    local procedure TryRunModalCard(var Dialog: Page "CRD Card")
-    begin
-        ModalResult := Action::LookupOK;
-        ModalResult := Dialog.RunModal();
-    end;
-
-    [TryFunction]
-    local procedure TryOk(var Dialog: TestPage "CRD Dialog")
-    begin
-        Dialog.OK().Invoke();
-    end;
-
-    [TryFunction]
-    local procedure TryCancel(var Dialog: TestPage "CRD Dialog")
-    begin
-        Dialog.Cancel().Invoke();
-    end;
-
-    [TryFunction]
-    local procedure TryClose(var Dialog: TestPage "CRD Dialog")
-    begin
-        Dialog.Close();
     end;
 }

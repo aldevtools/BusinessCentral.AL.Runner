@@ -1,4 +1,4 @@
-codeunit 64673 "NB Close Tests"
+codeunit 64756 "NB Close Tests 64756"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -18,6 +18,21 @@ codeunit 64673 "NB Close Tests"
         Error('%1', Log.Get());
     end;
 
+    [PageHandler]
+    procedure HNone(var Dialog: TestPage "CRD Dialog")
+    begin
+        Log.Add('handler');
+    end;
+}
+
+codeunit 64757 "NB Close Tests 64757"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "CRD Log";
+
     [Test]
     [HandlerFunctions('HNone,MNone')]
     procedure Dialog_RunModalAfterRefusedRun()
@@ -27,28 +42,6 @@ codeunit 64673 "NB Close Tests"
         Log.Reset();
         Dialog.Run();
         Error('%1; %2', Format(Dialog.RunModal()), Log.Get());
-    end;
-
-    [Test]
-    [HandlerFunctions('HOkC')]
-    procedure Card_Run_Vetoed_HandlerOk()
-    var
-        Card: Page "CRD Card";
-    begin
-        Log.Reset();
-        Card.Run();
-        Error('%1', Log.Get());
-    end;
-
-    [Test]
-    [HandlerFunctions('HNoneC')]
-    procedure Card_SecondRunModalAfterVeto()
-    var
-        Card: Page "CRD Card";
-    begin
-        Log.Reset();
-        Card.RunModal();
-        Error('%1; %2', Format(Card.RunModal()), Log.Get());
     end;
 
     [PageHandler]
@@ -62,11 +55,25 @@ codeunit 64673 "NB Close Tests"
     begin
         Log.Add('mhandler');
     end;
+}
 
-    [ModalPageHandler]
-    procedure HNoneC(var Card: TestPage "CRD Card")
+codeunit 64758 "NB Close Tests 64758"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "CRD Log";
+
+    [Test]
+    [HandlerFunctions('HOkC')]
+    procedure Card_Run_Vetoed_HandlerOk()
+    var
+        Card: Page "CRD Card";
     begin
-        Log.Add('handler');
+        Log.Reset();
+        Card.Run();
+        Error('%1', Log.Get());
     end;
 
     [PageHandler]
@@ -74,5 +81,31 @@ codeunit 64673 "NB Close Tests"
     begin
         Log.Add('handler');
         Card.OK().Invoke();
+    end;
+}
+
+codeunit 64759 "NB Close Tests 64759"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "CRD Log";
+
+    [Test]
+    [HandlerFunctions('HNoneC')]
+    procedure Card_SecondRunModalAfterVeto()
+    var
+        Card: Page "CRD Card";
+    begin
+        Log.Reset();
+        Card.RunModal();
+        Error('%1; %2', Format(Card.RunModal()), Log.Get());
+    end;
+
+    [ModalPageHandler]
+    procedure HNoneC(var Card: TestPage "CRD Card")
+    begin
+        Log.Add('handler');
     end;
 }

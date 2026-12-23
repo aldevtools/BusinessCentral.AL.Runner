@@ -184,7 +184,7 @@ page 64671 "NB Marked Sheet"
         UpdateMode: Integer;
 }
 
-codeunit 64672 "NB Marked Tests"
+codeunit 64760 "NB Marked Tests 64760"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -210,6 +210,41 @@ codeunit 64672 "NB Marked Tests"
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
 
+    [ModalPageHandler]
+    procedure SelectList(var Selection: TestPage "NB Marked List")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64761 "NB Marked Tests 64761"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
+
     [Test]
     [HandlerFunctions('SelectList')]
     procedure Marked_UpdateFalse()
@@ -225,6 +260,41 @@ codeunit 64672 "NB Marked Tests"
         Result := Selection.RunModal();
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
+
+    [ModalPageHandler]
+    procedure SelectList(var Selection: TestPage "NB Marked List")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64762 "NB Marked Tests 64762"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
 
     [Test]
     [HandlerFunctions('SelectList')]
@@ -242,6 +312,41 @@ codeunit 64672 "NB Marked Tests"
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
 
+    [ModalPageHandler]
+    procedure SelectList(var Selection: TestPage "NB Marked List")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64763 "NB Marked Tests 64763"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
+
     [Test]
     [HandlerFunctions('SelectSheet')]
     procedure Marked_Worksheet()
@@ -257,6 +362,41 @@ codeunit 64672 "NB Marked Tests"
         Result := Selection.RunModal();
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
+
+    [ModalPageHandler]
+    procedure SelectSheet(var Selection: TestPage "NB Marked Sheet")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64764 "NB Marked Tests 64764"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
 
     [Test]
     [HandlerFunctions('SelectSheet')]
@@ -274,6 +414,41 @@ codeunit 64672 "NB Marked Tests"
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
 
+    [ModalPageHandler]
+    procedure SelectSheet(var Selection: TestPage "NB Marked Sheet")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64765 "NB Marked Tests 64765"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
+
     [Test]
     [HandlerFunctions('SelectList')]
     procedure Marked_CurrentRowUnmarked()
@@ -289,6 +464,41 @@ codeunit 64672 "NB Marked Tests"
         Result := Selection.RunModal();
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
+
+    [ModalPageHandler]
+    procedure SelectList(var Selection: TestPage "NB Marked List")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64766 "NB Marked Tests 64766"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
 
     [Test]
     [HandlerFunctions('SelectList')]
@@ -306,6 +516,41 @@ codeunit 64672 "NB Marked Tests"
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
 
+    [ModalPageHandler]
+    procedure SelectList(var Selection: TestPage "NB Marked List")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64767 "NB Marked Tests 64767"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
+
     [Test]
     [HandlerFunctions('SelectList')]
     procedure Marked_ZeroMarks_First()
@@ -321,6 +566,41 @@ codeunit 64672 "NB Marked Tests"
         Result := Selection.RunModal();
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
+
+    [ModalPageHandler]
+    procedure SelectList(var Selection: TestPage "NB Marked List")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64768 "NB Marked Tests 64768"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
 
     [Test]
     [HandlerFunctions('SelectList')]
@@ -338,6 +618,41 @@ codeunit 64672 "NB Marked Tests"
         Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
     end;
 
+    [ModalPageHandler]
+    procedure SelectList(var Selection: TestPage "NB Marked List")
+    var
+        RowKey: Integer;
+    begin
+        for RowKey := 1 to Marks do begin
+            Selection.GoToKey(RowKey);
+            Selection.Mark.SetValue(true);
+        end;
+        if Shape = 'current-unmarked' then
+            Selection.GoToKey(Marks + 1);
+        Selection.ShowMarked.Invoke();
+        if Shape = 'goto-unmarked' then
+            Log.Add('goto ' + Format(Selection.GoToKey(Marks + 1)));
+        if Shape = 'blank-first' then
+            Log.Add('first ' + Format(Selection.First()) + ' ' + Selection.Number.Value());
+        if Shape = 'blank-new' then begin
+            Selection.New();
+            Log.Add('new ' + Selection.Number.Value());
+        end;
+        Log.Add('h2');
+        Selection.OK().Invoke();
+    end;
+}
+
+codeunit 64769 "NB Marked Tests 64769"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
+
     [Test]
     [HandlerFunctions('SelectList')]
     procedure Marked_NineteenMarks()
@@ -347,22 +662,6 @@ codeunit 64672 "NB Marked Tests"
     begin
         Log.Reset();
         Marks := 19;
-        Shape := '';
-        Selection.Setup(25, 0);
-        Selection.LookupMode(true);
-        Result := Selection.RunModal();
-        Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
-    end;
-
-    [Test]
-    [HandlerFunctions('SelectList')]
-    procedure Marked_TwentyMarks()
-    var
-        Selection: Page "NB Marked List";
-        Result: Action;
-    begin
-        Log.Reset();
-        Marks := 20;
         Shape := '';
         Selection.Setup(25, 0);
         Selection.LookupMode(true);
@@ -393,9 +692,36 @@ codeunit 64672 "NB Marked Tests"
         Log.Add('h2');
         Selection.OK().Invoke();
     end;
+}
+
+codeunit 64770 "NB Marked Tests 64770"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "MOM Log";
+        Marks: Integer;
+        Shape: Text;
+
+    [Test]
+    [HandlerFunctions('SelectList')]
+    procedure Marked_TwentyMarks()
+    var
+        Selection: Page "NB Marked List";
+        Result: Action;
+    begin
+        Log.Reset();
+        Marks := 20;
+        Shape := '';
+        Selection.Setup(25, 0);
+        Selection.LookupMode(true);
+        Result := Selection.RunModal();
+        Error('%1; %2; %3', Format(Result), Selection.Result(), Log.Get());
+    end;
 
     [ModalPageHandler]
-    procedure SelectSheet(var Selection: TestPage "NB Marked Sheet")
+    procedure SelectList(var Selection: TestPage "NB Marked List")
     var
         RowKey: Integer;
     begin
