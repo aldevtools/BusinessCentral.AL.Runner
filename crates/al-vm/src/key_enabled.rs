@@ -114,8 +114,8 @@ impl Session {
 
     /// The number of the key at position `k` in the Key virtual table (`No.`), which counts the Removed keys declared before
     /// it; `bt.keys.len()` is the hidden SystemId key, after all of them. `CurrentKeyIndex` shows this number in two places:
-    /// what it reads for the SystemId key, and the error of a disabled key. Everywhere else a key's index is its position
-    /// among the keys `KeyIndex` counts.
+    /// what it reads for the SystemId key, and the error of a disabled key. A declared key is selected by, and reads here
+    /// as, its position among the keys `KeyIndex` counts.
     fn key_table_number(&self, bt: &TableDef, k: usize) -> i64 {
         let before = self.removed_keys(bt).iter().filter(|r| r.before as usize <= k).count();
         (k + 1 + before) as i64
@@ -127,8 +127,12 @@ impl Session {
     }
 
     /// What `RecordRef.CurrentKeyIndex()` reads while the hidden SystemId key is current: its Key table `No.`
-    /// (assumption removed-key-current-key-index).
+    /// (assumption removed-key-current-key-index). A `TableType = Temporary` table has no such key on BC (runner issue
+    /// 11191): the key the runner counts there reads its position.
     pub(crate) fn current_system_key_number(&self, bt: &TableDef) -> i32 {
+        if self.engine.object_facts[bt.object as usize].temporary() {
+            return bt.keys.len() as i32 + 1;
+        }
         let number = self.key_table_number(bt, bt.keys.len());
         if number != bt.keys.len() as i64 + 1 {
             assume(Assumption::RemovedKeyCurrentKeyIndex);
@@ -137,18 +141,21 @@ impl Session {
     }
 
     /// The error of `RecordRef.CurrentKeyIndex(i)` for an `i` that selects no key: outside 1..=`count`, or a disabled key.
-    /// On a table with a Removed key BC raises the array bounds error for an `i` outside (assumption
-    /// removed-key-current-key-index). Else KeyNotFound
+    /// On a table with a Removed key BC raises the array bounds error for an `i` outside, and the overflow error for the
+    /// smallest Integer (assumption removed-key-current-key-index). Else KeyNotFound
     /// (corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound), which names a disabled key by
     /// its Key table `No.` (assumption disabled-key-current-key-index).
     pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: &str, i: i64, count: i64) -> Signal {
         let inside = i >= 1 && i <= count;
         let (message, code) = if !inside && !self.removed_keys(bt).is_empty() {
             assume(Assumption::RemovedKeyCurrentKeyIndex);
-            (
-                "Index was outside the bounds of the array.".to_string(),
-                "AL:IndexOutOfRange",
-            )
+            // The smallest Integer overflows where BC subtracts 1 from it.
+            let (text, code) = if i == i64::from(i32::MIN) {
+                ("Arithmetic operation resulted in an overflow.", "AL:Overflow")
+            } else {
+                ("Index was outside the bounds of the array.", "AL:IndexOutOfRange")
+            };
+            (text.to_string(), code)
         } else {
             let no = if inside {
                 self.key_table_number(bt, i as usize - 1)

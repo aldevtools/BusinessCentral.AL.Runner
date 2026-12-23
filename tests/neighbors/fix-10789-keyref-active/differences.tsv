@@ -25,3 +25,4 @@ Chk Key Numbers::RemovedKey_Active_DisabledClusteredKey	ASSUMED keyref-active-di
 Chk Key Numbers::RemovedKey_DisabledKeyErrorNamesItsNumber	ASSUMED disabled-key-current-key-index (corpus PR 2486)
 Chk Key Numbers::RemovedKey_OutsideTheKeys	ASSUMED removed-key-current-key-index (corpus PR 2486)
 Chk Key Numbers::RemovedKey_SystemIdKeyReadsItsNumber	ASSUMED removed-key-current-key-index (corpus PR 2486)
+Chk Key Numbers::RemovedKey_SmallestInteger	ASSUMED removed-key-current-key-index (corpus PR 2486)
