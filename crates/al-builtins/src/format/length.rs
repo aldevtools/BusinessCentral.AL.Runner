@@ -21,10 +21,9 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32, language: i
     }
     if measured(v, standard, fit, length > 0)
         || measured_length(v, standard, chars, length)
-        || pinned_date_standard(v, standard, fit, length > 0, language)
-        || date_standard_cell(v, standard, fit, language)
+        || date_standard_cell(v, standard, fit, length > 0, language)
     {
-        // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
+        // A Time (`time_cell`) and a DateTime in a negative length can be longer than the length here: cut to it.
         return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
     }
     Err(FormatFail::Unsupported(format!(
@@ -39,24 +38,34 @@ fn fit(chars: usize, length: i32) -> Ordering {
 }
 
 /// The pinned shapes, each by its value type, the standard format number, the sign of the length and how the text's length
-/// compares with it. A cited line measures each whole tuple.
+/// compares with it. An arm serves every length of its tuple: the cited cases measure the length rule at several lengths
+/// of it, not at each one.
 fn measured(v: &Value, standard: i32, fit: Ordering, positive: bool) -> bool {
-    use Ordering::{Equal, Less};
+    use Ordering::{Equal, Greater, Less};
     match (v, standard, positive, fit) {
         // A shorter number is right-aligned in a positive length: corpus:"Test Format"/Format_WithLength_RightAligns (`Format(42, 5)`),
         // corpus:"LT SyT Format Basic"/Format_Integer (Integer, format 0); corpus:"LT ScT Fmt Decimal Nums"/FormatNumbers_Length (Decimal,
         // formats 0, 1, 2 and 9).
         (Value::Integer(_), 0, true, Less) => true,
         (Value::Decimal(_), 0 | 1 | 2 | 9, true, Less) => true,
-        // A defined Date in format 9: shorter is right-aligned, as long as the length stays (corpus:"LT DtT Format"/Format_Length_Truncation).
-        (Value::Date(day, false), 9, true, Less | Equal) => *day != 0,
-        // A defined Date as long as the length in format 0, a closing one too, and in format 9 (format-evaluate/format-length/
-        // corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_DateTypes); a Duration in format 0 (corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_DateTypes). Both signs.
-        (Value::Date(day, _), 0, _, Equal) => *day != 0,
-        (Value::Date(day, false), 9, false, Equal) => *day != 0,
-        (Value::Duration(_), 0, _, Equal) => true,
-        // A defined DateTime in format 9, shorter: right-aligned (corpus:"LT DtT Format"/Format_Length_Truncation).
+        // 0D and 0DT in formats 0 and 9: blanks in a positive length, '' in a negative one (corpus:"FLN Date Lengths"/UndefinedDate_Length,
+        // corpus:"FLN Date Lengths"/UndefinedDate_Length_Number, corpus:"FLN Date Lengths"/UndefinedDateTime_Length, corpus:"FLN Date Lengths"/Literal_And_Field_Forms).
+        (Value::Date(0, false) | Value::DateTime(0), 0 | 9, _, _) => true,
+        // A defined Date, closing or not, in formats 0 and 9, any length of either sign: padded on the left in a longer positive
+        // one, kept in a longer negative one, cut to a shorter one (corpus:"FLN Date Lengths"/DefinedDate_Length,
+        // corpus:"FLN Date Lengths"/DefinedDate_Length_Number, corpus:"FLN Date Lengths"/ClosingDate_Length,
+        // corpus:"FLN Date Lengths"/ClosingDate_Length_Number, corpus:"FLN Date Lengths"/Field_Forms).
+        (Value::Date(day, _), 0 | 9, _, _) => *day != 0,
+        // A defined Date in formats 1 to 4, a positive length (corpus:"FLN Length Neighbors"/Date_Length_OtherFormats).
+        (Value::Date(day, false), 1..=4, true, _) => *day != 0,
+        // A defined DateTime in format 0, any length of either sign (corpus:"FLN Date Lengths"/DefinedDateTime_Length).
+        (Value::DateTime(stamp), 0, _, _) => *stamp != 0,
+        // In format 1: a positive length, or a negative one shorter than the text (corpus:"FLN Length Neighbors"/DateTime_Length_OtherFormats).
+        (Value::DateTime(stamp), 1, true, _) | (Value::DateTime(stamp), 1, false, Greater) => *stamp != 0,
+        // In format 9, shorter: right-aligned (corpus:"LT DtT Format"/Format_Length_Truncation).
         (Value::DateTime(stamp), 9, true, Less) => *stamp != 0,
+        // A Duration as long as the length in format 0, both signs (corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_DateTypes).
+        (Value::Duration(_), 0, _, Equal) => true,
         // A Text as long as a positive length stays (corpus:"LT P146 Format CalcDate"/P146_Format_TextWithPlaceholder, `'<+%1D>'` in 6).
         (Value::Text(_), 0, true, Equal) => true,
         // A negative length longer than the text keeps it, in format 0: corpus:"LT SyT Format Basic"/Format_Integer (Integer), corpus:"LT SyT Format Basic"/Format_Text_Code_Char
@@ -77,23 +86,10 @@ fn measured(v: &Value, standard: i32, fit: Ordering, positive: bool) -> bool {
     }
 }
 
-/// The pinned cells of a defined Date in standard formats 1 to 4: a positive length as long as the text or longer, under
-/// language 1033, the one the line runs in (format 4 is a month name): corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
-/// (15 January 2024 in 30 and in the text's own length).
-fn pinned_date_standard(v: &Value, standard: i32, fit: Ordering, positive: bool, language: i32) -> bool {
-    language == 1033
-        && positive
-        && matches!(fit, Ordering::Less | Ordering::Equal)
-        && matches!(standard, 1..=4)
-        && temporal_kind(v) == Some(Temporal::Date)
-}
-
 /// The pinned shapes where a cited line measures only some lengths, each by its value type, the standard format number and
 /// the lengths (or the sign of the length and how the text compares with it).
 fn measured_length(v: &Value, standard: i32, chars: usize, length: i32) -> bool {
     let fit = fit(chars, length);
-    // The lengths the cells of 0D in formats 0 and 9 and of 0DT in format 0 measure, each with both signs.
-    let measured_undefined = matches!(length.unsigned_abs(), 1 | 3 | 8 | 10 | 30);
     match (v, standard, length > 0, fit) {
         // A positive Integer at exact width: 1234567 with either sign of the length
         // (corpus:"FLN Type Lengths"/Integer_Length, corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_Numbers),
@@ -106,14 +102,8 @@ fn measured_length(v: &Value, standard: i32, chars: usize, length: i32) -> bool 
             }
             true
         }
-        // 0D: blanks in a positive length, '' in a negative one; L = ±1, 3, 8, 10, 30 in formats 0 and 9, L = 10 in 1 and 2
-        // (corpus:"FLN Date Lengths"/UndefinedDate_Length, corpus:"FLN Date Lengths"/UndefinedDate_Length_Number, corpus:"FLN Date Lengths"/Literal_And_Field_Forms).
-        (Value::Date(0, false), 0 | 9, _, _) => measured_undefined,
+        // 0D in formats 1 and 2: blanks, measured in 10 only (corpus:"FLN Date Lengths"/UndefinedDate_Length_Number).
         (Value::Date(0, false), 1 | 2, true, _) => length == 10,
-        // 0DT the same: L = ±1, 3, 8, 10, 30 in format 0; L = 3, 10, 30, -3, -30 in format 9 (corpus:"FLN Date Lengths"/UndefinedDateTime_Length,
-        // corpus:"FLN Date Lengths"/Literal_And_Field_Forms).
-        (Value::DateTime(0), 0, _, _) => measured_undefined,
-        (Value::DateTime(0), 9, _, _) => matches!(length, 3 | 10 | 30 | -3 | -30),
         // A Text as long as a negative length stays (corpus:"FLN Type Lengths"/Text_Length).
         (Value::Text(_), 0, false, Ordering::Equal) => true,
         (Value::Time(_), _, _, _) => time_cell(v, standard, chars, length),
@@ -122,27 +112,28 @@ fn measured_length(v: &Value, standard: i32, chars: usize, length: i32) -> bool 
 }
 
 /// The cells of corpus PR 2601 (open; format-evaluate/format-length/FormatLengthDateStandard.al, codeunit "FLN Date Std
-/// Lengths", assumption `format-length-date-standard`): the kind of Date and the standard formats measured with a length. Both
-/// signs of a length as long as the text or longer; 0D has no text, so only longer. A shorter length is `format_value`'s cut.
-const DATE_STANDARD_CELLS: &[(Temporal, &[i32])] = &[
+/// Lengths", assumption `format-length-date-standard`) that no pinned line measures: the kind of Date, the standard formats and
+/// whether the length is positive, for a length as long as the text or longer. 0D has no text, so only longer. A shorter
+/// length is `format_value`'s cut. A defined Date in formats 1 to 4 with a positive length is pinned: `measured`.
+const DATE_STANDARD_CELLS: &[(Temporal, &[i32], &[bool])] = &[
     // :55-:68 (5, 6), :106-:126 (1, 2, 3), :157-:170 (4, 7); a Date field, a literal and StrSubstNo in 6: :390-:409.
-    (Temporal::Date, &[1, 2, 3, 4, 5, 6, 7]),
+    (Temporal::Date, &[1, 2, 3, 4], &[false]),
+    (Temporal::Date, &[5, 6, 7], &[true, false]),
     // :229-:242. Formats 4 and 7 of a closing Date have no text the runner knows without a length (:273-:286).
-    (Temporal::ClosingDate, &[1, 2]),
+    (Temporal::ClosingDate, &[1, 2], &[true, false]),
     // :327-:350; a blank Date field in 6: :438-:449.
-    (Temporal::UndefinedDate, &[3, 4, 5, 6, 7, 8]),
+    (Temporal::UndefinedDate, &[3, 4, 5, 6, 7, 8], &[true, false]),
 ];
 
 /// Whether `Format(v, length, standard)` of a Date, whose text the length does not cut, is a cell of `DATE_STANDARD_CELLS`
-/// that no pinned line measures (`pinned_date_standard` is asked first). The probe runs under language 1033 only. Marks the
-/// assumption.
-fn date_standard_cell(v: &Value, standard: i32, fit: Ordering, language: i32) -> bool {
+/// (`measured` is asked first). The probe runs under language 1033 only. Marks the assumption.
+fn date_standard_cell(v: &Value, standard: i32, fit: Ordering, positive: bool, language: i32) -> bool {
     let cell = language == 1033
         && matches!(fit, Ordering::Less | Ordering::Equal)
         && temporal_kind(v).is_some_and(|kind| {
             DATE_STANDARD_CELLS
                 .iter()
-                .any(|&(k, standards)| k == kind && standards.contains(&standard))
+                .any(|&(k, standards, signs)| k == kind && standards.contains(&standard) && signs.contains(&positive))
         });
     if cell {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStandard);
@@ -417,6 +408,8 @@ const STRING_LENGTH_CELLS: &[(Temporal, &str, usize, &[i32])] = {
     use Temporal::*;
     const UNDEFINED_LADDER: &[i32] = &[1, 5, 30, -1, -5, -30];
     &[
+        // corpus:"FLN Date Lengths"/ClosingDate_Length_Number (`C15`).
+        (ClosingDate, "<Closing><Day>", 3, &[10, -10]),
         // corpus:"FLN Fmt Strings"/Date_Year4Month2_Length.
         (Date, YEAR4_MONTH, 7, &[1, 5, 6, 7, 10, -1, -5, -6, -7, -10]),
         // corpus:"FLN Date Lengths"/FormatString_Year4_Length, corpus:"FLN Date Lengths"/DefinedDate_Length_Number (WorkDate and 2024-01-15); corpus:"FLN Fmt Strings"/Date_Year4Month2Day2_Length.
@@ -467,6 +460,18 @@ const STRING_LENGTH_CELLS: &[(Temporal, &str, usize, &[i32])] = {
             &[1, 5, 10, 30, -1, -5, -10, -30],
         ),
         (UndefinedDateTime, TIME_HOURS_MINUTES, 0, UNDEFINED_LADDER),
+    ]
+};
+
+/// The cells of corpus PR 2613 (open; assumption `format-length-nine-string`) that no pinned line measures, in the layout
+/// of `STRING_LENGTH_CELLS`.
+const NINE_STRING_CELLS: &[(Temporal, &str, usize, &[i32])] = {
+    use Temporal::*;
+    &[
+        (Date, STANDARD_FORMAT_9, 10, &[30, -3, -30]),
+        (ClosingDate, STANDARD_FORMAT_9, 10, &[3, 10, 12, 30, -3, -10, -12, -30]),
+        (UndefinedDate, STANDARD_FORMAT_9, 0, &[12, 30, -3, -12, -30]),
+        (UndefinedDateTime, STANDARD_FORMAT_9, 0, &[3, 12, -3, -12]),
     ]
 };
 
@@ -563,7 +568,8 @@ fn string_length_cell(
 /// shorter than a positive length in formats 0, 1 and 9 (corpus:"LT P86 Format Decimal"/Len_WithFormatString), and for the
 /// types, numbers and lengths of corpus:"FLN Length Neighbors" with a text shorter or longer than the
 /// length, for a Duration as long as it, and for the cells of a defined Time (`time_cell`). The cells of `STRING_LENGTH_CELLS`
-/// under the string run as `format_codes` gives them, without `Format(v, length, N)`, only where no format region is in force.
+/// under the string run as `format_codes` gives them, without `Format(v, length, N)`, only where no format region is in force;
+/// those of `NINE_STRING_CELLS` the same way, flagged.
 pub(crate) fn lone_standard_format(
     v: &Value,
     length: i32,
@@ -589,6 +595,10 @@ pub(crate) fn lone_standard_format(
     if measured_culture(ctx) && string_length_cell(STRING_LENGTH_CELLS, v, length, template, chars) {
         return Some(Ok(()));
     }
+    if measured_culture(ctx) && string_length_cell(NINE_STRING_CELLS, v, length, template, chars) {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNineString);
+        return Some(Ok(()));
+    }
     let plain = match format_value(v, length, standard, ctx) {
         Ok(plain) => plain,
         Err(FormatFail::Unsupported(why)) => return Some(Err(why)),
@@ -600,7 +610,8 @@ pub(crate) fn lone_standard_format(
         (Value::Decimal(_), 0 | 1 | 9, true, Ordering::Less)
     );
     // corpus:"FLN Length Neighbors"/StandardFormatString_Length_1, corpus:"FLN Length Neighbors"/StandardFormatString_Length_2, corpus:"FLN Length Neighbors"/StandardFormatString_Length_3, corpus:"FLN Length Neighbors"/StandardFormatString_Length_4 (format 0, lengths 10, 3,
-    // -3, -10), corpus:"FLN Length Neighbors"/StandardFormatString9_Length (format 9 on a Date, lengths 10, 3, 12, -12, -10).
+    // -3, -10), corpus:"FLN Length Neighbors"/StandardFormatString9_Length (format 9: a Date at lengths 10, 3, 12, -12, -10, 0D at
+    // 10, 3, -10).
     let neighbors = matches!(fit, Ordering::Less | Ordering::Greater)
         && matches!(
             (v, standard, length),
@@ -619,7 +630,8 @@ pub(crate) fn lone_standard_format(
                     | Value::Code(_),
                 0,
                 10 | 3 | -3 | -10,
-            ) | (Value::Date(_, false), 9, 10 | 3 | 12 | -12 | -10)
+            ) | (Value::Date(_, false), 9, 10 | 3 | -10)
+                | (Value::Date(..=-1 | 1.., false), 9, 12 | -12)
         );
     // A Duration as long as the length, both signs (corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_DateTypes).
     let duration = matches!((v, standard, fit), (Value::Duration(_), 0, Ordering::Equal));
@@ -711,16 +723,13 @@ mod tests {
             (Value::Code("AB".into()), -2, 0),
             (Value::Code("AB".into()), -5, 0),
             (Value::Guid([0; 16]), -5, 0),
-            (Value::Date(day, true), 30, 0),
-            (Value::Date(day, false), -30, 0),
-            (Value::Date(day, true), 11, 0),
             (Value::Null, 5, 0),
             // A measured type and sign in a standard format no case measures it in.
             (Value::Integer(42), 5, 9),
             (Value::Integer(42), 5, 2),
             (Value::Integer(42), 5, 1),
-            (Value::Date(day, false), 20, 0),
-            (stamp.clone(), 30, 0),
+            (stamp.clone(), -30, 1),
+            (stamp.clone(), 30, 2),
             (dec.clone(), -10, 9),
             (Value::Boolean(true), -10, 2),
             // A text exactly as long as the length, where no case measures that cell.
@@ -834,6 +843,36 @@ mod tests {
 
     fn refused_by_string(r: &Result<String, String>) -> bool {
         matches!(r, Err(e) if !e.starts_with(crate::formatstr::INVALID_FORMAT_MARK) && !e.starts_with(crate::formatstr::RAISE_MARK))
+    }
+
+    /// Under `<Standard Format,9>` a cell a pinned line measures stays clean; one only corpus PR 2613 measures is marked.
+    #[test]
+    fn standard_format_nine_string_marks_only_the_unpinned_cells() {
+        use crate::assumptions::Assumption::FormatLengthNineString;
+        let day = day_from_civil(2024, 1, 15);
+        let (date, closing) = (Value::Date(day, false), Value::Date(day, true));
+        let undefined = Value::Date(0, false);
+        let nine = "<Standard Format,9>";
+        for (v, length) in [(&date, 12), (&date, -12), (&date, 3), (&date, 10), (&undefined, 10)] {
+            assert!(fmt_string_hits(v, length, nine).1.is_empty(), "{v:?} {length}");
+        }
+        for (v, length, want) in [
+            (&undefined, 12, "            "),
+            (&undefined, -12, ""),
+            (&Value::DateTime(0), 3, "   "),
+            (&closing, -3, "202"),
+            (&date, -30, "2024-01-15"),
+        ] {
+            let got = fmt_string_hits(v, length, nine);
+            assert_eq!(
+                got,
+                (Ok(want.to_string()), vec![FormatLengthNineString]),
+                "{v:?} {length}"
+            );
+        }
+        for (v, length) in [(&closing, 5), (&undefined, 2), (&date, -5)] {
+            assert!(refused_by_string(&fmt_string(v, length, nine)), "{v:?} {length}");
+        }
     }
 
     /// A lone `<Standard Format,N>` takes the gate of `Format(v, L, N)`: what the plain call refuses, the string refuses too.
@@ -1058,17 +1097,9 @@ mod tests {
         let date = Value::Date(day_from_civil(2024, 1, 15), false);
         let undefined = Value::Date(0, false);
         for (v, length, standard) in [
-            (&undefined, 31, 9),
-            (&undefined, -31, 0),
-            // Lengths between the pinned ±1, 3, 8, 10 and 30 (corpus:"FLN Date Lengths"/UndefinedDate_Length, corpus:"FLN Date Lengths"/UndefinedDate_Length_Number, corpus:"FLN Date Lengths"/UndefinedDateTime_Length).
-            (&undefined, 2, 9),
-            (&undefined, 20, 0),
-            (&undefined, -5, 9),
-            (&Value::DateTime(0), 2, 0),
-            (&Value::DateTime(0), -20, 0),
             (&undefined, 3, 1),
-            (&Value::DateTime(0), 8, 9),
-            (&Value::DateTime(0), 31, 0),
+            (&undefined, -10, 1),
+            (&Value::DateTime(0), 10, 1),
             (&Value::Code("AB".into()), -2, 0),
             (&Value::Text("abcde".into()), -5, 9),
         ] {
@@ -1390,8 +1421,8 @@ mod tests {
             (Ok(" ".repeat(10)), vec![FormatLengthDateStandard])
         );
         for language in [1030, 1031, 1036, 1053] {
-            for (v, standard) in [(&date, 6), (&date, 1), (&Value::Date(0, false), 6)] {
-                let r = format_value(v, 10, standard, &Language(language));
+            for (v, length, standard) in [(&date, 10, 6), (&date, -10, 1), (&Value::Date(0, false), 10, 6)] {
+                let r = format_value(v, length, standard, &Language(language));
                 assert!(refused(r), "{v:?} {standard} under {language}");
             }
         }

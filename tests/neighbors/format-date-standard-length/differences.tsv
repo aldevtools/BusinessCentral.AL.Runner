@@ -1,19 +1,11 @@
 # key	entry
-NB FD Tests::Served_Std1_Equal	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std1_EqualNegative	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Tests::Served_Std1_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std1_LongerNegative	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Tests::Served_Std2_Equal	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std2_EqualNegative	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Tests::Served_Std2_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std2_LongerNegative	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Tests::Served_Std3_Equal	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std3_EqualNegative	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Tests::Served_Std3_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std3_LongerNegative	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Tests::Served_Std4_Equal	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std4_EqualNegative	ASSUMED format-length-date-standard (corpus PR 2601)
-NB FD Tests::Served_Std4_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
 NB FD Tests::Served_Std4_LongerNegative	ASSUMED format-length-date-standard (corpus PR 2601)
 NB FD Tests::Served_Std5_Equal	ASSUMED format-length-date-standard (corpus PR 2601)
 NB FD Tests::Served_Std5_EqualNegative	ASSUMED format-length-date-standard (corpus PR 2601)
