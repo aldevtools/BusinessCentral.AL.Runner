@@ -24,7 +24,7 @@ pub(super) fn cookie_header_guard(b: &HeaderBag, name: Option<&str>) -> Result<(
 /// The request's cookies in order: (index of the header value, name, value). A value that is no single `name=value`
 /// pair (several pairs, or one without `=`) is not pinned.
 fn cookies(b: &HeaderBag) -> Result<Vec<(usize, String, String)>, Signal> {
-    let Some((_, values)) = find(&b.items, COOKIE) else {
+    let Some(Header { values, .. }) = find_plain(&b.items, COOKIE) else {
         return Ok(Vec::new());
     };
     if !b.set_cookies {
@@ -87,11 +87,11 @@ fn set(b: &mut HeaderBag, name: &str, value: &str) -> Result<(), Signal> {
             let at = b
                 .items
                 .iter()
-                .position(|(n, _)| n.eq_ignore_ascii_case(COOKIE))
+                .position(|h| h.name.eq_ignore_ascii_case(COOKIE))
                 .expect("the header holds it");
-            b.items[at].1[i] = pair;
+            b.items[at].values[i] = pair;
         }
-        None => push_value(&mut b.items, COOKIE, pair),
+        None => push_value(&mut b.items, COOKIE, pair, false),
     }
     b.set_cookies = true;
     Ok(())
@@ -194,10 +194,10 @@ pub(super) fn request_remove_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
             let at = b
                 .items
                 .iter()
-                .position(|(n, _)| n.eq_ignore_ascii_case(COOKIE))
+                .position(|h| h.name.eq_ignore_ascii_case(COOKIE))
                 .expect("the header holds it");
-            b.items[at].1.remove(i);
-            if b.items[at].1.is_empty() {
+            b.items[at].values.remove(i);
+            if b.items[at].values.is_empty() {
                 return unsupported(
                     "RemoveCookie of the last cookie of a request (what its Cookie header is then is not pinned)",
                 );

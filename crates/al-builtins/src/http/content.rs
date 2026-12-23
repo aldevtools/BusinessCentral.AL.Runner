@@ -30,7 +30,7 @@ pub(super) fn write_from_secret(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
         s.write_body(t.into_bytes(), false);
         s.secret = true;
         let mut bag = s.headers.borrow_mut();
-        bag.items.retain(|(n, _)| !n.eq_ignore_ascii_case("Content-Type"));
+        bag.items.retain(|h| !h.name.eq_ignore_ascii_case("Content-Type"));
         bag.unnamed_secret_header = true;
         bag.edited = true;
     })
@@ -135,7 +135,7 @@ fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&V
         return Ok(false);
     }
     let headers = s.headers.borrow();
-    let content_type = find(&headers.items, "Content-Type").map(|(_, values)| values.as_slice());
+    let content_type = find_plain(&headers.items, "Content-Type").map(|h| h.values.as_slice());
     if content_type.is_some_and(|v| v == ["text/plain; charset=utf-8"]) {
         return Ok(false);
     }
@@ -146,7 +146,7 @@ fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&V
         && !s.stream_taken
         && !s.read_since_write
         && !headers.unnamed_secret_header
-        && headers.secret.is_empty();
+        && headers.items.iter().all(|h| !h.secret);
     let measured_stream = matches!(stream, Some(Value::Library(_, cell)) if matches!(&*cell.borrow(),
         LibraryValue::InStream(s) if s.on_blob_field && s.pos == 0 && s.uses == 0 && !s.shared_by_assign
             && !s.handed_to_content && !s.owner_gone && !s.not_initialized));
@@ -192,13 +192,8 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
         );
     }
     let (data, uninit, charset, taken) = with_content(r, |s| {
-        let charset = s
-            .headers
-            .borrow()
-            .items
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case("Content-Type"))
-            .and_then(|(_, v)| v.first().cloned())
+        let charset = find_plain(&s.headers.borrow().items, "Content-Type")
+            .and_then(|h| h.values.first().cloned())
             .and_then(|t| {
                 t.split(';').skip(1).find_map(|p| {
                     let (k, v) = p.split_once('=')?;
@@ -215,8 +210,7 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
         if !s.uninitialized {
             let mut bag = s.headers.borrow_mut();
             if find(&bag.items, "Content-Length").is_none() {
-                bag.items
-                    .push(("Content-Length".into(), vec![s.data.len().to_string()]));
+                push_value(&mut bag.items, "Content-Length", s.data.len().to_string(), false);
             }
         }
         let taken = s.stream_taken && (s.copied || s.from_stream);
@@ -363,7 +357,6 @@ impl HttpContentState {
         {
             let mut c = copy.borrow_mut();
             c.items = bag.items.clone();
-            c.secret = bag.secret.clone();
             c.unnamed_secret_header = bag.unnamed_secret_header;
             // `Contains('')` on a copy is not measured (`HeaderBag::edited`).
             c.edited = true;
@@ -396,8 +389,7 @@ impl HttpContentState {
         let headers = new_header_list(HeaderKind::Content);
         {
             let mut bag = headers.borrow_mut();
-            bag.items
-                .push(("Content-Type".into(), vec!["text/plain; charset=utf-8".into()]));
+            bag.items.push(Header::default_content_type());
             bag.edited = true;
         }
         self.read_since_write = false;
@@ -433,12 +425,15 @@ impl HttpContentState {
             match bag
                 .items
                 .iter_mut()
-                .find(|(n, _)| n.eq_ignore_ascii_case("Content-Type"))
+                .find(|h| h.name.eq_ignore_ascii_case("Content-Type"))
             {
-                Some((_, v)) => *v = vec!["text/plain; charset=utf-8".into()],
-                None => bag
-                    .items
-                    .insert(0, ("Content-Type".into(), vec!["text/plain; charset=utf-8".into()])),
+                Some(h) => {
+                    *h = Header {
+                        name: h.name.clone(),
+                        ..Header::default_content_type()
+                    }
+                }
+                None => bag.items.insert(0, Header::default_content_type()),
             }
         }
         self.data = data;

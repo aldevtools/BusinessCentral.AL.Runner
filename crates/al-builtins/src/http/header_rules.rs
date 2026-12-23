@@ -53,9 +53,9 @@ pub(super) fn canonical_name(name: &str) -> Option<&'static str> {
 /// The name a header is stored under. A known header written in another case than .NET's canonical form is stored canonically, in
 /// all 39 known names and on request, content and response headers (corpus:"LT Hdr198 Name Request",
 /// corpus:"LT Hdr198 Name Content", corpus:"LT Hdr198 Name Response": `keys=1:Accept-Charset`); a custom name keeps its first case (corpus:"LT Hdr198 Custom Names").
-pub(super) fn stored_name(items: &[(String, Vec<String>)], name: &str) -> Result<String, Signal> {
-    if let Some((n, _)) = find(items, name) {
-        return Ok(n.clone());
+pub(super) fn stored_name(items: &[Header], name: &str) -> Result<String, Signal> {
+    if let Some(h) = find(items, name) {
+        return Ok(h.name.clone());
     }
     Ok(canonical_name(name).map_or_else(|| name.to_string(), str::to_string))
 }
@@ -328,7 +328,7 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
             }
         }
         "cache-control" => {
-            let old: Vec<String> = existing.map(|(_, v)| v.clone()).unwrap_or_default();
+            let old: Vec<String> = existing.map(|h| h.values.clone()).unwrap_or_default();
             match cache_control(&old, value)? {
                 Some(merged) if merged.is_empty() => Ok(Some(Typed {
                     values: Vec::new(),

@@ -169,8 +169,8 @@ pub(super) fn response_cookies(ctx: &dyn Ctx, headers: &HttpHeaderList) -> Resul
         .borrow()
         .items
         .iter()
-        .filter(|(k, _)| k.eq_ignore_ascii_case("Set-Cookie"))
-        .flat_map(|(_, v)| v.clone())
+        .filter(|h| !h.secret && h.name.eq_ignore_ascii_case("Set-Cookie"))
+        .flat_map(|h| h.values.clone())
         .collect();
     let mut out: Vec<CookieState> = Vec::new();
     for header in values {
