@@ -18,7 +18,12 @@ pub(super) struct Parser<'a> {
     pub(super) line_comment: bool,
     /// Set when a form feed stands where the reader has not been measured to take it as a blank.
     pub(super) form_feed: bool,
-    /// Who reads the text: the raw control characters and the form feed are measured for `ReadFrom(Text)` only.
+    /// The open arrays that are no member value (the root, an element of another array): what a string deeper in the text
+    /// may hold was measured without them (`keeps_raw_control`).
+    pub(super) arrays_outside_members: usize,
+    /// The NUL characters read as part of a string.
+    pub(super) nuls_kept: usize,
+    /// Who reads the text: what a string may hold raw and where a form feed is a blank were measured per reader.
     pub(super) reader: Reader,
     /// The type whose `ReadFrom` reads the text (`None`: no `ReadFrom`); the raw control characters were measured per type.
     pub(super) into: Option<ReadInto>,
@@ -45,8 +50,8 @@ impl ReadInto {
     }
 }
 
-/// Who reads a JSON text. Only `ReadFrom(Text)` of JsonObject, JsonToken, JsonArray and JsonValue was measured with raw control
-/// characters (json/JsonReadFrom.al:440-555; corpus pull request 1327); every other reader refuses them.
+/// Who reads a JSON text. Only `ReadFrom` of JsonObject, JsonToken, JsonArray and JsonValue was measured with raw control
+/// characters (`Parser::keeps_raw_control`); every other reader refuses them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Reader {
     /// `ReadFrom` with a Text argument.
@@ -126,7 +131,13 @@ impl Parser<'_> {
         }
         let h = match self.s.get(self.i) {
             Some(b'{') => self.object()?,
-            Some(b'[') => self.array()?,
+            Some(b'[') => {
+                let outside = usize::from(at != StringAt::Member);
+                self.arrays_outside_members += outside;
+                let h = self.array()?;
+                self.arrays_outside_members -= outside;
+                h
+            }
             Some(b'"' | b'\'') => {
                 let t = self.string(at)?;
                 new_handle(JsonNode::Scalar(Scalar::Val(Value::Text(t.into()))))
@@ -400,6 +411,10 @@ pub(super) fn parse_by(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
     Ok(parse_at(text, reader, into)?.map(|(h, _)| h))
 }
 
+/// The refusal of a stream with a NUL character where the corpus does not measure one.
+pub(super) const STREAM_NUL: &str =
+    "reading bytes with NUL characters (UTF-16 text?) from an InStream as UTF-8 (not pinned)";
+
 /// `parse_by`, with whether only blanks follow the first value (`true`) or more text (ignored by `parse_by`).
 pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Result<Option<(Handle, bool)>, Signal> {
     let mut p = Parser {
@@ -408,12 +423,19 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
         depth: 0,
         line_comment: false,
         form_feed: false,
+        arrays_outside_members: 0,
+        nuls_kept: 0,
         reader,
         into,
     };
     const FORM_FEED: &str =
         "a form feed in JSON text other than right after the colon of a member in ReadFrom(Text) (not pinned)";
-    match p.value(StringAt::Root) {
+    let root = p.value(StringAt::Root);
+    // UTF-16 bytes read as UTF-8 hold NUL characters between the tokens: what BC makes of them is not pinned.
+    if reader == Reader::ReadFromStream && text.bytes().filter(|b| *b == 0).count() != p.nuls_kept {
+        return unsupported(STREAM_NUL);
+    }
+    match root {
         Ok(h) => {
             // A form feed after the value is text after it, which is ignored like any other (below).
             let form_feed = p.form_feed;
