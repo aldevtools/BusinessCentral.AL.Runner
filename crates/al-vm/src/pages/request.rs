@@ -1301,7 +1301,7 @@ impl Session {
                 "VERSION" => {}
                 "SORTING" => {
                     let wanted: Option<Vec<usize>> = inner.split(',').map(by_id).collect();
-                    key = wanted.and_then(|w| t.keys.iter().position(|k| k.len() >= w.len() && k[..w.len()] == w[..]));
+                    key = wanted.and_then(|w| self.first_key_starting_with(t.object, &t.keys, &w));
                     if key.is_none() {
                         return unsupported(format!("a view with a sorting no key has: {view}"));
                     }

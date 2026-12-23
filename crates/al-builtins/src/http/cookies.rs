@@ -165,13 +165,16 @@ pub(super) fn split_set_cookie(header: &str) -> Result<Vec<String>, Signal> {
 /// - A later cookie of the same name in any case takes the place of the earlier one (`SID` then `sid` leaves `sid`, :222
 ///   Response_NamesDifferInCase); an expired one removes it.
 pub(super) fn response_cookies(ctx: &dyn Ctx, headers: &HttpHeaderList) -> Result<Vec<CookieState>, Signal> {
-    let values: Vec<String> = headers
-        .borrow()
-        .items
-        .iter()
-        .filter(|(k, _)| k.eq_ignore_ascii_case("Set-Cookie"))
-        .flat_map(|(_, v)| v.clone())
-        .collect();
+    // A SecretText value is a cookie like a text one (http-secret-header-names).
+    let values: Vec<String> = match find(&headers.borrow().items, "Set-Cookie") {
+        Some(h) => {
+            if h.secret {
+                assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+            }
+            h.values.clone()
+        }
+        None => Vec::new(),
+    };
     let mut out: Vec<CookieState> = Vec::new();
     for header in values {
         for one in split_set_cookie(&header)? {
