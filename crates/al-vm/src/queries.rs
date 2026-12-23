@@ -17,7 +17,7 @@ use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
-use al_builtins::value::{QueryRow, QueryRun, QueryState, RtType, Value};
+use al_builtins::value::{ColumnFilterState, QueryRow, QueryRun, QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
 
@@ -57,6 +57,11 @@ fn arg_col(args: &[Value], i: usize) -> Result<usize, Signal> {
         Some(Value::Integer(p)) => Ok(*p as usize),
         other => unsupported(format!("column argument {}", other.describe())),
     }
+}
+
+/// The state `filters` holds for column `col`.
+fn column_state(filters: &[(usize, ColumnFilterState)], col: usize) -> Option<&ColumnFilterState> {
+    filters.iter().find(|(c, _)| *c == col).map(|(_, s)| s)
 }
 
 /// Compares two sort keys: the first `dirs.len()` entries in the given directions, the rest
@@ -338,48 +343,23 @@ impl Session {
                 if let Some(run) = q.run.as_mut().filter(|r| !r.started) {
                     run.filters_changed = true;
                 }
-                let before = q.filters.len();
-                q.filters.retain(|(c, _)| *c != col);
-                if q.filters.len() != before {
-                    q.filter_replaced = true;
-                }
-                if let Some(e) = expr {
-                    q.filters.push((col, e));
-                }
+                let before = q.filters.iter().position(|(c, _)| *c == col);
+                let before = before.map(|i| q.filters.remove(i).1);
+                q.filter_replaced |= matches!(before, Some(ColumnFilterState::Set(_)));
+                let state = match expr {
+                    Some(e) => Some(ColumnFilterState::Set(e)),
+                    None => self.column_filter_after_removal(def, col, before, method == "SetRange"),
+                };
+                q.filters.extend(state.map(|s| (col, s)));
                 Ok(Value::Null)
             }
-            "GetFilter" => {
-                let col = arg_col(args, 0)?;
-                let q = qs.borrow();
-                Self::refuse_plain_static_filter(&def.columns[col], "GetFilter")?;
-                // The corpus reads such a filter back only through GetFilters (queries/flowfields-filters/
-                // corpus:"LT QOJ Outer Flow Below Join"/TryRows_QInnerOuterF), which names it by another field.
-                if def.columns[col].flow_below_join {
-                    return unsupported(format!(
-                        "GetFilter of query column {} over a FlowField of a dataitem below the top dataitem's child (not pinned)",
-                        def.columns[col].name
-                    ));
-                }
-                match q.filters.iter().find(|(c, _)| *c == col) {
-                    Some((_, e)) => self.filter_text(e).map(|s| Value::Text(s.into())),
-                    // The static ColumnFilter of an aggregated column reads back as its filter text
-                    // (corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates `>0`, corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates `0`).
-                    None if def.columns[col].method.is_some() && def.columns[col].static_filter.is_some() => {
-                        match self.static_column_filter(&def.columns[col])? {
-                            Some(e) => self.filter_text(&e).map(|s| Value::Text(s.into())),
-                            None => Ok(Value::Text(String::new().into())),
-                        }
-                    }
-                    None => Ok(Value::Text(String::new().into())),
-                }
-            }
+            "GetFilter" => self.query_get_filter(def, &qs.borrow().filters, arg_col(args, 0)?),
             "GetFilters" => {
                 // `Caption: filter` pairs joined by `, `
                 // (corpus:"Probe Query Contracts"/Query_GetFilters_TextForSingleAndCombinedFilters).
                 let q = qs.borrow();
                 let mut parts = Vec::new();
-                let filters = self.get_filters_list(def, &q.filters)?;
-                for (c, e) in self.filters_in_text_order(def, &filters, q.filter_replaced)? {
+                for (c, e) in self.get_filters_list(def, &q.filters, q.filter_replaced)? {
                     let caption = self.column_caption(def, c)?;
                     parts.push(format!("{caption}: {}", self.filter_text(&e)?));
                 }
@@ -481,7 +461,7 @@ impl Session {
         &mut self,
         run: QueryReader,
         def: &ir::Query,
-        filters: &[(usize, FilterExpr)],
+        filters: &[(usize, ColumnFilterState)],
         top: i32,
         method: &str,
         stream: Option<&Value>,
@@ -604,7 +584,7 @@ impl Session {
         &mut self,
         run: QueryReader,
         def: &ir::Query,
-        filters: &[(usize, FilterExpr)],
+        filters: &[(usize, ColumnFilterState)],
         top: i32,
         args: &[Value],
     ) -> Result<Value, Signal> {
@@ -1088,7 +1068,7 @@ impl Session {
         &mut self,
         run: QueryReader,
         def: &ir::Query,
-        runtime: &[(usize, FilterExpr)],
+        runtime: &[(usize, ColumnFilterState)],
     ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
         if self.permission_checks() {
             let tables: Vec<usize> = def.items.iter().map(|i| i.table).collect();
@@ -1116,7 +1096,11 @@ impl Session {
     }
 
     /// The rows of query `def` read from the store (`query_rows`).
-    fn query_rows_read(&mut self, def: &ir::Query, runtime: &[(usize, FilterExpr)]) -> Result<Vec<QueryRow>, Signal> {
+    fn query_rows_read(
+        &mut self,
+        def: &ir::Query,
+        runtime: &[(usize, ColumnFilterState)],
+    ) -> Result<Vec<QueryRow>, Signal> {
         let plan = self.query_plan(def, runtime)?;
         // The joined rows: one row of each dataitem's table.
         let mut joined: Vec<JoinedRow> = Vec::new();
@@ -1175,7 +1159,7 @@ impl Session {
     }
 
     /// Sorts every filter of the query to the place it applies.
-    fn query_plan(&mut self, def: &ir::Query, runtime: &[(usize, FilterExpr)]) -> Result<Plan, Signal> {
+    fn query_plan(&mut self, def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> Result<Plan, Signal> {
         self.restamped_query(def)?;
         let engine = self.engine.clone();
         let mut plan = Plan {
@@ -1219,10 +1203,7 @@ impl Session {
             // A runtime filter on a column replaces the column's static ColumnFilter (corpus
             // corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter); a table filter combines with either
             // (corpus:"QDTF Table Filter Tests"/DataItemTableFilterStillExcludesARowARuntimeFilterSelects, corpus:"QDTF Table Filter Tests"/DataItemTableFilterAdmitsARowBothFiltersSelect, corpus:"QDTF Table Filter Tests"/DataItemTableFilterReturnsNoRowsWhenNothingMatches, corpus:"QDTF Table Filter Tests"/RuntimeFilterAgreeingWithTheTableFilterOnOneFieldAdmitsTheRows).
-            let expr = match runtime.iter().find(|(r, _)| *r == ci) {
-                Some((_, e)) => Some(e.clone()),
-                None => self.static_column_filter(c)?,
-            };
+            let expr = self.column_filter_in_force(c, column_state(runtime, ci))?;
             let Some(expr) = expr else { continue };
             let item = &def.items[c.item];
             if c.reverse_sign {
@@ -1305,44 +1286,199 @@ impl Session {
         })
     }
 
+    /// The filter that applies to a column: the run-time filter, else the static ColumnFilter unless a removed run-time filter
+    /// took it along. The one rule the rows and both getters use.
+    fn column_filter_in_force(
+        &self,
+        c: &ir::QueryColumn,
+        state: Option<&ColumnFilterState>,
+    ) -> Result<Option<FilterExpr>, Signal> {
+        match state {
+            Some(ColumnFilterState::Set(e)) => Ok(Some(e.clone())),
+            Some(ColumnFilterState::Removed) => Ok(None),
+            Some(ColumnFilterState::Unmeasured) | None => self.static_column_filter(c),
+        }
+    }
+
+    /// What `SetRange(Column)` (`set_range`) or `SetFilter(Column, '')` leaves on column `col`, whose state was `before`.
+    ///
+    /// `SetRange(Column)` after a run-time filter takes the static ColumnFilter away too, and a later `SetFilter(Column, '')`
+    /// does not bring it back (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved,
+    /// corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement, corpus:"LT QCF ColumnFilter GetFilter"/CountColumnFilter_GetFilter).
+    /// `SetRange(Column)` then finds no filter to remove, and changes nothing, as on a column without a ColumnFilter
+    /// (corpus:"LT XpT Query Joins"/ColumnFilter_SetRangeClearedReveals: the DataItemTableFilter still applies).
+    /// No corpus test measures either call while the static ColumnFilter applies, nor `SetFilter(Column, '')` directly after a
+    /// run-time filter: the ColumnFilter applies then (docs/probes-needed.md).
+    fn column_filter_after_removal(
+        &self,
+        def: &ir::Query,
+        col: usize,
+        before: Option<ColumnFilterState>,
+        set_range: bool,
+    ) -> Option<ColumnFilterState> {
+        def.columns[col].static_filter.as_ref()?;
+        Some(match before {
+            Some(ColumnFilterState::Removed) => ColumnFilterState::Removed,
+            Some(ColumnFilterState::Set(_)) if set_range && self.column_filter_measured(def, col) => {
+                ColumnFilterState::Removed
+            }
+            _ => ColumnFilterState::Unmeasured,
+        })
+    }
+
+    /// Whether the static ColumnFilter of column `col` is one whose getters and removal codeunit 75102 measures. The query has
+    /// one dataitem without a DataItemTableFilter, and the ColumnFilter is one of
+    /// - `const` on a Code column (corpus:query:"LT QCF Column Const"),
+    /// - `filter` on an Integer column, `const` on an Integer filter() element (corpus:query:"LT QCF Column Expr"), each over a
+    ///   normal field of a query without an aggregated column,
+    /// - `filter` on a Count column (corpus:query:"LT QCF Count Filter").
+    fn column_filter_measured(&self, def: &ir::Query, col: usize) -> bool {
+        use ir::CalcValue::{Const, Filter};
+        let [item] = def.items.as_slice() else {
+            return false;
+        };
+        let c = &def.columns[col];
+        let over_normal_field = || {
+            let table = self.engine.tables[item.table].as_ref();
+            c.field
+                .is_some_and(|f| table.is_some_and(|t| t.fields.get(f).is_some_and(|f| f.stored)))
+        };
+        let plain = || !c.reverse_sign && over_normal_field() && def.columns.iter().all(|c| c.method.is_none());
+        item.table_filter.is_empty()
+            && match (c.method, c.filter_element, &c.ty, &c.static_filter) {
+                (None, false, RtType::Code(_), Some(Const(_)))
+                | (None, false, RtType::Integer, Some(Filter(_)))
+                | (None, true, RtType::Integer, Some(Const(_))) => plain(),
+                (Some(ir::QueryMethod::Count), false, _, Some(Filter(_))) => true,
+                _ => false,
+            }
+    }
+
     /// Refuses a filter getter that would have to print a column or filter element that is not aggregated and has a static
-    /// ColumnFilter: no corpus test reads `GetFilter` or `GetFilters` on such a query, with or without a runtime filter on
-    /// that column (corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_ExcludesZeroOrNegativeGroup_KeepsOnlyPositiveGroups, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter pins the rows only; al-runner issue 5199,
-    /// docs/probes-needed.md). The one rule both getters use.
-    fn refuse_plain_static_filter(c: &ir::QueryColumn, getter: &str) -> Result<(), Signal> {
-        if c.method.is_none() && c.static_filter.is_some() {
-            return unsupported(format!(
-                "{getter} on a query column or filter element that is not aggregated and has a static ColumnFilter (not pinned)"
-            ));
+    /// ColumnFilter, unless codeunit 75102 measures the column (`column_filter_measured`) and the last call on it
+    /// (al-runner issue 5199, docs/probes-needed.md). The one rule both getters use.
+    fn refuse_plain_static_filter(
+        &self,
+        def: &ir::Query,
+        col: usize,
+        state: Option<&ColumnFilterState>,
+        getter: &str,
+    ) -> Result<(), Signal> {
+        let c = &def.columns[col];
+        if c.method.is_none()
+            && c.static_filter.is_some()
+            && (matches!(state, Some(ColumnFilterState::Unmeasured)) || !self.column_filter_measured(def, col))
+        {
+            return Self::plain_static_filter_refused(getter);
         }
         Ok(())
     }
 
-    /// The filters `GetFilters` prints: the runtime filters and the static ColumnFilter of each aggregated column without
-    /// one (corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates, `SumQ: >0`). A static filter on an aggregated
-    /// column next to other filters is not pinned (the order of the pairs). A static filter on a column that is not
-    /// aggregated refuses (`refuse_plain_static_filter`).
+    fn plain_static_filter_refused<T>(getter: &str) -> Result<T, Signal> {
+        unsupported(format!(
+            "{getter} on a query column or filter element that is not aggregated and has a static ColumnFilter (not pinned)"
+        ))
+    }
+
+    /// `GetFilter(Column)`: the text of the filter that applies, the static ColumnFilter included
+    /// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_GetFilter_Lifecycle; for an aggregated column also
+    /// corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates).
+    fn query_get_filter(
+        &self,
+        def: &ir::Query,
+        filters: &[(usize, ColumnFilterState)],
+        col: usize,
+    ) -> Result<Value, Signal> {
+        let c = &def.columns[col];
+        let state = column_state(filters, col);
+        self.refuse_plain_static_filter(def, col, state, "GetFilter")?;
+        // The corpus reads such a filter back only through GetFilters (queries/flowfields-filters/
+        // corpus:"LT QOJ Outer Flow Below Join"/TryRows_QInnerOuterF), which names it by another field.
+        if c.flow_below_join {
+            return unsupported(format!(
+                "GetFilter of query column {} over a FlowField of a dataitem below the top dataitem's child (not pinned)",
+                c.name
+            ));
+        }
+        let text = match self.column_filter_in_force(c, state)? {
+            Some(e) => self.filter_text(&e)?,
+            None => String::new(),
+        };
+        Ok(Value::Text(text.into()))
+    }
+
+    /// The filters `GetFilters` prints, in its order: the runtime filters and the static ColumnFilter of each column whose
+    /// ColumnFilter still applies (corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates, `SumQ: >0`). A
+    /// static filter on an aggregated column next to other filters is not pinned (the order of the pairs).
     fn get_filters_list(
         &self,
         def: &ir::Query,
-        filters: &[(usize, FilterExpr)],
+        filters: &[(usize, ColumnFilterState)],
+        filter_replaced: bool,
     ) -> Result<Vec<(usize, FilterExpr)>, Signal> {
-        let mut out = filters.to_vec();
+        // The runtime filters in the order they were set, then the static filters in column order.
+        let mut out: Vec<(usize, FilterExpr)> = filters
+            .iter()
+            .filter_map(|(c, s)| match s {
+                ColumnFilterState::Set(e) => Some((*c, e.clone())),
+                ColumnFilterState::Removed | ColumnFilterState::Unmeasured => None,
+            })
+            .collect();
+        let runtime = out.len();
+        let mut plain_static = false;
         for (ci, c) in def.columns.iter().enumerate() {
-            Self::refuse_plain_static_filter(c, "GetFilters")?;
-            if c.method.is_none() || filters.iter().any(|(r, _)| *r == ci) {
+            let state = column_state(filters, ci);
+            self.refuse_plain_static_filter(def, ci, state, "GetFilters")?;
+            plain_static |= c.method.is_none() && c.static_filter.is_some();
+            if matches!(state, Some(ColumnFilterState::Set(_))) {
                 continue;
             }
-            if let Some(e) = self.static_column_filter(c)? {
+            if let Some(e) = self.column_filter_in_force(c, state)? {
                 out.push((ci, e));
             }
         }
-        if out.len() > filters.len() && out.len() > 1 {
+        if plain_static {
+            return Self::plain_static_in_text_order(def, out, runtime);
+        }
+        if out.len() > runtime && out.len() > 1 {
             return unsupported(
                 "GetFilters of a query with a static ColumnFilter on an aggregated column and other filters (not pinned)",
             );
         }
-        Ok(out)
+        self.filters_in_text_order(def, &out, filter_replaced)
+    }
+
+    /// The print order of the filters of a query with a static ColumnFilter on a column or filter element that is not
+    /// aggregated; `filters` holds `runtime` runtime filters, then the static ones that still apply. Two orders are pinned, any
+    /// other refuses:
+    /// - columns only, in column order, with at most one static filter and that one last
+    ///   (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilters);
+    /// - a filter element after a column that is not the query's first, both with a ColumnFilter and no other filter: the
+    ///   element comes first, whether a runtime filter replaced a static one or not
+    ///   (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement).
+    fn plain_static_in_text_order(
+        def: &ir::Query,
+        mut filters: Vec<(usize, FilterExpr)>,
+        runtime: usize,
+    ) -> Result<Vec<(usize, FilterExpr)>, Signal> {
+        let first_static = filters.get(runtime).map(|(c, _)| *c);
+        let statics = filters.len() - runtime;
+        filters.sort_by_key(|(c, _)| *c);
+        let pinned = if filters.iter().any(|(c, _)| def.columns[*c].filter_element) {
+            let pair = matches!(filters.as_slice(), [(column, _), (element, _)]
+                if def.columns.iter().position(|c| !c.filter_element) != Some(*column)
+                    && !def.columns[*column].filter_element
+                    && def.columns[*element].filter_element
+                    && [column, element].iter().all(|c| def.columns[**c].static_filter.is_some()));
+            filters.reverse();
+            pair
+        } else {
+            statics == 0 || (statics == 1 && filters.last().map(|(c, _)| *c) == first_static)
+        };
+        if !pinned {
+            return Self::plain_static_filter_refused("GetFilters");
+        }
+        Ok(filters)
     }
 
     /// A DataItemTableFilter (`table_filter`) or a ColumnFilter text, parsed. `@` alone and `<>@` alone on a Code field are measured
@@ -1795,7 +1931,7 @@ impl Session {
 }
 
 /// Whether every column filter `(column, filter)` matches its column; a filter whose matching is not pinned refuses.
-fn columns_pass(filters: &[(usize, al_builtins::filter::FilterExpr)], columns: &[Value]) -> Result<bool, Signal> {
+fn columns_pass(filters: &[(usize, FilterExpr)], columns: &[Value]) -> Result<bool, Signal> {
     for (c, e) in filters {
         if !e.matches(&columns[*c])? {
             return Ok(false);
@@ -1829,11 +1965,11 @@ fn aggregated_reread_cell(
     def: &ir::Query,
     table: &al_data::TableDef,
     groups: &[usize],
-    filters: &[(usize, al_builtins::filter::FilterExpr)],
+    filters: &[(usize, ColumnFilterState)],
 ) -> bool {
     use al_builtins::filter::FilterExpr;
-    let one_value = |f: &FilterExpr| {
-        matches!(f, FilterExpr::Range(Some(a), Some(b))
+    let one_value = |f: &ColumnFilterState| {
+        matches!(f, ColumnFilterState::Set(FilterExpr::Range(Some(a), Some(b)))
             if al_builtins::ops::compare_key_value(a, b).is_ok_and(|o| o == Ordering::Equal))
     };
     if !filters.iter().all(|(c, f)| groups.contains(c) && one_value(f)) {

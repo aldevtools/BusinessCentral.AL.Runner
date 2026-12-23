@@ -1,7 +1,6 @@
-//! `GetFilters` of a query with a static ColumnFilter on a plain (not aggregated) column (al-runner issue 5199). No
-//! corpus test reads the getters on such a column (corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_ExcludesZeroOrNegativeGroup_KeepsOnlyPositiveGroups, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter pins the rows only), so
-//! both getters refuse, in every state of the query (also after a SetRange on that column). `GetFilters` used to leave
-//! the column out and answer as if the query had no such filter. Runtime filters alone stay pinned
+//! A static ColumnFilter on a plain (not aggregated) column (al-runner issues 5199, 11363): the shapes corpus:"LT QCF ColumnFilter
+//! GetFilter" does not measure. There `GetFilter` and `GetFilters` refuse, and a removed runtime filter leaves the static
+//! one in place. Runtime filters alone stay pinned
 //! (corpus:"Probe Query Contracts"/Query_GetFilters_TextForSingleAndCombinedFilters, corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
 
 use al_builtins::native::Signal;
@@ -24,6 +23,7 @@ table 50100 "QF Row"
         field(1; Id; Integer) { }
         field(2; Kind; Integer) { }
         field(3; Amount; Decimal) { }
+        field(4; Code; Code[10]) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -48,6 +48,19 @@ query 50102 "QF Element"
         {
             column(Id; Id) { }
             filter(KindFilter; Kind) { ColumnFilter = KindFilter = const(2); }
+        }
+    }
+}
+
+query 50103 "QF Code"
+{
+    elements
+    {
+        dataitem(Row; "QF Row")
+        {
+            column(Id; Id) { }
+            column(Code; Code) { ColumnFilter = Code = const('A'); }
+            column(Kind; Kind) { }
         }
     }
 }
@@ -127,6 +140,57 @@ codeunit 50100 C
         exit(Q.GetFilters());
     end;
 
+    procedure CodeGetter(Steps: Text): Text
+    var
+        Q: Query "QF Code";
+    begin
+        Apply(Q, Steps);
+        exit(Q.GetFilter(Code));
+    end;
+
+    procedure CodeGetters(Steps: Text): Text
+    var
+        Q: Query "QF Code";
+    begin
+        Apply(Q, Steps);
+        exit(Q.GetFilters());
+    end;
+
+    procedure CodeRows(Steps: Text) Result: Text
+    var
+        Row: Record "QF Row";
+        Q: Query "QF Code";
+    begin
+        Row.Id := 1;
+        Row.Code := 'A';
+        Row.Insert();
+        Row.Id := 2;
+        Row.Code := 'B';
+        Row.Insert();
+        Apply(Q, Steps);
+        Q.Open();
+        while Q.Read() do
+            Result += Q.Code;
+    end;
+
+    // S: a runtime filter, R: SetRange(Code), B: a blank SetFilter, K: a runtime filter on the column after it.
+    local procedure Apply(var Q: Query "QF Code"; Steps: Text)
+    var
+        I: Integer;
+    begin
+        for I := 1 to StrLen(Steps) do
+            case CopyStr(Steps, I, 1) of
+                'S':
+                    Q.SetFilter(Code, 'A|B');
+                'R':
+                    Q.SetRange(Code);
+                'B':
+                    Q.SetFilter(Code, '');
+                'K':
+                    Q.SetRange(Kind, 0);
+            end;
+    end;
+
     procedure NoFilter(): Text
     var
         Q: Query "QF Plain";
@@ -163,4 +227,25 @@ fn getfilters_without_a_static_filter_answers_as_before() {
     assert_eq!(run("NoFilter"), "[]");
     // GetFilter of another column of the query with the static filter: a runtime filter reads back as on any query.
     assert_eq!(run("GetFilterOfAnotherColumn"), "[1..5]");
+}
+
+fn code(routine: &str, steps: &str) -> String {
+    out(al_testkit::run_with(SRC, "C", routine, vec![Value::Text(steps.into())]).map(|r| r.0))
+}
+
+#[test]
+fn a_call_without_a_filter_that_no_corpus_test_measures_leaves_the_static_filter_and_refuses_the_getters() {
+    for steps in ["R", "B", "SB", "SBR"] {
+        assert_eq!(code("CodeRows", steps), "[A]", "{steps}");
+        assert_eq!(code("CodeGetter", steps), GET_FILTER, "{steps}");
+        assert_eq!(code("CodeGetters", steps), GET_FILTERS, "{steps}");
+    }
+}
+
+#[test]
+fn a_static_filter_before_a_runtime_filter_of_a_later_column_has_no_pinned_order() {
+    assert_eq!(code("CodeGetters", "K"), GET_FILTERS);
+    // Without the static filter the order is that of the columns.
+    assert_eq!(code("CodeGetters", "SRK"), "[Kind: 0]");
+    assert_eq!(code("CodeGetters", "KS"), "[Code: A|B, Kind: 0]");
 }

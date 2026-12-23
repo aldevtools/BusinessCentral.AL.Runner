@@ -317,15 +317,28 @@ impl std::fmt::Debug for DotNetObject {
     }
 }
 
+/// What the last `SetRange` or `SetFilter` on a query column left there. A column no call touched has no state: its static
+/// ColumnFilter, if any, applies.
+#[derive(Debug, Clone)]
+pub enum ColumnFilterState {
+    /// The run-time filter; it replaces the static ColumnFilter.
+    Set(crate::filter::FilterExpr),
+    /// A run-time filter was removed again: neither it nor the static ColumnFilter applies
+    /// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved).
+    Removed,
+    /// A call without a filter that no corpus test measures on a column with a static ColumnFilter: the ColumnFilter applies.
+    Unmeasured,
+}
+
 /// What a query variable carries (corpus query/). The definition is in the IR; the VM
 /// (`al-vm/src/queries.rs`) executes it.
 #[derive(Debug, Clone)]
 pub struct QueryState {
     /// Object index of the query.
     pub object: u32,
-    /// `SetRange` / `SetFilter` per column (position in `ir::Query::columns`); a later call on the
+    /// What `SetRange` / `SetFilter` did per column (position in `ir::Query::columns`); a later call on the
     /// same column replaces the earlier one.
-    pub filters: Vec<(usize, crate::filter::FilterExpr)>,
+    pub filters: Vec<(usize, ColumnFilterState)>,
     /// A `SetRange` or `SetFilter` replaced or removed a filter set before, so `filters` no longer
     /// holds the order in which each filter was first set.
     pub filter_replaced: bool,

@@ -330,7 +330,10 @@ impl<'a> Walker<'a> {
             return Err(deferred(path, "Query with an open result set"));
         }
         let mut plain = Vec::with_capacity(filters.len());
-        for (field, expr) in filters {
+        for (field, state) in filters {
+            let al_builtins::value::ColumnFilterState::Set(expr) = state else {
+                return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
+            };
             let f = al_builtins::filter::FieldFilter {
                 typed_equal_ends: false,
                 lang: 0,
