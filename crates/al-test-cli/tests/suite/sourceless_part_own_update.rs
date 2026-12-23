@@ -727,3 +727,47 @@ codeunit 79936 "NSP Agcr Run"
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
     assert!(marks.contains(&A), "{marks:?}");
 }
+
+/// A triggered part nested in another part of the host refuses as a direct one does.
+#[test]
+fn a_triggered_part_nested_in_a_sibling_is_refused() {
+    let pages = changed(
+        "            part(MessagePart; \"NSP Message Part\")",
+        "            part(Sibling; \"NSP Outer\") { ApplicationArea = All; }\n            part(MessagePart; \"NSP Message Part\")",
+    );
+    const NESTED: &str = r#"
+page 79928 "NSP Outer"
+{
+    PageType = CardPart;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Inner; "NSP Quiet Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 79925 "NSP Quiet Part Ext" extends "NSP Quiet Part"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+"#;
+    assert_refused_in(&pages, NESTED, REPORTER);
+}
+
+/// A part shown after the open is served on a Document opened with OpenEdit only: not after OpenView, nor on a Card.
+#[test]
+fn a_part_shown_after_the_open_elsewhere_is_refused() {
+    const SHOWN_LATER: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/ShownLater.al");
+    for (from, to) in [
+        ("        Card.OpenEdit();", "        Card.OpenView();"),
+        ("    PageType = Document;", "    PageType = Card;"),
+    ] {
+        let extra = changed_in(SHOWN_LATER, from, to);
+        assert_refused_in(PAGES, &extra, "NSP Shown Later");
+    }
+}

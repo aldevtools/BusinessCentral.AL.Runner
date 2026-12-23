@@ -521,7 +521,7 @@ fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
     }
 }
 
-/// The host row triggers and find triggers no page or part of `measured_shape` may declare beyond what it names.
+/// The row and find triggers no page shown as a part, at any depth below the host, may declare in `measured_shape`.
 const ROW_TRIGGERS: [&str; 4] = [
     "onaftergetcurrrecord",
     "onaftergetrecord",
@@ -571,8 +571,8 @@ impl Session {
     /// Whether an action's ask of `part` on `host`, opened on `route`, is in the shape the cells agree on, whatever the
     /// pages' code is:
     /// - a CardPart with no parts of its own;
-    /// - no direct part of the host, this one included, with a row or find trigger or an event subscriber (such a part is
-    ///   served only as a measured cell's pages);
+    /// - no part below the host, at any depth and this one included, with a row or find trigger or an event subscriber
+    ///   (such a part is served only as a measured cell's pages);
     /// - the part shown when the host opened, or, on a Document after OpenEdit, shown later (NST_ExtDoc_AGCR_UpdFalse_
     ///   GoTo_PartFollowsRow);
     /// - a host page type, source and route of `routes`;
@@ -581,18 +581,10 @@ impl Session {
     ///   event subscriber, and no OnAfterGetCurrRecord from a page extension but on a Document (this runner reruns a List
     ///   host's on First(), ExtAGCRListHost_ActionPartUpdateFalse_ExtAGCROnceAfterAction).
     fn measured_shape(&mut self, part: &St, host: &St, route: Route) -> bool {
-        let (shown, hidden, siblings) = {
+        let (shown, hidden) = {
             let h = host.borrow();
             let is_part = |(_, c): &(usize, St)| Rc::ptr_eq(c, part);
-            (
-                h.parts.iter().any(is_part),
-                h.hidden_parts.iter().any(is_part),
-                h.parts
-                    .iter()
-                    .chain(&h.hidden_parts)
-                    .map(|(_, c)| c.clone())
-                    .collect::<Vec<_>>(),
-            )
+            (h.parts.iter().any(is_part), h.hidden_parts.iter().any(is_part))
         };
         if !shown && !hidden {
             return false;
@@ -622,10 +614,16 @@ impl Session {
         {
             return false;
         }
-        siblings.iter().all(|p| {
-            !engine.events.any_subscriber_of(p.borrow().object as usize)
-                && !ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(p, t))
-        })
+        let mut below = parts_of(host);
+        while let Some(p) = below.pop() {
+            if engine.events.any_subscriber_of(p.borrow().object as usize)
+                || ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(&p, t))
+            {
+                return false;
+            }
+            below.extend(parts_of(&p));
+        }
+        true
     }
 
     /// The routes and asks of the cell whose pages `host` and its parts are, `part` one of its direct parts; `None` when they
@@ -686,6 +684,16 @@ impl Session {
             _ => None,
         }
     }
+}
+
+/// The pages `page` shows or hides as parts.
+fn parts_of(page: &St) -> Vec<St> {
+    let page = page.borrow();
+    page.parts
+        .iter()
+        .chain(&page.hidden_parts)
+        .map(|(_, c)| c.clone())
+        .collect()
 }
 
 /// Whether page `host_object` with part pages `part_objects` (in control order) over `table` read as `cell`: each page and
