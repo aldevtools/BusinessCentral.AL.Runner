@@ -1,10 +1,10 @@
 //! The caption text of an Option field in the language in force: which translation unit, of which app, gives the
 //! OptionCaption list (assumption `translated-option-fieldref-value-text`, corpus PR 2594). The one owner of that rule for
-//! every reader of an Option value: `Format` and `StrSubstNo` of the field, a Variant that holds it, and filter texts.
-//! `FieldRef.OptionCaption` and `Evaluate` keep the older rule ([`Session::translated_option_caption`]): no probe measured
-//! them for an extended or modified field.
+//! every reader of an Option value: `Format` and `StrSubstNo` of the field, a Variant that holds it, filter texts,
+//! `FieldRef.OptionCaption` and `Evaluate`. The older rule ([`Session::translated_option_caption`]) stays for OptionCaptionML
+//! and a field two extensions modify.
 //!
-//! Entry points: `option_captions_in_force`, `option_caption_unit`, `translated_option_caption`.
+//! Entry points: `option_captions_in_force`, `option_caption_unit`, `captions_in_force_members`, `translated_option_caption`.
 
 use super::*;
 use al_builtins::conv::option_field_variant::{CaptionsInForce, member_texts};
@@ -175,6 +175,35 @@ impl Session {
             texts,
             pinned: unit.pinned,
         }))
+    }
+
+    /// The members of the Option field at `pos` of `t` with the captions in force, for a plain OptionCaption where they are
+    /// not the source list as written. `None` keeps the older rule: OptionCaptionML, no OptionCaption literal, the source
+    /// list, or a caption the owner cannot give. Marked unless the field is pinned and both lists have a text per member.
+    pub(crate) fn captions_in_force_members(
+        &self,
+        t: &al_data::TableDef,
+        pos: usize,
+        names: &[String],
+    ) -> Option<Vec<(i32, String, String)>> {
+        if self.field_property(t, pos, "OptionCaptionML").is_some() {
+            return None;
+        }
+        let literal = self
+            .field_property(t, pos, "OptionCaption")
+            .and_then(|v| crate::recmeta::string_literal(&v))?;
+        let unit = self.option_caption_unit(t, pos).ok()?;
+        let list = unit.list.as_deref().unwrap_or(&literal);
+        let texts = member_texts(names, list);
+        if texts.len() != names.len() || texts.join(",") == literal {
+            return None;
+        }
+        let full = |l: &str| l.split(',').filter(|e| !e.is_empty()).count() == names.len();
+        if !(unit.pinned && full(list) && full(&literal)) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+        }
+        let members = names.iter().zip(texts).enumerate();
+        Some(members.map(|(i, (n, c))| (i as i32, n.clone(), c)).collect())
     }
 
     /// The OptionCaption of field `pos` of `t` in the language in force: `Ok(None)` for the source captions (1033, no app

@@ -2500,6 +2500,11 @@ impl Session {
                 Ok(Some((true, members)))
             }
             RtType::Option(names) => {
+                // `FieldRef.OptionCaption` of a plain OptionCaption is the captions in force (assumption
+                // `translated-option-fieldref-value-text`, corpus PR 2594 TranslatedOptionCaptionValuesDa.al).
+                if session_language && let Some(members) = self.captions_in_force_members(t, pos, names) {
+                    return Ok(Some((false, members)));
+                }
                 // A table field's OptionCaptionML gives the captions of the session language (record/table-properties/
                 // corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage).
                 let ml = self.field_property(t, pos, "OptionCaptionML");

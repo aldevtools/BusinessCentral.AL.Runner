@@ -840,7 +840,7 @@ pub(super) fn label_within_max_length(text: String, max: usize) -> Txt {
 /// and `Derde` under 1043). With the field's `members`, `value` is the text an Evaluate reads, against the list of
 /// `Ctx::translated_option_caption`: a translated caption becomes its member's name, and a member
 /// name that is also its source caption stays (`evaluate::translated_member_text`). With `evaluate_reads_them` (the lowering
-/// marks an Evaluate that reads the translated captions itself) the text stays under the probe language.
+/// marks an Evaluate that reads the captions itself) the text stays.
 fn translated_option(
     c: &mut dyn Ctx,
     value: &Value,
@@ -861,15 +861,15 @@ fn translated_option(
         }
         return Ok(Value::Option(*o, shown.texts));
     }
+    // The Evaluate reads the captions itself, in every language (`evaluate::translated_caption`).
+    if matches!((value, members), (Value::Text(_), Some(_))) && evaluate_reads_them {
+        return Ok(value.clone());
+    }
     let Some(list) = c.translated_option_caption(table, field)? else {
         return Ok(value.clone());
     };
     let captions: Vec<String> = list.split(',').map(str::to_string).collect();
     match (value, members) {
-        // The Evaluate reads the translated captions itself under the probe language (`evaluate::translated_caption`).
-        (Value::Text(_), Some(_)) if evaluate_reads_them && crate::format::under_probe_language(c.language()) => {
-            Ok(value.clone())
-        }
         (Value::Text(_), Some(members)) => crate::evaluate::translated_member_text(value, &captions, members, source),
         _ => unsupported(format!("{what} translated, read from this kind of value (not pinned)")),
     }
