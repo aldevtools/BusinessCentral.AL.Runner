@@ -9,6 +9,12 @@ codeunit 50110 "DN Served"
         Mode: Codeunit "DN Mode";
 
     [Test]
+    procedure DatabaseDelete_NoRead()
+    begin
+        Lib.Expect('d3,d2,d1,', Lib.DeleteDescending(''));
+    end;
+
+    [Test]
     procedure Mask4_TemporaryRecord()
     var
         TempRow: Record "DN Mask Row" temporary;
@@ -75,12 +81,6 @@ codeunit 50110 "DN Served"
         RecRef.Ascending(false);
         RecRef.DeleteAll(true);
         Lib.Expect('T3,d3,T2,d2,T1,d1,', Mode.Take());
-    end;
-
-    [Test]
-    procedure DatabaseDelete_NoRead()
-    begin
-        Lib.Expect('d3,d2,d1,', Lib.DeleteDescending(''));
     end;
 
     [Test]
