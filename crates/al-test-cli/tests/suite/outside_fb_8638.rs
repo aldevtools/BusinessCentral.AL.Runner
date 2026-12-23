@@ -2,15 +2,15 @@
 //! BgTaskReadIsolationLock.al, measured on BC 29.1) and the reporter's repro, run here until a bump pins the probe: a page
 //! background task's read under ReadCommitted, RepeatableRead or UpdLock of a row the test codeunit wrote waits on the test
 //! session's lock and fails (`al-vm` bg_readisolation_lock.rs). The probe and its neighbors are read from the neighbor app
-//! tests/neighbors/8638-bg-readisolation-lock. Delete this file and the repro fixture when the pin is in the corpus.
+//! 8638-bg-readisolation-lock of runner PR 8648. Delete this file and the repro fixture when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{self, BgTaskReadIsolationLock};
 use al_test_cli::report::Outcome;
 use al_testrun::isolation::TestIsolation;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8638-bg-readisolation-lock/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8638-bg-readisolation-lock/src/Neighbors.al");
-const ASSERT: &str = include_str!("../../../../tests/neighbors/8638-bg-readisolation-lock/src/Assert.al");
+const PROBE: &str = include_str!("../fixtures/8638-bg-readisolation-lock/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8638-bg-readisolation-lock/Neighbors.al");
+const ASSERT: &str = include_str!("../fixtures/8638-bg-readisolation-lock/Assert.al");
 
 fn outcomes(src: &str, codeunit: &str, isolation: TestIsolation) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = format!("{src}\n{ASSERT}");
@@ -108,7 +108,7 @@ fn issue_8638_repro() {
     assert!(marks.contains(&BgTaskReadIsolationLock), "{marks:?}");
 }
 
-/// The shapes next to the cells, one refused shape per test codeunit (tests/neighbors/8638-bg-readisolation-lock): each
+/// The shapes next to the cells, one refused shape per test codeunit (8638-bg-readisolation-lock of runner PR 8648): each
 /// refuses with its own reason.
 #[test]
 fn issue_8638_refused_neighbors() {

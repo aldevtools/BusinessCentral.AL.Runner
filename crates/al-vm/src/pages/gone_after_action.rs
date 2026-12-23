@@ -22,9 +22,8 @@ impl Session {
                 && !s.draft
                 && !s.dirty
                 && !s.stale
-                && s.window_from_start
+                && s.window.short_from_start()
                 && s.window.len() >= 2
-                && s.window.len() < Self::WINDOW
         };
         shape
             && self.has_source(st)

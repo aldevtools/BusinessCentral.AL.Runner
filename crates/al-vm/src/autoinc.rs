@@ -202,9 +202,7 @@ impl Session {
             }
             return Err(Signal::Error(Box::new(e)));
         }
-        if self.tx.try_depth > 0 {
-            return error("Truncate is not supported in try functions.");
-        }
+        self.gate_truncate_try_function()?;
         // A subscriber that was not compiled is a subscriber to BC all the same.
         let undeclared_delete_subscriber = ["onbeforedeleteevent", "onafterdeleteevent"]
             .iter()
@@ -230,7 +228,6 @@ impl Session {
             return error("Truncate does not support filters on FlowFields.");
         }
         let cx = self.cx_for(rec, t)?;
-        let store_err = |e: al_data::StoreError| Signal::unsupported(format!("store error {e}"));
         // A filter on a normal field limits what Truncate deletes (corpus
         // corpus:"Probe CalcFields Truncate"/Truncate_WithFilterOnANormalField_RemovesOnlyTheFilteredRows).
         let slot = Self::counter_slot(t, &cx.company);
@@ -240,10 +237,25 @@ impl Session {
             self.autoinc.insert(slot, 0);
         }
         self.writes.delete();
-        al_data::Store::delete_all(&mut self.store, &cx, t, &filters).map_err(store_err)?;
+        self.store_delete_all(rec, &cx, t, &filters)?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))
+    }
+
+    /// `Truncate` inside a TryFunction whose result is used raises its own error (corpus:"Test Record Truncate Try"), also
+    /// before a permission denial (corpus PR 2487). A TryFunction whose result is not used is an ordinary call
+    /// (corpus:"LT CU Try Tests"/TryInsertThenError_StatementForm), so Truncate runs there.
+    pub(crate) fn gate_truncate_try_function(&self) -> Result<(), Signal> {
+        if !self.used_try_running() {
+            return Ok(());
+        }
+        Err(Signal::Error(Box::new(AlError {
+            message: "Truncate is not supported in try functions.".into(),
+            code: String::new(),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
     }
 
     /// Whether a non-manual subscriber listens to the table's OnBeforeDelete or OnAfterDelete event.

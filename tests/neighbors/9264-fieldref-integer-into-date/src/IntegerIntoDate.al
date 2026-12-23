@@ -5,9 +5,9 @@
 // TryFunction the routine that built the record state passed its FieldRef to by var, after `FR := RR.Field(n);
 // ClearLastError();`, as the tests here do. Corpus PR 1984 (FvcIntegerIntoDateAssertError.al:42-293) measured the issue's own
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
-// RecordRef.Open. Head gives the error on BC 28 and 29 for the typed Integer, flagged with fieldref-value-integer-into-date;
-// a Variant keeps main's refusal (the write cannot tell its Integer from an Option member constant); BC 27 keeps main's
-// conversion error on every test.
+// RecordRef.Open. Main and head give the error on BC 28 and 29 for the typed Integer, flagged with fieldref-value-integer-into-date;
+// a Variant is refused (the write cannot tell its Integer from an Option member constant); BC 27 gives the
+// conversion error on every test. The key positions of the Date field: KeyPositionDate.al.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
 // write, each by := X in a used TryFunction and under asserterror, and by Value(X) under asserterror. State_ tests mirror
 // the six RecordRef states of corpus PR 2084. Reached_ tests:
@@ -857,7 +857,7 @@ codeunit 50331 "FND Tests"
     end;
 
     [Test]
-    procedure Unmeasured_Int1_DateKey()
+    procedure Int1_DateKey()
     var
         RR: RecordRef;
         FR: FieldRef;

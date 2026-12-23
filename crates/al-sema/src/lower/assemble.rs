@@ -620,42 +620,33 @@ pub(crate) fn build_shared<'a>(
         page_reasons[oi].extend(request.reasons.iter().cloned());
         // A request page that declares `SourceTable` has a `Rec` of that table (corpus
         // corpus:"Probe RPS Source Table").
-        if let Some(t) = request_section
-            .as_ref()
-            .and_then(|s| s.properties().find(|p| p.name().eq_ignore_ascii_case("SourceTable")))
-            .map(|p| p.value_text())
-        {
-            match ws.resolve_ref(o.file, ObjKind::Table, &crate::types::property_object_parts(&t)) {
-                Resolution::Found(t) => table_of[oi] = Some(t),
-                _ => page_reasons[oi].push(format!("source table: {}", ws.outside_workspace(ObjKind::Table, &t))),
-            }
-        }
-        // `SourceTableTemporary = true` gives the request page a temporary `Rec`: empty at OnOpenPage, and what it inserts stays out
-        // of the table (corpus:"LT Y Request Page Tests"/SourceTableTemporary_RequestPageRecords_AreNotStored).
+        request_source_table(
+            ws,
+            o.file,
+            request_section.as_ref(),
+            &mut table_of[oi],
+            &mut page_reasons[oi],
+        );
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
         // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
-        let ext_triggers = pinned.is_none()
-            && super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here);
-        let request_page_assumes =
-            Vec::from_iter(super::ext_request_triggers::order_assumption(ws, &exts).filter(|_| ext_triggers));
+        let ext_triggers = super::ext_request_triggers::admitted(
+            ws,
+            (oi, &obj, request_section.as_ref()),
+            (&exts, &changing_here),
+            pinned.is_none(),
+        );
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some() || ext_triggers,
+            pinned.is_some() || ext_triggers.is_some(),
         ));
         layouts[oi] = Some(request);
-        let (exts, extension_reasons, extension_assumes) =
-            match super::ext_order::report_extension_order(ws, oi, &changing.get(&oi).cloned().unwrap_or_default()) {
-                Ok(order) => (order.exts, Vec::new(), order.assumes),
-                Err(why) => {
-                    let mut exts = changing.get(&oi).cloned().unwrap_or_default();
-                    exts.sort_by_key(|&e| (ws.objects[e].id, e));
-                    (exts, vec![why], Vec::new())
-                }
-            };
+        let (order, extension_reasons) =
+            super::ext_order::report_extension_order_or_sorted(ws, oi, changing.get(&oi).cloned().unwrap_or_default());
+        let exts = order.exts;
         let cx = crate::reports::Context {
             ws,
             members,
@@ -666,11 +657,11 @@ pub(crate) fn build_shared<'a>(
             request_flag_slot: slots.len(),
             routine_at: &routine_at,
             extension_reasons,
-            extension_assumes,
+            extensions_independent: order.independent_apps,
+            extension_assumes: order.assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
-            request_page_ext_triggers: ext_triggers,
-            request_page_assumes,
+            request_page_ext: ext_triggers,
         };
         let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));
@@ -833,6 +824,26 @@ pub(crate) fn build_shared<'a>(
 /// The heads, positions, drivers and (with `export`) the blocks of a cache layer, from the objects as linked
 /// (`lower_core`). A block shares its object with the program (no copy); its positions are copied. A hard memory limit
 /// stops it at the next object (`halt.rs`).
+/// The `SourceTable` of the request page `section` (file `file`): its table into `table`, or why it is outside the workspace into
+/// `reasons`.
+fn request_source_table(
+    ws: &Workspace,
+    file: usize,
+    section: Option<&ast::Section>,
+    table: &mut Option<usize>,
+    reasons: &mut Vec<String>,
+) {
+    let source = section
+        .and_then(|s| s.properties().find(|p| p.name().eq_ignore_ascii_case("SourceTable")))
+        .map(|p| p.value_text());
+    if let Some(t) = source {
+        match ws.resolve_ref(file, ObjKind::Table, &crate::types::property_object_parts(&t)) {
+            Resolution::Found(t) => *table = Some(t),
+            _ => reasons.push(format!("source table: {}", ws.outside_workspace(ObjKind::Table, &t))),
+        }
+    }
+}
+
 fn export_blocks(
     set: &mut crate::provided::DepSet,
     program: &ir::Program,
@@ -897,20 +908,47 @@ fn export_lazy_facts(program: &ir::Program, out: &mut Lowered, prov: &dyn Fn(usi
     }
 }
 
+/// A `DotNetDecl` of the IR from a workspace's .NET symbol.
+fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
+    ir::DotNetDecl {
+        alias: d.decl.alias.clone(),
+        assembly: d.decl.assembly.clone(),
+        version: d.decl.version.clone(),
+        culture: d.decl.culture.clone(),
+        public_key_token: d.decl.public_key_token.clone(),
+        type_name: d.decl.type_name.clone(),
+    }
+}
+
+/// The apps of the program, as far as the workspace knows them: the runner reads the rest from the manifests.
+fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
+    ws.apps
+        .iter()
+        .enumerate()
+        .map(|(i, a)| ir::AppInfo {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            publisher: String::new(),
+            version: String::new(),
+            dependencies: a.dependencies.clone(),
+            resources: Vec::new(),
+            dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
+            include_source: false,
+            target: None,
+            logo: None,
+            description: None,
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
-/// (`workspace/verbatim.rs`).
+/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
 fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
-    use al_builtins::assumptions::Assumption;
-    [
-        ws.has_moved_table_stub()
-            .then_some(Assumption::MovedTableStubOfDependency),
-        ws.has_verbatim_literal_in_metadata()
-            .then_some(Assumption::VerbatimLiteralPositions),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    ws.has_moved_table_stub_beyond_pin()
+        .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency)
+        .into_iter()
+        .collect()
 }
 
 pub(crate) fn lower_core(
@@ -947,47 +985,16 @@ pub(crate) fn lower_core(
     } = build_shared(ws, members, checked, &catalog, positions, src, &flags, facts_too);
     let check = cfg!(test) || std::env::var_os("AL_CHECK_LINK").is_some();
     shared.early_relations = export || check;
-    let tdd_sites = if checked.tdd {
-        crate::check::tdd::sites_by_object(ws, &checked.resolutions)
-    } else {
-        Vec::new()
-    };
+    let tdd_sites = tdd_sites(ws, checked);
     let mut program = ir::Program {
         objects: Default::default(),
-        apps: ws
-            .apps
-            .iter()
-            .enumerate()
-            .map(|(i, a)| ir::AppInfo {
-                id: a.id.clone(),
-                name: a.name.clone(),
-                publisher: String::new(),
-                version: String::new(),
-                dependencies: a.dependencies.clone(),
-                resources: Vec::new(),
-                dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
-                include_source: false,
-                target: None,
-                logo: None,
-                description: None,
-                ..Default::default()
-            })
-            .collect(),
-        dotnet_types: ws
-            .dotnet
-            .iter()
-            .map(|d| ir::DotNetDecl {
-                alias: d.decl.alias.clone(),
-                assembly: d.decl.assembly.clone(),
-                version: d.decl.version.clone(),
-                culture: d.decl.culture.clone(),
-                public_key_token: d.decl.public_key_token.clone(),
-                type_name: d.decl.type_name.clone(),
-            })
-            .collect(),
+        apps: app_infos(ws),
+        dotnet_types: ws.dotnet.iter().map(dotnet_decl).collect(),
+        enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
         assumes: program_assumes(ws),
+        table_extension_order: super::ext_order::table_extension_order(ws),
         ..Default::default()
     };
     let mut out = Lowered {
@@ -1486,6 +1493,7 @@ fn derive_relations(
         Vec<ir::RelationArm>,
         Vec<ir::MetaRelationArm>,
         Vec<String>,
+        ir::RelationSetBy,
     )>;
     let ws = shared.ws;
     let tables: Vec<usize> = (0..objects.len())
@@ -1503,14 +1511,9 @@ fn derive_relations(
                     .fields
                     .iter()
                     .map(|f| {
-                        let texts: Vec<String> = f
-                            .properties
-                            .iter()
-                            .filter(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
-                            .map(|(_, v)| v.clone())
-                            .collect();
                         let (arms, runtime, meta) = lw.field_relations(oi, f);
-                        (arms, runtime, meta, if texts.len() > 1 { texts } else { Vec::new() })
+                        let (texts, set_by) = f.modified_relation();
+                        (arms, runtime, meta, texts, set_by)
                     })
                     .collect();
                 (oi, relations)
@@ -1524,11 +1527,12 @@ fn derive_relations(
         let Some(table) = objects[oi].as_mut().and_then(|o| o.table.as_mut()) else {
             continue;
         };
-        for (f, (arms, runtime, meta, texts)) in table.fields.iter_mut().zip(relations) {
+        for (f, (arms, runtime, meta, texts, set_by)) in table.fields.iter_mut().zip(relations) {
             f.relation_arms = arms;
             f.relation_runtime = runtime;
             f.relation_meta = meta;
             f.relation_texts = texts;
+            f.relation_set_by = set_by;
         }
     }
 }
@@ -1597,8 +1601,8 @@ impl al_ir::walk::RefVisitor for Unembed<'_> {
 type ExtTriggers = (usize, String, Vec<(usize, usize)>, Vec<(usize, usize)>);
 
 /// The object-level properties of a table that a table extension sets on it: the extension's value is the table's
-/// (record/table-properties/XTablePropsTests.al:TableProperties_Metadata_LookupDrillDownDataCaption :585-587,
-/// TableExt_DataCaptionFields_TestPageCaption :609).
+/// (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption,
+/// corpus:"LT X Table Props Tests"/TableExt_DataCaptionFields_TestPageCaption).
 const TABLE_EXTENSION_TABLE_PROPERTIES: &[&str] = &["DataCaptionFields", "LookupPageId", "DrillDownPageId"];
 use al_ir::sym::UNSUPPORTED_TABLE_PROPERTY;
 
@@ -1718,6 +1722,10 @@ fn split_tables(
             }
         }
         (table.keys, table.unique_keys, table.key_props, table.key_declared_in) = base_keys;
+        let (own, ext_removed): (Vec<u32>, Vec<u32>) = std::mem::take(&mut table.removed_key_declared_in)
+            .into_iter()
+            .partition(|&d| d as usize == b);
+        table.removed_key_declared_in = own;
         // Hand it to the extensions.
         let mut touched: Vec<usize> = by_ext.iter().map(|(e, _)| *e).collect();
         touched.extend(ext_keys.iter().map(|(e, _)| *e));
@@ -1756,6 +1764,7 @@ fn split_tables(
                 TableContribution {
                     fields: Vec::new(),
                     keys: Vec::new(),
+                    declares_removed_key: ext_removed.contains(&(e as u32)),
                     modifies,
                     properties: ext_props,
                 }
@@ -1935,6 +1944,7 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
             c.ext_triggers.clear();
             c.caption_modifies.clear();
             c.ext_replaced.clear();
+            c.ext_modifies.clear();
         }
         let area_of = |i: usize| {
             page.action_areas
@@ -2564,6 +2574,15 @@ pub(crate) const LOWER_CHUNK: usize = 4;
 /// Stack of a lowering worker: lowering recurses on the nesting of the code.
 pub(crate) const LOWER_STACK: usize = 64 << 20;
 
+/// The TDD stubs of a checked program with the object that holds each, empty without `--tdd`.
+fn tdd_sites(ws: &Workspace, checked: &CheckResult) -> Vec<(usize, String)> {
+    if checked.tdd {
+        crate::check::tdd::sites_by_object(ws, &checked.resolutions)
+    } else {
+        Vec::new()
+    }
+}
+
 /// `--tdd`: every stub of the program, sorted, each once: the stub procedures and the stub declarations
 /// (`ir::Program::tdd_stubs`).
 fn tdd_stub_list(checked: &CheckResult, sites: &[(usize, String)]) -> Vec<String> {
@@ -2664,7 +2683,8 @@ fn sorted_diagnostics(d: &[crate::workspace::Diagnostic]) -> Vec<crate::workspac
     d
 }
 
-/// The request page `s` states `SourceTableTemporary = true`.
+/// The request page `s` states `SourceTableTemporary = true`, which gives it a temporary `Rec`: empty at OnOpenPage, and what it
+/// inserts stays out of the table (corpus:"LT Y Request Page Tests"/SourceTableTemporary_RequestPageRecords_AreNotStored).
 fn source_table_temporary(s: &ast::Section) -> bool {
     s.properties().any(|p| {
         p.name().eq_ignore_ascii_case("SourceTableTemporary") && p.value_text().trim().eq_ignore_ascii_case("true")

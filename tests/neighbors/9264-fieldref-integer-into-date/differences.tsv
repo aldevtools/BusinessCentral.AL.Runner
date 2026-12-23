@@ -1,181 +1,280 @@
 # key	entry	version
-# Main refuses FieldRef.Value(X) and FieldRef.Value := X with X an Integer of 0 to 31 on a Date field (issue 9264). From BC 28
-# head gives the date-format error, flagged, by the facts at the write: X the Integer 0, 1 or 31, a local or by-value
-# parameter of type Integer (a Variant is not served), written through a FieldRef named alone that is a local or a var
-# parameter; a Normal Date field outside the key of a non-temporary record of the session's company; the write directly in
-# a used TryFunction or as the one statement of an asserterror in the routine that runs it, the one trap running (no
-# Codeunit.Run whose result is used around it). No record state and no step
-# is read: corpus PRs 1979 (FvcIntegerIntoDateRecordStates.al:152-374) and 2084 measured fifteen record states, corpus PR
-# 2021 (FvcIntegerIntoDateSteps.al) six steps, all with the same answer. Most FND Tests rows also carry
-# ran-after-refused-step: an earlier test of the codeunit refused, and the run flags what runs after it. BC 27: main's
-# conversion error on both. Same_, Unmeasured_ and the temporary State_ rows: no change.
-FND Same Tests::Step_Commit_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_Commit_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_Commit_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_DateFirst_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_DateFirst_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_DateFirst_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_NoOpCall_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_NoOpCall_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_NoOpCall_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_Reopen_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_Reopen_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_Reopen_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_RolledBackError_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_RolledBackError_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_RolledBackError_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_SecondRecordRef_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_SecondRecordRef_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_SecondRecordRef_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Tests::I_IssueRepro_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::I_IssueRepro_ValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int0_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_FieldRefCopied	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_FieldRefThroughVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_HelperTestMethod	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_RecordRefAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_Reopen	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_RowAssignedAfterGetTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int31_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Reached_Int0_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_AssertErrorBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_AssertErrorClearBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_AssertErrorReopened	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_CallInsideTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_CommitBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FieldInCallee	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteBigInteger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteDateVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteVariable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableGlobal	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableVarParam	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GlobalLanguageSetBack	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GlobalRecordRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_InsertRolledBackBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_InsertedThenCommit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_KeyRefBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_LocalCopyInTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_OtherCodeunitCallBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_RecordMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_TestMethodCalledAsHelper	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_TryInOtherCodeunit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_InTableTrigger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::State_FieldRefIdInsert_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_FieldRefIdInsert_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_FindFirst_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_FindFirst_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_GetRecordId_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_GetRecordId_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_Init_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_Init_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_StoredDate_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_StoredDate_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::Reached_Int1_BlobTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_Duplicate	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteAfterReopen	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteBoolean	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableDateAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableFiltered	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableModified	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableVariantOpenRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_KeyFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_SessionCompanyName	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_RecordRefMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_TwoFieldsWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Same Tests::Step_Commit_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_Commit_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_Commit_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_DateFirst_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_DateFirst_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_DateFirst_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_NoOpCall_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_NoOpCall_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_NoOpCall_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_Reopen_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_Reopen_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_Reopen_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_RolledBackError_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_RolledBackError_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_RolledBackError_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_SecondRecordRef_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_SecondRecordRef_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_SecondRecordRef_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Tests::I_IssueRepro_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::I_IssueRepro_ValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int0_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_FieldRefCopied	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_FieldRefThroughVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_HelperTestMethod	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_RecordRefAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_Reopen	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_RowAssignedAfterGetTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int31_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Reached_Int0_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_AssertErrorBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_AssertErrorClearBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_AssertErrorReopened	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_CallInsideTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_CommitBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FieldInCallee	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteBigInteger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteDateVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteVariable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableGlobal	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableVarParam	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GlobalLanguageSetBack	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GlobalRecordRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_InsertRolledBackBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_InsertedThenCommit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_KeyRefBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_LocalCopyInTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_OtherCodeunitCallBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_RecordMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_TestMethodCalledAsHelper	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_TryInOtherCodeunit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_InTableTrigger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::State_FieldRefIdInsert_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_FieldRefIdInsert_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_FindFirst_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_FindFirst_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_GetRecordId_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_GetRecordId_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_Init_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_Init_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_StoredDate_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_StoredDate_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::Reached_Int1_BlobTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_Duplicate	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteAfterReopen	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteBoolean	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableDateAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableFiltered	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableModified	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableVariantOpenRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_KeyFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_SessionCompanyName	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_RecordRefMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_TwoFieldsWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
+# Main serves FieldRef.Value(X) and FieldRef.Value := X with X the Integer 0, 1 or 31 on a Date field from BC 28 (issue 9264,
+# assumption fieldref-value-integer-into-date) wherever the field is outside the primary key, and refuses a field of the
+# primary key. Head serves the key layouts of the primary key that corpus PRs 2220, 2259, 2273 and 2276 measured, with every current key,
+# record state, route and order of steps: those PRs vary them and no cell answers differently. A layout without a cell is refused as
+# on main (Refused_ tests). BC 27: main's conversion error on both. Every other test of the app: no change.
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyAlone_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyAndSecondary_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyAndSecondary_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyNotClustered_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeyNotClustered_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeySecond_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND Key Primary::Key_PrimaryKeySecond_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	28
+FND More Primary Keys::Key_NonClusteredSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell NonClusteredSecond)	28
+FND More Primary Keys::Key_PrimaryAloneKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryAloneKeyIndex)	28
+FND More Primary Keys::Key_PrimaryAloneKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryAloneKeyRef)	28
+FND More Primary Keys::Key_PrimaryFirstAndKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryFirstAndKey)	28
+FND More Primary Keys::Key_PrimaryFirstAndLongKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryFirstAndLongKey)	28
+FND More Primary Keys::Key_PrimaryFirstOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryFirstOfThree)	28
+FND More Primary Keys::Key_PrimaryNoSiftIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryNoSiftIndex)	28
+FND More Primary Keys::Key_PrimarySecondKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySecondKeyIndex)	28
+FND More Primary Keys::Key_PrimarySecondKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySecondKeyRef)	28
+FND More Primary Keys::Key_PrimarySecondOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySecondOfThree)	28
+FND More Primary Keys::Key_PrimarySumIndexFields	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySumIndexFields)	28
+FND More Primary Keys::Key_PrimaryThirdOfFour	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryThirdOfFour)	28
+FND More Primary Keys::Key_PrimaryThirdOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryThirdOfThree)	28
+FND Primary Key States::Key_Key_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_FindFirst)	28
+FND Primary Key States::Key_Key_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_FindSetNext)	28
+FND Primary Key States::Key_Key_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_Get)	28
+FND Primary Key States::Key_Key_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_NewRecord)	28
+FND Primary Key States::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_FindFirst)	28
+FND Primary Key States::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_FindSetNext)	28
+FND Primary Key States::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_Get)	28
+FND Primary Key States::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_NewRecord)	28
+FND PK Other Writes::Key_Key_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindFirst)	28
+FND PK Other Writes::Key_Key_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindSetNext)	28
+FND PK Other Writes::Key_Key_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_Get)	28
+FND PK Other Writes::Key_Key_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_NewRecord)	28
+FND PK Other Writes::Key_NonClusteredSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell NonClusteredSecond)	28
+FND PK Other Writes::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindFirst)	28
+FND PK Other Writes::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindSetNext)	28
+FND PK Other Writes::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_Get)	28
+FND PK Other Writes::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_NewRecord)	28
+FND PK Other Writes::Key_PrimaryAloneKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyIndex)	28
+FND PK Other Writes::Key_PrimaryAloneKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyRef)	28
+FND PK Other Writes::Key_PrimaryFirstAndKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndKey)	28
+FND PK Other Writes::Key_PrimaryFirstAndLongKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndLongKey)	28
+FND PK Other Writes::Key_PrimaryFirstOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstOfThree)	28
+FND PK Other Writes::Key_PrimaryNoSiftIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryNoSiftIndex)	28
+FND PK Other Writes::Key_PrimarySecondKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyIndex)	28
+FND PK Other Writes::Key_PrimarySecondKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyRef)	28
+FND PK Other Writes::Key_PrimarySecondOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondOfThree)	28
+FND PK Other Writes::Key_PrimarySumIndexFields	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySumIndexFields)	28
+FND PK Other Writes::Key_PrimaryThirdOfFour	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfFour)	28
+FND PK Other Writes::Key_PrimaryThirdOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfThree)	28
+FND PK Stored Rows::Key_ByN_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_Field)	28
+FND PK Stored Rows::Key_ByN_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyRef)	28
+FND PK Stored Rows::Key_ByN_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_Field)	28
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyRef)	28
+FND PK Stored Rows::Key_ByN_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_Field)	28
+FND PK Stored Rows::Key_ByN_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyRef)	28
+FND PK Stored Rows::Key_ByN_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_Field)	28
+FND PK Stored Rows::Key_ByN_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyIndex)	28
+FND PK Stored Rows::Key_ByN_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyRef)	28
+FND PK Stored Rows::Key_Control_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Control_FindFirst_Field)	28
+FND PK Stored Rows::Key_Primary_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_Field)	28
+FND PK Stored Rows::Key_Primary_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyRef)	28
+FND PK Stored Rows::Key_Primary_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_Field)	28
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyRef)	28
+FND PK Stored Rows::Key_Primary_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_Field)	28
+FND PK Stored Rows::Key_Primary_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyRef)	28
+FND PK Stored Rows::Key_Primary_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_Field)	28
+FND PK Stored Rows::Key_Primary_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyIndex)	28
+FND PK Stored Rows::Key_Primary_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyRef)	28
+FND PK Key Properties::Key_AloneBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideSum)	28
+FND PK Key Properties::Key_AloneBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideTwo)	28
+FND PK Key Properties::Key_PlainAlone	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainAlone)	28
+FND PK Key Properties::Key_PlainSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainSecond)	28
+FND PK Key Properties::Key_SecondBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideSum)	28
+FND PK Key Properties::Key_SecondBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideTwo)	28
+FND PK Key Properties::Key_SumBigInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumBigInteger)	28
+FND PK Key Properties::Key_SumDuration	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumDuration)	28
+FND PK Key Properties::Key_SumInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumInteger)	28
+FND PK Key Properties::Key_SumThreeIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumThreeIntegers)	28
+FND PK Key Properties::Key_SumTwoIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumTwoIntegers)	28
+FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220)	28
+FND Ref Steps::Measured_FieldIndex_Opened	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_FieldIndex_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_SecondWrite_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_EarlyFieldRef_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Ref Steps::Measured_EarlyFieldRef_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	28
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyAlone_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyAlone_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyAlone_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyAndSecondary_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyAndSecondary_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyFirstOfTwo_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyNotClustered_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeyNotClustered_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeySecond_Assert_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeySecond_Assert_Value_31	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeySecond_Try_Assign_0	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND Key Primary::Key_PrimaryKeySecond_Try_Value	ASSUMED fieldref-value-integer-into-date (corpus PR 2220)	29
+FND More Primary Keys::Key_NonClusteredSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell NonClusteredSecond)	29
+FND More Primary Keys::Key_PrimaryAloneKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryAloneKeyIndex)	29
+FND More Primary Keys::Key_PrimaryAloneKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryAloneKeyRef)	29
+FND More Primary Keys::Key_PrimaryFirstAndKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryFirstAndKey)	29
+FND More Primary Keys::Key_PrimaryFirstAndLongKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryFirstAndLongKey)	29
+FND More Primary Keys::Key_PrimaryFirstOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryFirstOfThree)	29
+FND More Primary Keys::Key_PrimaryNoSiftIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryNoSiftIndex)	29
+FND More Primary Keys::Key_PrimarySecondKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySecondKeyIndex)	29
+FND More Primary Keys::Key_PrimarySecondKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySecondKeyRef)	29
+FND More Primary Keys::Key_PrimarySecondOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySecondOfThree)	29
+FND More Primary Keys::Key_PrimarySumIndexFields	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimarySumIndexFields)	29
+FND More Primary Keys::Key_PrimaryThirdOfFour	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryThirdOfFour)	29
+FND More Primary Keys::Key_PrimaryThirdOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell PrimaryThirdOfThree)	29
+FND Primary Key States::Key_Key_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_FindFirst)	29
+FND Primary Key States::Key_Key_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_FindSetNext)	29
+FND Primary Key States::Key_Key_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_Get)	29
+FND Primary Key States::Key_Key_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Key_NewRecord)	29
+FND Primary Key States::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_FindFirst)	29
+FND Primary Key States::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_FindSetNext)	29
+FND Primary Key States::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_Get)	29
+FND Primary Key States::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2259, cell Other_NewRecord)	29
+FND PK Other Writes::Key_Key_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindFirst)	29
+FND PK Other Writes::Key_Key_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_FindSetNext)	29
+FND PK Other Writes::Key_Key_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_Get)	29
+FND PK Other Writes::Key_Key_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Key_NewRecord)	29
+FND PK Other Writes::Key_NonClusteredSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell NonClusteredSecond)	29
+FND PK Other Writes::Key_Other_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindFirst)	29
+FND PK Other Writes::Key_Other_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_FindSetNext)	29
+FND PK Other Writes::Key_Other_Get	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_Get)	29
+FND PK Other Writes::Key_Other_NewRecord	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Other_NewRecord)	29
+FND PK Other Writes::Key_PrimaryAloneKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyIndex)	29
+FND PK Other Writes::Key_PrimaryAloneKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryAloneKeyRef)	29
+FND PK Other Writes::Key_PrimaryFirstAndKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndKey)	29
+FND PK Other Writes::Key_PrimaryFirstAndLongKey	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstAndLongKey)	29
+FND PK Other Writes::Key_PrimaryFirstOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryFirstOfThree)	29
+FND PK Other Writes::Key_PrimaryNoSiftIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryNoSiftIndex)	29
+FND PK Other Writes::Key_PrimarySecondKeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyIndex)	29
+FND PK Other Writes::Key_PrimarySecondKeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondKeyRef)	29
+FND PK Other Writes::Key_PrimarySecondOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySecondOfThree)	29
+FND PK Other Writes::Key_PrimarySumIndexFields	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimarySumIndexFields)	29
+FND PK Other Writes::Key_PrimaryThirdOfFour	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfFour)	29
+FND PK Other Writes::Key_PrimaryThirdOfThree	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PrimaryThirdOfThree)	29
+FND PK Stored Rows::Key_ByN_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_Field)	29
+FND PK Stored Rows::Key_ByN_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindFirst_KeyRef)	29
+FND PK Stored Rows::Key_ByN_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_Field)	29
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_FindSetNext_KeyRef)	29
+FND PK Stored Rows::Key_ByN_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_Field)	29
+FND PK Stored Rows::Key_ByN_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_Get_KeyRef)	29
+FND PK Stored Rows::Key_ByN_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_Field)	29
+FND PK Stored Rows::Key_ByN_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyIndex)	29
+FND PK Stored Rows::Key_ByN_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell ByN_NewRecord_KeyRef)	29
+FND PK Stored Rows::Key_Control_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Control_FindFirst_Field)	29
+FND PK Stored Rows::Key_Primary_FindFirst_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_Field)	29
+FND PK Stored Rows::Key_Primary_FindFirst_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_FindFirst_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindFirst_KeyRef)	29
+FND PK Stored Rows::Key_Primary_FindSetNext_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_Field)	29
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_FindSetNext_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_FindSetNext_KeyRef)	29
+FND PK Stored Rows::Key_Primary_Get_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_Field)	29
+FND PK Stored Rows::Key_Primary_Get_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_Get_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_Get_KeyRef)	29
+FND PK Stored Rows::Key_Primary_NewRecord_Field	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_Field)	29
+FND PK Stored Rows::Key_Primary_NewRecord_KeyIndex	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyIndex)	29
+FND PK Stored Rows::Key_Primary_NewRecord_KeyRef	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell Primary_NewRecord_KeyRef)	29
+FND PK Key Properties::Key_AloneBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideSum)	29
+FND PK Key Properties::Key_AloneBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell AloneBesideTwo)	29
+FND PK Key Properties::Key_PlainAlone	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainAlone)	29
+FND PK Key Properties::Key_PlainSecond	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell PlainSecond)	29
+FND PK Key Properties::Key_SecondBesideSum	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideSum)	29
+FND PK Key Properties::Key_SecondBesideTwo	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SecondBesideTwo)	29
+FND PK Key Properties::Key_SumBigInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumBigInteger)	29
+FND PK Key Properties::Key_SumDuration	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumDuration)	29
+FND PK Key Properties::Key_SumInteger	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumInteger)	29
+FND PK Key Properties::Key_SumThreeIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumThreeIntegers)	29
+FND PK Key Properties::Key_SumTwoIntegers	ASSUMED fieldref-value-integer-into-date (corpus PR 2273, cell SumTwoIntegers)	29
+FND Tests::Int1_DateKey	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2220)	29
+FND Ref Steps::Measured_FieldIndex_Opened	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_FieldIndex_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_SecondWrite_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_EarlyFieldRef_FindFirst	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Ref Steps::Measured_EarlyFieldRef_FindSetNext	ASSUMED fieldref-value-integer-into-date (corpus PR 2276)	29
+FND Keys Without Cell::Steps_StoredKeyOpened	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimarySecondOfTwoKeyIndex	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimaryFirstOfTwoStored	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimaryAloneFindLast	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimaryCurrent_NewRecord	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimaryCurrent_Get	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimaryCurrent_FindSetNext	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimaryCurrent_FindFirst	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_Control_Write31_Value_Try	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_Control_Write31_Assign_Try	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_Control_Write31_Assign_Assert	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_Control_Write0_Value_Try	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_Control_Write0_Value_Assert	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_Control_Write0_Assign_Assert	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_NextZero	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_NextTwo	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_NextAtTheEnd	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_FindSetForUpdate	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_FieldWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_OtherIntegerWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_FieldIndex_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_EarlyFieldRef_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Steps_EarlyKeyRef_FindFirst	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	28
+FND Ref Steps::Asked_IdBeforeInit	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell IdBeforeInit)	28
+FND Ref Steps::Asked_FieldIndexOfOther	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FieldIndexOfOther)	28
+FND Ref Steps::Asked_RefAfterSetRange	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefAfterSetRange)	28
+FND Ref Steps::Asked_RefTakenAgain	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefTakenAgain)	28
+FND Ref Steps::Asked_FailedWriteToOther	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FailedWriteToOther)	28
+FND Ref Steps::Asked_RecordIdThenVariant	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RecordIdThenVariant)	28
+FND Ref Steps::Asked_RecordThenVariant	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RecordThenVariant)	28
+FND Keys Without Cell::Steps_StoredKeyOpened	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_PrimarySecondOfTwoKeyIndex	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_PrimaryFirstOfTwoStored	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_PrimaryAloneFindLast	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_PrimaryCurrent_NewRecord	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_PrimaryCurrent_Get	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_PrimaryCurrent_FindSetNext	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_PrimaryCurrent_FindFirst	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_Control_Write31_Value_Try	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_Control_Write31_Assign_Try	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_Control_Write31_Assign_Assert	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_Control_Write0_Value_Try	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_Control_Write0_Value_Assert	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Keys Without Cell::Steps_Control_Write0_Assign_Assert	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_NextZero	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_NextTwo	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_NextAtTheEnd	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_FindSetForUpdate	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_FieldWrittenAfterGetTable	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_OtherIntegerWritten	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_FieldIndex_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_EarlyFieldRef_KeyCurrent	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Steps_EarlyKeyRef_FindFirst	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2220, 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Asked_IdBeforeInit	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell IdBeforeInit)	29
+FND Ref Steps::Asked_FieldIndexOfOther	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FieldIndexOfOther)	29
+FND Ref Steps::Asked_RefAfterSetRange	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefAfterSetRange)	29
+FND Ref Steps::Asked_RefTakenAgain	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RefTakenAgain)	29
+FND Ref Steps::Asked_FailedWriteToOther	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell FailedWriteToOther)	29
+FND Ref Steps::Asked_RecordIdThenVariant	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RecordIdThenVariant)	29
+FND Ref Steps::Asked_RecordThenVariant	ASSUMED fieldref-value-integer-into-date (corpus PR 2321, cell RecordThenVariant)	29
+FND Keys Without Cell::Steps_PrimaryAloneOtherKey	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	28
+FND Keys Without Cell::Steps_PrimaryAloneOtherKey	ASSUMED fieldref-value-integer-into-date (layout of corpus PR 2259 or 2273, steps no cell has)	29
+FND Ref Steps::Asked_FieldIndexKeyOrder_Numbers	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	28
+FND Ref Steps::Asked_FieldIndexKeyOrder_FirstIsTheDate	ASSUMED fieldref-value-integer-into-date,recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	28
+FND Ref Steps::Asked_FieldIndexKeyOrder_SecondIsTheBoolean	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	28
+FND Ref Steps::Asked_FieldIndexDateFirst_Numbers	PINNED corpus:"Probe RecordRef Contracts"/RecordRef_FieldCount_ExcludesSystemFields_ButFieldIndexPastTheCountReachesThem	28
+FND Ref Steps::Asked_FieldIndexKeyOrder_Numbers	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	29
+FND Ref Steps::Asked_FieldIndexKeyOrder_FirstIsTheDate	ASSUMED fieldref-value-integer-into-date,recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	29
+FND Ref Steps::Asked_FieldIndexKeyOrder_SecondIsTheBoolean	ASSUMED recordref-field-index-order (corpus PR 2321, cell FieldIndexKeyOrder: Business Central lists the key first)	29
+FND Ref Steps::Asked_FieldIndexDateFirst_Numbers	PINNED corpus:"Probe RecordRef Contracts"/RecordRef_FieldCount_ExcludesSystemFields_ButFieldIndexPastTheCountReachesThem	29

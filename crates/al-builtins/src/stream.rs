@@ -1,5 +1,4 @@
-//! In-memory streams over Blob fields, plus the array helpers that share their
-//! corpus folder (`streams/`).
+//! In-memory streams over Blob fields (corpus folder `streams/`).
 //!
 //! A Blob field holds a shared buffer (`BlobRef`); `CreateOutStream` returns a
 //! stream that appends to that same buffer, so a write is visible through the
@@ -15,11 +14,9 @@
 //! Entry points: `BlobBuf`, `BlobRef`, `new_blob`, `copy_blob`.
 
 use crate::describe::Describe;
-use crate::native::{Ctx, NativeFn, Signal, raise, unsupported};
+use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{LibraryValue, Value};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// The assignment a Blob buffer came from (`BlobBuf::assigned_write`). `CalcFields` of a database record never inserted reads
 /// it (al-vm `Session::load_blobs`).
@@ -91,11 +88,12 @@ pub struct BlobBuf {
     pub db_row: bool,
     /// `CreateOutStream` was called on an unloaded database-row Blob and nothing was written yet: the next write empties
     /// the buffer first (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify 'new' over 'a long stored value' is 'new'); until then the stored value
-    /// stays (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify RF_GetWithoutCalcFields_OutStreamNotWritten_Modify).
+    /// stays (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify).
     pub first_write_truncates: bool,
     /// The buffer is the content of a `File` (on-premises): writes of a Record, a RecordId or a BigText raise another text
     /// there (corpus:"LT Q File Probes"/Write_Record_RecordId_BinaryAndTextMode `invalid stream mode: FileBinary`).
     pub file: bool,
+    pub file_streams: crate::file_streams::FileStreams,
     /// The id of the `DotNet` System.IO.Stream an `OutStream` on this buffer was given to (al-vm `dotnet/blob_stream.rs`), or 0.
     /// `CreateOutStream` and `Import` set it back to 0: what the .NET stream does after that is not pinned.
     pub dotnet_view: u32,
@@ -120,9 +118,9 @@ pub struct BlobBuf {
     /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
     /// A stream write clears it; a copy does not keep it.
     pub never_loaded_insert: bool,
-    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
-    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
-    /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
+    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId, Find or Next handed out (al-vm
+    /// `Session::measured_temp_read`), or an XMLport export's pass (`Session::mark_pass_read`), or the unloaded Blob a
+    /// temporary Rename kept (`Session::renamed_blob`). A copy of the record keeps it, a copy of the field does not.
     pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
@@ -470,8 +468,7 @@ pub fn new_blob() -> BlobRef {
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
-        line_breaks: Default::default(),
-        live_view: Default::default(),
+        ..Default::default()
     }))
 }
 
@@ -508,8 +505,8 @@ pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
 /// The value `Target.Field := Source` stores when the source Blob is held elsewhere too (a field of another record, a
 /// Variant): a buffer of its own with everything the source shows, so a later Clear of the source or a new write to it does
 /// not reach the target, and the reverse (al-runner issue 7128): corpus:"LT BFA Blob Assign Copy"/RunCase
-/// RunCase, corpus:"LT BFA Blob Assign Copy"/Importer Importer, expected at corpus:"LT BFA Blob Assign Copy"/ExpectAll (temporary and stored tables). A record assignment copies its Blobs as
-/// well (corpus:"LT PnA Blob AssignRename"/Assign_Temporary Assign_Temporary `copy-after-source-change`).
+/// RunCase, corpus:"LT BFA Blob Assign Copy"/Importer, expected at corpus:"LT BFA Blob Assign Copy"/ExpectAll (temporary and stored tables). A record assignment copies its Blobs as
+/// well (corpus:"LT PnA Blob AssignRename"/Assign_Temporary `copy-after-source-change`).
 pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     let mut copy = b.borrow().clone();
     copy.dotnet_view = 0;
@@ -565,6 +562,14 @@ pub fn note_write(buf: &mut BlobBuf) {
 /// append into a buffer a marked text was written to leaves bytes that no longer stand for what BC holds: the buffer's mark
 /// becomes `rendered_text::WRITTEN_OVER_KIND` (ADR-040 amendment 2026-11-12, A4).
 pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
+    let at = b.borrow().write_pos;
+    write_bytes_at_pos(b, at, bytes).0
+}
+
+/// Writes `bytes` at byte `at` (over what is there, then past the end), moves the buffer's write position to the end, and
+/// answers whether the write started at the end of what the buffer held and the position it ended at. `at` is clamped to the
+/// length; a buffer whose first write replaces an unloaded row's content writes from 0.
+pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (bool, usize) {
     let mut buf = b.borrow_mut();
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
@@ -581,11 +586,12 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
             // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify: the record held none of the stored content, the write is all of it.
             buf.bytes.clear();
             buf.write_pos = 0;
+            at = 0;
             buf.render_pending = None;
         }
     }
     note_write(&mut buf);
-    let at = buf.write_pos.min(buf.bytes.len());
+    let at = at.min(buf.bytes.len());
     let appended = at == buf.bytes.len();
     if !appended
         && !bytes.is_empty()
@@ -610,7 +616,7 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
     }
-    appended
+    (appended, buf.write_pos)
 }
 
 /// How text becomes bytes in a stream. MSDos is code page 437 and the default (corpus:"Probe Streams Contracts":
@@ -857,7 +863,7 @@ impl Encoding {
         self.encode_pinned(t)
             || match self {
                 // A character outside the Basic Multilingual Plane: its plain encoding on a UTF-8 or UTF-16 stream, two `?` on
-                // a Windows or MS-DOS stream (corpus:"LT P129 Stream Write"/P129_WriteText_Surrogate_PerEncoding P129_WriteText_Surrogate_PerEncoding;
+                // a Windows or MS-DOS stream (corpus:"LT P129 Stream Write"/P129_WriteText_Surrogate_PerEncoding;
                 // corpus:"LT P132 OutStream Unicode"/P132_Write_Default_Emoji_Surrogates on the default stream).
                 Encoding::Utf8 | Encoding::Utf16 => true,
                 Encoding::Windows | Encoding::MsDos => t
@@ -1344,8 +1350,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
-        line_breaks: Default::default(),
-        live_view: Default::default(),
+        ..Default::default()
     });
     set_stream(
         &a[0],
@@ -1505,7 +1510,7 @@ fn measured_stored_size(b: &[u8], from_29: bool) -> Option<i32> {
 }
 
 /// The characters `OutStream.Write(Text)` on an MS-DOS (or default) stream writes as another character of code page 437 (.NET's
-/// best fit), for those corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin P132_Write_Default_NonLatin measured: `αβγ` is `61 E1 3F`
+/// best fit), for those corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin measured: `αβγ` is `61 E1 3F`
 /// (`a`, `ß`, `?`), `Āā` is `41 61`; and `Ω` is `O` on an MS-DOS and a Windows stream (corpus:"LT AU Edge Tests"/OtherChars, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_WindowsStream).
 /// Other encodings, and other characters, are left as they are.
 fn write_best_fit(enc: Encoding, t: &str) -> std::borrow::Cow<'_, str> {
@@ -1742,6 +1747,7 @@ fn with_in_core<T>(
                     return Err(render_pending_error(report));
                 }
                 buf.line_breaks.in_uses += 1;
+                crate::file_streams::in_use_check(&mut buf)?;
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
@@ -1786,6 +1792,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
     };
+    if let Err(e) = crate::file_streams::read_check(&mut live) {
+        return Some(Err(e));
+    }
     let count_use = |live: &mut Option<std::sync::RwLockWriteGuard<'_, BlobBuf>>, uses: &mut u32| {
         if let Some(buf) = live {
             buf.line_breaks.in_uses += 1;
@@ -2007,7 +2016,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         return answer;
     }
     let mut enc_used = Encoding::Windows;
-    crate::stream_cleared::refuse_cleared(r.as_deref())?;
+    crate::stream_cleared::refuse_cleared_read_text(r.as_deref(), a)?;
     let text = with_in_of(r, false, |s| {
         s.refuse_unicode_switch()?;
         // A UTF-8 mark is taken as one only by a stream created with `TextEncoding::UTF8` (handlers/
@@ -2191,8 +2200,9 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     if a.len() == 1 && matches!(a[0], Value::Text(_) | Value::Code(_)) {
         crate::stream_cleared::refuse_uncreated(r.as_deref(), "Read")?;
     }
+    crate::stream_cleared::read_integer_uncreated(r.as_deref(), a, c.ret_used())?;
     // `Read(Text, Length)`: per encoding in `stream_read_len` (UTF-8 and the single-byte encodings); UTF-16 is not pinned beyond
-    // corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed ReadTextWithLength_Utf16_WhatIsConsumed and stays refused.
+    // corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed and stays refused.
     if let (2, Value::Text(_) | Value::Code(_), Some(Value::Integer(n))) = (a.len(), &a[0], a.get(1)) {
         let n = *n;
         let used = c.ret_used();
@@ -2287,7 +2297,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             let utf8_unterminated = end.is_none() && s.enc == Encoding::Utf8;
             // Bytes that are not UTF-8 read as with an unbounded Length (`stream_read_len::utf8`): a lead byte alone at the
             // end is dropped, FF raises (corpus:"LT TF Stream Read Matrix"/Matrix_EacuteLatin1#'u8 len -1' Matrix_EacuteLatin1 `u8 len -1` `1 []`, corpus:"LT TF Stream Read Matrix"/Matrix_TruncatedUtf8#'u8 len -1'
-            // Matrix_TruncatedUtf8 `2 [97]`, corpus:"LT TF Stream Read Matrix"/Matrix_ByteFF Matrix_ByteFF and corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom Matrix_Utf16Bom InvalidStreamData).
+            // Matrix_TruncatedUtf8 `2 [97]`, corpus:"LT TF Stream Read Matrix"/Matrix_ByteFF and corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom InvalidStreamData).
             if s.enc == Encoding::Utf8 && std::str::from_utf8(&rest[..end.unwrap_or(rest.len())]).is_err() {
                 let got = crate::stream_read_len::utf8(s, i32::MAX)?;
                 return Ok((got.text, got.count));
@@ -2299,7 +2309,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             let counted = consumed + usize::from(utf8_unterminated);
             let body = &rest[..body_len];
             // Non-ASCII characters read as their characters on a UTF-8 stream, with and without a zero byte after them, the
-            // count in bytes as for ASCII (corpus:"LT PnE Stream Read"/ReadText_Utf8_NonAscii ReadText_Utf8_NonAscii `7|wörld`; the
+            // count in bytes as for ASCII (corpus:"LT PnE Stream Read"/ReadText_Utf8_NonAscii `7|wörld`; the
             // same file's TO_ReadText_NonAscii_NoTerminator `7|wörld` with no terminator,
             // `5|äö` then `5|€A`). A UTF-16 stream reads in `stream_read_len::utf16`.
             // A call stack text reads back whole on every encoding (corpus:"LT WD Call Stack Write Text"/RoundTrip `read equal`).
@@ -2351,7 +2361,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
                     .map(<[u8]>::to_vec)
             });
             let got = got.unwrap_or_default();
-            // Nothing left after an earlier read hit the end: the stream data error of every other type (corpus:"LT StT Streams"/ReadPastEnd ReadPastEnd).
+            // Nothing left after an earlier read hit the end: the stream data error of every other type (corpus:"LT StT Streams"/ReadPastEnd).
             if got.is_empty() {
                 return Err(crate::stream_read_len::invalid_data());
             }
@@ -2392,8 +2402,9 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
         Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-            LibraryValue::OutStream(b, e, _, _, view) => {
+            LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
+                crate::file_streams::out_write_check(b, *stream_gen)?;
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
@@ -2429,7 +2440,7 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
 /// (corpus:"LT BTW Tests"/Write_AfterWriteText_SameStream, WriteText_AfterBigTextWrite_SameStream;
 /// corpus:"LT StT BigText"/WriteToStreamAndRead, corpus:"LT StT BigText"/WriteReadLargeText). Pinned bytes: ASCII; for a default or MS-DOS stream
 /// `84 B1 3F` for a-umlaut, euro sign and the Cyrillic zhe, for Windows `E4 80 3F`, for UTF-8 and UTF-16 the plain encoding of
-/// the same three (BigTextWriteEdges.al:Write_NonAscii_*). A character beyond those and the characters the other stream writes
+/// the same three (corpus:"LT BTW Tests" Write_NonAscii_*). A character beyond those and the characters the other stream writes
 /// pin (`Encoding::encode_pinned`) is refused.
 /// Writes the bytes of `text` to `b`: a text that holds rendered content marks the buffer (ADR-040 amendment 2026-11-12, P7 and
 /// A4; `rendered_text::mark_written`).
@@ -2552,15 +2563,22 @@ fn write_text_length(enc: Encoding, a: &[Value]) -> Result<Option<usize>, Signal
     }
 }
 
+/// What `OutStream.WriteText` writes for U+0301 on a default, MS-DOS or Windows stream: U+00B4 (code page 1252's best fit),
+/// whose byte the encoding gives, D6 by the Byte to Char table and B4 on Windows (assumption `write-text-accent-bytes`).
+/// U+0301 only; UTF-8 and UTF-16 write it plainly.
+fn accent_fit(enc: Encoding, text: String) -> String {
+    if !matches!(enc, Encoding::MsDos | Encoding::Windows) || !text.contains('\u{301}') {
+        return text;
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::WriteTextAccentBytes);
+    text.replace('\u{301}', "\u{B4}")
+}
+
 /// `WriteText(Text)` writes the text in the stream's encoding and no terminator; `WriteText()` writes
 /// CR LF (:OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed).
 fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // Only `WriteText(Text)` of a stream never created is measured (`stream_cleared::uncreated_result`).
-    if crate::stream_cleared::never_created(r.as_deref())
-        && a.len() == 1
-        && matches!(a[0], Value::Text(_) | Value::Code(_))
-    {
-        return crate::stream_cleared::uncreated_result(c.ret_used(), "OutStream", Value::Integer(0));
+    if let Some(answer) = crate::stream_cleared::write_text_uncreated(r.as_deref(), a, c.ret_used()) {
+        return answer;
     }
     let (b, enc) = out_buf(r)?;
     let cut = write_text_length(enc, a)?;
@@ -2595,6 +2613,8 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         Some(n) => text.chars().take(n).collect(),
         None => text,
     };
+    // Only `WriteText(Text)` is measured; `WriteText(Text, Length)` keeps what it wrote before.
+    let text = if a.len() == 1 { accent_fit(enc, text) } else { text };
     let bytes = if enc == Encoding::MsDos && text.contains('\u{A7}') {
         // `OutStream.WriteText` writes `§` to an MS-DOS stream as the code page's 0x15 (corpus PR 1549
         // JsonYamlFinalStreams.al:95 `sect-m-*`, read back by ReadFromYaml as U+0015). Only this writer is measured.
@@ -2669,9 +2689,8 @@ fn decimal_bytes(d: &rust_decimal::Decimal) -> Result<Vec<u8>, Signal> {
 /// (:OutStream_Write_BinaryFormsOfEachType, all little endian), a Date 4 and a Decimal 12 (see
 /// [`date_bytes`], [`decimal_bytes`]).
 fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // Only `Write(Integer)` of a stream never created is measured (`stream_cleared::uncreated_result`).
-    if crate::stream_cleared::never_created(r.as_deref()) && a.len() == 1 && matches!(a[0], Value::Integer(_)) {
-        return crate::stream_cleared::uncreated_result(c.ret_used(), "OutStream", Value::Integer(0));
+    if let Some(answer) = crate::stream_cleared::write_uncreated(r.as_deref(), a, c.ret_used()) {
+        return answer;
     }
     let (b, enc) = out_buf(r.as_deref_mut())?;
     // A Record or a RecordId cannot be written to a stream of a Blob or a Temp Blob, with a length or without one: the error
@@ -2870,77 +2889,6 @@ pub(crate) fn invalid_stream_length(given: i32, width: usize) -> Signal {
     }))
 }
 
-// ------------------------------------------------------- arrays and strings
-
-fn array_of(v: &Value) -> Result<Rc<RefCell<Vec<Value>>>, Signal> {
-    match v {
-        Value::Array(a) => Ok(a.clone()),
-        other => unsupported(format!("{} used as an array", other.describe())),
-    }
-}
-
-/// `CompressArray(StringArray)`: empty strings are removed, the rest shifts left, and the tail is
-/// blank; returns the number of non-empty strings (corpus:"Test Array Stream Contracts").
-fn compress_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let arr = array_of(&a[0])?;
-    let mut arr = arr.borrow_mut();
-    let blank = |v: &Value| matches!(v, Value::Text(s) | Value::Code(s) if s.is_empty());
-    let mut kept: Vec<Value> = arr.iter().filter(|v| !blank(v)).cloned().collect();
-    let n = kept.len();
-    for v in arr.iter().skip(n) {
-        if !matches!(v, Value::Text(_) | Value::Code(_)) {
-            return unsupported("CompressArray of an array that is not text");
-        }
-    }
-    while kept.len() < arr.len() {
-        kept.push(match &arr[kept.len()] {
-            Value::Code(_) => Value::Code(String::new().into()),
-            _ => Value::Text(String::new().into()),
-        });
-    }
-    *arr = kept;
-    Ok(Value::Integer(n as i32))
-}
-
-/// `CopyArray(NewArray, Array, Position [, Length])` (1-based Position).
-fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let (dst, src) = (array_of(&a[0])?, array_of(&a[1])?);
-    let Value::Integer(pos) = a[2] else {
-        return unsupported("CopyArray position that is not an Integer");
-    };
-    let src = src.borrow();
-    let mut dst = dst.borrow_mut();
-    // The length parameter is the Length given, else what is left of the source from Position on. When it is not the length of
-    // the destination, the copy raises (corpus:"LT SyT Arrays"/CopyArray_Forms `af30`, `af37`, `af44`, `into smaller`,
-    // `from 6`, `from 0`, `count 6`, `count -1`, `from 5 count 2`; CopyArray_Texts). Position 0 and 6 of 5 are pinned, others outside are not.
-    let length = match a.get(3) {
-        Some(Value::Integer(n)) => i64::from(*n),
-        None if (0..=src.len() as i64 + 1).contains(&i64::from(pos)) => src.len() as i64 + 1 - i64::from(pos),
-        None => return unsupported("CopyArray from a position outside the source (not pinned)"),
-        Some(other) => return unsupported(format!("CopyArray length {}", other.describe())),
-    };
-    if length != dst.len() as i64 {
-        return raise(
-            format!(
-                "CopyArray: The length parameter {length} does not match the length of the destination array {}.",
-                dst.len()
-            ),
-            "ArrayLengthMismatch",
-        );
-    }
-    let len = dst.len();
-    let Ok(pos) = usize::try_from(pos - 1) else {
-        return unsupported("CopyArray position below 1 with a length that fits (not pinned)");
-    };
-    if pos + len > src.len() {
-        return unsupported("CopyArray range outside the source (not pinned)");
-    }
-    for i in 0..len {
-        dst[i] = src[pos + i].clone();
-    }
-    Ok(Value::Null)
-}
-
 // --------------------------------------------------------------- dispatch
 
 pub fn native_for(sig: &Signature) -> Option<NativeFn> {
@@ -2960,8 +2908,8 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("OutStream", "WriteText", _) => out_write_text,
         ("OutStream", "Write", _) => out_write,
         ("System", "CopyStream", _) => crate::stream_copy::copy_stream,
-        ("System", "CompressArray", _) => compress_array,
-        ("System", "CopyArray", _) => copy_array,
+        ("System", "CompressArray", _) => crate::array_builtins::compress_array,
+        ("System", "CopyArray", _) => crate::array_builtins::copy_array,
         _ => return None,
     };
     Some(f)

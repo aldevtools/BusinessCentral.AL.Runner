@@ -484,7 +484,7 @@ fn format_pieces(
         }
     }
     // A result longer than the length is cut to it (corpus:"LT P86 Format Decimal"/Len_WithFormatString#'l4' `l4`; a Date: corpus:"LT DtT Format"/Format_Length_Truncation
-    // `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames TU_Time_Format_CodeNames). Which values take a length: `format::length`
+    // `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
     // (`cuts_to_length`, the gate's own type list). An Integer or BigInteger is cut the same, and an Integer in a negative length
     // is cut to its first |length| characters too (corpus PR 1505, FormatLengthIntegerString.al:34, :36, :39, :204; assumption
     // `format-length-integer-string`, marked by the gate); a Date, a Time and a DateTime in either sign: `cuts_to_length`. The cut
@@ -940,9 +940,9 @@ const WIDE_PRECISIONS: [(u32, u32); 5] = [(2, 26), (0, 19), (0, 26), (0, 28), (2
 
 /// `<Precision,A:B>` then `<Standard Format,N>` on a Decimal: the value rounded half away from zero to B decimals, written in
 /// standard format N, with zeros added up to A decimals (corpus:"LT P175 Prec Std En", codeunit
-/// 71576, the same under GlobalLanguage 1031 in FormatPrecStdDe.al, codeunit 71577): format 0 groups thousands, 1, 2 and 9 do
+/// 71576, the same under GlobalLanguage 1031 in corpus:"LT P175 Prec Std De", codeunit 71577): format 0 groups thousands, 1, 2 and 9 do
 /// not, 3 and 4 are 0 and 1 with the sign behind the number (`1,234.50 `, `0.50-`), 5 to 8 raise the error of `Format(x, 0, N)`
-/// (:52-55); and corpus:"LT AT Precision Std Format 2" (QS_P22S*, QS_P2S* for formats 0, 1, 2, 9 on 18
+/// (corpus:"LT P175 Prec Std De"/P175_PrecStd_Pos); and corpus:"LT AT Precision Std Format 2" (QS_P22S*, QS_P2S* for formats 0, 1, 2, 9 on 18
 /// values). Other precisions under format 9: `0:0` gives `1235` and `-1`, `2:5` `1234.50`, `0:3` `1234.5`, `7:7` `0.0000001`
 /// (corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions). `<Precision,N>` acts as `N:N`: N = 2 under formats 0, 1, 2, 9 (corpus:"LT AT Precision Std Format 2"
 /// QS_P2S0/1/2/9, `0` gives `0.00`) and N = 3 under format 9 (corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions `1234.500`); another N or format with a
@@ -1289,7 +1289,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         ("Seconds,2", _, Some(ms)) => format!("{:02}", ms / 1000 % 60),
         // corpus:"LT DtT Format"/Time_Format_Custom (134506.078T): `<Seconds>` 6, `<Thousands>` 78,
         // `<Thousands,3>` ` 78`, `<Second dec>` .078, `<Second dec,3>` ***. On a DateTime no padding either: `<Seconds>` 0, 5, 9
-        // and `<Thousands>` 0, 5, 78 (Format.al:958-975, 1004-1023, Y36_DateTime_Format_Seconds_NoWidth, _Thousands_NoWidth).
+        // and `<Thousands>` 0, 5, 78 (corpus:"LT DtT Format"/Y36_DateTime_Format_Seconds_NoWidth, corpus:"LT DtT Format"/Y36_DateTime_Format_Thousands_NoWidth).
         ("Seconds", _, Some(ms)) => format!("{}", ms / 1000 % 60),
         ("Thousands", _, Some(ms)) => format!("{}", ms % 1000),
         // On a DateTime it pads with zeros: `078` (corpus:"LT DtT Format"/DateTime_Format_Custom).
@@ -1649,7 +1649,7 @@ mod tests {
     }
 
     /// `<Number>` on an Option rests on `option-enum-number-format` only when the whole string is served: `<Number> <Text>` on
-    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text, `NOT Refused`).
+    /// an Enum and a negative length refuse without it (neighbor app sshadows-t1-option-text of runner PR 10096, `NOT Refused`).
     #[test]
     fn option_number_refused_string_carries_no_assumption() {
         use crate::assumptions::{Assumption, take_hits};
