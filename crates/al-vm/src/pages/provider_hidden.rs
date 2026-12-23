@@ -141,6 +141,31 @@ impl Session {
             && self.chain_outside_pinned_areas(&host)
     }
 
+    /// A read-only CardPart Provider declared in `area(FactBoxes)` of a Card the test opened, edit mode: over no rows of a
+    /// stored host row BC runs its blank record triggers, as for a `read_only_chain_part` (assumption
+    /// provider-chain-read-only-part-new-record; neighbor `TK G2::Z_FB_CP_RO_none`).
+    pub(super) fn read_only_factbox_card_provider(&self, st: &St) -> bool {
+        let Some((host, idx)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
+        else {
+            return false;
+        };
+        let (object, part) = (host.borrow().object as usize, st.borrow().object as usize);
+        let engine = self.engine();
+        let control = &page_of(&engine, &host).controls[idx];
+        st.borrow().mode == PageMode::Edit
+            && self.says_editable_false(st)
+            && self.engine.object_facts[part].page_type_lower() == "cardpart"
+            && control.factbox
+            && control.owner.is_none_or(|o| o == object)
+            && self.part_is_provider(&host, idx)
+            && host.borrow().opened_by_test
+            && self.engine.object_facts[object].page_type == Some(ir::PageType::Card)
+    }
+
     /// The pin of a `read_only_chain_part` over no rows covers a part without OnNewRecord; its OnNewRecord is assumed.
     pub(super) fn note_read_only_chain_part_new_record(&self, st: &St) {
         let object = st.borrow().object as usize;
@@ -458,7 +483,8 @@ impl Session {
     }
 
     /// Whether an empty Provider of `link` is the shape corpus:"LT PX Provider Outside FB" pins: a read-only repeater part
-    /// of a chain `chain_outside_pinned_areas` names, on a Card the test opened itself. Every other shape of "no row" rests
+    /// of a chain `chain_outside_pinned_areas` names, on a Card the test opened itself, with a read-only linked part. Every other
+    /// shape of "no row" rests
     /// on assumption provider-empty-shows-no-row.
     pub(super) fn pinned_empty_provider(&self, host: &St, control: usize, link: &ir::PartLink) -> bool {
         let object = host.borrow().object as usize;
@@ -469,6 +495,9 @@ impl Session {
             && self
                 .link_page(host, control)
                 .is_some_and(|p| self.says_editable_false(&p) && self.has_repeater(&p))
+            && Self::open_parts_with_hidden(host)
+                .into_iter()
+                .any(|(i, linked)| i == control && self.says_editable_false(&linked))
     }
 
     /// The host, the control and `provider_passes` of the Provider that part `st` is linked through; `None` for a part

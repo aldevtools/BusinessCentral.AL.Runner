@@ -697,6 +697,7 @@ impl Session {
         }
         // BC stores nothing typed on a line of a FactBoxes part whose Provider passes no row (`part_takes_no_line`).
         if self.part_takes_no_line(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
             s.draft = false;

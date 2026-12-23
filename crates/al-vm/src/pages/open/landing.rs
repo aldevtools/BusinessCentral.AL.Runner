@@ -405,14 +405,16 @@ impl Session {
                 .as_ref()
                 .and_then(|(h, _)| h.upgrade())
                 .is_some_and(|h| h.borrow().cursor == Cursor::Row && !h.borrow().draft);
+            let card_provider = self.read_only_factbox_card_provider(st);
             let view_part = self.has_source(st)
                 && host_on_row
-                && (st.borrow().mode == PageMode::View || self.read_only_chain_part(st))
-                && page_of(&self.engine(), st)
-                    .controls
-                    .iter()
-                    .any(|c| c.kind == ir::ControlKind::Repeater);
-            if view_part && self.read_only_chain_part(st) {
+                && (card_provider
+                    || (st.borrow().mode == PageMode::View || self.read_only_chain_part(st))
+                        && page_of(&self.engine(), st)
+                            .controls
+                            .iter()
+                            .any(|c| c.kind == ir::ControlKind::Repeater));
+            if view_part && (card_provider || self.read_only_chain_part(st)) {
                 self.note_read_only_chain_part_new_record(st);
             }
             // A host over no row: the part runs OnNewRecord once too, with the blank link value and no validation, and
