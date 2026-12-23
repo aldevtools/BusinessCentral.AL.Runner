@@ -49,12 +49,11 @@ const PICTURE_SIGNATURES: [&[u8]; 9] = [
 const SIGNATURE_ONLY_NOT_A_PICTURE: [&[u8]; 3] = [&[0xFF, 0xD8, 0xFF], b"BM", b"GIF89a"];
 
 /// The bytes BC did not load as a picture: none of [`PICTURE_SIGNATURES`] starts them, or they are one of
-/// [`SIGNATURE_ONLY_NOT_A_PICTURE`]. Two or more bytes that are the start of a longer signature (`89 50`) are not measured
-/// and stay with `import_object`, as does an empty stream.
+/// [`SIGNATURE_ONLY_NOT_A_PICTURE`]. The start of a longer signature raises too, alone or followed by other bytes
+/// (MediaImportMimeSignatures.al `ImportStream_ImagePng_PartialSignature_Raises`). An empty stream stays with `import_object`.
 fn measured_not_a_picture(bytes: &[u8]) -> bool {
     let signed = PICTURE_SIGNATURES.iter().any(|s| bytes.starts_with(s));
-    let cut = bytes.len() > 1 && PICTURE_SIGNATURES.iter().any(|s| s.starts_with(bytes));
-    !bytes.is_empty() && (SIGNATURE_ONLY_NOT_A_PICTURE.contains(&bytes) || (!signed && !cut))
+    !bytes.is_empty() && (SIGNATURE_ONLY_NOT_A_PICTURE.contains(&bytes) || !signed)
 }
 
 /// Whether the import goes on: `false` for bytes that are no picture under a picture MIME type, on a major that validates

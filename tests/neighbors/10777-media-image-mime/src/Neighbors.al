@@ -361,9 +361,108 @@ codeunit 50100 "NB10777 Mime"
     end;
 
     [Test]
-    procedure A_Media_TwoBytesOfPngSignature_ImagePng()
+    procedure R_Media_TwoBytesOfPngSignature_ImagePng()
     begin
-        ImportAccepted(Ppngtwo, 'image/png', false);
+        ImportRaises(Ppngtwo, 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_PngDivergent_ImagePng()
+    begin
+        ImportRaises('iVBOAHp6eg==', 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_GifDivergent_ImagePng()
+    begin
+        ImportRaises('R0lGOXp6', 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_BigTiffII_ImagePng()
+    begin
+        ImportRaises('SUkrAHp6', 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_BigTiffMM_ImagePng()
+    begin
+        ImportRaises('TU0AK3p6', 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_TiffIIZero_ImagePng()
+    begin
+        ImportRaises('SUkAeno=', 'image/png', false);
+    end;
+
+    [Test]
+    procedure R_Media_WmfDivergent_ImagePng()
+    begin
+        ImportRaises('180Aeno=', 'image/png', false);
+    end;
+
+    // The used result of a failed import on a MediaSet with `Members` media: the null Guid, the set kept.
+    local procedure SetUsedResult(Members: Integer)
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Old: Guid;
+        Id: Guid;
+        I: Integer;
+    begin
+        NewRow(Row);
+        for I := 1 to Members do begin
+            Stream(Ppng, TempBlob, InS);
+            Row.Pics.ImportStream(InS, 'd', 'image/png');
+        end;
+        Old := Row.Pics.MediaId();
+        Stream(Ptext, TempBlob, InS);
+        ClearLastError();
+        Id := Row.Pics.ImportStream(InS, 'd', 'image/png');
+        if not IsNullGuid(Id) or (Row.Pics.MediaId() <> Old) or (Row.Pics.Count() <> Members) then
+            Error('the set changed or the import answered an id');
+        AssertNotAnImage();
+    end;
+
+    [Test]
+    procedure R_MediaSet_ReturnUsed_Empty_ImagePng()
+    begin
+        SetUsedResult(0);
+    end;
+
+    [Test]
+    procedure R_MediaSet_ReturnUsed_OneMember_ImagePng()
+    begin
+        SetUsedResult(1);
+    end;
+
+    [Test]
+    procedure R_MediaSet_ReturnUsed_TwoMembers_ImagePng()
+    begin
+        SetUsedResult(2);
+    end;
+
+    [Test]
+    procedure R_Media_ReturnUsed_FieldHoldsPng_ImagePng()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Old: Guid;
+        Id: Guid;
+    begin
+        NewRow(Row);
+        Stream(Ppng, TempBlob, InS);
+        Row.Pic.ImportStream(InS, 'd', 'image/png');
+        Old := Row.Pic.MediaId();
+        Stream(Ptext, TempBlob, InS);
+        ClearLastError();
+        Id := Row.Pic.ImportStream(InS, 'd', 'image/png');
+        if not IsNullGuid(Id) or (Row.Pic.MediaId() <> Old) then
+            Error('the field changed or the import answered an id');
+        AssertNotAnImage();
     end;
 
     [Test]
