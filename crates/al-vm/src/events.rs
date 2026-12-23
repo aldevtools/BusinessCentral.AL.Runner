@@ -1300,11 +1300,10 @@ impl Registry {
         let (targets, why): (Vec<usize>, MissingWhy) = match &a.publisher {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
-            // events/subscriber-namespace/SnUsingTests.al:28-56, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54.
-            // Table twins: SnUsingTests.al:81/:96 (qualified and through a `using`), SnOwnNamespaceTests.al:65/:80 (own namespace), the
-            // TableSubscriber tests, an IntegrationEvent the twin declares (corpus 245ca3a4b).
+            // corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests": codeunit twins and, in the
+            // TableSubscriber tests of the first two, table twins with an IntegrationEvent the twin declares.
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
-            // The twin-table cells of corpus PR 2378 (`TwTable*Tests.al`): the picks beyond that pin run through the assumption.
+            // The picks beyond that pin (twin-table and twin-access cells) run through the assumption.
             ir::PublisherRef::PickedAssumed { object, .. } => {
                 self.twin_assumed.insert((*object as usize, event.to_string()));
                 return Some(compiled(*object));

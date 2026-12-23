@@ -297,9 +297,9 @@ pub struct Workspace {
     /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
     /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
     bc_major: Option<u16>,
-    /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
-    /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
-    internals_granted: Vec<String>,
+    /// The `InternalsVisibleTo` grants of the apps, as (granting app id, granted app id), lower case, matched by id and
+    /// publisher by the caller ([`Workspace::set_internals_granted`]).
+    internals_granted: Vec<(String, String)>,
     /// The ids (lower case) of the apps whose manifest the caller read, with its `propagateDependencies`
     /// ([`Workspace::set_propagate_dependencies`]); an app not listed is not known (`moved_tables.rs`).
     propagate_dependencies: Vec<(String, bool)>,
@@ -347,16 +347,23 @@ impl Workspace {
         }
     }
 
-    /// Sets the apps the platform package's `InternalsVisibleTo` grants (ids; issue 7853). The caller matches each grant
-    /// by app id and publisher, as alc 18.0.39.10160 does.
-    pub fn set_internals_granted(&mut self, app_ids: Vec<String>) {
-        self.internals_granted = app_ids;
+    /// Sets the apps' `InternalsVisibleTo` grants, as (granting app id, granted app id). The caller matches each grant
+    /// by app id and publisher, as alc 18.0.39.10160 does (issue 7853).
+    pub fn set_internals_granted(&mut self, grants: Vec<(String, String)>) {
+        self.internals_granted = grants;
     }
 
     /// Whether the platform package grants app `app` access to its internal members (see `set_internals_granted`).
     pub fn internals_granted_to(&self, app: usize) -> bool {
+        self.internals_grant_between(PLATFORM_APP_ID, app)
+    }
+
+    /// Whether the app with id `from` grants app `app` access to its internal members and objects.
+    pub(crate) fn internals_grant_between(&self, from: &str, app: usize) -> bool {
         let id = &self.apps[app].id;
-        self.internals_granted.iter().any(|g| g.eq_ignore_ascii_case(id))
+        self.internals_granted
+            .iter()
+            .any(|(granter, granted)| granter.eq_ignore_ascii_case(from) && granted.eq_ignore_ascii_case(id))
     }
 
     /// The preprocessor symbols app `app` was parsed with.

@@ -66,7 +66,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         translation_source: _,
         runtime,
         app_json_keys,
-        platform_internals_visible_to,
+        internals_visible_to,
         web_services,
         implied_dependencies,
         propagate_dependencies,
@@ -111,8 +111,8 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
     put("web_services", format!("{web_services:?}").as_bytes());
     put("app_json_keys", format!("{app_json_keys:?}").as_bytes());
     put(
-        "platform_internals_visible_to",
-        format!("{platform_internals_visible_to:?}").as_bytes(),
+        "internals_visible_to",
+        format!("{internals_visible_to:?}").as_bytes(),
     );
     h.finalize().into()
 }

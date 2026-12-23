@@ -16,8 +16,7 @@ use al_ir::PublisherRef;
 use al_syntax::ast;
 
 /// What an `[EventSubscriber]` subscribes with besides the publisher: the part of the subscription that a table twin's pick
-/// depends on (the TableSubscriber tests of SnUsingTests.al:81/:96 and SnOwnNamespaceTests.al:65/:80, corpus 245ca3a4b, the next
-/// pin, measure a manual subscriber, an event the table declares with `[IntegrationEvent]`, and an empty element).
+/// depends on (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", their TableSubscriber tests, measure a manual subscriber, an event the table declares with `[IntegrationEvent]`, and an empty element).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Subscription<'a> {
     /// The event name as written (an identifier or a quoted text).
@@ -49,7 +48,13 @@ impl Workspace {
             [one] => PublisherRef::Only(index(*one)),
             _ => {
                 let all = twins.iter().copied().map(index).collect();
-                match self.pick_twin(file, kind, parts, &twins, sub) {
+                let named = self.pick_twin(file, kind, parts, &twins, sub);
+                let picked = match self.pick_accessible_twin(file, kind, parts, &twins, sub) {
+                    // Where leaving out the inaccessible twins changes nothing, the pick is that of the names.
+                    Some(object) if named.map(|(n, _)| n) != Some(object) => Some((object, true)),
+                    _ => named,
+                };
+                match picked {
                     Some((object, false)) => PublisherRef::Picked {
                         object: index(object),
                         twins: all,
@@ -85,6 +90,51 @@ impl Workspace {
             .filter(|&i| self.sees(app, self.objects[i].app))
             .collect();
         self.without_moved_stubs(None, visible)
+    }
+
+    /// The one of `twins` picked when the twins `file`'s app cannot access are no candidates: alc leaves out an
+    /// `Access = Internal` object of an app without the grant (twin access cells, corpus PR CORPUSPR, not pinned yet;
+    /// BC 28.5 binds the accessible twin). `None` where every twin is accessible, and where the file's names reach no
+    /// accessible twin (alc rejects that: AL0161, AL0118), which keeps the pick of the names.
+    fn pick_accessible_twin(
+        &self,
+        file: usize,
+        kind: ObjKind,
+        parts: &[String],
+        twins: &[usize],
+        sub: &Subscription,
+    ) -> Option<usize> {
+        let app = self.files[file].app;
+        let accessible: Vec<usize> = twins.iter().copied().filter(|&i| self.accessible(app, i)).collect();
+        let f = &self.files[file];
+        let reaches = |ns: &Option<String>| match parts {
+            [.., _, _] => eq_ns(ns, &Some(parts[..parts.len() - 1].join("."))),
+            _ => {
+                f.namespace.is_none()
+                    || ns.is_none()
+                    || eq_ns(ns, &f.namespace)
+                    || f.usings.iter().any(|u| eq_ns(ns, &Some(u.clone())))
+            }
+        };
+        if accessible.len() == twins.len() || !accessible.iter().any(|&i| reaches(&self.objects[i].namespace)) {
+            return None;
+        }
+        self.pick_twin(file, kind, parts, &accessible, sub).map(|(o, _)| o)
+    }
+
+    /// Whether code of app `app` can name `object`: its own app's, not `Access = Internal`, or of an app that grants
+    /// `app` its internals.
+    fn accessible(&self, app: usize, object: usize) -> bool {
+        let owner = self.objects[object].app;
+        owner == app
+            || !self.access(object).is_some_and(|a| a.eq_ignore_ascii_case("Internal"))
+            || self.internals_grant_between(&self.apps[owner].id, app)
+    }
+
+    /// The `Access` property of `object`.
+    fn access(&self, object: usize) -> Option<String> {
+        let access = self.object_ast(object).properties().find(|p| p.name().eq_ignore_ascii_case("Access"));
+        access.map(|p| p.value_text().to_string())
     }
 
     /// The one of `twins` that the publisher name `parts`, written in `file`, names; `None` outside the measured shapes. The
@@ -149,6 +199,10 @@ impl Workspace {
                 _ => None,
             }
         };
+        // One accessible twin among several visible ones ([`Self::pick_accessible_twin`]).
+        if let [one] = twins {
+            return Some((*one, false));
+        }
         let f = &self.files[file];
         let file_ns = Some(f.namespace.clone()?);
         if parts.len() > 1 {
@@ -165,19 +219,15 @@ impl Workspace {
     }
 
     /// For the picked table twin `object` and the event of the subscription: `None` when the subscription is not one the cells
-    /// measured, else whether it goes beyond what the corpus pins. The pin (SnUsingTests.al:81/:96, SnOwnNamespaceTests.al:65/:80,
-    /// corpus 245ca3a4b) is an `[IntegrationEvent]` the picked twin itself declares, on a twin without an `Access` property. The
+    /// measured, else whether it goes beyond what the corpus pins. The pin (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests",
+    /// their TableSubscriber tests) is an `[IntegrationEvent]` the picked twin itself declares, on a twin without an `Access` property. The
     /// twin-table cells (corpus PR 2378, `TwTable*Tests.al`) add, for any number of twins: `[BusinessEvent]`, `[InternalEvent]`, the system event
     /// `OnAfterInsertEvent` (`Insert(true)`), an event a table extension of the twin declares, and an `Access = Internal` twin.
     /// Other system events, other `Access` values and an event name that is not exactly one procedure are not measured.
     fn table_subscription_beyond_pin(&self, object: usize, event: &str) -> Option<bool> {
-        let access = self
-            .object_ast(object)
-            .properties()
-            .find(|p| p.name().eq_ignore_ascii_case("Access"));
-        let internal = match access {
+        let internal = match self.access(object) {
             None => false,
-            Some(p) if p.value_text().eq_ignore_ascii_case("Internal") => true,
+            Some(a) if a.eq_ignore_ascii_case("Internal") => true,
             Some(_) => return None,
         };
         let event = event.trim().trim_matches(|c| c == '\'' || c == '"');

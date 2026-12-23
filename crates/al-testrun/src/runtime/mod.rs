@@ -89,9 +89,8 @@ pub struct Manifest {
     /// The top-level keys of the app's own app.json; empty for a package. With `target` and `runtime`, what the AL
     /// compiler's checks of the app's context need (`al_sema::alcodes::AppContext`).
     pub app_json_keys: Vec<String>,
-    /// For the platform package, the modules its manifest's `InternalsVisibleTo` names
-    /// (`al_deps::load::DependencyApp::platform_internals_visible_to`); empty for every other app.
-    pub platform_internals_visible_to: Vec<al_deps::package::InternalsGrant>,
+    /// The modules the app's `internalsVisibleTo` names (`al_deps::package::Manifest::internals_visible_to`).
+    pub internals_visible_to: Vec<al_deps::package::InternalsGrant>,
     /// The app's `WebServices.xml` (`al_deps::load::web_services_xml`).
     pub web_services: al_ir::WebServicesXml,
     /// The dependency ids the caller added to the app's `dependencies` for its floors (al-testrun
@@ -279,8 +278,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
             .as_object()
             .map(|o| o.keys().cloned().collect())
             .unwrap_or_default(),
-        // An app folder is never the platform package here: its `internalsVisibleTo` is not read.
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: al_deps::load::app_json_internals_visible_to(&text),
     };
     Ok((manifest, outside))
 }

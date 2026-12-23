@@ -7,7 +7,7 @@
 //! Entry points: `parse_app_json`, `read_package_at`, `scan_dir`.
 
 use crate::package::{
-    Manifest, PackageError, Sources, Vars, manifest_of_source_zip, read_info_with, read_package_with,
+    InternalsGrant, Manifest, PackageError, Sources, Vars, manifest_of_source_zip, read_info_with, read_package_with,
 };
 use crate::select::{
     APPLICATION_APP_ID, Candidate, DepDecl, MissingPolicy, Options, Project, SYSTEM_APP_ID, SelectError, resolve,
@@ -129,6 +129,25 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
         application: ver(&v, "application")?,
         dependencies,
     })
+}
+
+/// The modules `internalsVisibleTo` of an `app.json` names, the one reading of it (`package.rs` reads the same of a
+/// `NavxManifest.xml`).
+pub fn app_json_internals_visible_to(text: &str) -> Vec<InternalsGrant> {
+    let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
+    let s = |o: &serde_json::Value, k: &str| o[k].as_str().unwrap_or_default().to_string();
+    let modules = v["internalsVisibleTo"].as_array().map(Vec::as_slice).unwrap_or_default();
+    modules
+        .iter()
+        .map(|m| {
+            // Older manifests spell the id `appId`, as for a dependency.
+            let id = if m["id"].is_string() { s(m, "id") } else { s(m, "appId") };
+            InternalsGrant {
+                id: id.to_ascii_lowercase(),
+                publisher: s(m, "publisher"),
+            }
+        })
+        .collect()
 }
 
 /// The name a dependency app's file at `path` (inside its package or folder) has in the workspace: `<app>/<path>`, with
@@ -346,9 +365,8 @@ pub struct DependencyApp {
     pub package_data: bool,
     /// The package data files of an app folder ([`package_data_files`]); empty for a package, whose files are not read.
     pub package_data_files: Resources,
-    /// For the platform package (`Role::Platform`), the modules its manifest grants access to its internal members;
-    /// empty for every other app (issue 7853: only System.app's grants are applied).
-    pub platform_internals_visible_to: Vec<crate::package::InternalsGrant>,
+    /// The modules the app grants access to its internal members (`Manifest::internals_visible_to`).
+    pub internals_visible_to: Vec<crate::package::InternalsGrant>,
 }
 
 #[derive(Debug, Default)]
@@ -933,10 +951,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
             description: manifest.description.clone(),
             package_data: extras.package_data,
             package_data_files: extras.package_data_files,
-            platform_internals_visible_to: match role {
-                Role::Platform => manifest.internals_visible_to.clone(),
-                Role::Standard => Vec::new(),
-            },
+            internals_visible_to: manifest.internals_visible_to.clone(),
         });
     }
     loaded.notes = notes;
@@ -1128,7 +1143,7 @@ mod tests {
         .unwrap();
         let grants = |name: &str| {
             let a = loaded.apps.iter().find(|a| a.app.name == name).unwrap();
-            a.platform_internals_visible_to
+            a.internals_visible_to
                 .iter()
                 .map(|g| (g.id.clone(), g.publisher.clone()))
                 .collect::<Vec<_>>()
