@@ -1,7 +1,8 @@
 //! The transaction of a running `[RequestPageHandler]`: its own code has none, so a write or a LockTable of it raises
 //! `DB:BWTMissing`; what it starts has one of its own and writes (assumption `request-page-handler-no-transaction`).
 //!
-//! Own code is the handler and what it calls: a procedure of another codeunit, a subscriber, a table trigger. Started are the page's
+//! Own code is the handler and what it calls: a procedure of another codeunit, a subscriber, a table trigger, and the UI handler its
+//! Message, Confirm, StrMenu, notification, Hyperlink, Page.Run or Page.RunModal reaches. Started are the page's
 //! triggers and a TestPage ([`Session::outside_request_handler`]), and a Codeunit.Run, a report and an import, which run in a
 //! transaction world of their own (`Tx::tx_world`). Under TransactionModel::AutoRollback the test's transaction stays open, so
 //! everything writes. One rule for `Run`, `RunModal` and `RunRequestPage`, with and without TransactionType = Snapshot (corpus PR
@@ -25,6 +26,8 @@ pub(crate) struct RequestHandler {
     world: usize,
     /// The handler's code has control, not a page operation it called; never under AutoRollback.
     own_code: bool,
+    /// The own code called a static Page.Run or Page.RunModal: the handler of that page is own code too, its triggers are not.
+    runs_page: bool,
 }
 
 impl Session {
@@ -41,6 +44,7 @@ impl Session {
             depth: self.call_stack.len(),
             world: self.tx.tx_world,
             own_code: self.tx_model != TxModel::AutoRollback,
+            runs_page: false,
         };
         let outer = self.report.request_handler.replace(handler);
         let r = call(self);
@@ -49,17 +53,36 @@ impl Session {
     }
 
     /// Runs what a handler starts and what has no transaction world of its own: a page operation, whose triggers write, and an
-    /// XmlPort export.
-    pub(crate) fn outside_request_handler<T>(&mut self, body: impl FnOnce(&mut Session) -> T) -> T {
+    /// XmlPort export. `static_page_run`: it is a `Page.Run(id)` or `Page.RunModal(id)` ([`Session::in_page_handler`]).
+    pub(crate) fn outside_request_handler<T>(
+        &mut self,
+        static_page_run: bool,
+        body: impl FnOnce(&mut Session) -> T,
+    ) -> T {
         let Some(handler) = self.report.request_handler else {
             return body(self);
         };
         self.report.request_handler = Some(RequestHandler {
             own_code: false,
+            runs_page: handler.own_code && static_page_run,
             ..handler
         });
         let r = body(self);
         self.report.request_handler = Some(handler);
+        r
+    }
+
+    /// Runs the `[PageHandler]` or `[ModalPageHandler]` of an open page, with a TestPage parameter: own code of the request page handler
+    /// that ran the page (corpus PR 2514, ReportHandlerReachedWrites.al, N5 and N6). A page a trigger or a page action ran, and a
+    /// Page-typed handler, are not measured and write as before.
+    pub(crate) fn in_page_handler<T>(&mut self, call: impl FnOnce(&mut Session) -> T) -> T {
+        let handler = self.report.request_handler;
+        if let Some(h) = self.report.request_handler.as_mut().filter(|h| h.runs_page) {
+            h.own_code = true;
+            h.runs_page = false;
+        }
+        let r = call(self);
+        self.report.request_handler = handler;
         r
     }
 
@@ -90,11 +113,6 @@ impl Session {
         own && !in_try
     }
 
-    /// Whether the innermost TryFunction whose result is used is the running code's own, not one around the run that started it.
-    fn used_try_in_this_world(&self) -> bool {
-        (self.tx.used_tries.last()).is_some_and(|t| t.world == self.tx.tx_world)
-    }
-
     /// The write the corpus pins: an Insert of a record variable in the body of the handler of a static `Report.Run` of a report without a
     /// TransactionType (corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk).
     fn pinned_handler_write(&self, method: RecordOp, handler: &RequestHandler) -> bool {
@@ -117,11 +135,21 @@ impl Session {
         Err(no_transaction_error())
     }
 
-    /// What a TryFunctionWrite error names when the handler itself uses the result of the TryFunction: its caller, the report.
+    /// What a TryFunctionWrite error names, the caller of the code that uses the result of the TryFunction: the report when the handler
+    /// itself uses it, the handler when a procedure it calls does (corpus PR 2514, T1 to T3).
     pub(crate) fn request_handler_scope(&self) -> Option<String> {
-        let handler = self
-            .own_request_handler()
-            .filter(|h| h.depth + 1 == self.call_stack.len())?;
+        let handler = self.own_request_handler()?;
+        if handler.depth + 2 == self.call_stack.len() {
+            let routine = self.call_stack[handler.depth].routine;
+            return Some(
+                self.engine.program.objects[self.frames[handler.depth]].routines[routine]
+                    .name
+                    .clone(),
+            );
+        }
+        if handler.depth + 1 != self.call_stack.len() {
+            return None;
+        }
         let report = &self.engine.program.objects[handler.report];
         Some(format!("Report {} - {}", report.id.unwrap_or_default(), report.name))
     }

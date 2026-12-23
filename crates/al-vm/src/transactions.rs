@@ -594,6 +594,12 @@ impl Session {
         r
     }
 
+    /// Whether the innermost TryFunction whose result is used runs in the transaction world of the running code, not around a run that
+    /// started a world of its own.
+    pub(crate) fn used_try_in_this_world(&self) -> bool {
+        (self.tx.used_tries.last()).is_some_and(|t| t.world == self.tx.tx_world)
+    }
+
     /// Whether a TryFunction whose result is used is running, also one `outside_used_tries` set aside: it still traps
     /// an error raised inside (a TestPage action or a report merger subscriber called from it).
     pub(crate) fn used_try_running(&self) -> bool {
