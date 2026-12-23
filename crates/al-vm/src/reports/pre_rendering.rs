@@ -206,7 +206,8 @@ fn kind(value: &Handle) -> Kind {
     }
     match &c.node {
         JsonNode::Scalar(Scalar::Val(Value::Text(_))) => Kind::Text,
-        JsonNode::Scalar(Scalar::Val(Value::Integer(_))) => Kind::Integer,
+        // A number read from text is a BigInteger, one added by AL is an Integer.
+        JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_))) => Kind::Integer,
         JsonNode::Scalar(Scalar::Null) => Kind::Null,
         JsonNode::Array(items) => Kind::Array(items.iter().map(kind).collect()),
         JsonNode::Object(m) => Kind::Object(m.iter().map(|(n, v)| (n.clone(), kind(v))).collect()),
