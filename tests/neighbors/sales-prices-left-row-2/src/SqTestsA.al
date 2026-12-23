@@ -42,7 +42,7 @@ codeunit 50130 "SQ Prices A"
     end;
 
     [Test]
-    procedure SQ_A_KEnd_View_Last()
+    procedure SQ_A_KEnd_View_LastStays()
     begin
         Check(CellA(true, 2, 'last'),
             'open=W0:C:W0|type=W0:C:W0|item=R1:C:R1|at=R4|set=ok|log=A:start R4;A:updated R4;A:done R4 g0=xx--,g2=-x-;C:R4|cur=R4|first=Yes:R2:C:R2|rows=R2,R3,R4,|next=No:R4:|next2=No:R4:');
