@@ -1,0 +1,16 @@
+{
+  "id": "7a1c2e55-0552-4d3a-9c41-0d10552fa001",
+  "name": "Neighbors: Format date width",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78620,
+      "to": 78629
+    }
+  ],
+  "dependencies": []
+}
