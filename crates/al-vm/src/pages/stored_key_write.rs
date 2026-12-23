@@ -77,7 +77,12 @@ impl Session {
                     && h.borrow()
                         .parts
                         .iter()
-                        .any(|(c, child)| Rc::ptr_eq(child, st) && inert(controls[*c].props.iter().map(|(k, _)| k)))
+                        // The part control and every group around it.
+                        .any(|(c, child)| {
+                            Rc::ptr_eq(child, st)
+                                && std::iter::successors(Some(*c), |p| controls[*p].parent)
+                                    .all(|p| inert(controls[p].props.iter().map(|(k, _)| k)))
+                        })
                     && page_type(st) == Some(PageType::from_text("listpart"))
                     && self.page_rec(st).borrow().temporary
             }
