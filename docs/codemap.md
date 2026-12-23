@@ -395,6 +395,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
 - `field_error_flag.rs`: `GetLastErrorText(true)` of a `FieldError`. Entry: `Shape`.
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
+- `option_captions.rs`: The caption text of an Option field in the language in force. Entry: `option_captions_in_force`.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.

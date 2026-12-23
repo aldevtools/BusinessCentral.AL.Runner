@@ -11,7 +11,6 @@ use super::library::LibraryNode;
 use super::plain::Plain;
 use super::temps::TempImage;
 use super::{ImageSize, LoginImage};
-use al_builtins::value::OptionSource;
 use std::mem::size_of;
 
 impl LoginImage {
@@ -77,15 +76,7 @@ fn plain_heap(p: &Plain) -> usize {
         Plain::Text(t) | Plain::Code(t) | Plain::TextConst(t, _) => t.audited_str().len(),
         Plain::DateFormula(s) => s.len(),
         Plain::Option(_, names) => names.iter().map(|n| size_of::<String>() + n.len()).sum(),
-        Plain::CaptionedOption(c) => c
-            .members
-            .iter()
-            .chain(match &c.source {
-                OptionSource::Field { captions, .. } => captions.iter(),
-                OptionSource::FieldRef { .. } => [].iter(),
-            })
-            .map(|n| size_of::<String>() + n.len())
-            .sum(),
+        Plain::CaptionedOption(c) => c.members.iter().map(|n| size_of::<String>() + n.len()).sum(),
         Plain::Unknown(s) => s.len(),
         Plain::Null
         | Plain::Boolean(_)

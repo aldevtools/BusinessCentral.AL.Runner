@@ -1,6 +1,6 @@
 //! An Option field put into a Variant keeps its captions, as `Format` of the field shows them: a Variant then formats as
 //! the caption in formats 0 and 1 (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:147-205, assumption
-//! `variant-of-option-field-caption`). The Variant holds the value with both lists (`Variant.FromOptionField#1`); the run
+//! `variant-of-option-field-caption`). The Variant holds the value with its field (`Variant.FromOptionField#1`); the run
 //! marks an assumption only where a reader reads a caption (al-builtins `conv::option_field_variant`). Only the places a
 //! probe measured carry the captions: a declared local Variant, and a by-value Variant parameter of a procedure of a
 //! codeunit called through a codeunit variable or of a local procedure of the same object. Every other place keeps main's
@@ -20,12 +20,12 @@ pub(crate) enum VariantPlace {
     Other,
 }
 
-impl VariantPlace {
-    /// The place of a by-value argument of a procedure call: `receiver` is the kind of the object variable the call goes
-    /// through, `same_object` whether the callee is in the caller's object, `local` whether it is local, `attributes` whether
-    /// it declares any.
-    pub(crate) fn of_argument(receiver: Option<ObjKind>, same_object: bool, local: bool, attributes: bool) -> Self {
-        let measured = match same_object {
+impl Lowerer<'_> {
+    /// The place of a by-value argument of routine `routine` of object `object`: `receiver` is the kind of the object
+    /// variable the call goes through.
+    pub(crate) fn argument_place(&self, receiver: Option<ObjKind>, object: usize, routine: usize) -> VariantPlace {
+        let (local, attributes) = self.callee_shape(object, routine);
+        let measured = match object == self.oi {
             true => receiver.is_none() && local,
             false => receiver == Some(ObjKind::Codeunit),
         };
@@ -34,14 +34,12 @@ impl VariantPlace {
             false => VariantPlace::Other,
         }
     }
-}
 
-impl Lowerer<'_> {
     /// `value`, the lowered `node`, for a slot of type `target` at `place`: an Option field named directly (not one of its
     /// members), of a table of an app, with no OptionCaptionML and an OptionCaption (when it has one) that fits its MaxLength,
-    /// put into a Variant at a measured [`VariantPlace`], carries its source captions (`format_option_captions`, the plain
-    /// form) next to its member names, its table's number and its own; the value keeps its ordinal. Every other value,
-    /// target and place is `value` unchanged.
+    /// put into a Variant at a measured [`VariantPlace`], carries its table's number and its own, which give its captions
+    /// when it is read; the value keeps its ordinal and member names. Every other value, target and place is `value`
+    /// unchanged.
     pub(crate) fn option_field_into_variant(
         &mut self,
         place: VariantPlace,
@@ -56,15 +54,10 @@ impl Lowerer<'_> {
         let Some((table, field)) = self.captioned_field(node) else {
             return Ok(value);
         };
-        // The captions only ever add to main's value: a caption the lowering cannot read leaves main's value.
-        let Ok(captions) = self.format_option_captions(true, false, node) else {
-            return Ok(value);
-        };
         Ok(ir::Expr::Builtin {
             id: super::call::builtin_id("Variant.FromOptionField#1")?,
             receiver: None,
             args: vec![
-                ir::Arg::Value(captions),
                 ir::Arg::Value(value),
                 ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(table))),
                 ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(field))),

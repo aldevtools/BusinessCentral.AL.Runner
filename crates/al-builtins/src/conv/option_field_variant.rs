@@ -23,30 +23,25 @@ use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::value::{CaptionedOption, OptionSource, RtType, Value};
 
-/// `Variant.FromOptionField#1`: the Option with the source captions (the field's value converted by the lowering), the
-/// field's value with the member names, the numbers of the field's table and of the field, and whether an assignment put it
-/// into the Variant (`OptionSource::Field`).
+/// `Variant.FromOptionField#1`: the field's value with the member names, the numbers of the field's table and of the field,
+/// and whether an assignment put it into the Variant (`OptionSource::Field`).
 pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
     match a {
         [
-            Value::Option(ordinal, captions),
-            Value::Option(o, members),
+            Value::Option(ordinal, members),
             Value::Integer(table),
             Value::Integer(field),
             Value::Boolean(assigned),
-        ] if o == ordinal => Ok(Value::CaptionedOption(Box::new(CaptionedOption {
+        ] => Ok(Value::CaptionedOption(Box::new(CaptionedOption {
             ordinal: *ordinal,
             members: members.clone(),
             table: *table,
             field: *field,
-            source: OptionSource::Field {
-                captions: captions.clone(),
-                assigned: *assigned,
-            },
+            source: OptionSource::Field { assigned: *assigned },
         }))),
-        _ => unsupported(
-            "Variant.FromOptionField without the field's Option value with captions, with members, its table, its field and its place",
-        ),
+        _ => {
+            unsupported("Variant.FromOptionField without the field's Option value, its table, its field and its place")
+        }
     }
 }
 
@@ -335,10 +330,7 @@ mod tests {
             members: Arc::from(vec![" ".to_string(), "Open".into(), "Closed".into()]),
             table: 50100,
             field: 3,
-            source: OptionSource::Field {
-                captions: Arc::from(vec![" ".to_string(), "Open Cap".into(), "Closed Cap".into()]),
-                assigned: true,
-            },
+            source: OptionSource::Field { assigned: true },
         }))
     }
 

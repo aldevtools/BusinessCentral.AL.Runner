@@ -1,5 +1,4 @@
 //! Lowering of calls.
-use super::option_field_variant::VariantPlace;
 use super::*;
 use al_syntax::ast::NodeText;
 
@@ -645,12 +644,7 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        let place = VariantPlace::of_argument(
-                            receiver_kind,
-                            object == self.oi,
-                            callee_local,
-                            callee_has_attributes,
-                        );
+                        let place = self.argument_place(receiver_kind, object, routine);
                         out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
                     }
                 }
@@ -1222,7 +1216,7 @@ impl Lowerer<'_> {
 
     /// Whether routine `routine` of object `object` is local and whether it declares attributes; `(false, true)` for a
     /// routine without a node.
-    fn callee_shape(&self, object: usize, routine: usize) -> (bool, bool) {
+    pub(super) fn callee_shape(&self, object: usize, routine: usize) -> (bool, bool) {
         self.routine_nodes
             .get(object)
             .get(routine)

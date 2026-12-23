@@ -125,12 +125,8 @@ pub enum TextConstFrom {
 /// (`conv::option_field_variant`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum OptionSource {
-    /// The field named in the code, with its source captions. `assigned`: by `V := Row.Opt`; otherwise handed to a by-value
-    /// Variant parameter.
-    Field {
-        captions: std::sync::Arc<[String]>,
-        assigned: bool,
-    },
+    /// The field named in the code. `assigned`: by `V := Row.Opt`; otherwise handed to a by-value Variant parameter.
+    Field { assigned: bool },
     /// `FieldRef.Value`, read while `language` was the language in force.
     FieldRef { language: i32 },
 }
