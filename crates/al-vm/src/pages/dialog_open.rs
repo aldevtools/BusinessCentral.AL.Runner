@@ -35,6 +35,17 @@ enum DialogRoute {
     CreateAction,
 }
 
+/// What the page-variable controls of a dialog read.
+#[derive(Debug, Clone, Default)]
+pub enum HeldControls {
+    /// What the variables hold.
+    #[default]
+    Live,
+    /// The dialog holds the error of its landing: these values by control, whatever the variables hold (`note=;oth=` in the
+    /// Var_*Err* cells, where OnOpenPage set both).
+    Blank(Vec<(usize, Value)>),
+}
+
 /// The errors of a dialog's OnNewRecord whose fate the cells measure, one class per raiser in the page source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ErrorClass {
@@ -158,26 +169,34 @@ impl Session {
         }
     }
 
-    /// What the page-variable controls of `st` show now, taken before the landing runs.
-    pub(super) fn dialog_controls_before_landing(&mut self, st: &St) -> Result<Vec<(usize, Value)>, Signal> {
+    /// What the page-variable controls of `st` read should the landing's error be held; taken before the landing runs. A Text
+    /// control reads blank; a control of another type keeps what it showed at the open, main's answer (no cell reads one).
+    pub(super) fn dialog_controls_when_held(&mut self, st: &St) -> Result<HeldControls, Signal> {
         let engine = self.engine();
         let vars: Vec<usize> = (0..page_of(&engine, st).controls.len())
             .filter(|i| Self::control_var(page_of(&engine, st), *i).is_some())
             .collect();
-        vars.into_iter().map(|i| Ok((i, self.control_value(st, i)?))).collect()
+        let shown = vars.into_iter().map(|i| {
+            Ok(match self.control_value(st, i)? {
+                Value::Text(_) => (i, Value::Text("".into())),
+                other => (i, other),
+            })
+        });
+        shown.collect::<Result<_, Signal>>().map(HeldControls::Blank)
     }
 
-    /// A dialog that holds the error of its landing does not show its controls again: a page variable the failed OnNewRecord
-    /// assigned still reads as before the landing (`note=` blank in the Empty_*_ErrT*, ErrE*, Sub* and XErr* cells).
-    pub(super) fn held_dialog_control(&self, st: &St, idx: usize) -> Option<Value> {
-        let s = st.borrow();
-        if s.no_row() != super::blank_record::NoRow::Held {
-            return None;
+    /// What page-variable control `idx` reads on a dialog that holds the error of its landing.
+    pub(super) fn held_dialog_control(st: &St, idx: usize) -> Option<Value> {
+        match &st.borrow().held_controls {
+            HeldControls::Live => None,
+            HeldControls::Blank(shown) => shown.iter().find(|(i, _)| *i == idx).map(|(_, v)| v.clone()),
         }
-        s.held_dialog_controls
-            .iter()
-            .find(|(i, _)| *i == idx)
-            .map(|(_, v)| v.clone())
+    }
+
+    /// The test's SetValue on control `idx` ended without an error: the client reads the page again, so its page variables show
+    /// what they hold (Var_*Err* cells: `setnote=ok;note=x;oth=V:x`).
+    pub(super) fn dialog_control_written(st: &St) {
+        st.borrow_mut().held_controls = HeldControls::Live;
     }
 
     /// A StandardDialog with a repeater on a stored row shows `<caption> - <data caption>` as one without a repeater does

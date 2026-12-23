@@ -52,6 +52,7 @@ pub use tree_call_set::TreeCallSet;
 use window::Window;
 
 use crate::pages::blank_record::NoRow;
+use crate::pages::dialog_open::HeldControls;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
@@ -682,8 +683,8 @@ pub struct PageState {
     /// the save raises). The control shows the text; the next SetValue of the control drops it; the Close raises the error
     /// (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_*).
     pub deferred_overlong: Option<(usize, String, String)>,
-    /// What the page-variable controls of a dialog showed before the landing whose error it holds (`dialog_open.rs`).
-    pub held_dialog_controls: Vec<(usize, Value)>,
+    /// What the page-variable controls read on a dialog that holds the error of its landing (`dialog_open.rs`).
+    pub held_controls: HeldControls,
     /// The control and the list row (its key) where a control's ValuesAllowed refused an entry: a Value read of that control on
     /// another row is not pinned (corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField).
     pub values_allowed_refused_row: Option<(usize, Vec<Value>)>,
@@ -1402,6 +1403,7 @@ impl PageState {
     pub(in crate::pages) fn drop_held(&mut self) {
         if self.no_row == NoRow::Held {
             self.no_row = NoRow::Off;
+            self.held_controls = HeldControls::Live;
         }
     }
 

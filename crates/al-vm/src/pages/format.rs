@@ -30,7 +30,7 @@ impl Session {
 
     /// [`Session::control_value`] for a read of kind `read`.
     pub(super) fn control_value_read(&mut self, st: &St, idx: usize, read: rfn::ControlRead) -> Result<Value, Signal> {
-        if let Some(held) = Self::deferred_value_read(st, idx).or_else(|| self.held_dialog_control(st, idx)) {
+        if let Some(held) = Self::deferred_value_read(st, idx).or_else(|| Self::held_dialog_control(st, idx)) {
             return Ok(held);
         }
         let engine = self.engine();

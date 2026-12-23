@@ -432,6 +432,9 @@ impl Session {
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
+        if matches!(call, Some(super::pinned_shape::TestCall::Write(_))) && result.is_ok() {
+            Self::dialog_control_written(st);
+        }
         result
     }
 
