@@ -322,7 +322,11 @@ impl Session {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
-        Ok((n >= load_size()).then(|| n - load_size()))
+        // A find list of exactly one window without OnAfterGetCurrRecord keeps main's refusal: BC reads past it there
+        // (cells of corpus PR 2632's table, not served).
+        let unserved =
+            n == load_size() && self.declares(st, "onfindrecord") && !self.declares(st, "onaftergetcurrrecord");
+        Ok((n >= load_size() && !unserved).then(|| n - load_size()))
     }
 
     /// Whether a control of page `st`, of the page or of one of its extensions, declares property `name` (lower case).

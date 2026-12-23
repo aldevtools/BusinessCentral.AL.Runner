@@ -1543,7 +1543,12 @@ impl Session {
             return Ok(Some(true));
         }
         if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
-            return self.last_past_the_window(st, find_page);
+            let done = self.last_past_the_window(st, find_page)?;
+            // The cursor stands on the last row because `Last` put it there (`held_visits`).
+            if done == Some(true) {
+                st.borrow_mut().window.by_last = true;
+            }
+            return Ok(done);
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;

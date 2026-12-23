@@ -137,8 +137,8 @@ impl Session {
         let s = st.borrow();
         // A block shorter than a load ended its view; a longer one holds it whole once a read showed the end.
         // A walk onto the blank line ended the view too.
-        let held = (s.window.eof || !s.window.holds_a_load() || s.cursor == Cursor::NewLine)
-            && s.window.from_start
+        let ended = s.window.eof || !s.window.holds_a_load() || s.cursor == Cursor::NewLine;
+        let alone = s.window.from_start
             && !s.window.is_empty()
             && (s.parts.is_empty() || s.window.holds_a_load())
             && s.host.is_none()
@@ -150,9 +150,17 @@ impl Session {
             && !s.window_top_unread
             && s.window_held_above.is_none_or(|h| h.rows != s.window.len())
             && matches!(s.cursor, Cursor::Row | Cursor::NewLine);
-        let blank = s.new_line;
+        // A table list of exactly one load holds its view when no row follows it.
+        let one_load = !ended && s.window.holds_one_load();
+        let (blank, rows) = (s.new_line, s.window.len());
         drop(s);
-        held && self.is_list_page(st)
+        let ended = ended
+            || (one_load
+                && !self.declares(st, "onfindrecord")
+                && self.view_row_count(st).is_ok_and(|n| n as usize == rows));
+        alone
+            && ended
+            && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && Self::plain_order(&self.page_rec(st))
             && self.page_rec(st).borrow().filters.is_empty()
