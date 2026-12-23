@@ -31,6 +31,18 @@ codeunit 79910 "NSF Tests"
     end;
 
     [Test]
+    procedure CardContent_OpenNew_Value()
+    var
+        Host: TestPage "NSF Card";
+    begin
+        Initialize();
+        Host.OpenNew();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Logged(), '');
+    end;
+
+    [Test]
     procedure CardContent_Value()
     var
         Host: TestPage "NSF Card";
@@ -123,18 +135,6 @@ codeunit 79910 "NSF Tests"
         Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Format(Host.Sub.Editable()), 'Yes');
-        Check('log call', Logged(), '');
-    end;
-
-    [Test]
-    procedure CardContent_OpenNew_Value()
-    var
-        Host: TestPage "NSF Card";
-    begin
-        Initialize();
-        Host.OpenNew();
-        Host.Note.SetValue('typed');
-        Check('call', Host.Sub.PartNote.Value(), 'note');
         Check('log call', Logged(), '');
     end;
 
