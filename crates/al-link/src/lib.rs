@@ -1862,6 +1862,7 @@ mod tests {
                 ..Default::default()
             };
             s.contribution.table = Some(TableContribution {
+                file_order: Default::default(),
                 fields: vec![field(field_id, name)],
                 keys: key_of
                     .map(|_| KeyDecl {
