@@ -42,6 +42,8 @@ page 70500 "CR Card"
     trigger OnOpenPage() begin S.Hit('O'); end;
     trigger OnFindRecord(Which: Text): Boolean begin S.Hit('F'); exit(Rec.Find(Which)); end;
     trigger OnAfterGetRecord() begin S.Hit('G'); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin S.Hit('Q'); exit(true); end;
+    trigger OnClosePage() begin S.Hit('C'); end;
     procedure SetG(V: Integer) begin G := V; end;
     procedure GetG(): Integer begin exit(G); end;
 }
@@ -80,6 +82,19 @@ page 70502 "CR Dialog"
 page 70503 "CR Navigate"
 {
     PageType = NavigatePage;
+    SourceTable = "CR Row";
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    var
+        G: Integer;
+
+    procedure SetG(V: Integer) begin G := V; end;
+    procedure GetG(): Integer begin exit(G); end;
+}
+
+page 70504 "CR Confirm"
+{
+    PageType = ConfirmationDialog;
     SourceTable = "CR Row";
     layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
 
@@ -223,9 +238,15 @@ codeunit 70502 "CR Tests"
 
     [Test]
     [HandlerFunctions('CardH')]
-    procedure Source_OnInit()
+    procedure OnInit_Does_Not_Run_Again()
+    var
+        P: Page "CR Card";
     begin
-        SourceClears('I');
+        Seed();
+        P.SetG(5);
+        S.SetMode('I');
+        P.RunModal();
+        Assert.AreEqual(5, P.GetG(), 'global');
     end;
 
     [Test]
@@ -247,6 +268,24 @@ codeunit 70502 "CR Tests"
     procedure Source_OnAfterGetRecord()
     begin
         SourceClears('G');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure Source_OnQueryClosePage()
+    begin
+        SourceClears('Q');
+    end;
+
+    [Test]
+    procedure Source_NoHandler()
+    var
+        P: Page "CR Plain";
+    begin
+        Seed();
+        P.LookupMode(true);
+        asserterror P.RunModal();
+        Assert.AreEqual(false, P.LookupMode(), 'LookupMode');
     end;
 
     local procedure SourceClears(Src: Code[1])
@@ -287,6 +326,35 @@ codeunit 70502 "CR Tests"
         S.SetMode('H');
         asserterror P.RunModal();
         Assert.AreEqual(0, P.GetG(), 'global');
+    end;
+
+    [Test]
+    [HandlerFunctions('ConfirmH')]
+    procedure Type_ConfirmationDialog()
+    var
+        P: Page "CR Confirm";
+    begin
+        Seed();
+        P.SetG(5);
+        S.SetMode('H');
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.GetG(), 'global');
+    end;
+
+    [ModalPageHandler]
+    procedure ConfirmH(var TP: TestPage "CR Confirm")
+    begin
+        if S.Mode() = 'H' then
+            Error('E-H');
+        TP.Yes().Invoke();
+    end;
+
+    // Refused on main already: the refusal marks later tests, so this one runs last.
+    [Test]
+    [HandlerFunctions('CardH')]
+    procedure Source_OnClosePage()
+    begin
+        SourceClears('C');
     end;
 
     [ModalPageHandler]

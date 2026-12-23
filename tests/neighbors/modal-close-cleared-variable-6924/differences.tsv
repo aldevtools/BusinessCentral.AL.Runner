@@ -1,0 +1,14 @@
+# key	entry
+CR Tests::Caption_Only	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Editable_Only	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::ExtGlobal_SecondRun	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::OnInit_SecondRun	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_NoHandler	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnAfterGetRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnFindRecord	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnOpenPage	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Source_OnQueryClosePage	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Two_Failed_Runs_Then_LookupMode	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Type_ConfirmationDialog	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Type_NavigatePage	ASSUMED modal-handler-error-close-outside-lookup
+CR Tests::Type_StandardDialog	ASSUMED modal-handler-error-close-outside-lookup
