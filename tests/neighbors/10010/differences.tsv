@@ -21,24 +21,24 @@ EEW Tests::CardCPTmp_DirectOwn_Stored	ASSUMED table-validate-empty-error (corpus
 EEW Tests::CardCPTmp_DirectPlain_New	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::CardCP_DirectOwn_New	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::CardCP_DirectPlain_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::CardCP_ViaOwn_Stored	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::CardCP_ViaOwn_Stored	PINNED corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::CardLPTmp_DirectOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::CardLPTmp_DirectOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::CardLPTmp_DirectPlain_New	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::CardLPTmp_DirectPlain_New	PINNED corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard main flagged it only because a refused test ran before it
 EEW Tests::CardLP_DirectOwn_New	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::CardLP_DirectPlain_NewKey	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::CardLP_DirectPlain_NewKey	PINNED corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard main flagged it only because a refused test ran before it
 EEW Tests::CardLP_TeFieldOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::CardTmp_DirectOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::CardTmp_DirectOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::CardTmp_DirectPlain_New	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::CardTmp_DirectPlain_New	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::Card_DirectOwn_New	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::Card_DirectPlain_NewKey	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
-EEW Tests::Card_NumPlain_Stored	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::Card_DirectPlain_NewKey	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror main flagged it only because a refused test ran before it
+EEW Tests::Card_NumPlain_Stored	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::Card_SubBeforeOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::Card_TeAfterOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::Card_TeFieldPlain_Stored	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::Card_TeFieldPlain_Stored	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::Card_TxtOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::Card_WrPlain_Stored	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::Card_WrPlain_Stored	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::DocLPTmp_DirectOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::DocLPTmp_DirectOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::DocLPTmp_DirectPlain_New	ASSUMED table-validate-empty-error (corpus PR 2605)
@@ -53,21 +53,21 @@ EEW Tests::Doc_DirectPlain_NewKey	ASSUMED table-validate-empty-error (corpus PR 
 EEW Tests::Doc_TeBeforeOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::ListTmp_DirectOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::ListTmp_DirectOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::ListTmp_DirectPlain_New	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
-EEW Tests::List_AskPlain_Stored	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::ListTmp_DirectPlain_New	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror main flagged it only because a refused test ran before it
+EEW Tests::List_AskPlain_Stored	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::List_CodOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_DecOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_DirectOwn_New	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_DirectOwn_Stored_NoteFirst	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::List_DirectPlain_NewKey	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::List_DirectPlain_NewKey	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::List_DteOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_RecWOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_SelfModOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::List_TeAfterPlain_Stored	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::List_TeAfterPlain_Stored	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::List_TeBeforeOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_TeFieldOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_TxtOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::List_ViaOwn_Stored	main answered it flagged ran-after-refused-step (a refused cell ran before it); nothing is refused before it on the head
+EEW Tests::List_ViaOwn_Stored	PINNED corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror main flagged it only because a refused test ran before it
 EEW Tests::List_WrOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_WrOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_WrOwn_Stored_Commit	ASSUMED table-validate-empty-error (corpus PR 2605)
