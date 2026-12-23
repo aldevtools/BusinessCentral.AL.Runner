@@ -693,6 +693,9 @@ pub struct RecordState {
     /// The table is `TableType = CRM`: any use needs a registered table connection
     /// (corpus:"Probe Crm No Connection").
     pub crm: bool,
+    /// The table connection a record of a CRM table was opened under at its first use: moving it, its fields and its rows need no
+    /// default connection any more (al-vm `crm.rs`).
+    pub crm_opened: crate::crm_registration::CrmOpened,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
     pub filters: crate::filter_set::FilterSet,
@@ -1456,6 +1459,7 @@ impl RecordState {
     /// declared value that came with an unmeasured copy stays unpinned here too.
     pub fn copy_as_new_variable(&self) -> RecordState {
         let mut st = self.clone();
+        st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
         if self.security_filtering_array {
@@ -2076,14 +2080,23 @@ pub struct TestHttpRequestState {
     pub request_type: Value,
 }
 
+/// How a request no handler answered ends (`http::failed_connection`, `http::blocked`).
+#[derive(Debug, Clone)]
+pub struct FailedRequest {
+    /// The approval prompt was answered with a block.
+    pub blocked: bool,
+    pub message: String,
+    pub code: String,
+    /// `GetLastErrorText(true)` of the error is measured: it is the text.
+    pub measured_text: bool,
+}
+
 /// What a `TestHttpResponseMessage` holds: what a `[HttpClientHandler]` answers.
 #[derive(Debug, Clone)]
 pub struct TestHttpResponseState {
-    /// The request went out for real (no handler answered it) and failed before any connection
-    /// (`http::failure_without_connection`): the response reads status 0 and keeps nothing of the handler's.
-    pub request_failed: bool,
-    /// The error a failed request leaves as the last error (text, code) when the call's result is used.
-    pub failure: Option<(String, String)>,
+    /// No handler answered the request and it failed or was blocked (`http::answer_failed`): the response keeps nothing
+    /// of the handler's.
+    pub failed: Option<FailedRequest>,
     pub status: i32,
     pub reason: String,
     /// The handler set `ReasonPhrase`; when it did not, BC gives the reason phrase of the status.

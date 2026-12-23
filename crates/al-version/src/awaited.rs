@@ -43,6 +43,15 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
+/// after the filtered ones (al-vm `records/insert_delete_xrec.rs` `row_view_cleared`, assumption `xrec-insert-delete-call`,
+/// corpus PR 2478, open): it does on the 28 series, minor 5, and on the 29 series, minor 0. On the 27 series, minor 5, the
+/// statement ends after that row, which no cell of the al-runner neighbor app describes further: major 27 keeps main's
+/// refusal. Any other major, and no target, serve it.
+pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major != 27)
+}
+
 /// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
 /// (code `Evaluate:Argument`): `false` on 27, which raises `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` with
 /// code `Argument`, `true` on 28 and 29 (open corpus PR 2531,
@@ -322,6 +331,18 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
 /// 28 and its passes are flagged `version-inherits-nearest-measured` ([`measured_on`], al-vm `bgsession.rs`); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
 pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
+/// Whether an allowed request to `https://127.0.0.1:1` fails with `ConnectionError`: measured on Windows on 29 only, answered
+/// "Allow Once" at the outbound-request prompt (al-runner issue 10323, 29.0.54011.56057). `false` on 27 and 28, where no run
+/// measured it and the runner keeps its earlier answer without asking the prompt (assumption `http-outbound-prompt`).
+pub fn prompt_allow_connection_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 #[cfg(test)]
