@@ -843,4 +843,28 @@ codeunit 50100 "NB10777 Mime"
         if Copy.Length() = 0 then
             Error('nothing copied');
     end;
+
+    [Test]
+    procedure K_Reader_DotNetArgument()
+    var
+        Row: Record "NB Row" temporary;
+        TempBlob: Codeunit "Temp Blob";
+        Zip: Codeunit "Data Compression";
+        InS: InStream;
+        OutS: OutStream;
+        Names: List of [Text];
+    begin
+        Stream('', TempBlob, InS);
+        Zip.CreateZipArchive();
+        Zip.AddEntry(InS, 'a.txt');
+        TempBlob.CreateOutStream(OutS);
+        Zip.SaveZipArchive(OutS);
+        Zip.CloseZipArchive();
+        TempBlob.CreateInStream(InS);
+        Row.Pic.ImportStream(InS, 'd', 'application/zip');
+        Zip.OpenZipArchive(InS, false);
+        Zip.GetEntryList(Names);
+        if Names.Count() <> 1 then
+            Error('entries %1', Names.Count());
+    end;
 }
