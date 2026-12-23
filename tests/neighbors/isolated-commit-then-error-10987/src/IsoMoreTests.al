@@ -448,7 +448,7 @@ codeunit 77128 "NB IsoMore Tests"
         Check('KN5', ': 20=subscriber');
     end;
 
-    // T5 of corpus PR 2514 under None: a TryFunction whose result is used refuses the subscriber's write. The text of the swallowed error
+    // T6 of corpus PR 2514: a TryFunction whose result is used refuses the subscriber's write. The text of the swallowed error
     // is not read.
     [Test]
     [TransactionModel(TransactionModel::None)]

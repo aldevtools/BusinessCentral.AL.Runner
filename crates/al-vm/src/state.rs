@@ -661,10 +661,10 @@ pub(crate) struct PageClients {
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
-    /// The single instances of the measured self-filled part's log codeunit that an open of the part on a host with no row
-    /// wrote into without being served: their entries lack what BC read there for as long as they live
-    /// (`pages/open/self_filled_part.rs`). They move with the instances to a later session (`take_single_instances`).
-    pub(crate) self_filled_unserved: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
+    /// The single instances of the measured unlinked parts' log codeunits that an open of such a part on a host with no row
+    /// wrote into without being served: their entries may lack what BC read there for as long as they live
+    /// (`pages/open/unlinked_part.rs`). They move with the instances to a later session (`take_single_instances`).
+    pub(crate) unlinked_part_unserved: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// A page background task worker is running: its parameters and the result it set.
     pub(crate) bg_worker: Option<pages::BgWorker>,
     /// The test session's last error as a worker's end gave it back, when the worker had set one of its own: until the first
@@ -863,9 +863,10 @@ pub(crate) struct EventState {
     pub(crate) skip_dependency_subscribers: bool,
     /// Apps whose subscribers do not run, because they are not installed yet (`Session::set_apps_not_installed`).
     pub(crate) not_installed_apps: Option<std::collections::BTreeSet<u32>>,
-    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
-    /// they make under a restricted set (permission_trigger_setup.rs).
-    pub(crate) db_setup_table: Option<usize>,
+    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: the number of `Session::frames` below
+    /// the ask, so that the frames from there on are the ask's own (`Session::note_dotnet`). Also marks the read the
+    /// subscribers make under a restricted set (permission_trigger_setup.rs).
+    pub(crate) db_setup_ask: Option<usize>,
     /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
     /// (single_unmeasured.rs). `None`: none runs.
     pub(crate) marked_uses: Option<crate::MarkedUses>,

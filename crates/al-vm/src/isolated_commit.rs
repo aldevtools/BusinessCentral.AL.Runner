@@ -19,7 +19,8 @@
 //!
 //! Under TransactionModel::None the subscriber's own transaction is one the test body does not have: a write is allowed in it, and a
 //! statement Codeunit.Run, a statement import, a TestPage operation and a report run in it and do not commit it (corpus PR 2466,
-//! IsolatedSubscriberMoreCommits.al, the N cells; assumption `isolated-subscriber-own-transaction`).
+//! IsolatedSubscriberMoreCommits.al, the N cells; assumption `isolated-subscriber-own-transaction`). Not when the event is raised in a
+//! TryFunction whose result is used: the subscriber writes in the try, which refuses it (corpus PR 2514, T5 and T6).
 
 use crate::Session;
 use crate::records::demo_written::DemoWritten;
@@ -51,8 +52,8 @@ impl Session {
     pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>) {
         if let Some(start) = start {
             let demo_notes = self.demo_written.notes();
-            // Raised in a TryFunction whose result is used, the subscriber writes in the try, which refuses it (corpus PR 2514, T5;
-            // under TransactionModel::None as `main`, until its cell T6 is read).
+            // Raised in a TryFunction whose result is used, the subscriber writes in the try, which refuses it (corpus PR 2514, T5
+            // and, under TransactionModel::None, T6).
             let own_transaction = !self.used_try_in_this_world();
             let began_tx_at = (own_transaction && self.no_transaction()).then(|| self.store.writes());
             let own_world = began_tx_at.is_some() || own_transaction && self.in_request_handler();

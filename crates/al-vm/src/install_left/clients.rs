@@ -55,7 +55,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_row_pending,
         traps,
         scope_unpinned,
-        self_filled_unserved,
+        unlinked_part_unserved,
         bg_worker,
         bg_kept_last_error,
         bg_task_error_unrecorded,
@@ -106,7 +106,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
-        && self_filled_unserved.is_empty()
+        && unlinked_part_unserved.is_empty()
         && bg_worker.is_none()
         && bg_kept_last_error.borrow().is_none()
         && !bg_task_error_unrecorded
@@ -212,7 +212,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         unpinned_event_depth,
         skip_dependency_subscribers,
         not_installed_apps,
-        db_setup_table,
+        db_setup_ask,
         marked_uses,
         raise_watch,
         global_setups: _,
@@ -286,7 +286,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
             BOOKKEEPING,
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
-        reads::elsewhere(db_setup_table.is_none(), "events.db_setup_table", BOOKKEEPING),
+        reads::elsewhere(db_setup_ask.is_none(), "events.db_setup_ask", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
     ]
