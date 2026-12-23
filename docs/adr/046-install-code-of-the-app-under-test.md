@@ -1418,5 +1418,6 @@ entries (ADR-028 decision 11) the install code runs again only for an entry whos
 (al-vm `resource_reads.rs`) differ. The decision 7 argument above holds for both paths.
 
 Note 2026-12-23 (issue 11009): install code runs 12 hours before the run clock (ADR-045, amendment of 2026-12-23), and
-`SystemCreatedAt` of the rows of A2 item d is answered where assumption `install-row-created-at` covers the table; the other
-two fields stay refused.
+`SystemCreatedAt` of the rows of A2 item d is answered through assumption `install-row-created-at`, except a row
+`NavApp.LoadPackageData` added and the tables of two install subscribers of one codeunit; the other two fields stay
+refused.

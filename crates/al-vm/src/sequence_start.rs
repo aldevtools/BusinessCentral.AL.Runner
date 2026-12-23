@@ -124,6 +124,9 @@ pub(crate) struct Notes {
     tx_changes: HashMap<Key, tx_changes::TxChange>,
     /// What the next rollback inside a run is the rollback of ([`Session::note_rollback_by`]).
     rollback_by: Option<RollbackBy>,
+    /// Per sequence with a step since the last baseline ([`Session::note_sequence_call`]): whether every step was a
+    /// Restart and no rollback came after one. The one history `own_restart_pinned` runs clean.
+    pub(crate) only_restarted: HashMap<Key, bool>,
     /// Sequences whose step an asserterror kept, until the next commit or rollback outside a run.
     held: HashSet<Key>,
     /// Sequences whose Delete an asserterror undid, until al-testrun reads them at the test's end
