@@ -11,6 +11,7 @@
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
+use crate::stream::InState;
 use crate::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -327,20 +328,26 @@ fn text_arg(a: &[Value], i: usize) -> Result<String, Signal> {
     }
 }
 
-/// Reads the rest of an `InStream` (the bytes it has not handed out yet).
-fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
+/// The bytes of an `InStream` from its position on, which an import takes without moving the stream (corpus-pr0:"LT MSP
+/// Position", assumption `media-import-keeps-position`; a reader that followed a replaced Blob: InStreamBeforeBlobWriteCells.al:2452).
+fn import_rest(v: &Value) -> Result<Vec<u8>, Signal> {
     let Value::Library(_, h) = v else {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
     };
     match &mut *h.borrow_mut() {
         LibraryValue::InStream(s) => {
             crate::stream_live_view::follow_for_read(s)?;
-            // A reader that followed a replaced Blob stays where it was: EOS afterwards is No (corpus PR 2077
-            // InStreamBeforeBlobWriteCells.al:2452, Media.ImportStream).
-            if s.view.moved() { Ok(s.rest()) } else { Ok(s.drain()) }
+            Ok(keep_position(s, s.rest()))
         }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }
+}
+
+/// Marks the stream an import took `rest` from without moving it, and hands the bytes back.
+fn keep_position(s: &mut InState, rest: Vec<u8>) -> Vec<u8> {
+    // The moved reader has its own pin; an empty rest leaves nothing to see.
+    s.kept_by_media_import |= !rest.is_empty() && !s.view.moved();
+    rest
 }
 
 /// The picture a stream holds when it was never produced (ADR-044).
@@ -364,13 +371,13 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         // InsertAttachment, ADR-040 amendment 2026-11-11); a read of the content stays refused.
         Some(mark) if crate::placeholder_output::is_placeholder(mark) => match a.first() {
             Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-                LibraryValue::InStream(s) => s.drain_placeholder(),
+                LibraryValue::InStream(s) => keep_position(s, s.placeholder_rest()),
                 _ => Vec::new(),
             },
             _ => Vec::new(),
         },
         Some(_) => Vec::new(),
-        None => drain(
+        None => import_rest(
             a.first()
                 .ok_or_else(|| Signal::Unsupported("ImportStream without a stream".into()))?,
         )?,
@@ -463,7 +470,7 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // An empty stream imports no media: the field holds none afterwards (corpus:"LT StT Media"/MediaImportEmptyStream, `HasValue` No).
     // What the call answers is not pinned; the null Guid is assumed.
     if pending_of(a.first()).is_none() {
-        // The stream stands on the buffer that replaced its own before the emptiness test, like the read of `drain`.
+        // The stream stands on the buffer that replaced its own before the emptiness test, like the read of `import_rest`.
         if let Some(Value::Library(_, h)) = a.first() {
             if let LibraryValue::InStream(s) = &mut *h.borrow_mut() {
                 crate::stream_live_view::follow_for_read(s)?;

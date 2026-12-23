@@ -209,6 +209,7 @@ pub fn follow(s: &mut InState) {
 /// [`follow`] for a consumer that reads the rest of the stream (`XmlDocument.ReadFrom`, `Media.ImportStream`, an XMLport import,
 /// `CopyStream` into a .NET stream): a read like `ReadText`, so it refuses where `ReadText` does ([`refuse_read_past_end`]).
 pub fn follow_for_read(s: &mut InState) -> Result<(), Signal> {
+    s.note_use_after_import();
     follow(s);
     refuse_read_past_end(s, false)
 }

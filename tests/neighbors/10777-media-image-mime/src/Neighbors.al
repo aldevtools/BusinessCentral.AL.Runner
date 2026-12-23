@@ -618,4 +618,138 @@ codeunit 50100 "NB10777 Mime"
         asserterror Row.Pic.ImportStream(InS, 'd', 'image/png');
         AssertNotAnImage();
     end;
+
+    // Position is what it was before the import (al-runner issue 10777: the import never moves the InStream).
+    local procedure AssertAt(var InS: InStream; Expected: Integer)
+    begin
+        if InS.EOS then
+            Error('EOS after the import');
+        if InS.Position <> Expected then
+            Error('position %1, expected %2', InS.Position, Expected);
+    end;
+
+    // Kind: 0 used result, 1 statement, 2 asserterror, 3 MediaSet used result, 4 MediaSet 2 arguments, 5 Media 2 arguments.
+    local procedure Keeps(Payload: Text; Mime: Text; Kind: Integer; Skip: Integer)
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Id: Guid;
+        B: Byte;
+        I: Integer;
+    begin
+        NewRow(Row);
+        Stream(Payload, TempBlob, InS);
+        for I := 1 to Skip do
+            InS.Read(B);
+        case Kind of
+            0:
+                Id := Row.Pic.ImportStream(InS, 'd', Mime);
+            1:
+                Row.Pic.ImportStream(InS, 'd', Mime);
+            2:
+                asserterror Row.Pic.ImportStream(InS, 'd', Mime);
+            3:
+                Id := Row.Pics.ImportStream(InS, 'd', Mime);
+            4:
+                Id := Row.Pics.ImportStream(InS, 'd');
+            5:
+                Id := Row.Pic.ImportStream(InS, 'd');
+        end;
+        AssertAt(InS, Skip + 1);
+    end;
+
+    // These two run first: they start from the same stored row on main and on head.
+    // ResetPosition after an import gives main's result: a clean pass.
+    [Test]
+    procedure M_ResetAfterImport()
+    var
+        Row: Record "NB Row" temporary;
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        B: Byte;
+    begin
+        Stream(Ptext, TempBlob, InS);
+        Row.Pic.ImportStream(InS, 'd', 'text/plain');
+        InS.ResetPosition();
+        InS.Read(B);
+        if InS.Position <> 2 then
+            Error('position %1', InS.Position);
+    end;
+
+    [Test]
+    procedure K_Failed_AssertError_PartlyRead()
+    begin
+        Keeps(Ptext, 'image/png', 2, 3);
+    end;
+
+    [Test]
+    procedure K_Used_Png()
+    begin
+        Keeps(Ppng, 'image/png', 0, 0);
+    end;
+
+    [Test]
+    procedure K_Statement_Png()
+    begin
+        Keeps(Ppng, 'image/png', 1, 0);
+    end;
+
+    [Test]
+    procedure K_Used_Png_PartlyRead()
+    begin
+        Keeps(Ptext, 'text/plain', 0, 3);
+    end;
+
+    [Test]
+    procedure K_MediaSet_Png()
+    begin
+        Keeps(Ppng, 'image/png', 3, 0);
+    end;
+
+    [Test]
+    procedure K_MediaSetTwoArgs()
+    begin
+        Keeps(Ptext, '', 4, 0);
+    end;
+
+    [Test]
+    procedure K_MediaTwoArgs()
+    begin
+        Keeps(Ptext, '', 5, 0);
+    end;
+
+    [Test]
+    procedure K_Failed_Used()
+    begin
+        Keeps(Ptext, 'image/png', 0, 0);
+    end;
+
+    [Test]
+    procedure K_Failed_MediaSet()
+    begin
+        Keeps(Ptext, 'image/png', 3, 0);
+    end;
+
+    // A second import takes the same bytes again, and the next read gets the first of them.
+    [Test]
+    procedure K_SecondImport_SameBytes()
+    var
+        Row: Record "NB Row";
+        TM: Record "Tenant Media";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Id: Guid;
+        B: Byte;
+    begin
+        NewRow(Row);
+        Stream(Ptext, TempBlob, InS);
+        Row.Pic.ImportStream(InS, 'd', 'text/plain');
+        Id := Row.Pic.ImportStream(InS, 'd', 'text/plain');
+        if IsNullGuid(Id) then
+            Error('second import made no media');
+        InS.Read(B);
+        if InS.Position <> 2 then
+            Error('position %1 after one byte', InS.Position);
+    end;
 }
