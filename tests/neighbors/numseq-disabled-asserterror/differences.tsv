@@ -1,0 +1,36 @@
+# key	entry
+DSQ ODN::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs
+DSQ ODN::B_Act	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ ODW::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs
+DSQ ODW::B_Act	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ ORN::B_Act	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ ORW::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs
+DSQ ORW::B_Act	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ Reader::Z_ODN	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ Reader::Z_ODW	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ Reader::Z_ORN	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ Reader::Z_ORW	ASSUMED later-codeunit-sequences (corpus PR 2549)
+DSQ D Reader::Z_DDN	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ D Reader::Z_DDN	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ D Reader::Z_DDW	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ D Reader::Z_DDW	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ D Reader::Z_DRN	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ D Reader::Z_DRN	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ D Reader::Z_DRW	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ D Reader::Z_DRW	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ DDN::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	28
+DSQ DDN::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	29
+DSQ DDN::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ DDN::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ DDW::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	28
+DSQ DDW::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	29
+DSQ DDW::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ DDW::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ DRN::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ DRN::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ DRW::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	28
+DSQ DRW::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	29
+DSQ DRW::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	28
+DSQ DRW::B_Act	ASSUMED disabled-test-sequence-next-codeunit,later-codeunit-sequences (corpus PR 2549)	29
+DSQ ORN::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	28
+DSQ ORN::A_Seed	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind the test itself does not change: main flagged it only as a link before a refused B_Act, which now runs	29
