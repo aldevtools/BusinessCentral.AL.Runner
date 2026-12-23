@@ -39,3 +39,10 @@ NB FD Tests::Served_Blank8_Positive	ASSUMED format-length-date-standard (corpus 
 NB FD Tests::Served_Blank8_Negative	ASSUMED format-length-date-standard (corpus PR 2601)
 NB FD Tests::Served_StrSubstNo	ASSUMED format-length-date-standard (corpus PR 2601)
 NB FD Other Tests::Template_StandardFormat6	REFUSED Format of Date (day 738157) with length 6 and the format string <Standard Format,6>
+NB FD Tests::Served_Std1_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats main is flagged only for running after a refused test
+NB FD Tests::Served_Std2_Equal	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats main is flagged only for running after a refused test
+NB FD Tests::Served_Std2_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats main is flagged only for running after a refused test
+NB FD Tests::Served_Std3_Equal	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats main is flagged only for running after a refused test
+NB FD Tests::Served_Std3_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats main is flagged only for running after a refused test
+NB FD Tests::Served_Std4_Equal	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats main is flagged only for running after a refused test
+NB FD Tests::Served_Std4_Longer	PINNED corpus:"FLN Length Neighbors"/Date_Length_OtherFormats main is flagged only for running after a refused test
