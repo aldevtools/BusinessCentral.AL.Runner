@@ -73,12 +73,13 @@ impl Session {
                 }
                 Err(al_builtins::json::rendering_payload_unreadable())
             }
-            Verdict::Accepted if run.dataset => {
+            Verdict::Accepted if run.dataset && by_extensions > 0 => {
                 assume(Assumption::ReportRenderingPayload);
                 Ok(())
             }
-            // A payload no cell measured, or one a rendering would merge into its output. A report whose own trigger alone
-            // runs keeps running without reading it, as before this rule; an extension's trigger refuses.
+            // A report whose own trigger alone runs keeps running without reading an accepted or unmeasured payload, as before
+            // this rule (no flag, no refusal). With an extension's trigger, one no cell measured or one a rendering would merge
+            // into its output refuses.
             Verdict::Accepted | Verdict::Unmeasured if by_extensions == 0 => Ok(()),
             Verdict::Accepted => unsupported(
                 "a RenderingPayload from OnPreRendering in a run that renders (the output it changes is not produced)",

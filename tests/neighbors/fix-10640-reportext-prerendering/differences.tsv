@@ -2,7 +2,7 @@
 # Main refused every report with a reportextension OnPreRendering trigger, and ignored the payload of the report's own trigger.
 # Refused on main and head, so no row: an accepted or unmeasured payload of an extension in a Run, an unmeasured value of an
 # extension in SaveAs Xml, and a used result of an extension report with a layout. Unchanged: the report's own trigger with an
-# unmeasured value in SaveAs Xml, and with an accepted payload in a Run.
+# accepted or unmeasured payload.
 NB PR 0 Ext_NoPayload_SaveAs::Ext_NoPayload_SaveAsXml	PINNED corpus:"LT AB Tests"/RenderPlainExtensionSaveAsPdf
 NB PR 1 Ext_Unknown_SaveAsXm::Ext_Unknown_SaveAsXml	PINNED corpus:"LT AB Tests"/RenderSaveAsXml
 NB PR 2 Ext_Unknown_Variable::Ext_Unknown_Variable	PINNED corpus:"LT AB Tests"/RenderSaveAsXml the same call on a report variable
@@ -11,7 +11,6 @@ NB PR 4 Ext_Accepted_SaveAsX::Ext_Accepted_SaveAsXml	ASSUMED report-rendering-pa
 NB PR 6 Ext_Error_SaveAsXml::Ext_Error_SaveAsXml	PINNED corpus:"LT AB Tests"/RenderPlainExtensionSaveAsPdf the extension trigger runs, its Error surfaces
 NB PR 7 TwoExts_Order_SaveAs::TwoExts_Order_SaveAsXml	ASSUMED report-rendering-payload (corpus PR 2623)
 NB PR 8 Base_Unknown_SaveAsX::Base_Unknown_SaveAsXml	PINNED corpus:"LT AB Tests"/RenderSaveAsXml main ignored the payload and answered without the error, a false pass
-NB PR 9 Base_Accepted_SaveAs::Base_Accepted_SaveAsXml	ASSUMED report-rendering-payload (corpus PR 2623)
 NB PR 11 Proc_Ext_NoPayload_R::Proc_Ext_NoPayload_Run	PINNED corpus:"LT AB Tests"/RenderRunWithoutOutput
 NB PR 12 Proc_Ext_Unknown_Run::Proc_Ext_Unknown_Run	PINNED corpus:"LT AB Tests"/RenderRunWithoutOutput
 NB PR 16 Rdlc_Base_Unknown_St::Rdlc_Base_Unknown_Statement	PINNED corpus:"LT AB Tests"/RenderSaveAsPdf main ignored the payload, a false pass
