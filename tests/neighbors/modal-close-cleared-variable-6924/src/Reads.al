@@ -389,3 +389,117 @@ codeunit 70502 "CR Tests"
         TP.OK().Invoke();
     end;
 }
+
+// The page of the mark's narrowing: a handler's TestPage.Close() blanks Rec, and a procedure that reads only Rec passes clean.
+page 70505 "CR Reader"
+{
+    PageType = Card;
+    SourceTable = "CR Row";
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    var
+        G: Integer;
+
+    procedure RecNo(): Integer begin exit(Rec."No."); end;
+    procedure RecAndG(): Integer begin exit(Rec."No." + G); end;
+}
+
+page 70506 "CR Init"
+{
+    PageType = Card;
+    SourceTable = "CR Row";
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    trigger OnInit() begin CurrPage.LookupMode(true); end;
+}
+
+codeunit 70503 "CR Close Tests"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit "CR Assert";
+        Fails: Boolean;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_Only()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.RecNo(), 'Rec');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_And_Global()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(0, P.RecAndG(), 'Rec and global');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Then_SetRecord()
+    var
+        P: Page "CR Reader";
+        R: Record "CR Row";
+    begin
+        asserterror P.RunModal();
+        R."No." := 1;
+        P.SetRecord(R);
+        Assert.AreEqual(1, P.RecNo(), 'Rec after SetRecord');
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Then_LookupMode()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual(false, P.LookupMode(), 'LookupMode');
+    end;
+
+    [Test]
+    [HandlerFunctions('InitH')]
+    procedure Setting_Wins_Over_OnInit()
+    var
+        P: Page "CR Init";
+    begin
+        Fails := true;
+        asserterror P.RunModal();
+        P.LookupMode(false);
+        Fails := false;
+        P.RunModal();
+        Assert.AreEqual(false, P.LookupMode(), 'LookupMode after the run');
+    end;
+
+    [Test]
+    [HandlerFunctions('InitH')]
+    procedure SelectionFilter_With_OnInit()
+    var
+        P: Page "CR Init";
+        R: Record "CR Row";
+    begin
+        Fails := true;
+        asserterror P.RunModal();
+        P.SetSelectionFilter(R);
+    end;
+
+    [ModalPageHandler]
+    procedure CloseH(var TP: TestPage "CR Reader")
+    begin
+        TP.Close();
+    end;
+
+    [ModalPageHandler]
+    procedure InitH(var TP: TestPage "CR Init")
+    begin
+        if Fails then
+            Error('E-H');
+    end;
+}

@@ -12,6 +12,7 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        self.build_cleared_for_setting(st)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
@@ -56,6 +57,7 @@ impl Session {
             let mut s = st.borrow_mut();
             // Only an open of this run counts: one that raises leaves it false.
             s.opened_on_no_row &= s.open;
+            s.cleared_rec_pinned = false;
             (s.open, s.set_record.clone())
         };
         let handed_row = handed.is_some_and(|r| !self.is_blank_row(&r));
@@ -68,6 +70,29 @@ impl Session {
         result
     }
 
+    /// The `RunModal` whose handler closed the page with `TestPage.Close()` leaves `Rec` blank and without filters. For a
+    /// Page variable's Card without OnInit that is also what its procedures read after the error cleared the variable
+    /// (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), so such a read passes no
+    /// assumption ([`Self::note_cleared_call`]).
+    pub(super) fn blank_rec_after_close_in_handler(&mut self, st: &St) {
+        let object = st.borrow().object as usize;
+        let pinned = self.engine.object_facts[object].page_type_lower() == "card"
+            && st.borrow().modal_run == ModalRun::Variable
+            && !self.declares_or_ext_declares(st, "oninit");
+        st.borrow_mut().cleared_rec_pinned = pinned;
+        let Some(inst) = st.borrow().instance.clone() else {
+            return;
+        };
+        if let Some(slot) = self.engine.program.objects[object].rec_slot
+            && let Value::Record(r) = inst.borrow().globals[slot].clone()
+        {
+            let initial = self.initial_fields(r.borrow().table as usize);
+            let mut r = r.borrow_mut();
+            r.fields = initial;
+            r.filters.clear();
+        }
+    }
+
     /// A `RunModal` of the Page variable ended in an error: the variable starts again as a declared one, with no instance, no
     /// setting, no view and no row, and keeps its handle (assumption `modal-handler-error-close-outside-lookup`). The state notes
     /// it (`cleared_by_error`), and a later statement that reads the variable passes the assumption ([`Self::note_cleared_read`]).
@@ -77,7 +102,18 @@ impl Session {
         }
         let mut fresh = PageState::closed(st.borrow().object);
         fresh.cleared_by_error = true;
+        fresh.cleared_rec_pinned = st.borrow().cleared_rec_pinned;
         *st.borrow_mut() = fresh;
+    }
+
+    /// A setting of a variable an error cleared builds its page first, so OnInit runs before the setting applies and the setting
+    /// wins (assumption `modal-handler-error-close-outside-lookup`, which [`Self::construct_page`] passes for a page with
+    /// OnInit). `SetRecord`, `GetRecord` and `SetSelectionFilter` build the page themselves.
+    pub(super) fn build_cleared_for_setting(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().cleared_by_error && self.declares_or_ext_declares(st, "oninit") {
+            self.construct_page(st)?;
+        }
+        Ok(())
     }
 
     /// A statement reads what the Page variable holds: a setting, a global of the page or of an extension, the row, or all of it
@@ -95,10 +131,17 @@ impl Session {
             return;
         }
         let curr_page = page_of(&self.engine, st).curr_page_slot;
+        // Rec as the clear left it, where that is pinned: nothing has run the variable or handed it a row or a view since.
+        let pinned_rec = {
+            let s = st.borrow();
+            (s.cleared_rec_pinned && !s.ran && s.set_record.is_none() && !s.set_view)
+                .then(|| self.engine.program.objects[s.object as usize].rec_slot)
+                .flatten()
+        };
         let own = object == st.borrow().object as usize;
         let body = self.engine.program.objects[object].routines[routine].body.stmts();
         let read = own.then(|| globals_mentioned(body)).flatten();
-        if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page)) {
+        if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page && Some(slot) != pinned_rec)) {
             self.note_cleared_read(st);
         }
     }

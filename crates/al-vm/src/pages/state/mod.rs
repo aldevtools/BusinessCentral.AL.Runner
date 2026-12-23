@@ -1044,6 +1044,9 @@ pub struct PageState {
     /// The page's last open ended on no row, the new-row line included. On a cleared variable: the run that cleared it opened the
     /// page there, ended there, and no `SetRecord` had handed the variable a row (`page_var_run_modal`).
     pub opened_on_no_row: bool,
+    /// The last run ended where a corpus case pins the `Rec` the variable reads after the clear
+    /// (`blank_rec_after_close_in_handler`).
+    pub cleared_rec_pinned: bool,
     /// On a new row whose key fields were still blank, a field outside the key was typed.
     pub typed_before_key: bool,
     /// The page reached a state whose behavior is not pinned: every later call on it or its parts except Close is refused

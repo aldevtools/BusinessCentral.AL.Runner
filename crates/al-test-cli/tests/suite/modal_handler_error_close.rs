@@ -170,3 +170,47 @@ fn get_record_on_a_cleared_page_variable_is_flagged_unless_the_failed_page_stood
     ];
     assert_eq!(flagged, want);
 }
+
+const CLEARED_ONINIT: &str = r#"
+table 50120 "CS Row" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+page 50121 "CS Card"
+{
+    PageType = Card; SourceTable = "CS Row";
+    layout { area(Content) { field("No."; Rec."No.") { } } }
+    trigger OnInit() begin CurrPage.LookupMode(true); CurrPage.Editable(true); end;
+}
+codeunit 50122 T
+{
+    Subtype = Test;
+    var Closes: Boolean;
+    [Test] [HandlerFunctions('Failing')] procedure LookupModeSetAfterTheFailedRunReachesTheNextRun()
+    var P: Page "CS Card";
+    begin
+        asserterror P.RunModal();
+        P.LookupMode(false);
+        Closes := true;
+        P.RunModal();
+        if P.LookupMode() then Error('LookupMode is on');
+    end;
+    [Test] [HandlerFunctions('Failing')] procedure SelectionFilterAfterTheFailedRun()
+    var P: Page "CS Card"; R: Record "CS Row";
+    begin
+        Closes := false;
+        asserterror P.RunModal();
+        P.SetSelectionFilter(R);
+    end;
+    [ModalPageHandler] procedure Failing(var TP: TestPage "CS Card") begin if not Closes then Error('handler failed'); end;
+}
+"#;
+
+/// A Page variable a failed `RunModal` cleared builds its page at its next setting, so OnInit runs before the setting and the
+/// setting wins (assumption `modal-handler-error-close-outside-lookup`). `SetSelectionFilter` builds it too.
+#[test]
+fn a_setting_of_a_cleared_page_variable_applies_after_its_oninit() {
+    let o = outcomes_and_marks_in(CLEARED_ONINIT, "T");
+    assert_eq!(o.len(), 2);
+    for t in &o {
+        assert!(matches!(t.1, Outcome::Pass), "{o:?}");
+        assert!(t.2.contains(&Assumption::ModalHandlerErrorCloseOutsideLookup), "{o:?}");
+    }
+}

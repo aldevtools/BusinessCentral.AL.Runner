@@ -925,6 +925,7 @@ impl Session {
                 // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
                 if !args.is_empty() && !st.borrow().open {
                     if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
+                        self.build_cleared_for_setting(st)?;
                         st.borrow_mut().assign_caption(t.to_string(), true);
                         return Ok(Value::Null);
                     }
@@ -994,6 +995,7 @@ impl Session {
                     return match args.first() {
                         Some(v) => {
                             let on = ops::truthy(v)?;
+                            self.build_cleared_for_setting(st)?;
                             st.borrow_mut().editable_preset = Some(on);
                             Ok(Value::Null)
                         }
@@ -1065,6 +1067,7 @@ impl Session {
             PageMethod::LookupMode => match args.first() {
                 Some(v) => {
                     let on = ops::truthy(v)?;
+                    self.build_cleared_for_setting(st)?;
                     st.borrow_mut().set_lookup_mode(on);
                     Ok(Value::Null)
                 }

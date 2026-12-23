@@ -2917,17 +2917,7 @@ impl Session {
                 );
             }
             st.borrow_mut().modal = false;
-            if let Some(inst) = st.borrow().instance.clone() {
-                let object = st.borrow().object as usize;
-                if let Some(slot) = self.engine.program.objects[object].rec_slot {
-                    if let Value::Record(r) = inst.borrow().globals[slot].clone() {
-                        let initial = self.initial_fields(r.borrow().table as usize);
-                        let mut r = r.borrow_mut();
-                        r.fields = initial;
-                        r.filters.clear();
-                    }
-                }
-            }
+            self.blank_rec_after_close_in_handler(&st);
             let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
             return Err(error_code(
                 format!("The RunModal procedure could not close the page {id} as it has already been closed."),
