@@ -28,6 +28,21 @@ codeunit 79770 "NB HMP Tests"
             Error('got %1', Got);
     end;
 
+    // Opened once, before any other test opens this host (corpus PR 2620 FirstOpen_HostMovesPartToFirst): keep this test first.
+    [Test]
+    procedure OfcHostGetFirst_FirstOpen_Measured()
+    var
+        H: TestPage "NB HMP OFC Host First";
+        Got: Text;
+    begin
+        Initialize();
+        OfcLog.SetMode(OfcMode::FirstRow);
+        H.OpenView();
+        Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        CheckLog(Got, 'P:R1=Yes;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
+    end;
+
     [Test]
     procedure OfcHostGetFirst_OpenView_Measured()
     var
