@@ -679,6 +679,7 @@ impl Gate {
             | Gate::OtherRecordOptionCaptionFrom29
             | Gate::EmptyActionViewEveryRowFrom28
             | Gate::EmptyActionViewOneRowAgainFrom29
+            | Gate::RequestPageExtensionRecordTriggerOrderFrom28
             | Gate::ReportSaveAsXmlHeaderHasCompanyBlock => self.evidence_of_first_gates(),
             Gate::CallStackRunnerFramesGoneFrom28 => &[
                 Evidence(r#"corpus:"LT AG Cs Holder"/ExpectedRunnerFrames"#),
@@ -805,9 +806,6 @@ impl Gate {
                 Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed"#),
                 Evidence(r#"corpus:"LT Y Report Parts Tests""#),
             ],
-            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence(
-                r#"corpus:"LT AB Tests"/ReqPagePlainReportOkWithExtensionTriggers"#,
-            )],
             Gate::MetadataNotFoundNamesTheCallerFrom28 => &[
                 Evidence(r#"corpus:"LT T Validate Layout Tests"/Validate_Static_UnknownReport_Errors"#),
                 // The layout members and DefaultLayout for a missing report id, called from the test method.
@@ -954,6 +952,9 @@ impl Gate {
     /// The evidence of the first gates of `evidence` (split out to keep that function short).
     fn evidence_of_first_gates(self) -> &'static [Evidence] {
         match self {
+            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence(
+                r#"corpus:"LT AB Tests"/ReqPagePlainReportOkWithExtensionTriggers"#,
+            )],
             Gate::ReportSaveAsXmlHeaderHasCompanyBlock => &[
                 Evidence(r#"corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat"#),
                 Evidence(r#"corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat"#),
