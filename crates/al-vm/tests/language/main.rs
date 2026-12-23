@@ -80,6 +80,7 @@ mod erm_builtins;
 mod erm_builtins_2;
 mod erm_defects;
 mod error_finals_after_catch;
+mod error_raised_in_after_stop;
 mod errorcollect;
 mod errorcollect_internal;
 mod errorcollect_testfield;

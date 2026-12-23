@@ -1,0 +1,11 @@
+# key	entry
+NBLP Tests::Filter_BareName_RootAndDeeper	ASSUMED list-resources-filter-rules (corpus PR 2299)
+NBLP Tests::Filter_PartialPath	ASSUMED list-resources-filter-rules (corpus PR 2299)
+NBLP Tests::Filter_PathName_AlsoInLongerPath	ASSUMED list-resources-filter-rules (corpus PR 2299)
+NBLP Tests::Filter_RootName_AndItsPrefixName	ASSUMED list-resources-filter-rules (corpus PR 2299)
+NBLP Tests::Filter_StarExtension_GapInName	ASSUMED list-resources-filter-rules (corpus PR 2299)
+NBLP Tests::Filter_TrailingStarNeedsOneMore	ASSUMED list-resources-filter-rules (corpus PR 2299)
+NBLP Tests::Filter_Blank	ASSUMED list-resources-names-order (corpus PR 2299 measures the blank filter)
+NBLP Tests::Filter_UpperCaseStar	PINNED corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession
+NBLP Tests::Filter_QuestionMark	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
+NBLP Tests::Filter_WrongCaseStar	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession

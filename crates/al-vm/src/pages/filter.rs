@@ -297,7 +297,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Default::default();
+            s.window.clear();
             s.focus = None;
             s.focus_in_row = false;
         }
@@ -306,10 +306,14 @@ impl Session {
         let r = self.apply_tree_cut(st);
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
-        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`.
+        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`,
+        // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
+        // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false)
-        } else if set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)? {
+        } else if (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
+            || self.unlinked_part_view_lands_at_start(st)?
+        {
             st.borrow_mut().landed_from_view_start = true;
             let r = self.page_first_row_from(st, "-", false);
             let mut s = st.borrow_mut();
@@ -335,7 +339,10 @@ impl Session {
             // value on it (corpus:"LT FltNew Lands On New Line": OpenNew_*, OpenEdit_EmptyTable_*,
             // OpenEdit_FilterToEmptyResult_*, OpenEdit_FilterOnNonKeyField_*).
             let new_mode = st.borrow().mode == PageMode::New && self.has_source(st);
-            if new_mode || (st.borrow().new_line && self.is_list(st)) {
+            // A list whose landing held the error of OnNewRecord stands on the blank record and lands no second time
+            // (corpus PR 2401, BRY cells *_ErrorText_FilterFirst).
+            let held = st.borrow().no_row() == super::blank_record::NoRow::Held;
+            if new_mode || (st.borrow().new_line && self.is_list(st) && !held) {
                 if new_mode {
                     self.start_draft(st, false)?;
                     // The blank line of a list is read twice here too (corpus:"LT FltNew Lands On New Line":

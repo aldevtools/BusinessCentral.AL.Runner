@@ -13,6 +13,7 @@
 
 mod application_row;
 mod apps;
+mod company_row;
 
 /// The platform table Media Resources (`al_builtins::platform::REGISTRY`).
 pub(crate) const MEDIA_RESOURCES: u32 = 2_000_000_182;
@@ -54,8 +55,10 @@ pub(crate) mod seed;
 mod tenant_compose;
 mod tenant_media_row;
 mod windows_language_rows;
+pub(crate) use company_row::CompanyRow;
 pub(crate) use permissions::{
-    RawSet, inherent_attribute, object_grants, parse_guard, raw_sets, system_entry_level, table_inherent,
+    RawSet, first_inherent_property, inherent_attribute, inherent_text, object_grants, parse_guard, raw_sets,
+    system_entry_level, table_inherent,
 };
 pub(crate) use seed::SESSION_USER_FULL_NAME;
 
