@@ -7,8 +7,13 @@ table 50102 "TR Host"
         field(1; Id; Integer) { }
         field(2; Kind; Option) { OptionMembers = X,Y; }
         field(3; Ref; Code[20]) { }
+        field(4; Named; Code[20]) { TableRelation = "TR Target A".Code; }
     }
     keys { key(PK; Id) { Clustered = true; } }
+}
+tableextension 50110 "TR Host Named Ext" extends "TR Host"
+{
+    fields { modify(Named) { TableRelation = if (Kind = const(Y)) "TR Target B"; } }
 }
 tableextension 50103 "TR Host Ext" extends "TR Host"
 {
@@ -51,9 +56,9 @@ table 50106 "TR Trigger Host"
 }
 tableextension 50107 "TR Trigger Host Ext" extends "TR Trigger Host"
 {
-    fields { modify(Ref) { TableRelation = if (Kind = const(X)) "TR Trigger Target"; } }
+    fields { modify(Ref) { TableRelation = if (Kind = const(X)) "TR Target B"; } }
 }
 tableextension 50108 "TR Trigger Host Ext 2" extends "TR Trigger Host"
 {
-    fields { modify(Ref) { TableRelation = "TR Target B"; } }
+    fields { modify(Ref) { TableRelation = "TR Trigger Target"; } }
 }
