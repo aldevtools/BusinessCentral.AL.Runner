@@ -85,20 +85,25 @@ fn number_trim(s: &str) -> &str {
 /// A whole number as AsTime reads it: 0 is `0T`, and `n` is the time `n - 1` milliseconds after midnight.
 fn time_of(n: i64) -> Result<Value, Signal> {
     const MILLISECONDS_PER_DAY: i64 = 86_400_000;
-    measured();
     match n {
-        i64::MIN..0 => Err(error_code("The time is not valid.", "InvalidTime")),
-        0..=MILLISECONDS_PER_DAY => Ok(Value::Time(n)),
+        i64::MIN..0 => {
+            measured();
+            Err(error_code("The time is not valid.", "InvalidTime"))
+        }
+        0..=MILLISECONDS_PER_DAY => {
+            measured();
+            Ok(Value::Time(n))
+        }
         _ => unsupported("AsTime of a number past the last time of a day (not pinned)"),
     }
 }
 
 /// AsTime of a date or a date time: blank stays blank, any other raises.
 fn no_time(t: i64, to: &RtType) -> Result<Value, Signal> {
+    measured();
     if t == 0 {
         return Ok(Value::default_for(to));
     }
-    measured();
     Err(error_code("The time is not valid.", "InvalidTime"))
 }
 
@@ -109,9 +114,7 @@ fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
     match to {
         RtType::Integer => match trimmed.parse::<i32>() {
             Ok(n) => {
-                if trimmed.len() != text.len() || trimmed.starts_with('+') {
-                    measured();
-                }
+                measured();
                 Ok(Value::Integer(n))
             }
             Err(_) => Err(invalid("String", to)),
@@ -135,9 +138,6 @@ fn text_as(text: &str, to: &RtType, original: Value) -> Result<Value, Signal> {
         RtType::Decimal => {
             if whole {
                 if let Ok(d) = Decimal::from_str(trimmed) {
-                    if trimmed.len() != text.len() || trimmed.starts_with('+') {
-                        measured();
-                    }
                     return Ok(Value::Decimal(d));
                 }
             }
@@ -177,12 +177,10 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
         (Held::Temporal(_), RtType::Boolean) => Err(invalid("DateTime", to)),
         // A time has no date and a date or a date time no time, blank aside.
         (Held::Temporal(Value::Time(t)), RtType::Date) | (Held::Temporal(Value::DateTime(t)), RtType::Date) => {
+            measured();
             match t {
                 0 => Ok(Value::default_for(to)),
-                _ => {
-                    measured();
-                    Err(error_code("The date is not valid.", "DateInvalid"))
-                }
+                _ => Err(error_code("The date is not valid.", "DateInvalid")),
             }
         }
         (Held::Temporal(&Value::Date(t, _)), RtType::Time) => no_time(i64::from(t), to),
@@ -199,10 +197,7 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
             measured();
             Ok(Value::Integer(i32::from(b)))
         }
-        (Held::Boolean(b), RtType::Decimal) => {
-            measured();
-            Ok(Value::Decimal(Decimal::from(u8::from(b))))
-        }
+        (Held::Boolean(b), RtType::Decimal) => Ok(Value::Decimal(Decimal::from(u8::from(b)))),
         (Held::Boolean(b), RtType::Time) => time_of(i64::from(b)),
         (Held::Boolean(_), RtType::Date) => Err(invalid("Boolean", to)),
         (Held::Whole(source, _), RtType::Boolean) => Err(invalid(source, to)),
@@ -210,17 +205,18 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
         // A decimal is rounded to a whole number first, a half to the even neighbor (Dec25, Dec27, Dec35, DecNegative,
         // DecThousand).
         (Held::Decimal(d), RtType::Integer | RtType::Time) => {
-            let whole = d.round();
-            match (whole.to_i32(), to) {
-                (Some(n), RtType::Integer) => {
+            // A negative number that rounds to 0 is not measured.
+            let rounded = d.round();
+            match rounded.to_i32() {
+                Some(n) if n == 0 && d.is_sign_negative() && !d.is_zero() => ops::convert(v, to),
+                Some(n) if *to == RtType::Integer => {
                     if !d.is_integer() {
                         measured();
                     }
                     Ok(Value::Integer(n))
                 }
-                // A negative number that rounds to 0 is not measured.
-                (Some(n), _) if n != 0 || !d.is_sign_negative() || d.is_zero() => time_of(i64::from(n)),
-                _ => ops::convert(v, to),
+                Some(n) => time_of(i64::from(n)),
+                None => ops::convert(v, to),
             }
         }
         (Held::Decimal(_), RtType::Boolean | RtType::Date) => Err(invalid("Decimal", to)),
