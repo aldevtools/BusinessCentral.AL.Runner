@@ -1,6 +1,6 @@
 // The shapes next to GZipStream.Read and GZipStream.CopyTo(MemoryStream) (al-runner issue 10201): CopyTo(OutStream) as it was,
 // arrays from each place an array comes from, a Read next to CopyTo(OutStream), and every shape that refuses on purpose
-// (Refused_*: not run on main and on the head).
+// (Refused_*, at the end: not run on main and on the head).
 
 dotnet
 {
@@ -196,19 +196,6 @@ codeunit 78631 "Neighbors GZip Read Tests"
         Back.Data.CreateOutStream(OutS);
         G.CopyTo(OutS);
         Same(Format(Back.Data.HasValue()), Format(false));
-    end;
-
-    [Test]
-    procedure CompressingStream_CopyToOutStream()
-    var
-        Back: Record "Neighbors GZip Blob";
-        G: DotNet NgzGZipStream;
-        Mode: DotNet NgzCompressionMode;
-        OutS: OutStream;
-    begin
-        Back.Data.CreateOutStream(OutS);
-        G := G.GZipStream(OutS, Mode.Compress);
-        G.CopyTo(OutS);
     end;
 
     [Test]
@@ -474,5 +461,18 @@ codeunit 78631 "Neighbors GZip Read Tests"
         Open(Z, InS, G);
         M := M.MemoryStream();
         G.CopyTo(M, 1000);
+    end;
+
+    [Test]
+    procedure Refused_CompressingStream_CopyToOutStream()
+    var
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        Mode: DotNet NgzCompressionMode;
+        OutS: OutStream;
+    begin
+        Back.Data.CreateOutStream(OutS);
+        G := G.GZipStream(OutS, Mode.Compress);
+        G.CopyTo(OutS);
     end;
 }

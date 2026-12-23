@@ -1,5 +1,5 @@
 # key	entry
-Neighbors GZip Read Tests::CopyToOutStream_BufferSizes	PINNED corpus:"GZip DotNet Bad Trailer"/GZipDotNet_Size131073_Valid the copyto81920 cell; main marked gzip-decompress-shapes
+Neighbors GZip Read Tests::CopyToOutStream_BufferSizes	PINNED corpus:"GZip DotNet Bad Trailer"/GZipDotNet_Size131073_Valid (the copyto81920 cell; main marked gzip-decompress-shapes)
 Neighbors GZip Read Tests::Read_ArrayOfGetBytes	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Read_ArrayOfAMemoryStream	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Read_ArrayDotNetAlreadyHolds	ASSUMED gzip-read-content (corpus PR 2641)
@@ -9,3 +9,9 @@ Neighbors GZip Read Tests::CopyToOutStream_AfterRead	ASSUMED gzip-read-content (
 Neighbors GZip Read Tests::CopyToMemoryStream	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::CopyToMemoryStream_AfterALWrote	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Read_CompressingStream_Raises	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Refused_ALPositionBetweenReads	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
+Neighbors GZip Read Tests::Refused_BlobWrittenBeforeRead	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
+Neighbors GZip Read Tests::Refused_InStreamCreatedAgain	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
+Neighbors GZip Read Tests::Refused_FirstStreamAfterASecondRead	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
+Neighbors GZip Read Tests::Refused_TwoFaults	REFUSED DotNet GZipStream.Read with two faults in one call
+Neighbors GZip Read Tests::Refused_SecondCopyToMemoryStream	REFUSED a second CopyTo of a DotNet GZipStream
