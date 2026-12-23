@@ -393,9 +393,10 @@ fn run_login(
     // raised login can be replayed: a session whose login is not raised takes no key. A retry on a new session
     // (`Start::again`, `after_refusal`) takes its own key; the call that refused ends at `?` below unnoted, so only the
     // session that opens the company is checked or recorded.
-    let raises = || {
-        (session.test_object).is_some_and(|t| {
-            crate::login::raises(
+    // The test codeunit is read by content here: `login::decide`'s answer is a field of the key (`Key::login_raise`).
+    let raised = || {
+        (session.test_object_by_content()).and_then(|t| {
+            crate::login::raised(
                 &engine,
                 lowered,
                 t,
@@ -406,15 +407,16 @@ fn run_login(
     };
     // No key (a value with no comparable form, a row with no byte form): the session runs its login, counted below
     // when the login is raised.
-    let (key, no_key) = match (check || (flags.login_replay() && raises()))
-        .then(|| crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs))
+    let login_raise = (check || flags.login_replay()).then(raised).flatten();
+    let (key, no_key) = match (check || login_raise.is_some())
+        .then(|| crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs, login_raise))
     {
         Some(Ok(key)) => (Some(key), None),
         Some(Err(no_key)) => (None, Some(no_key)),
         None => (None, None),
     };
     let notes_code = observed || session.notes_code_run() || crate::profiling::active();
-    let perturbed = *perturb != crate::stability::Perturb::default() || scratch.clock_set;
+    let perturbed = *perturb != crate::stability::Perturb::default();
     let facts = crate::login_start::RunFacts {
         notes_code,
         perturbed,
@@ -480,7 +482,7 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     // (corpus PR 735, the file header of corpus:"LT SD Isol StartSession"): refused there, as no second session is modelled.
     session.hub_disabled = isolation == TestIsolation::Disabled;
     session.set_isolation_codeunit(isolation == TestIsolation::Codeunit);
-    session.test_object = Some(object);
+    session.enter_test_object(object);
 }
 
 /// Every test of the codeunit (`all`) not run, when the code that opens the company did not end (`not`). `--explain`:
@@ -699,7 +701,10 @@ fn call_test_onrun(
         if scratch.driver == TestDriver::BcLinux && !scratch.hub {
             s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
         } else {
-            s.call(object, on_run, instance, Vec::new())
+            // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (`numbers_taken.rs`).
+            s.at_sequence_site(al_vm::SequenceSite::OnRun, |s| {
+                s.call(object, on_run, instance, Vec::new())
+            })
         }
     })
 }
@@ -828,7 +833,7 @@ fn run_codeunit_inner(
     let company_open_marks = marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
-    let carried_from = carries.then(|| session.capture_baseline());
+    let carried_from = carries.then(|| (session.capture_baseline(), session.rollbacks_made()));
     // Under runner 130450 what the OnRun trigger writes reaches the later codeunits (`Scratch::onrun_carry`).
     let onrun_from = (scratch.onrun_carry && !execute).then(|| session.capture_baseline());
     let mut onrun_left: Option<Carried> = None;
@@ -1687,7 +1692,7 @@ fn not_run_after_panic(
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
-    start: al_vm::Baseline,
+    (start, rollbacks_at_start): (al_vm::Baseline, u64),
     runner_disabled: bool,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
@@ -1735,8 +1740,11 @@ fn carry_disabled(
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
-    // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
+    // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
+    // sequences of `disabled_unpinned`.
     let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
+    let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
+    let (unpinned, followed, from_tests) = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1747,6 +1755,7 @@ fn carry_disabled(
     let mut baseline = session.capture_baseline();
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
+    baseline.sequences_from_tests.extend(from_tests);
     let carried = Carried {
         baseline: Some(baseline),
         unknown: if unfinished.is_some() {
@@ -1758,12 +1767,13 @@ fn carry_disabled(
         unbounded,
         unfinished,
         storage_why,
-        unpinned: storage.clone(),
+        unpinned,
         storage,
         storage_by_reach: false,
         after_refused,
         as_started: false,
         hub_disabled: false,
+        followed,
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
 }
@@ -2152,6 +2162,10 @@ pub(crate) struct Carried {
     /// Every writer on the TestRunnerHub that the carry holds ran under RequiredTestIsolation = Disabled
     /// (`carry_after.rs` `writer_disabled`; set by `chain_walk.rs`).
     pub hub_disabled: bool,
+    /// The sequences (company, name) a codeunit of the carry inserted and that are followed by name: `storage` holds them
+    /// and `unpinned` does not (`numbers_taken.rs` `disabled_unpinned`). A later link that is not a known run and can take
+    /// a number of one makes it unpinned again (`carry_after.rs` `follow`). Empty: no rule reads it.
+    pub followed: BTreeSet<(String, String)>,
 }
 
 impl Carried {
@@ -2171,6 +2185,7 @@ impl Carried {
             after_refused: None,
             as_started: false,
             hub_disabled: false,
+            followed: BTreeSet::new(),
         }
     }
 }

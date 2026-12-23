@@ -18,6 +18,7 @@ use al_builtins::value::{RecordState, RtType, Value};
 use al_data::Store as _;
 use al_ir as ir;
 use rust_decimal::prelude::ToPrimitive;
+use state::row_block::{exceeds_a_load, fills_a_load, is_a_load, load_size};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -287,6 +288,7 @@ mod code_inserted_extra;
 mod code_inserted_joined_beside;
 mod code_inserted_joined_visible;
 mod code_inserted_literal_relation;
+mod code_inserted_literal_slots;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
 mod modal_close_save_error;
@@ -390,14 +392,18 @@ mod part_field_gate;
 mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_find_again_at_open;
+mod part_host_state;
 mod part_host_update;
 mod part_kept_view;
 mod part_kept_view_pins;
 mod part_open_pins;
+mod part_reads_again;
 mod part_refill_at_open;
 pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
+mod part_reload_reads;
+mod part_reload_two_parts;
 mod part_save_swallowed;
 mod part_update_left_view;
 mod part_visible_gate;
@@ -433,8 +439,8 @@ pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
-    ReadUpFromLast, SwallowedSave, UnreadEdges, Window, WindowRow, control_of, into_st, page_value, st_of,
-    test_control, test_control_by_id,
+    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
+    test_control_by_id,
 };
 
 impl Session {

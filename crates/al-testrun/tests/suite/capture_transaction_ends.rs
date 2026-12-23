@@ -41,7 +41,7 @@ fn run_all(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
 }
 
 /// Every result of a run of `objects` (with `TABLES`) with the capture `opts` names.
-fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
+pub(super) fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
     let code = [TABLES, objects].concat();
     let rt = CorpusRuntime::try_run_suites_with(
         vec![app("a", &[], code)],
@@ -63,19 +63,19 @@ fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResu
 }
 
 /// The values, the loops and the record events.
-const ALL: CaptureConfig = CaptureConfig {
+pub(super) const ALL: CaptureConfig = CaptureConfig {
     values: true,
     loops: true,
     events: true,
 };
 
 /// A codeunit `Sender` whose `OnRun` has the variables `vars` and the statements `body`, each line of `body` on its own line.
-fn sender(vars: &str, body: &str) -> String {
+pub(super) fn sender(vars: &str, body: &str) -> String {
     format!("codeunit 50200 Sender\n{{\n    trigger OnRun()\n    var {vars}\n    begin\n{body}\n    end;\n}}\n")
 }
 
 /// The result of the `OnRun` of `Sender` in `objects`.
-fn run_on_run(objects: &str) -> TestResult {
+pub(super) fn run_on_run(objects: &str) -> TestResult {
     let mut r = run_all(objects, true, RunOptions::default());
     assert_eq!(r.len(), 1, "{r:?}");
     r.remove(0)
@@ -88,7 +88,7 @@ fn run_test(objects: &str, name: &str, opts: RunOptions) -> TestResult {
     found.unwrap_or_else(|| panic!("no test {name}: {r:?}"))
 }
 
-fn events_of(r: &TestResult) -> &RecordEvents {
+pub(super) fn events_of(r: &TestResult) -> &RecordEvents {
     let c = r.captured.as_ref().expect("a capture");
     c.events.as_ref().expect("record events")
 }
@@ -121,7 +121,7 @@ fn timeline(r: &TestResult) -> Vec<String> {
 }
 
 /// The line of the one line of `objects` that holds `needle`, as the run numbers the lines of the app's file.
-fn line_in(objects: &str, needle: &str) -> u32 {
+pub(super) fn line_in(objects: &str, needle: &str) -> u32 {
     let code = [TABLES, objects].concat();
     let hits: Vec<usize> = (code.lines().enumerate())
         .filter(|(_, l)| l.contains(needle))
@@ -374,6 +374,30 @@ fn a_failing_isolated_subscriber_is_a_rollback_of_its_writes() {
         ["0 Insert Box[Int(1)]", "1 Rollback IsolatedSubscriber undone=[0]"]
     );
     assert_eq!(line_of(&r, &events_of(&r).ends[0]), line_in(&objects, "OnWork();"));
+}
+
+/// Corpus PR 2400 (merged, not pinned yet), TransactionEndShapes.al CommitThenError_RowsAfterTheEvent, through the assumption
+/// `isolated-subscriber-commit-kept`: the row an isolated subscriber committed stays, and its error undoes only the write
+/// after the Commit.
+#[test]
+fn a_failing_isolated_subscriber_keeps_what_it_committed() {
+    let body = "B.Id := 1; B.Insert(); Commit(); B.Id := 2; B.Insert(); Error('subscriber fails');";
+    let objects = isolated_event(body).replacen(
+        "begin\n        OnWork();",
+        "var Kept: Record Box;\n    begin\n        OnWork(); if not Kept.Get(1) then Error('row 1 is gone'); if Kept.Get(2) then Error('row 2 is there');",
+        1,
+    );
+    let r = run_on_run(&objects);
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        [
+            "0 Insert Box[Int(1)]",
+            "1 Commit Statement",
+            "2 Insert Box[Int(2)]",
+            "3 Rollback IsolatedSubscriber undone=[2]",
+        ]
+    );
 }
 
 /// corpus pin: al-language/codeunits/TestIsolatedEventSubscriberError.al:60 (asserted :69-71): an isolated subscriber that

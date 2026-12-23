@@ -3,9 +3,9 @@
 use al_builtins::native::Signal;
 
 const PROBES: &str = concat!(
-    include_str!("../../../../tests/neighbors/failed-insert-database-hooks/src/Probe.al"),
+    include_str!("../fixtures/failed-insert-database-hooks/Probe.al"),
     "\n",
-    include_str!("../../../../tests/neighbors/failed-insert-database-hooks/src/Controls.al"),
+    include_str!("../fixtures/failed-insert-database-hooks/Controls.al"),
 );
 
 fn assert_refused(probe: &str) {

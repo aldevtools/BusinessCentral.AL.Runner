@@ -9,7 +9,8 @@ corpus_bump_pr.py import ROLES. A new corpus CI job is one new row; a file no ro
 
 Per row: the JUnit file name, the corpus test app it reports, the oracle file name of a major (oracle/<major>/<file>),
 the suite of oracle.toml (None for the main oracle, the version's own `junit`), and the suite table a bump adds to a
-version that lacks it (None: the suite is already in oracle.toml, or it needs fields no bump can know).
+version that lacks it (None: the suite is already in oracle.toml, or it needs fields no bump can know; a function of the
+major where the corpus job differs by BC version).
 """
 import sys
 from collections import namedtuple
@@ -33,6 +34,24 @@ def _with_fixtures(job, why, fixture, names):
     dirs = "".join(f'  "corpus/tests/al-language-{fixture}-{n}",\n' for n in names.split())
     return (_PLAIN + f'# The corpus job "{job}" (corpus .github/workflows/ci.yml, `app_dirs`): {why}\n'
             + "extra_dirs = [\n" + dirs + "]\n")
+
+
+def _with_settings(job, settings, on_27=None):
+    """A plain suite whose corpus CI job runs BC with the service-tier settings `settings` (`server_settings`, the
+    job's text). `on_27`: BC 27's OData address, where the job gives that version another one."""
+    def table(major):
+        text = settings
+        if on_27 and major == "27":
+            text = text[:text.index("PublicODataBaseUrl=")] + "PublicODataBaseUrl=" + on_27
+        entries = "".join(f'  "{s}",\n' for s in text.split(";"))
+        return (_PLAIN + f'# The corpus job "{job}" (corpus .github/workflows/ci.yml, `server_settings`).\n'
+                + "server_settings = [\n" + entries + "]\n")
+    return table
+
+
+def _geturl(name, add):
+    """The row of a GetUrl job: its test app, suite and files are named after it."""
+    return Role(f"junit-al-language-{name}.xml", f"tests/al-language-{name}", f"junit-{name}.xml", name, add)
 
 
 ROLES = [
@@ -71,6 +90,33 @@ ROLES = [
     Role("junit-al-language-implied-app.xml", "tests/al-language-implied-app", "junit-implied-app.xml",
          "implied-app", _with_fixtures("BC Implied App", "it alone publishes the implied-dependency fixture apps.",
                                        "implied", "a b d e e4 c e5 p e5p h e6 e8 e2a e2b h4 p4")),
+    # The GetUrl jobs (corpus ci.yml jobs test-https-geturl, test-geturl-shapes-a, -b, -c, test-geturl-bounds and
+    # test-geturl-service-objects): what GetUrl builds depends on the service tier's public base addresses.
+    _geturl("https-geturl", _with_settings(
+        "BC HttpsUrls",
+        "PublicWebBaseUrl=https://web.example.com/BC/;PublicWinBaseUrl=https://win.example.com:8443/BC/;"
+        "PublicSOAPBaseUrl=https://soap.example.com:7047/BC/WS/;"
+        "PublicODataBaseUrl=https://odata.example.com:7048/BC/OData/")),
+    _geturl("https-geturl-shapes-a", _with_settings(
+        "BC GetUrl Shapes A",
+        "PublicWebBaseUrl=https://s-web.test:1/;PublicWinBaseUrl=https://s-win.test:79/BC/;"
+        "PublicSOAPBaseUrl=https://s-soap.test:9/BC;PublicODataBaseUrl=https://s-odata.test:43/BC")),
+    _geturl("https-geturl-shapes-b", _with_settings(
+        "BC GetUrl Shapes B",
+        "PublicWebBaseUrl=https://b..web.test/;PublicWinBaseUrl=https://win./BC/;"
+        "PublicSOAPBaseUrl=https://.soap.test/BC;PublicODataBaseUrl=https://odata.test../BC",
+        on_27="https://odata.test/BC")),
+    _geturl("https-geturl-shapes-c", _with_settings(
+        "BC GetUrl Shapes C",
+        "PublicWebBaseUrl=https://c-web.test./;PublicWinBaseUrl=https://c..win.test/BC/;"
+        "PublicSOAPBaseUrl=https://soap.test../BC;PublicODataBaseUrl=https://.odata.test/BC",
+        on_27="https://c-odata.test/BC")),
+    # A first label of 256 and 257 characters.
+    _geturl("https-geturl-bounds", _with_settings(
+        "BC GetUrl Bounds",
+        f"PublicWebBaseUrl=https://{'a' * 256}/;PublicWinBaseUrl=https://{'a' * 257}/;"
+        "PublicSOAPBaseUrl=https://1.2.3.256/;PublicODataBaseUrl=https://127.1/")),
+    _geturl("geturl-service-objects", _PLAIN),
 ]
 BY_XML = {r.xml: r for r in ROLES}
 BY_SUITE = {r.suite: r for r in ROLES if r.suite}
@@ -78,7 +124,8 @@ BY_SUITE = {r.suite: r for r in ROLES if r.suite}
 
 def suite_table(role, major, run, artifact):
     """The [[version.suite]] table a bump adds for `role` to the version of `major`."""
-    return role.add.format(name=role.suite, app=role.app, run=run, artifact=artifact, major=major, oracle=role.oracle)
+    add = role.add(major) if callable(role.add) else role.add
+    return add.format(name=role.suite, app=role.app, run=run, artifact=artifact, major=major, oracle=role.oracle)
 
 
 def label(role):

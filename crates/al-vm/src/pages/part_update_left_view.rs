@@ -23,9 +23,9 @@
 //! ListPart on a temporary table delete and insert its rows, each step ending with the part's `CurrPage.Update(false)`, and the
 //! test filters the part to one day before and after). In the cells the probe measured (`part_refill_pins.rs`), the calls a cell
 //! made after that filter answer from the rows it read, as main does, under assumption `part-left-view-test-filter`
-//! (pages/parts/PartRefillTestFilter.al, corpus PR 1474, merged, not pinned yet; its two-field key cell
+//! (pages/parts/PartRefillTestFilter.al, corpus PR 1474, pinned; its two-field key cell
 //! PartRefill_TypedKeyTriggerPartActionThenFilterFirst_FindsRefilledRow is in corpus PR 1475, merged; the styled part of al-runner
-//! issue 8704 in corpus PR 1534, open): `TestFilterReread` admits
+//! issue 8704 in corpus PR 1534, pinned): `TestFilterReread` admits
 //! each in turn (`measured_step_after_test_filter`), until a test call on another page. Every other call keeps the refusal.
 //!
 //! A part whose own `CurrPage.Update` was asked while its view no longer started with the rows the
@@ -182,11 +182,11 @@ impl Session {
         drop(s);
         let (held, short) = {
             let s = st.borrow();
-            if s.host.is_none() || !s.open || !s.window_from_start || s.window.is_empty() {
+            if s.host.is_none() || !s.open || !s.window.from_start || s.window.is_empty() {
                 return Ok(());
             }
             let keys: Vec<Vec<Value>> = s.window.iter().map(|w| w.key.clone()).collect();
-            (keys, s.window.len() < Self::WINDOW)
+            (keys, !s.window.holds_a_load())
         };
         if !self.has_source(st) || self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {
             return Ok(());
@@ -224,7 +224,7 @@ impl Session {
             let s = st.borrow();
             s.refresh.asked_by_update()
                 && s.open
-                && s.window_from_start
+                && s.window.from_start
                 && s.refresh.update_left_view().is_some_and(|held| {
                     held.len() == s.window.len()
                         && held.iter().zip(s.window.iter()).all(|(k, w)| Self::same_key(k, &w.key))
@@ -295,12 +295,12 @@ impl Session {
     ///   a single value (`Eq`) on the field `refill_cell` names (the part's own `Rec.Reset()` took any other);
     /// - exactly one row in that view: every cell had one there.
     ///
-    /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open) differ in one fact: the
+    /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, pinned) differ in one fact: the
     /// part's own `Refill` ends with `Rec.SetRange` on one value of the host's item after its `Rec.Reset()`, so their view holds
     /// that filter too (`Cell::code_filters`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
     /// Their tests also wrote the held row before the action (`writes_measured`): a code outside the test's filter into Component
     /// No. on the Card (:784, :809), `true` into Selected on the Select Card (:713, :738); every other cell made no write. The
-    /// header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, merged, not pinned yet)
+    /// header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, pinned)
     /// measured both states of that filter: its Propose action leaves `ShowData`'s `SetRange` (:514, :535), its Propose Host Update action none (:646,
     /// :689); and `true` into Selected (:556, :581, :624, :667). Each Card cell names, per route, the host steps measured to ask
     /// the Update that left the view (`Cell::routes`, `AskedBy`, read by `refill_cell`).

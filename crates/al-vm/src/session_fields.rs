@@ -94,8 +94,8 @@
 //!   `static CLOSED_PAGE`, `crates/al-builtins/src/sysenum.rs` `static LIST`, `crates/al-vm/src/auto_format_writer.rs`
 //!   `static EVENTS`, `crates/al-vm/src/platform/fields.rs` `static WHY`, `static PACKAGE_WHY`,
 //!   `crates/al-vm/src/platform/mod.rs` `static SHARED`, `crates/al-vm/src/refs.rs` `static C`,
-//!   `crates/al-vm/src/report_save/cells.rs` `static CELLS`: run (tables of the program and the platform, the same for
-//!   every session).
+//!   `crates/al-vm/src/report_save/cells.rs` `static CELLS`, `crates/al-vm/src/dotnet/graph_mock.rs` `static CLASSES`:
+//!   run (tables of the program and the platform, the same for every session).
 //!
 //! Every `Session` field in one class of one table (al-runner issue 8211): `plain`, `linked`,
 //! `fresh`, `refuse` (a new session's value, the predicate next to the field), `rest` (no code runs,
@@ -179,10 +179,10 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
-                // TestIsolation = Codeunit, and the Find method whose load runs (`records/blob_saves.rs`).
+                // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,
-                // The login replay key holds it in a field of its own (al-testrun `Key::test_codeunit`), not in the
-                // state lines, so the check can compare the logins of two test codeunits.
+                // The login replay key holds the codeunit only when the login read it (`StartKey::codeunit`, ADR-073
+                // amendment 2026-12-19), not in the state lines; `Key::test_codeunit` is a detail the lookup reads.
                 test_object [own_key_field],
                 // The run's one login a Disabled codeunit on the hub carried, and the login of the session runner 130450
                 // runs its codeunits in after it (`held_login.rs` `HeldLogins`): set by al-testrun `open_company` and
@@ -230,6 +230,9 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
+                background_unmeasured,
+                background_measured_at,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
@@ -278,6 +281,7 @@ macro_rules! session_fields {
                 tx_model => |s: &Session| s.tx_model == crate::TxModel::default(),
                 iso_min => |s: &Session| s.iso_min.as_new(),
                 runner_permission_step => |s: &Session| !s.runner_permission_step,
+                test_method_permissions => |s: &Session| s.test_method_permissions.is_none(),
                 runner_host => |s: &Session| s.runner_host.as_new(),
                 permission_roles => |s: &Session| s.permission_roles.is_empty(),
                 permissions => |s: &Session| s.permissions.is_none(),
