@@ -2127,8 +2127,8 @@ impl Session {
     /// low.after.VarName(first);high.after.VarName(first);`, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger; al-runner issue
     /// 7372), and on a StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with
     /// OpenEdit (corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenOk, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ControlWithoutOwnTrigger, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ExtensionControlsBeforeAndAfter, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenCancel, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_OpenEdit). The cells corpus PR
-    /// 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al, al-runner issue 9956) run through assumption
-    /// `ext-validate-variable-control-page-types` (`ext_validate_on_variable_assumed`). A part, and every other page type are
+    /// 1822 measures (corpus:"PAG ModVarPT Tests", pages/extensions/ModifyVariableControlPageTypes.al:635, al-runner issue 9956)
+    /// are served by `ext_validate_on_variable_assumed`. A part, and every other page type are
     /// not measured.
     fn ext_validate_on_variable_served(&self, st: &St, idx: usize, ty: &RtType) -> bool {
         let (page_type, modal) = {
@@ -2144,9 +2144,7 @@ impl Session {
             _ => match self.ext_validate_on_variable_assumed(st, idx, ty, page_type.as_ref()) {
                 Some(reads) => {
                     use al_builtins::assumptions::{Assumption, hit};
-                    hit(Assumption::ExtValidateVariableControlPageTypes)
-                        && (!reads.property || hit(Assumption::ExtValidateVariableControlAfterPropertyReads))
-                        && (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
+                    (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
                         && (!reads.load_part || hit(Assumption::ExtValidateVariableControlAfterLoadPartReads))
                 }
                 None => false,
@@ -2160,8 +2158,8 @@ impl Session {
     /// and outside a repeater, and the test made no other call on the page since it opened than reads and writes of such
     /// controls (`PageState::tree_calls`). The `Editable()` and `Visible()` reads of such a control are the cells of corpus PR
     /// 1917 (the tests ModifyVariableControl_AfterReads_* of the same file, al-runner issue 10254: one cell on every page type
-    /// and route below, the read control the other one or the one set; assumption
-    /// `ext-validate-variable-control-after-property-reads`). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
+    /// and route below, the read control the other one or the one set; pages/extensions/ModifyVariableControlPageTypes.al:1176
+    /// onwards). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
     /// column of the page's own ListPart are the cells of corpus PR 2006 (ModifyVariableControlPartReads.al, the tests
     /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
     /// assumption `ext-validate-variable-control-after-part-reads`). The
@@ -2233,7 +2231,6 @@ impl Session {
                 }
             });
         let reads = ReadsBefore {
-            property: s.tree_calls.iter().any(|c| c.part.is_none() && property_read(c)),
             part: part_probes.contains(&PartProbe::NoCodeParts),
             load_part: part_probes.contains(&PartProbe::LoadParts),
         };
@@ -2335,12 +2332,10 @@ impl Session {
     }
 }
 
-/// The reads a test made on the page before a SetValue that `Session::ext_validate_on_variable_assumed` serves: each kind runs
-/// through an assumption of its own.
+/// The reads a test made on the page before a SetValue that `Session::ext_validate_on_variable_assumed` serves that still run through
+/// an assumption, one field each.
 #[derive(Clone, Copy)]
 struct ReadsBefore {
-    /// `Editable()` or `Visible()` of the page's own control bound to a page variable (corpus PR 1917).
-    property: bool,
     /// `Editable()` or `Visible()` of a part or of a column of a part with no code (`part_read_measured`, corpus PR 2006).
     part: bool,
     /// `Editable()` or `Visible()` of a part of the load pages or of a column of their lines (`part_read_measured`, corpus PR
