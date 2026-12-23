@@ -1011,6 +1011,7 @@ mod tests {
                 "Report Metadata",
                 "Table Relations Metadata",
                 "Tenant Media",
+                "Tenant Media Set",
                 "XmlPort Metadata",
             ]
         );
