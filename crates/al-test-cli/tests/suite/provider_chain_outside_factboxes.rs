@@ -1,7 +1,6 @@
 //! A Provider chain whose Provider is declared in the FactBoxes area of the host page itself (crates/al-vm/src/pages/
-//! provider_hidden.rs `chain_outside_pinned_areas`, al-runner issue 7748). On a stored host whose Provider shows a row it runs;
-//! a new host stays refused, and so does a linked part other than a ListPart over a Provider that shows no row (every measured
-//! linked part is a ListPart).
+//! provider_hidden.rs `chain_outside_pinned_areas`, al-runner issue 7748). On a stored host it runs, also where the Provider
+//! shows no row: the linked part then shows none either (assumption provider-empty-shows-no-row). A new host stays refused.
 
 use al_testrun::Outcome;
 
@@ -64,7 +63,7 @@ codeunit 69976 C
         P.Close();
     end;
 
-    // A stored host whose Provider shows no row and whose linked part is a CardPart: refused.
+    // A stored host whose Provider shows no row: the linked CardPart shows none, although a row holds the blank value.
     [Test]
     procedure StoredHost_ProviderNoRow()
     var P: TestPage "PC Host";
@@ -103,11 +102,11 @@ fn a_stored_host_whose_provider_shows_a_row_runs() {
 }
 
 #[test]
-fn a_provider_that_shows_no_row_is_refused() {
-    match outcome("C", "StoredHost_ProviderNoRow") {
-        Outcome::NotRun(why) => assert!(why.contains("Provider part that shows no row"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+fn a_provider_that_shows_no_row_passes_no_row() {
+    assert_eq!(
+        outcome("C", "StoredHost_ProviderNoRow"),
+        Outcome::Fail("detail=".into())
+    );
 }
 
 #[test]
