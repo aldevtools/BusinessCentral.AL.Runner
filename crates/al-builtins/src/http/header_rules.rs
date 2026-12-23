@@ -64,6 +64,9 @@ const RESPONSE_NAMES: &[&str] = &[
     "WWW-Authenticate",
 ];
 
+/// The same for every header collection, text and SecretText (corpus PR 2558, http-secret-header-names).
+const COOKIE_NAMES: &[&str] = &["Cookie", "Set-Cookie"];
+
 /// The name a header is stored under. A known header written in another case than .NET's canonical form is stored canonically, in
 /// all 39 known names and on request, content and response headers (corpus:"LT Hdr198 Name Request",
 /// corpus:"LT Hdr198 Name Content", corpus:"LT Hdr198 Name Response": `keys=1:Accept-Charset`); a custom name keeps its first case (corpus:"LT Hdr198 Custom Names").
@@ -71,8 +74,8 @@ pub(super) fn stored_name(items: &[Header], name: &str, kind: HeaderKind) -> Res
     if let Some(h) = find(items, name) {
         return Ok(h.name.clone());
     }
-    let response = matches!(kind, HeaderKind::Response);
-    if let Some(known) = RESPONSE_NAMES.iter().find(|k| response && k.eq_ignore_ascii_case(name)) {
+    let response: &[&str] = if matches!(kind, HeaderKind::Response) { RESPONSE_NAMES } else { &[] };
+    if let Some(known) = COOKIE_NAMES.iter().chain(response).find(|k| k.eq_ignore_ascii_case(name)) {
         if *known != name {
             assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
         }

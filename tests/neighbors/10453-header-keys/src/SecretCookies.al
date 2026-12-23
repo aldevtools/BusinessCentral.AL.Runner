@@ -198,4 +198,38 @@ codeunit 96904 "HK Secret Cookies"
         H.Add('etag', '"a"');
         Error(State(H, 'Retry-After'));
     end;
+
+    [Test]
+    procedure TextCookieNameInLowerCaseOnEveryKind()
+    var
+        Request: HttpRequestMessage;
+        Content: HttpContent;
+        Client: HttpClient;
+        H: HttpHeaders;
+        Result: Text;
+    begin
+        Request.GetHeaders(H);
+        H.Add('cookie', 'a=1');
+        H.Add('SET-COOKIE', 'b=2');
+        Result := State(H, 'Cookie');
+        H := Client.DefaultRequestHeaders();
+        H.Add('cookie', 'a=1');
+        Result += ' | ' + State(H, 'Cookie');
+        Content.WriteFrom('x');
+        Content.GetHeaders(H);
+        H.Add('set-cookie', 'b=2');
+        Error(Result + ' | ' + State(H, 'Set-Cookie'));
+    end;
+
+    [Test]
+    procedure OtherRequestNameInLowerCaseKeepsItsCase()
+    var
+        Request: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        Request.GetHeaders(H);
+        H.Add('cookie2', 'a=1');
+        H.Add('x-cookie', 'b=2');
+        Error(State(H, 'Cookie2'));
+    end;
 }
