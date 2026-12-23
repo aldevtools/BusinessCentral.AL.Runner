@@ -1,0 +1,20 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-108510000003",
+  "name": "Neighbors xmlport-ns-10851 review r3",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 74500,
+      "to": 74999
+    },
+    {
+      "from": 69100,
+      "to": 69200
+    }
+  ],
+  "dependencies": []
+}

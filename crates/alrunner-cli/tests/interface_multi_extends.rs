@@ -1,6 +1,6 @@
 //! An interface that extends a list of interfaces (al-runner issue 9865). The fixture app is a list of shapes
 //! (two and three bases, a diamond, overloaded members of two bases, a list that mixes an interface with a derived one)
-//! that main refuses at the parse; the run is a clean pass, the corpus pins it (corpus pull request 1786). The shapes main compiles are the neighbor app `tests/neighbors/interface-multi-extends`.
+//! that main refuses at the parse; the run is a clean pass, the corpus pins it (corpus pull request 1786). The shapes main compiles are the neighbor app `interface-multi-extends` of runner PR 9874.
 
 mod support;
 
