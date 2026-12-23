@@ -204,12 +204,9 @@ impl Session {
         // In the company open a locking RecordRef.ReadIsolation read of an earlier subscriber leaves a write transaction
         // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
         if self.opening_company
-            && (self.tx.open.locks)
-                .first_unpinned_is(crate::state::UnpinnedLock::RecordRefReadIsolation)
+            && (self.tx.open.locks).first_unpinned_is(crate::state::UnpinnedLock::RecordRefReadIsolation)
         {
-            al_builtins::assumptions::assume(
-                al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction,
-            );
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
             return Ok(true);
         }
         // Only reads under a locking isolation set in an earlier transaction whose effect is pinned: no write transaction

@@ -347,15 +347,14 @@ fn after_lock(act: &str, event: &str, call: (&str, &str, &str)) -> String {
     let b = format!(
         "codeunit 50910 \"B\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", '{event}', '', false, false)] local procedure S() var R: Record Seen; {vars} begin R.Id := 10; {body} R.E := {answer}; R.Insert(); end; [TryFunction] local procedure TryRun() begin if Codeunit.Run(50905) then; end; }}"
     );
-    let all = opened(&[("A", &[], &format!("{LOG} {READER} {PORT} {a}"), true), ("B", &[0], &b, true)]);
+    let all = opened(&[
+        ("A", &[], &format!("{LOG} {READER} {PORT} {a}"), true),
+        ("B", &[0], &b, true),
+    ]);
     all.rsplit_terminator(';').next().unwrap_or("").to_string()
 }
 
-const RUN: (&str, &str, &str) = (
-    "Ran: Boolean;",
-    "Ran := TryRun();",
-    "Format(Ran, 0, 9)",
-);
+const RUN: (&str, &str, &str) = ("Ran: Boolean;", "Ran := TryRun();", "Format(Ran, 0, 9)");
 const SESSION: (&str, &str, &str) = (
     "Id: Integer; Ok: Boolean;",
     "Ok := StartSession(Id, 50905);",
