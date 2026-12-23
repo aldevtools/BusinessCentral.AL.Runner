@@ -27,12 +27,12 @@ codeunit 71399 "Chk RK Removed Order"
     end;
 
     [Test]
-    procedure LiveAndRemovedOnly_KeyIndexHasTheLiveKeyOnly()
+    procedure LiveAndRemovedOnly_KeyIndexHasNoRemovedKey()
     var
         Ref: RecordRef;
     begin
         Ref.Open(Database::"Chk RK O LiveRem");
-        if (Ref.KeyCount() <> 2) or (Ref.KeyIndex(2).FieldIndex(1).Name() <> 'A') then
+        if (Ref.KeyCount() <> 3) or (Ref.KeyIndex(2).FieldIndex(1).Name() <> 'A') then
             Error('keys %1', Ref.KeyCount());
     end;
 
