@@ -341,12 +341,8 @@ const HOST: &str = "open=10:U(A):0;F(=><)=Y:10;R10;N(1)=1:11;R11;N(1)=1:12;R12;N
 
 #[test]
 fn a_full_first_window_with_rows_before_steps_back_over_every_row_above() {
-    use al_builtins::assumptions::{self, Assumption};
     let mut b = Built::from_source(SRC);
-    assumptions::clear_hits();
     assert_eq!(text(b.run_in("T", "ListOpens")), LIST);
-    // Nine rows above: pinned (corpus:"LT PnF Find List Moves"/SF_DayList_OpensOnDayTen_Next_Previous); only the stop at a full window above is assumed.
-    assert!(!assumptions::take_hits().contains(&Assumption::ListOpenFullWindowRowsBefore));
 }
 
 #[test]

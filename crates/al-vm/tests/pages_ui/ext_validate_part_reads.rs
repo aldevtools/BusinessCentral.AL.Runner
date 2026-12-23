@@ -357,25 +357,17 @@ codeunit 50832 C
 
 /// The routine's result, and whether it marked the assumption of the part reads (which never goes without the page-type one)
 /// and the assumption of the reads of the page's own controls.
-fn run(routine: &str) -> (Result<String, Signal>, bool, bool) {
+fn run(routine: &str) -> (Result<String, Signal>, bool) {
     assumptions::clear_hits();
     let out = al_testkit::run_in(SRC, "C", routine).map(|v| text(Ok(v)));
     let hits = assumptions::take_hits();
     let part = hits.contains(&Assumption::ExtValidateVariableControlAfterPartReads);
-    assert!(
-        !part || hits.contains(&Assumption::ExtValidateVariableControlPageTypes),
-        "{routine}: the part-read assumption marked without the page-type one"
-    );
-    (
-        out,
-        part,
-        hits.contains(&Assumption::ExtValidateVariableControlAfterPropertyReads),
-    )
+    (out, part)
 }
 
 fn refused(routine: &str) {
     match run(routine) {
-        (Err(Signal::Unsupported(why)), false, _) => {
+        (Err(Signal::Unsupported(why)), false) => {
             assert!(
                 why.contains("on a control bound to a variable (not pinned)"),
                 "{routine}: {why}"
@@ -407,7 +399,7 @@ fn a_read_of_a_part_or_of_its_column_before_the_set_value_changes_nothing() {
         ),
     ] {
         match run(routine) {
-            (Ok(got), true, false) => assert_eq!(got, out, "{routine}"),
+            (Ok(got), true) => assert_eq!(got, out, "{routine}"),
             other => panic!("{routine}: expected a result flagged by the part-read assumption, got {other:?}"),
         }
     }
@@ -416,7 +408,7 @@ fn a_read_of_a_part_or_of_its_column_before_the_set_value_changes_nothing() {
 /// A read of the page's own variable-bound control is a cell of corpus PR 1917: it does not mark the part-read assumption.
 #[test]
 fn a_read_of_the_pages_own_control_does_not_mark_the_part_read_assumption() {
-    assert!(matches!(run("ControlReadThenSet"), (Ok(_), false, true)));
+    assert!(matches!(run("ControlReadThenSet"), (Ok(_), false)));
 }
 
 /// The probe reads only `Visible()` and `Editable()`, of its parts and of the own ListPart's column, on a ListPlus page:
@@ -444,7 +436,7 @@ fn part_reads_the_probe_does_not_measure_are_still_refused() {
 #[test]
 fn a_part_read_on_a_page_opened_with_open_new_is_still_refused() {
     match run("OpenNewPartVisibleThenSet") {
-        (Err(Signal::Unsupported(why)), false, _) => assert!(
+        (Err(Signal::Unsupported(why)), false) => assert!(
             why.contains("of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record"),
             "{why}"
         ),

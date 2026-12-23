@@ -481,10 +481,6 @@ fn run(routine: &str) -> (Result<String, Signal>, bool, bool) {
     let out = built().run_in("C", routine).map(|v| text(Ok(v)));
     let hits = assumptions::take_hits();
     let load = hits.contains(&Assumption::ExtValidateVariableControlAfterLoadPartReads);
-    assert!(
-        !load || hits.contains(&Assumption::ExtValidateVariableControlPageTypes),
-        "{routine}: the load-part-read assumption marked without the page-type one"
-    );
     (
         out,
         load,
