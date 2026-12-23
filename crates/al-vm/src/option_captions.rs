@@ -27,7 +27,10 @@ impl Session {
     pub(crate) fn option_caption_unit(&self, t: &al_data::TableDef, pos: usize) -> Result<Unit, String> {
         let source = |pinned| Ok(Unit { list: None, pinned });
         let objects = &self.engine.program.objects;
-        let Some(o) = objects.get(t.object as usize).filter(|o| o.kind == al_ir::ObjKind::Table) else {
+        let Some(o) = objects
+            .get(t.object as usize)
+            .filter(|o| o.kind == al_ir::ObjKind::Table)
+        else {
             return source(true);
         };
         let Some(field) = o.table.as_ref().and_then(|d| d.fields.get(pos)) else {
@@ -35,7 +38,10 @@ impl Session {
         };
         let modified = &field.option_caption_modified_by;
         if modified.len() > 1 || self.field_property(t, pos, "OptionCaptionML").is_some() {
-            return Ok(Unit { list: self.option_caption_of(t, pos)?, pinned: true });
+            return Ok(Unit {
+                list: self.option_caption_of(t, pos)?,
+                pinned: true,
+            });
         }
         let literal = self
             .field_property(t, pos, "OptionCaption")
@@ -55,17 +61,26 @@ impl Session {
         };
         if al_builtins::format::FormatCtx::language(self) != 1033 {
             if let Some(list) = self.app_translation(app, &xliff, &what)? {
-                return Ok(Unit { list: Some(list), pinned: plain });
+                return Ok(Unit {
+                    list: Some(list),
+                    pinned: plain,
+                });
             }
             if modifier.is_some() {
                 let (app, xliff) = base();
                 if let Some(list) = self.app_translation(app, &xliff, &what)? {
-                    return Ok(Unit { list: Some(list), pinned: false });
+                    return Ok(Unit {
+                        list: Some(list),
+                        pinned: false,
+                    });
                 }
             }
         }
         match self.enu_unit(app, &xliff) {
-            Some(list) => Ok(Unit { list: Some(list), pinned: false }),
+            Some(list) => Ok(Unit {
+                list: Some(list),
+                pinned: false,
+            }),
             None => source(plain),
         }
     }
@@ -101,7 +116,9 @@ impl Session {
     /// CaptionML, CaptionClass, no Caption, or a modified caption.
     pub(crate) fn filter_caption_unit(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
         let objects = &self.engine.program.objects;
-        let o = objects.get(t.object as usize).filter(|o| o.kind == al_ir::ObjKind::Table)?;
+        let o = objects
+            .get(t.object as usize)
+            .filter(|o| o.kind == al_ir::ObjKind::Table)?;
         let declares = |k| self.field_property(t, pos, k).is_some();
         if o.table.as_ref()?.fields.get(pos)?.caption_modified
             || !declares("Caption")
@@ -154,7 +171,10 @@ impl Session {
             None if self.field_property(&t, pos, "OptionCaption").is_none() => names.clone(),
             None => return Ok(None),
         };
-        Ok(Some(CaptionsInForce { texts, pinned: unit.pinned }))
+        Ok(Some(CaptionsInForce {
+            texts,
+            pinned: unit.pinned,
+        }))
     }
 
     /// The OptionCaption of field `pos` of `t` in the language in force: `Ok(None)` for the source captions (1033, no app

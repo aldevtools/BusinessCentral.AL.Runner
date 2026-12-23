@@ -49,10 +49,7 @@ impl Lowerer<'_> {
         node: &SyntaxNode,
         value: ir::Expr,
     ) -> L<ir::Expr> {
-        let measured_place = matches!(
-            place,
-            VariantPlace::DeclaredLocal | VariantPlace::Parameter
-        );
+        let measured_place = matches!(place, VariantPlace::DeclaredLocal | VariantPlace::Parameter);
         if !(measured_place && matches!(target, Ty::Variant) && node.kind() != SyntaxKind::ScopeExpr) {
             return Ok(value);
         }
