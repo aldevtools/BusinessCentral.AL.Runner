@@ -176,13 +176,12 @@ pub(crate) struct WriteCall {
     /// [`Session::note_write_call_touch`]): once it wrote it, the copy of a row follows Rec's view, not the caller's
     /// filters ([`Self::give_copy`]), and so does a copy given before ([`Self::follow_rec_view`]).
     row_view: Cell<RowView>,
-    /// At the call Rec held the version of its own Insert (`RecordState::version_entry`: `VersionHow::OwnInsert`, held by
-    /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error, and
-    /// no whole write went into it (`RecordState::fields_from_other`: no such cell has one).
-    /// Or the version of its own `Get` (`VersionHow::Get`), the other source the cells measure.
-    measured_source: bool,
-    /// [`Self::measured_source`] of its own `Insert`, or of a `Get` whose row Rec's primary key still names: the sources
-    /// after which BC runs a `Delete` without `DB:RecordChanged` (XRecNestedMatrix*, `DelT_*`, corpus PR 2483).
+    /// At the call Rec held a row version (`RecordState::version_entry`), whatever gave it: what
+    /// [`Session::modify_before_insert_write`] raises the SystemId error on.
+    held_at_call: bool,
+    /// At the call Rec held the version of its own `Insert`, or of its own `Get` whose row Rec's primary key still names,
+    /// and no whole write went into it (`RecordState::fields_from_other`): the sources after which BC runs a `Delete`
+    /// without `DB:RecordChanged` (XRecNestedMatrix*, `DelT_*`, corpus PR 2483).
     delete_source: bool,
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
@@ -1134,7 +1133,7 @@ impl Session {
                 shared: r.load.partial,
             }
         };
-        let (measured_source, delete_source) = {
+        let (held_at_call, delete_source) = {
             let r = rec.borrow();
             let own = r.version_entry.0.as_ref().filter(|e| {
                 matches!(
@@ -1147,7 +1146,7 @@ impl Session {
                 e.source.how == VersionHow::OwnInsert
                     || table.is_some_and(|t| same_key(&e.source.key, &t.primary_key(&r.fields)))
             };
-            (own.is_some(), own.is_some_and(deletes))
+            (r.version_entry.0.is_some(), own.is_some_and(deletes))
         };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
@@ -1161,7 +1160,7 @@ impl Session {
             xrec_copies: RefCell::default(),
             touched: Cell::new(false),
             row_view: Cell::new(row_view),
-            measured_source,
+            held_at_call,
             delete_source,
             insert_delete,
             after_whole_write: rec.borrow().fields_from_other,
@@ -1872,15 +1871,16 @@ impl Session {
     /// SystemId field." with code `19@1438`, also under `if ... then`
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
     /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
-    /// header there). The measured shape: Rec held the version of its own `Insert` (XRecRecMethodsSTests.al:43-66) or of
-    /// its own `Get` at the call, and the statement stands in one of the call's triggers itself
+    /// header there). The measured shape: Rec held a row version at the call, whatever gave it (`Get`, `Find`, its own
+    /// `Insert`, `Modify` or `Rename`, `:=` or `Copy` from another variable; also a `Delete` or `Init` after it), and the
+    /// statement stands in one of the call's triggers itself
     /// ([`Self::trigger_of_call_at`] at the newest frame), in the subscriber of the call's `OnBeforeInsertEvent`, or in
     /// the subscriber of an integration event a trigger of the call raised with Rec
-    /// ([`Self::integration_subscriber_runs`]). The `Get` source and the two subscribers: corpus PR 2483, not yet pinned,
-    /// XRecDefReadsInsertTests.Codeunit.al `InsertTrue_<place>_Modify*`, `InsertFalse_BeforeSub_Modify*`. Every other
-    /// source of the buffer (an own `Modify` or `Rename`, a fresh record: corpus PR 1829
-    /// XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`, `DB:RecordNotFound`) and every other frame (a procedure)
-    /// keeps main's answer.
+    /// ([`Self::integration_subscriber_runs`]). The sources: XRecRecMethodsSTests.al:43-66 (own `Insert`), and corpus PR
+    /// 2555, not yet pinned, XRecNestedMatrixSidActsSources*Tests.Codeunit.al `SidSources_*`. The two subscribers: corpus
+    /// PR 2483, not yet pinned, XRecDefReadsInsertTests.Codeunit.al `InsertTrue_<place>_Modify*`,
+    /// `InsertFalse_BeforeSub_Modify*`. A record with no version at the call (a fresh variable: corpus PR 1829
+    /// XRecMsTablesTests.al:1239-1262, `DB:RecordNotFound`) and every other frame (a procedure) keeps main's answer.
     ///
     /// What the code did to Rec since decides through those two ids: a read of a stored row (`Get`, `Find`) replaces
     /// both, `Init` and `Clear(Rec.SystemId)` leave no id, and the Modify takes the normal write path; a failed `Get`,
@@ -1899,7 +1899,7 @@ impl Session {
         };
         let raises = (self.write_calls.borrow().iter()).any(|c| {
             let open = c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get();
-            let Some(d) = d.filter(|_| open && c.measured_source && another_id) else {
+            let Some(d) = d.filter(|_| open && c.held_at_call && another_id) else {
                 return false;
             };
             let in_trigger = self.trigger_of_call_at(c, rec, d, Reader::ProcedureOrModify) == Some(d);

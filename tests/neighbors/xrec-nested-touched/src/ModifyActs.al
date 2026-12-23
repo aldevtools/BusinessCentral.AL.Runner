@@ -364,4 +364,103 @@ codeunit 50112 "XMA Tests"
     begin
         PresetInsert('taken', 'getex', 'already exists');
     end;
+
+    // The row version the record holds can come from any source (SidActs corpus cells, al-runner issue 6924).
+    local procedure SourceInsert(Source: Text; NewId: Boolean; WithId: Boolean; Expected: Text)
+    var
+        Row: Record "XMA Row";
+        Src: Record "XMA Row";
+        Other: Record "XMA Row";
+    begin
+        State.Arm('');
+        Other.DeleteAll();
+        State.Arm('');
+        Store('EX');
+        Store('OUT');
+        case Source of
+            'owninsert':
+                begin
+                    Row.K := 'FIRST';
+                    Row.Insert();
+                end;
+            'ownmodify':
+                begin
+                    Row.Get('OUT');
+                    Row.Modify();
+                end;
+            'ownrename':
+                begin
+                    Row.Get('OUT');
+                    Row.Rename('REN');
+                end;
+            'find':
+                begin
+                    Row.SetRange(K, 'OUT');
+                    Row.FindFirst();
+                    Row.Reset();
+                end;
+            'assign':
+                begin
+                    Src.Get('OUT');
+                    Row := Src;
+                end;
+        end;
+        Row.K := 'NEW';
+        Row.Val := 'buf';
+        if NewId then
+            Row.SystemId := CreateGuid();
+        State.Arm('modify');
+        asserterror
+        begin
+            if WithId then
+                Row.Insert(true, true)
+            else
+                Row.Insert(true);
+            if Other.Count() = 0 then;
+        end;
+        if StrPos(GetLastErrorText(), Expected) = 0 then
+            Error('OBS error %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure SourceOwnInsertKeptId_DoesNotExist()
+    begin
+        SourceInsert('owninsert', false, true, 'does not exist');
+    end;
+
+    [Test]
+    procedure SourceOwnInsertReplacedId_SystemId()
+    begin
+        SourceInsert('owninsert', false, false, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceOwnModifyNewId_SystemId()
+    begin
+        SourceInsert('ownmodify', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceOwnRenameReplacedId_SystemId()
+    begin
+        SourceInsert('ownrename', false, false, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceFindNewId_SystemId()
+    begin
+        SourceInsert('find', true, true, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceAssignReplacedId_SystemId()
+    begin
+        SourceInsert('assign', false, false, 'SystemId');
+    end;
+
+    [Test]
+    procedure SourceAssignKeptId_DoesNotExist()
+    begin
+        SourceInsert('assign', false, true, 'does not exist');
+    end;
 }
