@@ -289,10 +289,7 @@ codeunit 50108 "BVP Tools"
             'Range':
                 Row.SetRange(Status, Row.Status::Open);
             'CalcFields':
-                begin
-                    Row.CalcFields(Total);
-                    Reading += 'total=' + Format(Row.Total) + ' ';
-                end;
+                Row.CalcFields(Total);
             'Count':
                 Reading += 'count=' + Format(Row.Count()) + ' ';
             'Filters':
@@ -303,7 +300,11 @@ codeunit 50108 "BVP Tools"
                     Row.SetCurrentKey(Status, Name);
                 end;
         end;
-        Reading += 'copy ' + State(Row) + ' n=' + Format(Row.Count());
+        // The loaded state is read before the first field read of the copy (runner issue 11265).
+        Reading += 'copy ' + State(Row);
+        Reading += ' id=' + Format(Row.Id) + ' n=' + Format(Row.Count());
+        if Use = 'CalcFields' then
+            Reading += ' total=' + Format(Row.Total);
         if Row.FindFirst() then
             Reading += ' first=' + Format(Row.Id) + ' amount=' + Format(Row.Amount);
     end;
@@ -312,7 +313,7 @@ codeunit 50108 "BVP Tools"
     begin
         exit('iso=' + Format(Row.ReadIsolation()) + ' f={' + Row.GetFilters() + '} grp=' + Format(Row.FilterGroup())
             + ' key=' + Row.CurrentKey() + ' asc=' + Format(Row.Ascending()) + ' doc loaded=' + Format(Row.AreFieldsLoaded(Row.Doc))
-            + ' amount loaded=' + Format(Row.AreFieldsLoaded(Row.Amount)) + ' id=' + Format(Row.Id));
+            + ' amount loaded=' + Format(Row.AreFieldsLoaded(Row.Amount)));
     end;
 
     [IntegrationEvent(false, false)]
@@ -331,7 +332,8 @@ codeunit 50109 "BVP Subscriber"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"BVP Tools", 'OnBeforeUse', '', false, false)]
     local procedure BeforeUse(var Row: Record "BVP Row"; var Reading: Text)
     begin
-        Reading += 'event id=' + Format(Row.Id) + ' ';
+        // No field of Row is read here: the copy's state is read after the event.
+        Reading += 'event ';
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"BVP Tools", 'OnHandByValue', '', false, false)]
