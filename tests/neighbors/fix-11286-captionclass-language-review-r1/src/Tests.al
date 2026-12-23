@@ -29,6 +29,27 @@ codeunit 50301 "LT R1 Tests"
     end;
 
     [Test]
+    procedure CardOpen_Count_HiddenControl()
+    var
+        R: Record "LT R1 Row";
+        Aba: Record "LT R1 Aba";
+        B: Record "LT R1 Base Row";
+        Log: Codeunit "LT R1 Log";
+        P: TestPage "LT R1 Card";
+        E: TestPage "LT R1 Edit Card";
+        L: TestPage "LT R1 Sub List";
+        C: TestPage "LT R1 Count Card";
+        CL: TestPage "LT R1 Count List";
+        PC: TestPage "LT R1 Part Card";
+        Got: Text;
+    begin
+        Init();
+        GlobalLanguage(1033);
+        C.OpenView(); Got := Log.Get(); C.Close();
+        Check(Got, 'A;A;A;A;A;A;A;A;A;');
+    end;
+
+    [Test]
     procedure MlEmptyExpr_FieldCaption_1033()
     var
         R: Record "LT R1 Row";
@@ -297,29 +318,8 @@ codeunit 50301 "LT R1 Tests"
     begin
         Init();
         GlobalLanguage(1031);
-        L.OpenView(); Got := Log.Get(); L.Close();
-        Check(Got, 'list@1031;');
-    end;
-
-    [Test]
-    procedure CardOpen_Count_HiddenControl()
-    var
-        R: Record "LT R1 Row";
-        Aba: Record "LT R1 Aba";
-        B: Record "LT R1 Base Row";
-        Log: Codeunit "LT R1 Log";
-        P: TestPage "LT R1 Card";
-        E: TestPage "LT R1 Edit Card";
-        L: TestPage "LT R1 Sub List";
-        C: TestPage "LT R1 Count Card";
-        CL: TestPage "LT R1 Count List";
-        PC: TestPage "LT R1 Part Card";
-        Got: Text;
-    begin
-        Init();
-        GlobalLanguage(1033);
-        C.OpenView(); Got := Log.Get(); C.Close();
-        Check(Got, 'A;A;A;A;A;A;A;A;A;');
+        L.OpenView(); Got := Log.Get(); Got += L.Lst.Caption(); L.Close();
+        Check(Got, 'list@1031;answer list 1031');
     end;
 
     [Test]
