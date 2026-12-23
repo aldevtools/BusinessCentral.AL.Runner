@@ -51,7 +51,7 @@ fn service_name_measured(name: &str) -> bool {
 
 /// The object kind of an `ObjectType` member the probe measured with CompanyName(): page, report, query, table, codeunit and
 /// xmlport (cells page to xmlport).
-fn object_kind(object: Option<&str>) -> Option<ObjKind> {
+pub(super) fn object_kind(object: Option<&str>) -> Option<ObjKind> {
     match object {
         Some("Page") => Some(ObjKind::Page),
         Some("Report") => Some(ObjKind::Report),
@@ -95,7 +95,13 @@ impl Session {
         // A served call reads (and so marks) the client type; a kept one returns unmarked.
         let address = |session: &Self| {
             let kind = session.no_client_client_type();
-            session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len())
+            let client = if kind == "SOAP" {
+                super::Client::Soap
+            } else {
+                super::Client::OData
+            };
+            let base = session.url_base(client, kind)?;
+            super::service_address(&base, kind, &encode(&company.replace('\'', "''"))?, args.len())
         };
         Ok(Some(match answer {
             Answer::Main => return Ok(None),

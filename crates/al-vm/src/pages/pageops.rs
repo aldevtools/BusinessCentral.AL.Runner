@@ -1,6 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
-use crate::records::WholeWriter;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -72,6 +71,16 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let static_run = matches!(method, PageOp::PageRunStatic | PageOp::PageRunModalStatic);
+        self.outside_request_handler(static_run, |s| s.page_op_in_world(method, recv, args))
+    }
+
+    fn page_op_in_world(
+        &mut self,
+        method: PageOp,
+        recv: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
@@ -342,10 +351,10 @@ impl Session {
         }
     }
 
-    /// A call that only reads, on a page, a control or the filter, and runs no page code: a field's value (`field_read`; a
-    /// `Value` with an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable,
-    /// Enabled, Visible, HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded, the filter's
-    /// GetFilter and CurrentKey). Its answer does not depend on what a part shows, and it changes nothing.
+    /// A call that only reads, on a page or a control, and runs no page code: a field's value (`field_read`; a `Value` with
+    /// an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable, Enabled, Visible,
+    /// HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded). Its answer does not depend on
+    /// what a part shows, and it changes nothing. The filter's reads are `filter_read`.
     pub(super) fn method_only_reads(m: PageMethod) -> bool {
         Self::field_read(m)
             || matches!(
@@ -362,9 +371,12 @@ impl Session {
                     | PageMethod::ValidationErrorCount
                     | PageMethod::GetValidationError
                     | PageMethod::IsExpanded
-                    | PageMethod::GetFilter
-                    | PageMethod::CurrentKey
             )
+    }
+
+    /// A call on the test's filter that only reads it: `GetFilter`, `CurrentKey`.
+    pub(super) fn filter_read(m: PageMethod) -> bool {
+        matches!(m, PageMethod::GetFilter | PageMethod::CurrentKey)
     }
 
     /// A call that reads a field's value and changes nothing.
@@ -1073,13 +1085,13 @@ impl Session {
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
                         let rec = self.page_rec(st);
-                        rec.borrow_mut().fields = r.borrow().fields.clone();
+                        al_builtins::value::RecordState::copy_buffer(&rec, r);
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
                     }
                     let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
                     if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
-                        view.borrow_mut().fields = r.borrow().fields.clone();
+                        al_builtins::value::RecordState::copy_buffer(&view, r);
                         return Ok(Value::Null);
                     }
                     let copy = Rc::new(RefCell::new(r.borrow().clone()));
@@ -1214,8 +1226,7 @@ impl Session {
                     );
                 }
                 dst.borrow_mut().clear_filters();
-                let new = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWriter::Page);
+                self.replace_page_record(dst, &src);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).

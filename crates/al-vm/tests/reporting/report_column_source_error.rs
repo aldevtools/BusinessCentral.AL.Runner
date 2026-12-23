@@ -135,7 +135,7 @@ fn an_error_that_left_an_error_behavior_collect_procedure_is_refused() {
 
 // A `DB:` error that no cell measures, raised inside the call, keeps main's refusal: here the duplicate key of a Rename. (The
 // duplicate key of an Insert is queued by BC and raised after the column's call, `Rep_InsertExisting`: it does not pass here.)
-// The neighbor app tests/neighbors/report-column-errors-6924-review-r5 holds the others.
+// The neighbor app report-column-errors-6924-review-r5 of runner PR 11000 holds the others.
 #[test]
 fn a_database_error_no_cell_measures_is_refused() {
     refused(&failing("Row2.Id := 2; Row2.Insert(); Row2.Rename(1);"));

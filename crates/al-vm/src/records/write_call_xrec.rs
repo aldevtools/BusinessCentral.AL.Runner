@@ -43,17 +43,20 @@
 //!   the row ([`RowSubscribers`]).
 //!
 //! Entry points: `Session::open_write_call`, `Session::write_call_miss`, `Session::write_call_proc_xrec`,
-//! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`.
+//! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`. The chain from an
+//! extension's `OnAfterInsert` or `OnAfterDelete` through a codeunit: `ext_trigger_chain.rs`.
+
+mod ext_trigger_chain;
 
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, record_miss};
+use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss};
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
+use al_builtins::value::{LoadState, RecordState, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
 use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
@@ -99,6 +102,50 @@ fn follows_filters(rec: &Rec) -> bool {
 /// when it is dropped.
 pub(crate) type WriteCalls = Rc<RefCell<Vec<Rc<WriteCall>>>>;
 
+/// The one buffer of a call's xRec, fields and load state: every xRec the call hands out takes it ([`XrecBuffer::give`]),
+/// and an insert or delete trigger that returns leaves what its xRec holds in it ([`XrecBuffer::take`]), whether a read
+/// loaded a field into it or the trigger wrote it. It starts as the fields and the [`LoadState`] Rec had at the call.
+/// - A read loads into the trigger's xRec as `partial.rs` does for any record, and later triggers get the same buffer
+///   (corpus PR 2401 XRecLoadFieldsTests.Codeunit.al `Del_LoadA_Get` :387, all eight lines after the row is gone).
+/// - A field written to xRec, and Rec assigned to it, is read by every later trigger of the call, whichever trigger
+///   wrote it (an extension's before trigger, the table's own, an extension's after trigger), for a partial, whole,
+///   copied and fresh record; Rec keeps its own value (the 76 cells of al-runner PR 11106 review round 1, corpus PR 2478 and, for 16 of them, merged XRec tests).
+/// - A read in a copy of xRec loads the copy only (corpus PR 1864 XRecWholeTests.al `Row_LoadFields_DeleteTrue` :5000,
+///   `JustInTimeFieldLoad` at `OnAfterDelete`; that cell still fails here, because an unloaded field of Rec read in
+///   `OnAfterDelete` gives the value held before the delete, as on main).
+///
+/// Assumption `xrec-insert-delete-call`.
+struct XrecBuffer {
+    fields: Vec<Value>,
+    load: LoadState,
+    /// Rec's buffer was partial at the call, or a trigger left its xRec here: until then an xRec keeps the load state it
+    /// took from Rec when it was made, as on main.
+    shared: bool,
+}
+
+impl XrecBuffer {
+    /// Gives `x` this buffer. A read of `x` marks `xrec-insert-delete-call` where the fields differ from the ones it
+    /// held, or the load state of a partial buffer differs from the one it took from Rec just now.
+    fn give(&self, x: &mut RecordState) {
+        if !self.shared {
+            return;
+        }
+        let same_load = !self.load.partial || x.load.buffer == self.load.buffer;
+        if !(same_load && fields_identical(&x.fields, &self.fields)) {
+            x.buffer_assumption.get_or_insert(Assumption::XRecInsertDeleteCall);
+        }
+        x.fields = self.fields.clone().into();
+        x.load = self.load.clone();
+    }
+
+    /// Takes what `x` holds, with no comparison.
+    fn take(&mut self, x: &RecordState) {
+        self.fields = x.fields.to_vec();
+        self.load = x.load.clone();
+        self.shared = true;
+    }
+}
+
 /// One running call of the measured shape.
 pub(crate) struct WriteCall {
     /// The record handle the call runs on.
@@ -110,10 +157,14 @@ pub(crate) struct WriteCall {
     written: Cell<bool>,
     /// `Session::call_stack` length at the call.
     depth: usize,
-    /// Rec's fields at the call: the copy every xRec of the call holds.
+    /// Rec's fields at the call, for a row the row as read: what Rec is compared with. The xRecs hold [`Self::xrec`].
     fields: Vec<Value>,
+    /// The buffer of the call's xRecs ([`XrecBuffer`]), its one owner.
+    xrec: RefCell<XrecBuffer>,
     /// The xRecs handed out in the call ([`HandedXrec`]); entries of dropped xRecs leave at the next hand-out.
     xrecs: RefCell<Vec<HandedXrec>>,
+    /// By-value copies of xRecs of the call ([`Session::note_xrec_copy`]).
+    xrec_copies: RefCell<Vec<std::rc::Weak<RefCell<RecordState>>>>,
     /// A record method outside [`MEASURED_ACTS`], or a write of a whole record, ran on Rec since the call
     /// ([`Session::note_write_call_touch`]): the call answers as main does from then on, except for the view of its
     /// xRecs, which keeps following Rec ([`Session::pull_xrec_view`]).
@@ -139,6 +190,10 @@ pub(crate) struct WriteCall {
     /// One of the cell's record methods outside [`MEASURED_ACTS`] ran on Rec in the table's own trigger, by the code the
     /// cell lists, while `own_trigger_running`: the cell ran that code, so the Validate there still gets the copy; once the
     /// trigger returns it ends the measured shape as `touched` does ([`Self::own_trigger_returned`]).
+    /// No OnValidate wrote a field of the copy its Validate got ([`Session::note_validate_copy`]). BC shows such a write
+    /// in the trigger's xRec afterwards (neighbor cell `Direct_w`), which no copy does: the chain of
+    /// `ext_trigger_chain.rs` then keeps main's answer.
+    copies_as_given: Cell<bool>,
     cell_touched: Cell<bool>,
     /// What the `OnBeforeDeleteEvent` subscribers of a row did to Rec before the row's triggers ([`RowSubscribers`]).
     row_subscribers: Cell<RowSubscribers>,
@@ -207,7 +262,7 @@ enum RowView {
 
 /// Whether record method `method` on Rec (`None`: a whole record or another record's filters written into it) writes its
 /// view, the filters, the filter group, the key, the marks or the company a `DeleteAll` reads its next row through.
-fn writes_view(method: Option<RecordOp>) -> bool {
+pub(super) fn writes_view(method: Option<RecordOp>) -> bool {
     matches!(
         method,
         None | Some(
@@ -418,6 +473,8 @@ struct HandedXrec {
     /// For the xRec of the table's own trigger that holds the row as read in place of main's fields
     /// ([`WriteCall::row_as_read`]): main's.
     main: Option<MainXrec>,
+    /// It got the call's buffer ([`WriteCall::give_buffer`]).
+    buffer: bool,
 }
 
 /// Who reads the copy of a call through an xRec the call handed out ([`XrecReaders::serves`]).
@@ -646,6 +703,9 @@ impl WriteCall {
                 xs.fields = fields.to_vec().into();
             }
         }
+        let mut b = self.xrec.borrow_mut();
+        b.fields = fields.to_vec();
+        b.shared = true;
     }
 
     /// The table's own `OnInsert` or `OnDelete` returned: a record method of the cell that ran on Rec there now ends the
@@ -656,6 +716,39 @@ impl WriteCall {
         }
     }
 
+    /// Gives `x`, an xRec that holds the fields at the call or the buffer's, the call's buffer ([`XrecBuffer::give`]), and
+    /// says whether it did.
+    fn give_buffer(&self, x: &Rec) -> bool {
+        let b = self.xrec.borrow();
+        let mut xs = x.borrow_mut();
+        let given = self.holds_call_fields(&xs) || fields_identical(&xs.fields, &b.fields);
+        if given {
+            b.give(&mut xs);
+        }
+        given
+    }
+
+    /// An insert or delete trigger that got `x` returned: when `x` is an xRec the call gave its buffer, what it holds now
+    /// is the buffer every later xRec gets ([`XrecBuffer::take`]). Says whether it was.
+    pub(crate) fn trigger_returned(&self, x: &Rec) -> bool {
+        let handed = (self.xrecs.borrow().iter()).any(|h| h.buffer && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
+        if handed {
+            self.xrec.borrow_mut().take(&x.borrow());
+        }
+        handed
+    }
+
+    /// Whether `x` is an xRec the call gave its buffer, or a by-value copy of one.
+    fn is_xrec(&self, x: &Rec) -> bool {
+        (self.xrecs.borrow().iter()).any(|h| h.buffer && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
+            || (self.xrec_copies.borrow().iter()).any(|c| std::ptr::eq(c.as_ptr(), Rc::as_ptr(x)))
+    }
+
+    /// Whether `fields` are the fields of the call's xRec buffer.
+    pub(crate) fn xrec_holds(&self, fields: &[Value]) -> bool {
+        fields_identical(&self.xrec.borrow().fields, fields)
+    }
+
     /// Registers `x` for `readers`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
     fn register(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders) {
         self.register_as(x, rec, readers, false, None);
@@ -663,6 +756,7 @@ impl WriteCall {
 
     /// [`Self::register`], `row_copy` as [`HandedXrec::row_copy`], `main` as [`HandedXrec::main`].
     fn register_as(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders, row_copy: bool, main: Option<MainXrec>) {
+        let buffer = self.give_buffer(x);
         let own = FollowedView::of(&x.borrow());
         let mut h = HandedXrec {
             x: Rc::downgrade(x),
@@ -672,6 +766,7 @@ impl WriteCall {
             row_copy,
             readers,
             main,
+            buffer,
         };
         if h.follows
             && let Some(rec) = rec
@@ -773,6 +868,8 @@ impl WriteCall {
         xs.fields = self.fields.clone().into();
         if place == CopyPlace::Subscriber {
             xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            drop(xs);
+            self.give_buffer(x);
             return;
         }
         drop(xs);
@@ -818,7 +915,7 @@ pub(crate) fn outer_record_miss(
     delete_all: bool,
     statement: bool,
 ) -> Result<(), ExtXrecMiss> {
-    match record_miss(r, delete_all, statement || !r.fields_from_other, statement) {
+    match record_miss(r, delete_all, statement) {
         Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(r) => Ok(()),
         other => other,
     }
@@ -846,10 +943,39 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
 pub(crate) fn note_buffer_read(rec: &Rec) {
     if let Some(a) = rec.borrow().buffer_assumption {
         al_builtins::assumptions::assume(a);
+        super::page_insert_xrec::note_lent_read(a);
     }
 }
 
 impl Session {
+    /// `copy` was made by value from `source`.
+    pub(crate) fn note_xrec_copy(&self, source: &Rec, copy: &Rec) {
+        for c in self.write_calls.borrow().iter().filter(|c| c.is_xrec(source)) {
+            c.xrec_copies.borrow_mut().push(Rc::downgrade(copy));
+        }
+    }
+
+    /// Whether `x` is the xRec, or a by-value copy of it, of the innermost running call on a record of its table: the
+    /// call whose triggers the cells of a `Modify` through xRec run in (al-runner PR 11106 review round 2, cells
+    /// `C_S1_*_13`, `_14`, corpus PR 2478). The xRec of a call further out, used inside a nested call of the same table,
+    /// has no cell.
+    pub(crate) fn xrec_of_innermost_call(&self, x: &Rec) -> bool {
+        let table = table_of(x);
+        (self.write_calls.borrow().iter().rev())
+            .find(|c| c.rec.upgrade().is_some_and(|r| table_of(&r) == table))
+            .is_some_and(|c| c.is_xrec(x))
+    }
+
+    /// The measured insert or delete call that handed `x` out with its buffer (no copy of it), when that call is the
+    /// innermost running call on a record of its table.
+    pub(crate) fn call_of_buffer_xrec(&self, x: &Rec) -> Option<Rc<LiveCall>> {
+        let table = table_of(x);
+        let calls = self.write_calls.borrow();
+        let call = (calls.iter().rev()).find(|c| c.rec.upgrade().is_some_and(|r| table_of(&r) == table))?;
+        let handed = (call.xrecs.borrow().iter()).any(|h| h.buffer && std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
+        call.insert_delete.clone().filter(|_| handed)
+    }
+
     /// The call shape corpus PR 1912 measures, or the first fact of it that does not hold: a statement of AL code on a Record
     /// variable (`of_al`), outside a TryFunction, standing where `insert_delete_cells.rs` `Session::call_site_miss` admits, on a
     /// record (`caller`: for a row of a `DeleteAll`, the caller's) with the facts of `insert_delete_xrec.rs` `record_miss`.
@@ -977,6 +1103,14 @@ impl Session {
             CallScope::Row(_) => RowSubscribers::Running,
             CallScope::Statement => RowSubscribers::Returned { wrote: false },
         };
+        let xrec = {
+            let r = rec.borrow();
+            XrecBuffer {
+                fields: fields.clone(),
+                load: r.load.clone(),
+                shared: r.load.partial,
+            }
+        };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
             rec: Rc::downgrade(rec),
@@ -984,7 +1118,9 @@ impl Session {
             written: Cell::new(false),
             depth: self.call_stack.len(),
             fields,
+            xrec: RefCell::new(xrec),
             xrecs: RefCell::new(Vec::new()),
+            xrec_copies: RefCell::default(),
             touched: Cell::new(false),
             row_view: Cell::new(row_view),
             after_own_insert: {
@@ -998,6 +1134,7 @@ impl Session {
             own_trigger,
             own_trigger_running: Cell::new(false),
             cell_touched: Cell::new(false),
+            copies_as_given: Cell::new(true),
             row_subscribers: Cell::new(row_subscribers),
         });
         // A subscriber outside Microsoft's apps on a row the SB cells do not measure: the row keeps main's answer from
@@ -1177,6 +1314,18 @@ impl Session {
             .map(|t| (call, t))
     }
 
+    /// The frame that frame `d` runs under on its record instance: `d` itself when it is a trigger, else the first trigger
+    /// below it that the frames between reach by unqualified calls (each a procedure on the same instance), no deeper
+    /// than `floor`.
+    fn caller_on_instance(&self, d: usize, floor: usize) -> usize {
+        let instance = self.call_stack[d].instance;
+        let mut t = d;
+        while t > floor && !self.routine_at(t).1.is_trigger && std::ptr::eq(self.call_stack[t - 1].instance, instance) {
+            t -= 1;
+        }
+        t
+    }
+
     /// The frame of the trigger when frame `d` runs, on an instance whose Rec is `rc` and whose xRec is an xRec the call
     /// handed that trigger for `reader` ([`XrecReaders::serves`]):
     /// - a table-level trigger of `call`'s kind (OnBefore, On and OnAfter of the operation) of the table of `rc` or of one of
@@ -1194,13 +1343,7 @@ impl Session {
             return None;
         }
         let instance = self.call_stack[d].instance;
-        let mut t = d;
-        while t > call.depth
-            && !self.routine_at(t).1.is_trigger
-            && std::ptr::eq(self.call_stack[t - 1].instance, instance)
-        {
-            t -= 1;
-        }
+        let t = self.caller_on_instance(d, call.depth);
         let (_, r) = self.routine_at(t);
         let names = match call.kind {
             CallKind::Insert => ["OnBeforeInsert", "OnInsert", "OnAfterInsert"],

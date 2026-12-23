@@ -35,7 +35,7 @@
 //! - the part keeps its view at such an Update, asked from a host control's OnValidate or a host action (`keep_part_view`,
 //!   by `pageops.rs` `ask_update_refresh`);
 //! - after a host field's OnValidate, the host's refresh applies the link to its parts again
-//!   (`link_again_after_host_validate`, by `controls.rs` `refresh_after_validate`), under assumption
+//!   (`part_reads_again.rs` `relink_parts_after_validate`), under assumption
 //!   `part-link-again-after-host-refill` on the logging cards' pages and route;
 //! - a test call that types into the part, filters it or runs its action marks what it holds as touched, since the last keep
 //!   and since the open; the part's own moves and reads leave it untouched (`note_kept_view_touch`, by `dirty_step.rs`). A
@@ -133,29 +133,12 @@ impl Session {
     /// for values typed into it before its first keep (`SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill`,
     /// `SetTwice_LogPlainCard_PartLinkValueFirst_LogsSecondRefill`; over the part without the Update no such write is
     /// measured); elsewhere main's path, where the link stays cleared until the host moves.
-    pub(super) fn link_again_after_host_validate(&mut self, host: &St) -> Result<(), Signal> {
-        if host.borrow().host.is_some() || self.host_move_running.is_some() {
-            return Ok(());
-        }
-        let parts = host.borrow().parts.clone();
-        for (idx, child) in parts {
-            let due = {
-                let c = child.borrow();
-                let kept = &c.part_kept_view;
-                c.open && kept.opened().is_some() && kept.host_unmoved() && kept.untouched_since_open_but_early_writes()
-            };
-            if due {
-                self.link_again(host, idx, &child)?;
-            }
-        }
-        Ok(())
-    }
-
+    ///
     /// Part `child` (control `idx` of `host`) applies the link of the host's row again, on the logging cards' pages and route.
     /// Over the part whose refill runs no `CurrPage.Update`, which kept no view, the part's filters outside the link go back
     /// to the view it opened with first (`SetTwice_QuietLogCard_RefillOnI1_LogsSecondRefill`
     /// `set2:VAL(I1);RF(I1)[g4=I1,g0=]`, against `SetTwice_LogPlainCard_RefillOnI1_LogsSecondRefill` `[g4=I1,g0=I1]` with it).
-    fn link_again(&mut self, host: &St, idx: usize, child: &St) -> Result<(), Signal> {
+    pub(super) fn link_again(&mut self, host: &St, idx: usize, child: &St) -> Result<(), Signal> {
         let (cells, quiet_cells) = self.log_cells(host);
         if !Self::trapped_route(host) {
             return Ok(());
