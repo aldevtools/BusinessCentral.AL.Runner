@@ -1,0 +1,2 @@
+# A report output of an earlier session: files/nb-sl-earlier.html holds a placeholder Html header.
+--files-dir files

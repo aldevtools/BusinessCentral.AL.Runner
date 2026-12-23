@@ -96,7 +96,7 @@ codeunit 77205 "NB SL Refused Tests"
         Check('x', Signs(InS));
     end;
 
-    // The file is written by "NB SL Earlier", a test codeunit of an earlier session of the run.
+    // No session of this run wrote the file (flags.txt).
     [Test]
     procedure Refused_CopyOfAnEarlierSessionsFile()
     var
@@ -106,7 +106,7 @@ codeunit 77205 "NB SL Refused Tests"
         InS: InStream;
         OutS: OutStream;
     begin
-        F.Open('nb-sl-earlier.pdf');
+        F.Open('nb-sl-earlier.html');
         F.CreateInStream(FromFile);
         Row.Data.CreateOutStream(OutS);
         CopyStream(OutS, FromFile);
