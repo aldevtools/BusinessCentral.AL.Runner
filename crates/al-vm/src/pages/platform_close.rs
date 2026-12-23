@@ -33,6 +33,8 @@ pub enum VariableForm {
     Registered,
     /// The form is gone; the next use makes a new one.
     Released,
+    /// A use after the release made the new form; the variable has not run since.
+    Renewed,
 }
 
 impl Session {
@@ -73,10 +75,20 @@ impl Session {
         Ok(())
     }
 
-    /// A use of `st` makes a new form: whether the last run released the old one.
+    /// A use of `st` makes a new form: whether the last run released the old one and no use has made one since.
     pub(crate) fn take_released_form(&self, st: &St) -> bool {
         let mut s = st.borrow_mut();
         let released = s.variable_form == VariableForm::Released;
+        if released {
+            s.variable_form = VariableForm::Renewed;
+        }
+        released
+    }
+
+    /// The next run of `st`: whether the run before it released the form.
+    pub(super) fn run_after_release(&self, st: &St) -> bool {
+        let mut s = st.borrow_mut();
+        let released = matches!(s.variable_form, VariableForm::Released | VariableForm::Renewed);
         if released {
             s.variable_form = VariableForm::Own;
         }

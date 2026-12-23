@@ -2644,7 +2644,7 @@ impl Session {
         // corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable `IOIO`); a second RunModal does not
         // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
-        let released = self.take_released_form(&st);
+        let released = self.run_after_release(&st);
         let last = st.borrow_mut().last_run_modal.replace(modal);
         if let (false, Some(last)) = (trapped, last) {
             if last != modal {
@@ -2672,7 +2672,7 @@ impl Session {
                         );
                     }
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
-                } else {
+                } else if !released {
                     st.borrow_mut().inited = false;
                 }
             }
