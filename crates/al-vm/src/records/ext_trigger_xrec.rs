@@ -340,7 +340,8 @@ impl Session {
             match by {
                 WatchedBy::InsertDeleteCall(cell, view) => {
                     let kept = view_only || read || cell.measured(method);
-                    let one_view = method.is_some_and(|m| view.method_on_rec(m, kept));
+                    let at_rest = self.shared_views.at_rest();
+                    let one_view = method.is_some_and(|m| view.method_on_rec(m, kept, at_rest));
                     if !kept && !one_view {
                         touched.set(true);
                     }

@@ -263,8 +263,8 @@ impl ViewTouch {
     }
 
     /// `method` ran on Rec; `kept` when the call stays measured without the one view. Returns whether the one view
-    /// keeps it measured.
-    pub(crate) fn method_on_rec(&self, method: RecordOp, kept: bool) -> bool {
+    /// keeps it measured, never while the views are not `at_rest` ([`SharedViews::at_rest`]).
+    pub(crate) fn method_on_rec(&self, method: RecordOp, kept: bool, at_rest: bool) -> bool {
         if FIELDS_PINNED_ACTS.contains(&method) {
             if self.writers.get() == ViewWriters::None {
                 self.writers.set(ViewWriters::FieldsPinned);
@@ -272,7 +272,7 @@ impl ViewTouch {
         } else if view_writer(method) {
             self.writers.set(ViewWriters::Other);
         }
-        let one_view = !self.rows && one_view_method(method);
+        let one_view = at_rest && !self.rows && one_view_method(method);
         if one_view && !kept {
             self.touched.set(true);
         }

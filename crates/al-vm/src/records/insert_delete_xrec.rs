@@ -1245,7 +1245,8 @@ impl Session {
         // runs as on main.
         let order_on_read = live.xrec_named && !live.placement_pinned && self.same_app_code_order_assumed(t, name);
         for (o, r) in self.ext_triggers_in_order(t, name) {
-            let miss = Self::call_miss_now(live, rec).or_else(|miss| Self::one_view_call(live, miss));
+            let at_rest = self.shared_views.at_rest();
+            let miss = Self::call_miss_now(live, rec).or_else(|miss| Self::one_view_call(live, miss, at_rest));
             let measured = miss.is_ok();
             let x = if measured {
                 call.xrec(rec)
@@ -1285,9 +1286,9 @@ impl Session {
     /// A single statement's call whose only miss is `ViewChanged`: Rec's view changed since the call and nothing else
     /// did. The extension trigger's xRec is the call's, with Rec's view now (`xrec-rec-one-view`: the cells of every
     /// extension trigger after a write of the view through Rec or xRec in an earlier one). A row of a `DeleteAll` keeps
-    /// the miss.
-    fn one_view_call(live: &LiveCall, miss: ExtXrecMiss) -> Result<(), ExtXrecMiss> {
-        if live.statement && miss == ExtXrecMiss::ViewChanged {
+    /// the miss, and so does a statement that runs while the views are not `at_rest` (`SharedViews::at_rest`).
+    fn one_view_call(live: &LiveCall, miss: ExtXrecMiss, at_rest: bool) -> Result<(), ExtXrecMiss> {
+        if at_rest && live.statement && miss == ExtXrecMiss::ViewChanged {
             live.view_touched.view_changed();
             Ok(())
         } else {
