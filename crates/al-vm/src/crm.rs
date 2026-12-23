@@ -18,7 +18,7 @@
 //! A `TableType = CRM` table through the `@@test@@` table connection: one `MemStore` per registered
 //! registration (`Session::crm_stores`), `store_for` routes a CRM record to the store of the one it was opened
 //! under, `crm_method_check` refuses the methods and write shapes the corpus does not pin, a rollback
-//! after a write makes the rows refuse (ADR-027 row 15). Entry points: `connection_check`,
+//! after a write leaves the rows alone or makes them refuse (`AfterWrite`; ADR-027 row 15). Entry points: `connection_check`,
 //! `crm_method_check`, `crm_registration_of`.
 
 use crate::Session;
@@ -41,8 +41,20 @@ pub(crate) struct CrmStore {
     uncommitted: bool,
     /// A write since the connection was registered.
     written: bool,
-    /// A rollback came after a write: whether it took the write back is not pinned.
-    after_rollback: bool,
+    /// What came after a write.
+    after: AfterWrite,
+}
+
+/// The rollback that came after a write to a connection's rows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum AfterWrite {
+    #[default]
+    Nothing,
+    /// That of a caught error or of a failing `Codeunit.Run`: the rows stay as written (the ThenError and InFailing tests of corpus PR
+    /// 2598, CrmRecordRowsAfterMove.al).
+    Kept,
+    /// Any other one, or a checkpoint put back: whether it took the write back is not pinned.
+    Unpinned,
 }
 
 impl Default for CrmStore {
@@ -51,7 +63,7 @@ impl Default for CrmStore {
             store: MemStore::default().as_table_connection(),
             uncommitted: false,
             written: false,
-            after_rollback: false,
+            after: AfterWrite::Nothing,
         }
     }
 }
@@ -133,15 +145,9 @@ impl Session {
                     store,
                     uncommitted,
                     written,
-                    after_rollback,
+                    after,
                 } = s;
-                (
-                    name_of(r),
-                    store.change_counter(),
-                    *uncommitted,
-                    *written,
-                    *after_rollback,
-                )
+                (name_of(r), store.change_counter(), *uncommitted, *written, *after)
             })
             .collect();
         stores.sort_unstable();
@@ -225,13 +231,17 @@ impl Session {
         let store = self
             .crm_registration_of(rec)
             .and_then(|id| self.crm_stores.stores.get(&id));
-        if store.is_some_and(|(_, s)| s.after_rollback) {
-            return unsupported(
+        match store.map(|(_, s)| s.after) {
+            Some(AfterWrite::Unpinned) => unsupported(
                 "a TableType = CRM table after a rollback that came after a write to its table connection (whether the \
                  rollback takes the write back is not pinned)",
-            );
+            ),
+            Some(AfterWrite::Kept) => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
+                Ok(())
+            }
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     /// The first use of `rec`: it belongs to the default connection from now on.
@@ -266,9 +276,9 @@ impl Session {
 
     /// The connection check of a method of a record, called on the record or on a RecordRef or FieldRef of it. An open record runs the ones
     /// that only use its buffer, its filters, its marks or the table's definition without a connection (C2 to C6, C8 to C10, C19 to C22, C24
-    /// and C25, and B12, of corpus PR 2581; the M and S cells of corpus PR 2590, CrmRecordRefMoves.al). The methods that read or write
+    /// and C25, and B12, of corpus PR 2581; the tests with Bound in the name of corpus PR 2590, CrmRecordRefMoves.al). The methods that read or write
     /// rows run too, on the rows of the connection the record was opened under (C11 to C16, C18 and G1 to G12). `Validate`, `Modify` and
-    /// `Rename` need a default connection (C7, C17, G10 and G11), and use the record's own all the same (the Write cells of corpus PR
+    /// `Rename` need a default connection (C7, C17, G10 and G11), and use the record's own all the same (the BoundA tests of corpus PR
     /// 2598, CrmRecordRowsAfterMove.al).
     pub(crate) fn method_connection_check(&self, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
         match method {
@@ -312,6 +322,7 @@ impl Session {
             | RecordOp::SetLoadFields => self.buffer_connection_check(rec),
             RecordOp::IsEmpty
             | RecordOp::Count
+            | RecordOp::Find
             | RecordOp::FindFirst
             | RecordOp::FindLast
             | RecordOp::FindSet
@@ -328,7 +339,7 @@ impl Session {
     }
 
     /// The connection check for the other record of a method that takes one: the source of `CopyFilters` and the target of `CopyFilter`
-    /// are opened like the receiver (the CopyFilters and CopyFilter cells of corpus PR 2590). `Copy` and `TransferFields` open theirs
+    /// are opened like the receiver (the Record_CopyFilters and Record_CopyFilter tests of corpus PR 2590). `Copy` and `TransferFields` open theirs
     /// where they read it.
     pub(crate) fn other_record_connection_check(&self, method: RecordOp, args: &[Value]) -> Result<(), Signal> {
         let other = match method {
@@ -423,7 +434,7 @@ impl Session {
         if let (Some(ret), Err(Signal::Exit(Some(Value::Record(rc))))) = (&r.ret, &ended) {
             self.move_connection_check(rc, ret)?;
             if is_stored_crm(rc) {
-                // A record of its own, which belongs to the default connection (Move_ExitResult of corpus PR 2598).
+                // A record of its own, which belongs to the default connection (Record_Exit_Bound of corpus PR 2598).
                 let result = rc.borrow().copy_as_new_variable();
                 return Err(Signal::Exit(Some(Value::Record(Rc::new(RefCell::new(result))))));
             }
@@ -465,6 +476,11 @@ impl Session {
             | RecordOp::SetRange
             | RecordOp::SetFilter
             | RecordOp::Ascending => return Ok(()),
+            // Record_Find_NoConnection_Runs of corpus PR 2598; no other form is measured.
+            RecordOp::Find if matches!(args, [Value::Text(w)] if w.as_str() == "-") => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
+                return Ok(());
+            }
             // A stored or a temporary source (the Copy_*_Conn_* cells of corpus PR 2581).
             RecordOp::Copy => {
                 assume(Assumption::RecordRefGetTableCrmConnection);
@@ -495,7 +511,7 @@ impl Session {
             | RecordOp::SetRecFilter
             | RecordOp::RecordId => return Ok(()),
             RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::DeleteAll | RecordOp::Rename => {}
-            // With and without a connection (the S and SC cells of corpus PR 2590).
+            // With and without a connection (the Record tests with Bound and Connected in the name of corpus PR 2590).
             RecordOp::GetView
             | RecordOp::SetView
             | RecordOp::GetPosition
@@ -578,19 +594,24 @@ impl Session {
         Ok(())
     }
 
-    /// A commit: the connection's writes so far are no longer taken back by an `asserterror`.
+    /// A commit: a later rollback does not concern the connection's writes so far.
     pub(crate) fn crm_committed(&mut self) {
         for (_, s) in self.crm_stores.stores.values_mut() {
             s.uncommitted = false;
         }
     }
 
-    /// A rollback of the transaction (an `asserterror`, a failing `Codeunit.Run`, the end of a test): what it does to a
-    /// write to a connection since the last commit is not pinned, so the rows refuse from now on.
+    /// A rollback of the transaction, before `Session::sequence_tx_rollback` forgets what it is the rollback of: that of an `asserterror`
+    /// or a failing `Codeunit.Run` keeps the rows. What another one (a failing report, the end of a test) does to a write to a connection
+    /// since the last commit is not pinned, so the rows refuse from now on.
     pub(crate) fn crm_rolled_back(&mut self) {
+        let after = match self.rollback_by_trapped_error() {
+            true => AfterWrite::Kept,
+            false => AfterWrite::Unpinned,
+        };
         for (_, s) in self.crm_stores.stores.values_mut() {
             if s.uncommitted {
-                s.after_rollback = true;
+                s.after = s.after.max(after);
             }
         }
     }
@@ -600,7 +621,7 @@ impl Session {
     pub fn crm_restored(&mut self) {
         for (_, s) in self.crm_stores.stores.values_mut() {
             if s.written {
-                s.after_rollback = true;
+                s.after = AfterWrite::Unpinned;
             }
         }
     }

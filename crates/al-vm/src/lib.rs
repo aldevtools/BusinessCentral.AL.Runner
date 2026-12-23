@@ -1881,9 +1881,9 @@ impl Session {
         al_data::Store::rollback(&mut self.store);
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
+        self.crm_rolled_back();
         self.sequence_tx_rollback();
         self.note_tx_end(false);
-        self.crm_rolled_back();
         self.sql.rolled_back();
         let runner_tx = self.tx.open.runner_tx;
         self.end_open_transaction();

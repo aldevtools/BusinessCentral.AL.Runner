@@ -26,6 +26,8 @@ codeunit 50911 "NBW Tests"
     [Test] procedure NoConnection_DeleteAll() begin Rows('DeleteAll', '', '0'); end;
     [Test] procedure NoConnection_RefCount() begin Rows('RefCount', '', '2'); end;
     [Test] procedure NoConnection_OtherRecord() begin Rows('OtherRecord', '', '2'); end;
+    [Test] procedure NoConnection_Find() begin Rows('Find', '', 'found'); end;
+    [Test] procedure TryFails_Insert() begin Kept('', 'Try'); end;
     [Test] procedure OtherDefault_IsEmpty() begin Rows('IsEmpty', 'B', 'No'); end;
     [Test] procedure OtherDefault_Count() begin Rows('Count', 'B', '2'); end;
     [Test] procedure OtherDefault_FindFirst() begin Rows('FindFirst', 'B', 'found'); end;
@@ -62,16 +64,10 @@ codeunit 50911 "NBW Tests"
     [Test] procedure Move_AssignFresh_Gone() begin Move('AssignFresh', true, 3); end;
     [Test] procedure Move_AssignOpen() begin Move('AssignOpen', false, 3); end;
     [Test] procedure Move_AssignOpen_Gone() begin Move('AssignOpen', true, 3); end;
-    [Test] procedure Move_CopyFresh() begin Move('CopyFresh', false, 3); end;
-    [Test] procedure Move_CopyFresh_Gone() begin Move('CopyFresh', true, 3); end;
-    [Test] procedure Move_CopyOpen() begin Move('CopyOpen', false, 3); end;
-    [Test] procedure Move_CopyOpen_Gone() begin Move('CopyOpen', true, 3); end;
     [Test] procedure Move_TransferFieldsOpen() begin Move('TransferFieldsOpen', false, 3); end;
     [Test] procedure Move_TransferFieldsOpen_Gone() begin Move('TransferFieldsOpen', true, 3); end;
     [Test] procedure Move_Duplicate() begin Move('Duplicate', false, 3); end;
     [Test] procedure Move_Duplicate_Gone() begin Move('Duplicate', true, 3); end;
-    [Test] procedure Move_RefCopyOpen() begin Move('RefCopyOpen', false, 3); end;
-    [Test] procedure Move_RefCopyOpen_Gone() begin Move('RefCopyOpen', true, 3); end;
     [Test] procedure Move_Source() begin Move('Source', false, 2); end;
     [Test] procedure Move_Source_Gone() begin Move('Source', true, 2); end;
     [Test] procedure Move_Clear() begin Move('Clear', false, 2); end;
@@ -80,6 +76,20 @@ codeunit 50911 "NBW Tests"
     [Test] procedure Move_ResetInit_Gone() begin Move('ResetInit', true, 2); end;
     [Test] procedure Move_AssignFromOther() begin Move('AssignFromOther', false, 2); end;
     [Test] procedure Move_AssignFromOther_Gone() begin Move('AssignFromOther', true, 2); end;
+    // main refuses these.
+    [Test] procedure Error_Insert() begin Kept('Insert', 'Error'); end;
+    [Test] procedure Error_Modify() begin Kept('Modify', 'Error'); end;
+    [Test] procedure Error_DeleteAll() begin Kept('DeleteAll', 'Error'); end;
+    [Test] procedure RunFails_Insert() begin Kept('', 'Run'); end;
+    [Test] procedure GetFails_Insert() begin Kept('Insert', 'Get'); end;
+    [Test] procedure DuplicateInsert_Insert() begin Kept('Insert', 'Duplicate'); end;
+    [Test] procedure TestFieldFails_Insert() begin Kept('Insert', 'TestField'); end;
+    [Test] procedure Move_CopyFresh() begin Move('CopyFresh', false, 3); end;
+    [Test] procedure Move_CopyFresh_Gone() begin Move('CopyFresh', true, 3); end;
+    [Test] procedure Move_CopyOpen() begin Move('CopyOpen', false, 3); end;
+    [Test] procedure Move_CopyOpen_Gone() begin Move('CopyOpen', true, 3); end;
+    [Test] procedure Move_RefCopyOpen() begin Move('RefCopyOpen', false, 3); end;
+    [Test] procedure Move_RefCopyOpen_Gone() begin Move('RefCopyOpen', true, 3); end;
 
     // Bound is opened under A. Then: no connection, B as the default, or A registered again.
     local procedure Rows(Cell: Text; Now: Text; Expected: Text)
@@ -107,6 +117,7 @@ codeunit 50911 "NBW Tests"
             'IsEmpty': Got := Format(Bound.IsEmpty());
             'Count': Got := Format(Bound.Count());
             'FindFirst': begin Bound.FindFirst(); if Bound.Name in ['a1', 'a2'] then Got := 'found'; end;
+            'Find': if Bound.Find('-') then Got := 'found';
             'FindLast': begin Bound.FindLast(); if Bound.Name in ['a1', 'a2'] then Got := 'found'; end;
             'FindSetNext': begin if Bound.FindSet() then repeat N += 1; until Bound.Next() = 0; Got := Format(N); end;
             'Get': begin Bound.Get(Id); Got := CopyStr(Bound.Name, 2); end;
@@ -128,6 +139,50 @@ codeunit 50911 "NBW Tests"
                 Error('a row under B');
         if Now <> '' then
             Disconnect(Now);
+    end;
+
+    // One write to the rows of A, then an error that is caught: the write stays.
+    local procedure Kept(Write: Text; Failure: Text)
+    var
+        Bound: Record "NBW Row";
+        Other: Record "NBW Row";
+        Expected: Integer;
+    begin
+        Connect('A');
+        AddRow(Bound, 'a1');
+        Commit();
+        Expected := 1;
+        case Write of
+            'Insert': begin AddRow(Bound, 'a2'); Expected := 2; end;
+            'Modify': begin Bound.Name := 'changed'; Bound.Modify(); end;
+            'DeleteAll': begin Bound.DeleteAll(); Expected := 0; end;
+            else Expected := 2;
+        end;
+        case Failure of
+            'Error': asserterror Error('x');
+            'Run': if Codeunit.Run(Codeunit::"NBW Insert Fails") then Error('it ran');
+            'Try': if TryInsertFails() then Error('it ran');
+            'Get': asserterror Other.Get(CreateGuid());
+            'Duplicate': asserterror Bound.Insert();
+            'TestField': asserterror Bound.TestField(Name, 'other');
+        end;
+        if Bound.Count() <> Expected then
+            Error('%1 rows, expected %2', Bound.Count(), Expected);
+        if Write = 'Modify' then begin
+            Bound.Name := '';
+            Bound.FindFirst();
+            Bound.TestField(Name, 'changed');
+        end;
+        Disconnect('A');
+    end;
+
+    [TryFunction]
+    local procedure TryInsertFails()
+    var
+        Row: Record "NBW Row";
+    begin
+        AddRow(Row, 'a2');
+        Error('x');
     end;
 
     local procedure Refused(Cell: Text)
@@ -213,5 +268,17 @@ codeunit 50911 "NBW Tests"
     begin
         if HasTableConnection(TableConnectionType::CRM, Name) then
             UnregisterTableConnection(TableConnectionType::CRM, Name);
+    end;
+}
+
+codeunit 50912 "NBW Insert Fails"
+{
+    trigger OnRun()
+    var
+        Row: Record "NBW Row";
+    begin
+        Row.Name := 'a2';
+        Row.Insert();
+        Error('x');
     end;
 }

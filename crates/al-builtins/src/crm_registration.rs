@@ -16,7 +16,7 @@ pub type CrmDefault = Rc<RefCell<Option<Rc<CrmRegistration>>>>;
 /// The registration a record was opened under; empty before its first use.
 ///
 /// `Clone` does not keep it: a copy of a record state is a new record, and no move hands the source's registration on. It belongs to the
-/// default of that moment (corpus PR 2598, CrmRecordRowsAfterMove.al, the Move cells). Without a default a copy that is no move of AL
+/// default of that moment (corpus PR 2598, CrmRecordRowsAfterMove.al, the ToFresh, ToBoundB, PassByValue and Exit tests). Without a default a copy that is no move of AL
 /// code (a row image) keeps the registration.
 #[derive(Default)]
 pub struct CrmOpened(Option<(Rc<CrmRegistration>, CrmDefault)>);
