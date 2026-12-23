@@ -54,7 +54,12 @@ impl Session {
             _ => return None,
         };
         let take_back = method == RecordOp::SetRange && args.len() == 1;
+        // A temporary `<>@` is the sequence of AtSignAloneMethods.al:507 alone (`not_at_sign_set`): through a FieldRef
+        // or any other temporary call it keeps its refusal.
+        let temporary_not_at = rec.borrow().temporary
+            && (args.get(1)).is_some_and(|v| al_builtins::native::text_of(v).as_deref() == Some("<>@"));
         let measured = self.global_group1.worker_parked.is_none()
+            && !temporary_not_at
             && entry.is_none_or(|e| self.entry_forms_measured(rec, e))
             && (take_back && entry.is_some() || !take_back && self.filter_field_measured(rec, field));
         measured.then_some(field)
