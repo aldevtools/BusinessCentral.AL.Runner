@@ -620,6 +620,7 @@ impl Session {
                     taken = self.take_auto_increment(&t, a, &mut row, &cx.company)?;
                     rec.borrow_mut().fields = row;
                 }
+                Self::own_temp_blobs_to_save(rec);
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
@@ -895,6 +896,7 @@ impl Session {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
                 });
                 let (stamped, row_only) = self.stamp_modify(&t, rec, stored_row.as_deref(), keeps_assigned);
+                Self::own_temp_blobs_to_save(rec);
                 let mut row = rec.borrow().fields.clone();
                 for (i, v) in kept.into_iter().chain(row_only) {
                     row[i] = v;

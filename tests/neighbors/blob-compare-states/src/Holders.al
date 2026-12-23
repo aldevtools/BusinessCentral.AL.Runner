@@ -197,4 +197,37 @@ codeunit 50823 "NB Blob Holders"
         Check('TTT/TTT TTT/FFT', Holders(Global, true, 'copy', false, 'calc target'), 'global copy calc target');
         Check('TTT/TTT FFT/TTT', Holders(Global, true, 'copy', false, 'calc source'), 'global copy calc source');
     end;
+
+    local procedure TempGot3(var R: Record "NB Move Row" temporary): Text
+    var
+        U: Record "NB Move Row";
+        L: Record "NB Move Row";
+        RR: RecordRef;
+        RU: RecordRef;
+        RL: RecordRef;
+    begin
+        U.Get(2);
+        L.Get(3);
+        L.CalcFields(Bin);
+        RR.GetTable(R);
+        RU.GetTable(U);
+        RL.GetTable(L);
+        exit(Letter(RR.Field(2).Value = RU.Field(2).Value) + Letter(RR.Field(2).Value = RL.Field(2).Value));
+    end;
+
+    // CLAIM: a temporary record whose Blob a second variable holds gets no saved state from its Insert, and its row keeps the
+    // variable's buffer. Not measured: answered as before.
+    [Test]
+    procedure Blob_TemporaryHandedOverAndInserted_StaysLoaded()
+    var
+        A: Record "NB Move Row";
+        C: Record "NB Move Row" temporary;
+    begin
+        Start(A, false);
+        C.Id := 40;
+        C.Validate(Bin, A.Bin);
+        C.Insert();
+        Check('FT', TempGot3(C), 'temporary target');
+        Check('FFT', Got3(A), 'source');
+    end;
 }
