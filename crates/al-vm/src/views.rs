@@ -361,11 +361,14 @@ impl Session {
 
     /// `e` as `GetFilter` and `GetFilters` write a filter on field `pos`: the Option values show the captions in force at the
     /// call, however the filter was set (corpus PR 2594, localization/app-xliff/TranslatedOptionFiltersDa.al; assumption
-    /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` shows both ends, `SetRange(F, X, X)` one value.
+    /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` shows both ends, `SetRange(F, X, X)` one value;
+    /// an Option field whose caption no translation can change keeps the one value for both, which nothing measures.
     fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
         let pos = f.field;
         let both_ends = match (&t.fields[pos].ty, f.equal_ends, &f.expr) {
-            (RtType::Option(_), Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_))) => {
+            (RtType::Option(_), Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_)))
+                if self.option_caption_may_change(t, pos) =>
+            {
                 assume(Assumption::TranslatedOptionFieldrefValueText);
                 Some(FilterExpr::RangeSame(end.clone()))
             }
