@@ -8,7 +8,8 @@
 //! List over a stored or temporary table, or a ListPart over a temporary one on a Card; a row under the cursor; a page the test opened with
 //! OpenView or OpenEdit; no edit pending on the page, its host or parts; no new row or built-in mode switch since it
 //! opened; no page property beyond the plain ones; no
-//! page trigger beyond the measured ones (`TRIGGERS`); no `CurrPage.Editable(false)` outside OnInit; no property on the field,
+//! page trigger beyond the ones measured for that kind of page (`*_TRIGGERS`); a `CurrPage.Editable` call only as measured on
+//! a stored Card without parts (in OnInit, or `true` in OnOpenPage); no property on the field,
 //! the control or its groups beyond names and captions; no validate trigger, validate subscriber or TableRelation. Table
 //! modify and rename triggers do not run for the ignored write.
 //!
@@ -31,8 +32,8 @@ const PAGE_INERT: [&str; 6] = [
     "caption",
 ];
 
-/// The page triggers the measured pages carry; a ListPart was also measured with OnFindRecord and OnNextRecord.
-const TRIGGERS: [&str; 6] = [
+// The page triggers measured, by the kind of page that carried them.
+const CARD_TRIGGERS: [&str; 6] = [
     "oninit",
     "onopenpage",
     "onaftergetrecord",
@@ -40,8 +41,17 @@ const TRIGGERS: [&str; 6] = [
     "onmodifyrecord",
     "onqueryclosepage",
 ];
-const PART_TRIGGERS: [&str; 2] = ["onfindrecord", "onnextrecord"];
-/// The page extension triggers measured.
+const LIST_TRIGGERS: [&str; 5] = [
+    "onopenpage",
+    "onaftergetrecord",
+    "onaftergetcurrrecord",
+    "onmodifyrecord",
+    "onqueryclosepage",
+];
+const PART_TRIGGERS: [&str; 4] = ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"];
+/// A page over a temporary table, and a page with parts.
+const OTHER_TRIGGERS: [&str; 1] = ["onopenpage"];
+/// Page extension triggers, measured on a stored Card only.
 const EXT_TRIGGERS: [&str; 2] = ["onopenpage", "onmodifyrecord"];
 
 fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
@@ -75,32 +85,42 @@ impl Session {
         let engine = self.engine();
         let page_type = |p: &St| engine.object_facts[p.borrow().object as usize].page_type.clone();
         // A page property such as ModifyAllowed or Editable changes what the ordinary write does; none is measured.
-        // Page triggers outside the measured ones keep the ordinary write too.
-        let plain = |p: &St| {
+        // Page triggers and `CurrPage.Editable` calls outside the measured ones keep the ordinary write too.
+        let plain = |this: &Self, p: &St| {
             let object = &engine.program.objects[p.borrow().object as usize];
             let page = page_of(&engine, p);
-            let part = p.borrow().host.is_some();
-            object
-                .properties
-                .iter()
-                .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
-                && page
-                    .triggers
+            let (part, has_parts, open_editable) = {
+                let s = p.borrow();
+                (s.host.is_some(), !s.parts.is_empty(), s.open_editable)
+            };
+            let stored_alone = !part && !has_parts && !this.page_rec(p).borrow().temporary;
+            let card = page_type(p) == Some(PageType::Card);
+            let triggers: &[&str] = match () {
+                _ if part => &PART_TRIGGERS,
+                _ if !stored_alone => &OTHER_TRIGGERS,
+                _ if card => &CARD_TRIGGERS,
+                _ => &LIST_TRIGGERS,
+            };
+            // Measured in OnInit and OnOpenPage of a stored Card without parts.
+            (open_editable == OpenEditable::Unset || stored_alone && card)
+                && object
+                    .properties
                     .iter()
-                    .all(|(t, _)| TRIGGERS.contains(&t.as_str()) || (part && PART_TRIGGERS.contains(&t.as_str())))
+                    .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
+                && page.triggers.iter().all(|(t, _)| triggers.contains(&t.as_str()))
                 && page
                     .ext_triggers
                     .iter()
-                    .all(|(t, ..)| EXT_TRIGGERS.contains(&t.as_str()))
+                    .all(|(t, ..)| stored_alone && card && EXT_TRIGGERS.contains(&t.as_str()))
         };
         let measured_page = match &host {
-            None => plain(st) && matches!(page_type(st), Some(PageType::Card | PageType::List)),
+            None => plain(self, st) && matches!(page_type(st), Some(PageType::Card | PageType::List)),
             Some(h) => {
                 let controls = &page_of(&engine, h).controls;
                 page_type(h) == Some(PageType::Card)
                     && self.has_source(h)
-                    && plain(h)
-                    && plain(st)
+                    && plain(self, h)
+                    && plain(self, st)
                     && h.borrow()
                         .parts
                         .iter()
