@@ -85,6 +85,16 @@ codeunit 78626 "MI Publisher"
     local procedure OnIso()
     begin
     end;
+
+    procedure RaiseStatement()
+    begin
+        OnIsoStatement();
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    local procedure OnIsoStatement()
+    begin
+    end;
 }
 
 codeunit 78627 "MI Subscriber"
@@ -96,6 +106,15 @@ codeunit 78627 "MI Subscriber"
     begin
         W.FailedRead();
     end;
+
+    // Review round 2: the statement form's own error, trapped by the isolated event.
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"MI Publisher", 'OnIsoStatement', '', false, false)]
+    local procedure HStatement()
+    var
+        Holder: Codeunit "MI Holder";
+    begin
+        Holder.Lookup();
+    end;
 }
 
 codeunit 78628 "MI Holder"
@@ -106,6 +125,11 @@ codeunit 78628 "MI Holder"
         Info: ModuleInfo;
 
     trigger OnRun()
+    begin
+        NavApp.GetModuleInfo('{0D6F1E2A-0000-4000-8000-0000000000AB}', Info);
+    end;
+
+    procedure Lookup()
     begin
         NavApp.GetModuleInfo('{0D6F1E2A-0000-4000-8000-0000000000AB}', Info);
     end;
@@ -163,6 +187,17 @@ codeunit 78629 "MI Boundary Tests"
         H: Codeunit "MI Holder";
     begin
         if Codeunit.Run(Codeunit::"MI Holder") then;
+        H.Read();
+    end;
+
+    [Test]
+    procedure Read_StatementFormUnderIsolatedEvent()
+    var
+        P: Codeunit "MI Publisher";
+        H: Codeunit "MI Holder";
+    begin
+        Commit();
+        P.RaiseStatement();
         H.Read();
     end;
 }

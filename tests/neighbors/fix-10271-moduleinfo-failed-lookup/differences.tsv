@@ -19,3 +19,4 @@ MI Boundary Tests::Read_PageBackgroundTaskRun	ASSUMED module-info-read-after-fai
 MI Boundary Tests::Read_PageBackgroundTaskEnqueued	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945, 2618)
 MI Boundary Tests::Read_IsolatedSubscriber	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945, 2618)
 MI Boundary Tests::Read_StatementFormUnderCodeunitRun	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945, 2618)
+MI Boundary Tests::Read_StatementFormUnderIsolatedEvent	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945, 2618)
