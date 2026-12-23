@@ -1,4 +1,5 @@
 // Neighbors of CopyFilters moving the filter group (runner issue 10646). Each test states the group the target stands in.
+// TemporaryBoth is unmeasured and keeps the group; SelfCopy copies nothing.
 table 97970 "CFG Row"
 {
     DataClassification = SystemMetadata;
@@ -107,7 +108,7 @@ codeunit 97971 "CFG Tests"
         Seed();
         R.FilterGroup(-1);
         C.CopyFilters(R);
-        if Format(C.FilterGroup()) <> '0' then
+        if Format(C.FilterGroup()) <> '-1' then
             Error('filter group %1', C.FilterGroup());
     end;
 
@@ -122,7 +123,7 @@ codeunit 97971 "CFG Tests"
         Seed();
         R.FilterGroup(10);
         C.CopyFilters(R);
-        if Format(C.FilterGroup()) <> '0' then
+        if Format(C.FilterGroup()) <> '10' then
             Error('filter group %1', C.FilterGroup());
     end;
 
@@ -137,7 +138,7 @@ codeunit 97971 "CFG Tests"
         Seed();
         C.FilterGroup(1);
         C.CopyFilters(R);
-        if Format(C.FilterGroup()) <> '1' then
+        if Format(C.FilterGroup()) <> '0' then
             Error('filter group %1', C.FilterGroup());
     end;
 
@@ -153,7 +154,7 @@ codeunit 97971 "CFG Tests"
         R.FilterGroup(2);
         C.FilterGroup(1);
         C.CopyFilters(R);
-        if Format(C.FilterGroup()) <> '1' then
+        if Format(C.FilterGroup()) <> '2' then
             Error('filter group %1', C.FilterGroup());
     end;
 
@@ -168,7 +169,7 @@ codeunit 97971 "CFG Tests"
         Seed();
         T.FilterGroup(2);
         C.CopyFilters(T);
-        if Format(C.FilterGroup()) <> '0' then
+        if Format(C.FilterGroup()) <> '2' then
             Error('filter group %1', C.FilterGroup());
     end;
 
@@ -183,7 +184,7 @@ codeunit 97971 "CFG Tests"
         Seed();
         R.FilterGroup(2);
         T.CopyFilters(R);
-        if Format(T.FilterGroup()) <> '0' then
+        if Format(T.FilterGroup()) <> '2' then
             Error('filter group %1', T.FilterGroup());
     end;
 

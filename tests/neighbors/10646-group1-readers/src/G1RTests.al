@@ -350,6 +350,7 @@ codeunit 97963 "G1R Tests"
         Reader: Record "G1R Sub Row";
     begin
         TakeBack();
+        Setter.DeleteAll();
         Setter.FilterGroup(1);
         Setter.SetRange(Flag, false);
         Setter.FilterGroup(0);

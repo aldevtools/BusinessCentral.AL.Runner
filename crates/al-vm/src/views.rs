@@ -907,15 +907,11 @@ impl Session {
 }
 
 /// The filter group a `CopyFilters` moves the target `dst` into (assumption `copy-filters-filter-group`): the group of `src`,
-/// for two records that are not temporary, a source in group 0, 1 or 2, a target in another group, 0 or 2. `None` keeps the
-/// target's group.
+/// whatever group either record stood in. `None` keeps the target's group: the two already agree, or both records are
+/// temporary, which no run measured.
 fn copied_filter_group(src: &RecordState, dst: &RecordState) -> Option<i32> {
-    let measured = !src.temporary
-        && !dst.temporary
-        && matches!(src.filter_group, 0..=2)
-        && matches!(dst.filter_group, 0 | 2)
-        && src.filter_group != dst.filter_group;
-    measured.then_some(src.filter_group)
+    let measured = !(src.temporary && dst.temporary);
+    (measured && src.filter_group != dst.filter_group).then_some(src.filter_group)
 }
 
 /// The parts of a view, `WORD(body)` one after the other, each word upper-cased with the text between its brackets (brackets
