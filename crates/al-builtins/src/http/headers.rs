@@ -82,9 +82,7 @@ pub(super) fn find<'a>(items: &'a [Header], name: &str) -> Option<&'a Header> {
 
 /// The header of `name` where no value of it is secret: what the text reads see.
 pub(super) fn find_plain<'a>(items: &'a [Header], name: &str) -> Option<&'a Header> {
-    items
-        .iter()
-        .find(|h| !h.secret && h.name.eq_ignore_ascii_case(name))
+    items.iter().find(|h| !h.secret && h.name.eq_ignore_ascii_case(name))
 }
 
 /// A read that meets a name holding both text and SecretText values runs under its assumption.
@@ -131,9 +129,7 @@ fn add_value(
             push_value(&mut bag.items, name, value.to_string(), true);
             return Ok(());
         }
-        Err(Signal::Error(_)) if secret || was_secret => {
-            assume(crate::assumptions::Assumption::HttpSecretHeaderNames)
-        }
+        Err(Signal::Error(_)) if secret || was_secret => assume(crate::assumptions::Assumption::HttpSecretHeaderNames),
         Ok(()) if secret => {
             let as_written = find(&bag.items, name)
                 .and_then(|h| h.values.get(count..))
@@ -162,9 +158,7 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
     if value.contains(['\r', '\n']) {
         return header_error("Format");
     }
-    add_value(bag, name, value, secret, |bag| {
-        add_known(bag, name, value, secret)
-    })
+    add_value(bag, name, value, secret, |bag| add_known(bag, name, value, secret))
 }
 
 /// `add_header` after the checks every value meets.
