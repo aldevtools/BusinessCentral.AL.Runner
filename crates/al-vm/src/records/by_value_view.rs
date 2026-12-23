@@ -1777,7 +1777,10 @@ impl Session {
         {
             let differs = !fresh_view(&st);
             primary_view(&mut st);
-            st.view_assumptions = differs.then_some(Assumption::ByValueValidateHandOn).into_iter().collect();
+            st.view_assumptions = differs
+                .then_some(Assumption::ByValueValidateHandOn)
+                .into_iter()
+                .collect();
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         match (shape, call.dispatch) {
