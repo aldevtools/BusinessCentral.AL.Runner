@@ -1822,6 +1822,7 @@ impl Session {
         crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         r.touched = true;
         r.assigned = true;
+        r.load.written = true;
         if r.load.partial {
             r.load.written(pos);
         }

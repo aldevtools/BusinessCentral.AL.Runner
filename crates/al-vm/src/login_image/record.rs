@@ -125,6 +125,7 @@ struct LoadNode {
     list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
+    written: bool,
 }
 
 #[derive(Debug)]
@@ -410,7 +411,12 @@ impl Walker<'_> {
     }
 
     fn load(&mut self, l: &LoadState, path: &str) -> Result<LoadNode, NotImaged> {
-        let LoadState { list, buffer, partial } = l;
+        let LoadState {
+            list,
+            buffer,
+            partial,
+            written,
+        } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
                 path: path.to_string(),
@@ -445,6 +451,7 @@ impl Walker<'_> {
             list: list.clone(),
             buffer,
             partial: *partial,
+            written: *written,
         })
     }
 
@@ -673,6 +680,7 @@ impl Maker<'_> {
                 row_cache: Default::default(),
             }),
             partial: l.partial,
+            written: l.written,
         }
     }
 

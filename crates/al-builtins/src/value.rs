@@ -1761,6 +1761,9 @@ pub struct LoadState {
     /// fields tell `touch` and `written`. Kept as its own flag so the full-load path pays one
     /// branch.
     pub partial: bool,
+    /// AL code wrote the record or calculated a field of it since the last `Clear` (on a record that never fetched: or
+    /// `Init`): read only by `AreFieldsLoaded` (al-vm `partial.rs`).
+    pub written: bool,
 }
 
 impl LoadState {

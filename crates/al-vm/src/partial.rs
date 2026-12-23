@@ -52,6 +52,9 @@ fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
 /// OnValidate and OnInsert and the inserted row: Init_AfterLoadFieldsReset_NewKey_Validate_InsertTrue,
 /// Init_StillPartial_NewKey_Validate_InsertTrue, Init_AfterLoadFields_NewKey_PlainInsert).
 pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
+    if r.load.buffer.is_none() {
+        r.load.written = false;
+    }
     if let Some(b) = r
         .load
         .buffer
@@ -59,6 +62,14 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
         .filter(|b| !b.cleared && !matches!(b.have, FieldSet::All))
     {
         b.init = true;
+    }
+}
+
+/// The record operations besides an assignment that make `AreFieldsLoaded` answer true (`LoadState::written`).
+pub(crate) fn note_write_op(method: al_builtins::record_op::RecordOp, r: &mut al_builtins::value::RecordState) {
+    use al_builtins::record_op::RecordOp::{Insert, Modify, SetPosition, TransferFields};
+    if matches!(method, Insert | Modify | SetPosition | TransferFields) {
+        r.load.written = true;
     }
 }
 
@@ -550,7 +561,15 @@ impl Session {
                     // Any assignment counts, a field assigned its own default value too
                     // (record/load-fields/AreFieldsLoadedDefault.al:57-88, :122-137). Insert, Modify and
                     // Validate are read from the buffer differing from a fresh one.
-                    return Ok(Value::Boolean(!self.untouched_since_fresh(t, &r)));
+                    // A write that left a fresh buffer (`FieldRef.Value` of the default value, `CalcFields` of nothing) is
+                    // assumption `load-fields-written`.
+                    if !self.untouched_since_fresh(t, &r) {
+                        return Ok(Value::Boolean(true));
+                    }
+                    if r.load.written {
+                        assume(Assumption::LoadFieldsWritten);
+                    }
+                    return Ok(Value::Boolean(r.load.written));
                 };
                 // A Blob reads as loaded on a record that holds a partial fetch, requested or not (record/
                 // corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
@@ -565,21 +584,14 @@ impl Session {
                 let partial = !matches!(b.have, FieldSet::All);
                 // After Clear a partial buffer holds no field (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear
                 // SetLoadFields_ThenRead_AndClear `afterClear.name` No), and so does a whole fetched row (record/load-fields/
-                // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). After a write to a
-                // stored field every field reads loaded, system fields too (assumption `load-fields-clear-then-write`).
+                // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). After a write or a
+                // calculation every field reads loaded, system fields too (assumption `load-fields-written`).
                 if b.cleared {
-                    if self.untouched_since_fresh(t, &r) {
+                    if !r.load.written && self.untouched_since_fresh(t, &r) {
                         return Ok(Value::Boolean(false));
                     }
-                    // A buffer that differs only in a column that is not stored (CalcFields) is not a measured write.
-                    let fresh = self.initial_fields(t.object as usize);
-                    if r.assigned || (0..r.fields.len()).any(|p| stored(p) && !fresh[p].identical(&r.fields[p])) {
-                        assume(Assumption::LoadFieldsClearThenWrite);
-                        return Ok(Value::Boolean(true));
-                    }
-                    return unsupported(
-                        "AreFieldsLoaded after Clear of a fetched record and a change of a column that is not stored (not pinned)",
-                    );
+                    assume(Assumption::LoadFieldsWritten);
+                    return Ok(Value::Boolean(true));
                 }
                 let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
                 // Fields in hand read loaded without the row cache (and without its assumption id).

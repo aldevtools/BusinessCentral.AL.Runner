@@ -463,6 +463,7 @@ impl Session {
             }
         }
         self.failed_insert_id_written(method, &t, rec);
+        crate::partial::note_write_op(method, &mut rec.borrow_mut());
         match method {
             RecordOp::Init => {
                 let fresh = self.init_fields(&t, rec);
