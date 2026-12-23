@@ -133,6 +133,11 @@ pub(super) fn keep_secret_content_type(items: &mut [Header]) {
 }
 
 pub(super) fn push_value(items: &mut Vec<Header>, name: &str, value: String, secret: bool) {
+    // An emptied SecretText Cookie header is listed where its next value is added (`http::request_cookies`).
+    if let Some(at) = position(items, name).filter(|at| items[*at].values.is_empty()) {
+        let emptied = items.remove(at);
+        items.push(emptied);
+    }
     match position(items, name) {
         Some(at) => {
             let h = &mut items[at];
@@ -531,7 +536,7 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
             ));
         }
         assume_read(&b.items, &name, Read::Values);
-        Ok(find(&b.items, &name).filter(|h| h.secret).map(|h| h.values.clone()))
+        Ok(find(&b.items, &name).filter(|h| h.secret && !h.values.is_empty()).map(|h| h.values.clone()))
     })??;
     let Some(values) = values.filter(|_| !name.is_empty()) else {
         if statement {

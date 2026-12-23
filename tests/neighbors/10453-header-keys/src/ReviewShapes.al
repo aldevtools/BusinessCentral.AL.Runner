@@ -249,7 +249,7 @@ codeunit 96903 "HK Review Shapes"
         H: HttpHeaders;
     begin
         Request.GetHeaders(H);
-        H.Add('accept-language', Secret('a b c'));
-        Error(State(H, 'Accept-Language'));
+        H.Add('expect', Secret('abc'));
+        Error(State(H, 'Expect'));
     end;
 }
