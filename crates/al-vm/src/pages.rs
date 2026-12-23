@@ -325,6 +325,7 @@ mod format;
 mod format_procedure;
 mod format_type11;
 mod get_field;
+mod get_record_only_list;
 mod gone_after_action;
 mod gone_new_line;
 mod gone_read_only_list;

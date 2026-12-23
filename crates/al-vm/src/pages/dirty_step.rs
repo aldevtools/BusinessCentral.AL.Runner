@@ -310,6 +310,7 @@ impl Session {
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
+        self.get_record_only_read_row(st, call)?;
         self.refuse_off_factbox_row(st, call, None)?;
         self.coded_line_before_set_value(st, call)?;
         self.refuse_joined_visible_true(st, call)?;
@@ -416,6 +417,7 @@ impl Session {
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
+        self.get_record_only_read_row(st, call)?;
         let control = match c.target {
             ControlTarget::Control(i) => Some(i),
             _ => None,

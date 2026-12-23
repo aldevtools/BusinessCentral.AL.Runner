@@ -1,0 +1,112 @@
+//! The modal list with OnAfterGetRecord only (al-runner issue 6924): the page facts of the cell of assumption
+//! `list-validate-filter-get-record-only` (`get_record_only_cell`), and the one owner of the client's late read of the shown
+//! row (`read_unread_row`): the test client runs OnAfterGetRecord for the row it shows before a SetValue, before an action and
+//! at Close when the page's last OnAfterGetRecord ran for another row (`PageState::agr_row`).
+
+use super::pinned_shape::TestCall;
+use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FieldFilter;
+use al_builtins::page_op::PageMethod;
+use al_builtins::record_op::RecordOp;
+
+impl Session {
+    /// Whether page `st` is the page of the WR cells of corpus pull request 2571 (WrTests.al, variants W, X, L and LX), every
+    /// fact by equality with the probe:
+    /// - the page: OnAfterGetRecord and none of OnAfterGetCurrRecord, OnNewRecord, OnFindRecord and OnNextRecord (own or from
+    ///   an extension), no part, no subscriber; run modally over a temporary record;
+    /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter in filter group 0 on a stored field, and
+    ///   no more rows in the table than one load of the client.
+    ///
+    /// The page type (Worksheet or List), a page extension with its own header field and LookupMode give the same result in
+    /// every cell and are not read.
+    pub(super) fn get_record_only_cell(&mut self, st: &St) -> Result<bool, Signal> {
+        let triggers = [
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+            "onnewrecord",
+            "onfindrecord",
+            "onnextrecord",
+        ]
+        .map(|t| self.declares_or_ext_declares(st, t));
+        if triggers != [true, false, false, false, false] || !self.has_source(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let object = st.borrow().object as usize;
+        let page = {
+            let s = st.borrow();
+            s.modal && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty() && rec.borrow().temporary
+        };
+        if !page || self.engine().events.any_subscriber_of(object) {
+            return Ok(false);
+        }
+        let table = self.table(&rec)?;
+        let view = {
+            let r = rec.borrow();
+            r.marks.is_empty()
+                && !r.marked_only
+                && r.key == 0
+                && r.adhoc.is_none()
+                && r.ascending
+                && r.field_descending == 0
+                && r.filter_group == 0
+                && Self::group_0_on_stored_fields(&table, &r.filters)
+        };
+        if !view {
+            return Ok(false);
+        }
+        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        all.borrow_mut().filters.clear();
+        self.ret_used = true;
+        let Value::Integer(rows) = self.record_op(RecordOp::Count, &all, &mut [])? else {
+            return Ok(false);
+        };
+        Ok(!usize::try_from(i64::from(rows)).map_or(true, crate::pages::state::row_block::exceeds_a_load))
+    }
+
+    /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.
+    pub(super) fn group_0_on_stored_fields(table: &al_data::TableDef, filters: &[FieldFilter]) -> bool {
+        filters.iter().all(|f| f.group == 0 && table.fields[f.field].stored)
+    }
+
+    /// The page reads the row it shows (one OnAfterGetRecord) when it holds no edit, stands on a stored row and its last
+    /// OnAfterGetRecord ran for another row; `true` when it read. The one owner of that rule. Its callers say on which page and
+    /// before which call: `validate_view_read_row` (ListValidateFilterRefresh.al:832, :1003, :1037, :1381, :1397, :1413) and
+    /// `get_record_only_read_row`.
+    pub(super) fn read_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let shape = {
+            let s = st.borrow();
+            !s.dirty && !s.draft && s.cursor == Cursor::Row && s.open
+        };
+        let rec = self.page_rec(st);
+        if !shape || self.stored_row(&rec)?.is_none() {
+            return Ok(false);
+        }
+        let key = self.row_key(&rec)?;
+        if st.borrow().agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key)) {
+            return Ok(false);
+        }
+        self.populate_current(st)?;
+        Ok(true)
+    }
+
+    /// `read_unread_row` on the page of `get_record_only_cell`, before the calls the WR cells measure it at: a SetValue (of a
+    /// header field and of a repeater field), an action, and Close (corpus pull request 2571, WrTests.al, variant W:
+    /// WR_W_Lookup_MidOrdP2 `all=A3:A3 [A3`, WR_W_Lookup_Clear run 2 `res=LookupOK:B5` after the rows walk, WR_W_Lookup_OrdP2
+    /// run 1 `res=` empty, the action's log having ended on the shown row). GoToKey, Next, First and the walk over the rows read
+    /// nothing there.
+    pub(super) fn get_record_only_read_row(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+        let reads = matches!(
+            call,
+            Some(TestCall::Write(_) | TestCall::Other(PageMethod::Invoke) | TestCall::Page(PageMethod::Close))
+        );
+        if !reads || !st.borrow().open || !self.get_record_only_cell(st)? {
+            return Ok(());
+        }
+        if self.read_unread_row(st)? {
+            assume(Assumption::ListValidateFilterGetRecordOnly);
+        }
+        Ok(())
+    }
+}
