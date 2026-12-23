@@ -1,4 +1,4 @@
-//! Al-runner issue 8729, through the neighbor app tests/neighbors/8729-handler-caught-error-close (a copy of corpus PR
+//! Al-runner issue 8729, through the neighbor app 8729-handler-caught-error-close of runner PR 8736 (a copy of corpus PR
 //! 1524, tests/al-language/pages/close-errors/CemHandlerCaughtErrors.al, its CEM fixtures, and the shapes next to it):
 //! a page handler that caught an error closes the page as one that caught none (`al-vm` pages/page_run_close.rs
 //! `page_run_cell`, pages/document_handler_error.rs `close_document_after_handler_error`).
@@ -9,14 +9,14 @@ use al_testrun::isolation::TestIsolation;
 
 fn outcomes(codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = [
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/Probe.al"),
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/CemFixtures.al"),
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/Neighbors.al"),
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/Assert.al"),
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/ProbeObserver.al"),
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/ProbePageHandlerCaught.al"),
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/ProbeDocumentCaught.al"),
-        include_str!("../../../../tests/neighbors/8729-handler-caught-error-close/src/ProbeRunCaughtWays.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/Probe.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/CemFixtures.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/Neighbors.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/Assert.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/ProbeObserver.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/ProbePageHandlerCaught.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/ProbeDocumentCaught.al"),
+        include_str!("../fixtures/8729-handler-caught-error-close/ProbeRunCaughtWays.al"),
     ]
     .join("\n");
     let l = al_testkit::compile_apps(vec![al_testkit::app(&src)]);

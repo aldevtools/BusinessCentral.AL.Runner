@@ -5,7 +5,7 @@
 //! trigger names served parts whose OnOpenPage set another key or filter, procedures that replaced the rows before the ask,
 //! three host rows, a SubPageView without a link and combinations of a route and asks no cell made.
 //!
-//! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, merged, not yet in the pin) `OpenEdit_Open_PartReadsTwice`;
+//! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, pinned) `OpenEdit_Open_PartReadsTwice`;
 //! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, merged, not yet in the pin) and probe PR 2071
 //! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
 //! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's

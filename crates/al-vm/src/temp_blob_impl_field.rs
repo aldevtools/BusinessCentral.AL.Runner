@@ -27,7 +27,7 @@ type BufMark = (std::sync::Weak<BlobCell>, u32, bool);
 /// Whether a `Blob.CreateOutStream(var OutStream [, TextEncoding])` or `Blob.CreateInStream(var InStream [, TextEncoding])`
 /// call gave only its stream argument (`args`, the receiver apart). Both forms are one builtin and an explicit
 /// `TextEncoding::MSDos` resolves to the default encoding, so the call site's arguments are the only place that tells them
-/// apart; the repro of issue 9322 omits the encoding on both opens (tests/neighbors/9322/src/Repro.al).
+/// apart; the repro of issue 9322 omits the encoding on both opens (src/Repro.al in 9322 of runner PR 9327).
 fn opened_without_encoding(args: &[ir::Arg]) -> bool {
     args.len() == 1
 }
@@ -189,7 +189,7 @@ impl Session {
             }
             return;
         }
-        // The repro of issue 9322 declares the record without `temporary` (tests/neighbors/9322/src/Repro.al).
+        // The repro of issue 9322 declares the record without `temporary` (src/Repro.al in 9322 of runner PR 9327).
         if let ir::Place::Local(slot) = **base
             && self.is_test_method(f.object, f.routine)
             && !self.engine.program.objects[f.object].routines[f.routine].locals[slot].declared_temporary

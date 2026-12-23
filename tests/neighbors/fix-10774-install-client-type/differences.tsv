@@ -1,5 +1,0 @@
-# key	entry
-<baseline>	ASSUMED install-company-open-soap-client (corpus PR 2215, commit ca697fadf; al-runner issue 10774)
-N10774 Tests::SignupContextValues_HasNoRows	ASSUMED install-company-open-soap-client (corpus PR 2215)
-N10774 Tests::SignupContextValues_IsEmpty	ASSUMED install-company-open-soap-client (corpus PR 2215)
-N10774 Tests::UserLoggedInEnvironment_CurrentUser	ASSUMED install-company-open-soap-client (corpus PR 2215)
