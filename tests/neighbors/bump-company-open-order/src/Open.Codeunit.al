@@ -1,7 +1,7 @@
 // The Company Triggers subscribers of one app under test and of its dependency app, in the order the test session opens the
 // company. The change of the order is for apps under test that depend on one another; one app under test with a dependency
-// app (here) keeps the order by codeunit id. The corpus cells are corpus:"LT SBC Codeunit Tests"/
-// SystemInitialization_Login_Sequence and SystemInitialization_Login_SameAfterTests.
+// app (here) keeps the order by codeunit id. The corpus cells are corpus PR 2092, merged after the pin: codeunit
+// LT SBC Codeunit Tests, SystemInitialization_Login_Sequence and SystemInitialization_Login_SameAfterTests.
 codeunit 50420 "NB COO Open Second"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
