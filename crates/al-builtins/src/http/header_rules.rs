@@ -365,7 +365,8 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
                 Some(merged) => {
                     // A first value without a directive, which only `TryAddWithoutValidation` stores, stays in front of
                     // the merged ones (assumption http-secret-header-names).
-                    let mut values: Vec<String> = old.into_iter().take(1).filter(|v| split_list(v).is_empty()).collect();
+                    let mut values: Vec<String> =
+                        old.into_iter().take(1).filter(|v| split_list(v).is_empty()).collect();
                     values.extend(Some(merged).filter(|m| !m.is_empty()));
                     Ok(Some(Typed { values, replace: true }))
                 }
