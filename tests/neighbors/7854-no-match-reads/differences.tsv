@@ -1,6 +1,0 @@
-# key	entry
-# The reads one measured fact away from the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, in the cells' context. Every
-# other test keeps the result of main: main's clean answer in the pinned shape, main's refusal or main's text elsewhere.
-NMN Cell 44::Direct_IsEmpty	ASSUMED read-no-match-without-grant (corpus PR 2294, cell TA; corpus PR 2329, cell DF: the test method reads)
-NMN Cell 54::OtherCompany_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329, cell OC_findset_none)
-NMN Cell 57::RecordRef_FindSet_NoMatch	ASSUMED read-no-match-without-grant (corpus PR 2329, cells RO and RG)

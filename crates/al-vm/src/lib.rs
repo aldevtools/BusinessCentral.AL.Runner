@@ -50,7 +50,7 @@ mod sequence_tx;
 mod storage_kind;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
 pub use test_runner_host::effective_test_permissions;
@@ -115,6 +115,7 @@ mod errorcollect;
 pub mod events;
 mod ext_validate_order;
 mod faultsite;
+mod field_error_flag;
 mod fieldref_length;
 mod fieldref_media_filter;
 mod fieldref_option_text;
@@ -181,6 +182,7 @@ mod relations;
 mod rename;
 mod rename_blank_key;
 mod rename_short_field;
+mod rename_value;
 mod report_handler_unshown;
 mod report_layout_export;
 mod report_layout_streams;
@@ -986,6 +988,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
+    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
+    pub(crate) background_unmeasured: bool,
+    /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
+    pub(crate) background_measured_at: u64,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1669,6 +1675,8 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
+            background_unmeasured: false,
+            background_measured_at: 0,
             sessions_started: 0,
             install_without_client: false,
             company_built: false,

@@ -102,6 +102,19 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Whether a word given to `RecordRef.Rename` for an Integer key field raises the Evaluate error (code Evaluate:Format):
+/// `true` on 28 and 29; on 27 it raises `The type NavInteger is unknown.` (code NotSupportedType). Open corpus PR 2462,
+/// errors/last-error/LTExRaiseSitesExcludeFlag.al `RecRefRename_text_for_integer`, the `#if BC28PLUS` guard (al-vm
+/// `recordref_rename_value`).
+pub fn recordref_rename_text_into_integer_evaluates(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
 /// test under TestIsolation = Function leaves of the values a SaveValues page stored, the same in every cell on local 27.5,
 /// 28.5 and 29.0 under a runner codeunit with TestIsolation = Function, and (`hub`) on local 28.5 and 29.0 under the
@@ -285,6 +298,16 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
         (Span::minor(29, 1), false),
     ];
     (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
+}
+
+/// Whether the cells of corpus PR 2399 (tests/al-language/session-system/background-session/BgSessionRollback.al BR03 to BR06),
+/// corpus PR 2405 (BgSessionBoundaries.al S01 to S17) and corpus PR 2471 (BgSessionMatrix.al and BgSessionRecordLink.al;
+/// al-runner issue 10993) are measured on the target's major: what a background session that fails leaves of its writes (all
+/// of them since its last Commit are rolled back, for the kinds of write the cells run; what it committed stays), the same on
+/// BC 28.5 and 29.0. BC 27 has no reading of its own (its corpus harness refuses StartSession in a test): it inherits the row of
+/// 28 and its passes are flagged `version-inherits-nearest-measured` ([`measured_on`], al-vm `bgsession.rs`); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
+pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
 #[cfg(test)]
