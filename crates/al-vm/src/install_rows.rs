@@ -3,10 +3,12 @@
 //! assumption `install-row-created-at` where `InstallFacts::created_at` says so. Entry: `Session::install_row_order`.
 
 use crate::Session;
+use crate::hostvalues::SYSTEM_CREATED_AT;
 use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use al_data::TableDef;
+use std::collections::BTreeSet;
 
 impl Session {
     /// Marks assumption `a` of an install row that is read. In the code the test session runs when it opens the company the
@@ -44,11 +46,16 @@ impl Session {
         let Some(Ok(assumed)) = facts.created_at.get(&(t.object as usize)) else {
             return;
         };
-        let stamp = |p: usize| t.fields.get(p).is_some_and(|f| f.id == 2_000_000_001);
+        let stamp = |p: usize| t.fields.get(p).is_some_and(|f| f.id == SYSTEM_CREATED_AT);
         if r.filters.iter().any(|f| stamp(f.field)) || t.keys.get(r.key).is_some_and(|k| k.iter().any(|&p| stamp(p))) {
-            self.carry_install_mark(Assumption::InstallRowCreatedAt);
-            assumed.iter().for_each(|&a| self.carry_install_mark(a));
+            self.carry_created_marks(assumed);
         }
+    }
+
+    /// The marks of a read of SystemCreatedAt that `InstallFacts::created_at` serves.
+    fn carry_created_marks(&self, assumed: &BTreeSet<Assumption>) {
+        self.carry_install_mark(Assumption::InstallRowCreatedAt);
+        assumed.iter().for_each(|&a| self.carry_install_mark(a));
     }
 
     /// The refusal of a read of field `pos` of a row of table `table` (`fields`, the record's values) when that field is
@@ -73,7 +80,7 @@ impl Session {
         let why = facts.row_order.get(&(table as usize))?;
         let def = self.engine.tables.get(table as usize)?.as_ref()?;
         let name = match def.fields.get(pos)?.id {
-            2_000_000_001 => "SystemCreatedAt",
+            SYSTEM_CREATED_AT => "SystemCreatedAt",
             2_000_000_003 => "SystemModifiedAt",
             2_000_000_005 => "SystemRowVersion",
             _ => return None,
@@ -85,8 +92,7 @@ impl Session {
         }
         let why = match facts.created_at.get(&(table as usize)) {
             Some(Ok(assumed)) if name == "SystemCreatedAt" => {
-                self.carry_install_mark(Assumption::InstallRowCreatedAt);
-                assumed.iter().for_each(|&a| self.carry_install_mark(a));
+                self.carry_created_marks(assumed);
                 return None;
             }
             Some(Err(created)) if name == "SystemCreatedAt" => created,
