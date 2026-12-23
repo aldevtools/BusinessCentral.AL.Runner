@@ -1,5 +1,5 @@
 //! A stored record of a table with TableType = CRM needs the default table connection at its first use, and a move that makes a new one
-//! needs it always (al-vm `crm.rs`, assumption `recordref-gettable-crm-connection`; corpus PRs 2527, 2562 and 2581). Al-runner issue 10886.
+//! needs it always (al-vm `crm.rs`, assumption `recordref-gettable-crm-connection`; corpus PRs 2527, 2562, 2581 and 2590). Al-runner issue 10886.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -7,6 +7,8 @@ use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 
 const MOVES: &str = include_str!("../../../../tests/neighbors/crm-record-by-value-10886/src/Moves.al");
 const ORDER: &str = include_str!("../../../../tests/neighbors/crm-record-by-value-10886/src/Order.al");
+
+const REFS: &str = include_str!("../../../../tests/neighbors/crm-record-by-value-10886/src/Refs.al");
 
 #[test]
 fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
@@ -18,6 +20,7 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
             files: vec![
                 ("moves.al".into(), MOVES.to_string()),
                 ("order.al".into(), ORDER.to_string()),
+                ("refs.al".into(), REFS.to_string()),
             ],
         }],
         vec![al_sema::AppKind::Workspace],
@@ -71,9 +74,19 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         "Copy_TemporaryIntoFresh",
         "Copy_FreshIntoFresh",
         "Copy_OpenIntoFresh",
+        "RefCopy_Temporary_FromTemporary",
+        "RefCopy_Temporary_FromTemporary_Share",
+        "RefCopy_Temporary_FromRefTemporary",
+        "RefCopy_Temporary_FromRefTemporary_Share",
+        "Ref_GetView",
+        "Ref_SetView",
+        "Ref_FieldValue",
+        "Ref_Close",
+        "Ref_FieldValidate",
+        "Ref_Modify",
     ];
     let results = rt.results();
-    assert_eq!(results.len(), 152);
+    assert_eq!(results.len(), 225);
     let mut wrong = Vec::new();
     for r in results {
         let flagged = r.assumptions.iter().any(|a| a.info().id == id);

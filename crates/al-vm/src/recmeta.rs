@@ -1090,6 +1090,7 @@ impl Session {
     /// The checks every record meta method makes first (`record_meta_op`, `record_ref_copy`).
     fn meta_op_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
         self.method_connection_check(rec, method)?;
+        self.other_record_connection_check(method, args)?;
         self.crm_method_check(t, rec, method, args)
     }
 
@@ -1112,10 +1113,9 @@ impl Session {
             Some(v) => ops::truthy(v)?,
             None => false,
         };
-        // Before the ShareTable error (Copy_RecTemp_SrcFresh_NoConn_ShareTrue of corpus PR 2581).
-        if by_record {
-            self.open_crm_record(src)?;
-        }
+        // Before the ShareTable error (Copy_RecTemp_SrcFresh_NoConn_ShareTrue of corpus PR 2581, and for a RecordRef
+        // Copy_RefTemp_FromFresh_NoConn_ShareTrue of corpus PR 2590).
+        self.open_crm_record(src)?;
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
         }

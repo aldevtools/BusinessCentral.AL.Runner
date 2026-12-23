@@ -176,8 +176,9 @@ impl Session {
         self.connection_check(rec)
     }
 
-    /// The connection check of a record method. An open record runs the ones that only use its buffer, its filters or the table's
-    /// definition without a connection (C2 to C6, C8 to C10, C19 to C22, C24 and C25, and B12, of corpus PR 2581). `Validate` and `Modify` need it (C7
+    /// The connection check of a method of a record, called on the record or on a RecordRef or FieldRef of it. An open record runs the ones
+    /// that only use its buffer, its filters, its marks or the table's definition without a connection (C2 to C6, C8 to C10, C19 to C22, C24
+    /// and C25, and B12, of corpus PR 2581; the M and S cells of corpus PR 2590, CrmRecordRefMoves.al). `Validate` and `Modify` need it (C7
     /// and C17). The methods that read or write rows run on Business Central too, on the rows of the connection the record was opened
     /// under (C11 to C16, C18 and G1 to G12): not served, they need the default connection as on main.
     pub(crate) fn method_connection_check(&self, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
@@ -197,8 +198,44 @@ impl Session {
             | RecordOp::RecordId
             | RecordOp::TableCaption
             | RecordOp::FieldCaption
-            | RecordOp::FieldNo => self.buffer_connection_check(rec),
+            | RecordOp::FieldNo
+            | RecordOp::FieldName
+            | RecordOp::FieldActive
+            | RecordOp::TableName
+            | RecordOp::IsTemporary
+            | RecordOp::CopyFilter
+            | RecordOp::SetRecFilter
+            | RecordOp::GetFilter
+            | RecordOp::GetRangeMin
+            | RecordOp::GetRangeMax
+            | RecordOp::FilterGroup
+            | RecordOp::CurrentKey
+            | RecordOp::Ascending
+            | RecordOp::SetAscending
+            | RecordOp::GetAscending
+            | RecordOp::GetView
+            | RecordOp::SetView
+            | RecordOp::GetPosition
+            | RecordOp::SetPosition
+            | RecordOp::Mark
+            | RecordOp::MarkedOnly
+            | RecordOp::ClearMarks => self.buffer_connection_check(rec),
             _ => self.connection_check(rec),
+        }
+    }
+
+    /// The connection check for the other record of a method that takes one: the source of `CopyFilters` and the target of `CopyFilter`
+    /// are opened like the receiver (the CopyFilters and CopyFilter cells of corpus PR 2590). `Copy` and `TransferFields` open theirs
+    /// where they read it.
+    pub(crate) fn other_record_connection_check(&self, method: RecordOp, args: &[Value]) -> Result<(), Signal> {
+        let other = match method {
+            RecordOp::CopyFilters => args.first(),
+            RecordOp::CopyFilter => args.get(1),
+            _ => None,
+        };
+        match other {
+            Some(Value::Record(other)) => self.open_crm_record(other),
+            _ => Ok(()),
         }
     }
 
@@ -348,6 +385,20 @@ impl Session {
             | RecordOp::SetRecFilter
             | RecordOp::RecordId => return Ok(()),
             RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::DeleteAll | RecordOp::Rename => {}
+            // Only an open record without a connection comes here with these (`method_connection_check`), where they run.
+            RecordOp::GetView
+            | RecordOp::SetView
+            | RecordOp::GetPosition
+            | RecordOp::SetPosition
+            | RecordOp::Mark
+            | RecordOp::MarkedOnly
+            | RecordOp::ClearMarks
+            | RecordOp::FieldActive
+            | RecordOp::SetAscending
+                if self.open_without_connection(rec) =>
+            {
+                return Ok(());
+            }
             _ => return refuse("not pinned"),
         }
         // The table's own triggers, its extensions' triggers, the table events and the database triggers on a write.
