@@ -486,11 +486,10 @@ impl Session {
     /// The store of `rec`'s table, and whether that table's rows are marked not measured (read with the table's id, so a
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
-        // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_store_of(rec)
-            && let Some(s) = self.crm_stores.get_mut(&name)
-        {
-            return (&mut s.store, false);
+        // A CRM table's rows are those of a table connection (crm.rs).
+        if let Some(id) = self.crm_registration_of(rec) {
+            let store = self.crm_stores.store_mut(id);
+            return (store.expect("a registration a record holds has a store"), false);
         }
         let id = rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_unmeasured()));
         match id {
