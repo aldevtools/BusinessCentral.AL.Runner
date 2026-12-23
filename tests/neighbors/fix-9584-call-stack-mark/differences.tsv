@@ -1,0 +1,9 @@
+# key	entry
+N Call Stack Mark::BinaryMarkBytesAtEnd_Eos	PINNED corpus:"LT OutIn Read Length"/P191_Boolean_ReadWithLength_FromWrittenBytes a stream with unread bytes is not at its end; binary bytes that match the mark are only bytes (al-runner issue 9584)
+N Call Stack Mark::BinaryMarkBytes_CopyStream_Length	PINNED corpus:"LT StT CopyStream"/CopyAllBytes CopyStream copies the bytes; binary content stays binary (al-runner issue 9584)
+N Call Stack Mark::BinaryMarkBytes_ReadTextDefaultEncoding	PINNED corpus:"STR ReadText MsDos High Bytes"/ReadText_NoEncoding_Bytes224To255 and its _160To191 and _128To159 siblings: the default encoding reads one character per high byte, EF, B7 and 90 included (al-runner issue 9584)
+N Call Stack Mark::BinaryOtherBytes_Length	PINNED corpus:"LT OutIn Write Numbers"/P191_Byte_Write_NoLength_BytesAndReadBack main flags it only because an earlier test was refused
+N Call Stack Mark::BinaryUtf16LetterAndMarkUnit_Length	PINNED corpus:"LT OutIn Write Numbers"/P191_Byte_Write_NoLength_BytesAndReadBack each Byte written is one byte; the bytes of the call stack mark written as binary are only bytes (al-runner issue 9584)
+N Call Stack Mark::BinaryUtf16MarkUnit_Length	PINNED corpus:"LT OutIn Write Numbers"/P191_Byte_Write_NoLength_BytesAndReadBack each Byte written is one byte; the bytes of the call stack mark written as binary are only bytes (al-runner issue 9584)
+N Call Stack Mark::BinaryUtf8MarkBytes_Length	PINNED corpus:"LT OutIn Write Numbers"/P191_Byte_Write_NoLength_BytesAndReadBack each Byte written is one byte; the bytes of the call stack mark written as binary are only bytes (al-runner issue 9584)
+N Call Stack Mark::CallStack_ThenOverwrittenByBinary	PINNED corpus:"LT OutIn Write Numbers"/P191_Byte_Write_NoLength_BytesAndReadBack each Byte written is one byte; the bytes of the call stack mark written as binary are only bytes (al-runner issue 9584)
