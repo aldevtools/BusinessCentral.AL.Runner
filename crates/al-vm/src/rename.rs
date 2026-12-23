@@ -87,6 +87,10 @@ impl Session {
             let Some(object) = self.engine.tables[oi].as_ref().map(|d| d.object) else {
                 continue;
             };
+            let cannot_follow = |what: String| UnreadRef {
+                table: object,
+                why: format!("Rename of {}: {what}, and {} holds rows", t.name, o.name),
+            };
             for (pos, f) in schema.fields.iter().enumerate() {
                 if !f.relation {
                     continue;
@@ -103,18 +107,12 @@ impl Session {
                         k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name)
                     });
                     if mentions {
-                        unread.push(UnreadRef {
-                            table: object,
-                            why: format!(
-                                "Rename of {}: {}.{} relates to it through a TableRelation shape that is not understood yet \
-                                 (TableRelation = {}), and {} holds rows",
-                                t.name,
-                                o.name,
-                                f.name,
-                                relation_shape(f),
-                                o.name
-                            ),
-                        });
+                        unread.push(cannot_follow(format!(
+                            "{}.{} relates to it through a TableRelation shape that is not understood yet (TableRelation = {})",
+                            o.name,
+                            f.name,
+                            relation_shape(f)
+                        )));
                     }
                     continue;
                 }
@@ -130,18 +128,12 @@ impl Session {
                                 );
                             }
                             if arm.wheres.is_none() {
-                                unread.push(UnreadRef {
-                                    table: object,
-                                    why: format!(
-                                        "Rename of {}: the where() of {}.{}'s relation is not understood yet \
-                                         (TableRelation = {}), and {} holds rows",
-                                        t.name,
-                                        o.name,
-                                        f.name,
-                                        relation_shape(f),
-                                        o.name
-                                    ),
-                                });
+                                unread.push(cannot_follow(format!(
+                                    "the where() of {}.{}'s relation is not understood yet (TableRelation = {})",
+                                    o.name,
+                                    f.name,
+                                    relation_shape(f)
+                                )));
                                 continue;
                             }
                             for a in &arm.assumes {
@@ -157,14 +149,10 @@ impl Session {
                         // An arm whose target the workspace does not declare may still be this table
                         // through a name we could not resolve.
                         None if crate::recmeta::mentions_table(&arm.table_name, &name) => {
-                            unread.push(UnreadRef {
-                                table: object,
-                                why: format!(
-                                    "Rename of {}: {}.{} relates to a table of the same name this workspace cannot \
-                                     resolve, and {} holds rows",
-                                    t.name, o.name, f.name, o.name
-                                ),
-                            });
+                            unread.push(cannot_follow(format!(
+                                "{}.{} relates to a table of the same name this workspace cannot resolve",
+                                o.name, f.name
+                            )));
                         }
                         _ => {}
                     }
