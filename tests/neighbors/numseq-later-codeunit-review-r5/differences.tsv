@@ -1,0 +1,5 @@
+# key	entry
+NS5 Z Reader::R_CS	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; company-specific is not the pinned shape)
+NS5 Z Reader::R_NA	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; a number taken after the Restart is not the pinned shape)
+NS5 Z Reader::R_NB	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; a number taken before the Restart is not the pinned shape)
+NS5 Z Reader::R_RD	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry; a Delete after the Restart is not the pinned shape)
