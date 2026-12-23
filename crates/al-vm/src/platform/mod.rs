@@ -106,6 +106,9 @@ pub(crate) struct EventStats {
     /// The start of the first and the end of the last install code the session's data comes from (`Session::move_install_clock`,
     /// `Baseline::install_span`): every row install code wrote is stamped in it.
     pub install_span: std::cell::Cell<Option<(i64, i64)>>,
+    /// (table, first, last) stamp of the rows `NavApp.LoadPackageData` added in that install code, in the order of the
+    /// loads (al-vm `package_data`, its one writer; `Baseline` keeps it).
+    pub loaded_stamps: RefCell<Vec<(u32, i64, i64)>>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
     /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).

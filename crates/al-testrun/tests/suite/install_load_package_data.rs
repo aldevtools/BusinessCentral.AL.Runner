@@ -157,11 +157,15 @@ fn run_with_data(file: Vec<u8>) -> Outcome {
 
 /// The result of `test` of the app of [`DATA_SRC`] with the objects `more`, shipping the data file `file`.
 fn with_data(file: Vec<u8>, more: &str, test: &str) -> al_testrun::runtime::TestResult {
+    with_source(DATA_SRC, file, more, test)
+}
+
+fn with_source(src: &str, file: Vec<u8>, more: &str, test: &str) -> al_testrun::runtime::TestResult {
     let apps = vec![AppSource {
         id: "11111111-1111-1111-1111-111111116650".into(),
         name: "LD".into(),
         dependencies: Vec::new(),
-        files: vec![("f.al".into(), format!("{DATA_SRC}{more}"))],
+        files: vec![("f.al".into(), format!("{src}{more}"))],
     }];
     let manifest = al_testrun::runtime::Manifest {
         package_data: true,
@@ -212,6 +216,50 @@ codeunit 50205 "LD Stamp Tests"
             vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt],
             "{test}"
         );
+    }
+}
+
+/// Where main passed a read of the stamp clean (fewer than two install routines in one part write the table), a row the load
+/// added carries no mark, by a field read and by a filter; a row an Insert adds to the same table does (al-runner issue 11395).
+#[test]
+fn a_loaded_row_of_a_table_with_one_install_routine_is_not_marked() {
+    const MORE: &str = r#"
+codeunit 50206 "LD One Tests"
+{
+    Subtype = Test;
+    [Test] procedure Loaded() var Row: Record "LD Row"; begin Row.Get('A1'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
+    [Test] procedure LoadedByFilter() var Row: Record "LD Row"; begin Row.SetFilter(SystemCreatedAt, '<>%1', 0DT); if Row.Count() <> 2 then Error('count %1', Row.Count()); end;
+}
+"#;
+    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
+    for test in ["Loaded", "LoadedByFilter"] {
+        let r = with_data(file.clone(), MORE, test);
+        assert_eq!(r.outcome, Outcome::Pass, "{test}");
+        assert_eq!(r.assumptions, vec![], "{test}");
+    }
+}
+
+#[test]
+fn a_row_inserted_beside_the_loaded_rows_is_marked() {
+    const MORE: &str = r#"
+codeunit 50208 "LD Mixed Tests"
+{
+    Subtype = Test;
+    [Test] procedure Added() var Row: Record "LD Row"; begin Row.Get('C3'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
+    [Test] procedure ByFilter() var Row: Record "LD Row"; begin Row.SetFilter(SystemCreatedAt, '<>%1', 0DT); if Row.Count() <> 3 then Error('count %1', Row.Count()); end;
+    [Test] procedure Loaded() var Row: Record "LD Row"; begin Row.Get('B2'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
+}
+"#;
+    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
+    let apps = DATA_SRC.replace(
+        "NavApp.LoadPackageData(Database::\"LD Row\");",
+        "begin NavApp.LoadPackageData(Database::\"LD Row\"); Row.No := 'C3'; Row.Insert(); end;",
+    );
+    let marked = vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt];
+    for (test, ids) in [("Added", marked.clone()), ("ByFilter", marked), ("Loaded", vec![])] {
+        let r = with_source(&apps, file.clone(), MORE, test);
+        assert_eq!(r.outcome, Outcome::Pass, "{test}");
+        assert_eq!(r.assumptions, ids, "{test}");
     }
 }
 
