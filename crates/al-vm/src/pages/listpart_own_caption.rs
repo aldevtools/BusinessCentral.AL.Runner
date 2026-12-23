@@ -34,8 +34,8 @@
 //!   - SetValue and CurrPage.Caption with a filter on the key, the page's DataCaptionFields or both, SetValue after a move
 //!     and twice, CurrPage.Caption then Next(): the caption, then the key (the _SetValue_ and _CurrPageCaption_ cells);
 //!   - a blank CurrPage.Caption literal is not replaced: ` - R1 ∙ 10000` (OpenView_BlankCurrPageCaption_Caption, _Space).
-//! - corpus PR 2637 (open), the same file: First, Last, Next, Previous and GoToKey on the line OpenEdit over no row stands on
-//!   (then New()) and after New() over no row or rows: a move that leaves that line keeps `- 0`, one that lands on a row
+//! - corpus PR 2637 (open), the same file: First, Last, Next, Previous, GoToKey, GoToRecord and the three Find*Field calls on the
+//!   line OpenEdit over no row stands on (then New()) and after New() over no row or rows: a move that leaves that line keeps `- 0`, one that lands on a row
 //!   reads that row's caption. So the gate reads the page's state, not the test's calls.
 //!
 //! The pages and tables of the served cells declare no other trigger and no table extension, nothing subscribes to them, and
