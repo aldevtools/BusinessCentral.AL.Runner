@@ -92,6 +92,7 @@ pub(crate) struct ErrorInfoNode {
     custom_dimensions: Option<Frozen>,
     actions: u32,
     built: ErrorInfoBuilt,
+    collected_field_error: Option<String>,
     collected_internal: Option<CollectedInternal>,
     /// The `Callstack` a collected error carries, kept by the cell in a thread-local side table (al-builtins
     /// errorinfo.rs `CALLSTACKS`), not in the state.
@@ -205,6 +206,7 @@ impl Walker<'_> {
             custom_dimensions,
             actions,
             built,
+            collected_field_error,
             collected_internal,
         } = e;
         let opt = |w: &mut Self, v: &Option<al_builtins::value::Value>, what: &str| {
@@ -227,6 +229,7 @@ impl Walker<'_> {
             custom_dimensions: opt(self, custom_dimensions, "custom dimensions")?,
             actions: *actions,
             built: *built,
+            collected_field_error: collected_field_error.clone(),
             collected_internal: collected_internal.clone(),
             callstack: None,
         })
@@ -234,11 +237,12 @@ impl Walker<'_> {
 }
 
 impl Maker<'_> {
-    /// The library value of `n`, every handle it names made already.
-    pub(crate) fn library(&self, n: &LibraryNode) -> LibraryValue {
+    /// The library value of `n`, every handle it names made already; `None` where a record it names is not one (noted as
+    /// broken, `Maker::record_handle`).
+    pub(crate) fn library(&self, n: &LibraryNode) -> Option<LibraryValue> {
         use LibraryNode as N;
         use LibraryValue as L;
-        match n {
+        Some(match n {
             N::Empty(_) => L::Empty,
             N::ClearedStream => L::ClearedStream,
             N::XmlNodeOfUnassignedElement => L::XmlNodeOfUnassignedElement,
@@ -259,14 +263,14 @@ impl Maker<'_> {
                 table: *table,
                 table_no: *table_no,
                 name: name.clone(),
-                key: self.values(key),
+                key: self.field_values(key),
             },
-            N::RecordRef(r) => L::RecordRef(self.record_handle(*r)),
-            N::FieldRef(r, p) => L::FieldRef(self.record_handle(*r), *p),
-            N::KeyFieldRef(r, p) => L::KeyFieldRef(self.record_handle(*r), *p),
-            N::KeyRef(r, k) => L::KeyRef(self.record_handle(*r), *k),
+            N::RecordRef(r) => L::RecordRef(self.record_handle(*r)?),
+            N::FieldRef(r, p) => L::FieldRef(self.record_handle(*r)?, *p),
+            N::KeyFieldRef(r, p) => L::KeyFieldRef(self.record_handle(*r)?, *p),
+            N::KeyRef(r, k) => L::KeyRef(self.record_handle(*r)?, *k),
             N::UserNameFieldRef { rec, no, value } => L::UserNameFieldRef {
-                rec: self.record_handle(*rec),
+                rec: self.record_handle(*rec)?,
                 no: *no,
                 value: value.clone(),
             },
@@ -292,7 +296,7 @@ impl Maker<'_> {
                     unindented: *unindented,
                 },
             },
-        }
+        })
     }
 
     fn error_info(&self, e: &ErrorInfoNode) -> ErrorInfoState {
@@ -314,6 +318,7 @@ impl Maker<'_> {
             custom_dimensions: opt(&e.custom_dimensions),
             actions: e.actions,
             built: e.built,
+            collected_field_error: e.collected_field_error.clone(),
             collected_internal: e.collected_internal.clone(),
         }
     }

@@ -43,6 +43,11 @@ impl StorageKinds {
         StorageKinds(self.0 | Self::bit(kind))
     }
 
+    /// `self` with `kind` removed.
+    pub fn without(self, kind: StorageKind) -> StorageKinds {
+        StorageKinds(self.0 & !Self::bit(kind))
+    }
+
     /// No kind in the set.
     pub const fn is_empty(self) -> bool {
         self.0 == 0
@@ -203,6 +208,29 @@ impl StorageSet {
         let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
         (self.kinds.contains(iso) && kinds.contains(iso) && self.iso.reads_scope(slots))
             || (self.kinds.contains(seq) && kinds.contains(seq) && self.seq.reads(sequences))
+    }
+}
+
+/// The NumberSequence and IsolatedStorage calls a stretch of a run made (`Session::take_storage_calls`): the kinds, the
+/// sequences they named and the isolated storage slots they named.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StorageCalls {
+    pub kinds: StorageKinds,
+    pub sequences: std::collections::BTreeSet<(String, String)>,
+    pub isolated: IsoScope,
+}
+
+impl StorageCalls {
+    /// Adds the calls of `other`.
+    pub fn merge(&mut self, other: &StorageCalls) {
+        self.kinds |= other.kinds;
+        self.sequences.extend(other.sequences.iter().cloned());
+        self.isolated.merge(&other.isolated);
+    }
+
+    /// Whether these calls read what `set` holds ([`StorageSet::read_by`]).
+    pub fn read(&self, set: &StorageSet) -> bool {
+        set.read_by(self.kinds, &self.sequences, &self.isolated)
     }
 }
 

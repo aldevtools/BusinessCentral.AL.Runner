@@ -480,3 +480,52 @@ fn a_procedure_call_refuses_the_request_page_oninit_one_extension_adds() {
         "{o:?}"
     );
 }
+
+/// `ir::Report::independent_extension_apps` of "XO Report" for apps (each depends on the ones listed by index in `deps`).
+fn independent_extension_apps(apps: &[(&str, &[usize])]) -> bool {
+    let sources = apps
+        .iter()
+        .enumerate()
+        .map(|(i, (src, deps))| AppSource {
+            id: format!("app{i}"),
+            name: format!("app{i}"),
+            dependencies: deps.iter().map(|&d| format!("app{d}")).collect(),
+            files: vec![(format!("app{i}.al"), src.to_string())],
+        })
+        .collect();
+    let mut kinds = vec![AppKind::Dependency; apps.len()];
+    *kinds.last_mut().unwrap() = AppKind::Workspace;
+    let (ws, l) = al_sema::lower::compile_apps(sources, kinds, &Default::default());
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let report = l.program.objects.iter().find(|o| o.name == "XO Report").unwrap();
+    report.report.as_ref().unwrap().independent_extension_apps
+}
+
+/// The label writer and the request page gate read `independent_extension_apps` for the shape the cells pin: one extension in
+/// each of apps with no dependency path (corpus:"RPT Order Rule Tests"). A layout with several extensions in one app or a holder
+/// app rests on the assumption and does not carry the bit (the open probe measures the order only).
+#[test]
+fn only_one_extension_per_independent_app_carries_the_independent_apps_bit() {
+    let a = BASE.to_string();
+    let (b, d) = (ext(62940, "B"), ext(62950, "D"));
+    assert!(independent_extension_apps(&[
+        (&a, &[]),
+        (&b, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
+    let b2 = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
+    assert!(!independent_extension_apps(&[
+        (&a, &[]),
+        (&b2, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
+    let holder = format!("{a}{}", ext(62925, "A1"));
+    assert!(!independent_extension_apps(&[
+        (&holder, &[]),
+        (&b, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
+}

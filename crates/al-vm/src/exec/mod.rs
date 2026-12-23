@@ -83,12 +83,6 @@ pub(crate) enum Op {
         /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
     },
-    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
-    /// `Session::store_record_of_variant`).
-    StoreRecordOfVariant {
-        p: u32,
-        a: u16,
-    },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
     StoreVarSectionValue {
@@ -319,6 +313,10 @@ pub(crate) enum Op {
         r: u16,
         read: crate::blob_transfer::FieldRead,
     },
+    /// Local `i`, a record variable of a CRM table, is about to be assigned to a Variant (`Session::handover_connection_check`).
+    CrmIntoVariant {
+        i: u16,
+    },
     /// `S += x`: `old` holds the value `S` had before `x` was evaluated, `a` holds `x`.
     AppendText {
         s: u32,
@@ -505,6 +503,9 @@ pub(crate) struct CallSite {
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
     /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
+    /// The by-value arguments that hand such a variable of a CRM table to a Variant parameter, in a call of a local
+    /// procedure of the same object, by argument index (`Session::handover_connection_check`). Empty for almost every call.
+    pub crm_into_variant: Box<[u16]>,
 }
 
 /// How `Op::SingleWrite` writes its global.

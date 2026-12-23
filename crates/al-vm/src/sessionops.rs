@@ -358,6 +358,7 @@ impl Session {
             return unsupported(format!("builtin {id}"));
         };
         self.note_storage_call(StorageKind::Sequences);
+        self.note_background_unmeasured();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,
@@ -459,10 +460,12 @@ impl Session {
                     return unsupported("a number sequence past the BigInteger range (error not pinned)");
                 };
                 s.last = Some(last);
+                let descending = s.increment < 0;
                 if id == ids::NUMBERSEQUENCE_RANGE_2 {
                     args[2] = Value::BigInteger(s.increment);
                 }
                 self.note_numbers_taken(&key);
+                self.runner_log_drew(descending);
                 Ok(Value::BigInteger(first))
             }
             "Restart" => {

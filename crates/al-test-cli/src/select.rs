@@ -157,7 +157,11 @@ mod tests {
         let ix = index();
         let cases: Vec<OracleCase> = [case(1, "A"), case(2, "B"), case(3, "C")]
             .into_iter()
-            .map(|id| OracleCase { id, bc_failed: false })
+            .map(|id| OracleCase {
+                id,
+                bc_failed: false,
+                bc_skipped: false,
+            })
             .collect();
         let s = Selection {
             files: vec!["record/TestB.al".into()],

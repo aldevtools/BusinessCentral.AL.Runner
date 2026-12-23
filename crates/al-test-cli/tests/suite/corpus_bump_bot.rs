@@ -127,9 +127,16 @@ fn the_workflow_never_merges_and_never_force_pushes() {
 fn the_area_issues_follow_only_an_opened_bump_pull_request() {
     let w = code(&workflow());
     let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
-    let issues = at(r#"python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#);
+    let issues = at(
+        r#"python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#,
+    );
     assert!(at("gh pr create") < issues, "{w}");
     assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
+    // The issue numbers are linked in the removal list and committed to the branch after the pull request opened.
+    assert!(
+        issues < at("Link the area issues of the pending removals (ADR-081)"),
+        "{w}"
+    );
     let bot = read("tools/corpus_bump_bot.sh");
     assert!(
         !bot.contains("corpus_bump_area_issues.py"),
@@ -1076,9 +1083,18 @@ fn clean_inputs() -> tempfile::TempDir {
 }
 
 fn report(dir: &Path) -> String {
+    // A repository with its own full history: the pending-removal count refuses a shallow checkout (CI's).
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    put(repo.path(), "metrics/awaiting-pending.txt", "");
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-qm", "start"]);
     let o = run(|| {
         let mut cmd = Command::new("python3");
-        cmd.arg("-I").arg(root().join("tools/corpus_bump_report.py")).arg(dir);
+        cmd.arg("-I")
+            .arg(root().join("tools/corpus_bump_report.py"))
+            .arg(dir)
+            .env("CORPUS_BUMP_REPORT_REPO", repo.path());
         cmd
     });
     assert!(o.status.success(), "{}", text(&o));
@@ -1153,7 +1169,11 @@ fn report_lists_each_judgment_item_left_for_a_person() {
     assert!(body.contains("Codeunit 200 NewOne"), "the new failure: {body}");
     assert!(body.contains("some-id"), "the landed assumption: {body}");
     assert!(body.contains("tests/y.al BC29PLUS"), "the guard without a gate: {body}");
-    assert!(body.contains("left: 5"), "the harness count: {body}");
+    let harness = "The corpus harness command failed (`cargo test --release -p al-test-cli --test corpus_harness`)";
+    assert!(
+        body.contains(harness) && body.contains("left: 5"),
+        "the harness command and its output: {body}"
+    );
     assert!(body.contains("pinned_columns.rs is stale"), "the golden files: {body}");
     assert!(
         body.contains("never adds a line for a case the old oracle had"),

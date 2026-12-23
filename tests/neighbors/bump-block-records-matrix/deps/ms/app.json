@@ -1,0 +1,22 @@
+{
+ "id": "c9000000-0000-4000-8000-00000000000f",
+ "name": "AL Language TX MS",
+ "publisher": "Microsoft",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 65126,
+   "to": 65126
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "b0000000-0000-4000-8000-000000000001",
+   "name": "AL Language TX T",
+   "publisher": "Probe Publisher",
+   "version": "1.0.0.0"
+  }
+ ]
+}

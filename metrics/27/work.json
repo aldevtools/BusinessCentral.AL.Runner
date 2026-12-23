@@ -19,7 +19,7 @@
       "tests_run": 4
     },
     "extra apps: ; dirs: al-language-implied-a, al-language-implied-b, al-language-implied-d, al-language-implied-e, al-language-implied-e4, al-language-implied-c, al-language-implied-e5, al-language-implied-p, al-language-implied-e5p, al-language-implied-h, al-language-implied-e6, al-language-implied-e8, al-language-implied-e2a, al-language-implied-e2b, al-language-implied-h4, al-language-implied-p4": {
-      "baseline_rows": 4917,
+      "baseline_rows": 5461,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -33,10 +33,10 @@
       "objects_loaded": 33766,
       "objects_lowered": 31,
       "routines_lowered": 73,
-      "tests_run": 21
+      "tests_run": 23
     },
     "extra apps: ; dirs: al-language-login-a, al-language-login-b, al-language-login-c, al-language-login-d, al-language-login-e, al-language-login-f": {
-      "baseline_rows": 4917,
+      "baseline_rows": 3928,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -67,7 +67,7 @@
       "objects_loaded": 34080,
       "objects_lowered": 5355,
       "routines_lowered": 418,
-      "tests_run": 87
+      "tests_run": 99
     },
     "main": {
       "baseline_rows": 5452,
@@ -84,7 +84,7 @@
       "objects_loaded": 34200,
       "objects_lowered": 24479,
       "routines_lowered": 135701,
-      "tests_run": 43831
+      "tests_run": 44095
     },
     "server settings: DisableWriteInsideTryFunctions=false": {
       "baseline_rows": 4955,
@@ -104,7 +104,7 @@
       "tests_run": 33
     },
     "total": {
-      "baseline_rows": 30510,
+      "baseline_rows": 30065,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 6,
@@ -118,7 +118,7 @@
       "objects_loaded": 203324,
       "objects_lowered": 29955,
       "routines_lowered": 136520,
-      "tests_run": 43976
+      "tests_run": 44254
     }
   }
 }

@@ -6,6 +6,7 @@
 //! xRec, and the pinned `OnAfterModify` (corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec), still run, and so do
 //! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
 //! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
+use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
@@ -130,20 +131,100 @@ fn every_reader_of_the_ext_trigger_xrec_refuses() {
 /// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
 /// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose
 /// OnValidate gets the procedure's xRec (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates`); a
-/// copy, a field write and a table procedure called through a codeunit refuse.
+/// field write and a table procedure called through a codeunit refuse. `Copy(xRec)` runs and flags the test `xrec-rec-one-view`:
+/// corpus PR 2490 (open), the OnAfterInsert cells of codeunit "XOV Tests", copy the xRec of this trigger.
 #[test]
 fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
     for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count", "Z Proc", "Z Validate"] {
         let o = run(codeunit);
         assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
     }
-    for codeunit in ["Z CuProc", "Z Copy", "Z Write"] {
+    let copied = al_testkit::outcomes_and_marks_in(SRC, "Z Copy");
+    assert!(
+        matches!(copied.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XRecRecOneView)),
+        "Z Copy: {copied:?}"
+    );
+    for codeunit in ["Z CuProc", "Z Write"] {
         let o = run(codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
             "{codeunit}: {o:?}"
         );
     }
+}
+
+/// A `DeleteAll` row: the views are not made one, so a filter set on xRec in the row's OnDelete records no `xrec-rec-one-view`
+/// (the rows `TV_DeleteAll_*` of codeunit 88802 pass on main without it). The same trigger under `Delete(true)` records it.
+#[test]
+fn a_delete_all_row_records_no_one_view() {
+    let src = r#"
+table 50430 "Z Bulk"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+    trigger OnDelete()
+    var Seen: Text;
+    begin
+        xRec.SetRange(Id, 1);
+        Seen := GetFilters();
+    end;
+}
+codeunit 50431 "Z Bulk All" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z Bulk"; begin R.Id := 1; R.Insert(); R.SetFilter(Id, '1..9'); R.DeleteAll(true); end; }
+codeunit 50432 "Z Bulk One" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z Bulk"; begin R.Id := 1; R.Insert(); R.SetFilter(Id, '1..9'); R.Delete(true); end; }
+"#;
+    for (codeunit, one_view) in [("Z Bulk All", false), ("Z Bulk One", true)] {
+        let o = al_testkit::outcomes_and_marks_in(src, codeunit);
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XRecRecOneView) == one_view),
+            "{codeunit}: {o:?}"
+        );
+    }
+}
+
+/// A page with no page trigger shares Rec's view with xRec in its control triggers, its actions and OnQueryClosePage.
+#[test]
+fn page_code_of_a_page_without_page_triggers_has_one_view() {
+    let src = r#"
+table 50440 "Z View"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+page 50440 "Z View Card"
+{
+    SourceTable = "Z View";
+    layout { area(content) { field(Id; Rec.Id)
+    {
+        trigger OnValidate()
+        begin
+            xRec.SetRange(Id, 1);
+            if Rec.GetFilters() = '' then Error('OnValidate');
+            Rec.Reset();
+        end;
+    } } }
+    actions { area(processing) { action(Act)
+    {
+        trigger OnAction()
+        begin
+            Rec.SetRange(Id, 2);
+            if xRec.GetFilters() = '' then Error('OnAction');
+            Rec.Reset();
+        end;
+    } } }
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        xRec.SetRange(Id, 3);
+        if Rec.GetFilters() = '' then Error('OnQueryClosePage');
+    end;
+}
+codeunit 50441 "Z View Tests" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z View"; P: TestPage "Z View Card";
+    begin R.Id := 1; R.Insert(); P.OpenEdit(); P.Id.SetValue(1); P.Act.Invoke(); P.Close(); end; }
+"#;
+    let o = al_testkit::outcomes_in(src, "Z View Tests");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
 }
 
 #[test]
@@ -168,11 +249,12 @@ fn the_refusal_names_the_fact_that_failed() {
         &run_unmeasured("Z Read"),
         "(an adhoc key or descending order on the record)",
     );
+    // The frames that hold an `Insert(true)` statement are no fact of the call (corpus PR 1910, merged, not pinned:
+    // tableextension/general/LTXRFFramesTests.Codeunit.al, header "the frame makes no difference"; assumption
+    // `xrec-insert-delete-call`): a procedure that declares an attribute below the statement serves.
     let attribute = SRC.replace("    procedure Run(How", "    [NonDebuggable] procedure Run(How");
-    not_run(
-        &al_testkit::outcomes_in(&attribute, "Z Read"),
-        "(a procedure that declares an attribute runs between the [Test] method and the call)",
-    );
+    let o = al_testkit::outcomes_in(&attribute, "Z Read");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "attribute frame: {o:?}");
     let touched = SRC.replace(
         "trigger OnInsert() begin end;",
         "trigger OnInsert() begin if Rec.IsEmpty() then; end;",

@@ -463,6 +463,144 @@ fn an_artifact_with_an_unknown_junit_file_is_refused() {
     );
 }
 
+/// The GetUrl jobs of the corpus (corpus ci.yml jobs test-https-geturl, test-geturl-shapes-a, -b, -c, test-geturl-bounds
+/// and test-geturl-service-objects): one JUnit file each, a suite each.
+const GETURL_JOBS: [&str; 6] = [
+    "https-geturl",
+    "https-geturl-shapes-a",
+    "https-geturl-shapes-b",
+    "https-geturl-shapes-c",
+    "https-geturl-bounds",
+    "geturl-service-objects",
+];
+
+#[test]
+fn the_artifacts_of_the_geturl_jobs_are_the_oracles_of_their_suites() {
+    let f = fixture();
+    let gh = named_artifacts(&f, |_| {
+        let mut roles = main_roles();
+        roles.extend([
+            ("junit-al-language-https-geturl.xml", 700, "2026-12-20T22:45:00Z"),
+            (
+                "junit-al-language-https-geturl-shapes-a.xml",
+                701,
+                "2026-12-20T22:46:00Z",
+            ),
+            (
+                "junit-al-language-https-geturl-shapes-b.xml",
+                702,
+                "2026-12-20T22:47:00Z",
+            ),
+            (
+                "junit-al-language-https-geturl-shapes-c.xml",
+                703,
+                "2026-12-20T22:48:00Z",
+            ),
+            ("junit-al-language-https-geturl-bounds.xml", 704, "2026-12-20T22:49:00Z"),
+            (
+                "junit-al-language-geturl-service-objects.xml",
+                705,
+                "2026-12-20T22:50:00Z",
+            ),
+        ]);
+        roles
+    });
+    let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
+    assert_eq!(code, 0, "{out}");
+    for (n, suite) in GETURL_JOBS.iter().enumerate() {
+        assert!(out.contains(&format!("{suite}:27={}", 204 + n)), "{out}");
+    }
+}
+
+/// Each GetUrl suite runs with the service-tier settings of its job, as the job writes them. The shapes b and c jobs
+/// give BC 27 another OData address (its test runner does not start with an empty host label in it).
+#[test]
+fn a_new_pin_adds_the_geturl_suites_with_the_server_settings_of_their_jobs() {
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let legs = [
+        ["27", "1", "2", "5600", "72"],
+        ["28", "3", "4", "5598", "72"],
+        ["29", "5", "6", "5598", "72"],
+    ];
+    let ids: Vec<String> = GETURL_JOBS
+        .iter()
+        .enumerate()
+        .flat_map(|(n, s)| [27, 28, 29].map(|m| format!("{s}:{m}={}", n * 100 + m)))
+        .collect();
+    let (_d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", &ids.join(" "))]);
+    let v: toml::Value = toml::from_str(&toml).unwrap();
+    let long = |n: usize| format!("https://{}/", "a".repeat(n));
+    let settings = |web: &str, win: &str, soap: &str, odata: &str| {
+        vec![
+            format!("PublicWebBaseUrl={web}"),
+            format!("PublicWinBaseUrl={win}"),
+            format!("PublicSOAPBaseUrl={soap}"),
+            format!("PublicODataBaseUrl={odata}"),
+        ]
+    };
+    for ver in v["version"].as_array().unwrap() {
+        let major = ver["major"].as_integer().unwrap();
+        let expected = [
+            settings(
+                "https://web.example.com/BC/",
+                "https://win.example.com:8443/BC/",
+                "https://soap.example.com:7047/BC/WS/",
+                "https://odata.example.com:7048/BC/OData/",
+            ),
+            settings(
+                "https://s-web.test:1/",
+                "https://s-win.test:79/BC/",
+                "https://s-soap.test:9/BC",
+                "https://s-odata.test:43/BC",
+            ),
+            settings(
+                "https://b..web.test/",
+                "https://win./BC/",
+                "https://.soap.test/BC",
+                if major == 27 {
+                    "https://odata.test/BC"
+                } else {
+                    "https://odata.test../BC"
+                },
+            ),
+            settings(
+                "https://c-web.test./",
+                "https://c..win.test/BC/",
+                "https://soap.test../BC",
+                if major == 27 {
+                    "https://c-odata.test/BC"
+                } else {
+                    "https://.odata.test/BC"
+                },
+            ),
+            settings(&long(256), &long(257), "https://1.2.3.256/", "https://127.1/"),
+            Vec::new(),
+        ];
+        for (n, (name, expected)) in GETURL_JOBS.iter().zip(expected).enumerate() {
+            let s: Vec<_> = ver["suite"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["name"].as_str() == Some(name))
+                .collect();
+            assert_eq!(s.len(), 1, "{name}: {toml}");
+            let s = s[0];
+            assert_eq!(s["artifact_id"].as_integer(), Some(n as i64 * 100 + major), "{name}");
+            assert_eq!(
+                s["app"].as_str(),
+                Some(format!("corpus/tests/al-language-{name}").as_str())
+            );
+            assert_eq!(s["oracle"].as_str(), Some(format!("{major}/junit-{name}.xml").as_str()));
+            let got: Vec<String> = s
+                .get("server_settings")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
+                .unwrap_or_default();
+            assert_eq!(got, expected, "{name} BC {major}");
+        }
+    }
+}
+
 #[test]
 fn usage_without_a_run_id() {
     let f = fixture();
@@ -699,7 +837,16 @@ fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists
         !script.contains(r#"python3 -I "$here/corpus_bump_area_issues.py""#),
         "the hand bump writes no issue"
     );
-    assert!(script.contains(r#"tools/corpus_bump_area_issues.py --pin $sha $kept"#));
+    assert!(
+        script.contains(r#"tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin $sha $kept"#)
+    );
+    // ADR-081 decision 3 (owner, 2026-12-13): the count of the pending removals and its trend are printed, listed in the
+    // pull request body, and a count that grew at two bumps in a row is a to-do.
+    assert!(
+        script.contains(r#""$here/pending_removal_step.sh" "$root""#)
+            && script.contains("## Pending removal (ADR-081)")
+    );
+    assert!(script.contains("ask the owner before landing: the pending-removal count grew"));
 }
 
 /// The bump finishes itself: golden files regenerated and named for the commit, the lists pruned again after them,

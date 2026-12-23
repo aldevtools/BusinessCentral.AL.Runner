@@ -800,7 +800,7 @@ fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
     }
 }
 
-/// A major the corpus table of Windows Language (record/table-properties, BC 27 to 29) does not cover: the
+/// A major the corpus table of Windows Language (corpus:"LT Y39 WinLang Table", BC 27 to 29) does not cover: the
 /// runtime keeps its older rows for it, and the tests of those rows run on it (`al_test_cli::windows_language`).
 const FALLBACK_BC: &str = "30.0.0.0";
 
@@ -1480,8 +1480,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// condition that is a `filter(...)`, which the runtime's own relation check does not understand.
 #[test]
 fn table_relations_are_rows_per_arm_and_condition() {
-    let o = outcomes(
-        r#"table 50001 "Parent" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+    let src = r#"table 50001 "Parent" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50002 "Parent B" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50003 "Child" { fields { field(1; "Entry No."; Integer) { } field(2; Kind; Option) { OptionMembers = A,B; } field(3; Doc; Option) { OptionMembers = X,Y; }
     field(4; Plain; Code[20]) { TableRelation = Parent.Code; } field(5; Soft; Code[20]) { }
@@ -1494,18 +1493,18 @@ codeunit 50000 "T" { Subtype = Test;
     R.SetRange("Field No.", 5); if not R.IsEmpty() then Error('soft');
     R.SetRange("Field No.", 6); if R.Count() <> 2 then Error('cond'); R.FindSet(); if R."Relation No." <> 1 then Error('first'); if R."Condition Field No." <> 2 then Error('cond field'); R.Next(); if R."Related Table ID" <> 50002 then Error('else');
     R.SetRange("Field No.", 7); if R.Count() <> 2 then Error('two conditions %1', R.Count()); R.FindFirst(); if R."Condition Field No." <> 2 then Error('first condition'); R.Next(); if R."Condition Field No." <> 3 then Error('second condition'); end;
-  [Test] procedure FieldRelation() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationTableNo <> 50001 then Error('filtered relation %1', F.RelationTableNo); end;
-  [Test] procedure FieldRelationFieldNo() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo = 0 then; end;
-  [Test] procedure ConditionalRelation() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('conditional relation reads 0/0'); end; }"#,
-    );
-    passes(&o, "FieldRelation");
-    // A relation without a field that the runtime keeps only as Table Relations Metadata: metadata/platform-tables/
-    // corpus:"RFN Relation Field No Tests" does not measure its RelationFieldNo, so a read refuses.
-    assert!(
-        not_run(&o, "FieldRelationFieldNo").contains("RelationFieldNo"),
-        "{:?}",
-        not_run(&o, "FieldRelationFieldNo")
-    );
+  [Test] procedure FieldRelation() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationTableNo <> 0 then Error('filtered relation %1', F.RelationTableNo); end;
+  [Test] procedure FieldRelationFieldNo() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo <> 0 then Error('filtered relation field %1', F.RelationFieldNo); end;
+  [Test] procedure ConditionalRelation() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('conditional relation reads 0/0'); end; }"#;
+    let o = outcomes(src);
+    // One `if` branch with a const and a filter condition reads 0 and 0 as every conditional relation does, through assumption
+    // `relation-columns-filter-branch` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Conditional_ConstFilterOneBranch).
+    let hits = ext_event_hits(src, None);
+    for name in ["FieldRelation", "FieldRelationFieldNo"] {
+        let (_, o, ids) = hits.iter().find(|(n, _, _)| n == name).expect(name);
+        assert_eq!(*o, Outcome::Pass, "{name}: {o:?}");
+        assert_eq!(*ids, ["relation-columns-filter-branch"], "{name}");
+    }
     // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration.
     passes(&o, "ConditionalRelation");
     passes(&o, "Rows");
@@ -1542,42 +1541,50 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// A tableextension `modify(..) { TableRelation }` on a field whose base relation is unconditional: the Field row keeps
 /// the base's table when the extension adds an unconditional relation (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable)
-/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). An extension relation without an else arm is not pinned: refused.
+/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). Its RelationFieldNo is 0
+/// through assumption `relation-field-no-without-field` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Modify_VendorThenVendor).
+/// An extension relation without an else arm over a relation onto a table of the same app: the only cell of that shape,
+/// FieldTable_Modify_VendorThenConditional, relates to a table of Base Application, so no measured family holds it and the
+/// row keeps main's refusal (owner's decision on PR 10861, 2026-12-18).
 /// A conditional base relation reads 0 (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY).
+/// A base relation that names a field, its table's key field or another, and an extension relation that ends in a condition:
+/// no cell (FieldTable_Modify_VendorThenConditional names no field), so the row is refused, as main does.
 #[test]
 fn field_row_of_an_unconditional_base_relation_modified_by_an_extension() {
-    let o = outcomes(
-        r#"table 50001 "A" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+    let src = r#"table 50001 "A" { fields { field(1; Code; Code[20]) { } field(2; Name; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50002 "B" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50003 "Base" { fields { field(1; Id; Integer) { } field(2; Kind; Option) { OptionMembers = X,Y,Z; }
     field(3; Uncond; Code[20]) { TableRelation = A; } field(4; Else; Code[20]) { TableRelation = A; } field(5; NoElse; Code[20]) { TableRelation = A; }
-    field(6; CondBase; Code[20]) { TableRelation = if (Kind = const(X)) A; } }
+    field(6; CondBase; Code[20]) { TableRelation = if (Kind = const(X)) A; }
+    field(7; KeyFieldNoElse; Code[20]) { TableRelation = A.Code; } field(8; OtherFieldNoElse; Code[20]) { TableRelation = A.Name; } }
   keys { key(PK; Id) { Clustered = true; } } }
 tableextension 50004 "Ext" extends "Base" { fields { modify(Uncond) { TableRelation = B; }
-    modify(Else) { TableRelation = if (Kind = const(Y)) B else B; } modify(NoElse) { TableRelation = if (Kind = const(Y)) B; } modify(CondBase) { TableRelation = B; } } }
+    modify(Else) { TableRelation = if (Kind = const(Y)) B else B; } modify(NoElse) { TableRelation = if (Kind = const(Y)) B; } modify(CondBase) { TableRelation = B; }
+    modify(KeyFieldNoElse) { TableRelation = if (Kind = const(Y)) B; } modify(OtherFieldNoElse) { TableRelation = if (Kind = const(Y)) B; } } }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure Uncond() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationTableNo <> 50001 then Error('uncond %1', F.RelationTableNo); end;
-  [Test] procedure UncondFieldNo() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure UncondFieldNo() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationFieldNo <> 0 then Error('uncond field %1', F.RelationFieldNo); end;
   [Test] procedure ElseArm() var F: Record "Field"; begin F.Get(50003, 4); if F.RelationTableNo <> 50001 then Error('else %1', F.RelationTableNo); end;
   [Test] procedure NoElse() var F: Record "Field"; begin F.Get(50003, 5); if F.RelationTableNo <> 50001 then Error('noelse %1', F.RelationTableNo); end;
-  [Test] procedure CondBase() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('condbase %1', F.RelationTableNo); end; }"#,
-    );
+  [Test] procedure CondBase() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('condbase %1', F.RelationTableNo); end;
+  [Test] procedure KeyFieldNoElse() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure OtherFieldNoElse() var F: Record "Field"; begin F.Get(50003, 8); if F.RelationFieldNo = 0 then; end; }"#;
+    let o = outcomes(src);
     passes(&o, "Uncond");
-    // The RelationFieldNo of a modify-extended relation without a field is not measured (metadata/platform-tables/
-    // corpus:"RFN Relation Field No Tests"): a read refuses.
-    assert!(
-        not_run(&o, "UncondFieldNo").contains("RelationFieldNo"),
-        "{:?}",
-        not_run(&o, "UncondFieldNo")
-    );
     passes(&o, "ElseArm");
-    assert!(
-        not_run(&o, "NoElse").contains("TableRelation"),
-        "{:?}",
-        not_run(&o, "NoElse")
-    );
+    let hits = ext_event_hits(src, None);
+    let (_, o_field_no, ids) = hits
+        .iter()
+        .find(|(n, _, _)| n == "UncondFieldNo")
+        .expect("UncondFieldNo");
+    assert_eq!(*o_field_no, Outcome::Pass, "UncondFieldNo: {o_field_no:?}");
+    assert_eq!(*ids, ["relation-field-no-without-field"], "UncondFieldNo");
     // A conditional base relation reads 0 whatever the extension adds (:368, :409, :450, :491).
     passes(&o, "CondBase");
+    for name in ["NoElse", "KeyFieldNoElse", "OtherFieldNoElse"] {
+        let why = not_run(&o, name);
+        assert!(why.contains("ends in a condition"), "{name}: {why}");
+    }
 }
 
 /// The code coverage tables hold nothing until a recording starts; after one they hold what ran
@@ -2274,6 +2281,48 @@ codeunit 50000 "T" { Subtype = Test;
 /// AllObj and AllObjWithCaption are listed from the compiled objects only, so an install that reads them changes nothing
 /// a test reads there: a test that reads them runs unflagged (corpus:"LT CM Install"/CountOwnObjects reads AllObjWithCaption
 /// and then calls Confirm).
+/// No reader of AllObjWithCaption is flagged, whoever lists it first: not a reader of a Codeunit row, and not one of the
+/// app and namespace columns of a TableData row, which are pinned
+/// (corpus:"LT P163 AllObj Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns; al-runner issues 11152, 9953).
+#[test]
+fn every_reader_of_all_obj_with_caption_is_a_clean_pass() {
+    let o = hits_as(
+        r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure FirstReader() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Codeunit, 50000); end;
+  [Test] procedure SecondReader() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Codeunit, 50000); end;
+  [Test] procedure ColumnReader() var A: Record AllObjWithCaption; G: Guid; begin A.Get(A."Object Type"::TableData, 2000000006); G := A."App Package ID"; end; }"#,
+        None,
+        "27.5.0.0",
+    );
+    for (name, outcome, hits) in &o {
+        assert!(
+            matches!(outcome, Outcome::Pass) && hits.is_empty(),
+            "{name}: {outcome:?} {hits:?}"
+        );
+    }
+    assert_eq!(o.len(), 3);
+}
+
+/// A mark made while a kept listing is built (here the order of a capital `Æ` in a layout name) is every reader's, the one
+/// that built it included (al-runner issue 11152).
+#[test]
+fn every_reader_of_a_kept_listing_takes_the_marks_of_its_build() {
+    let o = hits_as(
+        r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure FirstReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end;
+  [Test] procedure SecondReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end; }
+report 50001 "R" { DefaultRenderingLayout = "Alpha"; dataset { dataitem(I; Integer) { } }
+  rendering { layout("Alpha") { Type = RDLC; LayoutFile = './a.rdlc'; } layout("Ærø") { Type = RDLC; LayoutFile = './b.rdlc'; } } }"#,
+        None,
+        "27.5.0.0",
+    );
+    for (name, outcome, hits) in &o {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert!(hits.contains(&"text-key-ae-sorts-as-ae"), "{name}: {hits:?}");
+    }
+    assert_eq!(o.len(), 2);
+}
+
 #[test]
 fn an_install_that_cannot_run_flags_the_tests_after_it_and_not_the_object_listings() {
     let o = hits_as(

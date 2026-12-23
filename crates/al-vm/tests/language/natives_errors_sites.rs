@@ -204,11 +204,18 @@ fn the_flag_answers_the_sites_measured_by_the_second_probe() {
 
 #[test]
 fn the_flag_refuses_unmeasured_sites_that_share_a_measured_text() {
-    // Statement forms of `Get(i, var)` and `JsonArray.Get`, and `Substring(Start, Length)` with the start past the end: the
-    // probe measured only the forms with the result used, and a length within reach.
-    for routine in ["ListGetVar", "SubstringCount", "JsonGet", "DictGetVar"] {
+    // Statement forms of `List.Get(i, var)` and `Dictionary.Get`, and `Substring(Start, Length)` with the start past the end:
+    // the probe measured only the forms with the result used, and a length within reach.
+    for routine in ["ListGetVar", "SubstringCount", "DictGetVar"] {
         refused(routine);
     }
+}
+
+#[test]
+fn the_flag_answers_a_json_array_get_past_the_end() {
+    // corpus-pr2462:"LT EXS Raise Sites" JsonArrayIndex_AssertError `get_past_end` (the statement form), through assumption
+    // `last-error-flag-runtime-errors`.
+    assert_eq!(text(run("JsonGet")), "Index out of bounds.");
 }
 
 #[test]

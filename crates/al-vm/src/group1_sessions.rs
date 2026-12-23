@@ -299,7 +299,7 @@ impl Group1Filters {
     }
 
     /// The worker ended: what it set in group 1 ends with it (:506, :556), and the test session's filters are back as they
-    /// were (:489, :521), also where the worker took them back in its session (tests/neighbors/8670-bg-worker-filter-group1,
+    /// were (:489, :521), also where the worker took them back in its session (8670-bg-worker-filter-group1 of runner PR 8676,
     /// "G1N Worker Clears", Business Central 29.1). Later calls on those tables run through the assumption.
     pub(crate) fn leave_worker(&mut self, parked: Filters) {
         self.worker_parked = None;
@@ -582,6 +582,14 @@ fn one_integer_outside_key(t: &TableDef, f: &FieldFilter) -> bool {
         _ => false,
     };
     one_integer && outside_key(t, f.field) && t.fields.get(f.field).is_some_and(|d| d.ty == RtType::Integer)
+}
+
+/// The Record methods that read the table's definition only (corpus PR 2363, `FieldNoGlobalFilterMatrix*.al`).
+fn is_definition_read(m: RecordOp) -> bool {
+    matches!(
+        m,
+        RecordOp::FieldNo | RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldName | RecordOp::FieldCaption
+    )
 }
 
 /// The step of a FindSet loop a shared call is ([`Entry::find_set_readers`]).
@@ -887,7 +895,49 @@ impl Session {
                 step,
             });
         }
+        // The calls above that already run stay clean. FieldNo, TableName, TableCaption, FieldName and FieldCaption read the
+        // table's definition only: in every cell of corpus PR 2363 their answers were the same on the setter, the reader and a
+        // fresh variable, in every group, whatever the setter, the reader's state or the take-back (FieldNoGlobalFilterMatrix*.al).
+        if matches!(op, Group1Op::Record(m) if is_definition_read(m)) && self.entry_definition_read_measured(rec, entry)
+        {
+            al_builtins::assumptions::assume(
+                al_builtins::assumptions::Assumption::TableDefinitionIgnoresGlobalFilterGroupOne,
+            );
+            return Ok(Group1Use::Own);
+        }
         self.group1_refusal(taken_back, op)
+    }
+
+    /// The filters the cells of corpus PRs 2363 and 2378 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
+    /// `FieldNoGlobalFilterMatrixKeys.al`): every filter of the entry is on a field of a measured type (Integer, BigInteger,
+    /// Decimal, Date, Time, DateTime, Boolean, Option, Enum, Text, Code or Guid), in the primary key or outside it, an
+    /// extension field included. The read takes the table's definition: no number of extensions (of one app or several),
+    /// key fields or filtered fields changed an answer, and no trigger or subscriber of the table or of its extensions ran,
+    /// so none is counted here. The cells have no filter on another type (Duration, Byte, Char, DateFormula): those keep
+    /// the refusal.
+    fn entry_definition_read_measured(&self, rec: &Rec, e: &Entry) -> bool {
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        e.filters.iter().all(|f| {
+            t.fields.get(f.field).is_some_and(|d| {
+                matches!(
+                    d.ty,
+                    RtType::Integer
+                        | RtType::BigInteger
+                        | RtType::Decimal
+                        | RtType::Date
+                        | RtType::Time
+                        | RtType::DateTime
+                        | RtType::Boolean
+                        | RtType::Option(_)
+                        | RtType::Enum(_)
+                        | RtType::Text(_)
+                        | RtType::Code(_)
+                        | RtType::Guid
+                )
+            })
+        })
     }
 
     fn group1_refusal<T>(&self, taken_back: bool, op: Group1Op) -> Result<T, Signal> {

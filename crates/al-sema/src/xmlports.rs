@@ -42,6 +42,7 @@ pub struct Layout {
     pub namespaces: Vec<(String, String)>,
     /// `UseDefaultNamespace = true` without `DefaultNamespace`: BC's own namespace of the port.
     pub default_ns: Option<String>,
+    pub default_ns_declared: bool,
     pub udn_root_prefix: bool,
     pub inline_schema: bool,
     pub use_lax: bool,
@@ -64,13 +65,14 @@ pub struct Layout {
     pub object_properties: Vec<(String, String)>,
     /// The lower-case names of the object's own triggers (OnPreXmlPort, OnInitXmlPort, ...).
     pub object_triggers: Vec<String>,
-    /// The port is a measured layout whose Namespaces no element uses (`measured_shapes::unused_prefixes`).
-    pub unused_prefixes: bool,
+    /// The port is a measured one whose Namespaces no element uses (`namespaces::resolve`).
+    pub unused_prefixes: Option<namespaces::UnusedPrefixes>,
 }
 
 mod containers;
 /// `Table.Field` at the first dot outside quotes: a table name may hold a dot (`"Data Exch. Def".Code`).
 mod measured_shapes;
+mod namespaces;
 mod table_props;
 
 fn split_source_at_dot(source: &str) -> Option<(&str, &str)> {
@@ -212,6 +214,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
         xml_utf8: false,
         namespaces: Vec::new(),
         default_ns: None,
+        default_ns_declared: false,
         udn_root_prefix: false,
         inline_schema: false,
         use_lax: false,
@@ -227,7 +230,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
         request_page: false,
         object_properties: Vec::new(),
         object_triggers: obj.triggers().map(|t| t.name().to_ascii_lowercase()).collect(),
-        unused_prefixes: false,
+        unused_prefixes: None,
     };
     let (mut default_namespace, mut use_default_namespace) = (None::<String>, Some(false));
     let mut bc_namespace = false;
@@ -248,7 +251,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                 other => out.reasons.push(format!("Format = {other} is not supported")),
             },
             // An XmlPort marked obsolete with Pending still exports as before; the reason and the tag are compile-time notes
-            // (streams/UObsoleteObjects.al:221-240, corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
+            // (corpus:xmlport:"LT U Obsolete XmlPort", corpus:"LT U Obsolete Pending Tests"/Pending_QueryReportXmlPort_StillRun). Another state is not pinned.
             "obsoletestate" if value.trim().eq_ignore_ascii_case("pending") => {}
             // UseRequestPage: Export and Import never open the request page; for Xmlport.Run the property is not pinned (al-vm
             // xmlports/run_request.rs refuses a Run of a port that declares it).
@@ -270,7 +273,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property inlineschema = {other} is not pinned")),
             },
-            // xmlports/shapes-properties/YXmlPortProps.al:582 (UseLax_Import_AcceptsUnknownElements): the import skips an element of
+            // corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements (UseLax_Import_AcceptsUnknownElements): the import skips an element of
             // another namespace at the end of a sequence; the run checks the shapes it pins.
             "uselax" => match value.trim().to_ascii_lowercase().as_str() {
                 "true" => out.use_lax = true,
@@ -279,7 +282,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property uselax = {other} is not pinned")),
             },
-            // YXmlPortProps.al:607 (XmlVersionNo_Export_Declaration): V10 and V11 export the same `version="1.0"` declaration, and
+            // corpus:"LT Y XmlPort Tests"/XmlVersionNo_Export_Declaration (XmlVersionNo_Export_Declaration): V10 and V11 export the same `version="1.0"` declaration, and
             // the import reads a declaration as it always does (`1.1` is refused by the reader on a V11 port as on any other).
             "xmlversionno" => match value.trim().to_ascii_lowercase().as_str() {
                 "v10" => {}
@@ -288,10 +291,10 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     .run_reasons
                     .push(format!("xmlport property xmlversionno = {other} is not pinned")),
             },
-            // YXmlPortProps.al:628 (FileName_Export_Output): an export to a stream ignores it, named or empty. Only Xmlport.Run
+            // corpus:"LT Y XmlPort Tests"/FileName_Export_Output (FileName_Export_Output): an export to a stream ignores it, named or empty. Only Xmlport.Run
             // would use it, which the runtime does not implement.
             "filename" => {}
-            // YXmlPortProps.al:641: grant permissions the runtime does not enforce; an export runs as without them. The values
+            // corpus:"LT Y XmlPort Tests"/InherentPermissions_Export_WithoutExplicitPermission: grant permissions the runtime does not enforce; an export runs as without them. The values
             // read back through the XmlPort Metadata row (platform/objects.rs).
             "inherentpermissions" | "inherententitlements" => {}
             // corpus:xmlport:"LT Y XP Attr": one `prefix = 'uri'` pair; several in declaration order
@@ -354,7 +357,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                     value.trim()
                 )),
             },
-            // corpus:"LT XpT Import Options"/Import_PreserveWhitespace Import_PreserveWhitespace: an Xml import keeps the
+            // corpus:"LT XpT Import Options"/Import_PreserveWhitespace: an Xml import keeps the
             // white space around a Text value (al-vm xmlports.rs). What an export writes is not pinned (corpus:"LT XpT Import Options"/Export_PreserveWhitespace reads only that the
             // UTF-16 output is no UTF-8); another format is not pinned.
             "preservewhitespace" => match bool_prop(&value) {
@@ -374,7 +377,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
                 .push(format!("xmlport property {other} is not supported yet")),
         }
     }
-    // corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding XmlPortExport_BytesPerDeclaredEncoding and xmlports/import/
+    // corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding and xmlports/import/
     // corpus:"LT XpT Encoding"/Encoding_CsvWindowsLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsEuroLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsUnmappable, corpus:"LT XpT Encoding"/Encoding_CsvUtf16Length, corpus:"LT XpT Encoding"/Encoding_CsvMsDosLength: the bytes a VariableText export writes for MSDOS, WINDOWS and UTF16. Another format or value is
     // not pinned.
     if let Some(enc) = out.text_encoding.clone() {
@@ -388,14 +391,15 @@ pub fn layout(obj: &ast::Object) -> Layout {
     }
     // A DefaultNamespace that UseDefaultNamespace does not use changes nothing: an export writes no `xmlns` for it and an import
     // does not find a root in a namespace, one without is imported, with Namespaces, UseLax, PreserveWhiteSpace, InlineSchema and
-    // XmlVersionNo = V11 alike (xmlports/import/XpTNamespaces.al:Import_DefaultNs*, xmlport 73418;
+    // XmlVersionNo = V11 alike (corpus:"LT XpT Namespaces":Import_DefaultNs*, xmlport 73418;
     // corpus:"LT P121 XP DefNsFalse Test"/P121_ExportImport; corpus:"LT Y83 Namespace Tests"/Ns_DnOnly,
     // Ns_DnFalseUtf8, Ns_DnNsprefix, Ns_DnLax, Ns_DnPws, Ns_DnInline, Ns_DnV11, needs the corpus bump). Without DefaultNamespace it
     // is inert.
     // An Xml export with PreserveWhiteSpace writes the same as without it, with Encoding = UTF8 or the default UTF16, white space
     // of a text element and a field element, a line end inside one included, with and without DefaultNamespace +
-    // UseDefaultNamespace (streams/Np4XmlPort.al:264 NP4_XmlPort_PreserveWhiteSpace_WithNamespace, :300
-    // _DefaultWhiteSpace_WithNamespace, :320 _PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
+    // UseDefaultNamespace (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_WithNamespace,
+    // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_DefaultWhiteSpace_WithNamespace,
+    // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
     // Ns_PwsUdnDn for UTF16, needs the corpus bump).
     let utf8 = out.encoding.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("utf8"));
     // On a VariableText port it changes nothing for an export and for a quoted value of an import (corpus:"LT Y83 Namespace Tests"/Ns_PwsVt, needs
@@ -424,9 +428,9 @@ pub fn layout(obj: &ast::Object) -> Layout {
         }
     } else if use_default_namespace == Some(true) {
         // Without DefaultNamespace the port uses BC's own namespace `urn:microsoft-dynamics-nav/xmlports/x<id>` for every element
-        // (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace SqUseDefaultNamespace_NoDefaultNamespace, xmlport 89580: a text root, a table
+        // (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace, xmlport 89580: a text root, a table
         // element and field elements, no Namespaces; also the export of corpus:"LT DG XmlPort Leads"/Item108_NamespaceRules) and
-        // xmlports/shapes-properties/SgXmlPortOccurs.al:469-531 SG_DefaultNs_* (xmlport 89364: Encoding = UTF8, a field attribute
+        // corpus:"LT SG XP Occurs Tests"/SG_DefaultNs_Export, corpus:"LT SG XP Occurs Tests"/SG_DefaultNs_Import (xmlport 89364: Encoding = UTF8, a field attribute
         // in no namespace). Text attributes, prefixes, Namespaces, UseLax, InlineSchema, XmlVersionNo = V11, PreserveWhiteSpace and
         // the text formats are not pinned with it.
         bc_namespace = true;
@@ -443,10 +447,13 @@ pub fn layout(obj: &ast::Object) -> Layout {
     for top in obj.sections() {
         match top.name().to_ascii_lowercase().as_str() {
             "schema" => visit(&top, None, &mut out),
-            // metadata/platform-tables/AgXmlPortImport.al:94-96 (xmlport 78422), :312-327: a `requestpage { }` with
+            // corpus:xmlport:"LT AG XP Empty Request Page" (pinned by
+            // corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport): a `requestpage { }` with
             // nothing in it changes nothing for Import and Export. The same holds with empty `layout` and `actions`
-            // sections inside it, both or one alone (xmlports 87564-87566 at :835-912, imported and exported at
-            // :476-512; the DemoTool's xmlport 101899 has this shape).
+            // sections inside it, both or one alone (corpus:xmlport:"LT QX XP RP Layout Actions",
+            // corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", imported and exported in
+            // corpus:"LT AG XP Import"/QX_RequestPage_EmptyLayoutAndActions_ImportAndExport; the DemoTool's xmlport 101899 has
+            // this shape).
             // corpus:xmlport:"LT RD XP Linked Sorting" (xmlport 87744): a Caption, with empty layout and actions,
             // changes nothing either (static and instance Import and Export).
             "requestpage"
@@ -468,119 +475,16 @@ pub fn layout(obj: &ast::Object) -> Layout {
             out.run_reasons.push(why);
         }
     }
-    out.unused_prefixes = measured_shapes::unused_prefixes(&out, default_namespace.as_deref(), obj.id());
+    out.unused_prefixes = namespaces::resolve(
+        &out,
+        default_namespace.as_deref(),
+        use_default_namespace == Some(true),
+        obj.id(),
+    );
     if bc_namespace {
-        bc_default_namespace(&mut out, own_namespace, utf8, obj.id());
+        namespaces::bc_default_namespace(&mut out, own_namespace, utf8, obj.id());
     }
     out
-}
-
-/// The attributes of a port with Namespaces and UseDefaultNamespace = true that BC's export is pinned for: a field attribute on a
-/// table element without a prefix, with or without a NamespacePrefix of its own, and a text attribute on a text element with a
-/// prefix, neither on the root. The attribute is written without a namespace and the namespaces stay as without it (corpus
-/// corpus:"LT XDN Namespace Tests" XDN_AttrDefault_Export, XDN_AttrNoDefault_Export, XDN_AttrPrefixed_Export,
-/// BC 27.5, 28.5 and 29.0). An attribute elsewhere (on the root, on an element of another kind or prefix) is not pinned.
-fn udn_attributes_pinned(out: &Layout) -> bool {
-    (0..out.nodes.len()).all(|i| {
-        let n = &out.nodes[i];
-        if !matches!(n.kind, ir::XmlNodeKind::FieldAttr | ir::XmlNodeKind::TextAttr) {
-            return true;
-        }
-        let Some(owner) = n.parent else { return false };
-        let o = &out.nodes[owner];
-        o.parent.is_some()
-            && match (n.kind, o.kind) {
-                (ir::XmlNodeKind::FieldAttr, ir::XmlNodeKind::Table) => {
-                    out.property(owner, "NamespacePrefix").is_none()
-                }
-                (ir::XmlNodeKind::TextAttr, ir::XmlNodeKind::Text) => {
-                    out.property(owner, "NamespacePrefix").is_some() && out.property(i, "NamespacePrefix").is_none()
-                }
-                _ => false,
-            }
-    })
-}
-
-/// BC's own namespace of xmlport `id`, used for every element with UseDefaultNamespace = true and no DefaultNamespace
-/// (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace).
-fn bc_own_namespace(id: u32) -> String {
-    format!("urn:microsoft-dynamics-nav/xmlports/x{id}")
-}
-
-/// `UseDefaultNamespace = true`: which namespace the port's elements are in (`out.default_ns`), or why that is not pinned.
-fn bc_default_namespace(out: &mut Layout, own_namespace: Option<String>, utf8: bool, id: Option<u32>) {
-    // With DefaultNamespace and a Namespaces list that holds the empty prefix, the default namespace takes the place of the
-    // uri of `""`, and prefixed elements are written with their prefixes (xmlports/shapes-properties/
-    // corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_UseDefault, an UTF8 export).
-    let empty_prefix_replaced = own_namespace.is_some() && utf8 && out.namespaces.iter().any(|(p, _)| p.is_empty());
-    // Namespaces with named prefixes only, used by field elements only: the export declares them before the default
-    // namespace; an import finds no root outside the port's namespace (corpus:"LT Y83 Namespace Tests"/Ns_UdnPrefix, Ns_UdnDnPrefixUtf8,
-    // needs the corpus bump).
-    let named_prefixes_on_fields = !out.namespaces.is_empty()
-        && out.namespaces.iter().all(|(p, _)| !p.is_empty())
-        && (0..out.nodes.len()).any(|i| out.property(i, "NamespacePrefix").is_some())
-        && (0..out.nodes.len())
-            .all(|i| out.property(i, "NamespacePrefix").is_none() || out.nodes[i].kind == ir::XmlNodeKind::Field);
-    // Without DefaultNamespace, named prefixes only, and prefixes on any elements (no attributes): the export drops the root's
-    // prefix and takes its uri as the default namespace, an element without a prefix declares the port's namespace where the
-    // namespace in scope differs; every import fails (corpus
-    // corpus:"LT XUD Namespace Tests" XUD_*_Export, XUD_*_Import, BC 27.5, 28.5 and 29.0). UseLax,
-    // InlineSchema, V11, PreserveWhiteSpace and attributes with it are not pinned; the import is refused.
-    // With DefaultNamespace the same, with the DefaultNamespace in place of the port's namespace (corpus PR 1158,
-    // corpus:"LT XDN Namespace Tests" XDN_*_Export, XDN_*_Import, BC 27.5,
-    // 28.5 and 29.0).
-    let udn_root_prefix = !named_prefixes_on_fields
-        && !out.namespaces.is_empty()
-        && out.namespaces.iter().all(|(p, _)| !p.is_empty())
-        && !(out.use_lax || out.inline_schema || out.xml_v11 || out.preserve_whitespace)
-        && udn_attributes_pinned(out);
-    let unpinned = if out.format != ir::XmlFormat::Xml {
-        Some("a text format")
-    } else if out.unused_prefixes {
-        // Namespaces that no element uses: the elements are in the port's namespace and the root declares the prefixes
-        // before it (`declare_namespaces`; corpus PR 1663, xmlports/shapes-properties/XpUnusedNsPrefix.al
-        // XUP_TwoUnused_Export :359, XUP_UdnNoDn_Export :444; assumption `xmlport-unused-namespace-prefix`).
-        None
-    } else if named_prefixes_on_fields {
-        None
-    } else if udn_root_prefix && out.direction == ir::XmlDirection::Import {
-        Some("Namespaces on an import port")
-    } else if udn_root_prefix {
-        out.udn_root_prefix = true;
-        None
-    } else if !out.namespaces.is_empty() && !empty_prefix_replaced {
-        Some("Namespaces")
-    } else if own_namespace.is_some() && out.use_lax {
-        // UseLax, InlineSchema and V11 are pinned with BC's own namespace of the port (no DefaultNamespace): corpus:"LT Y83 Namespace Tests":
-        // Ns_UdnLax, Ns_UdnInline, Ns_UdnV11, needs the corpus bump.
-        Some("UseLax")
-    } else if own_namespace.is_some() && out.inline_schema {
-        Some("InlineSchema")
-    } else if own_namespace.is_some() && out.xml_v11 {
-        Some("XmlVersionNo = V11")
-    } else if out.preserve_whitespace && own_namespace.is_none() {
-        // With DefaultNamespace on an UTF8 port it is pinned (above: export; corpus PR 896 corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_Import_*: import).
-        Some("PreserveWhiteSpace")
-    } else if !empty_prefix_replaced && (0..out.nodes.len()).any(|i| out.property(i, "NamespacePrefix").is_some()) {
-        Some("a NamespacePrefix")
-    } else {
-        None
-    };
-    match (unpinned, id) {
-        (None, _) if own_namespace.is_some() => out.default_ns = own_namespace,
-        (None, Some(id)) => out.default_ns = Some(bc_own_namespace(id)),
-        (Some(what), _) => out.run_reasons.push(format!(
-            "xmlport property usedefaultnamespace = true{}, with {what} (not pinned)",
-            if own_namespace.is_some() {
-                " with DefaultNamespace"
-            } else {
-                " without DefaultNamespace"
-            }
-        )),
-        (None, None) => out
-            .run_reasons
-            .push("xmlport property usedefaultnamespace = true without an object id".into()),
-    }
 }
 
 fn section_is_bare(s: &ast::Section) -> bool {
@@ -667,7 +571,7 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
                 // runs under former assumption `xmlport-view-filter-unlinked` (pinned on corpus master since bump 1030) (al-vm xmlports.rs `xp_apply_source_views`).
             } else if kind == K::Table && matches!(pn.as_str(), "unbound" | "width") && out.format == ir::XmlFormat::Xml
             {
-                // Neither changes an Xml port's export or import of a table element (xmlports/shapes-properties/YXmlPortProps.al:390
+                // Neither changes an Xml port's export or import of a table element (corpus:xmlport:"LT Y XP Heading"
                 // BdUnbound_TableElement_ExportAndImport).
             } else if !allowed_properties(kind).contains(&pn.as_str()) {
                 // Refused when the port runs, not when it is declared: Base App's xmlport 1 sets
@@ -747,7 +651,7 @@ fn visit(section: &ast::Section, parent: Option<usize>, out: &mut Layout) {
             }
         }
         // A field element may hold a field attribute, a text attribute, a text element and a field element, each without nodes of
-        // its own (xmlports/shapes-properties/AfXmlPortAttrChildren.al:36-41, 71-75, 107-109). Other nodes below it are not pinned.
+        // its own (corpus:xmlport:"LT AF XP Attr", corpus:xmlport:"LT AF XP Child Text", corpus:xmlport:"LT AF XP Child Field"). Other nodes below it are not pinned.
         if kind == K::Field {
             for c in s.sections() {
                 let ck = c.name().to_ascii_lowercase();
@@ -921,7 +825,7 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
             // pass (writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests" TT_Confirm_Export_*; the VM registers
             // `xmlport-linked-once` and refuses its import).
             // With LinkFields the same pair runs on an export port: the lowest key of each pass, a pass without rows writes no
-            // element (corpus:"LT Y14 XP Tests"/LinkedZeroOnce_ZeroOneTwoChildren LinkedZeroOnce_ZeroOneTwoChildren, corpus master).
+            // element (corpus:"LT Y14 XP Tests"/LinkedZeroOnce_ZeroOneTwoChildren, corpus master).
             let once_ok = linked
                 && (layout.property(i, "LinkFields").is_none() || layout.direction == ir::XmlDirection::Export)
                 && layout
@@ -941,8 +845,8 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 }
                 (Some("zero"), Some("once")) => Some((&["zero"][..], &["once"][..])),
                 // MinOccurs = Once with MaxOccurs = Once: the first row of each pass, and a pass without rows writes the record as
-                // it stands (streams/Np4XmlPort.al:348 NP4_XmlPort_OnceOnce_ZeroAndOneRows, :381 _TwoRows, corpus
-                // master; export only, the VM refuses the import as for the other unlinked pairs).
+                // it stands (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_ZeroAndOneRows,
+                // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_TwoRows, corpus master; export only, the VM refuses the import as for the other unlinked pairs).
                 (Some("once"), Some("once")) => Some((&["once"][..], &["once"][..])),
                 _ => None,
             };
@@ -964,8 +868,8 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 && matches!(min_occurs.as_deref(), Some("once") | None)
                 && occurs("MaxOccurs").as_deref() == Some("once");
             // An explicit MinOccurs = Once on a linked one with LinkFields, on an export port, with MaxOccurs unset or Unbounded, is the
-            // default: the same text as without it (corpus:"XP NMO Tests" XpNestedMinOnceExport.al:232
-            // NMO_LinkedMin_Export, :241 NMO_LinkedMinMax_Export against :259 NMO_LinkedDefault_Export; BC 27, 28 and 29).
+            // default: the same text as without it (corpus:"XP NMO Tests"/NMO_LinkedMin_Export,
+            // corpus:"XP NMO Tests"/NMO_LinkedMinMax_Export against corpus:"XP NMO Tests"/NMO_LinkedDefault_Export; BC 27, 28 and 29).
             // A temporary line, or one with a SourceTableView, runs the same way (corpus PR 2076 ROZM_NmoTempLine, ROZM_NmoViewLine, assumption
             // `xmlport-root-once-zero-lines`); the VM refuses a view that is not a filter and both together.
             let linked_min_once = linked
@@ -1134,9 +1038,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
             min_once,
             max_unbounded,
             width: layout.property(i, "Width").and_then(|v| v.trim().parse().ok()),
-            ns_prefix: layout
-                .property(i, "NamespacePrefix")
-                .map(|v| crate::scan::unquote_xmlport(&v)),
+            ns_prefix: namespaces::element_ns_prefix(layout, i, kind),
             auto_calc: layout.property(i, "AutoCalcField").and_then(|v| bool_prop(&v)),
             unbound: matches!(kind, ir::XmlNodeKind::Field | ir::XmlNodeKind::Text)
                 && layout.property(i, "Unbound").and_then(|v| bool_prop(&v)) == Some(true),
@@ -1204,8 +1106,11 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                     ));
                 }
                 // UseTemporary with AutoSave = false: the triggers run as for a saved row and see the imported values, the temporary
-                // table holds only what a trigger inserts, the database is unchanged (xmlports/shapes-properties/AjRunAndXmlPort.al:519-600,
-                // QS_*_AutoSaveFalse*, and :447 XmlPort_UseTemporary_AutoSaveFalse_Import). Pinned for a table element right below the
+                // table holds only what a trigger inserts, the database is unchanged (corpus:"LT AJ XmlPort Temp"/XmlPort_UseTemporary_AutoSaveFalse_Import,
+                // corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse,
+                // corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse_ManualInsert,
+                // corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_Values,
+                // corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_ManualInsert). Pinned for a table element right below the
                 // root, Xml and VariableText, without AutoUpdate or AutoReplace.
                 let below_root = raw
                     .parent
@@ -1329,7 +1234,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         nodes.push(node);
     }
     reasons.extend(layout.reasons.iter().cloned());
-    namespace_reasons(layout, &nodes, &mut run_reasons);
+    namespaces::namespace_reasons(layout, &nodes, &mut run_reasons);
     ir::XmlPort {
         direction: layout.direction,
         format: layout.format,
@@ -1343,6 +1248,7 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         xml_utf8: layout.xml_utf8,
         namespaces: layout.namespaces.clone(),
         default_ns: layout.default_ns.clone(),
+        default_ns_declared: layout.default_ns_declared,
         udn_root_prefix: layout.udn_root_prefix,
         inline_schema: layout.inline_schema,
         use_lax: layout.use_lax,
@@ -1361,43 +1267,9 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         // A linked table element with MaxOccurs = Unbounded and a root text element with MinOccurs = Once are pinned by
         // corpus:"LT QR XP Container Tests" TS_Linked_Unbounded_* and TS_RootOnce_* (were assumptions
         // `xmlport-linked-max-unbounded`, `xmlport-root-min-occurs-once`). A port whose Namespaces no element uses rests on one
-        // (`measured_shapes::unused_prefixes`); al-vm reads it to know the port's import.
-        assumes: measured_shapes::unused_prefixes_assumes(layout),
+        // (`namespaces::resolve`); al-vm reads it to know the port's import.
+        assumes: namespaces::unused_prefixes_assumes(layout),
         request_page: layout.request_page,
-    }
-}
-
-/// Pinned: one declared namespace that a field element of the port uses (corpus:"LT Y XmlPort Tests":
-/// NodeProperties_Export_NamesPrefixesAutoCalc); beside a used one or the empty prefix `""`, also a namespace no element uses:
-/// the root still declares it (corpus:"BD XmlPort Tests"/BdNamespaces_PrefixNoNodeUses `q`; xmlports/shapes-properties/
-/// corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export `u`). Every namespace unused runs in the layouts `measured_shapes::unused_prefixes` names
-/// (corpus PR 1663, an assumption) and is refused elsewhere; a prefix that is not declared is not pinned. A prefix on a
-/// field attribute alone is pinned (corpus:"LT Y83 Namespace Tests"/Ns_PrefixAttrOnly, needs the corpus bump).
-fn namespace_reasons(layout: &Layout, nodes: &[ir::XmlNode], run_reasons: &mut Vec<String>) {
-    let used: Vec<&str> = nodes.iter().filter_map(|n| n.ns_prefix.as_deref()).collect();
-    let element_uses = |prefix: &str| {
-        nodes.iter().any(|n| {
-            matches!(
-                n.kind,
-                ir::XmlNodeKind::Field | ir::XmlNodeKind::FieldAttr | ir::XmlNodeKind::Text | ir::XmlNodeKind::Table
-            ) && n.ns_prefix.as_deref() == Some(prefix)
-        })
-    };
-    // A measured layout whose Namespaces no element uses (corpus PR 1663, assumption `xmlport-unused-namespace-prefix`).
-    let any_used = layout.unused_prefixes || layout.namespaces.iter().any(|(p, _)| p.is_empty() || element_uses(p));
-    for (prefix, _) in &layout.namespaces {
-        if !any_used && !element_uses(prefix) {
-            run_reasons.push(format!(
-                "xmlport namespace `{prefix}` that no field element uses (not pinned)"
-            ));
-        }
-    }
-    for u in used {
-        if !layout.namespaces.iter().any(|(p, _)| p == u) {
-            run_reasons.push(format!(
-                "NamespacePrefix `{u}` is not a declared namespace (not pinned)"
-            ));
-        }
     }
 }
 
@@ -1425,10 +1297,11 @@ mod tests {
         );
     }
 
-    // metadata/platform-tables/AgXmlPortImport.al:94-96 (xmlport 78422, RequestPage_EmptySection_ImportAndExport at
-    // :312-327): a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
-    // with empty `layout` and `actions` sections, both or one alone (xmlports 87564-87566 at :835-912,
-    // QX_RequestPage_EmptyLayoutAndActions_ImportAndExport at :476). One with content never opens for Export and Import
+    // corpus:xmlport:"LT AG XP Empty Request Page" (pinned by corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport):
+    // a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
+    // with empty `layout` and `actions` sections, both or one alone (corpus:xmlport:"LT QX XP RP Layout Actions",
+    // corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", pinned by
+    // corpus:"LT AG XP Import"/QX_RequestPage_EmptyLayoutAndActions_ImportAndExport). One with content never opens for Export and Import
     // either (corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance, corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Static, corpus:"LT Y40 XRP Tests"/TryImport, corpus:"LT Y40 XRP Tests"/Y40_Import_FromCode, corpus master ac3499d6): it only marks
     // the port as having a request page, which a Run with the request window opens.
     #[test]
@@ -1601,7 +1474,7 @@ mod tests {
         let dn = "DefaultNamespace = 'urn:o'; UseDefaultNamespace = true;";
         let leaf = "textelement(Response) { textelement(Status) { trigger OnBeforePassVariable() begin Status := 'ok'; end; } }";
         let table = "textelement(Items) { tableelement(Rw; Cust) { XmlName = 'Item'; fieldattribute(Id; Rw.X) { } fieldelement(Name; Rw.Y) { } } }";
-        let served = |l: &Layout| l.unused_prefixes && l.run_reasons.is_empty();
+        let served = |l: &Layout| l.unused_prefixes.is_some() && l.run_reasons.is_empty();
         let reporter = port(&format!("Direction = Export; Encoding = UTF8; {dn} {ns}"), leaf);
         assert!(served(&reporter), "{:?}", reporter.run_reasons);
         assert_eq!(reporter.default_ns.as_deref(), Some("urn:o"));
@@ -1629,42 +1502,67 @@ mod tests {
             &format!("Direction = Export; Encoding = UTF8; {dn} {ns}"),
             &text_attr("xsi")
         )));
-        // Not measured: Direction = Both with the text leaf, Import, UTF16 without a default namespace, three prefixes, no
-        // Encoding, UseLax, a text format, the empty prefix, a table element with MinOccurs.
+        // The rest of the port is main's: what main refuses without Namespaces (UseLax) stays
+        // refused, and the encoding, direction and triggers are not conditions of the namespace rule.
+        let others: [(&str, &str); 4] = [
+            ("Direction = Import; Encoding = UTF16; ", table),
+            ("Direction = Export; ", leaf),
+            ("Direction = Export; Encoding = UTF16; ", leaf),
+            // XmlName with a hyphen and MinOccurs on the table element are main's steps (a hyphenated XmlName kept main's path).
+            (
+                "Direction = Export; Encoding = UTF8; ",
+                &table.replace("XmlName = 'Item';", "XmlName = 'Line-Item'; MinOccurs = Zero;"),
+            ),
+        ];
+        for (props, schema) in others {
+            let l = port(&format!("{props}{dn} {ns}"), schema);
+            assert!(served(&l), "{props}: {:?}", l.run_reasons);
+        }
+        let three = port(
+            &format!("Direction = Export; {dn} Namespaces = a = 'urn:a', b = 'urn:b', c = 'urn:c';"),
+            leaf,
+        );
+        assert!(served(&three), "{:?}", three.run_reasons);
+        // Two prefixes with the uri of the DefaultNamespace: the elements take the one declared last, whatever the names
+        // (corpus PR 2280 XpNestedNsKeyTests.al XNS_K1_Export, XNS_K1b_Export).
+        for (props, last) in [("a = 'urn:o', b = 'urn:o'", "b"), ("b = 'urn:o', a = 'urn:o'", "a")] {
+            let two = port(
+                &format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = {props};"),
+                leaf,
+            );
+            assert!(served(&two), "{props}: {:?}", two.run_reasons);
+            assert_eq!(
+                two.unused_prefixes.and_then(|u| u.element_prefix).as_deref(),
+                Some(last),
+                "{props}"
+            );
+        }
+        // Not measured: the empty prefix, an empty uri, `xml`, and the relations of a prefix uri that only an export with
+        // DefaultNamespace and UseDefaultNamespace = true measured (corpus PR 2280 XpNestedNsPorts.al ports 74747-74753): equal
+        // to the DefaultNamespace or BC's own namespace of the port without it, a uri of two prefixes shared by a third, a pair beside another relation; an Import with such a relation.
         for (props, schema) in [
             (
-                format!("Direction = Both; Encoding = UTF8; {dn} {ns}"),
+                format!("Direction = Both; {dn} Namespaces = xsd = 'urn:o', xsi = 'urn:xsi';"),
                 leaf.to_string(),
             ),
             (
-                format!("Direction = Import; Encoding = UTF8; {dn} {ns}"),
+                format!("Direction = Export; {dn} Namespaces = a = 'urn:p', b = 'urn:p', c = 'urn:o';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; {dn} Namespaces = a = 'urn:p', b = 'urn:p', c = 'urn:q', d = 'urn:q';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; {dn} Namespaces = xsd = 'urn:o', xsi = 'urn:xsi';"),
                 table.to_string(),
             ),
-            (format!("Direction = Export; Encoding = UTF16; {ns}"), leaf.to_string()),
-            (
-                format!(
-                    "Direction = Export; Encoding = UTF8; {dn} Namespaces = a = 'urn:a', b = 'urn:b', c = 'urn:c';"
-                ),
-                leaf.to_string(),
-            ),
-            (format!("Direction = Export; {dn} {ns}"), leaf.to_string()),
             (
                 format!("Direction = Export; Encoding = UTF8; UseLax = true; {dn} {ns}"),
                 leaf.to_string(),
             ),
             (
                 "Direction = Export; Encoding = UTF8; Namespaces = \"\" = 'urn:e', xsd = 'urn:xsd';".to_string(),
-                leaf.to_string(),
-            ),
-            (
-                format!("Direction = Export; Encoding = UTF8; {dn} {ns}"),
-                table.replace("XmlName = 'Item';", "MinOccurs = Zero;"),
-            ),
-            // Every cell declares two different, non-empty uris, each different from the element namespace and BC's own
-            // namespace: a prefix uri equal to DefaultNamespace, to BC's own namespace, to the other prefix's, or empty is not
-            // measured.
-            (
-                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xsd = 'urn:o', xsi = 'urn:xsi';"),
                 leaf.to_string(),
             ),
             (
@@ -1680,11 +1578,15 @@ mod tests {
                 leaf.to_string(),
             ),
             (
-                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xsd = 'urn:s', xsi = 'urn:s';"),
+                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = a = 'urn:s', b = 'urn:s', c = 'urn:s';"),
                 leaf.to_string(),
             ),
             (
                 format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xsd = '', xsi = 'urn:xsi';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xml = 'urn:xml';"),
                 leaf.to_string(),
             ),
             // The text attribute's NamespacePrefix names the second declared prefix in the cell (:209); the first is not
@@ -1695,7 +1597,7 @@ mod tests {
             ),
         ] {
             let l = port(&props, &schema);
-            assert!(!l.unused_prefixes, "{props} {schema}");
+            assert!(!served(&l), "{props} {schema}");
         }
     }
 
@@ -1707,6 +1609,7 @@ mod tests {
         );
         assert!(l.run_reasons.is_empty(), "{:?}", l.run_reasons);
         assert_eq!(l.default_ns.as_deref(), Some("urn:microsoft-dynamics-nav/xmlports/x7"));
+        assert!(!l.default_ns_declared);
     }
 
     #[test]
@@ -1717,6 +1620,7 @@ mod tests {
         );
         assert!(l.run_reasons.is_empty(), "{:?}", l.run_reasons);
         assert_eq!(l.default_ns.as_deref(), Some("urn:bd-default"));
+        assert!(l.default_ns_declared);
         let lax = layout_of(
             "xmlport 7 X { DefaultNamespace = 'urn:bd-default'; UseDefaultNamespace = true; UseLax = true; schema { textelement(R) { } } }",
         );

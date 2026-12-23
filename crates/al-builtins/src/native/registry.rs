@@ -71,6 +71,62 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             a,
         )
     }),
+    // The same for a Text, Code or Label, a Variant and a `FieldRef.Value()` value, into `Value` and `Validate`
+    // (al-sema `fieldref_written_id`; al-vm `fieldref_media_text`).
+    ("FieldRef.ValueText#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefText,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValueVariant#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefVariant,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValueFieldRefValue#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefFieldValue,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateText#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefText,
+            "FieldRef.Validate#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateVariant#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefVariant,
+            "FieldRef.Validate#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateFieldRefValue#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefFieldValue,
+            "FieldRef.Validate#1",
+            r,
+            a,
+        )
+    }),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
     // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
     ("TestField.SetValueVariant#1", |c, r, a| {
@@ -125,8 +181,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dialog.ErrorNotLiteral#1", error_text_not_literal),
     ("Dialog.ErrorConstant#1", error_text_constant),
     ("Dialog.ErrorComputed#1", error_text_computed),
+    ("Dialog.ErrorGlobalText#1", error_text_global_text),
+    ("Dialog.ErrorGlobalTextPinned#1", error_text_global_text_pinned),
     ("Record.FieldErrorConstant#1", field_error_constant),
     ("Record.FieldErrorComputed#1", field_error_computed),
+    ("FieldRef.FieldErrorLiteral#1", field_error_literal),
     ("ErrorInfo.CreateLiteral#1", crate::errorinfo::create_literal),
     ("Dialog.Error#1", crate::errorinfo::raise),
     ("Session.GetExecutionContext#1", execution_context),
@@ -428,7 +487,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Variant.IsInStream#1", |_, r, _| is(r, "InStream")),
     ("Variant.IsOutStream#1", |_, r, _| is(r, "OutStream")),
     // `IsBinary` is No for every value the corpus puts in a Variant: numbers, text, a record, a Blob field's value, an InStream,
-    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (types/variant/LTP89IsMisc.al:Binary_*).
+    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (corpus:"LT P89 Is Misc" Binary_*).
     ("Variant.IsBinary#1", |_, _, _| Ok(Value::Boolean(false))),
     ("Variant.IsBoolean#1", |_, r, _| is(r, "Boolean")),
     ("Variant.IsInteger#1", |_, r, _| is(r, "Integer")),
@@ -585,7 +644,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
 ];
 
 /// `id` with `w` set while it runs (`Ctx::set_written_arg`) and cleared after, whatever it returns (the
-/// `FieldRef.Value*` entries above).
+/// `FieldRef.Value*` and `FieldRef.Validate*` entries above).
 fn with_written_arg(
     c: &mut dyn Ctx,
     w: crate::fieldref_variant_cells::WrittenArg,

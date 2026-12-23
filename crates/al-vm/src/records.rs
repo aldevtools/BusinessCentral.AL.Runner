@@ -8,6 +8,7 @@
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
+use crate::key_enabled::KeyUse;
 use al_builtins::date_filter_forms::datetime_rejected as dt_rejected;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, key_cmp};
@@ -24,15 +25,19 @@ use std::sync::Arc;
 mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
+mod caption;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
+mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
+mod filter_writer;
 mod flowfield_key;
+mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
 mod option_caption_filter;
@@ -42,7 +47,8 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
-pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
+use delete_all_media::StatementMedia;
+pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
@@ -51,23 +57,26 @@ pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 pub(crate) mod page_insert_xrec;
 mod running_call_xrec;
+pub(crate) mod running_ops;
 pub(crate) mod same_dep_cell;
+mod system_id_unique;
 pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
-pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 mod xrec_view_to_rec;
+pub(crate) use xrec_view_to_rec::SharedViews;
 mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
-pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, WholeWriter, XREC_OF_RUNNING_CALL};
 use page_insert_xrec::served_page_xrec_read;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
-pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
+pub(crate) mod row_source;
+pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
 mod other_company_stale;
@@ -76,6 +85,7 @@ mod platform_rows;
 mod restamped;
 mod stale;
 mod stale_rule;
+mod store_write;
 mod tenant_media_rows;
 mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
@@ -473,7 +483,7 @@ impl Session {
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_connection_of(rec)
+        if let Some(name) = self.crm_store_of(rec)
             && let Some(s) = self.crm_stores.get_mut(&name)
         {
             return (&mut s.store, false);
@@ -484,137 +494,13 @@ impl Session {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
-                        self.temps.remove(&dead);
+                        self.relation_field_no_stored.free(&mut self.temps, dead);
                     }
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
             }
             None => (&mut self.store, false),
         }
-    }
-
-    /// The table's caption for an error text. Where the caption is refused (`al_ir::CAPTION_REFUSED`) the text holds the
-    /// unpinned-error mark, so a read of the error's text or code refuses (`al_builtins::native::text_unpinned`).
-    pub(crate) fn caption(&self, t: &TableDef) -> String {
-        if self.caption_refused(t.object as usize).is_some() {
-            return al_builtins::native::UNPINNED_ERROR.to_string();
-        }
-        self.source_caption(t)
-    }
-
-    /// The table's caption as its source declares it: a tableextension's Caption over its own, its Caption, or its name.
-    pub(crate) fn source_caption(&self, t: &TableDef) -> String {
-        let o = &self.engine.program.objects[t.object as usize];
-        if let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
-            return v.trim().trim_matches('\'').to_string();
-        }
-        o.properties
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-            .map(|(_, v)| v.trim().trim_matches('\'').to_string())
-            .unwrap_or_else(|| t.name.clone())
-    }
-
-    /// The related table's caption in the TableRelation error of a Validate: [`Self::caption`] (a table one tableextension gives a
-    /// Caption over its own is named by the extension's caption: al-runner issue 5955; corpus writer Y5, branch
-    /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986).
-    pub(crate) fn relation_error_caption(&self, t: &TableDef) -> String {
-        self.caption(t)
-    }
-
-    /// The caption a read of it gives (TableCaption, RecordRef.Caption; `Format(RecordId, 0, 1)` reads
-    /// `Self::record_id_caption`): refused where a tableextension sets it over another caption (`al_ir::CAPTION_REFUSED`).
-    pub(crate) fn caption_checked(&self, t: &TableDef) -> Result<String, Signal> {
-        let Some(why) = self.caption_refused(t.object as usize) else {
-            return Ok(self.caption(t));
-        };
-        // A caption a translation file of its app gives in the language in force (ADR-053 step 2).
-        match self.table_caption_translation(t.object as usize, why) {
-            Ok(Some(text)) => Ok(text),
-            Ok(None) => Ok(self.source_caption(t)),
-            Err(why) => Err(Signal::unsupported(why)),
-        }
-    }
-
-    /// The key values of `Get(RecordId)` on table `t` (`args`), or the answer of `Get` when the RecordId names no row of `t`;
-    /// `Continue(None)` when `args` is no RecordId. `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId)
-    /// does (corpus:"Test RecordRef Keys"/RecordRef_Get_ByPrimaryKey_FindsRecord). The Record form is pinned for a row that exists
-    /// (corpus:"Test SetAutoCalcFields On Get"/SetAutoCalcFields_ThenGetByRecordId_Calculates; Base Application's Item Category Management does
-    /// `ItemCategory.Get(RecId)`).
-    pub(crate) fn get_record_id_key(
-        &mut self,
-        t: &TableDef,
-        args: &[Value],
-    ) -> std::ops::ControlFlow<Result<Value, Signal>, Option<Vec<Value>>> {
-        use al_builtins::value::LibraryValue as L;
-        use std::ops::ControlFlow::{Break, Continue};
-        let [Value::Library(_, l)] = args else {
-            return Continue(None);
-        };
-        match &*l.borrow() {
-            L::RecordId { table, key, .. } if *table == t.object => Continue(Some(key.clone())),
-            L::RecordId { table, .. } => Break(self.get_other_tables_record_id(t, *table as usize)),
-            // A RecordId of a table number no table has names no row of `t`: with the result used false with no last error, as
-            // a statement the error of a RecordId of another table with the empty name for the missing table
-            // (format-evaluate/EvaluateRecordIdTableNumberReaders.al:137-138, corpus PR 1863; assumption
-            // `evaluate-record-id-unknown-table-number`).
-            L::RecordIdNoTable(_) => {
-                al_builtins::assumptions::assume(
-                    al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
-                );
-                if self.ret_used {
-                    return Break(Ok(Value::Boolean(false)));
-                }
-                Break(Err(match self.caption_checked(t) {
-                    Ok(own) => record_id_of_other_table("", &own),
-                    Err(e) => e,
-                }))
-            }
-            // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
-            // corpus:"LT P98 GetRecordId": P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
-            L::Empty if self.ret_used => Break(Ok(Value::Boolean(false))),
-            _ => Continue(None),
-        }
-    }
-
-    /// `Get` with the RecordId of table `other` (corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable, corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed, al-runner
-    /// issue 5795): with the result used it answers false and raises nothing (P98_Get_RecordId_OtherTable_ResultUsed) and
-    /// sets no last error: after ClearLastError both texts stay empty, an earlier error stays the last one
-    /// (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Used_LastError). Unused, also in a TryFunction, it raises the error below with code `DB:Ok`
-    /// (P98_Get_RecordId_OtherTable), naming both tables by their captions (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Unused_WithCaptions).
-    fn get_other_tables_record_id(&mut self, t: &TableDef, other: usize) -> Result<Value, Signal> {
-        if self.ret_used {
-            return Ok(Value::Boolean(false));
-        }
-        let Some(o) = self.engine.tables.get(other).cloned().flatten() else {
-            return unsupported("Get of a RecordId of a table that was not compiled");
-        };
-        let other = self.caption_checked(&o)?;
-        Err(record_id_of_other_table(&other, &self.caption_checked(t)?))
-    }
-
-    pub(crate) fn caption_refused(&self, object: usize) -> Option<String> {
-        let o = &self.engine.program.objects[object];
-        // One tableextension that sets a Caption over the table's own: every text that names the table, TableCaption and
-        // RecordRef.Caption give the extension's Caption (al-runner issues 5955 and 6378; corpus writer Y5, branch
-        // al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986, measured on Base
-        // Application's Machine Center). AllObjWithCaption of such a table is not measured and stays refused there.
-        let ext_over_own = o.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN);
-        if !ext_over_own && let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::CAPTION_REFUSED) {
-            return Some(v.clone());
-        }
-        // A declared caption a translation file of its app could change in the language in force (ADR-053 step 1).
-        if al_builtins::format::FormatCtx::language(self) == 1033 {
-            return None;
-        }
-        let captioned = o
-            .properties
-            .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"));
-        if !captioned {
-            return None;
-        }
-        self.translated_read_refusal(object, || format!("the caption of {} {}", o.kind.label(), o.name))
     }
 
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
@@ -754,8 +640,9 @@ impl Session {
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
         self.note_row_code_read();
         if !temporary {
-            // Every read of a table's rows passes here, the indirect ones too (FlowField, TableRelation, list caption).
-            self.note_indirect_read(t.object);
+            // Reads of a table's rows pass here, the indirect ones too (FlowField, list caption, a TableRelation check that
+            // finds no row). A TableRelation check notes its read where it reads (`relation_read_cx`).
+            self.note_table_read(t.object);
             self.install_assumed(t.object);
             self.engine.events.apps.mark_reached(t.object as usize);
             if let Some(why) = self.install_unknown(t.object) {
@@ -930,6 +817,7 @@ impl Session {
                 return unsupported(format!("{event} without an xRec"));
             };
             self.note_xrec(x);
+            self.share_view_now(rec, x);
             args.push(Value::Record(x.clone()));
         }
         args.push(tail);
@@ -1009,7 +897,7 @@ impl Session {
     /// row of the same field still holds it (streams/media/TestMediaPngImport.al:297-334: kept while the other row holds it, removed with
     /// the Delete of that row; corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField: removed when no row holds it). A media another
     /// table or field holds is not pinned and refused. The removal is undone by a rollback (`Session::rollback_transaction`).
-    fn release_media(
+    pub(super) fn release_media(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
@@ -1021,37 +909,77 @@ impl Session {
                 "a Modify or Delete that lets go of the ID of a Tenant Media row an AL Insert stored (not pinned)",
             );
         }
-        let held = |s: &mut Self, table: &TableDef, field: usize| -> Result<bool, Signal> {
-            let filters = [FieldFilter {
-                typed_equal_ends: false,
-                lang: al_builtins::filter::filter_language(),
-                field,
-                expr: FilterExpr::Eq(Value::Guid(id)),
-                group: 0,
-            }];
-            let scan = Scan {
-                key: 0,
-                filters: &filters,
-                ascending: true,
-                after: None,
-            };
-            Ok(s.store
-                .next(cx, table, &scan)
-                .map_err(|e| Signal::unsupported(format!("{e}")))?
-                .is_some())
-        };
         // Another row of the same table holding it in the same field keeps it (streams/media/TestMediaPngImport.al:297-334
         // Media_Replace_WhileAnotherRowSharesTheMedia). A row of another table, or another field of a row, does not: the
         // media leaves Tenant Media, and that holder keeps the MediaId with HasValue false and ExportStream false, before
         // and after Commit (TestMediaPngImport.al:441-674 QE_Media_*).
-        if held(self, t, pos)? {
+        if self.row_holds_guid(cx, t, pos, id)? {
             return Ok(());
         }
-        if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-            self.media.removed.borrow_mut().insert(id);
-            self.media_removed.0.push((id, obj));
-        }
+        self.remove_media_items([id]);
         Ok(())
+    }
+
+    /// Whether a row of `t` holds `id` in field `pos`.
+    pub(super) fn row_holds_guid(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        pos: usize,
+        id: [u8; 16],
+    ) -> Result<bool, Signal> {
+        let filters = [FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: pos,
+            expr: FilterExpr::Eq(Value::Guid(id)),
+            group: 0,
+        }];
+        let scan = Scan {
+            key: 0,
+            filters: &filters,
+            ascending: true,
+            after: None,
+        };
+        Ok(self
+            .store
+            .next(cx, t, &scan)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?
+            .is_some())
+    }
+
+    /// Takes the Tenant Media rows `ids` out (undone by a rollback).
+    pub(super) fn remove_media_items(&mut self, ids: impl IntoIterator<Item = [u8; 16]>) {
+        for id in ids {
+            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
+                self.media.removed.borrow_mut().insert(id);
+                self.media_removed.0.push((id, obj, None));
+            }
+        }
+    }
+
+    /// Takes the Tenant Media rows `ids` out and drops them from the membership of `set` only (another set that lists
+    /// one keeps its count, corpus PR 2262 `Holders_OtherCompany` 'company set holds item of row 1'); a rollback puts
+    /// each back into the place it left.
+    pub(super) fn release_set_items(&mut self, set: [u8; 16], ids: impl IntoIterator<Item = [u8; 16]>) {
+        for id in ids {
+            let at = self
+                .media
+                .sets
+                .borrow()
+                .get(&set)
+                .and_then(|m| m.iter().position(|i| *i == id));
+            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
+                self.media.removed.borrow_mut().insert(id);
+                let slot = at.map(|at| (set, at));
+                if let Some((_, at)) = slot {
+                    if let Some(m) = self.media.sets.borrow_mut().get_mut(&set) {
+                        m.remove(at);
+                    }
+                }
+                self.media_removed.0.push((id, obj, slot));
+            }
+        }
     }
 
     /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
@@ -1082,7 +1010,7 @@ impl Session {
         match removed {
             Some(obj) => {
                 self.media.removed.borrow_mut().insert(id);
-                self.media_removed.0.push((id, obj));
+                self.media_removed.0.push((id, obj, None));
                 Ok(Value::Boolean(true))
             }
             // A missing row: false when the return value is used (TP_TenantMedia_Delete, TQ_TenantMedia_DeleteTrue_Used), else
@@ -1097,51 +1025,39 @@ impl Session {
 
     /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
     /// when another row still holds the same set is not pinned: refused.
-    fn release_media_set(
+    pub(super) fn release_media_set(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         pos: usize,
         set: [u8; 16],
     ) -> Result<(), Signal> {
-        let filters = [FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: pos,
-            expr: FilterExpr::Eq(Value::Guid(set)),
-            group: 0,
-        }];
-        let scan = Scan {
-            key: 0,
-            filters: &filters,
-            ascending: true,
-            after: None,
-        };
-        let shared = self
-            .store
-            .next(cx, t, &scan)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some();
+        let shared = self.row_holds_guid(cx, t, pos, set)?;
         if shared {
             return unsupported(
                 "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
             );
         }
         let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-        for id in items {
-            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-                self.media.removed.borrow_mut().insert(id);
-                self.media_removed.0.push((id, obj));
-            }
-        }
+        self.remove_media_items(items);
         Ok(())
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
     /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
+    /// `set_rule`: the rule of the `DeleteAll` statement for the items of the sets (`delete_all_media.rs`); none: this row's own.
+    fn delete_row(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        delete_all: Option<RowOf>,
+        set_rule: Option<&StatementMedia>,
+    ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
+        // The row's key and stored version when the statement begins (`before_row_write`).
+        let mut entry = (Vec::new(), None, self.store.change_counter());
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
         if !rec.borrow().temporary && t.fields.iter().any(|f| f.id == 2_000_000_005) {
@@ -1152,6 +1068,10 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             let i = t.fields.iter().position(|f| f.id == 2_000_000_005).expect("checked");
             if let Some(Value::BigInteger(theirs)) = stored.as_ref().map(|r| r[i].clone()) {
+                // A buffer that does not hold the stored version (the target of a failed Insert) keeps main's answer.
+                if matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == theirs) {
+                    entry = (pk.clone(), Some(Value::BigInteger(theirs)), entry.2);
+                }
                 let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete)?;
                 if verdict != StaleVerdict::Fresh {
                     let mut ext = false;
@@ -1224,6 +1144,7 @@ impl Session {
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
+        self.before_row_write(t, rec, Some((&entry.0, entry.1.as_ref(), entry.2)))?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
         if user_row {
             self.user_before_delete(t, rec)?;
@@ -1242,54 +1163,13 @@ impl Session {
             None
         };
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
-        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia).
-        let mut media_sets: Vec<(usize, [u8; 16])> = Vec::new();
-        let media: Vec<(usize, [u8; 16])> = if rec.borrow().temporary {
-            Vec::new()
-        } else {
-            let positions: Vec<usize> = (0..t.fields.len()).filter(|&i| is_media_field(t, i)).collect();
-            let sets: Vec<usize> = (0..t.fields.len())
-                .filter(|&i| {
-                    t.fields[i].stored
-                        && matches!(
-                            t.fields[i].ty,
-                            RtType::Library(al_builtins::library_kind::LibraryKind::MediaSet)
-                        )
-                })
-                .collect();
-            match positions.is_empty() && sets.is_empty() {
-                true => Vec::new(),
-                false => {
-                    let stored = self
-                        .store_for(rec)?
-                        .get(&cx, t, &pk)
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                    // The Delete removes the Tenant Media rows of the items still in a MediaSet; an item removed from the set
-                    // earlier keeps its row (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow:
-                    // 'removed_item_after_delete' Yes, 'kept_item_after_delete' No).
-                    media_sets = sets
-                        .iter()
-                        .filter_map(|&i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect();
-                    positions
-                        .into_iter()
-                        .filter_map(|i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect()
-                }
-            }
-        };
+        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia). The Delete removes the Tenant Media
+        // rows of the items still in a MediaSet; an item removed from the set earlier keeps its row
+        // (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow: 'removed_item_after_delete' Yes,
+        // 'kept_item_after_delete' No). A row of a row of a `DeleteAll` is noted for the end of the statement (`set_rule`, delete_all_media.rs).
+        let held = self.stored_media_held(rec, t, &cx, &pk)?;
         let before = self.store.change_counter();
-        match self
-            .store_for(rec)?
-            .delete(&cx, t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-        {
+        match self.store_delete(rec, &cx, t, &pk)? {
             WriteOutcome::Done => {
                 self.writes.delete();
                 self.note_write(
@@ -1300,12 +1180,7 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                for (i, g) in media {
-                    self.release_media(&cx, t, i, g)?;
-                }
-                for (i, set) in media_sets {
-                    self.release_media_set(&cx, t, i, set)?;
-                }
+                self.media_after_delete(&cx, t, held, set_rule)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }
@@ -1355,14 +1230,15 @@ impl Session {
 
     /// The first unique secondary key whose values `row` repeats in another row. `own` is the
     /// primary key of the row being rewritten (Modify, Rename), which does not count. For an
-    /// Insert, a row with the same primary key is the duplicate-key failure instead.
+    /// Insert, a row with the same primary key is the duplicate-key failure instead. A key `key_enabled` calls disabled is
+    /// no violation; `direct` says whether the write is the form its pin measures (`KeyUse::UniqueCheck`).
     fn unique_violation(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         row: &[Value],
         own: Option<&[Value]>,
-        write: crate::decimal_column::Write,
+        direct: bool,
     ) -> Result<Option<usize>, Signal> {
         let unique: Vec<usize> = {
             let schema = self.engine.program.objects[t.object as usize]
@@ -1376,9 +1252,6 @@ impl Session {
         if unique.is_empty() {
             return Ok(None);
         }
-        // Two values the Decimal column cuts to the same value repeat each other (corpus:"LT RcA GetFind"/Record_Insert_UniqueDecimalCollision_ReturnsFalse).
-        let held = self.column_row_of(rec, t, row, write)?;
-        let row = held.as_deref().unwrap_or(row);
         let cx = self.cx_for(rec, t)?;
         if own.is_none() {
             let pk = Self::sql_key(rec, t, row);
@@ -1421,7 +1294,9 @@ impl Session {
                     n = n.saturating_sub(1);
                 }
             }
-            if n > 0 {
+            // A repeated value of a key `key_enabled` calls disabled is no violation (asked only here, so that an assumption
+            // marks the writes the disabled key changes the result of).
+            if n > 0 && self.key_enabled(t, k, rec.borrow().temporary, &KeyUse::UniqueCheck { direct, row }) {
                 return Ok(Some(k));
             }
         }
@@ -1429,7 +1304,7 @@ impl Session {
     }
 
     /// Whether table `t` declares a Blob field (a duplicate Insert into it fails at once).
-    fn has_blob_field(&self, t: &TableDef) -> bool {
+    pub(crate) fn has_blob_field(&self, t: &TableDef) -> bool {
         self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
@@ -1591,6 +1466,7 @@ impl Session {
         let xr = match (xrec, xs) {
             (Some(x), _) => {
                 self.note_xrec(x);
+                self.share_view_now(&rec, x);
                 if x.borrow().globals.is_unset() {
                     let g = rec.borrow().globals.xrec();
                     x.borrow_mut().globals = g;
@@ -1611,7 +1487,9 @@ impl Session {
                 // PartialGet_RowChangedAfterGet_XRecReadFirst, PartialGet_KeyAssignedAfterGet_ReadInTableMethod, al-runner issue
                 // 7375). It is marked as after an Init, which loads no field from the row.
                 crate::partial::note_init(&mut st);
-                Some(Value::Record(Rc::new(RefCell::new(st))))
+                let x = Rc::new(RefCell::new(st));
+                self.share_view_now(&rec, &x);
+                Some(Value::Record(x))
             }
             (None, None) => None,
         };
@@ -1656,10 +1534,11 @@ impl Session {
     /// Sets the table globals of `rec` back to their initial values, in place: the instances
     /// stay (a running call keeps its own), their variables are re-initialised. `xRec`'s set is
     /// not touched (ADR-021 decision 4 and 5).
-    pub(crate) fn reset_table_globals(&mut self, rec: &Rec) {
+    pub(crate) fn reset_table_globals(&mut self, rec: &Rec) -> Result<(), Signal> {
         let instances = rec.borrow().globals.instances();
         let engine = self.engine.clone();
         for (object, inst) in instances {
+            self.reset_unwatched(&inst)?;
             let o = &engine.program.objects[object as usize];
             for (i, slot) in o.globals.iter().enumerate() {
                 if Some(i) == o.rec_slot || Some(i) == o.xrec_slot {
@@ -1669,6 +1548,7 @@ impl Session {
                 inst.borrow_mut().globals[i] = v;
             }
         }
+        Ok(())
     }
 
     pub(crate) fn run_trigger(
@@ -1781,7 +1661,7 @@ impl Session {
         self.coverage_read(t, temporary)?;
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
-        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
+        let (filters, flow_field_filters) = self.split_filters(rec)?;
         let marked_only = rec.borrow().marked_only;
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
@@ -1815,8 +1695,8 @@ impl Session {
 
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
-    fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
+    pub(crate) fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+        let (filters, flow_field_filters) = self.split_filters(rec)?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
         // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
@@ -1853,50 +1733,6 @@ impl Session {
         Ok(false)
     }
 
-    /// Whether another row of the record's table holds the SystemId in its buffer.
-    fn system_id_taken(&mut self, rec: &Rec, t: &TableDef) -> Result<bool, Signal> {
-        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
-            return Ok(false);
-        };
-        let id = rec.borrow().fields[i].clone();
-        let filters = [FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: i,
-            expr: FilterExpr::Eq(id),
-            group: 0,
-        }];
-        let cx = self.cx_for(rec, t)?;
-        self.store_for(rec)?
-            .exists(&cx, t, &filters)
-            .map_err(|e| Signal::unsupported(format!("{e}")))
-    }
-
-    /// Refuses an explicit SystemId another row already holds. The wording after the pinned
-    /// fragments is docs/probes-needed.md (record/TestRecordSystemId.al:86-168, TestAutoIncrementEdges.al:282).
-    fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
-        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
-            return Ok(());
-        };
-        if !self.system_id_taken(rec, t)? {
-            return Ok(());
-        }
-        let id = rec.borrow().fields[i].clone();
-        let shown = al_builtins::format::try_format(&id, 0, 0, self).map_err(Signal::unsupported)?;
-        Err(Signal::Error(Box::new(AlError {
-            // corpus:"Probe System Field Stamps"/SystemId_Duplicate_And_ModifyAll_Texts (SystemId_Duplicate_And_ModifyAll_Texts;
-            // the caption of the field is "System ID").
-            message: format!(
-                "There is already a record in table {} that has the same values in a unique index for the following fields: System ID='{}'",
-                self.caption(t),
-                shown
-            ),
-            code: "DB:RecordExists".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        })))
-    }
-
     /// Reads a row into the record, then calculates its `SetAutoCalcFields` fields. A database
     /// table hands out its own copy of every Blob, not yet loaded
     /// (corpus:"Test Blob Uncomm Isolation", corpus:"Test Blob" Blob_Get_WithoutCalcFields_InStreamReadsEmpty);
@@ -1931,13 +1767,14 @@ impl Session {
                 }
             }
         }
-        // A full load (the default) needs no bookkeeping beyond the flag; a partial one is worked
-        // out in partial.rs.
+        // Full loads need only the flag. See partial.rs for partial loads.
         let via_get = std::mem::take(&mut self.get_load);
         let via_sysid = std::mem::take(&mut self.sysid_load);
-        let via_find = std::mem::take(&mut self.find_load);
+        let find_how = self.find_load.take();
+        let via_find = find_how.is_some();
         // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
         rec.borrow_mut().failed_insert_id = false;
+        rec.borrow_mut().holds_own_insert = false;
         let fresh = rec.borrow().load.buffer.is_none();
         let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
@@ -1957,11 +1794,11 @@ impl Session {
         let passes = self.row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
-        let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
+        let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
-        if via_get && !temporary && self.tx.open.locked_tables.contains(&t.object) {
-            let company = rec.borrow().company.clone();
+        let company = rec.borrow().company.clone();
+        if via_get && !temporary && self.tx.open.table_lock_is_contact(t.object, &company) {
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
         }
         let rolled_read = self.rolled_read_of_load(&row, &pk, via_get && !via_sysid && !via_find, temporary);
@@ -1973,7 +1810,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
-            r.fields = row.into();
+            self.relation_field_no_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
             r.own_read = own_read;
@@ -2023,9 +1860,8 @@ impl Session {
     }
 
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
-    fn exact_key(&self, rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
+    fn exact_key(rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
         let pk = t.primary_key(fields);
-        self.refuse_cut_key_lookup(rec, t, &pk, what)?;
         if !rec.borrow().temporary && crate::sqltime::key_rounds(&pk) {
             return Err(Signal::unsupported(format!(
                 "{what} of a record whose Time or DateTime primary key value the SQL column rounds (not pinned)"
@@ -2074,7 +1910,7 @@ impl Session {
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
-                let pk = self.exact_key(rec, &t, &fields, "a Blob read")?;
+                let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
                 self.refuse_blob_of_replayed(rec, &t, &pk)?;
                 stored = self
                     .store_for(rec)?
@@ -2325,6 +2161,10 @@ impl Session {
         if unmeasured_trigger_xrec(why) && reads_table_metadata(method) {
             return self.record_op_unflagged(method, rec, args);
         }
+        if why == page_insert_xrec::XREC_OF_PAGE_INSERT && self.shared_views.method_served(why, method) {
+            served_page_xrec_read(why);
+            return self.record_op_unflagged(method, rec, args);
+        }
         if why == XREC_OF_INSERT_DELETE_CALL {
             return self.insert_delete_xrec_op(method, rec, args, reads_table_metadata(method));
         }
@@ -2518,6 +2358,8 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
+        Self::note_filter_write(method, rec, args);
+        let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }
@@ -2532,14 +2374,26 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
-        let r = if self.coverage.profiler.is_some() {
+        let recorded = self.cap_write_open(method, rec, args);
+        let partners = self.shared_view_before(method, rec);
+        let bulk = self.shared_views.bulk_op_starts(method);
+        let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        self.shared_views.bulk_op_ends(bulk);
+        if let Err(Signal::Error(e)) = &mut r {
+            e.note_raised_on(&rec.borrow());
+        }
+        if recorded {
+            self.cap_write_close(rec, &r);
+        }
+        self.relation_field_no_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
-            self.xrec_view_to_rec(method, rec, args);
+            self.note_filter_writer(method, rec, args);
+            self.shared_view_after(method, rec, args, partners);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
@@ -2556,11 +2410,14 @@ impl Session {
         rec: &Rec,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        let insert_from_al = std::mem::take(&mut self.tx.insert_from_al);
+        let insert_from = (
+            std::mem::take(&mut self.tx.insert_from_al),
+            std::mem::take(&mut self.tx.insert_from_import),
+        );
         // ADR-062: a record method of a restricted session, or of any session when the license limits a table (license_ceiling.rs).
         // The call stays open while the method runs (`permission_bulk_no_match.rs`, the call that started a trigger).
         let opened = self.permission_gate_and_open(method, rec, args)?;
-        let r = self.record_op_gated(method, rec, args, insert_from_al);
+        let r = self.record_op_gated(method, rec, args, insert_from);
         if opened {
             self.close_record_call();
         }
@@ -2573,19 +2430,19 @@ impl Session {
         method: RecordOp,
         rec: &Rec,
         args: &mut [Value],
-        insert_from_al: bool,
+        (from_al, from_import): (bool, bool),
     ) -> Result<Value, Signal> {
         // A statement-form Insert of AL code is queued by the platform (`insert_buffer.rs`); a table with a Blob or AutoIncrement
         // field is not, and an Insert the platform makes itself stays out of the queue.
-        let from_al = insert_from_al;
         let insert = match method {
+            RecordOp::Insert if from_import => InsertKind::Import,
             RecordOp::Insert if !from_al => InsertKind::Platform,
             RecordOp::Insert if !self.ret_used && self.insert_is_queued(rec) => InsertKind::Queued,
             _ => InsertKind::Other,
         };
         // A page background task's locking read of a row the test codeunit wrote (bg_readisolation_lock.rs).
         self.row_locks_read(method, rec, args)?;
-        self.note_read_after_rollback(method, rec, args);
+        let reading = self.note_open_read(method, rec, args);
         // The queued Insert of this record puts its row into the queue at its store write (`queue_stored_row`).
         let queued = (insert == InsertKind::Queued).then_some(Rc::as_ptr(rec) as usize);
         let outer = std::mem::replace(&mut self.tx.queue_pending, queued);
@@ -2598,6 +2455,7 @@ impl Session {
         // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
         rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
+        self.left_read_method(reading);
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);
         let r = self.note_insert_buffer(method, rec, insert, r);
@@ -2975,14 +2833,4 @@ fn redact_error(s: Signal, redacted: String) -> Signal {
         }
         other => other,
     }
-}
-
-/// The error of `Get` with the RecordId of the table captioned `other` on a record of the table captioned `own`
-/// (record/crud/GetRecordId.al:123-164, Y8GetRecordIdCaption.al:48-63).
-fn record_id_of_other_table(other: &str, own: &str) -> Signal {
-    Signal::Error(Box::new(AlError {
-        message: format!("A RecordID from table '{other}' cannot be used with a record from table '{own}'."),
-        code: "DB:Ok".into(),
-        ..Default::default()
-    }))
 }

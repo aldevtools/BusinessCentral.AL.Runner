@@ -55,6 +55,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_row_pending,
         traps,
         scope_unpinned,
+        unlinked_part_unserved,
         bg_worker,
         bg_kept_last_error,
         bg_task_error_unrecorded,
@@ -78,6 +79,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
+        page_events_running,
         test_close,
         close_save_error,
         set_value_insert_error,
@@ -86,9 +88,13 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
+        host_objects_opened: _,
+        watched_calls,
         client_depth,
         code_close_vetoes,
         open_vetoed,
+        trap_adopted,
         test_methods_started,
         onvalidate_pages,
     } = p;
@@ -100,6 +106,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
+        && unlinked_part_unserved.is_empty()
         && bg_worker.is_none()
         && bg_kept_last_error.borrow().is_none()
         && !bg_task_error_unrecorded
@@ -120,6 +127,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
+        && *page_events_running == 0
         && !test_close
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
@@ -127,9 +135,11 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_frames.is_empty()
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
+        && watched_calls.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
+        && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
 }
@@ -170,6 +180,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        binding_revision: _,
         login_bindings: _,
         page_held,
         pages_with_instance,
@@ -182,11 +193,12 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         next_aliases,
         next_is_subscriber,
         by_value_publisher,
-        raise_arg_var_param,
+        raise_args,
         next_event_args,
         blob_publisher,
         next_blob_event,
         subscriber_stack,
+        isolated_subscribers,
         next_var_lens,
         next_var_codeunits,
         next_decimal_fields,
@@ -200,7 +212,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         unpinned_event_depth,
         skip_dependency_subscribers,
         not_installed_apps,
-        db_setup_table,
+        db_setup_ask,
         marked_uses,
         raise_watch,
         global_setups: _,
@@ -249,11 +261,12 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_aliases.is_empty(), "events.next_aliases"),
         reads::as_new(!next_is_subscriber, "events.next_is_subscriber"),
         reads::as_new(by_value_publisher.is_none(), "events.by_value_publisher"),
-        reads::as_new(!raise_arg_var_param, "events.raise_arg_var_param"),
+        reads::as_new(*raise_args == Default::default(), "events.raise_args"),
         reads::as_new(next_event_args.is_empty(), "events.next_event_args"),
         reads::as_new(blob_publisher.is_none(), "events.blob_publisher"),
         reads::as_new(!next_blob_event, "events.next_blob_event"),
         reads::as_new(subscriber_stack.is_empty(), "events.subscriber_stack"),
+        reads::as_new(isolated_subscribers.is_empty(), "events.isolated_subscribers"),
         reads::as_new(next_var_lens.is_empty(), "events.next_var_lens"),
         reads::as_new(next_var_codeunits.is_empty(), "events.next_var_codeunits"),
         reads::as_new(next_decimal_fields.is_none(), "events.next_decimal_fields"),
@@ -273,7 +286,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
             BOOKKEEPING,
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
-        reads::elsewhere(db_setup_table.is_none(), "events.db_setup_table", BOOKKEEPING),
+        reads::elsewhere(db_setup_ask.is_none(), "events.db_setup_ask", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
     ]
@@ -362,11 +375,15 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         region_property,
         region_in_init,
         report_init_depth,
+        admitted_twin,
+        variable_phases,
         report_quit,
         report_trigger,
         report_flow,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
+        // Set by a failed column and taken by the SaveAs whose run set it; cleared at the start of each run.
+        column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.
@@ -376,7 +393,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // Set and restored around each report method call.
         fresh_receiver: _,
         flow_unwind,
-        request_only_page,
+        request_handler,
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
         report_executed,
@@ -412,11 +429,13 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !region_property
         && region_in_init.is_none()
         && report_init_depth.is_none()
+        && admitted_twin.is_none()
+        && weaks.none(variable_phases, |(w, _)| reads::lives(w))
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
         && flow_unwind.is_none()
-        && !request_only_page
+        && request_handler.is_none()
         && weaks.none(report_executed, reads::lives)
         && execute_parameters.is_none()
         && weaks.none(report_run_modal_done, reads::lives)

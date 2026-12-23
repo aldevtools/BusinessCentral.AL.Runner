@@ -1,3 +1,0 @@
-# Two declared companies, no backup data: System Application's Company Triggers subscribers run only in the session company.
---companies
-CRONUS International Ltd.,NM Other Co

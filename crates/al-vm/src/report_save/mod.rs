@@ -50,6 +50,7 @@ mod tests_rgba;
 
 use std::sync::Arc;
 
+use crate::dispatch::BoundAt;
 pub(crate) use crate::report_placeholder::Format;
 use crate::report_placeholder::SaveOutput;
 use crate::report_render::SaveCall;
@@ -71,6 +72,10 @@ pub(crate) struct Plan {
     selected: Option<Arc<str>>,
     /// The data items of a run that writes no dataset row, when they differ (`fact_report::ReportFacts::empty_tree`).
     empty_tree: Option<DataItems>,
+    /// The `events` of the rows the run can end in, and the bindings when the
+    /// save was checked: a bind during the run is checked again where BC raises the events (`Session::save_after_run`).
+    events: Vec<Events>,
+    at: BoundAt,
 }
 
 impl Plan {
@@ -93,7 +98,7 @@ pub(crate) enum BeforeRun {
     /// Run and write nothing.
     Discard,
     /// Answer false with this error in `GetLastErrorText`; nothing runs and nothing is written.
-    False(AlError),
+    False(Box<AlError>),
 }
 
 /// What a save that ran writes or answers.
@@ -191,6 +196,8 @@ impl Session {
             facts,
             selected: sel.selected,
             empty_tree: r.empty_tree,
+            events: Vec::new(),
+            at: self.bound_at(),
         })
     }
 
@@ -203,7 +210,7 @@ impl Session {
         answer: AnswerForm,
         custom: bool,
     ) -> Result<BeforeRun, Signal> {
-        let plan = self.save_facts(schema, format, (target, call, record.fact), answer, custom)?;
+        let mut plan = self.save_facts(schema, format, (target, call, record.fact), answer, custom)?;
         let facts = plan.facts;
         let table: &[Cell] = &cells::CELLS;
         match lookup::before_run(table, &facts) {
@@ -215,20 +222,20 @@ impl Session {
                 {
                     return Err(self.report_no_data_item(schema, record.table));
                 }
-                self.check_events(schema, &facts, row.events)?;
+                self.check_events(schema, &facts, row.events, plan.at)?;
                 mark(row);
                 match row.answer {
                     // The one error that names a table, not a report number and a format: the resolver's own text
                     // (`Session::report_no_data_item`).
                     Answer::False(cell::ErrorId::NoDataItem) => match self.report_no_data_item(schema, record.table) {
-                        Signal::Error(e) => Ok(BeforeRun::False(*e)),
+                        Signal::Error(e) => Ok(BeforeRun::False(e)),
                         other => Err(other),
                     },
-                    Answer::False(e) => Ok(BeforeRun::False(errors::error_of(
+                    Answer::False(e) => Ok(BeforeRun::False(Box::new(errors::error_of(
                         e,
                         self.object_id_of(schema.object as u32)?,
                         format,
-                    ))),
+                    )))),
                     Answer::Refuse(why) => Err(Signal::unsupported(format!("{}, {why}", what(&facts, schema)))),
                     Answer::Dataset => Ok(BeforeRun::Dataset),
                     Answer::Discard => Ok(BeforeRun::Discard),
@@ -237,8 +244,9 @@ impl Session {
             }
             lookup::Before::Run(all) => {
                 for row in &all {
-                    self.check_events(schema, &facts, row.events)?;
+                    self.check_events(schema, &facts, row.events, plan.at)?;
                 }
+                plan.events = all.iter().map(|row| row.events).collect();
                 refuse_unmeasured_data_items_before_false(&all, &facts, schema, &self.engine.tables)?;
                 // When every row the run can end in marks the same assumption (a stored selection, a temporary
                 // selection), it is marked now, as main did; otherwise the row the run ends in marks it.
@@ -285,8 +293,8 @@ impl Session {
                 BeforeRun::Dataset => SaveOutput::Dataset,
                 BeforeRun::Discard => SaveOutput::Discard,
                 // A statement raises the error (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel).
-                BeforeRun::False(e) if answer == AnswerForm::Statement => return Err(Signal::Error(Box::new(e))),
-                BeforeRun::False(e) => return Ok(Err(e)),
+                BeforeRun::False(e) if answer == AnswerForm::Statement => return Err(Signal::Error(e)),
+                BeforeRun::False(e) => return Ok(Err(*e)),
             },
         ))
     }
@@ -299,6 +307,12 @@ impl Session {
         dataset: &[u8],
         rows: usize,
     ) -> Result<AfterRun, Signal> {
+        // A subscriber bound inside a report trigger (the first check ran before the run) is seen where BC raises the events.
+        if self.bound_at() != plan.at {
+            for events in &plan.events {
+                self.check_events(schema, &plan.facts, *events, plan.at)?;
+            }
+        }
         let facts = self.after_run_facts(plan, schema, dataset, rows)?;
         let row = lookup::after_run(&cells::CELLS, &facts)
             .map_err(|miss| Signal::unsupported(miss.reason(&what(&facts, schema))))?;
@@ -336,13 +350,14 @@ impl Session {
         }
     }
 
-    fn check_events(&self, schema: &Schema, facts: &Facts, events: Events) -> Result<(), Signal> {
+    fn check_events(&self, schema: &Schema, facts: &Facts, events: Events, at: BoundAt) -> Result<(), Signal> {
         match events {
             Events::NotRaised(except) => self.refuse_layout_event_subscribers(
                 schema,
                 &format!("Report.SaveAs as {}", facts.format.name()),
                 except,
                 self.report_management_object(),
+                at,
             ),
             Events::NotChecked => Ok(()),
         }
@@ -369,10 +384,15 @@ impl Session {
     }
 
     /// Refuses a Run, RunModal or Execute of a report that renders while a subscriber the test can see listens to a layout
-    /// event other than SubstituteReport, or while a layout selection may pick another layout than an RDLC or Word layout of
-    /// the report (`report_placeholder::run`; it joins the table in round 3).
-    pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema) -> Result<(), Signal> {
-        self.refuse_layout_event_subscribers(schema, "a run", &["substitutereport"], None)?;
+    /// event other than SubstituteReport.
+    pub(crate) fn refuse_run_layout_subscribers(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+        self.refuse_layout_event_subscribers(schema, "a run", &["substitutereport"], None, at)
+    }
+
+    /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word
+    /// layout of the report (`report_placeholder::run`; it joins the table in round 3).
+    pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+        self.refuse_run_layout_subscribers(schema, at)?;
         let selection = self.selection_fact(schema, None)?.selection;
         if matches!(selection, Selection::None | Selection::SameKind | Selection::OtherKind) {
             return Ok(());

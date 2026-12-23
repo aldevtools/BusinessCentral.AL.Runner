@@ -379,12 +379,9 @@ impl Session {
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
-        // The handler of a `RunRequestPage` finds no transaction, while the page's own triggers write as ever
-        // (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler; corpus:"Test Report Inst RunReqPage"
-        // writes a log row from OnOpenPage).
-        let outer = std::mem::replace(&mut self.report.request_only_page, want_parameters);
-        let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
-        self.report.request_only_page = outer;
+        let handled = self.in_request_handler_call(object, want_parameters, |s| {
+            s.call(hobject, hroutine, hinst, vec![page_value(&st)])
+        });
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let open = st.borrow().open;
@@ -465,7 +462,8 @@ impl Session {
         }
         // Closed as the Cancel action closes it: no SaveValues store.
         self.close_with(st, "Cancel", false, true)?;
-        if st.borrow().open {
+        // A veto after the handler's own OK or Cancel was vetoed: assumption `request-page-query-close-false-handler`.
+        if st.borrow().open && !self.left_open_veto(st) {
             return refuse("an OnQueryClosePage that answers false or raises");
         }
         Ok(())
@@ -535,6 +533,8 @@ impl Session {
             .position(|m| *m == "Cancel")
             .expect("Cancel is an Action member") as i32;
         match self.query_close_answer(st, vec![Value::Option(cancel, members)]) {
+            // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
+            Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
             Err(Signal::Error(_)) => return refuse("an error in OnQueryClosePage"),

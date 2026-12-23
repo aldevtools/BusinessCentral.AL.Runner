@@ -30,7 +30,7 @@
 //!   `field installs`: key (what the install code left for the session, `install_once.rs`, is in its rows and state
 //!   before the login: `Key::database`, `Key::session`). `field numbers_unmeasured`: key (the runner sets it on the
 //!   session before the login, `enter_test_codeunit`, and its line is in `Key::session`). `field clock`: key (begun
-//!   per run, `host::RunClock`; `Key::clock`, the session's clock before the login). `field clock_set`,
+//!   per run, `host::RunClock`; `Key::clock`, the session's clock before the login, also when `RunOptions::clock_starts` set it).
 //!   `field perturb`: gated (`NotTaken::Perturbed`). `field trace`, `field driver`: gated (they turn the impact trace
 //!   on, which `Session::notes_code_run` reads: `NotTaken::NotesCode`). `field capture`, `field order`,
 //!   `field messages`, `field captured`, `field frames`, `field traces`, `field stubbed`, `field ui_answered`, `field cells`,
@@ -42,9 +42,10 @@
 //!   `field order_hints`, `field numbers_taken`, `field carry_from`, `field carry_at`, `field test_numbers`, `field login_tables`: after (what to capture, the
 //!   runner codeunit, the single instance watch, the carries and the leak are taken after the open; the numbers a test
 //!   took, its number and the carry places are read only by the order hint after the run; `login_tables` is taken from the session's held login once the company is open and read only after the run, to tell which reads `after_disabled_measured` serves, so the login neither reads nor writes it; the rest chooses, limits or
-//!   reports the tests). `field storage_calls`, `field sequence_calls`, `field isolated_calls`: after (counted from the
-//!   end of the open, `Start::open`, and read only by the carry walk after the run: `After::read_storage` and
-//!   `unpinned_reach` compare the sequences and isolated storage slots the calls named with what the carry changed).
+//!   reports the tests). `field calls`, `field per_test`: after (the calls are counted from the end of
+//!   the open, `Start::open`, and read only by the carry walk after the run: `After::read_storage` and `unpinned_reach`
+//!   compare the sequences and isolated storage slots the calls named with what the carry changed; `per_test` is what
+//!   each test read of the carry, noted during the run and read only by `After::refused` after it).
 //! - `crates/al-vm/src/lib.rs` (`Engine`, "Set by a run"): `field emit_version`: key (`Key::emit_version`).
 //!   `field unseeded`, `field demo_tables`: key (`Key::refused_reads`). `field resource_overrides`: key (the SHA-256
 //!   digests of the texts of the files the login read, `StartKey`). `field test_data`: key (`Key::backing`) and engine.
@@ -73,7 +74,7 @@
 //! - `crates/al-testrun/src/coverage.rs` `static SINK`: gated (coverage: `NotTaken::NotesCode`).
 //! - `crates/al-testrun/src/profiling/mod.rs` `static INTERNER`, `static ON`, `static STATE`, `static GENERATION`,
 //!   `static NEXT`, `static THREAD_ID`, `static LEGACY`: gated (the profiler: `profiling::active()` is in the gate).
-//! - `crates/al-testrun/src/host.rs` `static SERVER_URL`, `static COMPANIES`, `static COMPANY_NAME`: key (a serve
+//! - `crates/al-testrun/src/host.rs` `static SERVER_URL`, `static PUBLIC_BASE_URLS`, `static COMPANIES`, `static COMPANY_NAME`: key (a serve
 //!   request sets them: `Key::run`, `RunSettings`, by content; the company name also reaches `Key::company`). `static FILES_DIR`, `static ENVIRONMENT`, `static ON`: run (`OnceLock`s, set once
 //!   per process whatever a later request asks: `--files-dir`, `--environment`, `ALRUNNER_REAL_CLOCK`; a run with a
 //!   files directory or the real clock takes no start, `host::unkeyed`, `NotTaken::Unkeyed`). The run clock is begun

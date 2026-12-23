@@ -186,8 +186,8 @@ every read, and by n milliseconds on `Sleep(n)`.
 
 ## Amendment: a codeunit that starts from what another left starts no earlier than its last stamp (2026-12-11)
 
-Decided without owner review (orchestrator call of 2026-12-11, in `owner-review.md`; revert if you see it as a clock-semantics change).
+Accepted by supervisor, 2026-12-18.
 Stamps stay strictly increasing over the codeunits that carry data (item 4 above, "later than"): `Session::restore_baseline` of a
 baseline that a test codeunit left (`Baseline::codeunit_left`) keeps its last stamp and moves the clock up to it. A baseline of
 install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: the case DLW_G1B_AfterDisabledA of the corpus bump 1210
-(LgnDisabledLoginWrites.al:470-493). Test: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`.
+(LgnDisabledLoginWrites.al:470-493). Tests: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`, `a_baseline_install_code_left_does_not_move_the_start_of_the_next_session`, `a_session_that_takes_over_no_codeunit_data_keeps_its_start_time`, `a_restored_session_does_not_stamp_ahead_of_the_clock`.

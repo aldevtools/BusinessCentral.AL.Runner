@@ -319,8 +319,7 @@ pub(super) fn take_found() -> Found {
 /// Refuses the tests a discovery pass makes unknown (`ChainReport`): every test of a session whose pass changed session
 /// state the run does not carry, and without `strict` (ADR-066 amendment 12: each test codeunit starts with fresh single
 /// instances) every test of a codeunit whose reach reads a SingleInstance global the pass changed; on BC the run sees
-/// what the pass left there (the file header of corpus:"LT SW OnRun Writes", the reader expects two OnRun calls). A global
-/// the reach only assigns or updates from itself (`ReachFacts::globals_observed`) is not read: no test can see its value.
+/// what the pass left there (the file header of corpus:"LT SW OnRun Writes", the reader expects two OnRun calls).
 pub(super) fn refuse_after_pass(
     slots: &mut [Option<UnitResult>],
     report: &super::ChainReport,
@@ -349,7 +348,7 @@ pub(super) fn refuse_after_pass(
         if strict || changed.is_empty() {
             continue;
         }
-        let reads = unit_facts(engine, lowered, oi).globals_observed;
+        let reads = unit_facts(engine, lowered, oi).globals_read;
         if let Some(&(o, g)) = reads.intersection(&changed).next() {
             let why = format!(
                 "BcContainerHelper's discovery pass changed the SingleInstance global {}.{} that this codeunit reads; without --strict-order every test codeunit starts with fresh SingleInstance state",
@@ -382,10 +381,7 @@ fn unpinned_reach(
     if session.is_empty() {
         return None;
     }
-    if let Some((_, id, _, _)) = session
-        .iter()
-        .find(|w| w.3.read_by(run.storage_calls, &run.sequence_calls, &run.isolated_calls))
-    {
+    if let Some((_, id, _, _)) = session.iter().find(|w| run.calls.read(&w.3)) {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
         ));
@@ -553,6 +549,7 @@ pub(super) fn run_pass(
         after_refused: None,
         as_started: false,
         hub_disabled: false,
+        followed: Default::default(),
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
     // Each test codeunit has a session of its own here, which the session language and WorkDate the pass set do not

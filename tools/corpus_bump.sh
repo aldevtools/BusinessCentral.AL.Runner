@@ -3,12 +3,12 @@
 # ones oracle/README.md describes ("To bump"):
 #   1. check the run: completed and green (or the nightly exception of ADR-077), its results manifest (ADR-077,
 #      tools/corpus_bump_provenance.py), and its head commit on the corpus branch master (the default
-#      branch; it moves only through a pull request from al-runtime-rs-staging, merged with a merge commit);
+#      branch; it moves only through a pull request);
 #      when a merge commit brought the commit into master, that merge must hold exactly the commit's files;
 #   2. find the artifacts, download them and check their provenance (ADR-077): per leg (27.5, 28.5, 29.0) two or more
 #      named junit-test-results-<leg>, each holding one JUnit file of tools/corpus_bump_suites.py: the oracle
 #      (junit-al-language.xml), the OnPrem file and one per other corpus CI job (OnPrem DotNet, TestLibraries,
-#      Isolation Disabled, TryWrites, Install Session);
+#      Isolation Disabled, TryWrites, Install Session, GetUrl, ...);
 #   3. move the corpus submodule to the run's commit;
 #   4. copy the XML of each artifact downloaded in step 2 unchanged to oracle/<major>/<oracle file of its row>
 #      (junit.xml, junit-onprem.xml, ...);
@@ -23,10 +23,11 @@
 #      (al-test-cli --awaiting-assumptions --update-awaiting-pending --apply-removals: wrong values, entries removed by
 #      the tool or edits to apply by hand, and the awaited tests that do not run yet, per area, kept in
 #      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py, whose command
-#      it prints for after the commit). The last list pass also prints the pass-loss table (ADR-081: the passes of the
+#      it prints for after the commit; an entry whose removal the tool cannot apply is no failure: it goes to
+#      the same file (as a pending-removal row), with an area issue of its own, and the script prints its count and how it
+#      moved, tools/pending_removal_step.sh). The last list pass also prints the pass-loss table (ADR-081: the passes of the
 #      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
-#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
-#   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
+#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD).
 # It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
 # of an awaited assumption (awaiting_check): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
@@ -42,7 +43,7 @@
 # recording is a dry run against the run's commit.
 # --from-pr (owner decision 2026-11-05) does not wait for the corpus master run: the pin moves to the merge commit of
 # the given corpus pull requests, and the oracle is the current oracle with the codeunits each pull request's own CI
-# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Steps 6 and 7 are the same.
+# run ran replaced by that run's results (tools/corpus_bump_pr.py lists when it refuses). Step 6 is the same.
 # --body FILE writes the bump pull request body (which corpus runs the oracle came from) to FILE.
 # A bump from a run (not --from-pr) also passes the provenance checks of ADR-077 (tools/corpus_bump_provenance.py): the
 # run is green or the nightly exception, its results manifest is of its latest attempt, and its JUnit files pass the
@@ -133,16 +134,7 @@ old_pin_report() {
   done
   before="$dir/pass-rate.json"
 }
-# The runtime's harness totals leave out the cases real BC skipped (BC 27 lists O_Database_CopyCompany as <skipped/>):
-# 14975 JUnit cases were 14974 runtime cases in bump 27. The oracle README keeps the JUnit count (cases()).
-run_cases() { python3 - "$1" <<'PY'
-import sys, xml.etree.ElementTree as ET
-n = sum(1 for c in ET.parse(sys.argv[1]).iter("testcase")
-        if c.get("name") != "OnRun" and c.find("skipped") is None)
-print(n)
-PY
-}
-# Steps 6 and 7, the same for both modes. Argument: where the oracle came from (for the last line).
+# Step 6, the same for both modes. Argument: where the oracle came from (for the last line).
 finish() {
 # 6. The not-passing lists (ADR-065). The base is HEAD, the commit before the bump: a line is added only for a case its
 # oracle did not have, and a case it had that does not pass is a regression (exit 1).
@@ -173,7 +165,8 @@ pending_file="$(mktemp)"
 # --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
 # awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
 # the check fails; awaited tests that do not run yet are serving pending: the entry stays,
-# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens
+# metrics/awaiting-pending.txt lists it (only a bump adds a line); a removal the tool cannot apply changes no test result
+# and does not fail: a row of metrics/awaiting-pending.txt lists it (owner, 2026-12-13); tools/corpus_bump_area_issues.py opens
 # and updates one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
 # script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is
 # open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
@@ -185,7 +178,7 @@ awaiting_check() {
   echo "assumptions waiting for a corpus pin:"
   local awaiting_rc=0
   ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals >"$pending_file" 2>&1 || awaiting_rc=$?
-  grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |  cannot: |  applied: |  the bump tool |metrics/awaiting-pending.txt)" "$pending_file" | sed 's/^/  /' || true
+  grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |  cannot: |  applied: |  the bump tool |metrics/awaiting-pending)" "$pending_file" | sed 's/^/  /' || true
   if [ "$awaiting_rc" != 0 ]; then
     todo+=("assumptions: fix the code of each wrong value, apply the printed edits of each assumption the bump tool cannot remove by itself (above)")
   fi
@@ -293,11 +286,26 @@ if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   echo "serving pending, per area (one runner issue per area):"
   grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
 fi
+# The pending removals (ADR-081 decision 3, owner 2026-12-13): their count and how it moved since the last bump. A count
+# that grew at this bump and at the one before waits for the owner.
+removal_report=""
+if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
+  removal_rc=0
+  removal_report="$("$here/pending_removal_step.sh" "$root")" || removal_rc=$?
+  echo "pending removal (landed assumptions the bump tool cannot remove by itself; one runner issue per area):"
+  grep -E "^pending-remove " "$pending_file" | sed 's/^/  /' || echo "  none"
+  printf '%s\n' "$removal_report" | sed 's/^/  /'
+  case "$removal_rc" in
+    0) ;;
+    3) todo+=("ask the owner before landing: the pending-removal count grew at this bump and at the one before (above)") ;;
+    *) todo+=("the pending-removal count failed (above): fetch the full history (git fetch --unshallow) and rerun tools/pending_removal_step.sh") ;;
+  esac
+fi
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   # The area issues follow only a committed bump (ADR-081 decision 2): keep the output, print the command.
   kept="$HOME/.cache/al-runtime/corpus-bump/awaiting-${sha:0:12}.txt"
   mkdir -p "${kept%/*}" && cp "$pending_file" "$kept"
-  echo "after the bump commit, update the area issues: python3 -I tools/corpus_bump_area_issues.py --pin $sha $kept"
+  echo "after the bump commit, update the area issues and link them in the removal list (commit the list): python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin $sha $kept"
 fi
 if [ -n "$body" ] && [ -f "$body" ]; then
   {
@@ -309,20 +317,15 @@ if [ -n "$body" ] && [ -f "$body" ]; then
     echo "## Serving pending, per area (ADR-081)"
     echo
     grep -E "^pending-serve " "$pending_file" | sed 's/^/- /' || echo "none"
+    echo
+    echo "## Pending removal (ADR-081)"
+    echo
+    printf '%s\n' "$removal_report"
+    grep -E "^pending-remove " "$pending_file" | sed 's/^/- /' || true
   } >> "$body"
 fi
 rm -f "$loss_file" "$pending_file"
 
-# 7. The harness counts: totals per major and the BC 29 area totals the harness asserts.
-dir="$(mktemp -d)"
-./target/release/al-test-cli --root . --all-versions --no-deps --json "$dir/pass-rate.json" >/dev/null 2>&1 || true
-hargs=()
-for leg in $legs; do
-  major="${leg%%.*}"
-  hargs+=("$major" 0 0 "$(run_cases "$root/oracle/$major/junit.xml")" "$(run_cases "$root/oracle/$major/junit-onprem.xml")")
-done
-python3 -I "$here/corpus_bump_harness.py" "$root" "$dir" "$old" "$sha" "${hargs[@]}"
-rm -rf "$dir"
 echo "docs/probes-needed.md table rows after: $(probe_rows) (strike the rows the new probes settle by hand)"
 echo "bumped to $sha from $1; review git diff and open the pull request (its CI is the gate)"
 if [ "${#todo[@]}" -gt 0 ]; then
@@ -332,7 +335,7 @@ if [ "${#todo[@]}" -gt 0 ]; then
 fi
 }
 
-# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then steps 6 and 7.
+# The PR-results bump (--from-pr): tools/corpus_bump_pr.py checks, merges the oracle, moves the pin; then step 6.
 if [ -n "$prs" ]; then
   echo "docs/probes-needed.md table rows before: $(probe_rows)"
   pargs=(--root "$root" --prs "$prs")
@@ -493,7 +496,7 @@ echo "docs/probes-needed.md table rows before: $(probe_rows)"
 if [ "$dry" = 1 ]; then
   record_windows --dry-run --pin "$sha"
   echo "would move corpus to $sha, copy the artifacts above into oracle/27, 28, 29,"
-  echo "update oracle/oracle.toml and oracle/README.md, the not-passing lists and the harness counts"
+  echo "update oracle/oracle.toml and oracle/README.md, and the not-passing lists"
   echo "suite artifacts for oracle.toml:${suite_ids:- none}"
   echo "dry run: nothing changed"
   exit 0

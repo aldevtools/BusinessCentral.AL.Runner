@@ -23,6 +23,7 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
@@ -112,6 +113,17 @@ impl Session {
         self.crm_default()
     }
 
+    /// The connection whose store holds `rec`'s rows (`Session::store_of`): its default table connection's, when it has a store.
+    pub(crate) fn crm_store_of(&self, rec: &Rec) -> Option<String> {
+        self.crm_connection_of(rec).filter(|n| self.crm_stores.contains_key(n))
+    }
+
+    /// Whether `rec`'s rows are in the session's own store (`Session::store_of`), the one a commit and a rollback end: not a
+    /// temporary table's and not a CRM connection's.
+    pub(crate) fn rows_in_session_store(&self, rec: &Rec) -> bool {
+        rec.borrow().temp_id.is_none() && self.crm_store_of(rec).is_none()
+    }
+
     /// The first use of a record of a CRM table needs a default CRM table connection, whatever the use (Init, TableCaption, a
     /// field, IsEmpty): text and code from session-system/TestCrmTableNoConnectionContracts.al:15-17,111-118. A connection that is
     /// registered but not the default is not enough (Y16CrmTableConnectionOps.al:253-279, 312-318).
@@ -129,6 +141,29 @@ impl Session {
             ),
             Some(_) => Ok(()),
             None => Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument")),
+        }
+    }
+
+    /// A record handed to a RecordRef by `GetTable`, assigned to a Variant variable or passed to a by-value Variant parameter
+    /// (`Op::CrmIntoVariant`, `CallSite::crm_into_variant`): a use of the record, so [`Session::connection_check`]'s error with no default connection (corpus PR 2479, FieldIndexKeyOrder.al, assumption
+    /// `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
+    pub(crate) fn handover_connection_check(&self, src: &Rec) -> Result<(), Signal> {
+        match self.connection_check(src) {
+            Err(e @ Signal::Error(_)) => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
+                Err(e)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// `Op::CrmIntoVariant`: [`Session::handover_connection_check`] of the record variable `v`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn crm_into_variant_op(&self, v: &Value) -> Result<(), Signal> {
+        match v {
+            Value::Record(rec) => self.handover_connection_check(rec),
+            _ => Ok(()),
         }
     }
 
