@@ -16,18 +16,22 @@
 //!   variable), so it is no shape of the port. Corpus PR 2361 (XpRt*.al, equal on BC 27.5, 28.5, 29.0 and in UTF-16 and UTF-8)
 //!   measures what such a body does to the export: an assignment skipped on a row keeps the variable's value (the text repeats),
 //!   `Codeunit.Run`, a procedure call, `Validate` of a local record and `NumberSequence` run for real in the caller's transaction,
-//!   `Commit` makes the caller's pending insert durable, an error ends the export with false (`xp_run_lines_trigger`).
+//!   `Commit` makes the caller's pending insert durable, an error ends the export with false, or raises it when the result is not
+//!   used, and the rows written before it stay; `currXMLport.Skip`, `Break` and `Quit` in the body shape the document (corpus PR
+//!   TODOPR, XpRtSteps.al; `xp_run_lines_trigger`).
 //!   The root's may be one call of a procedure of the port with such a body (ROZM_RootProcedure).
 //! - Port members: OnInitXmlPort and OnPreXmlPort, each one assignment of a constant to a root text element, or in OnPreXmlPort
 //!   one `SetRange` of a key field of the root record with a constant (ROZM_InitSetsSender, _PreSetsSender, _PreFiltersHead); a request
 //!   page with UseRequestPage = false (ROZM_RequestPageDefined). Nothing else: no OnPostXmlPort. The `SetRange` of OnPreXmlPort has no
 //!   effect on a passed filter of the form `pre_filter_measured` names (ROZM_PreFiltersHead, ROZM_PreFiltersHead_*).
-//! - The line: UseTemporary = true, or a SourceTableView with a filter and no sorting (ROZM_RozTempLine, ROZM_RozViewLine).
+//! - The line: UseTemporary = true, or a SourceTableView (`measured_view`; ROZM_RozTempLine, ROZM_RozViewLine, corpus PR
+//!   TODOPR, XpRtForms.al).
 //! - The run: the static and the instance form, with and without a record, any number of heads (ROZM_Existing_*, ROZL_*); in
 //!   UTF-16 only the first head is written for every head count 0 .. 5, 12 and 40 (XpRtShapes.al:35-:131). The record passed
 //!   is of the head or of the line table: a filter of the line record does not select a head and is ANDed with the link
 //!   (XpRtFilters.al:33), two LinkFields pairs both count (:75, :109), the key and direction of the passed record order the heads
-//!   or the lines (:143, :173), the line's view filters or sorts descending (:203, :225).
+//!   or the lines (:143, :173), the line's view filters or sorts (:203, :225). Zero to three filters on the passed record give
+//!   what AL's filters select (XpRtForms.al, corpus PR TODOPR).
 //!
 //! Only the shapes of ROZL_* and corpus PR 2361 run with no Encoding = UTF8: the ports with all declarations or none, a trigger in
 //! the root and one in the line that each assign text elements of their own table element only, whatever they assign on a row
@@ -88,7 +92,8 @@ pub(super) enum RunForm<'a> {
 
 /// Refuses an export of a UTF-16 port with the measured root that runs in a form no cell measures. Measured in UTF-16 (corpus PR
 /// 2361, XpRtShapes.al:35-:131 head sets, XpRtFilters.al:33-:247): the static call with a record of the head table or of the line
-/// table, unfiltered or with one filter set in filter group 0 and in any key and direction, and the instance form with and without
+/// table, unfiltered or filtered in filter group 0 (one to three filters, XpRtForms.al, corpus PR TODOPR) and in any key and
+/// direction, and the instance form with and without
 /// SetTableView. The static call without a record is measured with Encoding = UTF8 only (ROZM_Existing_NoRecordArgument).
 pub(super) fn refuse_unmeasured_run_form(schema: &Schema, form: RunForm) -> Result<(), Signal> {
     let top = schema.xp().nodes.iter().position(|n| n.parent.is_none());
@@ -159,16 +164,16 @@ fn line_element(schema: &Schema, top: usize, line: usize) -> bool {
         && n.link_node == Some(top)
         && !n.link_fields.is_empty()
         && !(n.use_temporary && view.is_some())
-        && view.is_none_or(|c| measured_view(c, n.source_view.as_deref().unwrap_or("")))
+        && view.is_none_or(measured_view)
         && n.calc_fields.is_empty()
         && n.triggers.iter().all(|(name, _)| name == "onaftergetrecord")
 }
 
-/// The line's SourceTableView: a filter alone (ROZM_RozViewLine; XpRtFilters.al:225 View_*_ViewWhere, `where(Qty = filter(>=7))`) or a
-/// descending key alone (XpRtFilters.al:203 View_*_ViewDesc, `sorting(Qty) order(descending)`); a filter with a key is not measured.
-fn measured_view(c: crate::views::ViewClauses, raw: &str) -> bool {
-    let descending = raw.to_ascii_lowercase().replace(' ', "").contains("order(descending)");
-    (c.filters && !c.sorting && !c.order) || (!c.filters && c.sorting && c.order && descending)
+/// The line's SourceTableView: a filter alone, or a sorting with its order, with or without a filter (XpRtFilters.al:203-:225,
+/// XpRtForms.al `Source_*` cells of corpus PR TODOPR: filters on one and two fields, the primary key and `Qty`, both orders). An
+/// order without a sorting and a sorting without an order are not measured.
+fn measured_view(c: crate::views::ViewClauses) -> bool {
+    matches!((c.filters, c.sorting, c.order), (true, false, false) | (_, true, true))
 }
 
 /// The routines of the port and what they do.
@@ -321,8 +326,9 @@ impl Members {
 /// of a local variable of another object, and builtins whose receiver and arguments are such values (ROZL_*: `Format` of a field; the report of al-runner issue 6924: `CurrentDateTime`,
 /// `Format` with a picture, `Clear` and `GetBySystemId` of a local record). Not measured, the body keeps main's refusal: any other
 /// use of a global of the port (a text element read, a record of the port passed, filtered or written, a field of the other table
-/// element's record, `Validate` of the port's own record), the port itself (`currXMLport`), a call of a routine of the port or of an
-/// interface, `asserterror`.
+/// element's record, `Validate` of the port's own record), any other use of the port itself (`currXMLport`) than `Skip`, `Break`
+/// and `Quit` (corpus PR TODOPR, XpRtSteps.al `*_Skip`, `*_Break`, `*_Quit`), a call of a routine of the port or of an interface,
+/// `asserterror`.
 struct Body<'a> {
     schema: &'a Schema,
     top: usize,
@@ -406,6 +412,14 @@ impl Body<'_> {
             Expr::Binary(_, a, b) => self.expr(a) && self.expr(b),
             Expr::Ternary(a, b, c) => self.expr(a) && self.expr(b) && self.expr(c),
             Expr::In(a, set) => self.expr(a) && set.iter().all(|m| self.set_elem(m)),
+            Expr::Builtin {
+                id,
+                receiver: Some(recv),
+                args,
+                ..
+            } if matches!(**recv, Arg::Value(Expr::ThisInstance)) => {
+                matches!(*id, ids::XMLPORT_SKIP_1 | ids::XMLPORT_BREAK_1 | ids::XMLPORT_QUIT_1) && args.is_empty()
+            }
             Expr::Builtin { receiver, args, .. } => {
                 receiver.as_deref().is_none_or(|a| self.arg(a)) && args.iter().all(|a| self.arg(a))
             }
@@ -509,14 +523,54 @@ fn pre_filter_measured(passed: &[al_builtins::filter::FieldFilter]) -> bool {
         }
 }
 
+/// The errors of a measured root-with-lines trigger whose answer is measured, by the builtin call that raised them.
+#[derive(Clone, Copy, PartialEq)]
+enum TriggerError {
+    /// `Error(Text, ..)`: "Could not process node <element>. The following error occurred: <text>" (XpRtCalls.al:240,
+    /// corpus PR TODOPR, XpRtSteps.al `*_Error`).
+    Raised,
+    /// A failed `Record.Get`: the platform's own text (corpus PR TODOPR, XpRtSteps.al `*_GetFail`).
+    NotFound,
+}
+
+impl TriggerError {
+    fn of(e: &al_builtins::native::AlError) -> Option<TriggerError> {
+        let call = e.raised_by.call?;
+        match e.code.as_str() {
+            "Dialog"
+                if matches!(
+                    call,
+                    ids::DIALOG_ERROR_2
+                        | ids::DIALOG_ERRORCOMPUTED_1
+                        | ids::DIALOG_ERRORCONSTANT_1
+                        | ids::DIALOG_ERRORGLOBALTEXT_1
+                        | ids::DIALOG_ERRORGLOBALTEXTPINNED_1
+                        | ids::DIALOG_ERRORNOTLITERAL_1
+                ) =>
+            {
+                Some(TriggerError::Raised)
+            }
+            "DB:RecordNotFound" if call == ids::RECORD_GET_1 => Some(TriggerError::NotFound),
+            _ => None,
+        }
+    }
+
+    /// The text `xp_export_node_failed` finds beside `XP_NODE_FAILED`.
+    fn mark(self) -> &'static str {
+        match self {
+            TriggerError::Raised => "error",
+            TriggerError::NotFound => "not found",
+        }
+    }
+}
+
 impl Session {
     /// Runs OnAfterGetRecord `run` of table element `node`. In a measured root-with-lines port the trigger runs as AL code in the
     /// caller's transaction (corpus PR 2361, assumption `xmlport-root-once-zero-lines`): a call of a codeunit, a procedure, a
     /// Validate, a NumberSequence and a Commit run for real (XpRtCalls.al:144-:368, XpRtSeq.al:44-:128, XpRtCommit.al:35-:79). An
-    /// error that leaves the trigger ends the export, which answers false with "Could not process node <element>. The following
-    /// error occurred: <text>" (XpRtCalls.al:240, _Mode3 cells); the caller's rows stay. Not measured and refused: an error after
-    /// a write of the trigger (the rows the export keeps), an element whose XmlName is not its name, and an error of an export
-    /// whose result is not used (`xp_export_node_failed`).
+    /// error that leaves the trigger ends the export; which text it has depends on the statement that raised it
+    /// ([`TriggerError`]). The rows written before it stay (corpus PR TODOPR, XpRtSteps.al `*_InsertError`, `*_CommitError`).
+    /// Not measured and refused: an error of another statement, and an element whose XmlName is not its name.
     pub(super) fn xp_run_lines_trigger(
         &mut self,
         inst: &Inst,
@@ -529,20 +583,21 @@ impl Session {
         if !(once_zero(top) && shape::zero_once_root_with_lines(schema, top)) {
             return run(self);
         }
-        let mark = self.tx.write_log_mark();
         match run(self) {
             Err(Signal::Error(mut e)) => {
                 let n = schema.node(node);
-                if n.name != n.xml_name || self.tx.writes_since(mark).is_none_or(|w| !w.is_empty()) {
+                let Some(kind) = TriggerError::of(&e).filter(|_| n.name == n.xml_name) else {
                     return unsupported(
-                        "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with an error after a write, or of an element with an XmlName (not pinned)",
+                        "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with an error other than of Error(Text) or Record.Get, or of an element with an XmlName (not pinned)",
+                    );
+                };
+                if kind == TriggerError::Raised {
+                    e.message = format!(
+                        "Could not process node {}. The following error occurred: {}",
+                        n.xml_name, e.message
                     );
                 }
-                e.message = format!(
-                    "Could not process node {}. The following error occurred: {}",
-                    n.xml_name, e.message
-                );
-                inst.borrow_mut().xp_text.push((XP_NODE_FAILED, String::new()));
+                inst.borrow_mut().xp_text.push((XP_NODE_FAILED, kind.mark().into()));
                 Err(Signal::Error(e))
             }
             other => other,
@@ -556,7 +611,8 @@ impl Session {
 
     /// The end of an export of a measured root-with-lines port that a trigger ended with an error (`xp_run_lines_trigger`): the
     /// result of a used call is false and the error is the last error (XpRtCalls.al:240 _Mode3: `Ok := Xmlport.Export(..)`
-    /// false, `GetLastErrorText`). The error of a call whose result is not used is not measured.
+    /// false, `GetLastErrorText`). A call whose result is not used raises the error of `Error(Text)` (corpus PR TODOPR,
+    /// XpRtSteps.al `*_Unused`); that of a failed `Get` is not measured there and refused.
     pub(super) fn xp_export_node_failed(
         &mut self,
         inst: &Inst,
@@ -564,6 +620,11 @@ impl Session {
         result: Result<Value, Signal>,
     ) -> Result<Value, Signal> {
         let failed = Self::xp_node_failed(inst);
+        let not_found = inst
+            .borrow()
+            .xp_text
+            .iter()
+            .any(|(k, m)| *k == XP_NODE_FAILED && m == TriggerError::NotFound.mark());
         inst.borrow_mut().xp_text.retain(|(k, _)| *k != XP_NODE_FAILED);
         if failed {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportRootOnceZeroLines);
@@ -573,8 +634,8 @@ impl Session {
                 self.hold_error(*e)?;
                 Ok(Value::Boolean(false))
             }
-            Err(Signal::Error(_)) if failed => unsupported(
-                "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with an error, the result of the call not used (not pinned)",
+            Err(Signal::Error(_)) if not_found => unsupported(
+                "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with a failed Get, the result of the call not used (not pinned)",
             ),
             other => other,
         }
