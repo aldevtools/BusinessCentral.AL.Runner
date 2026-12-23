@@ -456,4 +456,66 @@ codeunit 50821 "NB Blob Moves"
     begin
         exit(Got(A));
     end;
+
+    // A Variant cannot be a compare operand (the BC compiler rejects it, AL0175), so it is written back into a field: of the
+    // same RecordRef, or of an empty second one, with or without a CalcField between the take and the write. Measured on
+    // BC 28.5 as a standalone app (2026-12-23).
+    local procedure VariantBack(Calc: Boolean; Other: Boolean): Text
+    var
+        A: Record "NB Move Row";
+        C: Record "NB Move Row";
+        U: Record "NB Move Row";
+        L: Record "NB Move Row";
+        RA: RecordRef;
+        RC: RecordRef;
+        RU: RecordRef;
+        RL: RecordRef;
+        V: Variant;
+        Res: Text;
+        No: Integer;
+        Nos: List of [Integer];
+    begin
+        Save(A);
+        U.Get(2);
+        L.Get(3);
+        L.CalcFields(Bin, BinU, BinE);
+        RA.GetTable(A);
+        RC.GetTable(C);
+        RU.GetTable(U);
+        RL.GetTable(L);
+        Nos.Add(2);
+        Nos.Add(4);
+        Nos.Add(50821);
+        foreach No in Nos do begin
+            V := RA.Field(No).Value;
+            if Calc then
+                RA.Field(No).CalcField();
+            if Other then begin
+                RC.Field(No).Value := V;
+                Res += Letter(RC.Field(No).Value = RU.Field(No).Value);
+                Res += Letter(RC.Field(No).Value = RL.Field(No).Value);
+                Res += '/';
+            end else
+                RA.Field(No).Value := V;
+            Res += Letter(RA.Field(No).Value = RU.Field(No).Value);
+            Res += Letter(RA.Field(No).Value = RL.Field(No).Value);
+            Res += '.';
+        end;
+        exit(Res);
+    end;
+
+    local procedure Expect(Result: Text; Expected: Text)
+    begin
+        if Result <> Expected then
+            Error('got %1, expected %2', Result, Expected);
+    end;
+
+    [Test]
+    procedure VariantWrittenBackIntoAField()
+    begin
+        Expect(VariantBack(false, false), 'FT.FT.FT.');
+        Expect(VariantBack(true, false), 'FT.FT.FT.');
+        Expect(VariantBack(false, true), 'FT/TT.FT/TT.FT/TT.');
+        Expect(VariantBack(true, true), 'FT/FT.FT/FT.FT/FT.');
+    end;
 }

@@ -36,3 +36,4 @@ NB Blob Second::Blob_Second_PageModifiesItsRec	ASSUMED blob-compare-record-state
 NB Blob Second::Blob_Second_TypedHandlerPageRun	ASSUMED blob-compare-record-states (corpus PR 2538)
 NB Blob Second::Blob_Second_TypedHandlerPageRunTemporary	ASSUMED blob-compare-record-states (corpus PR 2538)
 NB Blob Second::Blob_Second_TypedHandlerSetRecord	ASSUMED blob-compare-record-states (corpus PR 2538)
+NB Blob Moves::VariantWrittenBackIntoAField	ASSUMED blob-compare-record-states (corpus PR 2497)
