@@ -191,3 +191,22 @@ Stamps stay strictly increasing over the codeunits that carry data (item 4 above
 baseline that a test codeunit left (`Baseline::codeunit_left`) keeps its last stamp and moves the clock up to it. A baseline of
 install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: the case DLW_G1B_AfterDisabledA of the corpus bump 1210
 (LgnDisabledLoginWrites.al:470-493). Tests: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`, `a_baseline_install_code_left_does_not_move_the_start_of_the_next_session`, `a_session_that_takes_over_no_codeunit_data_keeps_its_start_time`, `a_restored_session_does_not_stamp_ahead_of_the_clock`.
+
+## Amendment: a corpus codeunit starts at the run clock's time of day of its oracle day (2026-12-23, issue 11268)
+
+### Status: Proposed (2026-12-23)
+
+1. **The clock of a corpus codeunit starts at 12:34:56.789 UTC of the UTC day real BC ran its suite**
+   (`RunOptions::codeunit_clock`, by `run_clock_start`, the one owner of the time of day). Before, it started at the second
+   the oracle's JUnit `timestamp` names. This replaces the words in brackets of item 4 of the 2026-11-15 amendment.
+2. **Why the day stays.** The oracle holds values derived from `Today` on the day BC ran.
+3. **Why the second goes.** It says when BC's queue reached the codeunit. It is not part of the test, and item 4 of the
+   2026-11-15 amendment already says that no corpus case depends on the start. The second made every session's clock, and
+   with it the login key of ADR-073, another one: 590 sessions of the record area had 368 clock starts and 368 keys, while
+   every session counter (row version, Guid draws, clock draws) was the same in all of them.
+4. **What does not change.** A run without an oracle (`al-runner`), the day, stepping, and the catch-up rules.
+5. **Evidence:** `--area record` on BC 29 (590 sessions), one binary, user instructions: replay off 750.5 G, on 398.4 G (-47 %), 558
+   logins replayed from one kept start (0.3 MB, default caps). The other 32 sessions opened before that start was kept.
+   Check mode (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 589 compared, 0 differ. Outcomes and failure texts of the 6,483 main-app
+   tests: 0 differ between the old and the new clock start, and 0 between replay off and on. Not measured yet: the whole
+   corpus on BC 27, 28 and 29. Test: `test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start`.
