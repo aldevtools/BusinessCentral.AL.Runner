@@ -110,8 +110,11 @@ pub(super) fn write_from_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
     with_content(r, |s| {
         s.note(Call::Other);
         s.write_body(bytes, !matches!(kept, StreamType::Default));
-        if matches!(kept, StreamType::Secret) {
-            keep_secret_content_type(&mut s.headers.borrow_mut().items);
+        match kept {
+            StreamType::Secret => keep_secret_content_type(&mut s.headers.borrow_mut().items),
+            // Main set the default here.
+            StreamType::Left => assume(crate::assumptions::Assumption::HttpSecretHeaderNames),
+            StreamType::Default | StreamType::Assumed => {}
         }
         s.headers.borrow_mut().edited = true;
         s.from_stream = true;
@@ -125,6 +128,9 @@ enum StreamType {
     Default,
     /// Leaves a SecretText entry as it is (http-secret-header-names).
     Secret,
+    /// A secret content without a SecretText entry keeps what its headers hold, also no Content-Type
+    /// (http-secret-header-names).
+    Left,
     /// Leaves it as it is (assumption http-stream-write-keeps-removed-content-type).
     Assumed,
 }
@@ -132,8 +138,8 @@ enum StreamType {
 /// Whether `WriteFrom(InStream)` keeps the content's Content-Type as it is (assumption
 /// http-stream-write-keeps-removed-content-type) instead of setting the default (`write_body`). The content of a response
 /// a test handler filled is in no measured state, whatever its headers hold: it refuses, also after a `Clear`. A SecretText
-/// Content-Type stays. A secret content without one, and a
-/// Content-Type of exactly `text/plain; charset=utf-8`, take the default as main did (corpus:"LT P97 Content Secret"/Secret_WriteFromInStream;
+/// Content-Type stays, and a secret content keeps whatever its headers hold. A
+/// Content-Type of exactly `text/plain; charset=utf-8` takes the default as main did (corpus:"LT P97 Content Secret"/Secret_WriteFromInStream;
 /// corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite). Every other header state runs only in the states corpus PR 1424 measured
 /// (tests/al-language/http/content/HttpContent.al:717-793), on the minors it measured, else it refuses before the stream is
 /// read:
@@ -151,8 +157,11 @@ fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&V
         return Ok(StreamType::Secret);
     }
     let content_type = entry.map(|h| &h.values[..]);
-    if s.secret || content_type.is_some_and(|v| v == ["text/plain; charset=utf-8"]) {
+    if content_type.is_some_and(|v| v == ["text/plain; charset=utf-8"]) {
         return Ok(StreamType::Default);
+    }
+    if s.secret {
+        return Ok(StreamType::Left);
     }
     let measured_type = headers.items.is_empty()
         || (s.written && headers.items.len() == 1 && content_type.is_some_and(|v| v == ["application/json"]));

@@ -50,12 +50,33 @@ pub(super) fn canonical_name(name: &str) -> Option<&'static str> {
     KNOWN_NAMES.iter().copied().find(|k| k.eq_ignore_ascii_case(name))
 }
 
+/// The canonical names .NET has for response headers only. A response header first added under one of them in another case is
+/// listed canonically (corpus PR 2528 follow-up, http-secret-header-names). They are no `KNOWN_NAMES`: no other rule reads them.
+const RESPONSE_NAMES: &[&str] = &[
+    "Accept-Ranges",
+    "Age",
+    "ETag",
+    "Location",
+    "Proxy-Authenticate",
+    "Retry-After",
+    "Server",
+    "Vary",
+    "WWW-Authenticate",
+];
+
 /// The name a header is stored under. A known header written in another case than .NET's canonical form is stored canonically, in
 /// all 39 known names and on request, content and response headers (corpus:"LT Hdr198 Name Request",
 /// corpus:"LT Hdr198 Name Content", corpus:"LT Hdr198 Name Response": `keys=1:Accept-Charset`); a custom name keeps its first case (corpus:"LT Hdr198 Custom Names").
-pub(super) fn stored_name(items: &[Header], name: &str) -> Result<String, Signal> {
+pub(super) fn stored_name(items: &[Header], name: &str, kind: HeaderKind) -> Result<String, Signal> {
     if let Some(h) = find(items, name) {
         return Ok(h.name.clone());
+    }
+    let response = matches!(kind, HeaderKind::Response);
+    if let Some(known) = RESPONSE_NAMES.iter().find(|k| response && k.eq_ignore_ascii_case(name)) {
+        if *known != name {
+            assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+        }
+        return Ok(known.to_string());
     }
     Ok(canonical_name(name).map_or_else(|| name.to_string(), str::to_string))
 }

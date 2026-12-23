@@ -99,8 +99,8 @@ fn assume_read(items: &[Header], name: &str, read: Read) {
 }
 
 /// The default Content-Type a content write sets, where the header stands, put first when it was removed. A text or stream
-/// write makes it plain also over a SecretText entry; `WriteFrom(SecretText)` makes it secret (corpus PR 2528 and its
-/// follow-up, http-secret-header-names; the plain cases are pinned at `HttpContentState::write_body`).
+/// write makes it plain also over a SecretText entry; `WriteFrom(SecretText)` makes it secret. With a SecretText on either
+/// side the default is listed first (corpus PR 2528 and its follow-up, http-secret-header-names; the plain cases are pinned at `HttpContentState::write_body`).
 pub(super) fn set_default_content_type(items: &mut Vec<Header>, secret: bool) {
     let mut new = Header::default_content_type();
     if secret {
@@ -117,7 +117,12 @@ pub(super) fn set_default_content_type(items: &mut Vec<Header>, secret: bool) {
         assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
     }
     new.name = items[at].name.clone();
-    items[at] = new;
+    if secret || items[at].secret {
+        items.remove(at);
+        items.insert(0, new);
+    } else {
+        items[at] = new;
+    }
 }
 
 /// A stream write left the SecretText Content-Type standing: what its reads answer then is not pinned.
@@ -155,7 +160,7 @@ fn add_value(
     let added = add(bag);
     match &added {
         Err(Signal::Unsupported(_)) if secret => {
-            let stored = stored_name(&bag.items, name)?;
+            let stored = stored_name(&bag.items, name, bag.kind)?;
             push_value(&mut bag.items, &stored, value.to_string(), true);
             return Ok(());
         }
@@ -193,7 +198,7 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
 
 /// `add_header` after the checks every value meets.
 fn add_known(bag: &mut HeaderBag, name: &str, value: &str, secret: bool) -> Result<(), Signal> {
-    let stored = stored_name(&bag.items, name)?;
+    let stored = stored_name(&bag.items, name, bag.kind)?;
     let lower = name.to_ascii_lowercase();
     // A name of the other kind of message is stored as written (corpus:"LT SE Header Values"/SE_RequestHeaders_OnResponse,
     // SE_ResponseHeaders_OnRequest). Measured for every response-only
@@ -581,7 +586,7 @@ pub(super) fn headers_try_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
         }
         // A known header is parsed here too, so its values read back as Add would have stored them; a value that does not parse is kept
         // as written (corpus:"LT P87 Header Values" KnownHeaderLists_*, `raw=Yes;get2=...`).
-        let stored = match stored_name(&b.items, &name) {
+        let stored = match stored_name(&b.items, &name, b.kind) {
             Ok(n) => n,
             Err(e) => return Err(e),
         };
