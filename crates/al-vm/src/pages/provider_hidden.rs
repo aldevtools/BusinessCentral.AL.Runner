@@ -291,18 +291,19 @@ impl Session {
     }
 
     /// What Provider part `st` (control `control` of `host`) passes to the parts linked to it. This is the one owner of the
-    /// rule; the link filters, the blank line runs and the write path ask it. On a row (a new line with something typed on it
-    /// counts) it passes that row. Without one it passes its own new line's blank values when it is a repeater of the Content
+    /// rule; the link filters, the blank line runs, the moves and the write path ask it. On a row (a line `New()` started and a
+    /// new line with something typed on it count, in every area: state table groups B and C, `*_New` `det=zero`) it passes
+    /// that row. Without one it passes its own new line's blank values when it is a repeater of the Content
     /// area, its page does not say `Editable = false` and it was not opened for view, so a row stored under them shows
     /// (corpus:"LT PV Provider Blank Link"/Card_OpenEdit_GoToKeyEmptyProvider#'h2' `h2`). Every other Provider passes no row:
     /// one in FactBoxes has no new line on BC (corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `detail-row()`;
     /// the other shapes: assumption provider-empty-shows-no-row).
     pub(super) fn provider_passes(&self, host: &St, control: usize, st: &St) -> ProviderPass {
-        let (cursor, mode, dirty) = {
+        let (cursor, mode, started_or_typed) = {
             let s = st.borrow();
-            (s.cursor, s.mode, s.dirty)
+            (s.cursor, s.mode, s.dirty || !s.placeholder_line)
         };
-        if cursor == Cursor::Row || (cursor == Cursor::NewLine && dirty) {
+        if cursor == Cursor::Row || (cursor == Cursor::NewLine && started_or_typed) {
             ProviderPass::Row
         } else if !page_of(&self.engine(), host).controls[control].factbox
             && mode != PageMode::View
@@ -333,12 +334,25 @@ impl Session {
         Some(self.provider_passes(&host, idx, st))
     }
 
-    /// Whether Provider part `st`, which loaded no row, stays without one for First() and GoToKey although a row its
-    /// filters admit was stored behind it: both answer No and read nothing until the host moves it (assumption
-    /// provider-empty-shows-no-row). With no row behind it, the moves do what they do on any empty part.
-    pub(super) fn provider_keeps_no_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if !st.borrow().provider_loaded_no_row || self.standing_pass(st) == Some(ProviderPass::Row) {
+    /// Whether repeater Provider part `st`, which loaded no row, stays without one for move `how` although a row its filters
+    /// admit was stored behind it: First, Last, Next, Previous, GoToKey, GoToRecord and FindFirstField all answer No and read
+    /// nothing until the host moves it (assumption provider-empty-shows-no-row; state table group B, `*RO_B_*` and `*RW_B_*`).
+    /// Last() on a Provider that passes its own new line keeps the path of any part on its new line (group B `CTRW_B_Last`).
+    /// A CardPart Provider finds the row (group B `CTCP_B_First` `Yes line=20`). With no row behind it, the moves do what
+    /// they do on any empty part.
+    pub(super) fn provider_keeps_no_row(
+        &mut self,
+        st: &St,
+        how: al_builtins::page_op::PageMethod,
+    ) -> Result<bool, Signal> {
+        if !st.borrow().provider_loaded_no_row || !self.has_repeater(st) {
             return Ok(false);
+        }
+        use al_builtins::page_op::PageMethod as M;
+        match (self.standing_pass(st), how) {
+            (Some(ProviderPass::NoRow), _) => {}
+            (Some(ProviderPass::OwnNewLine), M::First | M::Next | M::Previous | M::GoToKey) => {}
+            _ => return Ok(false),
         }
         let rec = self.page_rec(st);
         let filters = rec.borrow().filters.iter().cloned().collect();
@@ -347,37 +361,6 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
         Ok(true)
-    }
-
-    /// The empty Providers still refused, both over no row at all. A CardPart in `area(FactBoxes)` as the Provider: BC runs
-    /// its OnNewRecord and OnAfterGetCurrRecord as the host moves onto a row without lines, which is not modelled (al-runner
-    /// issue 11177). A linked part other than a ListPart on a chain `chain_outside_pinned_areas` names: every measured linked
-    /// part is a ListPart (corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `detail-row()`).
-    pub(super) fn refuse_unmeasured_empty_provider(
-        &self,
-        host: &St,
-        provider: usize,
-        provider_page: &St,
-        linked_page: &St,
-    ) -> Result<(), Signal> {
-        if provider_page.borrow().cursor != Cursor::None {
-            return Ok(());
-        }
-        let engine = self.engine();
-        let page_type = |st: &St| engine.object_facts[st.borrow().object as usize].page_type_lower();
-        if page_of(&engine, host).controls[provider].factbox && page_type(provider_page) == "cardpart" {
-            return unsupported(
-                "a part linked through a CardPart Provider part in area(FactBoxes) that shows no row (the CardPart's blank \
-                 record triggers there are not modelled)",
-            );
-        }
-        if self.chain_outside_pinned_areas(host) && page_type(linked_page) != "listpart" {
-            return unsupported(
-                "a part other than a ListPart linked through a Provider part that shows no row, on a Provider chain declared \
-                 in the base page's FactBoxes or added by a page extension outside FactBoxes (not measured)",
-            );
-        }
-        Ok(())
     }
 
     /// Whether an empty Provider of `link` is the shape corpus:"LT PX Provider Outside FB" pins: a read-only repeater part

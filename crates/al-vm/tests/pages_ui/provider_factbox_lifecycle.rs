@@ -68,6 +68,13 @@ codeunit 69977 C
         P.GoToKey('H1'); Result += '/' + P.Detail.Note.Value;
         P.Close(); exit(Result);
     end;
+    procedure EmptyProviderValue(): Text
+    var P: TestPage "PF Host"; Result: Text;
+    begin
+        Seed(); P.OpenView(); P.GoToKey('H2');
+        Result := P.Lines.LineNo.Value + '/' + P.Detail.Note.Value;
+        P.Close(); exit(Result);
+    end;
     procedure NewHost(): Text
     var P: TestPage "PF Host"; Head: Record "PF Head"; Log: Codeunit "PF Log"; Result: Text;
     begin
@@ -107,13 +114,11 @@ fn an_empty_provider_excludes_the_blank_key_detail_of_a_read_only_part() {
     assert_eq!(text(run(&list, "EmptyProvider")), "/ten");
 }
 
+/// A CardPart linked through an empty ListPart Provider in FactBoxes of a host opened for view shows no row (state table
+/// group A, `FBRWCP_z1V` `line= det=`; al-runner PR 11203 round 3, BC 28.5).
 #[test]
-fn an_empty_provider_with_a_cardpart_linked_part_is_refused() {
-    let why = refusal(run(SOURCE, "EmptyProvider"));
-    assert!(
-        why.contains("a part other than a ListPart linked through a Provider part"),
-        "{why}"
-    );
+fn an_empty_provider_with_a_cardpart_linked_part_shows_no_row() {
+    assert_eq!(text(run(SOURCE, "EmptyProviderValue")), "/");
 }
 
 #[test]
