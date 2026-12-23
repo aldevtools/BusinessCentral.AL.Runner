@@ -1,7 +1,7 @@
 //! By-value copies of records and arrays (ADR-010): what a record or array passed by value, or handed to an event,
 //! StartSession or a Variant, becomes. Entry: `Session::record_by_value`.
 
-use crate::{records, Session};
+use crate::{Session, records};
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
