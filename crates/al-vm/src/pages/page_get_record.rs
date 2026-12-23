@@ -11,6 +11,16 @@ use crate::records::WholeWriter;
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
     pub(super) fn page_get_record(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
+        // A variable an error cleared stands on no row: GetRecord builds the page and hands back its blank record. Pinned where
+        // the failed page stood on no row either, over an empty table and over one whose rows the view hides
+        // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
+        // otherwise it is the assumption.
+        if st.borrow().cleared_by_error && !st.borrow().ran {
+            self.construct_page(st)?;
+            if !st.borrow().opened_on_no_row {
+                self.note_cleared_read(st);
+            }
+        }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
         };
