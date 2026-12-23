@@ -12,7 +12,10 @@ impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
     pub(super) fn page_get_record(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
         // A run released the form: GetRecord reads the new one.
-        if st.borrow().variable_form == crate::pages::platform_close::VariableForm::Released {
+        if matches!(
+            st.borrow().variable_form,
+            crate::pages::platform_close::VariableForm::Released { .. }
+        ) {
             self.construct_page(st)?;
         }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {

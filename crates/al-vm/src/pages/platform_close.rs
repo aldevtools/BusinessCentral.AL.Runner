@@ -31,8 +31,8 @@ pub enum VariableForm {
     Own,
     /// A RunModal whose close OnQueryClosePage refused: the form stays registered, its variables keep their values.
     Registered,
-    /// The form is gone; the next use makes a new one.
-    Released,
+    /// The form is gone; the next use makes a new one. `dropped`: it held a variable or a Rec that was not blank.
+    Released { dropped: bool },
     /// A use after the release made the new form; the variable has not run since.
     Renewed,
 }
@@ -48,12 +48,39 @@ impl Session {
     }
 
     /// The form of `st` is gone: the next use of the variable makes a new one, with blank variables, and runs OnInit.
-    pub(crate) fn release_page_variable(&self, st: &St) {
+    pub(crate) fn release_page_variable(&mut self, st: &St) {
+        let dropped = self.holds_state(st);
         let mut s = st.borrow_mut();
         s.instance = None;
         s.ext_instances.clear();
         s.inited = false;
-        s.variable_form = VariableForm::Released;
+        s.variable_form = VariableForm::Released { dropped };
+    }
+
+    /// Whether a variable of the page, or its Rec, differs from a new instance's: what a release can be seen by.
+    fn holds_state(&mut self, st: &St) -> bool {
+        let Some(inst) = st.borrow().instance.clone() else {
+            return false;
+        };
+        let object = st.borrow().object as usize;
+        let rec_slot = self.engine.program.objects[object].rec_slot;
+        let globals = inst.borrow().globals.clone();
+        globals.iter().enumerate().any(|(slot, v)| match v {
+            Value::Record(r) if Some(slot) == rec_slot => {
+                let blank = self.initial_fields(r.borrow().table as usize);
+                let r = r.borrow();
+                !r.filters.is_empty() || format!("{:?}", r.fields) != format!("{blank:?}")
+            }
+            Value::Boolean(b) => *b,
+            Value::Integer(n) => *n != 0,
+            Value::BigInteger(n) => *n != 0,
+            Value::Decimal(d) => !d.is_zero(),
+            Value::Option(n, _) => *n != 0,
+            Value::Text(t) | Value::Code(t) => !t.is_empty(),
+            Value::List(l) => !l.borrow().is_empty(),
+            Value::Dictionary(d) => !d.borrow().is_empty(),
+            _ => false,
+        })
     }
 
     /// First line of `run_page_var` (Run and RunModal alike): a registered form raises before any trigger and is released.
@@ -81,20 +108,20 @@ impl Session {
         Ok(())
     }
 
-    /// A use of `st` makes a new form: whether the last run released the old one and no use has made one since.
+    /// A use of `st` makes a new form: whether the last run released one that held state, and no use has made one since.
     pub(crate) fn take_released_form(&self, st: &St) -> bool {
         let mut s = st.borrow_mut();
-        let released = s.variable_form == VariableForm::Released;
-        if released {
-            s.variable_form = VariableForm::Renewed;
-        }
-        released
+        let VariableForm::Released { dropped } = s.variable_form else {
+            return false;
+        };
+        s.variable_form = VariableForm::Renewed;
+        dropped
     }
 
     /// The next run of `st`: whether the run before it released the form.
     pub(super) fn run_after_release(&self, st: &St) -> bool {
         let mut s = st.borrow_mut();
-        let released = matches!(s.variable_form, VariableForm::Released | VariableForm::Renewed);
+        let released = matches!(s.variable_form, VariableForm::Released { .. } | VariableForm::Renewed);
         if released {
             s.variable_form = VariableForm::Own;
         }
@@ -184,7 +211,8 @@ impl Session {
         let list = shape
             && self.engine.object_facts[st.borrow().object as usize].page_type_lower() == "list"
             && self.without_parts(st);
-        if list {
+        // Only the page's close code sees the action.
+        if list && self.runs_close_code(st) {
             assume(Assumption::DialogCloseRefused);
         }
         list
@@ -219,10 +247,12 @@ impl Session {
             assume(Assumption::DialogCloseRefused);
         }
         st.borrow_mut().modal = false;
+        // Main blanks an allowed close's Rec, so only its variables are dropped by the release.
+        if !vetoed {
+            self.blank_page_rec(st);
+        }
         if bare {
             self.release_page_variable(st);
-        } else if !vetoed {
-            self.blank_page_rec(st);
         }
         let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
         Err(error_code(
