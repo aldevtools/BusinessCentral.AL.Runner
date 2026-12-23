@@ -1,0 +1,8 @@
+# key	entry
+G1R Tests::Reader_OwnSetFilterGroup0_Count	ASSUMED group-one-filter-forms-other-variable (corpus PR 2446, RECFG1OtherVariable.Codeunit.al: the reader's own SetFilter in group 0 composes with the entry, as its SetRange in the cell `setrange tag 1..3`)
+G1R Tests::Reader_OwnSetRangeOneValue_FindSet	ASSUMED group-one-filter-forms-other-variable (corpus PR 2446, RECFG1OtherVariable.Codeunit.al: own SetRange of one value, then the FindSet loop of the cell `findset`)
+G1R Tests::Reader_GetFilterInGroup0	ASSUMED group-one-filter-forms-other-variable (corpus PR 2446, RECFG1OtherVariable.Codeunit.al: GetFilter in group 0 reads the reader's own filters, as GetFilters in the cell `filters` (f0 []))
+G1R Tests::Reader_OwnFilterThenResetThenCount	ASSUMED group-one-filter-forms-other-variable (corpus PR 2446, RECFG1OtherVariable.Codeunit.al: cells `setrange tag 1..3` and `reset`)
+G1R Tests::SubscribedTable_ReaderCount	ASSUMED group-one-filter-forms-other-variable (corpus PR 2446, RECFG1OtherVariable.Codeunit.al: a read runs no table code; only a write is held back on a table with a subscriber)
+G1R Tests::SetterStillInScope_ReaderCount	ASSUMED group-one-filter-forms-other-variable (corpus PR 2446, RECFG1OtherVariable.Codeunit.al: the setter reads its own filters (main), the reader the entry (cell `count`))
+G1R Tests::TakeBackOfOtherField_LeavesFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2446, RECFG1OtherVariable.Codeunit.al: `FormTakeBack` takes back fields the entry does not filter)

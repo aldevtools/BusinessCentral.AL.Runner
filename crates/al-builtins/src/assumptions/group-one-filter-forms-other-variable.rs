@@ -1,0 +1,27 @@
+GroupOneFilterFormsOtherVariable => {
+    id: "group-one-filter-forms-other-variable",
+    assumed: "A filter in filter group 1 that a Record variable of a database table set is read by another variable of the table that holds no group 1 filter. The entry holds one filter or more, each on a field outside the primary key, of type Integer, Boolean, Option, Enum, Code or Date, stored or a FlowFilter field, and was set in the test session, not in the install trigger or login subscriber of an app's install session (those entries keep main's answer). The reader's own filters are all in filter group 0, it reads by the primary key ascending, without marks, in the session company. A Record reader in group 0: Count, IsEmpty, FindFirst, FindLast, FindSet and Next inside that FindSet loop, and DeleteAll, each without an argument, read only the rows that match the entry and the reader's own filters; Init, Clear and Reset leave the entry; Get of one key value, Insert and Modify without an argument do not read it; GetFilters shows the reader's own filters; SetRange and SetFilter set the reader's own filter; CopyFilters from a record that holds no group 1 filter. In group 1: GetFilters and GetFilter of a field show the entry. GetFilter of a field in group 0 reads the reader's own filters, as GetFilters there. A temporary Record reader: Count, FindSet and Next inside that loop. A RecordRef reader: Count and Close in group 0, GetFilters in group 1. A filter on a FlowFilter field hides no row. A write is served only on a table with no event subscriber and its global trigger known off. SetRange(Field) in group 1 by a Record variable that holds no group 1 filter takes the filter of that field out of the entry and leaves the others. Not measured, main's answer stays: Find, Next with a step other than the loop's, FindSet with an argument, ModifyAll, Rename, Delete, a write with RunTrigger, a reader with a key, marks, another company or a filter in another group, a reader that adds a filter in group 1, a RecordRef or temporary setter, a filter on a primary key field, a FlowField or another field type, a page or report on the table, a permission check and a background session.",
+    tests: "No Microsoft test. al-runner issue 10646: an outside reporter measured 15 filter forms times 16 calls on a local Business Central (the table in the issue).",
+    probe: "Corpus pull request 2446 (merged, not in the pinned corpus yet), tests/al-language/datatypes/record/filtergroup/RECFG1OtherVariable.Codeunit.al: the 15 tests Group1_*_OtherVariableReads of codeunit 97452, green in corpus CI on the three pinned majors with no version difference.",
+    awaiting: Awaiting {
+        issues: &[10646],
+        cases: &[
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_BooleanSetRange_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_BooleanSetRangeThroughVarParameterAndGroupVariable_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_OptionSetRange_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_EnumSetRange_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_OptionSetFilterOr_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_OptionSetFilterNotEqualAnd_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_CodeSetFilterWildcard_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_CodeSetRange_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_FlowFilterSetFilter_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_FlowFilterAndBooleanSetRange_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_IntegerSetRangeFromTo_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_DateSetRange_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_DateSetRangeFromTo_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_IntegerSetFilterOr_OtherVariableReads"#,
+            r#"corpus-pr2446:"REC FG1 Other Variable"/Group1_BooleanAndOptionOneTakenBack_OtherVariableReads"#,
+        ],
+        since: "2026-12-23",
+    },
+}

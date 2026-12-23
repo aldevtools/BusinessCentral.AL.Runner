@@ -35,6 +35,7 @@
 //! `end_group1_install_routine`, `end_group1_install_session`, `Group1Filters::enter_worker`,
 //! `leave_worker`, `worker_owns_group1` (the query cache's key of a worker's own group 1 filters).
 
+mod forms;
 mod key_entry;
 mod worker;
 
@@ -439,7 +440,12 @@ impl Session {
 
 /// The filters of a record in filter group 1, as text to compare.
 fn group1_signature(r: &RecordState) -> String {
-    let mut v: Vec<String> = (r.filters.iter())
+    signature_of(&r.filters)
+}
+
+/// The filters of group 1 in `filters`, as text to compare.
+fn signature_of(filters: &[FieldFilter]) -> String {
+    let mut v: Vec<String> = (filters.iter())
         .filter(|f| f.group == 1)
         .map(|f| format!("{}={:?}", f.field, f.expr))
         .collect();
@@ -622,6 +628,11 @@ enum Group1Set {
     /// filters (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at :748, `ClearGroup1In4` at :793; then a fresh
     /// variable reads every row, :762 and :797, and an empty group 1, :763).
     ClearByAnother,
+    /// A Record variable that holds no group 1 filter takes back the filter of one field of an entry in a form of
+    /// [`Session::entry_forms_measured`]: SetRange(Field) on the field at this position, which the entry filters or not
+    /// (corpus PR 2446, RECFG1OtherVariable.Codeunit.al `FormTakeBack`: eight fields, the key field included; `left` then
+    /// reads every row and an empty group 1). The other filters of the entry stay (form 10, `FormTakeBack` after Fl).
+    TakeBackField(usize),
     /// The temporary Record set `<>@` in the measured sequence (AtSignAloneMethods.al:507).
     TemporaryNotAtSet,
     /// One of that sequence's two clears of a stored Code or Text field (`ClearKinds` in the cell).
@@ -648,6 +659,10 @@ impl Session {
         let set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
         let r = self.record_op(method, rec, args)?;
+        if let Group1Set::TakeBackField(field) = set {
+            self.take_back_field(table, field);
+            return Ok(r);
+        }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
@@ -694,12 +709,20 @@ impl Session {
             Some(e) if !e.signature.is_empty() && own == e.signature => {
                 (!temporary || set_range && args.len() == 1).then_some(Group1Set::Setter)
             }
-            Some(e) if !temporary && own.is_empty() && set_range && args.len() == 1 && self.entry_pinned(rec, e) => {
+            Some(e) if !temporary && own.is_empty() && set_range && args.len() == 1 => {
                 let field = args.first().and_then(|a| match a {
                     Value::Integer(p) => usize::try_from(*p).ok(),
                     _ => None,
                 });
-                (field == e.filters.first().map(|f| f.field)).then_some(Group1Set::ClearByAnother)
+                let pinned = self.entry_pinned(rec, e) && field == e.filters.first().map(|f| f.field);
+                let forms = e.setter == Some(VarKind::Record)
+                    && self.is_al_record_call(method, rec)
+                    && self.entry_forms_measured(rec, e);
+                match field {
+                    _ if pinned => Some(Group1Set::ClearByAnother),
+                    Some(field) if forms => Some(Group1Set::TakeBackField(field)),
+                    _ => None,
+                }
             }
             _ => None,
         };
@@ -889,6 +912,19 @@ impl Session {
             if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefMetadataGlobalFilter);
             }
+            return Ok(Group1Use::Shared {
+                table,
+                filters: entry.filters.clone(),
+                step,
+            });
+        }
+        // The filter forms and calls of corpus PR 2446 (merged, not in the pinned corpus yet).
+        if !taken_back
+            && own.is_empty()
+            && (step != LoopStep::Next || in_loop())
+            && self.forms_read(rec, entry, op, args)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
             return Ok(Group1Use::Shared {
                 table,
                 filters: entry.filters.clone(),
