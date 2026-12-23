@@ -1,5 +1,6 @@
-// The shape of corpus PR 2072 (merged as e5f2752) HostMovesPartToSecond_OpenView_PartFirstRow, its objects copied under other
-// names, and its neighbors: each flips one fact of the host, the part, the part's procedure, the table or the log.
+// The shape of corpus PR 2141's host Get onto the part's first row (OpenFirstRowCopyAndMoves.al at 9a79f35, :977 and :1034),
+// its objects copied under other names, with neighbors that flip one fact: the Get finds nothing, or the log and part are
+// those of corpus PR 2072, which measured no Get onto the first row.
 table 79750 "NB HMP Row"
 {
     DataClassification = SystemMetadata;
@@ -189,20 +190,6 @@ page 79752 "NB HMP Part"
         Log.Add('R:' + Rec."No.");
     end;
 
-    procedure MoveToSecond()
-    var
-        Log: Codeunit "NB HMP Log";
-    begin
-        Log.Add('P:R2=' + Format(Rec.Get('R2')));
-    end;
-
-    procedure MoveToThird()
-    var
-        Log: Codeunit "NB HMP Log";
-    begin
-        Log.Add('P:R3=' + Format(Rec.Get('R3')));
-    end;
-
     procedure MoveToFirst()
     var
         Log: Codeunit "NB HMP Log";
@@ -210,33 +197,11 @@ page 79752 "NB HMP Part"
         Log.Add('P:R1=' + Format(Rec.Get('R1')));
     end;
 
-    procedure MoveByNext()
-    var
-        Log: Codeunit "NB HMP Log";
-    begin
-        Log.Add('P:N=' + Format(Rec.Next()));
-    end;
-
-    procedure MoveByFindLast()
-    var
-        Log: Codeunit "NB HMP Log";
-    begin
-        Log.Add('P:L=' + Format(Rec.FindLast()));
-    end;
-
     procedure GetMissing()
     var
         Log: Codeunit "NB HMP Log";
     begin
         Log.Add('P:R9=' + Format(Rec.Get('R9')));
-    end;
-
-    procedure FilterThenMove()
-    var
-        Log: Codeunit "NB HMP Log";
-    begin
-        Rec.SetRange("No.", 'R1', 'R3');
-        Log.Add('P:R2=' + Format(Rec.Get('R2')));
     end;
 }
 
@@ -390,7 +355,7 @@ codeunit 79785 "NB HMP OFC Log"
     end;
 }
 
-// The part 68837 of corpus PR 2141 (:267-335), under other names, with a Get onto R4 as well.
+// The part 68837 of corpus PR 2141 (:267-335), under other names, with a Get that finds nothing as well.
 page 79786 "NB HMP OFC Part"
 {
     PageType = ListPart;
@@ -446,62 +411,11 @@ page 79786 "NB HMP OFC Part"
         Log.Add('P:R1=' + Format(Rec.Get('R1')));
     end;
 
-    procedure MoveToSecond()
-    var
-        Log: Codeunit "NB HMP OFC Log";
-    begin
-        Log.Add('P:R2=' + Format(Rec.Get('R2')));
-    end;
-
-    procedure MoveToThird()
-    var
-        Log: Codeunit "NB HMP OFC Log";
-    begin
-        Log.Add('P:R3=' + Format(Rec.Get('R3')));
-    end;
-
-    procedure MoveToFourth()
-    var
-        Log: Codeunit "NB HMP OFC Log";
-    begin
-        Log.Add('P:R4=' + Format(Rec.Get('R4')));
-    end;
-
     procedure MoveToMissing()
     var
         Log: Codeunit "NB HMP OFC Log";
     begin
         Log.Add('P:R9=' + Format(Rec.Get('R9')));
-    end;
-}
-
-page 79787 "NB HMP OFC Host Second"
-{
-    PageType = Card;
-    SourceTable = "NB HMP Row";
-    SourceTableTemporary = true;
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            field(HostNo; Rec."No.") { ApplicationArea = All; }
-            part(Lines; "NB HMP OFC Part") { ApplicationArea = All; }
-        }
-    }
-
-    trigger OnOpenPage()
-    begin
-        Rec.Init();
-        Rec."No." := 'H';
-        Rec.Insert();
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        CurrPage.Lines.Page.MoveToSecond();
     end;
 }
 
