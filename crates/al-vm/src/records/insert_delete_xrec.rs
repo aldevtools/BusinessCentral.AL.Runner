@@ -579,11 +579,6 @@ impl CallXRec {
 }
 
 impl CallXRec {
-    /// Notes that the insert or delete writes its row now (`write_call_xrec.rs` `WriteCall::writes`).
-    pub(crate) fn writes(&self) {
-        self.write.call().writes();
-    }
-
     /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out by the call of `write_call_xrec.rs`.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);

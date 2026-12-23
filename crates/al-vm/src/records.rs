@@ -95,6 +95,7 @@ pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
+mod modify_in_insert;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
 mod xrec_buffer_cells;

@@ -41,6 +41,9 @@ pub(crate) struct OpFacts {
     /// The record is a normal one in the shape the cells run: no filter form, whole write, temporary or marked record
     /// ([`outer_record_miss`]).
     pub(crate) record_ok: bool,
+    /// The buffer held the version of a stored row (`RecordState::row_id`), whatever put it there: what a `Modify` of Rec
+    /// before the write of its own `Insert` raises on (`modify_in_insert.rs`).
+    pub(crate) holds_row: bool,
     /// No TryFunction runs when the statement begins (`TxState::try_depth == 0`): no cell has an outer statement inside one, and
     /// a nested statement in one runs below its outer statement's own gate.
     pub(crate) outside_try: bool,
@@ -160,6 +163,7 @@ impl Session {
                 of_al,
                 guarded: self.ret_used,
                 record_ok: outer_record_miss(kind, &rec.borrow(), false, statement).is_ok(),
+                holds_row: rec.borrow().row_id.is_some(),
                 outside_try: self.tx.try_depth == 0,
             };
             self.begin_operation(rec, facts)

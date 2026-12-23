@@ -666,8 +666,6 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                call.0.iter().for_each(|c| c.writes());
-                call.1.iter().for_each(|w| w.call().writes());
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
                 let appends = appended_key::counter_gave_the_key(&t, auto, taken);
                 match self.store_insert(rec, &cx, &t, stored, mark, appends)? {
@@ -938,7 +936,7 @@ impl Session {
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
-                self.modify_before_insert_write(&t, rec)?;
+                self.modify_in_insert(&t, rec)?;
                 let before = self.store.change_counter();
                 match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {

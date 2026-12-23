@@ -1700,7 +1700,9 @@ impl Session {
             // The version comes over, not the SystemId of its row: BC compares Rec's with the one of the row the buffer held
             // before, and with none when the source holds no version (corpus PR 2555, not yet pinned: `GetTfKey`,
             // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
-            let row_id = r.row_id.filter(|_| crate::version_entry::row_version(&t, &src_fields) != 0);
+            let row_id = r
+                .row_id
+                .filter(|_| crate::version_entry::row_version(&t, &src_fields) != 0);
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
