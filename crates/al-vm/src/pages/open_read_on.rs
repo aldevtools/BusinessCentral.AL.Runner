@@ -10,7 +10,9 @@
 //! - a flat list reads the window and the row it opens on, then the last row of the window again and up to 20 rows after it;
 //!   with OnAfterGetCurrRecord it then reads the row it opens on twice more and runs that trigger (2147 OpenByTest
 //!   `...;RO7;RH1;RO7;RC7;...;RC10;RH1;RH1;CH1;`, 30 rows; Open60Rows `...;RH14;RH1;RH1;CH1;`, the block stops at row 40), without
-//!   it the open ends with the rows read on (OpenNoAgcrFlat). A view of exactly one window reads no row past it (2180
+//!   it the open ends with the rows read on (OpenNoAgcrFlat), and Editable over a field of Rec still answers for the row the
+//!   list stands on (2509 OtherTable_Insert_Direct30 `open` `1/No`; a shape whose controls would answer otherwise after the read
+//!   keeps main's read, `read_on_without_agcr`). A view of exactly one window reads no row past it (2180
 //!   Flat20_OpenLastFirst `open` `...;RO7;RH1;RH1;CH1;`) and Last moves over the rows held (`last` `RO7;RO7;CO7;`);
 //! - a tree reads the window and the row it opens on (twice, then OnAfterGetCurrRecord, when it declares it), then the last row
 //!   of the window again and every row after it (2147 AgcrTreeTemp_WalkLog `...;RO7;RH1;RH1;CH1;RO7;RC7;...;RC10;`,
@@ -192,7 +194,45 @@ impl Session {
                     .iter()
                     .any(|name| matches!(control.prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_))))
         });
-        Ok(view && expression)
+        let answers_kept =
+            !flat || self.declares(st, "onaftergetcurrrecord") || self.read_on_without_agcr(st).is_some();
+        Ok(view && expression && answers_kept)
+    }
+
+    /// Without OnAfterGetCurrRecord a flat read on leaves OnAfterGetRecord run last for another row than the one the list stands
+    /// on, and the runtime answers that row's controls from what ran last (`row_prop_bool`, `control_value_read`). `None`: a read
+    /// main answered would not be answered the same, so the page keeps main's read: a repeater control over a page variable, or
+    /// an Editable or Enabled expression that is neither one of page variables only (held per row) nor of fields of Rec only, or
+    /// one page with both. `Some(true)`: of fields of Rec only, so the row the list stands on stays the one that ran last.
+    fn read_on_without_agcr(&self, st: &St) -> Option<bool> {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let rec_slot = engine.program.objects[st.borrow().object as usize].rec_slot;
+        let (mut of_variables, mut of_rec) = (false, false);
+        for i in (0..page.controls.len()).filter(|&i| self.in_repeater(st, i)) {
+            if Self::control_var(page, i).is_some() {
+                return None;
+            }
+            for name in ["editable", "enabled"] {
+                if !matches!(page.controls[i].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_))) {
+                    continue;
+                }
+                match self.prop_global_slots(st, i, name) {
+                    Some(slots) => of_variables |= !slots.is_empty(),
+                    None if self.prop_is_expression_of(
+                        st,
+                        i,
+                        name,
+                        &mut |place| matches!(root(place), ir::Place::Global(g) if Some(*g) == rec_slot),
+                    ) =>
+                    {
+                        of_rec = true
+                    }
+                    None => return None,
+                }
+            }
+        }
+        (!(of_variables && of_rec)).then_some(of_rec)
     }
 
     /// The test's own open, before any other call, of the whole source table in its primary key, ascending.
@@ -433,15 +473,20 @@ impl Session {
         let rec = self.page_rec(st);
         let opened_on = rec.borrow().fields.clone();
         let xrec = self.page_xrec_fields(st);
+        let agcr = self.declares(st, "onaftergetcurrrecord");
+        let ran_last = (!agcr && self.read_on_without_agcr(st) == Some(true)).then(|| st.borrow().agr_row.clone());
         let (_, ended) = self.read_on_from_the_last_row_held(st, Some(load_size()))?;
         rec.borrow_mut().fields = opened_on;
         self.set_xrec_fields(st, xrec);
+        if let Some(row) = ran_last {
+            st.borrow_mut().agr_row = row;
+        }
         st.borrow_mut().open_read_on = if ended {
             OpenReadOn::ToTheEnd
         } else {
             OpenReadOn::OneBlock
         };
-        if self.declares(st, "onaftergetcurrrecord") {
+        if agcr {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         Ok(())

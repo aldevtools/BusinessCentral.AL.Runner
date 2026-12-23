@@ -862,3 +862,145 @@ page 58113 "NB5808 Write Actions"
     var
         Log: Codeunit "NB5808 Log";
 }
+
+// Without OnAfterGetCurrRecord, Editable over a field of Rec: reads on, and Editable() on the row opened on answers as before.
+page 58080 "NB5808 NoAgcr RecExpr"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Flag := Rec.Kind = Rec.Kind::Order;
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+// Without OnAfterGetCurrRecord, Editable over a field of Rec and a page variable: keeps main's read.
+page 58081 "NB5808 NoAgcr Mixed"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = (Rec.Kind = Rec.Kind::Order) and Flag;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Flag := Rec.Kind = Rec.Kind::Order;
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+// Without OnAfterGetCurrRecord, a repeater control over a page variable: keeps main's read.
+page 58090 "NB5808 NoAgcr Var Field"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+                field(FlagCtl; Flag) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Flag := Rec.Kind = Rec.Kind::Order;
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+// Without OnAfterGetCurrRecord, one Editable over a field of Rec and one over a page variable: keeps main's read.
+page 58091 "NB5808 NoAgcr Both Kinds"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+                field(KindCtl; Rec.Kind)
+                {
+                    ApplicationArea = All;
+                    Editable = Flag;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Flag := Rec.Kind = Rec.Kind::Order;
+    end;
+
+    var
+        Flag: Boolean;
+}

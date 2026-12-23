@@ -74,3 +74,4 @@ NB5808 Tests::Actions60_InsertBeforeAfterFurtherBlock	ASSUMED list-open-reads-on
 NB5808 Unchanged Tests::OtherModify30_OpenLast	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2580 DirectMod30_OpenLast)
 NB5808 Unchanged Tests::WriteFiltered30	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2580 RunIdMod30_OpenLast; the filtered view keeps main's read)
 NB5808 Unchanged Tests::WriteActions60_FlipEdit	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2580 DirectMod60_OpenLast; the refresh of a page whose row trigger writes the source table keeps main's rows)
+NB5808 Unchanged Tests::NoAgcrRecExpr30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
