@@ -544,6 +544,18 @@ codeunit 70330 "NB LF Tests"
         Check(P.Caption(), 'NB LF Fdcf Lines');
     end;
 
+    [Test]
+    procedure OpenEditOverNoRow_SetVariable_KeepsMain()
+    var
+        P: TestPage "NB LF Var Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        P.Note.SetValue('X1');
+        Check(P.Caption(), 'NB LF Var Lines');
+    end;
+
     local procedure EmptyLines()
     var
         Line: Record "NB LF Line";

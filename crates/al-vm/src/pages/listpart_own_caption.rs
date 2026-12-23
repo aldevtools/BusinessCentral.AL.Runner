@@ -30,7 +30,7 @@
 //!     SetValue on a page variable (OpenEdit_SetVariable_New_Caption): `- 0`;
 //!   - a write on the new line, also a refused one, on a page variable, a key field or Description
 //!     (OpenEdit_New_Set..._Caption): still `- 0`;
-//!   - OpenEdit over no row, before New(): `- 0` too (the first Caption of OpenEdit_EmptyTable_New_Caption and _NoMatch_);
+//!   - OpenEdit over no row, before New() or a write: `- 0` too (the first Caption of OpenEdit_EmptyTable_New_Caption and _NoMatch_);
 //!   - SetValue and CurrPage.Caption with a filter on the key, the page's DataCaptionFields or both, SetValue after a move
 //!     and twice, CurrPage.Caption then Next(): the caption, then the key (the _SetValue_ and _CurrPageCaption_ cells);
 //!   - a blank CurrPage.Caption literal is not replaced: ` - R1 ∙ 10000` (OpenView_BlankCurrPageCaption_Caption, _Space).
@@ -45,7 +45,7 @@
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
 //! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a value the test saved on
-//!   the key of a new line; a SetValue that leaves a stored row changed on a key field, on a page variable's control or after OpenNew; no row (with the page's DataCaptionFields and a filter the List rule adds the
+//!   the key of a new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's DataCaptionFields and a filter the List rule adds the
 //!   filter value, which no cell measures; without, both rules read the caption alone, as main does);
 //! - a caption set with `CurrPage.Caption` anywhere else, by an OnOpenPage that does more, or read on another route, and a
 //!   page extension that sets a property;
@@ -74,7 +74,7 @@ enum Shape {
     OpenNew,
     /// The new line of the test's New() after its OpenEdit: BC has no `New - ` there.
     NewAfterOpenEdit,
-    /// The new line the test's OpenEdit stands on over a view with no row, before any New(): no `New - ` either.
+    /// The new line the test's OpenEdit stands on over a view with no row, before any New() or write: no `New - ` either.
     OpenEditOverNoRow,
     /// The stored row of the test's OpenEdit with an unsaved SetValue on a field outside the key.
     Typed,
@@ -176,7 +176,8 @@ fn page_shape(s: &PageState) -> Option<Shape> {
         Some(Shape::OpenNew)
     } else if new_line && s.draft_from_new && s.opened_by_test && s.mode == PageMode::Edit && s.still_as_opened() {
         Some(Shape::NewAfterOpenEdit)
-    } else if new_line && !s.dirty && s.placeholder_line && !s.draft_from_new && test_edit {
+    } else if new_line && !s.dirty && s.set_controls.is_empty() && s.placeholder_line && !s.draft_from_new && test_edit
+    {
         Some(Shape::OpenEditOverNoRow)
     } else {
         None
