@@ -18,11 +18,11 @@ impl Session {
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
     /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
     /// header there). The facts:
-    /// - The buffer holds the version of a stored row, now and when the Insert began ([`RecordState::row_id`],
-    ///   [`OpFacts::holds_row`]), whatever put it there and whatever code runs the Insert: a Record or RecordRef variable,
-    ///   a report or XmlPort row, a row of a `ModifyAll` or `DeleteAll` (corpus PR 2555, not yet pinned,
-    ///   XRecNestedMatrixSidActsSources*Tests.Codeunit.al `SidSources_*`; own `Insert`: XRecRecMethodsSTests.al:43-66). A
-    ///   record that holds none (a fresh variable) keeps main's answer, the error of a row that is not there (corpus PR
+    /// - The buffer holds the version of a stored row ([`RecordState::row_id`]), whatever put it there, also a `Get` or `:=`
+    ///   inside the Insert, and whatever code runs the Insert: a Record or RecordRef variable, a report or XmlPort row, a row
+    ///   of a `ModifyAll` or `DeleteAll` (corpus PR 2555, not yet pinned, XRecNestedMatrixSidActsSources*Tests.Codeunit.al
+    ///   `SidSources_*`, XRecNestedMatrixSidTriggerActs*; own `Insert`: XRecRecMethodsSTests.al:43-66). A record that holds
+    ///   none (a fresh variable, the new row of a page) keeps main's answer, the error of a row that is not there (corpus PR
     ///   1829 XRecMsTablesTests.al:1239-1262, `DB:RecordNotFound`).
     /// - Rec's SystemId is neither the null Guid nor that row's. What the code did to Rec since the Insert began decides
     ///   through these two ids: a read of a stored row replaces both, `Init` and `Clear(Rec.SystemId)` leave no id, a failed
@@ -32,7 +32,6 @@ impl Session {
     /// - The statement stands in a measured place ([`Self::before_write_of`]).
     ///
     /// [`RecordState::row_id`]: al_builtins::value::RecordState::row_id
-    /// [`OpFacts::holds_row`]: super::running_ops::OpFacts::holds_row
     pub(super) fn modify_in_insert(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let another_id = {
             let r = rec.borrow();
@@ -44,7 +43,6 @@ impl Session {
             && self.running_ops.borrow().iter().any(|op| {
                 op.facts.method == RecordOp::Insert
                     && op.handle() == handle
-                    && op.facts.holds_row
                     && self.before_write_of(op)
             });
         if !raises {

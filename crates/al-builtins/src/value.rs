@@ -764,7 +764,7 @@ pub struct RecordState {
     pub holds_own_insert: bool,
     /// The SystemId of the row whose version the buffer holds, `None` when it holds none (al-vm `version_entry.rs`
     /// `held_row_id`). A read or write of a row sets it, a copy of the buffer brings the source's, `Clear` ends it, `Init`
-    /// keeps it. Read only by al-vm `modify_in_insert.rs` and the entry of an Insert (`running_ops.rs` `OpFacts::holds_row`).
+    /// keeps it. Read only by al-vm `modify_in_insert.rs`.
     pub row_id: Option<[u8; 16]>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
