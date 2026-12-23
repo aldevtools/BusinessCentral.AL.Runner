@@ -10,19 +10,19 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/ProbeCueGroupPart.al");
+const PROBE: &str = include_str!("../fixtures/9655-cue-group-part/ProbeCueGroupPart.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9655-cue-group-part/Neighbors.al");
 
 /// The neighbors the review of PR 9708 asks for, each with BC's answer (BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9655-cue-group-part/ReviewNeighbors.al");
 
 /// The neighbors the second review of PR 9708 asks for, each with BC's answer (BC 29.1).
-const CUE: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/CueNeighbors.al");
+const CUE: &str = include_str!("../fixtures/9655-cue-group-part/CueNeighbors.al");
 
 /// The neighbors the review of PR 9708 in merge train 9851 asks for, each with BC's answer (BC 29.1).
-const CUE_REVIEW: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/CueReviewNeighbors.al");
+const CUE_REVIEW: &str = include_str!("../fixtures/9655-cue-group-part/CueReviewNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: the repro, a plain cue field, the drill-down field outside a cuegroup, a
 /// cuegroup with a Caption, and the reporter's two captioned cuegroups over a temporary record.

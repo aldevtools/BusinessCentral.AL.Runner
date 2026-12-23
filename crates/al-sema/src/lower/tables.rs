@@ -991,6 +991,7 @@ impl Lowerer<'_> {
         let mut keys = Vec::new();
         let mut unique_keys = Vec::new();
         let mut key_props: Vec<Vec<(String, String)>> = Vec::new();
+        let mut removed_key_declared_in: Vec<u32> = Vec::new();
         // The object that declares each key (the table or one of its extensions).
         let mut key_owners: Vec<usize> = Vec::new();
         for o in std::iter::once(oi).chain(extensions.iter().copied()) {
@@ -1007,6 +1008,7 @@ impl Lowerer<'_> {
                         p.name().eq_ignore_ascii_case("ObsoleteState")
                             && p.value_text().trim().eq_ignore_ascii_case("Removed")
                     }) {
+                        removed_key_declared_in.push(o as u32);
                         continue;
                     }
                     let names: Vec<String> = k
@@ -1059,6 +1061,7 @@ impl Lowerer<'_> {
                 unique_keys,
                 key_props,
                 key_declared_in,
+                removed_key_declared_in,
                 per_company,
                 extensions,
                 unsupported: super::shared::over_max_length_of(self.ws, oi),
