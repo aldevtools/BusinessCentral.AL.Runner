@@ -421,7 +421,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `geturl/base.rs`: The base of a `GetUrl` address, from the server address or the public settings. Entry: `Session::url_base`.
 - `geturl/address.rs`: One public base address setting read into scheme, host, port and instance. Entry: `Address::parse`.
 - `geturl/api_company.rs`: The Api address of a company with public base addresses. Entry: `Session::api_company`.
-- `geturl/service_forms.rs`: The SOAP, OData, ODataV4 and Api cells of assumption `geturl-client-forms`. Entry: `Session::service_object_form`.
+- `geturl/service_forms.rs`: SOAP, OData and Api cells. Entry: `Session::service_object_form`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: The two measured setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
