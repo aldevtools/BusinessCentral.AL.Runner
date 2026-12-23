@@ -26,7 +26,7 @@ use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::Value;
+use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_data::memory::MemStore;
 
@@ -154,6 +154,15 @@ impl Session {
                 assume(Assumption::RecordRefGetTableCrmConnection);
                 Err(e)
             }
+            _ => Ok(()),
+        }
+    }
+
+    /// [`Session::handover_connection_check`] for the value an `exit` gives as the Variant result of routine `r` (V15, V16, V22 and V23 of
+    /// corpus PR 2527). A result of a Record type is not measured.
+    pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, given: Option<&Value>) -> Result<(), Signal> {
+        match (&r.ret, given) {
+            (Some(RtType::Variant), Some(Value::Record(rc))) => self.handover_connection_check(rc),
             _ => Ok(()),
         }
     }
