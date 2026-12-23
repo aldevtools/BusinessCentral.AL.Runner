@@ -29,13 +29,13 @@ pub(super) struct BlankCall<'a> {
 
 /// A member that a blank text does not name although its name or its caption is blank.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Unnamed {
+enum BlankPart {
     /// Named `""`, with the caption `''`.
-    NoNameNoCaption,
+    Both,
     /// Named `""`, with a caption that is not blank.
-    NoName,
+    Name,
     /// With a name that is not blank and the caption `''`.
-    NoCaption,
+    Caption,
 }
 
 /// A blank text (its trimmed form is empty) into an Option field with captions `captions` and members `names`: the position of
@@ -50,7 +50,7 @@ enum Unnamed {
 ///   lists [`error_options`];
 /// - a first member with a name that is not blank and the caption `' '`, the only such member, under GlobalLanguage 1033, 1034 and
 ///   2067 with the result used, into a field named directly with a plain OptionCaption ([`first_member_measured`]): that member;
-/// - the same rejection for members of the kind [`Unnamed::NoNameNoCaption`] of a field with an OptionCaptionML
+/// - the same rejection for members of the kind [`BlankPart::Both`] of a field with an OptionCaptionML
 ///   (corpus:"LT OBC Evaluate More"/OBC_More_ReporterCaptionML), and through a FieldRef with the result used
 ///   (corpus:"LT OBC Evaluate More"/OBC_More_ReporterFieldRef).
 ///
@@ -80,7 +80,7 @@ pub(super) fn blank_text(names: &[String], captions: &[&str], call: &BlankCall) 
         if call.source == CaptionSource::Plain && blank.len() == 1 && names_it(&names[first], captions[first]) {
             return Ok(Some(first));
         }
-        let unnamed: Option<Vec<Unnamed>> = blank.iter().map(|&i| unnamed(&names[i], captions[i])).collect();
+        let unnamed: Option<Vec<BlankPart>> = blank.iter().map(|&i| unnamed(&names[i], captions[i])).collect();
         if unnamed.is_some_and(|kinds| rejection_measured(kinds, call.source)) {
             if call.ret_used {
                 return Ok(None);
@@ -116,14 +116,14 @@ fn first_member_measured(call: &BlankCall) -> bool {
 /// corpus:"LT OBC Evaluate"/OBC_Option_NamedEmptyCap) and two mixes, each in the order measured
 /// (corpus:"LT OBC Evaluate More"/OBC_More_MixNoneEmpty, corpus:"LT OBC Evaluate More"/OBC_More_MixEmptyNone). With an
 /// OptionCaptionML or through a FieldRef, only the members of the reporter's field.
-fn rejection_measured(mut kinds: Vec<Unnamed>, source: CaptionSource) -> bool {
-    use Unnamed::{NoCaption, NoName, NoNameNoCaption};
+fn rejection_measured(mut kinds: Vec<BlankPart>, source: CaptionSource) -> bool {
+    use BlankPart::{Both, Caption, Name};
     kinds.dedup();
     match source {
         CaptionSource::Plain => {
-            matches!(kinds[..], [_] | [NoCaption, NoName] | [NoNameNoCaption, NoCaption])
+            matches!(kinds[..], [_] | [Caption, Name] | [Both, Caption])
         }
-        CaptionSource::Ml | CaptionSource::FieldRef => kinds == [NoNameNoCaption],
+        CaptionSource::Ml | CaptionSource::FieldRef => kinds == [Both],
     }
 }
 
@@ -153,11 +153,11 @@ fn names_it(name: &str, caption: &str) -> bool {
 }
 
 /// The kind of a member with a blank name or caption that a blank text does not name; `None` for every other pair.
-fn unnamed(name: &str, caption: &str) -> Option<Unnamed> {
+fn unnamed(name: &str, caption: &str) -> Option<BlankPart> {
     match (name, caption) {
-        ("", "") => Some(Unnamed::NoNameNoCaption),
-        ("", _) if !caption.trim().is_empty() => Some(Unnamed::NoName),
-        (_, "") if !name.trim().is_empty() => Some(Unnamed::NoCaption),
+        ("", "") => Some(BlankPart::Both),
+        ("", _) if !caption.trim().is_empty() => Some(BlankPart::Name),
+        (_, "") if !name.trim().is_empty() => Some(BlankPart::Caption),
         _ => None,
     }
 }

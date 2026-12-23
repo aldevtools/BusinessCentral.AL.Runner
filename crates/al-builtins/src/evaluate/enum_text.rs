@@ -184,8 +184,8 @@ struct BlankCall<'a> {
 
 /// Whether the corpus pins that the first member with a name and a blank Caption is named, for an enum that no enumextension
 /// extends:
-/// - without a format number, under GlobalLanguage 1033, for the texts `''`, `' '`, `'  '` and a TAB with the result used and `''` as a statement, into an Enum
-///   variable or an Enum field: one such member with the Caption `''` (corpus:"LT OBC Evaluate"/OBC_Enum_Last,
+/// - without a format number, under GlobalLanguage 1033, for the texts `''`, `' '`, `'  '` and a TAB with the result used and `''`
+///   as a statement, into an Enum variable or an Enum field: one such member with the Caption `''` (corpus:"LT OBC Evaluate"/OBC_Enum_Last,
 ///   corpus:"LT OBC Evaluate"/OBC_Enum_EmptyMid, corpus:"LT OBC Evaluate"/OBC_Enum_Field) or `' '`
 ///   (corpus:"LT OBC Evaluate"/OBC_Enum_SpaceMid, corpus:"LT OBC Evaluate More"/OBC_More_EnumFieldSpaceMid), and two of them, `''`
 ///   before `' '` (corpus:"LT OBC Evaluate"/OBC_Enum_TwoBlank, corpus:"LT OBC Evaluate More"/OBC_More_EnumFieldTwoBlank);
