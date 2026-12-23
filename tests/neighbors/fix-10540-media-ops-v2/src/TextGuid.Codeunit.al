@@ -375,6 +375,21 @@ codeunit 69171 "NM Text Guid"
             Error('text');
     end;
 
+    local procedure NewRow(var Row: Record "NM Row" temporary)
+    begin
+        Row.Init();
+        Row.Id := 1;
+        Row.Insert();
+    end;
+
+    local procedure AssertEvaluate(Input: Text; TypeName: Text)
+    begin
+        if GetLastErrorCode() <> 'Evaluate:Argument' then
+            Error('code: %1', GetLastErrorCode());
+        if GetLastErrorText() <> 'The value "' + Input + '" can''t be evaluated into type ' + TypeName + '.' then
+            Error('text: %1', GetLastErrorText());
+    end;
+
     [Test]
     procedure VariantHoldingZeroTextIntoMedia()
     var
@@ -383,14 +398,157 @@ codeunit 69171 "NM Text Guid"
         FR: FieldRef;
         V: Variant;
     begin
-        Row.Init();
-        Row.Id := 1;
-        Row.Insert();
+        NewRow(Row);
         Field(Row, RecRef, FR, 2);
         V := ZeroBraced();
+        asserterror FR.Value := V;
+        AssertEvaluate(ZeroBraced(), 'Media');
+    end;
+
+    [Test]
+    procedure VariantHoldingTextIntoMediaSetThroughValueCall()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        NewRow(Row);
+        Field(Row, RecRef, FR, 3);
+        V := 'abc';
+        asserterror FR.Value(V);
+        AssertEvaluate('abc', 'MediaSet');
+    end;
+
+    [Test]
+    procedure VariantHoldingEmptyTextThroughValidate()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        NewRow(Row);
+        Field(Row, RecRef, FR, 2);
+        V := '';
+        asserterror FR.Validate(V);
+        AssertEvaluate('', 'Media');
+    end;
+
+    [Test]
+    procedure VariantHoldingCodeIntoMedia()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        C: Code[50];
+    begin
+        NewRow(Row);
+        Field(Row, RecRef, FR, 2);
+        C := 'abc';
+        V := C;
+        asserterror FR.Value := V;
+        AssertEvaluate('ABC', 'Media');
+    end;
+
+    [Test]
+    procedure VariantHoldingZeroGuidIntoMedia_KeepsMain()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        G: Guid;
+    begin
+        NewRow(Row);
+        Field(Row, RecRef, FR, 2);
+        V := G;
         FR.Value := V;
+    end;
+
+    [Test]
+    procedure FieldRefValueOfATextIntoMedia()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        Src: FieldRef;
+    begin
+        NewRow(Row);
+        Row.Txt := ZeroBraced();
+        Row.Modify();
+        Field(Row, RecRef, FR, 2);
+        Src := RecRef.Field(5);
+        FR.Value := Src.Value;
         RecRef.SetTable(Row);
         if not IsNullGuid(Row.Pic.MediaId()) then
             Error('the field is not empty');
+    end;
+
+    [Test]
+    procedure FieldRefValueOfACodeIntoMedia_KeepsMain()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        Src: FieldRef;
+    begin
+        NewRow(Row);
+        Row.Cd := ZeroBraced();
+        Row.Modify();
+        Field(Row, RecRef, FR, 2);
+        Src := RecRef.Field(8);
+        FR.Value := Src.Value;
+    end;
+
+    [Test]
+    procedure LiteralLabelAndReturnIntoMedia()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        ZeroLbl: Label '{00000000-0000-0000-0000-000000000000}', Locked = true;
+    begin
+        NewRow(Row);
+        Field(Row, RecRef, FR, 2);
+        FR.Value := '{00000000-0000-0000-0000-000000000000}';
+        FR.Validate(ZeroLbl);
+        FR.Value(ZeroBraced());
+        RecRef.SetTable(Row);
+        if not IsNullGuid(Row.Pic.MediaId()) then
+            Error('the field is not empty');
+    end;
+
+    [Test]
+    procedure TextThroughValidate_RunsOnValidate()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+    begin
+        NewRow(Row);
+        Field(Row, RecRef, FR, 7);
+        FR.Validate(ZeroBraced());
+        RecRef.SetTable(Row);
+        if Row.Txt <> 'validated' then
+            Error('OnValidate did not run');
+    end;
+
+    [Test]
+    procedure NoGuidTextThroughValidate_RaisesBeforeOnValidate()
+    var
+        Row: Record "NM Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+    begin
+        NewRow(Row);
+        Field(Row, RecRef, FR, 7);
+        asserterror FR.Validate('abc');
+        if GetLastErrorCode() <> 'InvalidGuidFormat' then
+            Error('code: %1', GetLastErrorCode());
+        RecRef.SetTable(Row);
+        if Row.Txt <> '' then
+            Error('OnValidate ran');
     end;
 }

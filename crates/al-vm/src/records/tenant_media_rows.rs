@@ -18,7 +18,8 @@ impl Session {
 
     /// Whether `t` is the platform table Tenant Media Set.
     fn is_tenant_media_set(&self, t: &TableDef) -> bool {
-        self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(crate::permissions::TENANT_MEDIA_SET)
+        self.engine.program.objects.get(t.object as usize).and_then(|o| o.id)
+            == Some(crate::permissions::TENANT_MEDIA_SET)
     }
 
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
@@ -230,7 +231,7 @@ fn tenant_media_read_refusal() -> Result<(), Signal> {
 }
 
 /// A write to Tenant Media Set is refused, filtered or not: only the read of one unused set ID is measured (corpus PR 2085
-/// (open) TenantMediaInsertAndSetReads.al:740 TMS_UnusedId_Reads; assumption `media-text-guid-and-tenant-media`). The filtered
+/// TenantMediaInsertAndSetReads.al:740 TMS_UnusedId_Reads; assumption `media-text-guid-and-tenant-media`). The filtered
 /// DeleteAll of a new ID would otherwise find no row and pass without a measurement.
 fn tenant_media_set_write_check(method: RecordOp) -> Result<(), Signal> {
     match method {

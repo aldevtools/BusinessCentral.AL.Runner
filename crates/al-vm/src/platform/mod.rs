@@ -611,7 +611,7 @@ impl Providers {
     }
 
     /// The rows of Tenant Media Set a scan or count reads: none, for a read filtered on exactly the ID (field 1) of a set no
-    /// MediaSet of the session holds (corpus PR 2085 (open) TenantMediaInsertAndSetReads.al:740 TMS_UnusedId_Reads: FindSet,
+    /// MediaSet of the session holds (corpus PR 2085 TenantMediaInsertAndSetReads.al:740 TMS_UnusedId_Reads: FindSet,
     /// FindFirst, FindLast, Find, IsEmpty, Count and Next on `SetRange(ID, CreateGuid())` find nothing and raise nothing;
     /// assumption `media-text-guid-and-tenant-media`). Every other read is refused: the rows of a held set, an unfiltered read, a
     /// filter on another field or on more than the ID, and the null ID are not measured.

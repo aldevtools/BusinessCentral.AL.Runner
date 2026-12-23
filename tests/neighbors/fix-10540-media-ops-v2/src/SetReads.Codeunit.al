@@ -93,6 +93,34 @@ codeunit 69172 "NM Set Reads"
     end;
 
     [Test]
+    procedure NewId_MarkedOnly()
+    var
+        TenantMediaSet: Record "Tenant Media Set";
+    begin
+        TenantMediaSet.SetRange(ID, CreateGuid());
+        TenantMediaSet.MarkedOnly(true);
+        if not TenantMediaSet.IsEmpty() then
+            Error('a row');
+    end;
+
+    [Test]
+    procedure MediaId_FindsNoSetRow()
+    var
+        Row: Record "NM Row" temporary;
+        TenantMediaSet: Record "Tenant Media Set";
+        Outs: OutStream;
+        Ins: InStream;
+    begin
+        Row.Src.CreateOutStream(Outs);
+        Outs.WriteText('nm content');
+        Row.Src.CreateInStream(Ins);
+        Row.Pic.ImportStream(Ins, 'd');
+        TenantMediaSet.SetRange(ID, Row.Pic.MediaId());
+        if TenantMediaSet.FindFirst() or (TenantMediaSet.Count() <> 0) then
+            Error('a row');
+    end;
+
+    [Test]
     procedure HeldSet_IsRefused()
     var
         Row: Record "NM Row";
