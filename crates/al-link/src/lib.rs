@@ -1220,10 +1220,10 @@ impl Merges {
                     table.key_props.push(k.props.clone());
                     table.key_declared_in.push(Some(*e as u32));
                 }
-                if c.declares_removed_key {
-                    table.removed_key_declared_in.push(*e as u32);
-                }
             }
+            // Every extension: one may declare a `Removed` key and no other.
+            let removed = adds.iter().filter(|(_, c)| c.declares_removed_key);
+            table.removed_key_declared_in.extend(removed.map(|(e, _)| *e as u32));
         }
     }
 }
