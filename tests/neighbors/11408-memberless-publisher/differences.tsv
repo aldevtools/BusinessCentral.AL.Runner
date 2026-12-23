@@ -1,0 +1,23 @@
+# key	entry
+MLN Tests::StaticLocalWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::StaticWritePast	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::StaticWriteNegative	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::SubscriberWithoutTheParameter	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::ManualNeverBound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+MLN Tests::ManualBound	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::ManualBoundThenUnbound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+MLN Tests::ManualBoundTwice	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::StaticAndManualBound	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::StaticAndManualUnbound	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::ByValueTwice	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::ByValueManualNeverBound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+MLN Tests::ByValueNotTaken	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::GlobalWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::VarParamWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::NamedReturnWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::LocalFieldWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::LocalElementWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::GlobalFieldWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
+MLN Tests::GlobalFieldWritePast	REFUSED an event subscriber left a number outside the publisher's member list
+MLN Tests::ErrorAfterWrite	REFUSED an error raised while an event publisher runs
+MLN Tests::PublisherWithMembersOtherListManualUnbound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers

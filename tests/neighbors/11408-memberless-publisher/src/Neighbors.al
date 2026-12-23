@@ -155,6 +155,24 @@ codeunit 78624 "MLN Tests"
         Other: Option A,B,C;
 
     [Test]
+    procedure PublisherWithMembersOtherListManualUnbound()
+    var
+        P: Codeunit "MLN Pub";
+        M1: Codeunit "MLN Manual";
+        M2: Codeunit "MLN Manual";
+        Row: Record "MLN Row";
+        V: Option First,Second,Third;
+        Arr: array[2] of Option First,Second,Third;
+        Seen: Text;
+    begin
+        V := V::Second;
+        Other := Other::B;
+        P.EW(Other, 2, Seen);
+        Seen += Format(Other) + '|' + Format(Other, 0, 2);
+        Check(Seen, 'B|1');
+    end;
+
+    [Test]
     procedure StaticLocalWrite()
     var
         P: Codeunit "MLN Pub";
@@ -340,9 +358,11 @@ codeunit 78624 "MLN Tests"
         V: Option First,Second,Third;
         Arr: array[2] of Option First,Second,Third;
         Seen: Text;
+        Inner: Text;
     begin
         V := V::Second;
-        Seen += Twice(V, Seen);
+        Inner := Twice(V, Seen);
+        Seen += Inner;
         Seen += Format(V) + '|' + Format(V, 0, 2);
         Check(Seen, 'm:Second|1;m:Second|1;Third|2/Second|1');
     end;
@@ -542,23 +562,6 @@ codeunit 78624 "MLN Tests"
         Check(Seen, 'm:Second|1;2');
     end;
 
-    [Test]
-    procedure PublisherWithMembersOtherListManualUnbound()
-    var
-        P: Codeunit "MLN Pub";
-        M1: Codeunit "MLN Manual";
-        M2: Codeunit "MLN Manual";
-        Row: Record "MLN Row";
-        V: Option First,Second,Third;
-        Arr: array[2] of Option First,Second,Third;
-        Seen: Text;
-    begin
-        V := V::Second;
-        Other := Other::B;
-        P.EW(Other, 2, Seen);
-        Seen += Format(Other) + '|' + Format(Other, 0, 2);
-        Check(Seen, 'B|1');
-    end;
 
     local procedure Twice(V: Option First,Second,Third; var Seen: Text): Text
     var
