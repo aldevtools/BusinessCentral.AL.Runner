@@ -86,7 +86,7 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         "Ref_Modify",
     ];
     let results = rt.results();
-    assert_eq!(results.len(), 225);
+    assert_eq!(results.len(), 239);
     let mut wrong = Vec::new();
     for r in results {
         let flagged = r.assumptions.iter().any(|a| a.info().id == id);

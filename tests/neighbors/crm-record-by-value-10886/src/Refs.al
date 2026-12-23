@@ -50,6 +50,8 @@ codeunit 50909 "NBR Tests"
     [Test] procedure Record_SetPosition() begin Method('Record_SetPosition', ''); end;
     [Test] procedure Record_Mark() begin Method('Record_Mark', ''); end;
     [Test] procedure Record_MarkedOnly() begin Method('Record_MarkedOnly', ''); end;
+    [Test] procedure Record_SetLoadFields() begin Method('Record_SetLoadFields', ''); end;
+    [Test] procedure Record_SetAscending() begin Method('Record_SetAscending', ''); end;
     [Test] procedure Record_ClearMarks() begin Method('Record_ClearMarks', ''); end;
     [Test] procedure CopyFilters_Fresh_FromFresh() begin Filters('Fresh', 'Fresh', false, 'Connection'); end;
     [Test] procedure CopyFilters_Fresh_FromBound() begin Filters('Fresh', 'Bound', false, 'Connection'); end;
@@ -79,6 +81,18 @@ codeunit 50909 "NBR Tests"
     [Test] procedure RefCopy_Connected_Bound_FromFresh() begin CopyRef('Bound', 'Fresh', false, true, ''); end;
     [Test] procedure RefCopy_Connected_Bound_FromBound() begin CopyRef('Bound', 'Bound', false, true, ''); end;
     [Test] procedure RefCopy_Connected_Bound_FromTemporary() begin CopyRef('Bound', 'Temporary', false, true, ''); end;
+    [Test] procedure Connected_GetPosition() begin Method('Connected_GetPosition', ''); end;
+    [Test] procedure Connected_SetPosition() begin Method('Connected_SetPosition', ''); end;
+    [Test] procedure Connected_GetView() begin Method('Connected_GetView', ''); end;
+    [Test] procedure Connected_SetView() begin Method('Connected_SetView', ''); end;
+    [Test] procedure Connected_Mark() begin Method('Connected_Mark', ''); end;
+    [Test] procedure Connected_MarkedOnly() begin Method('Connected_MarkedOnly', ''); end;
+    [Test] procedure Connected_ClearMarks() begin Method('Connected_ClearMarks', ''); end;
+    [Test] procedure Connected_FieldActive() begin Method('Connected_FieldActive', ''); end;
+    [Test] procedure Connected_SetAscending() begin Method('Connected_SetAscending', ''); end;
+    [Test] procedure Connected_SetLoadFields() begin Method('Connected_SetLoadFields', ''); end;
+    [Test] procedure Connected_MarkedOnlyCount() begin Method('Connected_MarkedOnlyCount', ''); end;
+    [Test] procedure Connected_LoadFieldsGet() begin Method('Connected_LoadFieldsGet', ''); end;
 
     local procedure CopyRef(Receiver: Text; Source: Text; Share: Boolean; Connected: Boolean; Expected: Text)
     var
@@ -127,6 +141,7 @@ codeunit 50909 "NBR Tests"
     local procedure Method(Cell: Text; Expected: Text)
     var
         Bound: Record "NBC Row";
+        Other: Record "NBC Row";
         Ref: RecordRef;
         Got: Text;
         Want: Text;
@@ -175,6 +190,20 @@ codeunit 50909 "NBR Tests"
                 'Record_Mark': Bound.Mark(true);
                 'Record_MarkedOnly': Bound.MarkedOnly(true);
                 'Record_ClearMarks': Bound.ClearMarks();
+                'Record_SetLoadFields': Bound.SetLoadFields(A);
+                'Record_SetAscending': begin Bound.SetAscending(K, false); Got := Format(Bound.GetAscending(K)); Want := 'No'; end;
+                'Connected_GetPosition': begin Connect(); Got := CopyStr(Bound.GetPosition(), 1, 8); Want := 'K=CONST('; end;
+                'Connected_SetPosition': begin Connect(); Bound.SetPosition(Bound.GetPosition()); end;
+                'Connected_GetView': begin Connect(); Got := Bound.GetView(); Want := 'VERSION(1) SORTING(K)'; end;
+                'Connected_SetView': begin Connect(); Bound.SetView(''); end;
+                'Connected_Mark': begin Connect(); Bound.Mark(true); Got := Format(Bound.Mark()); Want := 'Yes'; end;
+                'Connected_MarkedOnly': begin Connect(); Bound.MarkedOnly(true); Got := Format(Bound.MarkedOnly()); Want := 'Yes'; end;
+                'Connected_ClearMarks': begin Connect(); Bound.ClearMarks(); end;
+                'Connected_FieldActive': begin Connect(); Got := Format(Bound.FieldActive(A)); Want := 'Yes'; end;
+                'Connected_SetAscending': begin Connect(); Bound.SetAscending(K, false); Got := Format(Bound.GetAscending(K)); Want := 'No'; end;
+                'Connected_SetLoadFields': begin Connect(); Bound.SetLoadFields(A); end;
+                'Connected_MarkedOnlyCount': begin Connect(); Clear(Bound); Bound.Insert(); Clear(Bound); Bound.Insert(); Bound.Mark(true); Bound.MarkedOnly(true); Got := Format(Bound.Count()); Want := '1'; end;
+                'Connected_LoadFieldsGet': begin Connect(); Clear(Bound); Bound.A := 7; Bound.Insert(); Other.SetLoadFields(K); Other.Get(Bound.K); Got := Format(Other.A); Want := '7'; end;
                 else Error('no cell %1', Cell);
             end;
             Error('it ran');

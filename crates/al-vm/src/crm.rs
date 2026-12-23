@@ -219,7 +219,8 @@ impl Session {
             | RecordOp::SetPosition
             | RecordOp::Mark
             | RecordOp::MarkedOnly
-            | RecordOp::ClearMarks => self.buffer_connection_check(rec),
+            | RecordOp::ClearMarks
+            | RecordOp::SetLoadFields => self.buffer_connection_check(rec),
             _ => self.connection_check(rec),
         }
     }
@@ -385,7 +386,7 @@ impl Session {
             | RecordOp::SetRecFilter
             | RecordOp::RecordId => return Ok(()),
             RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::DeleteAll | RecordOp::Rename => {}
-            // Only an open record without a connection comes here with these (`method_connection_check`), where they run.
+            // With and without a connection (the S and SC cells of corpus PR 2590).
             RecordOp::GetView
             | RecordOp::SetView
             | RecordOp::GetPosition
@@ -395,8 +396,8 @@ impl Session {
             | RecordOp::ClearMarks
             | RecordOp::FieldActive
             | RecordOp::SetAscending
-                if self.open_without_connection(rec) =>
-            {
+            | RecordOp::SetLoadFields => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
                 return Ok(());
             }
             _ => return refuse("not pinned"),
