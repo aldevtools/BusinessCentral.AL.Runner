@@ -2271,6 +2271,8 @@ impl Session {
             return Ok(());
         }
         if !field_read {
+            // The cells read a field: after another first call on the part, a later read is in none.
+            Self::note_new_row_call_unmeasured(&host);
             // Kept, not pinned: a first New, First, Last or GoToKey on a part while the stored host holds an edit saves
             // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_
             // FirstThenWriteCarriesTheNumber, _LinesInsertedInCode_LastThenWriteLandsOnTheLastLine; 71494, 71495 P182b_*;
@@ -2303,9 +2305,15 @@ impl Session {
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );
         }
+        if typed != TypedRow::None {
+            host.borrow_mut().typed_new_row = TypedRow::Saving;
+        }
         let used = self.ret_used;
         let r = self.save_row(&host);
         self.ret_used = used;
+        if typed != TypedRow::None {
+            host.borrow_mut().typed_new_row = TypedRow::None;
+        }
         r
     }
 

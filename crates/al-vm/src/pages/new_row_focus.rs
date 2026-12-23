@@ -67,8 +67,14 @@ pub(crate) enum TypedRow {
     /// No such row, or a later call inserts it on main too.
     #[default]
     None,
-    /// Only host field reads and the calls the cells put before the part read since that SetValue (corpus PR 2584).
+    /// Nothing but host field reads since that SetValue.
+    Typed,
+    /// Also the calls the cells put before the part read since that SetValue (corpus PRs 2584 and 2610).
     Measured,
+    /// The part read is saving the row.
+    Saving,
+    /// A write dropped the pending edit (corpus PR 2610): the cells then read a part and close, and nothing else.
+    Dropped,
     /// Another call that inserts nothing on main followed: in no cell, so the read is refused.
     Unmeasured,
 }
@@ -104,16 +110,21 @@ impl Session {
         // control's Caption, Visible() or Editable(), and an Activate, a SetValue or a Value write of a field outside the
         // key store nothing. The `TestFilter` calls are judged by their page method (`note_page_call_before_new`).
         let filter = matches!(target, Some((ControlTarget::Filter, _)));
-        if target.is_some() && !filter && Rc::ptr_eq(&host, st) && !read && after == TypedRow::Measured {
+        let pending = matches!(after, TypedRow::Typed | TypedRow::Measured);
+        if target.is_some() && !filter && Rc::ptr_eq(&host, st) && !read && pending {
+            // The cells ask the typed control (the one with the focus), and assert it or the key.
+            let typed = host.borrow().focus;
             let measured = control.is_some_and(|(i, args)| match m {
-                PageMethod::AssertEquals => true,
-                PageMethod::Caption | PageMethod::Visible | PageMethod::Editable => args.is_empty(),
+                PageMethod::AssertEquals => typed == Some(i) || !self.control_outside_key(&host, i),
+                PageMethod::Caption | PageMethod::Visible | PageMethod::Editable => args.is_empty() && typed == Some(i),
                 PageMethod::Activate | PageMethod::SetValue | PageMethod::Value => self.control_outside_key(&host, i),
                 _ => false,
             });
-            if !measured {
-                host.borrow_mut().typed_new_row = TypedRow::Unmeasured;
-            }
+            host.borrow_mut().typed_new_row = if measured {
+                TypedRow::Measured
+            } else {
+                TypedRow::Unmeasured
+            };
         }
         let Some(was) = host.borrow().new_row_focus_was else {
             return;
@@ -135,7 +146,7 @@ impl Session {
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
         s.typed_new_row = match typed {
-            Some((i, _)) if s.focus != Some(i) => TypedRow::Measured,
+            Some((i, _)) if s.focus != Some(i) => TypedRow::Typed,
             _ => TypedRow::None,
         };
         match typed {
@@ -150,28 +161,64 @@ impl Session {
         }
     }
 
-    /// After the typed insert, a SetValue of a text longer than its Text field raises no error and drops the pending edit:
-    /// neither the part read nor Close stores anything (corpus PR 2610 "NSI Tests"/*_NameTooLong_PartValue). Whether this
-    /// call is that one; the caller then runs nothing.
-    pub(super) fn too_long_text_after_typed_new_row(&mut self, c: &ControlRef, m: PageMethod, args: &[Value]) -> bool {
+    /// Before a control call, after `before_call_after_new`; `was` is the typed row before the call. After the typed
+    /// insert, a SetValue of a text longer than the typed Text field, with nothing between, raises no error and drops the
+    /// pending edit: neither the part read nor Close stores anything (corpus PR 2610 "NSI Tests"/*_NameTooLong_PartValue).
+    /// `true` when this call is that one; the caller then runs nothing. A host control call after a dropped edit is in no
+    /// cell.
+    pub(super) fn dropped_by_new_row(
+        &mut self,
+        c: &ControlRef,
+        m: PageMethod,
+        args: &[Value],
+        was: TypedRow,
+    ) -> Result<bool, Signal> {
         let st = &c.page;
+        if was == TypedRow::Dropped && st.borrow().host.is_none() {
+            return unsupported("a call on a control after a write that dropped the new row's edit (not pinned)");
+        }
         let (ControlTarget::Control(i), [Value::Text(v)]) = (&c.target, args) else {
-            return false;
+            return Ok(false);
         };
-        if m != PageMethod::SetValue || st.borrow().typed_new_row != TypedRow::Measured {
-            return false;
+        if m != PageMethod::SetValue || was != TypedRow::Typed || st.borrow().focus != Some(*i) {
+            return Ok(false);
         }
         let ir::Binding::Field(f) = page_of(&self.engine(), st).controls[*i].binding else {
-            return false;
+            return Ok(false);
         };
         let rec = self.page_rec(st);
         let too_long = self
             .table(&rec)
-            .is_ok_and(|t| matches!(t.fields[f].ty, RtType::Text(Some(n)) if v.chars().count() > n as usize));
+            .is_ok_and(|t| matches!(t.fields[f].ty, RtType::Text(Some(n)) if Value::text_len(v) > n as usize));
         if too_long {
-            st.borrow_mut().dirty = false;
+            let mut s = st.borrow_mut();
+            s.dirty = false;
+            s.typed_new_row = TypedRow::Dropped;
         }
-        too_long
+        Ok(too_long)
+    }
+
+    /// A SetValue the typed insert's page refuses: of a non-number into an Integer field, with nothing between, it drops the
+    /// pending edit (corpus PR 2610 "NSI Tests"/*_QtyRefusedCommitted_PartValue); every other refused write is in no cell.
+    fn note_refused_write_after_new(&mut self, c: &ControlRef, m: PageMethod, was: TypedRow) {
+        let st = &c.page;
+        if !matches!(was, TypedRow::Typed | TypedRow::Measured)
+            || !matches!(m, PageMethod::SetValue | PageMethod::Value)
+        {
+            return;
+        }
+        let number = was == TypedRow::Typed
+            && m == PageMethod::SetValue
+            && matches!(c.target, ControlTarget::Control(i)
+                if matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(f)
+                    if self.table(&self.page_rec(st)).is_ok_and(|t| t.fields[f].ty == RtType::Integer)));
+        let mut s = st.borrow_mut();
+        if number {
+            s.dirty = false;
+            s.typed_new_row = TypedRow::Dropped;
+        } else {
+            s.typed_new_row = TypedRow::Unmeasured;
+        }
     }
 
     /// A call no cell makes between the SetValue after `New()` and a part read.
@@ -188,15 +235,19 @@ impl Session {
         st.borrow_mut().typed_new_row = match m {
             // Close, and the reads the cells put before the part read (corpus PRs 2584 and 2610; `Filter` is the handle
             // alone, and setting Ascending is judged in `filter.rs`).
-            PageMethod::Close
-            | PageMethod::Ascending
+            PageMethod::Close => after,
+            PageMethod::Ascending
             | PageMethod::CurrentKey
             | PageMethod::Editable
             | PageMethod::GetValidationError
             | PageMethod::Caption
             | PageMethod::Filter
             | PageMethod::GetFilter
-            | PageMethod::ValidationErrorCount => after,
+            | PageMethod::ValidationErrorCount => match after {
+                TypedRow::Typed => TypedRow::Measured,
+                TypedRow::Dropped => TypedRow::Unmeasured,
+                other => other,
+            },
             PageMethod::GetField | PageMethod::IsExpanded if after != TypedRow::None => TypedRow::Unmeasured,
             // Another page call leaves the row the SetValue after New() inserted.
             _ => TypedRow::None,
@@ -211,18 +262,20 @@ impl Session {
 
     /// Notes a test call on a control of `c`'s page, once it ran: a value read changes nothing; the first SetValue outside
     /// the key on a stored row, taken without an error, is the cells' edit; any other call is in none. A part's calls are seen by its `part_accessed`.
-    pub(super) fn note_control_call_before_new(&mut self, c: &ControlRef, m: PageMethod, read: bool, taken: bool) {
+    pub(super) fn note_control_call_before_new(
+        &mut self,
+        c: &ControlRef,
+        m: PageMethod,
+        read: bool,
+        taken: bool,
+        was: TypedRow,
+    ) {
         let st = &c.page;
         if read || st.borrow().host.is_some() {
             return;
         }
-        // A write the field refuses after the typed insert drops the pending edit: neither the part read nor Close stores
-        // it (corpus PR 2610 "NSI Tests"/*_QtyRefused_PartValue and *_QtyRefusedCommitted_PartValue).
-        if !taken && matches!(m, PageMethod::SetValue | PageMethod::Value) {
-            let mut s = st.borrow_mut();
-            if s.typed_new_row == TypedRow::Measured {
-                s.dirty = false;
-            }
+        if !taken {
+            self.note_refused_write_after_new(c, m, was);
         }
         let edit = taken && m == PageMethod::SetValue && self.has_source(st) && {
             let s = st.borrow();

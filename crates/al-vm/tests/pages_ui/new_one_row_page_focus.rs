@@ -148,6 +148,15 @@ codeunit 52825 C
         H.FindFirst();
         exit('<' + H.Name + '>');
     end;
+    procedure WriteAfterTooLongName()
+    var P: TestPage "NRF Card Lines";
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Name.SetValue(PadStr('', 200, 'x'));
+        P.Code2.SetValue('C1');
+    end;
     procedure PartReadAfterTooLongName(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -184,7 +193,7 @@ codeunit 52825 C
         P.OpenNew();
         P.New();
         P.Name.SetValue('N1');
-        P.Code2.AssertEquals('');
+        P.Name.AssertEquals('N1');
         n := P.ValidationErrorCount();
         s := P.Lines.Note.Value();
         H.FindFirst();
@@ -701,6 +710,13 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
             "{routine}"
         );
     }
+}
+
+/// No cell writes after the edit was dropped.
+#[test]
+fn a_write_after_a_dropped_edit_is_refused() {
+    let e = al_testkit::run_in(SRC, "C", "WriteAfterTooLongName").unwrap_err();
+    assert!(format!("{e:?}").contains("dropped the new row"), "{e:?}");
 }
 
 /// No cell reads a control's Enabled(): whether the part read saves then is not measured.
