@@ -17,7 +17,7 @@
 //!   onto R2 and onto R3 over rows R1, R2, R3 (:996, :1015) and over R1, R2, R3, R4 (:1053, :1072), each `P:R<n>=Yes;R:R1;`
 //!   and then the plain host's read from R1 (:939, :958), `current` `R1` (hosts 68839 :364, 68840 :395 and 68841 :426, part 68837
 //!   :267); the Get onto R1 (:977, :1034) gives `P:R1=Yes;` and then the plain host's read.
-//! - corpus PR 2620 (open), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowFirstOpenMoves.al, codeunit 68515
+//! - corpus PR 2620 (merged as e8cff97, not in the corpus pin), tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowFirstOpenMoves.al, codeunit 68515
 //!   `FirstOpen_HostMovesPartTo*`: the same six Gets of 2141 on a first open (host and part pages nothing opened before,
 //!   opened once) give the same logs, so for that cell an earlier open of the host is no fact of this gate. No cell
 //!   measures a first open of 2072's :1027.

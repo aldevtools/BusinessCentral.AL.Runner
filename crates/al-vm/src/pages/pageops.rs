@@ -919,20 +919,8 @@ impl Session {
             // `CurrPage.Caption := x` sets the page's caption for as long as it stays open; without an
             // argument it answers the caption in force (corpus:page:"TP Dynamic Caption Card"/OnOpenPage).
             PageMethod::Caption if method.recv() == PageRecv::Page => {
-                // The caption read on a Page variable before the page runs is the page's own (Edit Dimension Set Entries.SetFormCaption
-                // reads `CurrPage.Caption` before Dimension Management runs the page); an assignment still needs an open page
-                //.
-                // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
-                if !args.is_empty() && !st.borrow().open {
-                    if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
-                        self.build_cleared_for_setting(st)?;
-                        st.borrow_mut().assign_caption(t.to_string(), true);
-                        return Ok(Value::Null);
-                    }
-                }
-                if args.is_empty() && !st.borrow().open {
-                    self.note_cleared_read(st);
-                    return Ok(Value::Text(self.page_caption(st).into()));
+                if let Some(answer) = self.closed_page_caption(st, args)? {
+                    return Ok(answer);
                 }
                 self.require_open(st)?;
                 match args.first() {
