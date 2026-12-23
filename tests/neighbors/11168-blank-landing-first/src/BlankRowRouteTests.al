@@ -5,7 +5,7 @@
 // that opened over an empty view (or with rows outside its filters). Area: a host page with a part, filters (OnOpenPage, SourceTableView,
 // TestPage filter, set by a field), RunModal and OpenView, InsertAllowed and SourceTableTemporary, failed calls and RunObject actions.
 // Continues "BLP Tests" (BlankRowPageCode.al).
-// Probe: al-runner issue 11168; measured on BC 28.5 with a standalone app; the corpus CI matrix (27.5, 28.5, 29.0) confirms every literal.
+// Probe: al-runner issue 11168; every literal is measured on BC 28.5 only (standalone app) until the CI of corpus PR 2554 (27.5, 28.5, 29.0) is green.
 codeunit 52613 "BLPR Tests"
 {
     Subtype = Test;
