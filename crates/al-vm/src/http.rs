@@ -163,8 +163,8 @@ impl Session {
                 );
             }
             // Under no policy, AllowAllOutboundRequests and AllowOutboundFromHandler the request then goes out as one no
-            // handler answers: the stored setting or the prompt decides first (corpus PR 2565 and its follow-up, assumption
-            // `http-outbound-prompt`).
+            // handler answers: the stored setting or the prompt decides first (corpus PR 2565, `HttpOutboundPromptRow.al`,
+            // assumption `http-outbound-prompt`).
             Value::Boolean(true)
                 if matches!(
                     policy,
