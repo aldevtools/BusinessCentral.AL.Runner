@@ -541,6 +541,23 @@ fn a_table_globals_set_two_records_share_stays_one_set() {
 }
 
 #[test]
+fn two_slots_on_one_buffer_keep_their_own_saved_state() {
+    let mut f = fx();
+    let blob = al_builtins::stream::new_blob();
+    let mut saved = blob.clone();
+    saved.set_saved(true);
+    f.set("V1", Value::Blob(saved));
+    f.set("V2", Value::Blob(blob));
+    let mut twin = round_trip(&mut f.session);
+    let (Value::Blob(a), Value::Blob(b)) = (get(&mut twin, f.keeper, "V1"), get(&mut twin, f.keeper, "V2")) else {
+        panic!("globals hold blobs")
+    };
+    assert!(Arc::ptr_eq(&a, &b));
+    assert!(a.saved());
+    assert!(!b.saved());
+}
+
+#[test]
 fn a_blob_two_fields_share_stays_one_buffer() {
     let mut f = fx();
     let blob = al_builtins::stream::new_blob();

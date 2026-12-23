@@ -101,6 +101,17 @@ impl Maker<'_> {
                     Value::Null
                 }
             },
+            Frozen::SavedBlob(id, count) => match self.made(*id) {
+                Some(Made::Blob(b)) => {
+                    let mut slot = b.clone();
+                    slot.restore_saved_at(*count);
+                    Value::Blob(slot)
+                }
+                _ => {
+                    self.broke("a saved Blob slot names a node that is not a Blob");
+                    Value::Null
+                }
+            },
         }
     }
 

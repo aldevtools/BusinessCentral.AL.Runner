@@ -482,6 +482,16 @@ impl BlobRef {
         self.saved_at == Some(self.cell.borrow().saved_epoch)
     }
 
+    /// The slot's own record of its save, for a copy of the slot that rebuilds the buffer (al-vm `login_image`).
+    pub fn saved_at(&self) -> Option<u32> {
+        self.saved_at
+    }
+
+    /// Gives a rebuilt slot the record [`BlobRef::saved_at`] read from the original.
+    pub fn restore_saved_at(&mut self, count: u32) {
+        self.saved_at = Some(count);
+    }
+
     /// This variable saved the buffer (`on`), or read it again or took it as a single field's value (not `on`).
     pub fn set_saved(&mut self, on: bool) {
         self.saved_at = on.then(|| self.cell.borrow().saved_epoch);
