@@ -206,15 +206,11 @@ impl Session {
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if {
-                forward = self.onopenpage_row_asks_forward(st)?;
-                forward != Forward::No
-            } {
+            } else {
                 // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
                 // (`first_row_which.rs`).
-                "=>"
-            } else {
-                "=><"
+                forward = self.onopenpage_row_asks_forward(st)?;
+                if forward == Forward::No { "=><" } else { "=>" }
             }
         } else {
             "-"

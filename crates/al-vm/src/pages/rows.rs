@@ -982,13 +982,13 @@ impl Session {
     }
 
     /// Whether `read_rows_before_the_first` serves an open read that starts on the last row of the view of `rec`, on a part or
-    /// a page of its own: the view is no longer than the window the client holds (above it that read refuses).
+    /// a page of its own: the rows above the last one do not fill a load (above it that read refuses).
     pub(super) fn open_read_from_the_last_row_served(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
-            Value::Integer(n) if n as usize <= Self::WINDOW
+            Value::Integer(n) if !fills_a_load((n as usize).saturating_sub(1))
         ))
     }
 
