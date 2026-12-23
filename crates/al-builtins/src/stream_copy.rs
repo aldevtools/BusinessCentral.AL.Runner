@@ -83,7 +83,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let mut call_stack = false;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
-        call_stack = s.holds_call_stack_text();
+        call_stack = s.remembers_call_stack_text();
         let start = crate::stream_self_copy::shared_start(&out, s);
         // A resource or legacy layout stream at its start stays there (`stream_resource_copy`).
         let rest = if crate::stream_resource_copy::stays_after_whole_copy(s) {
@@ -148,7 +148,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     let mut detached = false;
     let mut call_stack = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
-        call_stack = s.holds_call_stack_text();
+        call_stack = s.remembers_call_stack_text();
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
             crate::stream_self_copy::shared_start(&out, s)

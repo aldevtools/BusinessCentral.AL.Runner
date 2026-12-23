@@ -325,6 +325,58 @@ codeunit 50100 "N Call Stack Mark"
         ReadAllLines(Log);
     end;
 
+    [Test]
+    procedure CallStack_ByteLoop_ControlByte_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(Control() + Collected());
+        ByteLoop(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_ByteLoop_ControlByte_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(Control() + Collected());
+        ByteLoop(Log, Target);
+        ReadAllLines(Target);
+    end;
+
+    [Test]
+    procedure CallStack_File_ControlByte_Length()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(Control() + Collected());
+        FileRoundTrip(Log, Target);
+        Refused(Target.Content.Length());
+    end;
+
+    [Test]
+    procedure CallStack_File_ControlByte_ReadText()
+    var
+        Log: Record "N Log" temporary;
+        Target: Record "N Log" temporary;
+        OutStr: OutStream;
+    begin
+        Log.Content.CreateOutStream(OutStr);
+        OutStr.WriteText(Control() + Collected());
+        FileRoundTrip(Log, Target);
+        ReadAllLines(Target);
+    end;
+
     local procedure ByteLoop(var Source: Record "N Log" temporary; var Target: Record "N Log" temporary)
     var
         InStr: InStream;

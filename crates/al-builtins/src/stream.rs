@@ -687,7 +687,7 @@ fn msdos_table_byte(c: char) -> Option<u8> {
 /// The bytes a Windows stream keeps the call stack mark (`native::CALL_STACK_MARK`, U+FDD0) as: its UTF-8 form. In code page
 /// 1252 they would be `ï·` and the undefined byte 0x90, which no text a Windows stream wrote holds next to each other
 /// (0x90 is written only for U+0090).
-const CALL_STACK_MARK_BYTES: &[u8] = "\u{FDD0}".as_bytes();
+pub(crate) const CALL_STACK_MARK_BYTES: &[u8] = "\u{FDD0}".as_bytes();
 
 /// Unicode of cp1252 bytes 0x80..=0x9F (the undefined ones map to themselves, as .NET does).
 const CP1252_HIGH: [u16; 32] = [
@@ -1408,7 +1408,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     };
     let b = blob_of(r)?;
     let mut buf = b.borrow_mut();
-    buf.call_stack_text = crate::stream_call_stack::content_holds_mark(false, &bytes);
+    buf.call_stack_text = false;
     buf.bytes = bytes;
     buf.content_edits = buf.content_edits.wrapping_add(1);
     buf.write_pos = 0;

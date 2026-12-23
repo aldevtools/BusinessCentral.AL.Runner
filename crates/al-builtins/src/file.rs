@@ -230,9 +230,7 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     };
     with_file(r, |s| {
         let blob = file_blob();
-        let call_stack_text = crate::stream_call_stack::content_holds_mark(false, &bytes);
         blob.borrow_mut().bytes = bytes;
-        blob.borrow_mut().call_stack_text = call_stack_text;
         if let Some(mark) = carried {
             crate::stream::mark_carried(&blob, mark);
             blob.borrow_mut().written = false;
