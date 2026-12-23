@@ -561,4 +561,256 @@ codeunit 50110 "BVR Tests"
 
     var
         Cell: Text;
+
+    local procedure Count_Cell(Kind: Text; Count: Integer; Loaded: Boolean)
+    var
+        Row: Record "BVR Row";
+        Tools: Codeunit "BVR Tools";
+        Impl: Codeunit "BVR Impl";
+        CalleePage: Page "BVR Page";
+        CalleeReport: Report "BVR Report";
+        Taker: Interface "BVR Taker";
+        Reading: Text;
+    begin
+        Seed();
+        if Loaded then
+            Tools.LoadedCount(Row, Count, '')
+        else
+            Tools.PrepareCount(Row, Count, 'UpdLock');
+        Reading := 'before ' + Tools.State(Row) + ' | ';
+        case Kind of
+            'Interface':
+                begin
+                    Taker := Impl;
+                    Taker.Take(Row, Tools.UseFor(Loaded), Reading);
+                end;
+            'Page':
+                CalleePage.Take(Row, Tools.UseFor(Loaded), Reading);
+            'Report':
+                CalleeReport.Take(Row, Tools.UseFor(Loaded), Reading);
+            'TableExt':
+                Row.TakeInExt(Row, Tools.UseFor(Loaded), Reading);
+        end;
+        Reading += ' | after ' + Tools.State(Row);
+        Show(Reading);
+    end;
+
+    [Test]
+    procedure OneFilters_Interface_UpdLock()
+    begin
+        Cell := 'OneFilters_Interface_UpdLock';
+        Count_Cell('Interface', 1, false);
+    end;
+
+    [Test]
+    procedure OneFilters_Interface_Loaded()
+    begin
+        Cell := 'OneFilters_Interface_Loaded';
+        Count_Cell('Interface', 1, true);
+    end;
+
+    [Test]
+    procedure OneFilters_Page_UpdLock()
+    begin
+        Cell := 'OneFilters_Page_UpdLock';
+        Count_Cell('Page', 1, false);
+    end;
+
+    [Test]
+    procedure OneFilters_Page_Loaded()
+    begin
+        Cell := 'OneFilters_Page_Loaded';
+        Count_Cell('Page', 1, true);
+    end;
+
+    [Test]
+    procedure OneFilters_Report_UpdLock()
+    begin
+        Cell := 'OneFilters_Report_UpdLock';
+        Count_Cell('Report', 1, false);
+    end;
+
+    [Test]
+    procedure OneFilters_Report_Loaded()
+    begin
+        Cell := 'OneFilters_Report_Loaded';
+        Count_Cell('Report', 1, true);
+    end;
+
+    [Test]
+    procedure OneFilters_TableExt_UpdLock()
+    begin
+        Cell := 'OneFilters_TableExt_UpdLock';
+        Count_Cell('TableExt', 1, false);
+    end;
+
+    [Test]
+    procedure OneFilters_TableExt_Loaded()
+    begin
+        Cell := 'OneFilters_TableExt_Loaded';
+        Count_Cell('TableExt', 1, true);
+    end;
+
+    [Test]
+    procedure ThreeFilters_Interface_UpdLock()
+    begin
+        Cell := 'ThreeFilters_Interface_UpdLock';
+        Count_Cell('Interface', 3, false);
+    end;
+
+    [Test]
+    procedure ThreeFilters_Interface_Loaded()
+    begin
+        Cell := 'ThreeFilters_Interface_Loaded';
+        Count_Cell('Interface', 3, true);
+    end;
+
+    [Test]
+    procedure ThreeFilters_Page_UpdLock()
+    begin
+        Cell := 'ThreeFilters_Page_UpdLock';
+        Count_Cell('Page', 3, false);
+    end;
+
+    [Test]
+    procedure ThreeFilters_Page_Loaded()
+    begin
+        Cell := 'ThreeFilters_Page_Loaded';
+        Count_Cell('Page', 3, true);
+    end;
+
+    [Test]
+    procedure ThreeFilters_Report_UpdLock()
+    begin
+        Cell := 'ThreeFilters_Report_UpdLock';
+        Count_Cell('Report', 3, false);
+    end;
+
+    [Test]
+    procedure ThreeFilters_Report_Loaded()
+    begin
+        Cell := 'ThreeFilters_Report_Loaded';
+        Count_Cell('Report', 3, true);
+    end;
+
+    [Test]
+    procedure ThreeFilters_TableExt_UpdLock()
+    begin
+        Cell := 'ThreeFilters_TableExt_UpdLock';
+        Count_Cell('TableExt', 3, false);
+    end;
+
+    [Test]
+    procedure ThreeFilters_TableExt_Loaded()
+    begin
+        Cell := 'ThreeFilters_TableExt_Loaded';
+        Count_Cell('TableExt', 3, true);
+    end;
+
+    [Test]
+    procedure FiveFilters_Interface_UpdLock()
+    begin
+        Cell := 'FiveFilters_Interface_UpdLock';
+        Count_Cell('Interface', 5, false);
+    end;
+
+    [Test]
+    procedure FiveFilters_Interface_Loaded()
+    begin
+        Cell := 'FiveFilters_Interface_Loaded';
+        Count_Cell('Interface', 5, true);
+    end;
+
+    [Test]
+    procedure FiveFilters_Page_UpdLock()
+    begin
+        Cell := 'FiveFilters_Page_UpdLock';
+        Count_Cell('Page', 5, false);
+    end;
+
+    [Test]
+    procedure FiveFilters_Page_Loaded()
+    begin
+        Cell := 'FiveFilters_Page_Loaded';
+        Count_Cell('Page', 5, true);
+    end;
+
+    [Test]
+    procedure FiveFilters_Report_UpdLock()
+    begin
+        Cell := 'FiveFilters_Report_UpdLock';
+        Count_Cell('Report', 5, false);
+    end;
+
+    [Test]
+    procedure FiveFilters_Report_Loaded()
+    begin
+        Cell := 'FiveFilters_Report_Loaded';
+        Count_Cell('Report', 5, true);
+    end;
+
+    [Test]
+    procedure FiveFilters_TableExt_UpdLock()
+    begin
+        Cell := 'FiveFilters_TableExt_UpdLock';
+        Count_Cell('TableExt', 5, false);
+    end;
+
+    [Test]
+    procedure FiveFilters_TableExt_Loaded()
+    begin
+        Cell := 'FiveFilters_TableExt_Loaded';
+        Count_Cell('TableExt', 5, true);
+    end;
+
+    // The facts that keep a page, report, table or table extension callee at main's answer.
+    [Test]
+    procedure Closed_FromTrigger()
+    var
+        Log: Codeunit "BVR Log";
+    begin
+        Cell := 'Closed_FromTrigger';
+        Seed();
+        Codeunit.Run(Codeunit::"BVR Trigger Caller");
+        Show(Log.Get());
+    end;
+
+    [Test]
+    procedure Closed_Attribute()
+    begin
+        Cell := 'Closed_Attribute';
+        AttributedCall();
+    end;
+
+    [NonDebuggable]
+    local procedure AttributedCall()
+    var
+        Row: Record "BVR Row";
+        Tools: Codeunit "BVR Tools";
+        CalleePage: Page "BVR Page";
+        Reading: Text;
+    begin
+        Seed();
+        Tools.Prepare(Row, '');
+        Reading := 'before ' + Tools.State(Row) + ' | ';
+        CalleePage.Take(Row, 'CalcFields', Reading);
+        Reading += ' | after ' + Tools.State(Row);
+        Show(Reading);
+    end;
+
+    [Test]
+    procedure Closed_XRec()
+    var
+        Row: Record "BVR Row";
+        Tools: Codeunit "BVR Tools";
+        Reading: Text;
+    begin
+        Cell := 'Closed_XRec';
+        Seed();
+        Tools.Prepare(Row, '');
+        Reading := 'before ' + Tools.State(Row) + ' | ';
+        Row.XRecToOwn('CalcFields', Reading);
+        Reading += ' | after ' + Tools.State(Row);
+        Show(Reading);
+    end;
 }
