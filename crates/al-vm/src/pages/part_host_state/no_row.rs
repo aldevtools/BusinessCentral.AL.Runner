@@ -72,10 +72,7 @@ impl Session {
     pub(in crate::pages) fn on_blank_line_without_link(&self, st: &St) -> bool {
         let (untouched, entry) = {
             let s = st.borrow();
-            (
-                s.cursor != Cursor::None && s.draft && !s.dirty,
-                s.new_line_entry,
-            )
+            (s.cursor != Cursor::None && s.draft && !s.dirty, s.new_line_entry)
         };
         untouched
             && self.part_without_link(st).is_some_and(|pc| match entry {
@@ -209,10 +206,7 @@ impl Session {
         let object = st.borrow().object as usize;
         let seen = SEES_NO_ROW.iter().any(|name| {
             self.declares_or_ext_declares(st, name)
-                || self
-                    .engine()
-                    .events
-                    .is_subscribed(object, &format!("{name}event"))
+                || self.engine().events.is_subscribed(object, &format!("{name}event"))
         });
         if seen {
             assume(Assumption::ConstPartShowsNoRow);

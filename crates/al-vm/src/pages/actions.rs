@@ -2473,14 +2473,14 @@ impl Session {
     }
 
     pub(super) fn run_refresh(&mut self, st: &St) -> Result<(), Signal> {
-        let taken = st.borrow_mut().refresh.take();
         let filters_before = std::mem::take(&mut st.borrow_mut().filters_before_validate);
         let Some(crate::pages::state::TakenRefresh {
             by_update,
+            update_called,
             without_curr,
             without_parts,
             from_code_inserted_line: code_inserted_line,
-        }) = taken
+        }) = st.borrow_mut().refresh.take()
         else {
             return Ok(());
         };
@@ -2518,7 +2518,7 @@ impl Session {
             return self.sync_parts(st);
         }
         if !st.borrow().open || !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().draft {
-            return self.refresh_card_parts_without_link(st, by_update && !without_parts);
+            return self.refresh_card_parts_without_link(st, update_called && !without_parts);
         }
         // A page that serves its rows from OnFindRecord asks the trigger to settle the client on a row
         // again (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnFindRecord_PicksTheRow pins the Which strings of a deleted
