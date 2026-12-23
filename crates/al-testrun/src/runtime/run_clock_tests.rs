@@ -16,8 +16,8 @@ const TODAY: &str = "codeunit 60160 T
 }";
 
 // The corpus oracle recorded values derived from Today on the day real BC ran (22:00 UTC on 2026-10-15); a run on
-// another day gave "expected 10/15/26 but was 10/16/26". The run clock of a codeunit starts at the oracle's own
-// timestamp of that codeunit's suite.
+// another day gave "expected 10/15/26 but was 10/16/26". The run clock of a codeunit starts on the day of
+// that codeunit's suite in the oracle.
 #[test]
 fn a_codeunit_run_with_a_clock_start_sees_that_day_as_today() {
     let (ws, l) = al_sema::lower::compile(
@@ -109,4 +109,27 @@ fn a_codeunit_run_over_a_baseline_reads_the_clock_the_baseline_was_made_on() {
         clock,
     );
     assert_eq!(done, vec![("TodayIsTheDayTheRowWasStamped".to_string(), Outcome::Pass)]);
+}
+
+// ADR-045 amendment 2026-12-23: a corpus codeunit starts at 12:34:56.789 of its oracle day, so a clock 12 hours before it
+// (the install lead of issue 11009, not built yet) reads 00:34:56.789 of the same day, whatever second BC ran the suite.
+// With the oracle's own second, a suite run before noon would have had its install code on the previous day.
+#[test]
+fn twelve_hours_before_a_codeunit_clock_is_the_same_day() {
+    const DAY: i64 = 86_400_000;
+    const HOUR: i64 = 3_600_000;
+    // 2026-12-10T00:00:00Z, an ordinary oracle day, and 2027-01-01T00:00:00Z, the first day of a year.
+    for day in [1_796_860_800_000_i64, 1_798_761_600_000] {
+        for ran_at in [day, day + 300_000, day + DAY - 1] {
+            let opts = RunOptions {
+                clock_starts: Some(std::sync::Arc::new([(60167, ran_at)].into())),
+                ..Default::default()
+            };
+            let crate::host::RunClock::At(start) = opts.codeunit_clock(60167, crate::host::RunClock::Wall) else {
+                panic!("a codeunit with a clock start has a set clock");
+            };
+            // 00:34:56.789
+            assert_eq!(start - 12 * HOUR, day + 34 * 60_000 + 56_789, "suite at {ran_at}");
+        }
+    }
 }

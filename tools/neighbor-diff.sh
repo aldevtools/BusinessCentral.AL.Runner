@@ -48,7 +48,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#versions[@]} -gt 0 ] || versions=(29)
-git() { command git -C "$root" "$@"; }
+# quotepath off: git otherwise quotes a listed path with non-ASCII characters, and no `tests/neighbors/...` match holds.
+git() { command git -C "$root" -c core.quotepath=false "$@"; }
 if [ -z "$base" ]; then
   base="$(git merge-base HEAD origin/main)" || exit 2
   [ "$base" = "$(git rev-parse origin/main)" ] ||
