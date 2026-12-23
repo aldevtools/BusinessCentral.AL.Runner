@@ -1,0 +1,3 @@
+# test	status	ids or text
+TD Tests::TWO_NONE	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call (same outcome as main; only the refusal text listed for earlier tests differs)
+TD Tests::ALL_NONE	ASSUMED delete-all-live-cursor,ran-after-refused-step,xrec-insert-delete-call (same outcome as main; only the refusal text listed for earlier tests differs)
