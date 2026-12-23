@@ -251,12 +251,7 @@ impl Session {
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
-        if st
-            .borrow()
-            .deferred_overlong
-            .as_ref()
-            .is_some_and(|p| p.idx == idx)
-        {
+        if st.borrow().deferred_overlong.as_ref().is_some_and(|p| p.idx == idx) {
             st.borrow_mut().deferred_overlong = None;
         }
         // A subscriber to OnBeforeValidateEvent / OnAfterValidateEvent of this control would run in BC; the client does
@@ -376,10 +371,7 @@ impl Session {
         // first, as it does when the host moves (corpus:"LT PnG Part Rows"/PendingPartRowSavedWhenHostMoves
         // PendingPartRowSavedWhenHostMoves) and when it closes (corpus:"OKP Ok Part Row Tests"); for a SetValue on a Document host
         // corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue pin it (other hosts: assumption part-row-saved-before-host-set-value).
-        if let Some(e) = self.drop_part_pending_entry(st) {
-            return Err(e);
-        }
-        let start = self.save_before_host_edit(st)?;
+        let start = self.save_before_host_entry(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
         // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape), and OnBeforeValidate too on the
         // request page `unpinned_ext_validate` names;
@@ -628,11 +620,6 @@ impl Session {
         // The bounds and the length of a Text variable raise a TestValidation error
         // (the file header of corpus:"Probe Page Variable MinMax", corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError).
         let refuse_bound = |msg: String| -> Signal { refuse_code(msg, "TestValidation") };
-        // The entry another control holds unvalidated fails here when something validates this one, and is dropped
-        // (corpus:"LT OVL Tests"; `overlong_entry.rs`).
-        if let Some(msg) = self.drop_pending_entry_at_validation(st, idx) {
-            return Err(refuse_bound(msg));
-        }
         // A blank value in a control bound to a NotBlank field is refused with a TestValidation error naming the caption
         // (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField; Tests-SCM-Planning
         // ManufacturerCodeCannotBeBlank asserts the code). The text is pinned on a card with a row; on a list or a page
@@ -863,15 +850,8 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(row_not_found());
         }
-        if let Some((msg, held)) = self.overlong_entry(st, idx, &ty, &parsed) {
-            // Nothing validates it: the error is one of the page's save (`overlong_entry.rs`).
-            if self.entry_is_validated(st, idx)
-                || self.overlong_unmeasured(st, idx)
-                || !self.keep_pending_entry(st, idx, held, msg.clone())
-            {
-                return Err(refuse_bound(msg));
-            }
-            return Ok(Value::Null);
+        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, &refuse_bound) {
+            return answer;
         }
         let parsed = ops::convert(parsed, &ty)?;
         // A value outside the control's ValuesAllowed is a TestValidation error; the entry it names is the text typed, and for an

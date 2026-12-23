@@ -3,7 +3,9 @@
 //! entry nothing validates, which fails at the page's save).
 //! Pinned by corpus:"LT OVL Tests" (corpus PR 2633, BC 28.5).
 
+use super::part_reads_again::ValidateStart;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// The entry longer than its field that a control shows and the page's row does not hold (`PageState::deferred_overlong`).
@@ -32,6 +34,12 @@ impl Session {
         };
         let len = Value::text_len(&t);
         (len > max).then(|| {
+            // A Code control of a table field raises the validation error, its text upper-cased.
+            if matches!(ty, RtType::Code(_))
+                && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_))
+            {
+                assume(Assumption::OverlongEntryHeldForSave);
+            }
             let message = format!(
                 "The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {t}"
             );
@@ -73,7 +81,10 @@ impl Session {
             return true;
         };
         if ctl.trigger("onvalidate").is_some()
-            || ctl.ext_triggers.iter().any(|(n, _, _)| n == "onbeforevalidate" || n == "onaftervalidate")
+            || ctl
+                .ext_triggers
+                .iter()
+                .any(|(n, _, _)| n == "onbeforevalidate" || n == "onaftervalidate")
             || ctl.prop("tablerelation").is_some()
             || field.on_validate.is_some()
             || !field.ext_before_validate.is_empty()
@@ -86,10 +97,17 @@ impl Session {
         let table = self.page_rec(st).borrow().table as usize;
         let listens = |object: usize, names: &[&str]| {
             ["onbeforevalidateevent", "onaftervalidateevent"].iter().any(|ev| {
-                engine.events.subscribers.get(&(object, ev.to_string())).is_some_and(|v| {
-                    v.iter()
-                        .any(|s| s.element.is_empty() || names.iter().any(|n| s.element.eq_ignore_ascii_case(n)))
-                }) || names.iter().any(|n| engine.events.missing_for(object, ev, Some(n)).is_some())
+                engine
+                    .events
+                    .subscribers
+                    .get(&(object, ev.to_string()))
+                    .is_some_and(|v| {
+                        v.iter()
+                            .any(|s| s.element.is_empty() || names.iter().any(|n| s.element.eq_ignore_ascii_case(n)))
+                    })
+                    || names
+                        .iter()
+                        .any(|n| engine.events.missing_for(object, ev, Some(n)).is_some())
             })
         };
         listens(table, &[&field.name]) || listens(page_object, &[&ctl.name, &field.name])
@@ -110,6 +128,7 @@ impl Session {
             typed: true,
         });
         s.dirty = true;
+        assume(Assumption::OverlongEntryHeldForSave);
         true
     }
 
@@ -142,7 +161,10 @@ impl Session {
     /// The message of the typed entry page `st` holds.
     pub(super) fn typed_pending_message(st: &St) -> Option<String> {
         let s = st.borrow();
-        s.deferred_overlong.as_ref().filter(|p| p.typed).map(|p| p.message.clone())
+        s.deferred_overlong
+            .as_ref()
+            .filter(|p| p.typed)
+            .map(|p| p.message.clone())
     }
 
     /// A move or `New()` while the page holds a typed entry nothing validates: its save fails and is held, the page stays on
@@ -174,7 +196,12 @@ impl Session {
     /// The typed entry another control of page `st` holds, dropped because control `idx` is validated: its message is what
     /// the SetValue of `idx` raises (corpus:"LT OVL Tests").
     pub(super) fn drop_pending_entry_at_validation(&self, st: &St, idx: usize) -> Option<String> {
-        let held = st.borrow().deferred_overlong.as_ref().filter(|p| p.typed).map(|p| p.idx)?;
+        let held = st
+            .borrow()
+            .deferred_overlong
+            .as_ref()
+            .filter(|p| p.typed)
+            .map(|p| p.idx)?;
         if held == idx || !self.entry_is_validated(st, idx) {
             return None;
         }
@@ -191,12 +218,16 @@ impl Session {
             RtType::Code(Some(n)) => *n as usize,
             _ => return false,
         };
-        Value::text_len(text) > max
+        let numeric = Value::text_len(text) > max
             && self.control_field(st, idx).is_some_and(|f| {
                 f.properties
                     .iter()
                     .any(|(k, v)| k.eq_ignore_ascii_case("Numeric") && v.trim().eq_ignore_ascii_case("true"))
-            })
+            });
+        if numeric {
+            assume(Assumption::OverlongEntryHeldForSave);
+        }
+        numeric
     }
 
     /// A SetValue on a host while one of its parts holds a typed entry nothing validates: the entry is dropped and the
@@ -215,12 +246,10 @@ impl Session {
     /// The open part of page `st` that holds a typed entry nothing validates.
     fn part_with_pending_entry(st: &St) -> Option<St> {
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
-        parts
-            .into_iter()
-            .find(|p| {
-                let failed = p.borrow().save_failed;
-                p.borrow().open && !failed && Self::typed_pending_message(p).is_some()
-            })
+        parts.into_iter().find(|p| {
+            let failed = p.borrow().save_failed;
+            p.borrow().open && !failed && Self::typed_pending_message(p).is_some()
+        })
     }
 
     /// The error a Close of page `st` raises for the entry it or one of its parts holds (corpus:"LT OVL Tests",
@@ -252,5 +281,42 @@ impl Session {
         let mut s = st.borrow_mut();
         s.deferred_overlong = None;
         s.dirty = false;
+    }
+
+    /// What a SetValue of `parsed` on control `idx` does about an overlong entry, `None` when it goes on: an entry another
+    /// control holds fails here if something validates this one; an overlong one fails here if something validates it, else
+    /// it is kept for the page's save (corpus:"LT OVL Tests").
+    pub(super) fn overlong_set_value(
+        &mut self,
+        st: &St,
+        idx: usize,
+        ty: &RtType,
+        parsed: &Value,
+        refuse: &dyn Fn(String) -> Signal,
+    ) -> Option<Result<Value, Signal>> {
+        if let Some(msg) = self.drop_pending_entry_at_validation(st, idx) {
+            return Some(Err(refuse(msg)));
+        }
+        let (message, text) = self.overlong_entry(st, idx, ty, parsed)?;
+        let kept = !self.entry_is_validated(st, idx)
+            && !self.overlong_unmeasured(st, idx)
+            && self.keep_pending_entry(st, idx, text, message.clone());
+        Some(if kept { Ok(Value::Null) } else { Err(refuse(message)) })
+    }
+
+    /// The save a SetValue on a host makes first (`save_before_host_edit`), after the entry a part holds has failed it.
+    pub(super) fn save_before_host_entry(&mut self, st: &St) -> Result<ValidateStart, Signal> {
+        match self.drop_part_pending_entry(st) {
+            Some(e) => Err(e),
+            None => self.save_before_host_edit(st),
+        }
+    }
+
+    /// The parts' save of a close, after a modal page's built-in action has dropped the entry the page holds.
+    pub(super) fn save_parts_at_close(&mut self, st: &St, via_action: bool) -> Result<(), Signal> {
+        if via_action {
+            Self::drop_pending_entry_at_modal_action(st);
+        }
+        self.save_parts(st)
     }
 }

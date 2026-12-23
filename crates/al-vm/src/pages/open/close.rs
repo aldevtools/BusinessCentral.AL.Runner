@@ -296,10 +296,7 @@ impl Session {
         }
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
-        if via_action {
-            Self::drop_pending_entry_at_modal_action(st);
-        }
-        let saved = self.save_parts(st);
+        let saved = self.save_parts_at_close(st, via_action);
         if let Some(e) = self.document_part_save_error(st, &saved, via_action)? {
             return Err(e);
         }
