@@ -2122,12 +2122,12 @@ impl<'a> Checker<'a> {
             Ty::Enum(name) => {
                 let reading = left.and_then(|l| self.field_enum_reading(sc, l));
                 let enum_index = match &reading {
-                    Some(super::field_enum::FieldEnumReading::Field(own)) => {
+                    Some(super::field_enum::FieldEnumReading::Field { own, .. }) => {
                         self.touch(*own);
                         Some(*own)
                     }
-                    // A shape no probe measured: `field_member_type` noted AR1010 on the field, which refuses the routine.
-                    Some(super::field_enum::FieldEnumReading::Unmeasured(_)) => return,
+                    // `field_member_type` noted AR1010 on the field, which refuses the routine.
+                    Some(super::field_enum::FieldEnumReading::Unnameable(_)) => return,
                     None => self.resolve(sc, ObjKind::Enum, name),
                 };
                 let assumed = reading.is_some();
@@ -2142,6 +2142,12 @@ impl<'a> Checker<'a> {
                         self.record(sc, node, Self::assumed_if(assumed, res));
                     } else if self.tdd_enum_value(sc, node, ei, rhs) {
                         // `--tdd` (ADR-051 decision 10): the next compile declares the value.
+                    } else if let Some(super::field_enum::FieldEnumReading::Field { rejects: false, .. }) = reading {
+                        let why = format!(
+                            "the field's enum has no value `{rhs}`, and that this does not compile is not measured here \
+                             (assumption enum-member-of-field-type)"
+                        );
+                        self.diag(sc, node, "AR1010", why);
                     } else if !self.ws.is_dependency(sc.oi) && !self.ws.is_dependency(ei) {
                         // AL0132 (corpus must-not-compile 0204): a value the enum, with the values of its
                         // extensions, does not have. Only an enum of the workspace is judged.
