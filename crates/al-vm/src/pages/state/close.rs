@@ -15,6 +15,33 @@ pub fn veto_error() -> al_builtins::native::AlError {
     }
 }
 
+/// The row and view of Rec when the running action of a list started: what `CurrPage.Close()` in that action puts back
+/// (`pages/close_in_action.rs`).
+#[derive(Debug, Clone)]
+pub struct ShownRow {
+    pub fields: Vec<al_builtins::value::Value>,
+    pub filters: al_builtins::filter_set::FilterSet,
+    pub decimal_cut_filters: Vec<al_builtins::filter::FieldFilter>,
+    pub key: usize,
+    pub adhoc: Option<(usize, Vec<usize>)>,
+    pub ascending: bool,
+    pub field_descending: u32,
+}
+
+impl ShownRow {
+    pub fn of(rec: &al_builtins::value::RecordState) -> Box<Self> {
+        Box::new(Self {
+            fields: rec.fields.to_vec(),
+            filters: rec.filters.clone(),
+            decimal_cut_filters: rec.decimal_cut_filters.clone(),
+            key: rec.key,
+            adhoc: rec.adhoc.clone(),
+            ascending: rec.ascending,
+            field_descending: rec.field_descending,
+        })
+    }
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {

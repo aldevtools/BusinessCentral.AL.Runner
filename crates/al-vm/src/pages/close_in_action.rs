@@ -1,0 +1,133 @@
+//! `CurrPage.Close()` in an action of a list: the row and view the list showed come back into Rec, and the client reads the
+//! row once more after the action. Entry points: `restore_shown_row_on_close`, `read_after_close_in_action`.
+//!
+//! Two paths. The measured path (`close_in_action_measured`) puts back what the action started with, whatever the action did
+//! to Rec: assumption `close-in-action-restores-row` (corpus PR 2589, "TPG CAM Tests"). Every other page keeps the narrower
+//! path of corpus:"LT PnG Refresh", which reads the shown row back with Get and refuses a moved Rec without both row triggers.
+
+use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::record_op::RecordOp;
+
+impl Session {
+    pub(super) fn restore_shown_row_on_close(&mut self, st: &St) -> Result<(), Signal> {
+        let Some(shown) = st.borrow().action_shown_row.clone() else {
+            return Ok(());
+        };
+        if !st.borrow().open || st.borrow().cursor != Cursor::Row || st.borrow().draft {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if self.close_in_action_measured(st, &rec, &shown)? {
+            return self.restore_row_and_view(st, &rec, &shown);
+        }
+        self.read_shown_row_back(st, &rec, &shown.fields)
+    }
+
+    /// The facts the cells of corpus-pr2589:"TPG CAM Tests" vary or keep fixed: a top-level List or Worksheet, also with a temporary source,
+    /// with any of OnAfterGetRecord, OnAfterGetCurrRecord, OnQueryClosePage and OnClosePage, no OnFindRecord or OnNextRecord,
+    /// no page extension, subscriber, part or tree, no `SetAscending`, and a shown row that is still in the table.
+    fn close_in_action_measured(&mut self, st: &St, rec: &Rec, shown: &ShownRow) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        let page_type = &self.engine.object_facts[object].page_type;
+        if !matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
+            || self.declares(st, "onfindrecord")
+            || self.declares(st, "onnextrecord")
+            || !self.unextended_unsubscribed(st)
+            || !st.borrow().parts.is_empty()
+            || self.tree_indentation(st).is_some()
+            || rec.borrow().field_descending != shown.field_descending
+        {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = shown.fields.clone().into();
+        Ok(self.stored_row(&probe)?.is_some())
+    }
+
+    /// The row the action left is dropped and the shown row is back: its values, the filters of group 0, the sort key and the
+    /// direction (corpus-pr2589:"TPG CAM Tests"/Page_CloseInAction_Agr_SameChanged_ShownRowBack, Agr_FilterOnly, Filtered_Reset,
+    /// Filtered_Key). Marks, MarkedOnly, the filter
+    /// group and the filters of other groups stay as the action left them (Agr_Mark, Agr_Group). A moved Rec reads the
+    /// shown row first, so OnAfterGetRecord sees the stored values and Rec keeps the ones the action started with
+    /// (Agr_ModifyShownMoved); an unmoved one reads nothing (Agr_ModifyShown).
+    fn restore_row_and_view(&mut self, st: &St, rec: &Rec, shown: &ShownRow) -> Result<(), Signal> {
+        assume(Assumption::CloseInActionRestoresRow);
+        let table = self.table(rec)?;
+        let mut key = table.primary_key(&shown.fields);
+        let moved = !Self::same_key(&table.primary_key(&rec.borrow().fields), &key);
+        {
+            let mut r = rec.borrow_mut();
+            r.filters.retain(|f| f.group != 0);
+            r.filters.extend(shown.filters.iter().filter(|f| f.group == 0).cloned());
+            r.decimal_cut_filters.retain(|f| f.group != 0);
+            r.decimal_cut_filters
+                .extend(shown.decimal_cut_filters.iter().filter(|f| f.group == 0).cloned());
+            r.key = shown.key;
+            r.adhoc.clone_from(&shown.adhoc);
+            r.ascending = shown.ascending;
+        }
+        if moved {
+            self.ret_used = true;
+            self.record_op(RecordOp::Get, rec, &mut key)?;
+            self.populate_current(st)?;
+        }
+        rec.borrow_mut().fields = shown.fields.clone().into();
+        if moved {
+            // xRec is the restored row too, not the stored one the read above saw (AgrCl_ModifyShownMoved
+            // `Q(A.a x=A.a a=OK)`).
+            self.set_xrec(st);
+        }
+        let mut s = st.borrow_mut();
+        s.close_restored_row = true;
+        s.close_rereads_row = true;
+        Ok(())
+    }
+
+    /// The path for a page the probe does not cover. Rec left on the shown row is left as it is, except with both row
+    /// triggers and a close trigger. A moved Rec gets the shown row read back, with OnAfterGetRecord
+    /// (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction
+    /// `P.AGR(A,orig A);ACT.end(A,orig A x=A,orig A)`).
+    ///
+    /// With OnQueryClosePage or OnClosePage the read back comes before them, so both see the shown row as Rec and xRec; a change
+    /// the action made to its own row is dropped without a read (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherChanged_CloseInAction,
+    /// _OtherUnchanged, _TempChanged, _OwnRowChanged, _NoChange, _RunModal_OtherChanged and the QN_CloseQ_List cases).
+    fn read_shown_row_back(&mut self, st: &St, rec: &Rec, shown: &[Value]) -> Result<(), Signal> {
+        let table = self.table(rec)?;
+        let mut key = table.primary_key(shown);
+        let shape = self.declares(st, "onaftergetrecord")
+            && self.declares(st, "onaftergetcurrrecord")
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord");
+        let close_triggers = self.declares(st, "onclosepage") || self.declares(st, "onqueryclosepage");
+        if Self::same_key(&table.primary_key(&rec.borrow().fields), &key) {
+            if shape && close_triggers && self.stored_row(rec)?.is_some() {
+                rec.borrow_mut().fields = shown.to_vec().into();
+                st.borrow_mut().close_restored_row = true;
+            }
+            return Ok(());
+        }
+        if !shape {
+            return unsupported(
+                "CurrPage.Close() in an action that left another row in Rec, on this page (not pinned)",
+            );
+        }
+        self.ret_used = true;
+        self.record_op(RecordOp::Get, rec, &mut key)?;
+        self.populate_current(st)?;
+        st.borrow_mut().close_restored_row = true;
+        Ok(())
+    }
+
+    /// The read that follows an action whose CurrPage.Close() put the shown row back. On the measured path it reads the row
+    /// from the table, so it sees what the action stored (corpus-pr2589:"TPG CAM Tests"/Page_CloseInAction_Agr_ModifyShown_ShownRowBack `E(A.a x=A.a f=);R(A.mod)`).
+    pub(super) fn read_after_close_in_action(&mut self, st: &St) -> Result<(), Signal> {
+        if std::mem::take(&mut st.borrow_mut().close_rereads_row) {
+            let rec = self.page_rec(st);
+            let mut key = self.row_key(&rec)?;
+            self.ret_used = true;
+            self.record_op(RecordOp::Get, &rec, &mut key)?;
+        }
+        self.populate_current(st)
+    }
+}

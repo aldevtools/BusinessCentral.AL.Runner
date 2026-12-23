@@ -221,6 +221,7 @@ closed_check! {
     action_shown_row: action_shown_row.is_none(),
     rec_moved_other: !*rec_moved_other,
     close_restored_row: !*close_restored_row,
+    close_rereads_row: !*close_rereads_row,
     gone_closed_on_row: !*gone_closed_on_row,
     split_starts_low: !*split_starts_low,
     walk_synced_parts: !*walk_synced_parts,
