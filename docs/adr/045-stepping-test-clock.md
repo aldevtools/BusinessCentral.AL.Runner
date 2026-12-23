@@ -205,12 +205,15 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
    with it the login key of ADR-073, another one: 590 sessions of the record area had 368 clock starts and 368 keys, while
    every session counter (row version, Guid draws, clock draws) was the same in all of them.
 4. **What does not change.** A run without an oracle (`al-runner`), the day, stepping, and the catch-up rules.
-5. **Install code and tests stay on one day.** The install clock rule of 2026-12-21 (issue 11009: install code runs on the
+5. **A second reason: install code and tests stay on one day.** A corpus codeunit starts at 12:34:56.789 also because
+   the install lead of 12 hours then stays on the same day. The install clock rule of 2026-12-21 (issue 11009: install code runs on the
    run clock minus 12 hours) is not built yet. It holds with this start: 12 hours before 12:34:56.789 is 00:34:56.789 of the
    same day. Keep it so when the rule is built. With the oracle's second, a suite BC ran before noon would have had its
-   install time on the previous day. Test: `twelve_hours_before_a_codeunit_clock_is_the_same_day`.
-6. **Evidence:** `--area record` on BC 29 (590 sessions), one binary, user instructions: replay off 750.5 G, on 398.4 G (-47 %), 558
-   logins replayed from one kept start (0.3 MB, default caps). The other 32 sessions opened before that start was kept.
-   Check mode (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 589 compared, 0 differ. Outcomes and failure texts of the 6,483 main-app
-   tests: 0 differ between the old and the new clock start, and 0 between replay off and on. Not measured yet: the whole
-   corpus on BC 27, 28 and 29. Test: `test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start`.
+   install time on the previous day. The design of that rule assumes one run start for the install code and the tests; a
+   corpus codeunit on another day than the run is not covered by it (that was so before this amendment). Test: `twelve_hours_before_a_codeunit_clock_is_the_same_day`.
+6. **Evidence:** full corpus on BC 29 (all passes), one run each, user instructions. As CI runs it (replay on, 4000 starts):
+   main's clock start 3,822 G, this one 1,951 G (-49 %). Replay off: 5,641 G and 5,643 G. Outcomes and failure texts of the
+   main app (50,489 tests) and of the seven other apps: 0 differ between the old and the new clock start, and 0 between
+   replay off and on. BC 27, 28 and 29: 0 differ against the reports of main's CI run (main app). Check mode on BC 29
+   (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 5,605 replays compared with their run, 0 differ. On `--area record` (590 sessions):
+   750.5 G off, 398.4 G on (-47 %). Test: `test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start`.

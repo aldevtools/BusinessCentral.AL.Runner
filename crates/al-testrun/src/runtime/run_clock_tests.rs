@@ -118,17 +118,18 @@ fn a_codeunit_run_over_a_baseline_reads_the_clock_the_baseline_was_made_on() {
 fn twelve_hours_before_a_codeunit_clock_is_the_same_day() {
     const DAY: i64 = 86_400_000;
     const HOUR: i64 = 3_600_000;
-    // 2026-12-10T00:00:00Z.
-    let day = 1_796_860_800_000;
-    for ran_at in [day, day + 300_000, day + DAY - 1] {
-        let opts = RunOptions {
-            clock_starts: Some(std::sync::Arc::new([(60167, ran_at)].into())),
-            ..Default::default()
-        };
-        let crate::host::RunClock::At(start) = opts.codeunit_clock(60167, crate::host::RunClock::Wall) else {
-            panic!("a codeunit with a clock start has a set clock");
-        };
-        // 00:34:56.789
-        assert_eq!(start - 12 * HOUR, day + 34 * 60_000 + 56_789, "suite at {ran_at}");
+    // 2026-12-10T00:00:00Z, an ordinary oracle day, and 2027-01-01T00:00:00Z, the first day of a year.
+    for day in [1_796_860_800_000_i64, 1_798_761_600_000] {
+        for ran_at in [day, day + 300_000, day + DAY - 1] {
+            let opts = RunOptions {
+                clock_starts: Some(std::sync::Arc::new([(60167, ran_at)].into())),
+                ..Default::default()
+            };
+            let crate::host::RunClock::At(start) = opts.codeunit_clock(60167, crate::host::RunClock::Wall) else {
+                panic!("a codeunit with a clock start has a set clock");
+            };
+            // 00:34:56.789
+            assert_eq!(start - 12 * HOUR, day + 34 * 60_000 + 56_789, "suite at {ran_at}");
+        }
     }
 }
