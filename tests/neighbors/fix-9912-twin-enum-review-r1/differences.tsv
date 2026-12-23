@@ -1,0 +1,9 @@
+# key	entry
+NB Twin Review Tests::ReportGlobalRecord	ASSUMED enum-member-of-field-type
+NB Twin Review Tests::RequestPageExtensionLocal	ASSUMED enum-member-of-field-type
+NB Twin Review Tests::RequestPageLocalAndGlobal	ASSUMED enum-member-of-field-type
+NB Twin Review Tests::RequestPageRec	ASSUMED enum-member-of-field-type
+NB Twin Review Tests::TableTriggerGlobalRecord	ASSUMED enum-member-of-field-type
+NB Twin Review Tests::TableTriggerXRec	ASSUMED enum-member-of-field-type
+NB Twin Review Tests::ValueParameter	ASSUMED enum-member-of-field-type
+NB Twin Review Tests::VarParameter	ASSUMED enum-member-of-field-type
