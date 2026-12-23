@@ -356,17 +356,14 @@ fn an_al_error_with_the_text_of_the_module_info_read_is_not_that_error() {
     );
 }
 
-/// A number taken in a session that fails stays taken for the error kinds BgSessionBoundaries.al S05-S07 measured. No cell
-/// has a number and the `ModuleInfo` read's error in one session, so that session stays refused (assumption
-/// `failed-session-number-stays`).
+/// A number taken in a session stays taken whether the session ends with `Error` or with the `ModuleInfo` read's error
+/// (assumption `failed-session-number-stays`).
 #[test]
-fn a_number_taken_in_a_session_that_ends_with_the_module_info_read_is_refused() {
+fn a_number_taken_in_a_session_stays_taken_for_both_endings() {
     let r = results();
-    let error = of(&r, "NumberThenError");
-    assert_eq!(error.1, Outcome::Pass, "{r:?}");
-    assert!(error.2.contains(&"failed-session-number-stays"), "{error:?}");
-    assert!(
-        matches!(&of(&r, "NumberThenRead").1, Outcome::NotRun(m) if m.contains("an error in the new session")),
-        "{r:?}"
-    );
+    for test in ["NumberThenError", "NumberThenRead"] {
+        let run = of(&r, test);
+        assert_eq!(run.1, Outcome::Pass, "{r:?}");
+        assert!(run.2.contains(&"failed-session-number-stays"), "{run:?}");
+    }
 }

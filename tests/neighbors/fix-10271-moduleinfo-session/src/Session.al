@@ -58,7 +58,7 @@ codeunit 78635 "MI Session Same Text"
     end;
 }
 
-// A number taken in the session, then the read's error: no cell measured both, so this session is refused.
+// A number taken in the session, then the read's error: the number stays taken, as with Error.
 codeunit 78636 "MI Session Number"
 {
     TableNo = "MI Ses Row";
@@ -104,15 +104,23 @@ codeunit 78634 "MI Session Tests"
     end;
 
     [Test]
-    procedure Session_NumberThenRead_Refused()
+    procedure Session_NumberThenRead_NumberStaysTaken()
     var
         Row: Record "MI Ses Row";
+        W: Codeunit "MI Ses Writes";
         Id: Integer;
+        N: BigInteger;
     begin
         if NumberSequence.Exists('MI-SES-NUMBERS') then
             NumberSequence.Delete('MI-SES-NUMBERS');
         NumberSequence.Insert('MI-SES-NUMBERS', 1, 1);
         Commit();
-        StartSession(Id, Codeunit::"MI Session Number", CompanyName(), Row);
+        if not StartSession(Id, Codeunit::"MI Session Number", CompanyName(), Row) then
+            Error('not started');
+        if W.Has('NUM-GONE') then
+            Error('the uncommitted row stayed');
+        N := NumberSequence.Next('MI-SES-NUMBERS');
+        if N <> 2 then
+            Error('next %1', N);
     end;
 }
