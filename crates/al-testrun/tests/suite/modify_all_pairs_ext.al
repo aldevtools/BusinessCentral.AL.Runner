@@ -290,8 +290,7 @@ codeunit 96058 "LT MA PX Tests"
     begin
         Setup();
         Row.SetRange("No.", 100);
-        // No error here. A table without extension and triggers, with RunTrigger written out, raised the date error with
-        // no matching row. Which difference decides it is not measured.
+        // No error here: the table has a declared Modify subscriber, so the rows are written one by one.
         Row.ModifyAll("Int", 50, "DT", CreateDateTime(DMY2Date(1, 1, 1752), 120000T));
         Row.Reset();
         Expect('1:x/1/y/10;2:x/2/y/20;', Rows());

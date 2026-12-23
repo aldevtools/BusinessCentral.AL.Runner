@@ -1134,7 +1134,7 @@ pub struct Session {
     /// `modify_all_rows`).
     pub(crate) modify_all_pk_xrec: bool,
     /// The record of the row a `ModifyAll` with several pairs is modifying (`records/sql_range.rs`).
-    pub(crate) several_pairs_row: Option<records::Rec>,
+    pub(crate) several_pairs_row: Option<(records::Rec, Option<records::Rec>)>,
     /// Per running row of a descending DeleteAll, whether its row code read a stored row or wrote a temporary table (`records/delete_all_order.rs`).
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call

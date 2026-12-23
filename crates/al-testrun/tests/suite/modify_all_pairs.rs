@@ -181,16 +181,23 @@ fn issue_10437_the_extended_table_cells() {
     let results = run(include_str!("modify_all_pairs_ext.al"), "30.0");
     assert_eq!(results.len(), 13, "{results:?}");
     for (test, outcome, _) in &results {
-        // BC raises nothing there; what decides it is not measured, so the runner does not run it.
-        if test == "D2_OldDateTimeInSecondPairWithNoMatchingRow" {
-            assert!(matches!(outcome, Outcome::NotRun(_)), "{outcome:?}");
-        } else {
-            assert_eq!(outcome, &Outcome::Pass, "{test}");
-        }
+        assert_eq!(outcome, &Outcome::Pass, "{test}");
     }
 }
 
-/// Over no row, the error of a value the column cannot hold is measured only for a table without code.
+/// A write in one statement (no modify subscriber, and no modify trigger runs) shows the caller's record variable in a
+/// unique key error and raises an old DateTime over no row; rows written one by one do neither (local container of the
+/// 30 series, al-runner issue 10437).
+#[test]
+fn issue_10437_one_statement_or_row_by_row() {
+    let results = run(include_str!("modify_all_pairs_statement.al"), "30.0");
+    assert_eq!(results.len(), 7, "{results:?}");
+    for (test, outcome, _) in &results {
+        assert_eq!(outcome, &Outcome::Pass, "{test}");
+    }
+}
+
+/// Over no row, a table without code raises the error of a value the column cannot hold.
 #[test]
 fn issue_10437_an_old_date_over_no_row() {
     let src = calling("A, 1, D, 17520101D").replace("field(3; B; Integer) { }", "field(3; D; Date) { }");

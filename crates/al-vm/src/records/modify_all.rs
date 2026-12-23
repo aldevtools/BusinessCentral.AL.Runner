@@ -117,17 +117,28 @@ impl Session {
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
-        let declared = |ev: &str| self.engine.events.is_subscribed(t.object as usize, ev);
+        let subscribed = ["onbeforemodifyevent", "onaftermodifyevent"]
+            .iter()
+            .any(|ev| self.engine.events.is_subscribed(t.object as usize, ev));
         let bulk = !run_trigger
             && !rec.borrow().temporary
-            && !declared("onbeforemodifyevent")
-            && !declared("onaftermodifyevent")
+            && !subscribed
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
+        // BC writes several pairs in one statement, not row by row, when no modify subscriber is declared and no modify
+        // trigger runs (assumption `modifyall-several-pairs`, al-runner issue 10437).
+        let one_statement = several
+            && !rec.borrow().temporary
+            && !subscribed
+            && !(run_trigger
+                && (self.table_trigger(t, "OnModify").is_some()
+                    || ["OnBeforeModify", "OnModify", "OnAfterModify"]
+                        .iter()
+                        .any(|n| !self.ext_triggers(t, n).is_empty())));
         if several {
             if self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)? {
                 return unsupported("ModifyAll of several fields with global Modify triggers (not measured)");
             }
-            self.several_pairs_sql_range(rec, t, &writes, (of_al, bulk, rows.is_empty()))?;
+            self.several_pairs_sql_range(rec, t, &writes, (of_al, one_statement))?;
         } else {
             self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         }
@@ -135,7 +146,7 @@ impl Session {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
         }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
-        let r = self.modify_all_rows(rec, rows, &writes, (run_trigger, of_al), shared);
+        let r = self.modify_all_rows(rec, rows, &writes, (run_trigger, of_al, one_statement), shared);
         self.several_pairs_row = None;
         self.bulk_modify = outer;
         r
@@ -146,7 +157,7 @@ impl Session {
         rec: &Rec,
         rows: Vec<Vec<Value>>,
         writes: &[(usize, Value)],
-        (run_trigger, of_al): (bool, bool),
+        (run_trigger, of_al, one_statement): (bool, bool, bool),
         shared: al_builtins::value::TableGlobals,
     ) -> Result<Value, Signal> {
         let row_of_al = of_al && run_trigger;
@@ -214,7 +225,7 @@ impl Session {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
             if writes.len() > 1 {
-                self.several_pairs_row = Some(copy.clone());
+                self.several_pairs_row = Some((copy.clone(), one_statement.then(|| rec.clone())));
             }
             let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
             let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);

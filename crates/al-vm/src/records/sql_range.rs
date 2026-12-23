@@ -310,7 +310,7 @@ impl Session {
         if self
             .several_pairs_row
             .as_ref()
-            .is_some_and(|r| std::rc::Rc::ptr_eq(r, rec))
+            .is_some_and(|(row, _)| std::rc::Rc::ptr_eq(row, rec))
         {
             return Err(Signal::Error(Box::new(bad.error)));
         }
@@ -364,46 +364,25 @@ impl Session {
         Ok(())
     }
 
-    /// `ModifyAll` with several pairs and a value its SQL column cannot hold, over rows written in one statement
-    /// (`bulk`) or over no row (assumption `modifyall-several-pairs`, al-runner issue 10437). `bulk` raises at the
-    /// ModifyAll. Over no row the error is measured only for a table with no trigger, extension field, event
-    /// subscriber or Blob field; a table with OnModify and extension triggers raised none, and what decides is not
-    /// measured. Rows written one by one raise in their Modify (`fail_modify_sql_range`).
+    /// `ModifyAll` with several pairs and a value its SQL column cannot hold: written in one statement, it raises at the
+    /// ModifyAll, with rows or without (assumption `modifyall-several-pairs`, al-runner issue 10437). Rows written one by
+    /// one raise in their Modify (`fail_modify_sql_range`), and no row raises nothing.
     pub(super) fn several_pairs_sql_range(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         writes: &[(usize, Value)],
-        (of_al, bulk, no_row): (bool, bool, bool),
+        (of_al, one_statement): (bool, bool),
     ) -> Result<(), Signal> {
-        if !(of_al && self.sql_range_write_measured(rec)) {
+        if !(of_al && one_statement && self.sql_range_write_measured(rec)) {
             return Ok(());
         }
         let caption = self.caption(t);
-        let mut bad = None;
         for (pos, value) in writes {
-            bad = bad.or(crate::sqltime::bad_field(
-                t,
-                *pos,
-                value,
-                &|i| self.field_caption(t, i),
-                &caption,
-            )?);
-        }
-        let Some(bad) = bad else { return Ok(()) };
-        if no_row {
-            let own = self.engine.program.objects[t.object as usize]
-                .table
-                .as_ref()
-                .is_some_and(|s| s.fields.iter().all(|f| f.declared_in.is_none_or(|o| o == t.object)));
-            if !(own && self.table_code(rec, t, Write::Modify)? == TableCode::Plain) {
-                return unsupported(
-                    "ModifyAll of several fields over no row of a value its SQL column cannot hold (not measured)",
-                );
+            let bad = crate::sqltime::bad_field(t, *pos, value, &|i| self.field_caption(t, i), &caption)?;
+            if let Some(bad) = bad {
+                return Err(Signal::Error(Box::new(bad.error)));
             }
-        }
-        if bulk || no_row {
-            return Err(Signal::Error(Box::new(bad.error)));
         }
         Ok(())
     }
