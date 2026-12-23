@@ -23,17 +23,14 @@
 //! as they were after the task (:489, :521) ([`Group1Filters::enter_worker`], [`Group1Filters::leave_worker`]). What the
 //! worker may do on a table whose entry it runs without is in `worker.rs`.
 //!
-//! The filters in filter group 1 (the global group) a session holds, per table: what another variable
-//! of the table reads of them (the calls, setter and reader kinds tests/al-
-//! corpus:"REC FG1 Other Variable" measured, `measured_read`; everything else is
-//! refused), and their end with an app's install session (pinned by tests/al-language/install-
-//! corpus:"LT G1S Install Session Tests" with corpus:"LT G1S XA Log"/OnAfterLogin and
-//! corpus:"LT G1S XA Install"/OnInstallAppPerCompany): what the runner's install sessions set (`Group1InstallShape`) and which filters end; a
-//! page background task's worker runs with none of the test session's filters and its own end with it
-//! (assumption `bg-task-worker-filter-group-one`, corpus PR 1507, BgTaskWorkerFilterGroup1.al). Entry
-//! points: `Session::set_global_group_filter`, `group1_use`, `with_group1`,
-//! `end_group1_install_routine`, `end_group1_install_session`, `Group1Filters::enter_worker`,
-//! `leave_worker`, `worker_owns_group1` (the query cache's key of a worker's own group 1 filters).
+//! Modules: `forms` (what another variable reads of an entry in the filter forms of corpus PR 2446, and how it takes
+//! one field back; assumption `group-one-filter-forms-other-variable`), `key_entry` (an entry on a Code key field),
+//! `worker` (a page background task's worker). `measured_read` here holds the calls corpus:"REC FG1 Other Variable"
+//! measured for the pinned one-Integer entry; a call that neither it nor a module allows is refused. The end of an
+//! entry with an app's install session is pinned by corpus:"LT G1S Install Session Tests" (`Group1InstallShape`).
+//! Entry points: `Session::set_global_group_filter`, `group1_use`, `with_group1`, `end_group1_install_routine`,
+//! `end_group1_install_session`, `Group1Filters::enter_worker`, `leave_worker`, `worker_owns_group1` (the query
+//! cache's key of a worker's own group 1 filters).
 
 mod forms;
 mod key_entry;

@@ -7906,10 +7906,6 @@
 97910 ECR_TestFields_2067
 97910 ECR_ViewWords_1033
 97910 ECR_ViewWords_2067
-97916 FieldNo_AfterFilterTakenBack
-97916 FieldNo_Setter_Group0AndGroup1
-97916 FieldNo_TemporaryAndByVarRecord
-97916 Metadata_NeighborsInSameState
 97917 ArrayIdx_Param1D_Value_Caller3_Writes
 97917 ArrayIdx_Param1D_Value_Caller8_Writes
 97917 ArrayIdx_Param1D_Var_Caller3_Writes
