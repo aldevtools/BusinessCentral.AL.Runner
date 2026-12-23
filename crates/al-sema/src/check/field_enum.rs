@@ -3,18 +3,20 @@
 //! pinned yet: types/enum-option/EnumMemberFieldTypeShapes_Tests.al). `Rec.Field` itself then has the field's enum type (corpus PR 1480,
 //! must-not-compile 3290 to 3293).
 //!
-//! `Field::Member` and `Rec.Field` on an Enum field where the file finds another enum by the enum's
-//! name (al-runner issue 8317): the field's own enum in the measured shapes (assumption `enum-member-
-//! of-field-type`), checker note AR1010 in the others, which refuses the routine. Entry points:
+//! `Field::Member` and `Rec.Field` on an Enum field where the file finds another enum by the enum's name: the field's own
+//! enum, whatever reads the record and whatever object the code is in (assumption `enum-member-of-field-type`). A field
+//! enum of the global namespace gets checker note AR1010, which refuses the routine. A member the field's enum lacks is
+//! AL0132 only where [`Receiver`] and object kind say so ([`rejects_member`]), AR1010 elsewhere. Entry points:
 //! `field_enum_reading`, `field_member_type`.
 use super::*;
 
 /// How a file reads the enum of an Enum field where it does not find the field's enum by its name.
 pub(crate) enum FieldEnumReading {
-    /// The field's own enum (an object index), in a shape a probe measured (assumption enum-member-of-field-type).
-    Field(usize),
-    /// A shape no probe measured: why the field is refused (checker note AR1010, which refuses the routine).
-    Unmeasured(String),
+    /// The field's own enum (an object index; assumption enum-member-of-field-type), and whether a member that enum
+    /// lacks does not compile here ([`rejects_member`]).
+    Field { own: usize, rejects: bool },
+    /// Why the field is refused (checker note AR1010, which refuses the routine).
+    Unnameable(String),
 }
 
 /// What holds the record whose field is read.
@@ -29,16 +31,25 @@ enum Receiver {
     Other,
 }
 
+/// Whether a member the field's enum lacks is AL0132 for this receiver in an object of `kind`. Elsewhere the routine
+/// refuses: a compile error stops the whole app, and no must-not-compile case exists there (the pinned case is a local
+/// variable of a codeunit, tests/must-not-compile/cases/3290-field-member-only-in-same-named-enum.al).
+fn rejects_member(receiver: &Receiver, kind: ObjKind) -> bool {
+    match receiver {
+        Receiver::Variable => matches!(kind, ObjKind::Codeunit | ObjKind::TableExtension | ObjKind::Page),
+        Receiver::GlobalVariable => kind == ObjKind::Codeunit,
+        Receiver::CurrentRecord => matches!(kind, ObjKind::TableExtension | ObjKind::Page),
+        Receiver::Other => false,
+    }
+}
+
 impl<'a> Checker<'a> {
     /// How the file reads the enum of the Enum field `left` names (`Rec.Field` or the bare field name), where it finds
     /// another enum by the enum's name, in any namespace tier, or finds the name more than once. Business Central reads the
-    /// field's enum in every shape measured (EnumMemberFieldType_Tests.al:29, :59, :77; EnumMemberFieldTypeShapes_Tests.al:
-    /// a temporary record, a member of an enum extension, a field of a table extension, a field enum of the global
-    /// namespace, Rec and the bare field in a table extension and in a page, usings that find the field's enum and a twin
-    /// or two twins, a twin of the global namespace, a global record of a codeunit). Measured: the record a local variable
-    /// or parameter in a codeunit, table extension or page, a global variable of a codeunit, or Rec or the bare field name
-    /// in a table extension or page; every other shape is
-    /// [`FieldEnumReading::Unmeasured`]. `None` where the file finds the field's enum itself, or no enum of that name.
+    /// field's enum, which the declaration of the field decides, in every shape measured (EnumMemberFieldType_Tests.al:29,
+    /// :59, :77; EnumMemberFieldTypeShapes_Tests.al:30 to :154; corpus PR 2597, open:
+    /// objects/enum/general/EnumMemberFieldTypeItemTwin.al), so neither the receiver nor the object kind of the reading
+    /// code is a condition. `None` where the file finds the field's enum itself, or no enum of that name.
     pub(crate) fn field_enum_reading(&self, sc: &Scope, left: &SyntaxNode) -> Option<FieldEnumReading> {
         let (own, written, receiver) = self.field_enum(sc, left)?;
         let differs = match self.ws.resolve_ref(sc.file, ObjKind::Enum, &split_qualified(&written)) {
@@ -51,24 +62,15 @@ impl<'a> Checker<'a> {
         }
         // A field enum of the global namespace has no qualified name that reaches it from a file that finds another
         // enum by its name, so `Rec.Field` could not have its type here.
-        let nameable = self.ws.objects[own].namespace.is_some();
-        let kind = self.ws.objects[sc.oi].kind;
-        let measured = nameable
-            && match receiver {
-                Receiver::Variable => matches!(kind, ObjKind::Codeunit | ObjKind::TableExtension | ObjKind::Page),
-                // EnumMemberFieldTypeShapes_Tests.al:143, :154 (corpus PR 1492, merged, not pinned yet): a global record of a codeunit.
-                Receiver::GlobalVariable => kind == ObjKind::Codeunit,
-                Receiver::CurrentRecord => matches!(kind, ObjKind::TableExtension | ObjKind::Page),
-                Receiver::Other => false,
-            };
-        Some(if measured {
-            FieldEnumReading::Field(own)
+        Some(if self.ws.objects[own].namespace.is_some() {
+            FieldEnumReading::Field {
+                own,
+                rejects: rejects_member(&receiver, self.ws.objects[sc.oi].kind),
+            }
         } else {
-            FieldEnumReading::Unmeasured(format!(
-                "`{}`: this file finds another enum than the field's by the name {}; that the field's enum is read is \
-                 measured only for a local variable or parameter in a codeunit, table extension or page, a global \
-                 variable of a codeunit, and Rec or the bare field name in a table extension or page, with the field's \
-                 enum in a namespace (assumption enum-member-of-field-type, corpus PR 1480, PR 1492)",
+            FieldEnumReading::Unnameable(format!(
+                "`{}`: this file finds another enum than the field's by the name {}, and the field's enum is in the \
+                 global namespace, which no name reaches from here (assumption enum-member-of-field-type)",
                 left.text_string().trim(),
                 crate::types::display_name(&written)
             ))
@@ -76,8 +78,8 @@ impl<'a> Checker<'a> {
     }
 
     /// The type of `node` (`e`), a field of an Enum, with the enum named by its namespace where the field's enum is not the
-    /// file's reading of its name in a measured shape ([`Self::field_enum_reading`]), so that the lowering finds that enum
-    /// from this file; the field's resolution then carries the assumption. In a shape not measured every use of the field
+    /// file's reading of its name ([`Self::field_enum_reading`]), so that the lowering finds that enum
+    /// from this file; the field's resolution then carries the assumption. Where it cannot be named every use of the field
     /// depends on which enum it has: checker note AR1010, which refuses the routine (`check/diag_index.rs`).
     pub(crate) fn field_member_type(&mut self, sc: &mut Scope, node: &SyntaxNode, e: E) -> E {
         if !matches!(e, E::Val(Ty::Enum(_))) {
@@ -85,11 +87,11 @@ impl<'a> Checker<'a> {
         }
         let own = match self.field_enum_reading(sc, node) {
             None => return e,
-            Some(FieldEnumReading::Unmeasured(why)) => {
+            Some(FieldEnumReading::Unnameable(why)) => {
                 self.diag(sc, node, "AR1010", why);
                 return e;
             }
-            Some(FieldEnumReading::Field(own)) => own,
+            Some(FieldEnumReading::Field { own, .. }) => own,
         };
         let key = (
             sc.file,
