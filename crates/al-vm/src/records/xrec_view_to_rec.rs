@@ -178,7 +178,6 @@ pub(crate) struct ViewTakers {
 #[derive(Clone)]
 pub(crate) struct View {
     filters: al_builtins::filter_set::FilterSet,
-    decimal_cut_filters: Vec<al_builtins::filter::FieldFilter>,
     filter_group: i32,
     marks: Vec<Vec<Value>>,
     marked_only: bool,
@@ -192,7 +191,6 @@ impl View {
     pub(crate) fn of(r: &RecordState) -> View {
         View {
             filters: r.filters.clone(),
-            decimal_cut_filters: r.decimal_cut_filters.clone(),
             filter_group: r.filter_group,
             marks: r.marks.clone(),
             marked_only: r.marked_only,
@@ -226,7 +224,6 @@ impl View {
     fn put(self, r: &mut RecordState) {
         r.filters = self.filters;
         r.filter_generation.bump();
-        r.decimal_cut_filters = self.decimal_cut_filters;
         r.filter_group = self.filter_group;
         r.marks = self.marks;
         r.marked_only = self.marked_only;
