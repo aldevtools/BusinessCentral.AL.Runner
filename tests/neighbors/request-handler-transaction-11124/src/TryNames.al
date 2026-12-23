@@ -258,6 +258,8 @@ codeunit 50826 "RN Tests"
     var
         Row: Record "RN Row";
     begin
+        if GetLastErrorCode() <> 'TryFunctionWrite' then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
         if GetLastErrorText() <> StrSubstNo('Call to the function ''INSERT'' is not allowed inside the call to ''%1'' when it is used as a TryFunction.', Name) then
             Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
         if Row.Get(2) then
