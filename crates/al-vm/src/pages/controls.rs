@@ -1022,7 +1022,6 @@ impl Session {
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
         st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
-        let from_table = std::cell::Cell::new(false);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
         let result = (|| -> Result<(), Signal> {
@@ -1030,8 +1029,7 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    self.validate_table_field(st, &rec, pos, parsed.clone())
-                        .inspect_err(|_| from_table.set(true))?;
+                    self.validate_table_field(st, &rec, pos, parsed.clone())?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
                 }
@@ -1137,10 +1135,26 @@ impl Session {
                     }
                     return self.end_set_value_quietly(*e);
                 }
-                if e.message.is_empty()
-                    && rec_bound
-                    && self.empty_table_error_ends_quietly(st, ctl.trigger("onvalidate").is_some(), from_table.get())
-                {
+                // Out of the table's OnValidate (or anything else than the control's own trigger) only an error with a text is
+                // pinned (corpus:"LT P81 Page Validate" below); for `Error('')` the corpus pins the card control's trigger alone
+                // (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror). Corpus issue 712 queues the probe.
+                // Out of the table field's OnValidate of a control bound to a field of Rec, on a control without its own OnValidate,
+                // it ends the SetValue quietly as well, on a List and a Card, directly and after a Confirm answered No: the test goes
+                // on, the last error has the empty text and code NSValidateField:Dialog, the control shows the old value and the
+                // stored row keeps it (corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_Asserterror _Asserterror,
+                // corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror _Direct_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror _Direct_Card_NoAsserterror). The same on a ListPart inside a Card, where a
+                // later edit of the control is stored (corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard, corpus master).
+                let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
+                let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+                let pinned_shape = match &host {
+                    None => matches!(page_type(st), Some(al_ir::PageType::List | al_ir::PageType::Card)),
+                    Some(h) => {
+                        h.borrow().host.is_none()
+                            && matches!(page_type(st), Some(al_ir::PageType::Other(o)) if o == "listpart")
+                            && page_type(h) == Some(al_ir::PageType::Card)
+                    }
+                };
+                if e.message.is_empty() && rec_bound && ctl.trigger("onvalidate").is_none() && pinned_shape {
                     return self.end_set_value_quietly(*e);
                 }
                 // `RequestPage.Activate` in a request page control's OnValidate aborts the page: the error reaches the test as it
@@ -1199,55 +1213,6 @@ impl Session {
             }
             Err(other) => Err(other),
         }
-    }
-
-    /// Whether an `Error('')` of a `SetValue` on a control bound to a field of `Rec`, raised outside the control's own
-    /// trigger, ends the `SetValue` quietly. `from_table`: the table's validation raised it.
-    ///
-    /// Out of the table field's OnValidate of a control bound to a field of Rec, on a control without its own OnValidate,
-    /// it ends the SetValue quietly as well, on a List and a Card, directly and after a Confirm answered No: the test goes
-    /// on, the last error has the empty text and code NSValidateField:Dialog, the control shows the old value and the
-    /// stored row keeps it (corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_Asserterror _Asserterror,
-    /// corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror _Direct_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror _Direct_Card_NoAsserterror). The same on a ListPart inside a Card, where a
-    /// later edit of the control is stored (corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard, corpus master).
-    /// The other shapes of such an error out of the table's validation (its trigger, a validate event subscriber): with
-    /// a control OnValidate, and on a Worksheet, a Document, a ListPart in a Document and a CardPart in a Card
-    /// (assumption `table-validate-empty-error`).
-    fn empty_table_error_ends_quietly(&self, st: &St, own_onvalidate: bool, from_table: bool) -> bool {
-        let engine = self.engine();
-        let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
-        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        let own = page_type(st);
-        let part = |kind: &str| matches!(&own, Some(al_ir::PageType::Other(o)) if o == kind);
-        let pinned_shape = match &host {
-            None => matches!(own, Some(al_ir::PageType::List | al_ir::PageType::Card)),
-            Some(h) => h.borrow().host.is_none() && part("listpart") && page_type(h) == Some(al_ir::PageType::Card),
-        };
-        if pinned_shape && !own_onvalidate {
-            return true;
-        }
-        let measured_shape = match &host {
-            None => matches!(
-                own,
-                Some(
-                    al_ir::PageType::List
-                        | al_ir::PageType::Card
-                        | al_ir::PageType::Worksheet
-                        | al_ir::PageType::Document
-                )
-            ),
-            Some(h) if h.borrow().host.is_none() => match page_type(h) {
-                Some(al_ir::PageType::Card) => part("listpart") || part("cardpart"),
-                Some(al_ir::PageType::Document) => part("listpart"),
-                _ => false,
-            },
-            Some(_) => false,
-        };
-        if from_table && measured_shape {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableValidateEmptyError);
-            return true;
-        }
-        false
     }
 
     /// A control's own OnValidate on a list raised `message`: the page notes it as the control's error, and the failed step
