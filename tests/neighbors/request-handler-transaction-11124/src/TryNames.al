@@ -100,6 +100,34 @@ codeunit 50822 "RN Subscriber"
         if Writer.TryWrite() then;
     end;
 }
+// The database events of this table: BC runs their subscribers from a scope of its own.
+table 50828 "RN Source"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Tag; Text[30]) { }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 50829 "RN Table Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterInsertEvent', '', false, false)]
+    local procedure AfterInsert(var Rec: Record "RN Source")
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"RN Source", 'OnAfterValidateEvent', 'Tag', false, false)]
+    local procedure AfterValidate(var Rec: Record "RN Source")
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+}
 codeunit 50823 "RN Place"
 {
     SingleInstance = true;
@@ -202,6 +230,58 @@ codeunit 50826 "RN Tests"
         Start('');
         asserterror Row.Validate(Tag, 'x');
         CheckName('Tag - OnValidate');
+    end;
+
+    [Test]
+    procedure Database_InsertByTestMethod()
+    var
+        Source: Record "RN Source";
+    begin
+        Start('');
+        asserterror Source.Insert();
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_InsertByHelper()
+    begin
+        Start('');
+        asserterror InsertSource();
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    procedure Database_ValidateByTestMethod()
+    var
+        Source: Record "RN Source";
+    begin
+        Start('');
+        asserterror Source.Validate(Tag, 'x');
+        CheckName('InjectedEventMethodScope');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure Database_InsertByHandler()
+    begin
+        RunReport('insert', 'InjectedEventMethodScope');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk,ConfirmUsesTry')]
+    procedure Handler_ConfirmHandler()
+    begin
+        RunReport('confirm', 'PageOk');
+    end;
+
+    // The code has no prefix, unlike any other error out of a ConfirmHandler.
+    [Test]
+    [HandlerFunctions('ConfirmUsesTry')]
+    procedure Test_ConfirmHandler()
+    begin
+        Start('');
+        asserterror if Confirm('c') then;
+        CheckName('Test_ConfirmHandler');
     end;
 
     [Test]
@@ -311,6 +391,13 @@ codeunit 50826 "RN Tests"
             if Writer.TryWrite() then;
     end;
 
+    local procedure InsertSource()
+    var
+        Source: Record "RN Source";
+    begin
+        Source.Insert();
+    end;
+
     local procedure LevelThree()
     var
         Writer: Codeunit "RN Writer";
@@ -333,6 +420,7 @@ codeunit 50826 "RN Tests"
         Writer: Codeunit "RN Writer";
         Settings: SessionSettings;
         Builder: FilterPageBuilder;
+        Source: Record "RN Source" temporary;
     begin
         case Place.Get() of
             'two':
@@ -347,6 +435,10 @@ codeunit 50826 "RN Tests"
                 Writer.RaiseIsolated();
             'message':
                 Message('m');
+            'confirm':
+                if Confirm('c') then;
+            'insert':
+                Source.Insert(true);
             'filter':
                 begin
                     Builder.AddTable('Row', Database::"RN Row");
@@ -362,6 +454,14 @@ codeunit 50826 "RN Tests"
 
     [MessageHandler]
     procedure MessageUsesTry(Text: Text[1024])
+    var
+        Writer: Codeunit "RN Writer";
+    begin
+        if Writer.TryWrite() then;
+    end;
+
+    [ConfirmHandler]
+    procedure ConfirmUsesTry(Question: Text[1024]; var Reply: Boolean)
     var
         Writer: Codeunit "RN Writer";
     begin
