@@ -295,9 +295,7 @@ impl Session {
                 });
             // The log: the one object other than the part that the pages and the part's procedures call.
             calls.extend(part_calls);
-            let Some(log) = (calls.iter().map(|&(o, _)| o)).find(|&o| o != part_object) else {
-                return None;
-            };
+            let log = (calls.iter().map(|&(o, _)| o)).find(|&o| o != part_object)?;
             let mut log_calls = Callees::new();
             let is_cell = part_procedures
                 && calls.iter().all(|&(o, _)| o == part_object || o == log)
