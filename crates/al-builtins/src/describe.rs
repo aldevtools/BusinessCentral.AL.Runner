@@ -177,7 +177,7 @@ impl Describe for LibraryValue {
             LibraryValue::SessionSettings(_) => "SessionSettings".into(),
             LibraryValue::FilterPageBuilder(_) => "FilterPageBuilder".into(),
             LibraryValue::Notification(_) => "Notification".into(),
-            LibraryValue::ModuleInfo(_) => "ModuleInfo".into(),
+            LibraryValue::ModuleInfo(_) | LibraryValue::ModuleInfoNotFound => "ModuleInfo".into(),
             LibraryValue::DataTransfer(_) | LibraryValue::DataTransferPlan(_) => "DataTransfer".into(),
             LibraryValue::Cookie(_) => "Cookie".into(),
             LibraryValue::HttpRequest(_) => "HttpRequestMessage".into(),
@@ -234,7 +234,7 @@ impl Describe for Arith {
 impl Describe for Signal {
     fn describe(&self) -> String {
         match self {
-            Signal::Error(e) => e.message.clone(),
+            Signal::Error(e) | Signal::Uncatchable(e) => e.message.clone(),
             Signal::Exit(_) => "an Exit".into(),
             Signal::Break => "a Break".into(),
             Signal::Continue => "a Continue".into(),

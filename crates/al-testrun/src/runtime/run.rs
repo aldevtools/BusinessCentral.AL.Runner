@@ -982,7 +982,7 @@ fn run_codeunit_inner(
                         )));
                     }
                     Err(Signal::Unsupported(r)) => break 'on_run Some(format!("OnRun: {r}")),
-                    Err(Signal::Error(e)) => {
+                    Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                         if on_run_rows == OnRunRows::PerTest {
                             return Err(all(Outcome::NotRun(format!(
                                 "OnRun failed (runner behaviour not pinned): {}",
@@ -1336,7 +1336,7 @@ fn run_codeunit_inner(
                                 };
                                 Outcome::NotRun(r.into_reason())
                             }
-                            Err(Signal::Error(e)) => {
+                            Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                                 session.rollback_transaction();
                                 let message = e.message.clone();
                                 failure = Some(*e);

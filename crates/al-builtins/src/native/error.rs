@@ -418,6 +418,9 @@ pub enum Signal {
     /// case no corpus test pins). The runner reports the test as not run.
     /// ADR-071: the refusal carries a key (`legacy` for free text) and the text.
     Unsupported(Refusal),
+    /// An error BC raises that no AL code catches (a .NET exception): it passes `asserterror`, a TryFunction and
+    /// `Codeunit.Run`, which match [`Signal::Error`] only, and the test fails with its message.
+    Uncatchable(Box<AlError>),
 }
 
 impl Signal {
