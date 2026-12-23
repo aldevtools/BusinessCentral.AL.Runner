@@ -1119,12 +1119,14 @@ impl Session {
                         self.tx.open.writes.is_empty() && !self.tx.rolled_back && !self.tx.open.locks.any();
                     // corpus:"LT Y32 Stale Delete" (al-runner issue 6546); one Commit back: `stale_delete_one_commit`.
                     let refused_in_untouched_tx = verdict == StaleVerdict::Refused && untouched_tx;
+                    // The database delete trigger (the Base Application enables it for its tables) is one clause of its own: no
+                    // cell of corpus PR 2626 has it enabled yet, so whether it runs before the raise is open.
                     let one_commit = refused_in_untouched_tx
                         && statement
                         && hooks
                         && !ext
                         && !self.global_enabled(t, GlobalOp::Delete)?
-                        && self.stale_delete_one_commit(rec, i);
+                        && self.stale_delete_one_commit(t, rec, i);
                     if one_commit || (refused_in_untouched_tx && y32) {
                         let commits = self.commits;
                         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
@@ -1141,10 +1143,7 @@ impl Session {
                         y32 && verdict == StaleVerdict::Written && self.stale_row_modified_only(t, &company, &pk);
                     let pinned = pinned || row_written;
                     if (hooks || ext) && !pinned {
-                        return unsupported(format!(
-                            "a Delete through a stale {} buffer, with triggers or events: not pinned",
-                            t.name
-                        ));
+                        return Self::stale_delete_hooks_unpinned(t);
                     }
                 }
                 if verdict == StaleVerdict::Refused {

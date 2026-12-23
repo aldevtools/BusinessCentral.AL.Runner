@@ -2,6 +2,9 @@ codeunit 51320 "SDN Tests"
 {
     Subtype = Test;
 
+    var
+        Carried: Record "SDN Trigger";
+
     [Test]
     procedure TwoCommits()
     var
@@ -575,5 +578,277 @@ codeunit 51320 "SDN Tests"
     local procedure DeleteCopy(A: Record "SDN Trigger")
     begin
         A.Delete(true);
+    end;
+
+    [Test]
+    procedure AssignThenModify()
+    var
+        A: Record "SDN Trigger";
+        B: Record "SDN Trigger";
+        W: Record "SDN Trigger";
+        Log: Codeunit "SDN Log";
+    begin
+        B.DeleteAll();
+        Commit();
+        B.Init();
+        B."No." := 'X';
+        B.Insert();
+        A := B;
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2 %3', GetLastErrorCode(), Log.Get(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure CopyThenModify()
+    var
+        A: Record "SDN Trigger";
+        B: Record "SDN Trigger";
+        W: Record "SDN Trigger";
+        Log: Codeunit "SDN Log";
+    begin
+        B.DeleteAll();
+        Commit();
+        B.Init();
+        B."No." := 'X';
+        B.Insert();
+        A.Copy(B);
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2 %3', GetLastErrorCode(), Log.Get(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ByValueModify()
+    var
+        A: Record "SDN Trigger";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        ModifyThenStaleDelete(A);
+        if Log.Get() <> '' then
+            Error('log=%1', Log.Get());
+    end;
+
+    [Test]
+    procedure TransferFromTempThenModify()
+    var
+        A: Record "SDN Trigger";
+        B: Record "SDN Trigger";
+        W: Record "SDN Trigger";
+        Temp: Record "SDN Trigger" temporary;
+        Log: Codeunit "SDN Log";
+    begin
+        B.DeleteAll();
+        Commit();
+        B.Init();
+        B."No." := 'X';
+        B.Insert();
+        Temp := B;
+        Temp.Insert();
+        A.TransferFields(Temp);
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2 %3', GetLastErrorCode(), Log.Get(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure KeyReassigned()
+    var
+        A: Record "SDN Trigger";
+        B: Record "SDN Trigger";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        B.Init();
+        B."No." := 'Y';
+        B.Insert();
+        Commit();
+        A."No." := 'Y';
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2 %3', GetLastErrorCode(), Log.Get(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure OtherCompany()
+    var
+        Company: Record Company;
+        A: Record "SDN Trigger";
+        W: Record "SDN Trigger";
+        Log: Codeunit "SDN Log";
+    begin
+        if not Company.Get('SDNOTHER') then begin
+            Company.Name := 'SDNOTHER';
+            Company.Insert();
+        end;
+        A.DeleteAll();
+        W.ChangeCompany('SDNOTHER');
+        W.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        W.Init();
+        W."No." := 'X';
+        W.Insert();
+        Commit();
+        A.ChangeCompany('SDNOTHER');
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2 %3', GetLastErrorCode(), Log.Get(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure CarriedInsert()
+    var
+        W: Record "SDN Trigger";
+    begin
+        W.DeleteAll();
+        Commit();
+        Carried.Init();
+        Carried."No." := 'X';
+        Carried.Insert();
+    end;
+
+    [Test]
+    procedure CarriedDelete()
+    var
+        A: Record "SDN Trigger";
+        W: Record "SDN Trigger";
+        Log: Codeunit "SDN Log";
+    begin
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            Carried.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2 %3', GetLastErrorCode(), Log.Get(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure TriggerInsertsAnotherTable()
+    var
+        A: Record "SDN Inserts Other";
+        W: Record "SDN Inserts Other";
+        Dependent: Record "SDN Dependent";
+    begin
+        A.DeleteAll();
+        Dependent.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        asserterror A.Delete(true);
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or not Dependent.IsEmpty() then
+            Error('code=%1 rows=%2 %3', GetLastErrorCode(), Dependent.Count(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure UsedTryFunction()
+    var
+        A: Record "SDN Inserts Other";
+        W: Record "SDN Inserts Other";
+        Dependent: Record "SDN Dependent";
+    begin
+        A.DeleteAll();
+        Dependent.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        if TryDelete(A) then
+            Error('deleted');
+        Error('code=%1 rows=%2', GetLastErrorCode(), Dependent.Count());
+    end;
+
+    [TryFunction]
+    local procedure TryDelete(var A: Record "SDN Inserts Other")
+    begin
+        A.Delete(true);
+    end;
+
+    local procedure ModifyThenStaleDelete(A: Record "SDN Trigger")
+    var
+        W: Record "SDN Trigger";
+    begin
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if GetLastErrorCode() <> 'DB:RecordChanged' then
+            Error('code=%1 %2', GetLastErrorCode(), GetLastErrorText());
     end;
 }

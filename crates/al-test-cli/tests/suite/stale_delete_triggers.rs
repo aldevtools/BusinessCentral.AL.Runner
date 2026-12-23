@@ -1,7 +1,8 @@
 //! A Delete through a stale own-Insert buffer, seven Commits later, after the new transaction deleted another row of the
 //! table: the row is deleted and the table's OnDelete trigger and the delete events run as for a fresh buffer
 //! (corpus:"LT WB P5 Stale Delete"/DatabaseTriggerDeleteFalseDeleted, corpus:"LT WB P5 Stale Delete"/OnDeleteTriggerDeleteTrueDeleted, corpus:"LT WB P5 Stale Delete"/DeleteEventsDeleteFalseDeleted, al-runner issue 6286). With other writes in the new
-//! transaction (a Modify of another row) the triggers are not pinned and the Delete stays refused.
+//! transaction (a Modify of another row) the triggers are not pinned and the Delete stays refused. One Commit back, only the
+//! buffer that inserted the row is served (assumption `stale-delete-triggers-one-commit`).
 
 use al_testkit::outcomes_in;
 
@@ -119,6 +120,19 @@ codeunit 50111 T
         Prepare(A, 'C');
         asserterror A.Delete(true);
     end;
+    [Test] procedure CopyThatModified()
+    var A: Record "SD Row"; B: Record "SD Row"; W: Record "SD Row";
+    begin
+        B."No." := 'B'; B.Insert(); A := B; A.Modify(); W.Get('B'); W.Qty := 2; W.Modify(); Commit();
+        asserterror A.Delete(true);
+    end;
+    [Test] procedure KeyReassigned()
+    var A: Record "SD Row"; B: Record "SD Row";
+    begin
+        A."No." := 'K1'; A.Insert(); B."No." := 'K2'; B.Insert(); Commit();
+        A."No." := 'K2';
+        asserterror A.Delete(true);
+    end;
     local procedure Prepare(var A: Record "SD Row"; No: Code[20])
     var W: Record "SD Row";
     begin
@@ -134,6 +148,11 @@ fn a_stale_delete_one_commit_after_the_own_insert_runs_the_trigger_and_raises() 
     let o = outcomes_in(ONE_COMMIT, "T");
     let get = |n: &str| format!("{:?}", o.iter().find(|(name, _)| name == n).map(|(_, x)| x));
     assert_eq!(get("Raises"), "Some(Pass)");
-    let g = get("TriggerCommits");
-    assert!(g.contains("NotRun") && g.contains("with triggers or events"), "{g}");
+    for refused in ["TriggerCommits", "CopyThatModified", "KeyReassigned"] {
+        let g = get(refused);
+        assert!(
+            g.contains("NotRun") && g.contains("with triggers or events"),
+            "{refused}: {g}"
+        );
+    }
 }

@@ -240,7 +240,20 @@ impl Session {
             None => self.tx.open.table_writes.of(t.object, &company),
         };
         let key = t.primary_key_shared(&r.fields);
-        r.version_entry = VersionEntry::own(self.stamp(t.object, &company, (v, key), how, written));
+        // The Insert puts the row there; an own Modify of it through the same buffer keeps that fact, every other write
+        // and every copy drops it.
+        let inserted_here = match how {
+            VersionHow::OwnInsert => true,
+            VersionHow::OwnModify => r.version_entry.0.as_ref().is_some_and(|p| {
+                p.via == VersionVia::Own && p.inserted_here && !p.fields_replaced && same_key(&p.source.key, &key)
+            }),
+            _ => false,
+        };
+        let mut entry = VersionEntry::own(self.stamp(t.object, &company, (v, key), how, written));
+        if let Some(h) = entry.0.as_mut() {
+            h.inserted_here = inserted_here;
+        }
+        r.version_entry = entry;
     }
 
     /// The variable's own Modify of `rec` was written: the row it wrote (`last_modify`) and its version's entry.

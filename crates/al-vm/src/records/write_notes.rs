@@ -24,11 +24,7 @@ impl Session {
             && now != was
         {
             let keep = o.own_write && !o.read_in_write_tx && o.commits == self.commits;
-            r.row_origin = keep.then_some(al_builtins::value::RowOrigin {
-                version: now,
-                renamed: true,
-                ..o
-            });
+            r.row_origin = keep.then_some(al_builtins::value::RowOrigin { version: now, ..o });
         }
     }
 

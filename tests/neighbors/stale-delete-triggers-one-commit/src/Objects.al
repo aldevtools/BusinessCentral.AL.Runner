@@ -201,3 +201,26 @@ codeunit 51312 "SDN Subscribers"
         Log.Add('after');
     end;
 }
+
+table 51307 "SDN Inserts Other"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Dependent: Record "SDN Dependent";
+    begin
+        Dependent.Init();
+        Dependent."No." := 'NEW';
+        Dependent.Insert();
+    end;
+}

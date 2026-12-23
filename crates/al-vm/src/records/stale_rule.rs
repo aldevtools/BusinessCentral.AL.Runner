@@ -148,11 +148,12 @@ impl Session {
     /// Whether the stale buffer `rec` (row version at field `i`) is one whose Delete runs its delete hooks before it is
     /// refused, one Commit after its write. The caller has the refused verdict in a transaction that wrote and locked
     /// nothing, a statement-form Delete of a Record variable, a table with a hook and no extension delete trigger or
-    /// database trigger. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
+    /// database trigger (a Delete inside a used TryFunction is refused before this, so the raise always rolls back). The buffer's own Insert put the row there (`HeldVersion::inserted_here`), and
+    /// the version entry's key, company and test are the buffer's and the session's now. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
     /// record/crud/StaleDeleteTriggers.al, codeunit "SDL Stale Delete"): the version is from the variable's own Insert
     /// (:261-:298), or its own Modify after that Insert (:221-:258), and exactly one Commit came after it. `true` flags the
     /// run with the assumption.
-    pub(super) fn stale_delete_one_commit(&self, rec: &Rec, i: usize) -> bool {
+    pub(super) fn stale_delete_one_commit(&self, t: &TableDef, rec: &Rec, i: usize) -> bool {
         let r = rec.borrow();
         let Value::BigInteger(mine) = r.fields[i] else {
             return false;
@@ -165,11 +166,15 @@ impl Session {
                 && !o.lock_only
                 && !o.from_find
                 && o.read_by == ReadBy::NoRead
-                && !o.renamed
         });
         let own_insert_or_modify = r.version_entry.0.as_ref().is_some_and(|e| {
             e.via == VersionVia::Own
+                && e.inserted_here
+                && !e.fields_replaced
                 && !e.deleted
+                && same_key(&e.source.key, &t.primary_key(&r.fields))
+                && e.source.company == r.company
+                && e.source.tests == self.pages.test_methods_started
                 && e.source.version == mine
                 && matches!(e.source.how, VersionHow::OwnInsert | VersionHow::OwnModify)
         });
@@ -181,9 +186,11 @@ impl Session {
         measured
     }
 
-    /// The delete hooks of a `stale_delete_one_commit` Delete ran: refuse if they did what no cell has them do. The
-    /// measured ones log, raise, or delete rows of another table (StaleDeleteTriggers.al:221-:298); one that commits,
-    /// locks, rolls back, writes the table or changes the buffer's version may let BC's Delete answer otherwise.
+    /// The delete hooks of a `stale_delete_one_commit` Delete ran: refuse if they did what may let BC's Delete answer
+    /// otherwise: a Commit, a lock, a rollback, a write of this table, a write the runtime does not note, or a change of
+    /// the buffer's version. A write of another table is served: the error that follows rolls it back with the hook's
+    /// DeleteAll (StaleDeleteTriggers.al:221-:298), a chain of measured steps: the trigger's write, and the rollback of an
+    /// Insert when an error leaves the statement (corpus:"LT CU Commit Tests"/Commit_InOnInsertTrigger `rows` `[]`).
     pub(super) fn stale_delete_hooks_left_the_row(
         &mut self,
         t: &TableDef,
@@ -200,12 +207,17 @@ impl Session {
             && self.tx.open.writes.iter().all(|w| w.table != t.object)
             && matches!(rec.borrow().fields[i], Value::BigInteger(v) if v == mine);
         if !untouched {
-            return unsupported(format!(
-                "a Delete through a stale {} buffer, with triggers or events: not pinned",
-                t.name
-            ));
+            return Self::stale_delete_hooks_unpinned(t);
         }
         Ok(())
+    }
+
+    /// The refusal of a stale Delete whose triggers or events no cell covers.
+    pub(super) fn stale_delete_hooks_unpinned<T>(t: &TableDef) -> Result<T, Signal> {
+        unsupported(format!(
+            "a Delete through a stale {} buffer, with triggers or events: not pinned",
+            t.name
+        ))
     }
 
     /// Whether the open transaction holds a lock of a locking ReadIsolation read.

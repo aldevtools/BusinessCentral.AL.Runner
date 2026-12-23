@@ -1047,6 +1047,7 @@ impl VersionEntry {
             failed_insert_before_copy: false,
             deleted: false,
             fields_replaced: false,
+            inserted_here: false,
             carried_from: None,
         }))
     }
@@ -1062,6 +1063,7 @@ impl VersionEntry {
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
             fields_replaced: h.fields_replaced,
+            inserted_here: false,
             carried_from: Some(h.via),
         }))
     }
@@ -1100,6 +1102,9 @@ pub struct HeldVersion {
     /// Another record's fields replaced the buffer's since it got the version, by a writer that keeps the version
     /// (al-vm `Session::note_fields_from_other_record`: RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter, TransferFields; a copy keeps it).
     pub fields_replaced: bool,
+    /// The buffer's own Insert put the row there, and only its own Modifies stamped the version since. No copy has it
+    /// (`carried`). Read only by al-vm `stale_delete_one_commit`.
+    pub inserted_here: bool,
     /// The copy that this copy was made from held the version by this way (`None`: the version's own variable).
     pub carried_from: Option<VersionVia>,
 }
@@ -1228,9 +1233,6 @@ pub struct RowOrigin {
     /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
     /// (al-vm `records/xrec_buffer_cells.rs`).
     pub read_at: Option<WriteLogMark>,
-    /// The variable's own Rename moved the origin to the row version it gave (al-vm `origin_after_rename`), also after a
-    /// later own Modify. Read only by `stale_delete_one_commit`, whose probe renames nothing.
-    pub renamed: bool,
 }
 
 /// A position in the open transaction's write log (al-vm `OpenTx::writes`), with how many transactions had ended then: the
@@ -1278,7 +1280,6 @@ impl PartialEq for RowOrigin {
             from_find,
             read_by: _,
             read_at: _,
-            renamed: _,
         } = *self;
         (
             own_write,
@@ -1315,7 +1316,6 @@ impl RowOrigin {
             from_find: false,
             read_by: ReadBy::NoRead,
             read_at: None,
-            renamed: false,
         }
     }
 }
