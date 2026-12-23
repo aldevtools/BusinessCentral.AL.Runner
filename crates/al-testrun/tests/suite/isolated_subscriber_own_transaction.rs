@@ -95,7 +95,7 @@ codeunit 50795 "OT Tests"
     [Test] [TransactionModel(TransactionModel::None)] procedure KN1() begin Check('KN1', ': 1 20 30'); end;
     [Test] [TransactionModel(TransactionModel::None)] procedure N5() begin Check('N5', 'fails: 1'); end;
     [Test] [TransactionModel(TransactionModel::None)] procedure KN5() begin Check('KN5', ': 1 20'); end;
-    // The TryFunction's result is used: the try refuses the subscriber's write, as outside a test under None (corpus PR 2514, T5).
+    // The TryFunction's result is used: the try refuses the subscriber's write, (corpus PR 2514, T6).
     [Test] [TransactionModel(TransactionModel::None)]
     procedure TryN5()
     var
