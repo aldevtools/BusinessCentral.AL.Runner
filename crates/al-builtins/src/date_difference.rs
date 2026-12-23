@@ -3,6 +3,7 @@
 //! the difference of two Dates or DateTimes with an undefined side or a closing date, for
 //! `ops::arith`.
 
+use crate::install_clock::{Kind, note_difference};
 use crate::native::{Signal, closing_date_operation, date_invalid};
 use crate::value::Value;
 
@@ -14,10 +15,17 @@ pub(crate) fn undefined_date_difference(a: i32, b: i32) -> Result<Value, Signal>
     date_invalid()
 }
 
+/// `a - b` of two defined Times, in milliseconds.
+pub(crate) fn time_difference(a: i64, b: i64) -> Value {
+    note_difference(Kind::Time, a, b);
+    Value::Integer((a - b) as i32)
+}
+
 /// DateTime - DateTime is a Duration in milliseconds (corpus:"Test DateTime Contracts"/Duration_OneDayIs86400000Milliseconds, corpus:"Test DateTime Contracts"/DateTime_Plus_Duration_AdvancesTime, corpus:"Test DateTime Contracts"/DateTime_Minus_DateTime_GivesDuration). 0DT - 0DT is a 0 Duration;
 /// one undefined side raises DateInvalid (corpus:"LT Y62 Undefined Date": DateTimeSub_BothUndefined,
 /// DateTimeSub_OneUndefined_AndDefinedPair, corpus:"LT Y62 Undefined Date"/DateTimeSub_BothUndefined, corpus:"LT Y62 Undefined Date"/DateTimeSub_OneUndefined_AndDefinedPair).
 pub(crate) fn datetime_difference(a: i64, b: i64) -> Result<Value, Signal> {
+    note_difference(Kind::DateTime, a, b);
     if a > 0 && b > 0 {
         return Ok(Value::Duration(a - b));
     }

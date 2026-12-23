@@ -29,7 +29,7 @@ use al_builtins::value::{RtType, Value};
 use reader::Column;
 
 const SYSTEM_FIELD_BASE: u32 = 2_000_000_000;
-const SYSTEM_ID: u32 = 2_000_000_000;
+pub(crate) const SYSTEM_ID: u32 = 2_000_000_000;
 
 fn refuse<T>(what: impl Into<al_builtins::refusal::Refusal>) -> Result<T, Signal> {
     Err(Signal::unsupported(what))
@@ -132,6 +132,16 @@ impl Session {
             }
         }
         Ok(Value::Null)
+    }
+
+    /// Whether a data file of the app of table `object` holds the row with the SystemId `id`: the load gives a row the SystemId
+    /// of the file, and it stays the row's own through every Modify and Rename.
+    pub(crate) fn is_package_row(&self, object: usize, id: &[u8; 16]) -> bool {
+        let o = &self.engine.program.objects[object];
+        self.engine.program.apps[o.app as usize]
+            .package_data_files
+            .iter()
+            .any(|(_, bytes)| reader::header_table(bytes) == o.id && bytes.windows(16).any(|w| w == id))
     }
 
     /// The field positions in file order: the primary key fields, then the other stored enabled fields in declaration order.

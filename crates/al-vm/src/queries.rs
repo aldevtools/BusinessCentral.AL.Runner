@@ -1117,6 +1117,12 @@ impl Session {
 
     /// The rows of query `def` read from the store (`query_rows`).
     fn query_rows_read(&mut self, def: &ir::Query, runtime: &[(usize, FilterExpr)]) -> Result<Vec<QueryRow>, Signal> {
+        for (i, item) in def.items.iter().enumerate() {
+            if let Some(t) = self.engine.tables[item.table].clone() {
+                let columns = def.columns.iter().filter(|c| c.item == i).filter_map(|c| c.field);
+                self.mark_created_read(&t, columns);
+            }
+        }
         let plan = self.query_plan(def, runtime)?;
         // The joined rows: one row of each dataitem's table.
         let mut joined: Vec<JoinedRow> = Vec::new();

@@ -118,7 +118,7 @@ fn the_other_two_fields_of_the_same_rows_stay_refused() {
 }
 
 #[test]
-fn created_at_stays_refused_when_a_routine_adds_a_row_in_another_way() {
+fn created_at_is_served_for_every_insert_form() {
     for other in [
         "R.Insert();",
         "if R.Insert(false) then;",
@@ -129,7 +129,7 @@ fn created_at_stays_refused_when_a_routine_adds_a_row_in_another_way() {
         "Ref.Open(50300); Ref.Field(1).Value := R.Id; if Ref.Insert() then;",
     ] {
         for (first, second) in [(other, CHECKED), (CHECKED, other)] {
-            refused(&with(first, second, "", "RunOrder"), "SystemCreatedAt");
+            passes_marked(&with(first, second, "", "RunOrder"));
         }
     }
 }
@@ -152,7 +152,7 @@ codeunit 50304 "Pair"
 
 /// The per-database part has one routine, so its own rows have a known order, but it adds its row with a plain Insert.
 #[test]
-fn created_at_stays_refused_when_the_other_part_adds_a_row_in_another_way() {
+fn created_at_is_served_when_the_other_part_adds_a_row_with_a_plain_insert() {
     let database = r#"
 codeunit 50305 "Database"
 {
@@ -160,14 +160,14 @@ codeunit 50305 "Database"
     trigger OnInstallAppPerDatabase() var R: Record "Row"; begin R.Id := 4; R.Insert(); end;
 }
 "#;
-    refused(&with(CHECKED, CHECKED, database, "RunOrder"), "SystemCreatedAt");
+    passes_marked(&with(CHECKED, CHECKED, database, "RunOrder"));
 }
 
 /// Every install session that runs while the app is installed runs its Company Triggers and login subscribers, those of
 /// later apps included, so such a table can hold rows of other sessions (issue 11009:
 /// corpus-pr2395:"LT IC Install CCT Tests"/InstallSession_CanCreateTask_InSubscribers).
 #[test]
-fn created_at_stays_refused_for_a_table_a_company_open_or_login_subscriber_writes() {
+fn created_at_is_served_for_a_table_a_company_open_or_login_subscriber_writes() {
     let system = r#"
 codeunit 150 "System Initialization"
 {
@@ -209,7 +209,7 @@ codeunit 50308 "Opens"
                 "RunOrder",
             )
         };
-        refused(&run("Row"), "SystemCreatedAt");
+        passes_marked(&run("Row"));
         passes_marked(&run("Source"));
     }
 }

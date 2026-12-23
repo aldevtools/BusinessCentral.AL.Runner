@@ -241,7 +241,7 @@ const HIGHEST_PROBED_ID: u32 = 99_999;
 /// pinned (every pin has one routine per codeunit and event). The earlier contradiction,
 /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, is SystemRowVersion of buffered plain Inserts (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts),
 /// not the run order.
-pub(crate) fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
+fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
     if a.0 == b.0 {
         return Order::Unknown;
     }
@@ -252,9 +252,48 @@ pub(crate) fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) 
     }
 }
 
+/// What the order of routine `i` of one part to every other one says of the SystemCreatedAt of the rows it adds: BC stamps
+/// a row at the call that adds it, in every insert form (corpus PR 2614), so the stamps follow the run order.
+fn created_order(
+    lowered: &Lowered,
+    routines: &[(usize, usize)],
+    i: usize,
+    unordered: &dyn Fn(usize, usize) -> String,
+) -> Result<BTreeSet<Assumption>, String> {
+    let mut assumed = BTreeSet::new();
+    for j in (0..routines.len()).filter(|&j| j != i) {
+        match order_of(lowered, routines[i], routines[j]) {
+            Order::Pinned => {}
+            Order::Assumed(a) => {
+                assumed.insert(a);
+            }
+            Order::Unknown => return Err(unordered(i, j)),
+        }
+    }
+    Ok(assumed)
+}
+
+/// Adds what one routine that writes table `t` says of its order (`InstallFacts::row_order`): one unknown order is enough.
+fn add_row_order(
+    map: &mut std::collections::HashMap<usize, al_vm::InstallRowOrder>,
+    t: u32,
+    why: &str,
+    created: &Result<BTreeSet<Assumption>, String>,
+) {
+    let known = map.entry(t as usize).or_insert_with(|| al_vm::InstallRowOrder {
+        why: why.to_string(),
+        created_at: Ok(BTreeSet::new()),
+    });
+    match (&mut known.created_at, created) {
+        (Ok(ids), Ok(more)) => ids.extend(more),
+        (Ok(_), Err(why)) => known.created_at = Err(why.clone()),
+        (Err(_), _) => {}
+    }
+}
+
 /// What is known of the order of two install routines.
 #[derive(Clone, Copy)]
-pub(crate) enum Order {
+enum Order {
     /// The corpus pins it.
     Pinned,
     /// It rests on an unprobed assumption.
@@ -296,9 +335,6 @@ pub fn facts_of(
             .map(|(oi, _)| oi)
             .collect();
     }
-    let add = |map: &mut std::collections::HashMap<usize, String>, t: u32, why: String| {
-        map.entry(t as usize).or_insert(why);
-    };
     if !dependency {
         assume_under_test_company_triggers(lowered, events, order, None, &mut out);
     }
@@ -320,7 +356,6 @@ pub fn facts_of(
                         part.label()
                     )
                 };
-                crate::install_created::add(lowered, routines, &closures, &order, &mut out);
                 if routines.len() < 2 {
                     continue;
                 }
@@ -333,9 +368,10 @@ pub fn facts_of(
                     routines.len(),
                     part.label()
                 );
-                for c in &closures {
+                for (i, c) in closures.iter().enumerate() {
+                    let created = created_order(lowered, routines, i, &order);
                     for &t in &c.written {
-                        add(&mut out.row_order, t, rows.clone());
+                        add_row_order(&mut out.row_order, t, &rows, &created);
                     }
                 }
                 for (i, c) in closures.iter().enumerate() {
@@ -390,7 +426,6 @@ pub fn facts_of(
             }
         }
     }
-    crate::install_created::refuse_company_open_tables(lowered, events, &mut out);
     out
 }
 
@@ -586,13 +621,14 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: Metho
     let objs = &lowered.program.objects;
     let name = |t: usize| objs.get(t).map_or_else(String::new, |o| o.name.clone());
     let d = facts_of(lowered, events, true, order);
+    let orders = |f: &InstallFacts| f.row_order.iter().map(|(t, o)| (*t, o.why.clone())).collect();
     for (what, map) in [
-        ("unknown", &f.unknown),
-        ("row order", &f.row_order),
-        ("dependency apps, not applied: unknown", &d.unknown),
-        ("dependency apps, not applied: row order", &d.row_order),
+        ("unknown", f.unknown.clone()),
+        ("row order", orders(f)),
+        ("dependency apps, not applied: unknown", d.unknown.clone()),
+        ("dependency apps, not applied: row order", orders(&d)),
     ] {
-        let mut rows: Vec<(String, &String)> = map.iter().map(|(t, w)| (name(*t), w)).collect();
+        let mut rows: Vec<(String, String)> = map.into_iter().map(|(t, w)| (name(t), w)).collect();
         rows.sort();
         eprintln!("install facts: {} tables {what}", rows.len());
         for (t, w) in rows {

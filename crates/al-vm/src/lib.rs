@@ -373,6 +373,16 @@ pub struct Engine {
     pub install_facts: std::sync::OnceLock<InstallFacts>,
 }
 
+/// What is known of the order of the install rows of one table (`InstallFacts::row_order`).
+#[derive(Debug, Clone)]
+pub struct InstallRowOrder {
+    /// Why SystemRowVersion and SystemModifiedAt are refused.
+    pub why: String,
+    /// The assumptions the order of the SystemCreatedAt values rests on besides `install-row-created-at`, or why the run
+    /// order of the routines that write the table is not known.
+    pub created_at: Result<std::collections::BTreeSet<al_builtins::assumptions::Assumption>, String>,
+}
+
 /// The tables whose install rows a test may not read (ADR-046), found from the static closures of the install routines.
 #[derive(Debug, Default, Clone)]
 pub struct InstallFacts {
@@ -386,14 +396,8 @@ pub struct InstallFacts {
     pub under_test_tables: std::collections::HashSet<usize>,
     /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
     /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused, `SystemCreatedAt` only where `created_at` says so.
-    pub row_order: std::collections::HashMap<usize, String>,
-    /// Every table install code of an app under test writes -> the assumptions a read of `SystemCreatedAt` of such a row
-    /// relies on, or why it is refused (al-testrun `install_created.rs`). Only the tables of `row_order` are looked up.
-    pub created_at: std::collections::HashMap<
-        usize,
-        Result<std::collections::BTreeSet<al_builtins::assumptions::Assumption>, String>,
-    >,
+    /// install code wrote is refused, `SystemCreatedAt` only where [`InstallRowOrder::created_at`] says so.
+    pub row_order: std::collections::HashMap<usize, InstallRowOrder>,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
     /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
     /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install

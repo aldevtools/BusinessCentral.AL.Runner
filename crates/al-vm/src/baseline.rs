@@ -25,6 +25,8 @@ pub struct Baseline {
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
+    /// The instants the install code ran at (al-builtins `install_clock.rs`).
+    install_window: al_builtins::install_clock::InstallWindow,
     /// The workspace app's own install codeunits ran once, before this capture (the runner does it once per run, as
     /// publishing an app does, not once per test codeunit): those that could not run.
     /// `None`: they did not run here; each test codeunit's session runs them, or starts from what one run of them in a
@@ -158,6 +160,9 @@ impl Baseline {
         put_i64(&mut out, self.next_row_version);
         put_i64(&mut out, self.committed_row_version);
         put_i64(&mut out, self.last_stamp);
+        put_i64(&mut out, self.install_window.from);
+        put_i64(&mut out, self.install_window.to);
+        put_i64(&mut out, self.install_window.lead);
         fn sorted<K: Ord + Clone, V: Clone>(m: &std::collections::HashMap<K, V>) -> Vec<(K, V)> {
             let mut v: Vec<(K, V)> = m.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -282,6 +287,12 @@ impl Baseline {
         let next_row_version = r.i64()?;
         let committed_row_version = r.i64()?;
         let last_stamp = r.i64()?;
+        let install_window = al_builtins::install_clock::InstallWindow {
+            from: r.i64()?,
+            to: r.i64()?,
+            lead: r.i64()?,
+            running: false,
+        };
         let mut autoinc = std::collections::HashMap::new();
         for _ in 0..r.u32()? {
             let company = r.str()?;
@@ -375,6 +386,7 @@ impl Baseline {
             isolated_storage,
             sequences,
             last_stamp,
+            install_window,
             workspace_installs,
             company_built,
             // Not part of the bytes (see the field).
@@ -481,6 +493,7 @@ impl Session {
             isolated_storage: self.isolated_storage.clone(),
             sequences: self.sequences.clone(),
             last_stamp: self.last_stamp,
+            install_window: al_builtins::install_clock::window(),
             workspace_installs: None,
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
@@ -711,6 +724,7 @@ impl Session {
         self.sequences_changed.clear();
         self.clear_tx_changes();
         self.clear_unmeasured();
+        al_builtins::install_clock::set_window(b.install_window);
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
         // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":

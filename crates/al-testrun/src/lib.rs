@@ -32,7 +32,6 @@ pub mod host;
 pub mod impact_static;
 pub mod impact_trace;
 pub mod install;
-pub(crate) mod install_created;
 pub mod install_orders;
 mod install_ranks;
 mod install_reach;

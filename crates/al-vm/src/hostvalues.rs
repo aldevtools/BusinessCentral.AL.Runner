@@ -58,13 +58,23 @@ impl Session {
         if on == self.install_scope {
             return;
         }
-        let by = if on { -INSTALL_LEAD_MS } else { INSTALL_LEAD_MS };
+        let kept = &self.events.event_stats.install_lead_ms;
+        let now = self.now_millis();
+        let value = |ms: i64| (unix_epoch_day() - 1) * MS_PER_DAY + ms + 1;
+        // Not before midnight: install code sees the day of the tests, also on the real clock.
+        let lead = if on {
+            INSTALL_LEAD_MS.min(now.rem_euclid(MS_PER_DAY))
+        } else {
+            kept.get()
+        };
+        kept.set(if on { lead } else { 0 });
+        let by = if on { -lead } else { lead };
+        match on {
+            true => al_builtins::install_clock::begin(value(now + by), lead),
+            false => al_builtins::install_clock::end(value(now.max(self.last_stamp))),
+        }
         self.waited_ms += by;
         self.last_stamp += by;
-        self.events
-            .event_stats
-            .install_lead_ms
-            .set(if on { INSTALL_LEAD_MS } else { 0 });
     }
 
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.
