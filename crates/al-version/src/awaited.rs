@@ -9,8 +9,8 @@
 //!
 //! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `http_probe_1424_measured`.
 
-use crate::inherit::{resolve, resolve_for, Key, Resolved, Span};
 use crate::Target;
+use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
 
 /// Where a target stands to the versions one probe measured alone, all with the same answer: `Some` measured, or inheriting
 /// the nearest measured version at or below it (the oldest when it is older than all); `None` with no target, which main
