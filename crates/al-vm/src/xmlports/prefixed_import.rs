@@ -2,9 +2,9 @@
 //! document, which fail whatever the document, and how a schema error names a prefixed element. Entry: `layout`, then
 //! `Session::xp_import_prefixed`.
 //!
-//! The layouts are the ports of corpus PR 1859 (tests/al-language/xmlports/import/XpPrefixedImport.al, xmlports 71778 to
-//! 71790, and XpPrefixedImportWhole.al, xmlports 74154 to 74170; measured on BC 27.5, 28.5 and 29.0), served through the
-//! assumption `xmlport-prefixed-import` until a bump pins the files. A root text element and a table element with a prefix
+//! The layouts are the ports of tests/al-language/xmlports/import/XpPrefixedImport.al (xmlports 71778 to 71790) and
+//! XpPrefixedImportWhole.al (74154 to 74170), measured on BC 27.5, 28.5 and 29.0 and served through the assumption
+//! `xmlport-prefixed-import` while corpus PRs 2263 and 2281 are open. A root text element and a table element with a prefix
 //! and field elements without one is pinned (xmlports/import/XpTNamespaces.al:44-97, :231 Import_PrefixedAsExported).
 //! Every other port, and every document `Session::xp_import_prefixed` does not take, keeps the rules of `import_xml.rs`.
 //!

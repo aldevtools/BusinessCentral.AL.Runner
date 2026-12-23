@@ -1,0 +1,20 @@
+# Corpus "LT XpW Import" (BC 27.5, 28.5 and 29.0): Error_After_GoodRecords, RowErrors_AfterGoodRow_SubscriberCount,
+# Document_WrongChild_And_Incomplete, Error_Forms_Asserterror_And_Variable, FieldsOnly_ChildNaming_Positions.
+# The port keeps its assumption while corpus PRs 2263 and 2281 are open.
+NB XP Tests::Broken_EndOfFile_AfterThreeRows	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_EndOfFile_InRow_AfterFirstField	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_RootEndTag_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_UndeclaredPrefix_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_EarlierRowBadValue	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_EarlierRowDuplicateKey	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_WithXmlDeclaration	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_BreakInTrigger	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_QuitInTrigger	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Field_Attribute_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Field_Element_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Field_Attribute_FirstFieldOptional	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::EmptyRow_SelfClosed_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::FieldsOnly_RootInPortPrefix	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Empty_StrictPort	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_NameCut_InRow_AfterFirstField	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::FieldsOnly_RowRebindsPrefix_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)

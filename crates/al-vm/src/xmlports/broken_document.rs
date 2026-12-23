@@ -32,15 +32,15 @@ fn measured(xp: &ir::XmlPort, tree: &BrokenTree) -> bool {
     let Some(fields) = one_prefix_fields(xp) else {
         return false;
     };
-    let elements = |e: &Elem| -> Option<Vec<Elem>> {
+    fn elements(e: &Elem) -> Option<Vec<&Elem>> {
         e.children
             .iter()
             .map(|c| match c {
-                Node::Elem(e) => Some(e.clone()),
+                Node::Elem(e) => Some(e),
                 Node::Text(_) => None,
             })
             .collect()
-    };
+    }
     // The fields of a row in the port's order and spelling, as far as the row goes.
     let row_fields = |row: &Elem| -> Option<usize> {
         let held = elements(row)?;
@@ -61,7 +61,7 @@ fn measured(xp: &ir::XmlPort, tree: &BrokenTree) -> bool {
         (1, BreakKind::EndOfFile | BreakKind::EndTag | BreakKind::UndeclaredPrefix) => true,
         (2, BreakKind::EndOfFile | BreakKind::EndOfFileInName) => rows
             .pop()
-            .is_some_and(|row| row_fields(&row) == Some(1) && fields.len() > 1),
+            .is_some_and(|row| row_fields(row) == Some(1) && fields.len() > 1),
         _ => false,
     };
     at_break
@@ -79,9 +79,14 @@ impl Session {
     pub(super) fn xp_empty_source_first(&mut self, inst: &Inst, schema: &Schema) -> bool {
         let xp = schema.xp();
         let first = !inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_IMPORTED);
-        first
+        let empty = first
             && one_prefix_fields(xp).is_some()
-            && self.xp_read_source_bytes(inst, xp).is_ok_and(|bytes| bytes.is_empty())
+            && self.xp_read_source_bytes(inst, xp).is_ok_and(|bytes| bytes.is_empty());
+        if empty {
+            // The ports of that layout are served through the assumption, like every other import into them.
+            assume(Assumption::XmlportPrefixedImport);
+        }
+        empty
     }
 
     /// The import of a document that is not well-formed, `None` when it is not `measured`. It never succeeds: an import that a
