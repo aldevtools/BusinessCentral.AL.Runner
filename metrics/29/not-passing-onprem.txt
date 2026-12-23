@@ -43,7 +43,6 @@
 61229 Y40_PowerBIDefaultSelection_TypedRecord
 61232 P109_GetUrl_Overload1_ClientTypes_Errors
 61232 P109_GetUrl_Overload2_Record
-61232 P109_GetUrl_Overload3_ClosedRecordRef
 61232 P109_GetUrl_Overload4_RecordRefLayout
 61233 P109_GetDocumentUrl_Unknown
 61234 InsertAndModify_SidUniqueness
