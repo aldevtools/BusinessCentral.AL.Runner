@@ -11,7 +11,7 @@ NR Tests::Delete_MissingRow	ASSUMED error-text-procedure-result,inherent-permiss
 NR Tests::FieldRefCalcSum_NoRow	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NR Tests::FindLast_NoRow	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NR Tests::FindSet_NoRow	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
-NR Tests::Insert_Denied_InTry	ASSUMED error-text-procedure-result (corpus PR 2487)
+NR Tests::Insert_Denied_InTry	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NR Tests::Insert_Denied_OtherCompany	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NR Tests::Insert_ExistingKey	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NR Tests::Insert_LetterOnPageCaller	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
