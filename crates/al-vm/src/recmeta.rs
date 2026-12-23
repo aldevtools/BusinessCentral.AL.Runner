@@ -1172,6 +1172,7 @@ impl Session {
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
+        d.holds_own_insert = s.holds_own_insert;
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
@@ -1685,7 +1686,10 @@ impl Session {
                 updates.push((i, v));
             }
         }
+        // With the key, the source's row version comes over (above), and what a find from the buffer starts at with it.
+        let own_insert = init_pk && src_table == t.object as usize && src.borrow().holds_own_insert;
         let mut r = rec.borrow_mut();
+        r.holds_own_insert |= own_insert;
         let same_table = src_table == t.object as usize;
         crate::platform::relation_field_no_readers::transferred(
             &engine,

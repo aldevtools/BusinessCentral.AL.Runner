@@ -57,6 +57,7 @@ impl Session {
                 from: first - 1,
                 to,
                 insert_value_read: (measured, rv.sent_by, first == last, read) == (true, SentBy::Modify, true, true),
+                alone: first == last,
                 committed_at: 0,
             });
         }
@@ -73,7 +74,8 @@ impl Session {
         }
     }
 
-    /// Keeps the Record buffer `rec` whose Insert into `table` handed out the row version of an entry of `pending_inserts` that
+    /// Marks the Record buffer `rec` as one that holds its own Insert (`RecordState::holds_own_insert`, until a row is read
+    /// into it), and keeps a buffer whose Insert into `table` handed out the row version of an entry of `pending_inserts` that
     /// holds that one row (`note_write`; `RowVersionTx::insert_buffers`).
     pub(crate) fn note_row_version_buffer(
         &mut self,
@@ -81,6 +83,7 @@ impl Session {
         table: u32,
         company: &Option<String>,
     ) {
+        rec.borrow_mut().holds_own_insert = true;
         let rv = &mut self.tx.open.row_versions;
         let one = rv
             .pending_inserts
@@ -221,6 +224,7 @@ impl Session {
         t: &TableDef,
         r: &RecordState,
         method: RecordOp,
+        find_form: Option<&str>,
     ) -> Result<(), Signal> {
         if r.temporary || matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields) {
             return Ok(());
@@ -231,7 +235,9 @@ impl Session {
             .get(r.key)
             .is_some_and(|k| k.iter().any(|&p| self.shows_row_version(t, p)));
         if (filtered || sorted) && self.holds_restamped(cx, t, false)? {
-            if self.committed_find_served(cx, t, r)? {
+            let positional = method == RecordOp::Next
+                || (method == RecordOp::Find && !matches!(find_form, Some("-" | "+")));
+            if self.committed_find_served(cx, t, r, sorted && positional)? {
                 assume(Assumption::RestampedCommittedFind);
                 return Ok(());
             }
@@ -262,10 +268,32 @@ impl Session {
     /// keep the refusal). This runtime's answer is BC's when every restamped row the table holds is committed, every filter on
     /// SystemRowVersion answers the same for every version of each row's span (`constant_on`), and a sort on the row version
     /// has no row that is not restamped in any span to be ordered against.
-    fn committed_find_served(&self, cx: &AccessContext, t: &TableDef, r: &RecordState) -> Result<bool, Signal> {
+    ///
+    /// `from_buffer`: the find starts at the buffer's place in a key sorted on the row version (Next, Find with a form other
+    /// than "-" and "+"). A buffer that holds its own Insert starts at another place on BC when the Insert was not sent alone
+    /// (above every row of its send), so it is served only for a row sent alone (the same PR, and RowVersionCommittedRestampedMany.al).
+    fn committed_find_served(
+        &self,
+        cx: &AccessContext,
+        t: &TableDef,
+        r: &RecordState,
+        from_buffer: bool,
+    ) -> Result<bool, Signal> {
         let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
             return Ok(false);
         };
+        if from_buffer && r.holds_own_insert {
+            let Some(&Value::BigInteger(v)) = r.fields.get(version) else {
+                return Ok(false);
+            };
+            let mut own = self
+                .restamped_rows
+                .iter()
+                .filter(|x| x.table == t.object && x.from < v && v <= x.to);
+            if !own.next().is_some_and(|x| x.alone) {
+                return Ok(false);
+            }
+        }
         let rows = self.all_rows(cx, t)?;
         let versions: Vec<i64> = rows
             .iter()

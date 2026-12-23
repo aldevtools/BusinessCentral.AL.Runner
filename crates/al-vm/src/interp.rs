@@ -2057,6 +2057,7 @@ impl Session {
                         let row_origin = src.borrow().row_origin;
                         let row_source = self.row_source_carried(src);
                         let failed_insert_id = src.borrow().failed_insert_id;
+                        let holds_own_insert = src.borrow().holds_own_insert;
                         let entry = src
                             .borrow()
                             .version_entry
@@ -2069,6 +2070,7 @@ impl Session {
                         d.row_source = row_source;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;
+                        d.holds_own_insert = holds_own_insert;
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);

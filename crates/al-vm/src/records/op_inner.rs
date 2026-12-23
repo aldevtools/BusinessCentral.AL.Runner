@@ -421,7 +421,7 @@ impl Session {
                 sends,
                 self.measured_send_read(method, find_form, &rec.borrow()),
             );
-            self.restamped_find(&cx, &t, &rec.borrow(), method)?;
+            self.restamped_find(&cx, &t, &rec.borrow(), method, find_form)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
             // not: a Get, Find('='), IsEmpty, Count, Next or CalcFields under UpdLock or RepeatableRead set in an earlier

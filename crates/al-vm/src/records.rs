@@ -1887,6 +1887,7 @@ impl Session {
         let via_find = find_how.is_some();
         // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
         rec.borrow_mut().failed_insert_id = false;
+        rec.borrow_mut().holds_own_insert = false;
         let fresh = rec.borrow().load.buffer.is_none();
         let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
