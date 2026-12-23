@@ -187,4 +187,16 @@ codeunit 79910 "NSF Tests"
         Check('call', Host.Sub.PartNote.Value(), 'note');
         Check('log call', Logged(), '');
     end;
+
+    [Test]
+    procedure CardContent_HostOnOpenPage()
+    var
+        Host: TestPage "NSF Card OnOpen";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Logged(), '');
+    end;
 }

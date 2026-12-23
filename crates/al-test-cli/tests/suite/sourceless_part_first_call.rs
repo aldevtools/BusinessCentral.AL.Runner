@@ -14,7 +14,7 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/fix-11180-sourcele
 #[test]
 fn a_sourceless_part_first_call_saves_nothing_or_is_refused() {
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}"), "NSF Tests");
-    assert_eq!(outcomes.len(), 13, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 14, "{outcomes:?}");
     for (name, outcome, marks) in outcomes {
         let measured = name.ends_with("_Value") || name.ends_with("_Visible");
         if name.contains("OpenNew") {
