@@ -7,9 +7,10 @@
 //! and committed. An asserterror of an `Error` with a literal text after a Record write undoes the step at once, also in a
 //! test that passes (RE :892, RE2 :976, RE5 :1224, DE :2487); with nothing reached since the step the asserterror keeps it
 //! (RE3 :1059, RE4 :1142). Every other shape refuses the later calls on the sequence (`refuse_unmeasured_sequence`); the
-//! runner's own rollbacks only end the noted changes. Entry points: `note_tx_change` (by `sessionops.rs`),
+//! runner's own rollbacks only end the noted changes. Where PR 1573 does not answer, the wider cells of corpus PRs 2065 and
+//! 2429 do (`later_read_step_fate`, assumption `later-codeunit-sequences`). Entry points: `note_tx_change` (by `sessionops.rs`),
 //! `note_rollback_by` (by `trapped_error_rollback`), `rollback_failed_run`, `rollback_failed_commit`, `settle_tx_changes` (by `note_tx_end`),
-//! `clear_tx_changes`.
+//! `note_restarts_rolled_back`, `clear_tx_changes`.
 
 use super::{CommitBy, Interval, Key, TxPointKind};
 use crate::sessionops::Sequence;
@@ -40,6 +41,8 @@ pub(crate) struct TxChange {
     repeated: bool,
     /// The NumberSequence calls since, by method and sequence ([`Session::note_sequence_call`]).
     calls_after: Vec<(&'static str, Key)>,
+    /// One of those calls was a Next made after the transaction had reached a table ([`Interval::of`]).
+    next_after_reach: bool,
 }
 
 /// What rolls back the open transaction inside a run ([`Session::note_rollback_by`]).
@@ -95,15 +98,30 @@ impl Session {
                 new_in_tx,
                 repeated,
                 calls_after: Vec::new(),
+                next_after_reach: false,
             },
         );
     }
 
     /// AL code called NumberSequence `method` on `key`: noted on every Restart and Delete of the open transaction.
     pub(crate) fn note_sequence_call(&mut self, method: &'static str, key: &Key) {
+        // Noted ahead of the call, so a step that fails counts too.
+        if !matches!(method, "Exists" | "Current") {
+            let restart = method == "Restart";
+            *self.access_notes.only_restarted.entry(key.clone()).or_insert(restart) &= restart;
+        }
+        let now = self.data_access();
         for c in self.access_notes.tx_changes.values_mut() {
+            c.next_after_reach |= method == "Next" && Interval::of(&c.access, &now) != Interval::Untouched;
             c.calls_after.push((method, key.clone()));
         }
+    }
+
+    /// A rollback ran: no sequence noted so far is one the tests only restarted ([`Session::carry_numbers_taken`]). Called
+    /// by every rollback end: [`Session::settle_tx_changes`] and `transactions.rs` `undo_isolated_subscriber`.
+    pub(crate) fn note_restarts_rolled_back(&mut self) {
+        let restarted = self.access_notes.only_restarted.values_mut();
+        restarted.for_each(|only| *only = false);
     }
 
     /// The next rollback is one inside a run, by `by` (read by [`Session::settle_tx_changes`]).
@@ -134,6 +152,9 @@ impl Session {
     /// on every changed or held sequence. The runner's own rollbacks (no [`Session::note_rollback_by`]) only end the notes.
     pub(crate) fn settle_tx_changes(&mut self, commit: bool) {
         let by = self.access_notes.rollback_by.take();
+        if !commit {
+            self.note_restarts_rolled_back();
+        }
         let changes = std::mem::take(&mut self.access_notes.tx_changes);
         let notes = &mut self.access_notes;
         let (Some(by), false) = (by, commit) else {
@@ -147,18 +168,29 @@ impl Session {
         // Each cell restarts or deletes one sequence.
         let sole = keys.len() == 1;
         for key in keys {
-            let fate = changes
-                .get(&key)
-                .filter(|_| sole)
-                .and_then(|c| self.measured_step_fate(&key, c, by));
-            match fate {
+            let change = changes.get(&key).filter(|_| sole);
+            let in_test = change.and_then(|c| self.measured_step_fate(&key, c, by));
+            // The cells that also read the sequence in the rest of the step's test and in a later test codeunit.
+            let read_later = match in_test {
+                Some(_) => None,
+                None => change.and_then(|c| self.later_read_step_fate(&key, c, by)),
+            };
+            match in_test.or(read_later) {
                 Some(Fate::Keep) => {
                     self.access_notes.held.insert(key.clone());
+                    if let Some(c) = self.sequences_changed.get_mut(&key) {
+                        c.kept_by_rollback = read_later.is_some();
+                    }
                 }
                 Some(Fate::Undo) => {
                     self.access_notes.held.remove(&key);
-                    if changes.get(&key).map(|c| c.step) == Some(SequenceStep::Delete) {
+                    // DE measures an undone Delete only in a test that then fails; the later cells pass too.
+                    if in_test.is_some() && changes.get(&key).map(|c| c.step) == Some(SequenceStep::Delete) {
                         self.access_notes.deletes_undone.push(key.clone());
+                    }
+                    // An Insert after the Delete is undone with it.
+                    if read_later.is_some() {
+                        self.access_notes.inserted_at.remove(&key);
                     }
                     if let Some(c) = self.sequences_changed.remove(&key) {
                         self.sequences.insert(key.clone(), c.before);
@@ -174,10 +206,18 @@ impl Session {
                         key.1
                     );
                     self.refuse_unmeasured_sequence(&key, why);
+                    if let Some(c) = self.sequences_changed.get_mut(&key) {
+                        c.kept_by_rollback = false;
+                    }
                     continue;
                 }
             }
-            // No cell reads the sequence in the step's test after the asserterror.
+            if read_later.is_some() {
+                self.later_codeunit_sequences.insert(key.clone());
+                self.assume_sequence(&key, Assumption::LaterCodeunitSequences);
+                continue;
+            }
+            // No cell of PR 1573 reads the sequence in the step's test after the asserterror.
             let why = format!(
                 "number sequence '{}' was restarted or deleted, then an asserterror rolled back: corpus PR 1573 measures \
                  the sequence only in a later test, not in the rest of the test that took the step",
@@ -231,6 +271,57 @@ impl Session {
         }
     }
 
+    /// The shapes of corpus PRs 2065 (SeqRestartRollback.al) and 2429 (SeqLaterCodeunitCodeunit.al), measured on every
+    /// supported major under runner 130450 (assumption `later-codeunit-sequences`): an asserterror of an `Error` with a
+    /// literal text after one Restart, Delete, or Delete and Insert of a sequence, CompanyWide or not, with any Exists,
+    /// Current and Next of it since, each Next before any table is reached (R1, D3, O5 take it before the write; cell N1
+    /// of corpus PR 2458 takes one after it, measured by that PR's CI on every supported major: the shape stays refused as
+    /// on main). A Record write between the step and the asserterror undoes it; with nothing reached it is
+    /// kept. A sequence an earlier Disabled codeunit's test method inserted and committed (`access_notes.from_tests`) is
+    /// taken the same way (corpus-pr2549:"NSQD Reader"), so the gate does not read that set. Every fact is read by equality.
+    fn later_read_step_fate(&self, key: &Key, c: &TxChange, by: RollbackBy) -> Option<Fate> {
+        let notes = &self.access_notes;
+        let log = notes.tx_log.as_deref()?;
+        let measured_run =
+            by == RollbackBy::AssertError { literal: true } && notes.measured && self.tx_model == TxModel::AutoCommit;
+        let one_step = c.new_in_tx
+            && !c.repeated
+            && (key.0.is_empty() || key.0 == *self.cx.company)
+            && c.at == Some(log.len())
+            && self.sequence_unmarked(key);
+        if !(measured_run && one_step && began_after_earlier_write(log)) {
+            return None;
+        }
+        // Delete and Insert (D3, D4, O4, O5): the Insert is the first call after the Delete.
+        let inserted = c.calls_after.first().is_some_and(|(m, _)| *m == "Insert");
+        let reads = &c.calls_after[usize::from(inserted)..];
+        let measured_calls = reads
+            .iter()
+            .all(|(m, k)| k == key && ["Exists", "Current", "Next"].contains(m));
+        let exists = self.sequences.contains_key(key);
+        let shape = match c.step {
+            SequenceStep::Restart => !inserted && !notes.inserted_at.contains_key(key),
+            SequenceStep::Delete => {
+                inserted == exists
+                    && inserted == notes.inserted_at.contains_key(key)
+                    && (!inserted || c.calls_after[0].1 == *key)
+            }
+        };
+        if !(measured_calls && shape && !c.next_after_reach) {
+            return None;
+        }
+        let (last, now) = (log.last()?, self.data_access());
+        let untouched = Interval::of(&last.access, &c.access) == Interval::Untouched;
+        if !(untouched && (last.access.page_calls, c.access.page_calls) == (now.page_calls, now.page_calls)) {
+            return None;
+        }
+        match Interval::of(&c.access, &now) {
+            Interval::RecordWrite => Some(Fate::Undo),
+            Interval::Untouched => Some(Fate::Keep),
+            _ => None,
+        }
+    }
+
     /// The Deletes an asserterror undid since the last call: DE measures them only in a test that fails after the
     /// asserterror (al-testrun `isolation::after_test` refuses them after a test that passes).
     pub fn take_deletes_undone(&mut self) -> Vec<Key> {
@@ -242,6 +333,7 @@ impl Session {
         self.access_notes.deletes_undone.clear();
         self.access_notes.tx_changes.clear();
         self.access_notes.held.clear();
+        self.access_notes.inserts_open.clear();
         self.access_notes.rollback_by = None;
         self.end_body_refusals();
     }

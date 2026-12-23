@@ -2,6 +2,7 @@
 //! connection name, used through the default connection (corpus:"LT Y16 CRM Connection Ops"
 //! corpus:"LT Y16 CRM Connection Ops", codeunit 98620, BC 27.5/28.5/29.0; corpus:"Test Database TableConn CRM"/Record_Insert_CrmTable_TestConnection_AssignsGuidPk).
 
+use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -12,7 +13,73 @@ table 60292 \"ALT CRM Trig\" { TableType = CRM;
     fields { field(1; Id; Guid) { } field(2; Name; Text[100]) { } }
     keys { key(PK; Id) { } }
     trigger OnInsert() begin Name := 'trig'; end; }
+table 60293 \"ALT CRM Order\" { TableType = CRM;
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Guid) { } }
+    keys { key(PK; B) { } } }
 codeunit 50100 C {
+    [TryFunction] local procedure TryGetTable(ByVariant: Boolean; var Ref: RecordRef)
+    var O: Record \"ALT CRM Order\"; V: Variant;
+    begin
+        if ByVariant then begin V := O; Ref.GetTable(V); end else Ref.GetTable(O);
+    end;
+    local procedure GetTableOrder(ByVariant: Boolean): Text
+    var Ref: RecordRef; I: Integer; R: Text;
+    begin
+        if not TryGetTable(ByVariant, Ref) then exit(GetLastErrorText() + '|' + GetLastErrorCode());
+        for I := 1 to Ref.FieldCount() do R += Format(Ref.FieldIndex(I).Number()) + ';';
+        exit(R);
+    end;
+    procedure GetTableNoConnection(): Text begin Cleanup(); exit(GetTableOrder(false)); end;
+    [TryFunction] local procedure TryAssign(var V: Variant) var O: Record \"ALT CRM Order\"; begin V := O; end;
+    local procedure Assigned(): Text
+    var V: Variant; R: Text;
+    begin
+        if TryAssign(V) then R := 'assigned' else R := GetLastErrorText() + '|' + GetLastErrorCode();
+        exit(R + ' ' + Format(V.IsRecord()));
+    end;
+    procedure VariantNoConnection(): Text begin Cleanup(); exit(Assigned()); end;
+    procedure VariantNotDefault(): Text
+    begin
+        Cleanup(); RegisterTableConnection(TableConnectionType::CRM, 'TEST', '@@test@@');
+        exit(Assigned());
+    end;
+    var Ran: Boolean; Held: Variant;
+    local procedure Take(V: Variant) begin Ran := true; end;
+    [TryFunction] local procedure TryPass() var O: Record \"ALT CRM Order\"; begin Take(O); end;
+    local procedure Passed(): Text
+    var R: Text;
+    begin
+        Ran := false;
+        if TryPass() then R := 'passed' else R := GetLastErrorText() + '|' + GetLastErrorCode();
+        exit(R + ' ' + Format(Ran));
+    end;
+    procedure ByValueNoConnection(): Text begin Cleanup(); exit(Passed()); end;
+    procedure ByValueTestConnection(): Text begin Cleanup(); Reg(); exit(Passed()); end;
+    procedure ByValueTemporary(): Text
+    var O: Record \"ALT CRM Order\" temporary;
+    begin
+        Cleanup(); Ran := false; Take(O); exit(Format(Ran));
+    end;
+    [TryFunction] local procedure TryAssignGlobal() var O: Record \"ALT CRM Order\"; begin Held := O; end;
+    procedure GlobalNoConnection(): Text
+    begin
+        Cleanup(); if TryAssignGlobal() then exit('assigned'); exit(GetLastErrorText() + '|' + GetLastErrorCode());
+    end;
+    procedure AfterUnregister(): Text
+    var O: Record \"ALT CRM Order\"; V: Variant; Ref: RecordRef;
+    begin
+        Cleanup(); Reg(); V := O; Cleanup();
+        asserterror Ref.GetTable(V);
+        exit(GetLastErrorText() + '|' + GetLastErrorCode());
+    end;
+    procedure VariantTestConnection(): Text begin Cleanup(); Reg(); exit(Assigned() + ' ' + GetTableOrder(true)); end;
+    procedure GetTableTestConnection(): Text begin Cleanup(); Reg(); exit(GetTableOrder(false)); end;
+    procedure GetTableTemporary(): Text
+    var O: Record \"ALT CRM Order\" temporary; Ref: RecordRef;
+    begin
+        Cleanup(); Ref.GetTable(O);
+        exit(Format(Ref.FieldIndex(1).Number()));
+    end;
     local procedure Cleanup()
     begin
         if HasTableConnection(TableConnectionType::CRM, 'TEST') then UnregisterTableConnection(TableConnectionType::CRM, 'TEST');
@@ -229,4 +296,61 @@ fn an_unpinned_method_on_a_crm_table_is_refused() {
 #[test]
 fn rows_after_a_rollback_are_refused() {
     refused("RowsAfterRollback", "rollback");
+}
+
+// Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection_RaisesArgument and _GetTableTestConnection: RecordRef.GetTable of a
+// plain record is a use of it, so it needs the default connection; with one, FieldIndex gives the key first (al-runner issue 10886).
+#[test]
+fn get_table_needs_the_default_connection() {
+    assert_eq!(text("GetTableNoConnection"), MUST_REGISTER);
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
+    assert_eq!(text("GetTableTestConnection"), "2;3;1;");
+    assert_eq!(text("GetTableTemporary"), "2");
+}
+
+// Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_VariantGetTable*: the assignment of a plain record to a Variant is a use of the
+// record too. Without the default connection it raises, and the Variant stays unassigned.
+#[test]
+fn a_variant_takes_the_record_only_with_the_default_connection() {
+    for cell in ["VariantNoConnection", "VariantNotDefault"] {
+        assert_eq!(text(cell), format!("{MUST_REGISTER} No"), "{cell}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection),
+            "{cell}"
+        );
+    }
+    assert_eq!(text("VariantTestConnection"), "assigned Yes 2;3;1;");
+}
+
+// Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_VariantByValueNoConnection_RaisesArgumentBeforeCallee: a local record handed to
+// a by-value Variant parameter needs the default connection, before the called procedure runs. A Variant that holds a record already is not
+// measured there: it goes on as on main, without a flag.
+#[test]
+fn a_by_value_variant_parameter_takes_the_record_only_with_the_default_connection() {
+    assert_eq!(text("ByValueNoConnection"), format!("{MUST_REGISTER} No"));
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
+    for cell in ["ByValueTestConnection", "ByValueTemporary"] {
+        let expected = if cell == "ByValueTestConnection" {
+            "passed Yes"
+        } else {
+            "Yes"
+        };
+        assert_eq!(text(cell), expected, "{cell}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection),
+            "{cell}"
+        );
+    }
+}
+
+// The same PR, Order_TableTypeCRM_GlobalVariantAssignNoConnection_RaisesArgument and _VariantGetTableAfterUnregister_RaisesArgument.
+#[test]
+fn a_global_variant_and_a_variant_filled_before_the_unregister_raise() {
+    for cell in ["GlobalNoConnection", "AfterUnregister"] {
+        assert_eq!(text(cell), MUST_REGISTER, "{cell}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection),
+            "{cell}"
+        );
+    }
 }

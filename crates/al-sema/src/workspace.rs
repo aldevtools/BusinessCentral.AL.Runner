@@ -20,9 +20,11 @@ use std::sync::OnceLock;
 mod dump;
 mod implied_use;
 mod moved_tables;
+mod package_path;
 pub(crate) mod stored;
 mod subscriber_publisher;
 
+use package_path::package_entry_path;
 use stored::GivenFile;
 pub use stored::{StoredFile, StoredWorkspace};
 
@@ -978,6 +980,17 @@ impl Workspace {
         self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
     }
 
+    /// The app id and source path of object `o`, in the form BC orders the keys of one app's table extensions by: the
+    /// path as the package stores it ([`package_entry_path`]), upper-cased, compared byte by byte (assumption
+    /// `table-extension-key-order`).
+    pub fn key_order_path(&self, o: usize) -> (String, String) {
+        let file = &self.files[self.objects[o].file];
+        (
+            self.apps[file.app].id.clone(),
+            package_entry_path(&file.path.replace('\\', "/")).to_ascii_uppercase(),
+        )
+    }
+
     /// The extensions of object `i`, in object order.
     pub fn extensions_of(&self, i: usize) -> &[usize] {
         self.ext_of.get(&i).map_or(&[], Vec::as_slice)
@@ -1267,7 +1280,7 @@ impl Workspace {
     }
 
     /// Whether object `i` takes part in the compile: not a dependency's, or not left out by `restrict_to`.
-    fn in_compile(&self, i: usize) -> bool {
+    pub(crate) fn in_compile(&self, i: usize) -> bool {
         match self.compiled.get() {
             Some(c) => c[i] || self.kinds[self.objects[i].app] != AppKind::Dependency,
             None => true,

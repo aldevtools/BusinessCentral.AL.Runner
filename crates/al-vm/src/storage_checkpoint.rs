@@ -136,7 +136,7 @@ fn plain_at(checkpoint: &HashMap<Key, (String, bool, bool)>, slot: &Key) -> bool
         .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false))
 }
 
-fn loose(scope: &str, name: &str) -> Key {
+pub(crate) fn loose(scope: &str, name: &str) -> Key {
     (scope.to_string(), name.trim_end_matches(' ').to_lowercase())
 }
 
@@ -711,6 +711,15 @@ impl Session {
             runner_log,
             ..Unmeasured::default()
         };
+        self.mark_later_codeunit_sequences();
+    }
+
+    /// What the number sequence rule decided for the sequences this session holds (`restore_baseline`): every call on
+    /// them passes through assumption `later-codeunit-sequences`, in the codeunit's OnRun and in its tests.
+    pub(crate) fn mark_later_codeunit_sequences(&mut self) {
+        for k in self.later_codeunit_sequences.clone() {
+            self.assume_sequence(&k, Assumption::LaterCodeunitSequences);
+        }
     }
 
     /// Refuses an `IsolatedStorage` call on `key` in `scope` that an earlier test of the codeunit left unmeasured.
@@ -757,6 +766,9 @@ impl Session {
         }
         for a in self.unmeasured.assumed.get(&key).into_iter().flatten() {
             assume(*a);
+        }
+        if self.access_notes.from_tests.contains(&key) {
+            assume(Assumption::DisabledTestSequenceNextCodeunit);
         }
         Ok(())
     }

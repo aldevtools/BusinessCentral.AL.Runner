@@ -43,6 +43,29 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
+/// after the filtered ones (al-vm `records/insert_delete_xrec.rs` `row_view_cleared`, assumption `xrec-insert-delete-call`,
+/// corpus PR 2478, open): it does on the 28 series, minor 5, and on the 29 series, minor 0. On the 27 series, minor 5, the
+/// statement ends after that row, which no cell of the al-runner neighbor app describes further: major 27 keeps main's
+/// refusal. Any other major, and no target, serve it.
+pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major != 27)
+}
+
+/// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
+/// (code `Evaluate:Argument`): `false` on 27, which raises `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` with
+/// code `Argument`, `true` on 28 and 29 (open corpus PR 2531,
+/// tests/al-language/recordref-fieldref/fieldref/FieldRefMediaWrittenForms.al `AssertEvaluate`). A major the probe did not
+/// measure inherits the nearest one ([`resolve_for`]).
+pub fn fieldref_media_variant_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
 /// emptied it and left it hidden (corpus:"PG6 HJ Journal Shape", the `#if BC29PLUS` guards of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose,
@@ -100,6 +123,19 @@ pub fn system_table_reads_measured(target: Option<&Target>) -> Option<Resolved<(
 /// al-vm `storage_checkpoint/runner_rollback.rs`).
 pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
+/// Whether a word given to `RecordRef.Rename` for an Integer key field raises the Evaluate error (code Evaluate:Format):
+/// `true` on 28 and 29; on 27 it raises `The type NavInteger is unknown.` (code NotSupportedType). Open corpus PR 2462,
+/// errors/last-error/LTExRaiseSitesExcludeFlag.al `RecRefRename_text_for_integer`, the `#if BC28PLUS` guard (al-vm
+/// `recordref_rename_value`).
+pub fn recordref_rename_text_into_integer_evaluates(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
@@ -287,6 +323,28 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
     (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
 }
 
+/// Whether the cells of corpus PR 2399 (tests/al-language/session-system/background-session/BgSessionRollback.al BR03 to BR06),
+/// corpus PR 2405 (BgSessionBoundaries.al S01 to S17) and corpus PR 2471 (BgSessionMatrix.al and BgSessionRecordLink.al;
+/// al-runner issue 10993) are measured on the target's major: what a background session that fails leaves of its writes (all
+/// of them since its last Commit are rolled back, for the kinds of write the cells run; what it committed stays), the same on
+/// BC 28.5 and 29.0. BC 27 has no reading of its own (its corpus harness refuses StartSession in a test): it inherits the row of
+/// 28 and its passes are flagged `version-inherits-nearest-measured` ([`measured_on`], al-vm `bgsession.rs`); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
+pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
+/// Whether an allowed request to `https://127.0.0.1:1` fails with `ConnectionError`: measured on Windows on 29 only, answered
+/// "Allow Once" at the outbound-request prompt (al-runner issue 10323, 29.0.54011.56057). `false` on 27 and 28, where no run
+/// measured it and the runner keeps its earlier answer without asking the prompt (assumption `http-outbound-prompt`).
+pub fn prompt_allow_connection_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -294,6 +352,19 @@ mod tests {
 
     fn target(v: &str) -> Target {
         Target::for_bc(crate::BcVersion::parse(v).unwrap())
+    }
+
+    #[test]
+    fn a_variant_into_a_media_field_raises_the_evaluate_error_from_28() {
+        let at = |v: &str| {
+            let r = fieldref_media_variant_evaluate_error(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (false, false));
+        assert_eq!(at("28.5"), (true, false));
+        assert_eq!(at("29.0"), (true, false));
+        assert_eq!(at("30.0"), (true, true));
+        assert!(fieldref_media_variant_evaluate_error(None).value);
     }
 
     #[test]

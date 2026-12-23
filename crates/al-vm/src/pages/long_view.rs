@@ -99,9 +99,7 @@ impl Session {
                 let mut s = st.borrow_mut();
                 s.window.eof = true;
                 s.window.whole = true;
-                if s.open_read_on == super::state::OpenReadOn::OneBlock {
-                    s.open_read_on = super::state::OpenReadOn::ToTheEnd;
-                }
+                s.note_read_to_end();
                 return Ok((new_rows, true));
             }
             let key = self.row_key(&rec)?;

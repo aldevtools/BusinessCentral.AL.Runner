@@ -61,29 +61,22 @@ fn five_argument_service_forms() {
     assert_eq!(get("CodeunitObject"), Outcome::Pass);
     // A List page with an open RecordRef is measured (corpus:"SS UrlSvc Record Tests"/ClientCases).
     assert_eq!(get("ListPageRecordRef"), Outcome::Pass);
-    // An API page or a Card page, and a codeunit id no app has: not measured (corpus:page:"SS UrlSvc List" is a List
-    // page, corpus:"SS UrlSvc Record Tests"/ClientCases an existing codeunit).
-    for name in [
-        "Temporary",
-        "OtherTable",
-        "Report",
-        "ApiPageApi",
-        "ApiPageODataV4",
-        "CardPage",
-        "UnknownCodeunit",
-        // A codeunit is measured with a Record only (corpus:"SS UrlSvc Record Tests"/ClientCases), not with a RecordRef.
-        "CodeunitRecordRef",
-    ] {
+    // A Record variable of any stored table, against a page of any type, an API page, or an id no object has: the empty text
+    // (corpus PR 2540, "GU7586 Record Cells": the object is never read, 2147483647 and the own tables).
+    for name in ["OtherTable", "ApiPageApi", "ApiPageODataV4", "UnknownCodeunit"] {
+        assert_eq!(get(name), Outcome::Pass, "{name}");
+    }
+    // A temporary record and a RecordRef for a codeunit are not measured (a codeunit is measured with a Record only,
+    // corpus:"SS UrlSvc Record Tests"/ClientCases).
+    for name in ["Temporary", "CodeunitRecordRef"] {
         match get(name) {
             Outcome::NotRun(why) => assert!(why.contains("this object type or argument list"), "{name}: {why}"),
             other => panic!("{name}: {other:?}"),
         }
     }
-    // A RecordRef that is not open: its error is pinned for ClientType::Web only (corpus:"LT P109 GetUrl"/TryClosed, corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
-    match get("ClosedRecordRef") {
-        Outcome::NotRun(why) => assert!(why.contains("RecordRef that is not open"), "{why}"),
-        other => panic!("ClosedRecordRef: {other:?}"),
-    }
+    // A RecordRef that is not open gives the empty text for the 11 client types, ODataV4 too (assumption `geturl-closed-recordref`; cells
+    // `Closed_5Args_SOAP_To_Api` of tests/al-language-https-geturl-shapes-a and `LT SO Closed RecordRef`, corpus PR 2402; the Web error: corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
+    assert_eq!(get("ClosedRecordRef"), Outcome::Pass);
     match get("PublishedSeedPage") {
         Outcome::NotRun(why) => assert!(why.contains("published as a web service"), "{why}"),
         other => panic!("PublishedSeedPage: {other:?}"),

@@ -50,7 +50,7 @@ mod sequence_tx;
 mod storage_kind;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
+pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
 pub use test_runner_host::effective_test_permissions;
@@ -63,6 +63,7 @@ mod ctx;
 mod debug;
 mod exec;
 mod interp;
+mod isolated_commit;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
@@ -76,12 +77,14 @@ pub use exec::{disassemble as exec_disassemble, report as exec_report};
 pub use faultsite::FaultFrame;
 pub(crate) use interp::constant;
 #[doc(hidden)]
+pub use platform::objects::{listed_facts, metadata_fact};
 pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
 pub use profile::frame_name as profile_frame_name;
 pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
+pub use profile_ops::{FieldName, OpFilter, OpStat};
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
@@ -113,8 +116,10 @@ mod errorcollect;
 pub mod events;
 mod ext_validate_order;
 mod faultsite;
+mod field_error_flag;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_media_text;
 mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
@@ -127,6 +132,7 @@ mod globaltriggers;
 pub mod group1_sessions;
 mod hostvalues;
 mod http;
+mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
@@ -156,6 +162,7 @@ mod permission_triggers;
 mod permissions;
 mod platform;
 mod profile;
+mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
@@ -179,6 +186,7 @@ mod relations;
 mod rename;
 mod rename_blank_key;
 mod rename_short_field;
+mod rename_value;
 mod report_handler_unshown;
 mod report_layout_export;
 mod report_layout_streams;
@@ -187,6 +195,7 @@ pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
+mod key_enabled;
 pub(crate) mod missing_object;
 mod report_save;
 mod reports;
@@ -223,6 +232,7 @@ mod transactions;
 mod translations;
 mod ui;
 mod unopened_refs;
+mod used_try_name;
 mod user_account_keys;
 mod user_email;
 mod user_password;
@@ -984,6 +994,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
+    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
+    pub(crate) background_unmeasured: bool,
+    /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
+    pub(crate) background_measured_at: u64,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -995,6 +1009,9 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
+    /// The sequences whose calls in a later codeunit pass through assumption `later-codeunit-sequences`: those of the
+    /// baseline the session started from and those `later_read_step_fate` answered (`Baseline::later_codeunit_sequences`).
+    pub(crate) later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1098,6 +1115,8 @@ pub struct Session {
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
     pub(crate) validate_sites: Vec<crate::records::ValidateRun>,
+    /// The (Rec, xRec) pairs that have one view (`records/xrec_view_to_rec.rs`).
+    pub(crate) shared_views: crate::records::SharedViews,
     /// The insert, modify and delete triggers running now, innermost last (`records/running_call_xrec.rs` `WriteTriggerRun`).
     pub(crate) write_trigger_runs: Vec<crate::records::WriteTriggerRun>,
     /// The table procedures that run on a record by a plain call (no operation of the record called them), innermost
@@ -1497,6 +1516,13 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
+/// The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
+fn too_many_registers(routine: &str) -> Signal {
+    Signal::unsupported(format!(
+        "routine `{routine}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them"
+    ))
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1618,6 +1644,7 @@ impl Session {
             validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
+            shared_views: Default::default(),
             write_trigger_runs: Vec::new(),
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
@@ -1667,11 +1694,14 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
+            background_unmeasured: false,
+            background_measured_at: 0,
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             demo_written: Default::default(),
             gl_setup_written: false,
             setup_caption_read_early: false,
@@ -2519,6 +2549,7 @@ impl Session {
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
             blob_transfer::Argument::measured_call(engine.program.objects[object].kind, r, measured_event);
+        let mut entry = Ok(());
         for (i, a) in args.drain(..).enumerate().take(r.params) {
             // No arm below is for these pairs, and the last one hands them back unchanged.
             if passed_unchanged(&a, &r.locals[i].ty) {
@@ -2526,6 +2557,7 @@ impl Session {
                 continue;
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
+            entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
             let argument =
                 blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
@@ -2691,6 +2723,7 @@ impl Session {
         engine.events.apps.mark_called(object, routine, r);
         self.call_stack.push(CallFrame {
             event: false,
+            subscriber,
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
@@ -2707,7 +2740,9 @@ impl Session {
             Form::Captured => engine.exec.captured_chunk(&engine.program, object, routine),
             Form::Debug => engine.exec.debug_chunk(&engine.program, object, routine),
         };
-        let mut outcome = if let Some(chunk) = chunk {
+        let mut outcome = if entry.is_err() {
+            entry
+        } else if let Some(chunk) = chunk {
             if exec::counting() {
                 exec::STATS
                     .bytecode_calls
@@ -2718,12 +2753,9 @@ impl Session {
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
             self.run_chunk(chunk, &mut frame)
         } else {
-            // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
-            Err(Signal::unsupported(format!(
-                "routine `{}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them",
-                r.name
-            )))
+            Err(too_many_registers(&r.name))
         };
+        outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {
             self.cap_leave_frame(&outcome);
         }
@@ -2899,6 +2931,8 @@ pub(crate) struct CallFrame {
     /// An event publisher's frame (`dispatch::publish`): shown as `(Event)` at the line of the
     /// routine's `end`, whatever `pos` says.
     pub(crate) event: bool,
+    /// An event runs the routine as its subscriber (not a plain call of the procedure).
+    pub(crate) subscriber: bool,
     pub(crate) routine: usize,
     /// `Program::positions` id of the current statement; `NO_POS` before the first one.
     pub(crate) pos: u32,

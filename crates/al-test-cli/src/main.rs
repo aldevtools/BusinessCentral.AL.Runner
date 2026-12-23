@@ -1095,6 +1095,8 @@ fn run_version(
     render_note: &mut not_passing::RenderNote,
 ) -> Result<(VersionRun, Option<runtime::KeptCompile>), String> {
     let mut kept_out = None;
+    // The pass's job sets the public base addresses (or none): the passes run one after the other on this thread.
+    al_test_cli::host::set_public_base_urls(pass.settings.public_base_urls.clone());
     let r = run_version_inner(
         args,
         root,
@@ -1528,7 +1530,7 @@ fn run_version_inner(
     if !pass.main {
         all_cases.clear();
     }
-    // When real BC ran each test codeunit: the run clock of a codeunit starts there, so what the oracle recorded from
+    // When real BC ran each test codeunit: the run clock of a codeunit starts on that day, so what the oracle recorded from
     // `Today` is what the run sees.
     let mut clocks = oracle::parse_clocks(&junit_text).map_err(|e| format!("{}: {e}", junit_path.display()))?;
     // The other test apps: each against its own oracle, pinned like the main one (ADR-007).

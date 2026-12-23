@@ -366,11 +366,11 @@ impl Lowerer<'_> {
     }
 
     /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant, then the
-    /// value of `FieldRef.Value(X)` with its `receiver` ([`Self::fieldref_value_written_id`]).
+    /// value of `FieldRef.Value(X)` or `FieldRef.Validate(X)` with its `receiver` ([`Self::fieldref_written_id`]).
     fn typed_argument_id(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> Option<&'static str> {
         self.record_id_argument_id(id, args)
             .or_else(|| self.variant_argument_id(id, args))
-            .or_else(|| (id == "FieldRef.Value#1").then(|| self.fieldref_value_written_id(receiver, args.first()))?)
+            .or_else(|| self.fieldref_written_id(id, receiver, args.first()))
     }
 
     /// The id of the implementation for a call whose argument is written as a Variant, where BC treats it apart.
@@ -395,8 +395,40 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by how the
-    /// write is written (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
+    /// The id for a write of `value` through `FieldRef.Value#1` (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`)
+    /// or `FieldRef.Validate#1` (`FR.Validate(X)`, and `FR.Validate := X`, which lowers as the call: `is_assign_call`) by how
+    /// the value is written, `None` for a written form no rule reads. A `FieldRef.Value()`
+    /// call is told apart first (BC reads it as the value of its field, although it types like a Variant), then a Variant, then
+    /// a Text, Code or Label (al-vm `fieldref_media_text`); an Integer named alone goes to [`Self::fieldref_value_written_id`].
+    pub(super) fn fieldref_written_id(
+        &self,
+        id: &str,
+        receiver: Option<&SyntaxNode>,
+        value: Option<&SyntaxNode>,
+    ) -> Option<&'static str> {
+        let setter = match id {
+            "FieldRef.Value#1" => true,
+            "FieldRef.Validate#1" => false,
+            _ => return None,
+        };
+        let mut written = value?.clone();
+        while written.kind() == SyntaxKind::ParenExpr {
+            written = written.children().next()?;
+        }
+        let ids = if self.is_fieldref_value(&written) {
+            ["FieldRef.ValueFieldRefValue#1", "FieldRef.ValidateFieldRefValue#1"]
+        } else {
+            match self.ty_of(&written) {
+                Ty::Variant => ["FieldRef.ValueVariant#1", "FieldRef.ValidateVariant#1"],
+                Ty::Text(_) | Ty::Code(_) | Ty::Label => ["FieldRef.ValueText#1", "FieldRef.ValidateText#1"],
+                _ if setter => return self.fieldref_value_written_id(receiver, value),
+                _ => return None,
+            }
+        };
+        Some(ids[usize::from(!setter)])
+    }
+
+    /// The id for the `FieldRef.Value#1` setter of an Integer written as such (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
     /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
     ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
     ///   FvcIntegerIntoDateRecordStates.al:39-47),
@@ -780,18 +812,8 @@ impl Lowerer<'_> {
                         .to_string()
                 } else if id == "Dialog.Error#2" && args.first().is_some_and(|a| a.kind() != SyntaxKind::Literal) {
                     self.error_variant_id(args)
-                } else if id.starts_with("ErrorInfo.Create#")
-                    && args.len() == 1
-                    && matches!(
-                        self.error_text_form(&args[0]),
-                        al_builtins::native::ErrorTextForm::Literal
-                    )
-                {
-                    // The form of the message is what `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)` answers
-                    // by (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
-                    "ErrorInfo.CreateLiteral#1".to_string()
-                } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
-                    self.field_error_variant_id(&id, args)
+                } else if let Some(form_id) = self.error_text_variant_id(&id, args) {
+                    form_id
                 } else if let Some(typed_id) = self.typed_argument_id(&id, receiver_node.as_ref(), args) {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
@@ -1350,6 +1372,24 @@ impl Lowerer<'_> {
             ErrorTextForm::Other => "Dialog.ErrorNotLiteral#1",
         }
         .to_string()
+    }
+
+    /// The catalog id of a call whose `GetLastErrorText(true)` depends on how its text is written, other than `Error`.
+    fn error_text_variant_id(&self, id: &str, args: &[SyntaxNode]) -> Option<String> {
+        use al_builtins::native::ErrorTextForm;
+        let literal = || matches!(self.error_text_form(&args[0]), ErrorTextForm::Literal);
+        if id.starts_with("ErrorInfo.Create#") && matches!(args.len(), 1 | 2) && literal() {
+            // The form of the message is what `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)` answers by
+            // (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
+            Some("ErrorInfo.CreateLiteral#1".to_string())
+        } else if matches!(id, "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
+            Some(self.field_error_variant_id(id, args))
+        } else if id.starts_with("FieldRef.FieldError#") && args.len() == 1 && literal() {
+            // Only a literal is measured on a FieldRef (corpus-pr2462:"LT EXI FieldError Info"/FieldRefForms).
+            Some("FieldRef.FieldErrorLiteral#1".to_string())
+        } else {
+            None
+        }
     }
 
     /// The catalog id of `FieldError(Field, Text)`: as for `Error`, the flag's text depends on how the text is written.

@@ -1,14 +1,14 @@
 //! A part without a source table whose procedure, called from its host, runs `CurrPage.Update` (al-runner issue 10340,
 //! `pages::part_kept_view` → `pages::no_source_part_pins`). The runner panicked reading the part's Rec, and the panic stopped
-//! every later test in its codeunit. The neighbor app (tests/neighbors/10340-sourceless-part-kept-view) holds the reporter's
+//! every later test in its codeunit. The neighbor app (10340-sourceless-part-kept-view of runner PR 10371) holds the reporter's
 //! repro under other names: it runs under assumption `sourceless-part-own-update`, line for line. One change to its pages,
 //! or a route the reporter did not measure, is refused, and the tests after a refused one still run.
 
 use al_builtins::assumptions::Assumption::SourcelessPartOwnUpdate as A;
 use al_testrun::Outcome;
 
-const PAGES: &str = include_str!("../../../../tests/neighbors/10340-sourceless-part-kept-view/src/Pages.al");
-const TESTS: &str = include_str!("../../../../tests/neighbors/10340-sourceless-part-kept-view/src/Tests.al");
+const PAGES: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/Pages.al");
+const TESTS: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/Tests.al");
 
 /// The codeunit of the neighbor app that runs the reporter's test.
 const REPORTER: &str = "NSP Action Update";

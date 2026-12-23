@@ -693,6 +693,9 @@ pub struct RecordState {
     /// The table is `TableType = CRM`: any use needs a registered table connection
     /// (corpus:"Probe Crm No Connection").
     pub crm: bool,
+    /// The record of a CRM table was used with its connection, or is a copy of one that was: moving it and writing its fields need no
+    /// connection any more (al-vm `crm.rs`).
+    pub crm_opened: bool,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
     pub filters: crate::filter_set::FilterSet,
@@ -758,6 +761,10 @@ pub struct RecordState {
     /// This variable inserted its row since the last `Init` or `Clear`: a `CalcFields` of a Blob that finds the row gone
     /// (rolled back) empties the Blob (corpus:"LT PnE Record Misc"/TestField_Blob).
     pub inserted: bool,
+    /// The variable's Insert wrote what the buffer holds, and no row was read into it since. Unlike `inserted`, a read ends
+    /// it, and `:=`, `Copy`, RecordRef.SetTable and every clone carry it. Read only by al-vm `records/restamped.rs`
+    /// `committed_find_served`.
+    pub holds_own_insert: bool,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
@@ -1389,6 +1396,32 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
+    /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
+    pub fn take_buffer(&mut self, src: &RecordState) {
+        self.fields = src.fields.clone();
+        self.take_buffer_marks(src);
+    }
+
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`).
+    pub fn take_buffer_marks(&mut self, src: &RecordState) {
+        self.holds_own_insert = src.holds_own_insert;
+    }
+
+    /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
+    pub fn copy_buffer(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+        if !std::ptr::eq(dst, src) {
+            dst.borrow_mut().take_buffer(&src.borrow());
+        }
+    }
+
+    /// `take_buffer_marks` between two record variables, which may be one and the same (`CurrPage.GetRecord(Rec)`).
+    pub fn copy_buffer_marks(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+        if !std::ptr::eq(dst, src) {
+            dst.borrow_mut().take_buffer_marks(&src.borrow());
+        }
+    }
+
     /// Takes the record's filters off as a write of them (`Page.SetSelectionFilter` into a record, Rec of a list page included).
     pub fn clear_filters(&mut self) {
         self.filters.clear();
@@ -1813,17 +1846,37 @@ pub enum HeaderKind {
     Default,
 }
 
+/// One header name of a [`HeaderBag`], with its values in order.
+#[derive(Debug, Clone)]
+pub struct Header {
+    pub name: String,
+    pub values: Vec<String>,
+    /// Some value was added as `SecretText`, which makes the name secret as a whole: only `ContainsSecret`,
+    /// `GetSecretValues` and `Keys` see it (`http::headers`).
+    pub secret: bool,
+    /// Some value was added as text.
+    pub plain: bool,
+    /// The reads of this entry that rest on http-secret-header-names because of the content write that made it.
+    pub unpinned: UnpinnedReads,
+}
+
+/// See [`Header::unpinned`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum UnpinnedReads {
+    #[default]
+    None,
+    /// `WriteFrom(SecretText)` set it: every read but `Contains`, which corpus:"LT P97 Content Secret" pins.
+    Values,
+    /// `WriteFrom(InStream)` left a secret entry standing: every read.
+    All,
+}
+
 /// The headers of a request, response, content or client: names with the casing they were first added with,
-/// each with its values in order. Secret values (added as `SecretText`) are kept apart.
+/// in first-add order, plain and secret ones in one list.
 #[derive(Debug, Default)]
 pub struct HeaderBag {
     pub kind: HeaderKind,
-    pub items: Vec<(String, Vec<String>)>,
-    pub secret: Vec<(String, Vec<String>)>,
-    /// The headers of a content written from a SecretText: they list one header that is not the Content-Type, which no test
-    /// names (corpus:"LT P97 Content Secret"/Secret_Content_Headers `keys` 1, `has_type` No). Reading
-    /// the list, or a header other than the Content-Type, is refused.
-    pub unnamed_secret_header: bool,
+    pub items: Vec<Header>,
     /// `HttpRequestMessage.SetCookie` wrote the `Cookie` header of these request headers (http::request_cookies).
     pub set_cookies: bool,
     /// Something other than the measured calls changed this collection: Add of a text value, TryAddWithoutValidation,
@@ -1832,6 +1885,24 @@ pub struct HeaderBag {
     /// `HttpHeaders.Contains('')` is measured only on collections without it (`http::headers::contains_empty_measured`).
     /// Nothing clears it: a collection keeps it while it lives.
     pub edited: bool,
+}
+
+impl Header {
+    /// An entry whose values were all added as text, or all as SecretText.
+    pub fn new(name: String, values: Vec<String>, secret: bool) -> Header {
+        Header {
+            name,
+            values,
+            secret,
+            plain: !secret,
+            unpinned: UnpinnedReads::None,
+        }
+    }
+
+    /// The `Content-Type` a fresh or cleared content holds.
+    pub fn default_content_type() -> Header {
+        Header::new("Content-Type".into(), vec!["text/plain; charset=utf-8".into()], false)
+    }
 }
 
 /// The headers of an `HttpContent`, request, response or client, shared with every `HttpHeaders` handed out.
@@ -1916,10 +1987,7 @@ pub struct HttpContentState {
 impl Default for HttpContentState {
     fn default() -> Self {
         let headers = new_header_list(HeaderKind::Content);
-        headers
-            .borrow_mut()
-            .items
-            .push(("Content-Type".into(), vec!["text/plain; charset=utf-8".into()]));
+        headers.borrow_mut().items.push(Header::default_content_type());
         HttpContentState {
             data: Vec::new(),
             headers,
@@ -2011,14 +2079,23 @@ pub struct TestHttpRequestState {
     pub request_type: Value,
 }
 
+/// How a request no handler answered ends (`http::failed_connection`, `http::blocked`).
+#[derive(Debug, Clone)]
+pub struct FailedRequest {
+    /// The approval prompt was answered with a block.
+    pub blocked: bool,
+    pub message: String,
+    pub code: String,
+    /// `GetLastErrorText(true)` of the error is measured: it is the text.
+    pub measured_text: bool,
+}
+
 /// What a `TestHttpResponseMessage` holds: what a `[HttpClientHandler]` answers.
 #[derive(Debug, Clone)]
 pub struct TestHttpResponseState {
-    /// The request went out for real (no handler answered it) and failed before any connection
-    /// (`http::failure_without_connection`): the response reads status 0 and keeps nothing of the handler's.
-    pub request_failed: bool,
-    /// The error a failed request leaves as the last error (text, code) when the call's result is used.
-    pub failure: Option<(String, String)>,
+    /// No handler answered the request and it failed or was blocked (`http::answer_failed`): the response keeps nothing
+    /// of the handler's.
+    pub failed: Option<FailedRequest>,
     pub status: i32,
     pub reason: String,
     /// The handler set `ReasonPhrase`; when it did not, BC gives the reason phrase of the status.
@@ -2069,6 +2146,8 @@ pub struct ErrorInfoState {
     pub actions: u32,
     /// How the ErrorInfo was built, for `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)`.
     pub built: ErrorInfoBuilt,
+    /// The Message of the copy a measured `FieldError` collected (al-vm `field_error_flag.rs`).
+    pub collected_field_error: Option<String>,
     /// Set only on the copy a measured collection of an Internal ErrorInfo collects (al-builtins
     /// `errorinfo::collect_measured`, from `Error` and `TestField`); every copy keeps it.
     pub collected_internal: Option<CollectedInternal>,
@@ -2084,12 +2163,14 @@ pub struct CollectedInternal {
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and
-/// nothing set after it, or any other way (a Label, a variable, more arguments, a property set, an action added, or the
-/// `CustomDimensions` dictionary handed out). The setters of `errorinfo.rs` make it `Other`.
+/// nothing set after it, only as corpus PR 2462 built one (`Create` with at most the record and field number; Message,
+/// Title, DetailedMessage, DataClassification or ErrorType set), or any other way (another property set, an action added,
+/// more arguments, or the `CustomDimensions` dictionary handed out). The setters of `errorinfo.rs` change it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorInfoBuilt {
     CreateNoMessage,
     CreateLiteral,
+    Measured,
     Other,
 }
 
@@ -2337,10 +2418,11 @@ pub enum LibraryValue {
     /// An InStream: a snapshot being read.
     InStream(crate::stream::InState),
     /// An OutStream: appends to a Blob buffer. The third part is what the VM kept when the stream was opened on a Blob field
-    /// of a temporary record ([`crate::stream::OutOpen`]). The last part is the buffer's
+    /// of a temporary record ([`crate::stream::OutOpen`]). The fourth is the buffer's
     /// [`crate::stream::BlobBuf::content_edits`] right after the `Blob.CreateOutStream` that made this stream (`None` for a
     /// stream made otherwise): every OutStream of one Blob shares its buffer, so this tells them apart (al-vm
-    /// `zip_blob_writes`).
+    /// `zip_blob_writes`). A `File.CreateOutStream` stores the file's stream generation there instead
+    /// ([`crate::stream::BlobBuf::file_streams`]).
     OutStream(
         crate::stream::BlobRef,
         crate::stream::Encoding,

@@ -625,12 +625,7 @@ impl<'a> Compiler<'a> {
                 };
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
-                if let Some(at) = guard {
-                    let end = self.here();
-                    if let Op::TryArgs { end: e, .. } = &mut self.chunk.code[at] {
-                        *e = end;
-                    }
-                }
+                self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
                     object: *object,
                     routine: *routine,
@@ -1358,7 +1353,7 @@ impl<'a> Compiler<'a> {
                 let at = self.emit(Op::Assert {
                     end: 0,
                     from: self.next,
-                    lone: crate::fieldref_value_into::lone_write(body),
+                    lone: LoneBody::of(body),
                 });
                 self.block(body)?;
                 let end = self.here();
@@ -1648,6 +1643,15 @@ impl<'a> Compiler<'a> {
         Ok(true)
     }
 
+    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated.
+    fn end_try_args(&mut self, guard: Option<usize>) {
+        let Some(at) = guard else { return };
+        let here = self.here();
+        if let Op::TryArgs { end, .. } = &mut self.chunk.code[at] {
+            *end = here;
+        }
+    }
+
     /// The arguments of a call that are record field reads (`CallSite::field_reads`).
     fn field_reads(&self, args: &'a [ir::Arg]) -> Box<[(u16, FieldRead)]> {
         args.iter()
@@ -1729,6 +1733,26 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Whether `e` calls a local procedure of the same object without attributes on the current instance.
+    fn calls_own_local_procedure(&self, e: &ir::Expr) -> bool {
+        let ir::Expr::Call {
+            object,
+            routine,
+            instance,
+            ..
+        } = e
+        else {
+            return false;
+        };
+        let callee = &self.program.objects[*object].routines[*routine];
+        ir::is_same_object_procedure_argument(
+            *object == self.object,
+            instance.is_none(),
+            callee.local,
+            !callee.attributes.is_empty(),
+        )
+    }
+
     /// The arguments of `e` that sit in a measured place: a by-value argument of a local procedure of the same object
     /// without attributes, called on the current instance (`ir::is_same_object_procedure_argument`), and the value
     /// `List.Add` adds (FvcTemporalIntoNumberPlaces.al `argument`, `list_*`). Other procedures (a codeunit or record
@@ -1736,24 +1760,7 @@ impl<'a> Compiler<'a> {
     /// are not measured.
     fn mark_measured_args(&mut self, e: &'a ir::Expr) {
         let args = match e {
-            ir::Expr::Call {
-                object,
-                routine,
-                instance,
-                args,
-                ..
-            } if {
-                let callee = &self.program.objects[*object].routines[*routine];
-                ir::is_same_object_procedure_argument(
-                    *object == self.object,
-                    instance.is_none(),
-                    callee.local,
-                    !callee.attributes.is_empty(),
-                )
-            } =>
-            {
-                args.as_slice()
-            }
+            ir::Expr::Call { args, .. } if self.calls_own_local_procedure(e) => args.as_slice(),
             ir::Expr::Builtin { id, args, .. } if *id == al_builtins::builtin_id::ids::LIST_ADD_1 => args.as_slice(),
             _ => return,
         };

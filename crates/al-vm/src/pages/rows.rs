@@ -2,6 +2,7 @@
 //! `page_move`, `page_go_to_key`.
 use super::state::OpenReadOn;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -492,6 +493,7 @@ impl Session {
                 shown: rec.borrow().fields.to_vec(),
             });
             if i + 1 == load_size() {
+                self.note_end_at_full_open(st)?;
                 break;
             }
             if !self.nav_next(st, 1)? {
@@ -531,10 +533,7 @@ impl Session {
             if let Some(first) = keys.first() {
                 rec.borrow_mut().fields = first.stored.clone().into();
             }
-            // A view of one row is not read again before OnNextRecord(-1) (corpus:"LT AI List Navigation Order"/Next_OneRow_Nav
-            // Next_OneRow_Nav `F:=><=Yes;R:R1001;N:1=0;N:-1=0`, corpus:"LT AI List Navigation Order"/Next_OneRow_NavCurr; testpage/
-            // corpus:"LT AN TestPage Tests"/An11_DeleteOnlyRow `F=><>A;RA;N1>0A;N-1>0A;`); two rows are (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav).
-            if keys.len() > 1 {
+            if self.open_read_reads_first_again(st, keys.len()) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
             // After an open read that ran to the end of the view inside the window, Next on the last row asks the page
@@ -994,8 +993,8 @@ impl Session {
     /// (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
     /// above; corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart). A step back that reaches a window of rows
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
-    /// `open` ends `N:-1=-1;R:R1010`), not for a part (assumption list-open-full-window-rows-before, corpus PR 1823
-    /// WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows). Moves on the rows it then holds: `held_above.rs`.
+    /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
+    /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
     fn read_rows_before_the_first(
         &mut self,
         st: &St,
@@ -1034,11 +1033,6 @@ impl Session {
             // The refill's step back stops there after a short first window too (PartRefillFromHostVariable.al
             // RunModal_LengthTwoOnDayHundredOf120_FewRowsAfterFullWindowBefore: 10 rows, then 20 back, `...;R61;`).
             if (full || refill) && is_a_load(before.len()) {
-                if st.borrow().host.is_some() && !refill {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore,
-                    );
-                }
                 stopped = true;
                 break;
             }
@@ -1508,12 +1502,14 @@ impl Session {
             return Ok(None);
         }
         Self::note_read_on_used(st);
+        let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
+        let grows = self.grows_one_block(st)?;
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
                 return Ok(Some(moved));
             }
-        } else if self.window_past_first_block_unpinned(st, how)? {
+        } else if !grows && self.window_past_first_block_unpinned(st, how)? {
             return Ok(None);
         }
         if st.borrow().window_read_up && find_page && st.borrow().host.is_none() {
@@ -1552,7 +1548,10 @@ impl Session {
         let whole_find_view = st.borrow().window.read_to_end
             && st.borrow().window.whole
             && self.filtered_find_list_without_row_triggers(st);
-        if how == PageMethod::Last && st.borrow().open_read_on == OpenReadOn::OneBlock {
+        if how == PageMethod::Last && grows {
+            self.grow_block_last(st, by_last)?;
+            return Ok(Some(true));
+        } else if how == PageMethod::Last && st.borrow().open_read_on == OpenReadOn::OneBlock {
             // Last after a read on that stopped after a block past the window reads on to the end first (`open_read_on.rs`).
             if let Some(moved) = self.last_after_one_block_read_on(st)? {
                 return Ok(Some(moved));
@@ -1571,12 +1570,16 @@ impl Session {
         // see `RowBlock::read_to_end`.
         let read_to_end =
             (st.borrow().window.eof && !self.declares(st, "onaftergetcurrrecord") && !fills_a_load(window.len()))
-                || st.borrow().window.read_to_end;
+                || st.borrow().window.read_to_end
+                || (grows && st.borrow().window.eof);
         if how == PageMethod::Next && at + 1 == window.len() && read_to_end {
             // An editable, insert-allowed page walks on from its last row onto the blank new-row line (handlers/
             // corpus:"Test Page New Row Line Tests"/EditableInsertable_NextPastLastDataRow_LandsOnTheNewRowLine), a part with OnFindRecord too (corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1
             // DocPart_OpenEdit_LinesOfH1 `part_walk = 10000,20000,0`); the page is asked nothing (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav). Whether a
             // page with OnNextRecord is asked before the line is pinned only for a temporary Worksheet: it is not (`C:;`).
+            if grows {
+                self.assume_end_kept(st)?;
+            }
             if st.borrow().new_line {
                 if self.declares(st, "onnextrecord") && !self.temp_worksheet_last_row_open(st, 1) {
                     return unsupported(
@@ -1703,6 +1706,17 @@ impl Session {
         }
         if let Some(done) = self.moved_onto_deleted(st, how, at, target, line_ran)? {
             return Ok(Some(done));
+        }
+        if grows {
+            if !self.held_row_alive(st, target)? {
+                // A gone row in a shape the block has no measure for: the earlier path answers.
+                if held_above.is_none() && self.window_past_first_block_unpinned(st, how)? {
+                    return Ok(None);
+                }
+            } else if how == PageMethod::Next {
+                self.arrive_held(st, target)?;
+                return Ok(Some(true));
+            }
         }
         let once_more = matches!(how, PageMethod::Next | PageMethod::Previous) && self.still_reads_once_more(st);
         if once_more {
@@ -1929,6 +1943,7 @@ impl Session {
     pub(super) fn arrive_held(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         Self::note_read_on_used(st);
         let held = st.borrow().window.len();
+        let grows = self.grows_one_block(st)?;
         if st.borrow().window.loads_on_at(idx) {
             // The row the move lands on is the last the client holds and the view may go on: the client reads it, then up to 20 rows
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
@@ -1936,7 +1951,18 @@ impl Session {
             // `G60` at the end of a full block) and _Both61Rows, and by corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump.
             // After an open that read one block on, a block that ends the view leaves Last a move over the rows held (corpus PR
             // 2180 Flat60_GoToKeyBack `gotokey61` `...;RC20;RC20;RC20;CC20;RO12;RO12;CO12;`, `last` `RC20;RC20;CC20;`).
-            self.read_on_from_the_last_row_held(st, Some(load_size()))?;
+            let left = self.xrec_before_move(st);
+            let new_rows = self.load_after_last_held(st, LoadRows::ALoad)?;
+            st.borrow_mut().note_read_to_end();
+            if grows {
+                // The reads of the move see the last row the load brought as xRec (the row the cursor left when it
+                // brought none), OnAfterGetCurrRecord the row the cursor left (corpus PR 2470).
+                assume(Assumption::ListMovesGrowOneBlock);
+                if let (0, Some(left)) = (new_rows, &left) {
+                    st.borrow_mut().agr_xrec = Some(left.clone());
+                }
+                return self.read_client_row_from(st, idx, false, left);
+            }
         }
         // In a key other than the primary key each step of the scan reads its row once more, as Next does: pinned for a view the
         // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit `goto log` =
@@ -2862,7 +2888,7 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
-        let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
+        let handled = self.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)]));
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             if matches!(e, Signal::Error(_)) && st.borrow().open {

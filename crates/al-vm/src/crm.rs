@@ -23,9 +23,10 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::Value;
+use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_data::memory::MemStore;
 
@@ -55,6 +56,12 @@ impl Default for CrmStore {
 }
 
 const MUST_REGISTER: &str = "Table connection  for table type CRM must be registered using RegisterTableConnection or cmdlet New-NAVTableConnection before it can be used.";
+
+/// Whether `rec` is a record of a CRM table that is not temporary: only such a record needs a connection.
+fn is_stored_crm(rec: &Rec) -> bool {
+    let r = rec.borrow();
+    r.crm && !r.temporary
+}
 
 impl Session {
     /// The lower-case name of the default CRM table connection, if one is set.
@@ -138,9 +145,181 @@ impl Session {
                 "a TableType = CRM table after a rollback that came after a write to its table connection (whether the \
                  rollback takes the write back is not pinned)",
             ),
-            Some(_) => Ok(()),
+            Some(_) => {
+                rec.borrow_mut().crm_opened = true;
+                Ok(())
+            }
             None => Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument")),
         }
+    }
+
+    /// The first use of a stored record of a CRM table opens it, which needs the default connection; an open one is moved, and its fields
+    /// are written, without a connection (corpus PR 2581, CrmRecordMoveOrder.al: B1, B4, B6, B11, B12, B26 and the Copy cells of a bound
+    /// record). This is that check for a record that `:=`, `Copy` or `TransferFields` reads, or that `:=` fills: with neither it raises
+    /// [`Session::connection_check`]'s error (corpus PR 2527, CrmRecordToVariant.al, and corpus PR 2562, CrmRecordMoves.al; assumption
+    /// `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
+    pub(crate) fn open_crm_record(&self, rec: &Rec) -> Result<(), Signal> {
+        if !is_stored_crm(rec) || self.open_without_connection(rec) {
+            return Ok(());
+        }
+        self.new_crm_record_check()?;
+        rec.borrow_mut().crm_opened = true;
+        Ok(())
+    }
+
+    /// [`Session::connection_check`] for the uses an open record has without a connection: a read (C1 and C23) and a write (B26) of a
+    /// field, and the methods of [`Session::method_connection_check`].
+    pub(crate) fn buffer_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+        if self.open_without_connection(rec) {
+            return Ok(());
+        }
+        self.connection_check(rec)
+    }
+
+    /// The connection check of a method of a record, called on the record or on a RecordRef or FieldRef of it. An open record runs the ones
+    /// that only use its buffer, its filters, its marks or the table's definition without a connection (C2 to C6, C8 to C10, C19 to C22, C24
+    /// and C25, and B12, of corpus PR 2581; the M and S cells of corpus PR 2590, CrmRecordRefMoves.al). `Validate` and `Modify` need it (C7
+    /// and C17). The methods that read or write rows run on Business Central too, on the rows of the connection the record was opened
+    /// under (C11 to C16, C18 and G1 to G12): not served, they need the default connection as on main.
+    pub(crate) fn method_connection_check(&self, rec: &Rec, method: RecordOp) -> Result<(), Signal> {
+        match method {
+            RecordOp::Clear => self.clear_connection_check(rec),
+            RecordOp::Copy
+            | RecordOp::TransferFields
+            | RecordOp::Init
+            | RecordOp::Reset
+            | RecordOp::SetRange
+            | RecordOp::SetFilter
+            | RecordOp::GetFilters
+            | RecordOp::HasFilter
+            | RecordOp::CopyFilters
+            | RecordOp::SetCurrentKey
+            | RecordOp::TestField
+            | RecordOp::RecordId
+            | RecordOp::TableCaption
+            | RecordOp::FieldCaption
+            | RecordOp::FieldNo
+            | RecordOp::FieldName
+            | RecordOp::FieldActive
+            | RecordOp::TableName
+            | RecordOp::IsTemporary
+            | RecordOp::CopyFilter
+            | RecordOp::SetRecFilter
+            | RecordOp::GetFilter
+            | RecordOp::GetRangeMin
+            | RecordOp::GetRangeMax
+            | RecordOp::FilterGroup
+            | RecordOp::CurrentKey
+            | RecordOp::Ascending
+            | RecordOp::SetAscending
+            | RecordOp::GetAscending
+            | RecordOp::GetView
+            | RecordOp::SetView
+            | RecordOp::GetPosition
+            | RecordOp::SetPosition
+            | RecordOp::Mark
+            | RecordOp::MarkedOnly
+            | RecordOp::ClearMarks
+            | RecordOp::SetLoadFields => self.buffer_connection_check(rec),
+            _ => self.connection_check(rec),
+        }
+    }
+
+    /// The connection check for the other record of a method that takes one: the source of `CopyFilters` and the target of `CopyFilter`
+    /// are opened like the receiver (the CopyFilters and CopyFilter cells of corpus PR 2590). `Copy` and `TransferFields` open theirs
+    /// where they read it.
+    pub(crate) fn other_record_connection_check(&self, method: RecordOp, args: &[Value]) -> Result<(), Signal> {
+        let other = match method {
+            RecordOp::CopyFilters => args.first(),
+            RecordOp::CopyFilter => args.get(1),
+            _ => None,
+        };
+        match other {
+            Some(Value::Record(other)) => self.open_crm_record(other),
+            _ => Ok(()),
+        }
+    }
+
+    /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581).
+    fn clear_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+        let opened = rec.borrow().crm_opened;
+        self.buffer_connection_check(rec)?;
+        rec.borrow_mut().crm_opened = opened;
+        Ok(())
+    }
+
+    /// Whether `rec` is open and there is no default connection.
+    fn open_without_connection(&self, rec: &Rec) -> bool {
+        let open = rec.borrow().crm_opened && !self.crm_connected();
+        if open {
+            assume(Assumption::RecordRefGetTableCrmConnection);
+        }
+        open
+    }
+
+    /// Whether the default table connection for CRM is registered.
+    fn crm_connected(&self) -> bool {
+        self.crm_default().is_some_and(|n| self.crm_stores.contains_key(&n))
+    }
+
+    /// A move that makes a new stored record of a CRM table always needs the default connection, whether its source is open or not
+    /// (B5, B7, B9, B10, B13, B14 and B15 of corpus PR 2581).
+    fn new_crm_record_check(&self) -> Result<(), Signal> {
+        if self.crm_connected() {
+            return Ok(());
+        }
+        assume(Assumption::RecordRefGetTableCrmConnection);
+        Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument"))
+    }
+
+    /// The connection check for the record `rec` that goes into a Variant or a RecordRef, which get a record of their own.
+    pub(crate) fn copied_crm_record_check(&self, rec: &Rec) -> Result<(), Signal> {
+        if !is_stored_crm(rec) {
+            return Ok(());
+        }
+        self.new_crm_record_check()?;
+        self.open_crm_record(rec)
+    }
+
+    /// The connection check for the record `rec` that goes into a new value of type `into`, a by-value parameter or a result. A Record
+    /// that is not declared temporary is a new stored record, also for a temporary source (W26 and W35 of corpus PR 2562); one that is
+    /// declared temporary only needs its source to be open (W9, W10 and W34, and B8 of corpus PR 2581).
+    fn move_connection_check(&self, rec: &Rec, into: &RtType) -> Result<(), Signal> {
+        match into {
+            RtType::Record(_, true) => self.open_crm_record(rec),
+            RtType::Record(t, false) if self.engine.object_facts[*t as usize].crm() => {
+                self.new_crm_record_check()?;
+                self.open_crm_record(rec)
+            }
+            _ => self.copied_crm_record_check(rec),
+        }
+    }
+
+    /// The connection check for the argument `a` of a parameter of type `into`, when it is a by-value one: a record, or each element of an
+    /// array. It is
+    /// an error of the routine that takes the value: a subscriber is in the call stack of the error (E3, E4, E5, E9, E10 and E11 of
+    /// corpus PR 2581), and a by-value parameter of a publisher that no by-value subscriber takes checks nothing (E1, E2, E6 to E8).
+    pub(crate) fn argument_connection_check(&self, a: &Value, into: &RtType, by_var: bool) -> Result<(), Signal> {
+        match (a, into) {
+            _ if by_var => Ok(()),
+            (Value::Record(rc), _) => self.move_connection_check(rc, into),
+            (Value::Array(items), RtType::Array(_, el)) => items
+                .borrow()
+                .iter()
+                .try_for_each(|v| self.argument_connection_check(v, el, false)),
+            _ => Ok(()),
+        }
+    }
+
+    /// How the body of routine `r` ended, with the connection check for the value of its `exit`, a Variant or a Record, whether anybody
+    /// uses the result or not (V15, V16, V22 and V23 of corpus PR 2527, W1 of corpus PR 2562). The error is one of the routine: it is
+    /// raised before the routine's frame is left, so its `var` parameters keep what they got and the call stack names it (W18, W19 and
+    /// W27). A body that ends without `exit(value)` moves nothing (W21, W22 and W37).
+    pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, ended: Result<(), Signal>) -> Result<(), Signal> {
+        if let (Some(ret), Err(Signal::Exit(Some(Value::Record(rc))))) = (&r.ret, &ended) {
+            self.move_connection_check(rc, ret)?;
+        }
+        ended
     }
 
     /// A record method on a record of a CRM table through its connection: the pinned ones run, the rest is refused (module
@@ -177,6 +356,11 @@ impl Session {
             | RecordOp::SetRange
             | RecordOp::SetFilter
             | RecordOp::Ascending => return Ok(()),
+            // A stored or a temporary source (the Copy_*_Conn_* cells of corpus PR 2581).
+            RecordOp::Copy => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
+                return Ok(());
+            }
             // Methods that touch neither the rows nor the connection: they act on the variable as for any table.
             RecordOp::TableName
             | RecordOp::TableCaption
@@ -202,6 +386,20 @@ impl Session {
             | RecordOp::SetRecFilter
             | RecordOp::RecordId => return Ok(()),
             RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::DeleteAll | RecordOp::Rename => {}
+            // With and without a connection (the S and SC cells of corpus PR 2590).
+            RecordOp::GetView
+            | RecordOp::SetView
+            | RecordOp::GetPosition
+            | RecordOp::SetPosition
+            | RecordOp::Mark
+            | RecordOp::MarkedOnly
+            | RecordOp::ClearMarks
+            | RecordOp::FieldActive
+            | RecordOp::SetAscending
+            | RecordOp::SetLoadFields => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
+                return Ok(());
+            }
             _ => return refuse("not pinned"),
         }
         // The table's own triggers, its extensions' triggers, the table events and the database triggers on a write.

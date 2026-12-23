@@ -1,7 +1,0 @@
-# key	entry
-R5 T 79521::CardNotEditable_RunsNoNewRecord	ASSUMED blank-record-landing (corpus PR 2392 TestBlankRowCardPageEditableFalse; PR 2401 BRY CPgEd_*: BC runs no OnNewRecord on a page that is not editable, main ran one)
-R5 T 79522::ListNoInsert_EditableRepeater_OneRun	ASSUMED blank-record-landing (corpus PR 2392 TestBlankRowListInsertNotAllowed; BRY LNIT_PageRun_*_Quiet_First: one run, main ran none)
-R5 T 79523::WsNoInsert_DeniedRepeater_OneRun	ASSUMED blank-record-landing (corpus PR 2392 TestBlankRowWorksheetEditableLiteralFalse; BRY WNIF_*, WDen_*: one run, main ran none)
-R5 T 79526::CardRaise_Held_RowInserted_First_SetValue	ASSUMED new-record-error-held (BRY C0_*_ErrorText_InsertRowFirst*: a row under the cursor ends the held state, SetValue writes it)
-R5 T 79527::CardRaise_Held_PageVariableSetValue	ASSUMED new-record-error-held (BRY C0_*_ErrorText_*SetVarReadVar: a page variable outside the repeater is written)
-R5 T 79529::ListRaise_Held_Previous	REFUSED a call on a page after the error of its OnNewRecord was held
