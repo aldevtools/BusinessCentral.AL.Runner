@@ -51,7 +51,6 @@ email-body-rgba-replace-keeps-content
 empty-view-header-validate-update
 enum-blank-text-named-blank-caption
 enum-lists-base-and-derived-interface
-enum-member-of-field-type
 enum-plain-name-outside-namespace
 errorinfo-add-action-run
 errorinfo-internal-text

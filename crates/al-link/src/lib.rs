@@ -1194,7 +1194,7 @@ impl Merges {
                     }
                 }
             }
-            for (e, c) in &adds {
+            for (_, c) in &adds {
                 for m in &c.modifies {
                     for f in table
                         .fields
@@ -1205,16 +1205,25 @@ impl Merges {
                         f.ext_after_validate.extend(m.after_validate.iter().copied());
                     }
                 }
+            }
+            // The extensions of one app give their keys in the order of their source paths, as lowering placed the
+            // Removed ones (assumption table-extension-key-order).
+            let mut by_path: Vec<_> = adds.iter().filter(|(_, c)| !c.keys.is_empty()).collect();
+            for run in by_path.chunk_by_mut(|a, b| a.1.file_order.0 == b.1.file_order.0) {
+                run.sort_by(|a, b| a.1.file_order.1.cmp(&b.1.file_order.1));
+            }
+            table.key_order_assumed |= !by_path.iter().map(|a| a.0).is_sorted();
+            for (e, c) in by_path {
                 for k in &c.keys {
                     table.keys.push(k.fields.clone());
                     table.unique_keys.push(k.unique);
                     table.key_props.push(k.props.clone());
                     table.key_declared_in.push(Some(*e as u32));
                 }
-                if c.declares_removed_key {
-                    table.removed_key_declared_in.push(*e as u32);
-                }
             }
+            // Every extension: one may declare a `Removed` key and no other.
+            let removed = adds.iter().filter(|(_, c)| c.declares_removed_key);
+            table.removed_key_declared_in.extend(removed.map(|(e, _)| *e as u32));
         }
     }
 }
@@ -1826,6 +1835,8 @@ mod tests {
                     key_declared_in: vec![None],
                     removed_key_declared_in: vec![],
                     removed_keys: vec![],
+                    key_order_assumed: false,
+                    removed_row_order_assumed: false,
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],
@@ -1859,6 +1870,7 @@ mod tests {
                 ..Default::default()
             };
             s.contribution.table = Some(TableContribution {
+                file_order: Default::default(),
                 fields: vec![field(field_id, name)],
                 declares_removed_key: field_id == 30,
                 keys: key_of
