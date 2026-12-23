@@ -318,10 +318,13 @@ impl Session {
             | RecordOp::SetRange
             | RecordOp::SetFilter
             | RecordOp::Ascending => return Ok(()),
+            // A stored or a temporary source (the Copy_*_Conn_* cells of corpus PR 2581).
+            RecordOp::Copy => {
+                assume(Assumption::RecordRefGetTableCrmConnection);
+                return Ok(());
+            }
             // Methods that touch neither the rows nor the connection: they act on the variable as for any table.
-            // Copy with the connection, a stored or a temporary source: Copy_*_Conn_* of corpus PR 2581.
-            RecordOp::Copy
-            | RecordOp::TableName
+            RecordOp::TableName
             | RecordOp::TableCaption
             | RecordOp::FieldName
             | RecordOp::FieldCaption

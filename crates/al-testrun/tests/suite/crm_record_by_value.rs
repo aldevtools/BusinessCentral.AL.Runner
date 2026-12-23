@@ -1,11 +1,12 @@
-//! A record of a table with TableType = CRM that moves by value needs a default table connection (al-vm `crm.rs`
-//! `handover_connection_check`, assumption `recordref-gettable-crm-connection`; corpus PRs 2527 and 2562). Al-runner issue 10886.
+//! A stored record of a table with TableType = CRM needs the default table connection at its first use, and a move that makes a new one
+//! needs it always (al-vm `crm.rs`, assumption `recordref-gettable-crm-connection`; corpus PRs 2527, 2562 and 2581). Al-runner issue 10886.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 
-const APP: &str = include_str!("../../../../tests/neighbors/crm-record-by-value-10886/src/Moves.al");
+const MOVES: &str = include_str!("../../../../tests/neighbors/crm-record-by-value-10886/src/Moves.al");
+const ORDER: &str = include_str!("../../../../tests/neighbors/crm-record-by-value-10886/src/Order.al");
 
 #[test]
 fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
@@ -14,7 +15,10 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
             id: "a".into(),
             name: "a".into(),
             dependencies: vec![],
-            files: vec![("main.al".into(), APP.to_string())],
+            files: vec![
+                ("moves.al".into(), MOVES.to_string()),
+                ("order.al".into(), ORDER.to_string()),
+            ],
         }],
         vec![al_sema::AppKind::Workspace],
         &[],
@@ -25,12 +29,11 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         &RunOptions::default(),
     );
     let id = "recordref-gettable-crm-connection";
+    // No connection is needed, or the answer is main's.
     let clean = [
         "V3_FilledToVarParameter",
         "V20_TemporaryRecord",
         "V25_TemporaryRecordToPublisher",
-        "Connected_ToLocalVariant",
-        "Connected_ToOtherCodeunit",
         "W10_TemporaryToTemporaryParameter",
         "W12_VarPublisher_VarSubscriber",
         "W15_RecordsToVarArrayParameter",
@@ -40,12 +43,36 @@ fn issue_10886_a_crm_record_that_moves_by_value_needs_a_connection() {
         "W36_TemporaryToTemporary",
         "W37_NamedVariantResultDiscarded",
         "W39_CopyTemporaryIntoTemporary",
+        "Connected_ToLocalVariant",
+        "Connected_ToOtherCodeunit",
         "Connected_RecordToRecord",
         "Connected_RecordResultToRecord",
         "Connected_RecordsToValueArrayParameter",
+        "Copy_Connected_FreshIntoTemporary",
+        "E1_RecordsToPublisherNoSubscriber",
+        "E2_VariantsToPublisherNoSubscriber",
+        "E6_RecordToPublisherNoSubscriber",
+        "E7_FilledToPublisherNoSubscriber",
+        "E8_TemporaryToPublisherNoSubscriber",
+        "T1_FilledToOtherTable",
+        "T2_FilledToOtherTable_Connected",
+        "T3_TemporaryInVariantToOtherTable",
+        "T4_TemporaryInVariantToOtherTable_Connected",
+        "T6_FilledToFresh_Connected",
+        "T7_OtherTableInVariantToFresh",
+        "T8_OtherTableInVariantToFresh_Connected",
+        "B25_WriteFresh",
+        "B27_ReadFresh",
+        "B28_FilterFresh",
+        "C7_ValidateOpen",
+        "C17_ModifyOpen",
+        "Copy_TemporaryIntoTemporary",
+        "Copy_TemporaryIntoFresh",
+        "Copy_FreshIntoFresh",
+        "Copy_OpenIntoFresh",
     ];
     let results = rt.results();
-    assert_eq!(results.len(), 67);
+    assert_eq!(results.len(), 147);
     let mut wrong = Vec::new();
     for r in results {
         let flagged = r.assumptions.iter().any(|a| a.info().id == id);
