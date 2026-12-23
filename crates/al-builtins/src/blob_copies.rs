@@ -93,6 +93,7 @@ pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
         loaded,
         fetched: loaded,
         render_pending: b.render_pending.clone(),
+        call_stack_text: b.call_stack_text,
         inserted: b.inserted,
         utf16_binary: b.utf16_binary,
         ..Default::default()

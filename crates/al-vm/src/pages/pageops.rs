@@ -764,6 +764,22 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// A part of a Page-typed modal handler's page: `SetRecord` gives its Rec the record's values and Blobs, and a temporary
+    /// record's rows (`blob-compare-record-states`, corpus PR 2574).
+    fn part_takes_set_record(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
+        if !(self.part_of_a_handlers_page(st) && self.has_source(st)) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if rec.borrow().table != r.borrow().table {
+            return Ok(());
+        }
+        al_builtins::assumptions::assume(
+            al_builtins::assumptions::Assumption::BlobCompareRecordStates,
+        );
+        self.typed_handler_record(&rec, r)
+    }
+
     pub(super) fn test_page_op_inner(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         if method.recv() == PageRecv::TestPage
             && self.is_request_page(st)
@@ -1081,17 +1097,7 @@ impl Session {
                     if !st.borrow().typed_handler && !st.borrow().open {
                         self.construct_page(st)?;
                     }
-                    // So does a part of that page: its Rec takes the record's values and Blobs, and a temporary record's rows
-                    // (`blob-compare-record-states`, corpus PR 2574).
-                    if self.part_of_a_handlers_page(st) && self.has_source(st) {
-                        let rec = self.page_rec(st);
-                        if rec.borrow().table == r.borrow().table {
-                            al_builtins::assumptions::assume(
-                                al_builtins::assumptions::Assumption::BlobCompareRecordStates,
-                            );
-                            self.typed_handler_record(&rec, r)?;
-                        }
-                    }
+                    self.part_takes_set_record(st, r)?;
                     // Inside a Page-typed modal handler the page holds the record already
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
@@ -1107,6 +1113,7 @@ impl Session {
                     }
                     let copy = Rc::new(RefCell::new(r.borrow().clone()));
                     al_builtins::stream::own_contents(&mut copy.borrow_mut().fields);
+                    copy.borrow_mut().crm_opened.into_new_record();
                     // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
                     // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
                     copy.borrow_mut().temporary = false;

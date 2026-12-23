@@ -42,6 +42,7 @@ pub fn record_into_recordref(v: &Value) -> Result<Value, Signal> {
 /// of the RecordRef it took through a Variant.
 pub fn recordref_copy(rec: &RecordState) -> RecordState {
     let mut copy = rec.clone();
+    copy.crm_opened.into_new_record();
     own_unloaded_blobs(&mut copy);
     copy.security_filtering = 0;
     copy.security_filtering_unpinned = false;
