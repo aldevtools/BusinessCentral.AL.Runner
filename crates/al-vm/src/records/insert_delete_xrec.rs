@@ -441,9 +441,8 @@ impl LiveCall {
     /// keep the filters, end at K1, `C_S5_EBD_3`, `_4`, `_8`). Measured so on two majors; where the statement ends after that
     /// row instead (`clear_goes_on`), this answers false and the caller keeps main's refusal.
     fn row_view_cleared(&self, rec: &Rec, x: &RecordState, before: &XrecView) -> bool {
-        let no_filter = self.cursor_row_clear(true)
-            && x.filters.is_empty()
-            && XrecView::of(x).same_beside_filters(before);
+        let no_filter =
+            self.cursor_row_clear(true) && x.filters.is_empty() && XrecView::of(x).same_beside_filters(before);
         if !no_filter || self.xfilters.is_empty() {
             return false;
         }
@@ -1361,7 +1360,11 @@ impl Session {
             // Where the statement ends after the row whose trigger cleared its xRec (`LiveCall::cursor_row_clear`), the
             // extension's triggers keep main's refusal of the `Clear`, the one after the row's last event included
             // (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`: no later trigger reads `LiveCall::changed`).
-            RecordOp::Clear if in_extension && self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) => false,
+            RecordOp::Clear
+                if in_extension && self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) =>
+            {
+                false
+            }
             RecordOp::Get
             | RecordOp::Init
             | RecordOp::Clear
@@ -1389,7 +1392,9 @@ impl Session {
 
     /// `read` of the innermost measured call on `table` that still runs.
     fn innermost_call<T>(&self, table: usize, read: impl Fn(&LiveCall) -> T) -> Option<T> {
-        (self.insert_delete_calls.borrow().iter().rev()).find(|c| c.table == table).map(|c| read(c))
+        (self.insert_delete_calls.borrow().iter().rev())
+            .find(|c| c.table == table)
+            .map(|c| read(c))
     }
 
     /// A `Modify` through the call's xRec `x` (or a copy of it) that keeps main's refusal:
