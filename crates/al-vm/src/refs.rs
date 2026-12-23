@@ -1748,6 +1748,7 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
+            d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             Self::set_table_load_list(&s, &mut d, share);

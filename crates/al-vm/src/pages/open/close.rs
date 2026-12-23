@@ -652,6 +652,7 @@ impl Session {
                     return;
                 }
                 r.borrow_mut().fields = fields.into();
+                al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));
             }
         }
     }

@@ -1136,6 +1136,7 @@ impl Session {
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
+        d.take_buffer_marks(&s);
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
@@ -1692,8 +1693,12 @@ impl Session {
                 updates.push((i, v));
             }
         }
+        // With the key, the source's row version comes over (above), and what a find from the buffer starts at with it.
         let mut r = rec.borrow_mut();
         let same_table = src_table == t.object as usize;
+        if init_pk && same_table {
+            r.take_buffer_marks(&src.borrow());
+        }
         crate::platform::relation_field_no_readers::transferred(
             &engine,
             t.object as usize,
