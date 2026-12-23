@@ -1,7 +1,7 @@
 //! An element of an array that holds the elements of a by-value array parameter, read after the parameter's procedure
 //! returned (`P.ByValue()[2]` with `exit(Echo(G))`, `Echo(A: array[3] of T)`, `exit(A)`). BC ends the test with an
 //! exception that asserterror and a TryFunction do not catch, for an array of Record, Codeunit, Interface or Variant; an
-//! array of Integer reads normally. Measured on the 28 series, minor 5 (corpus pull request 2561,
+//! array of Integer reads normally. Measured on the 28 series, minor 5 (corpus pull request 2570,
 //! `ReturnedArrayByValueParam.al`).
 
 use al_testkit::{run_in, text};

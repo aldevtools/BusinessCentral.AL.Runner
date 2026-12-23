@@ -1,7 +1,7 @@
 //! Arrays that hold the elements of a by-value array parameter: BC disposes those elements when the parameter's procedure
 //! returns. Entry: `Session::note_returned_param_array`.
 //!
-//! Measured on the 28 series, minor 5 (corpus pull request 2561, `ReturnedArrayByValueParam.al`), for an array of Record
+//! Measured on the 28 series, minor 5 (corpus pull request 2570, `ReturnedArrayByValueParam.al`), for an array of Record
 //! (temporary or not), Codeunit, Interface and Variant (holding an Integer, a JsonObject or a Record): after `exit(A)` of a
 //! by-value parameter `A`, and after a named result filled by `CopyArray(R, A, 1)`, every use of an element by the caller
 //! ends the test with `Unexpected CLR exception thrown.: System.NullReferenceException` (or `ArgumentNullException`,

@@ -300,7 +300,7 @@ codeunit 50300 "R Provider"
         CopyArray(Result, LiveRows, 1);
     end;
 
-    // An array that holds the elements of a by-value parameter after its procedure returned (corpus PR 2561,
+    // An array that holds the elements of a by-value parameter after its procedure returned (corpus PR 2570,
     // ReturnedArrayByValueParam.al): BC ends the test with an exception no AL code catches.
     procedure EchoRecs(A: array[2] of Record "R Row" temporary): array[2] of Record "R Row" temporary
     begin
@@ -615,7 +615,7 @@ codeunit 50310 "R Tests"
     end;
 
     [Test]
-    procedure TextElement()
+    procedure TextElementRead()
     var
         P: Codeunit "R Provider";
     begin
@@ -1200,7 +1200,7 @@ codeunit 50311 "R Refused Tests"
 {
     Subtype = Test;
 
-    // An element of an array that holds the elements of a by-value parameter whose procedure returned (corpus PR 2561).
+    // An element of an array that holds the elements of a by-value parameter whose procedure returned (corpus PR 2570).
     [Test]
     procedure ByValueParamRecord()
     var
