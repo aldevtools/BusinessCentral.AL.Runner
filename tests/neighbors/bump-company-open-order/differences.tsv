@@ -1,0 +1,9 @@
+# key	entry
+NB COO Open Tests::DependencyApp_OpenSubscriber_KeepsItsPlace	ASSUMED company-open-pending-transaction (corpus PR 2501); flag accepted: lands with the corpus bump that pins corpus PR 2092; the bump that pins corpus PR 2501 deletes the entry
+NB COO Open Tests::OneApp_TwoSubscribers_AscendingCodeunitId	ASSUMED company-open-pending-transaction (corpus PR 2501); flag accepted: lands with the corpus bump that pins corpus PR 2092; the bump that pins corpus PR 2501 deletes the entry
+NB COO Open Tests::OneApp_TwoSubscribers_CompletedAscendingCodeunitId	ASSUMED company-open-pending-transaction (corpus PR 2501); flag accepted: lands with the corpus bump that pins corpus PR 2092; the bump that pins corpus PR 2501 deletes the entry
+NB COO Open Tests::PendingInsert_CommittedBeforeNextCompletedSubscriber	ASSUMED company-open-pending-transaction (corpus PR 2501); flag accepted: lands with the corpus bump that pins corpus PR 2092; the bump that pins corpus PR 2501 deletes the entry
+NB COO Open Tests::PendingInsert_ReachesNextOpenSubscriber	ASSUMED company-open-pending-transaction (corpus PR 2501); flag accepted: lands with the corpus bump that pins corpus PR 2092; the bump that pins corpus PR 2501 deletes the entry
+NB COO Open Tests::LockTable_SetBrowse_HasNoEffect	ASSUMED transaction-type-set-after-locktable,company-open-pending-transaction (corpus PR 2501); main does not run it; flag accepted until the bump that pins that PR
+NB COO Open Tests::LockTable_SetUpdate_Raises	ASSUMED transaction-type-set-after-locktable,company-open-pending-transaction (corpus PR 2501); main does not run it; flag accepted until the bump that pins that PR
+NB COO Open Tests::ReadIsolationLock_SetUpdate_Refused	REFUSED Database.CurrentTransactionType set after a locking ReadIsolation

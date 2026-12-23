@@ -985,11 +985,7 @@ pub(crate) fn lower_core(
     } = build_shared(ws, members, checked, &catalog, positions, src, &flags, facts_too);
     let check = cfg!(test) || std::env::var_os("AL_CHECK_LINK").is_some();
     shared.early_relations = export || check;
-    let tdd_sites = if checked.tdd {
-        crate::check::tdd::sites_by_object(ws, &checked.resolutions)
-    } else {
-        Vec::new()
-    };
+    let tdd_sites = tdd_sites(ws, checked);
     let mut program = ir::Program {
         objects: Default::default(),
         apps: app_infos(ws),
@@ -998,6 +994,7 @@ pub(crate) fn lower_core(
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
         assumes: program_assumes(ws),
+        table_extension_order: super::ext_order::table_extension_order(ws),
         ..Default::default()
     };
     let mut out = Lowered {
@@ -2576,6 +2573,15 @@ pub(crate) const PARALLEL_OBJECTS_PER_WORKER: usize = 16;
 pub(crate) const LOWER_CHUNK: usize = 4;
 /// Stack of a lowering worker: lowering recurses on the nesting of the code.
 pub(crate) const LOWER_STACK: usize = 64 << 20;
+
+/// The TDD stubs of a checked program with the object that holds each, empty without `--tdd`.
+fn tdd_sites(ws: &Workspace, checked: &CheckResult) -> Vec<(usize, String)> {
+    if checked.tdd {
+        crate::check::tdd::sites_by_object(ws, &checked.resolutions)
+    } else {
+        Vec::new()
+    }
+}
 
 /// `--tdd`: every stub of the program, sorted, each once: the stub procedures and the stub declarations
 /// (`ir::Program::tdd_stubs`).

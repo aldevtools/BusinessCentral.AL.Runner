@@ -674,6 +674,7 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
         key_props: _,
         key_declared_in,
         removed_key_declared_in,
+        removed_keys: _,
         per_company: _,
         extensions,
         unsupported: _,
