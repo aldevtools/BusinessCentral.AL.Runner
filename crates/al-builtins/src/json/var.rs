@@ -10,9 +10,12 @@
 //!   `Get`, `SelectToken`, `foreach`, and an element of a Json array that `CopyArray` or a by-value parameter copies.
 //! - **The object takes another node** ([`repoint`]): `ReadFrom`, `SetValue`. Every name of the object shows it; other
 //!   objects on the old node and its container keep it.
+//! - **A container holds the node** of a variable `Add`, `Insert`, `Set` or `Replace` gives it (`json.rs` `attachable`; a
+//!   node that is in a container already is copied). For a scalar, [`note_added`] records it: the place of the variable
+//!   ([`place_read`]) and what its other objects see after a write ([`before_repoint`]) are then the model's result.
 //!
 //! Measured: assumption `json-variable-object-and-node`. A step whose result is the one the pinned corpus has (no second
-//! object on the node, no second name on a container member) does not pass the assumption: see [`repoint`].
+//! object on the node, no second name on a container member) does not pass the assumption: see [`before_repoint`].
 //!
 //! Entry points: `handle_of`, `node_handle`, `object_on`, `repoint`, `array_element_copy`.
 
@@ -119,10 +122,15 @@ pub(super) fn note_added(child: &Handle) {
     }
 }
 
-/// `Path` of `node`: for a scalar a variable added, the path of the member is the model's result, not the corpus's.
-pub(super) fn path_read(node: &Handle) {
-    let added = matches!(&*node.borrow(), LibraryValue::Json(c) if c.added_scalar);
-    if added && in_container(node) {
+/// Whether `node` is a member of a container that a variable added and may still be on ([`note_added`]).
+fn is_added_scalar(node: &Handle) -> bool {
+    matches!(&*node.borrow(), LibraryValue::Json(c) if c.added_scalar) && in_container(node)
+}
+
+/// A read that answers where `node` sits (`Path`, `JsonArray.IndexOf`): for a scalar a variable added, the place of the
+/// member is the model's result, not the corpus's.
+pub(super) fn place_read(node: &Handle) {
+    if is_added_scalar(node) {
         assume(Assumption::JsonVariableObjectAndNode);
     }
 }
@@ -141,18 +149,23 @@ pub(super) struct Repoint {
 /// its node shows the new content (every `ReadFrom` of the corpus), and a variable whose node sits in a container takes a
 /// node of its own while the container keeps what it holds (corpus:"LT P101 Array Add"/P101_Add_JsonToken;
 /// corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`). The model adds what a second holder
-/// sees, so the assumption is passed when there is one: another object on a node outside a container (it keeps the old
-/// node), or another name of the object on a node inside one (it follows).
+/// sees, so the assumption is passed when there is one: another object on a node outside a container or on a scalar a
+/// variable added (it keeps the old node), or another name of the object on a node inside a container (it follows).
 pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
     let old = handle_of(v)?;
     let Value::Library(_, cell) = v else {
         unreachable!("checked by handle_of")
     };
     let in_container = in_container(&old);
-    // The object's cell holds one strong reference to the node; `old` here is a second.
-    let other_objects = Rc::strong_count(&old) > 2;
+    // The object's cell holds one strong reference to the node, `old` here is a second, a container holds a third.
+    let other_objects = Rc::strong_count(&old) > 2 + usize::from(in_container);
     let other_names = Rc::strong_count(cell) > 1;
-    if (in_container && other_names) || (!in_container && other_objects) {
+    let only_the_model_measures = if in_container {
+        other_names || (other_objects && is_added_scalar(&old))
+    } else {
+        other_objects
+    };
+    if only_the_model_measures {
         assume(Assumption::JsonVariableObjectAndNode);
     }
     Ok(Repoint {

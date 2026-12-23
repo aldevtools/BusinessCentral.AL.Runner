@@ -30,6 +30,14 @@ codeunit 50100 Copies {
         A[2].Add('k', 'b');
         exit(Callee(A) + Format(A[2]));
     end;
+    procedure NeverUsed(): Text
+    var A: array[1] of JsonArray; B: array[1] of JsonArray; T: array[1] of JsonToken; U: array[1] of JsonToken;
+        Held: JsonArray; Item: JsonToken; N: Integer;
+    begin
+        CopyArray(B, A, 1); foreach Item in B[1] do N += 1;
+        CopyArray(U, T, 1); Held.Add('x');
+        exit(Format(N) + '|' + Format(Held.IndexOf(U[1])));
+    end;
     local procedure Callee(B: array[3] of JsonObject): Text
     begin
         B[2].Add('n', 1); B[2].ReadFrom('{"rf":1}');
@@ -60,4 +68,10 @@ fn read_from_on_the_source_leaves_the_copy() {
 #[test]
 fn an_array_by_value_shares_the_nodes_and_not_the_objects() {
     assert_eq!(run("ByValue"), r#"{"rf":1}{"k":"b","n":1}"#);
+}
+
+/// The copy of a never-used element is still a never-used variable: it has no items and is in no array.
+#[test]
+fn a_copy_of_a_never_used_element_is_never_used() {
+    assert_eq!(run("NeverUsed"), "0|-1");
 }

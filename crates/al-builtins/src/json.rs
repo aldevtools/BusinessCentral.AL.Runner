@@ -7,10 +7,9 @@
 //! `Get` shares the child. Behaviour the corpus does not pin (error texts,
 //! duplicate keys, out-of-range indexes) raises `Signal::Unsupported`.
 //!
-//! A variable's cell is its node, except for a `LibraryValue::JsonWrapper`: a variable of its own over a node that an
-//! array copy shares (`array_element_copy`). Reach the node through `node_handle`, never through the variable's cell.
+//! A variable's cell points at its node (`json/var.rs`): reach the node through `node_handle`, never through the cell.
 //!
-//! Entry points: `Handle`, `JsonCell`, `JsonNode`, `Scalar`, `node_handle`, `array_element_copy`.
+//! Entry points: `Handle`, `JsonCell`, `JsonNode`, `Scalar`.
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
@@ -964,8 +963,8 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
     })?;
     let needle = &a[0];
     // A JsonToken never assigned is in no array that holds no null (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_foreign' `indexof_foreign` -1).
-    let unassigned_token = matches!(needle, Value::Library(name, h)
-        if name.eq_ignore_ascii_case("jsontoken") && matches!(&*h.borrow(), LibraryValue::Empty));
+    let unassigned_token =
+        matches!(needle, Value::Library(name, _) if name.eq_ignore_ascii_case("jsontoken")) && var::never_used(needle);
     if unassigned_token
         && !kids
             .iter()
@@ -980,6 +979,7 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
                 "JsonArray.IndexOf of a JsonToken or JsonValue holding a scalar (which element it names is not modelled)",
             );
         }
+        var::place_read(&target);
         kids.iter().position(|k| Rc::ptr_eq(k, &target))
     } else {
         let mut at = None;
@@ -1082,7 +1082,7 @@ fn scalar_token_found_alone(kids: &[Handle], target: &Handle) -> bool {
 pub fn array_items(v: &Value) -> Option<Vec<Value>> {
     let Value::Library(name, h) = v else { return None };
     // A never-used or cleared JsonArray has no items (corpus:"LT JsT Array Basics"/ForeachAndPath, ForeachAndPath).
-    if matches!(&*h.borrow(), LibraryValue::Empty) && name.eq_ignore_ascii_case("jsonarray") {
+    if var::never_used(v) && name.eq_ignore_ascii_case("jsonarray") {
         return Some(Vec::new());
     }
     let h = &node_handle(h);
@@ -1408,7 +1408,7 @@ fn clone_token(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Resul
 
 fn path(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
-    var::path_read(&h);
+    var::place_read(&h);
     Ok(Value::Text(path_of(&h).into()))
 }
 

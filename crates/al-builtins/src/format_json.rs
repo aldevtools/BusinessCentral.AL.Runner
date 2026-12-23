@@ -76,7 +76,7 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
 /// Standard formats 1, 2 and 9 of a JsonObject, a JsonArray or a JsonToken (json/FormatVariantJson.al:54-269, corpus PR 1863,
 /// assumption `format-json-standard-formats`): 1 and 2 give the text of 0, 9 raises InvalidStandardFormat naming the declared
 /// type. Measured on: an object or an array with members, an empty JsonObject or JsonArray (BC has no separate never-touched
-/// state), a JsonToken holding an object, an array or a whole number. `None`: another shape, which keeps the arms of [`format_json`].
+/// state), a JsonToken holding an object, an array or a whole number, and 9 of a JsonValue or JsonToken never used. `None`: another shape, which keeps the arms of [`format_json`].
 fn standard_1_2_or_9(name: &str, l: &Handle, standard: i32, container: bool) -> Option<Result<String, FormatFail>> {
     if !matches!(standard, 1 | 2 | 9) {
         return None;
@@ -84,10 +84,17 @@ fn standard_1_2_or_9(name: &str, l: &Handle, standard: i32, container: bool) -> 
     let measured = match (&*l.borrow(), name) {
         (LibraryValue::Json(_), "JsonObject" | "JsonArray" | "JsonToken") if container => true,
         (LibraryValue::Json(c), "JsonObject") => matches!(&c.node, JsonNode::Object(k) if k.is_empty()),
-        (LibraryValue::Json(c), "JsonToken") => matches!(c.node, JsonNode::Scalar(Scalar::Val(Value::Integer(_)))),
+        (LibraryValue::Json(c), "JsonToken") => match c.node {
+            JsonNode::Scalar(Scalar::Val(Value::Integer(_))) => true,
+            // Nobody assigned it, and a read gave it its null: as the never-used one below.
+            JsonNode::Scalar(Scalar::Null) => standard == 9 && c.unassigned_null,
+            _ => false,
+        },
         (LibraryValue::Empty, "JsonObject") => true,
         // Format 9 of a JsonArray never touched is pinned (the `LibraryValue::Empty` arm of `format_json`).
         (LibraryValue::Empty, "JsonArray") => matches!(standard, 1 | 2),
+        // Never used: corpus PR 2578, json/JsonVariableObjectAndNode.al, the Format cells.
+        (LibraryValue::Empty, "JsonValue" | "JsonToken") => standard == 9,
         _ => false,
     };
     if !measured {
