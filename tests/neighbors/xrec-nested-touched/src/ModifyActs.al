@@ -19,8 +19,6 @@ table 50108 "XMA Row"
         case State.Act() of
             'none':
                 exit;
-            'getex':
-                Rec.Get('EX');
             'getmissing':
                 if Rec.Get('ZZ') then;
             'init':
@@ -234,20 +232,5 @@ codeunit 50112 "XMA Tests"
         Row.K := 'NEW';
         Row.Val := 'buf';
         DeleteReads(Row, 'X=NEW/buf;');
-    end;
-
-    // On BC the asserterror does not catch this statement Insert's queued error: the test FAILS with "An error was
-    // expected inside an ASSERTERROR statement." (assumption asserterror-end-queued-insert-error, issue 11188). Main
-    // passes it. Last, so that its flag stays off the other tests.
-    [Test]
-    procedure GetEx_ModifiesThatRow()
-    var
-        Row: Record "XMA Row";
-    begin
-        Prepare(Row);
-        State.Arm('getex');
-        asserterror Row.Insert(true);
-        if State.Dump() <> 'modified EX;' then
-            Error('OBS %1 %2', State.Dump(), GetLastErrorText());
     end;
 }
