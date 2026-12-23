@@ -11,6 +11,9 @@ pub(super) enum ControlCaption {
     Text(String),
     /// The source caption stands: no unit gives another one.
     Source,
+    /// A CaptionClass field's control whose caption read a translation file refuses without the class: `text` is the
+    /// caption when the class gives none of its own, else the source field's.
+    RefusedOnMain { text: Option<String>, why: String },
 }
 
 impl Session {
@@ -71,15 +74,17 @@ impl Session {
         if self.caption_class_field(&def, pos) {
             // Where a translation could have changed the Caption, the class read gets the same flag FieldCaption gets. An
             // empty CaptionClass property leaves the translated Caption; any other class decides the caption itself.
-            if self.class_caption_was_refused(&def, pos) {
+            if let Err(why) = self.field_caption_translation(&def, pos, false) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
                 let class = self.field_property(&def, pos, "CaptionClass");
                 if class
                     .and_then(|v| crate::recmeta::string_literal(&v))
                     .is_some_and(|c| c.is_empty())
                 {
-                    return self.field_fallback_caption(&def, pos).map(ControlCaption::Text);
+                    let text = Some(self.field_fallback_caption(&def, pos)?);
+                    return Ok(ControlCaption::RefusedOnMain { text, why });
                 }
+                return Ok(ControlCaption::RefusedOnMain { text: None, why });
             }
             return Ok(ControlCaption::Source);
         }
@@ -91,6 +96,47 @@ impl Session {
             Ok(None) => Ok(ControlCaption::Source),
             Err(why) => unsupported(why),
         }
+    }
+
+    /// What a failed write of control `idx` raises. Under a language that translates a CaptionClass field, Business
+    /// Central words the whole error in that language (corpus-pr2612:"LT CapLang Caption"), which is not served: the
+    /// write keeps the refusal of the caption read.
+    pub(super) fn failed_write(&mut self, st: &St, idx: usize, error: Signal) -> Signal {
+        if !matches!(error, Signal::Error(_) | Signal::Unsupported(_)) {
+            return error;
+        }
+        match self.control_caption_translation(st, idx) {
+            Ok(ControlCaption::RefusedOnMain { why, .. }) => Signal::unsupported(why),
+            _ => error,
+        }
+    }
+
+    /// The sentence of an entry `named` that control `idx` of type `ty` cannot take. A `3,` class leaves a Boolean no
+    /// caption to name (corpus-pr2612:"LT CapLang Caption").
+    pub(super) fn unacceptable_value(&self, st: &St, idx: usize, ty: &RtType, named: &str, caption: &str) -> String {
+        if caption.is_empty() && matches!(ty, RtType::Boolean) && self.shows_empty_class_text(st, idx) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+            return format!("Your entry of '{named}' is not an acceptable Boolean value.");
+        }
+        format!("Your entry of '{named}' is not an acceptable value for '{caption}'.")
+    }
+
+    /// Whether control `idx` shows a field whose CaptionClass is `3,`, the class with the empty text.
+    fn shows_empty_class_text(&self, st: &St, idx: usize) -> bool {
+        let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[idx].binding else {
+            return false;
+        };
+        if !self.has_source(st) {
+            return false;
+        }
+        let table = self.page_rec(st).borrow().table as usize;
+        let id = self.engine().program.objects[table].id;
+        id.and_then(|id| self.table_def(id)).is_some_and(|def| {
+            let class = self.field_property(&def, pos, "CaptionClass");
+            class
+                .and_then(|v| crate::recmeta::string_literal(&v))
+                .is_some_and(|c| c == "3,")
+        })
     }
 
     /// [`Self::control_caption_translation`] of a control with its own literal `Caption`, on a page an extension extends

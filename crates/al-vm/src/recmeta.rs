@@ -1332,7 +1332,7 @@ impl Session {
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     let name = self.error_field_name(t, pos);
-                    let name = self.test_field_name(t, pos, rec, name)?;
+                    let name = self.error_text_name(t, pos, rec, name)?;
                     return Err(empty_field_error(&name, &table, &key));
                 }
             }
@@ -1481,6 +1481,7 @@ impl Session {
                     // wanted and the current value are quoted, and two spaces precede "in".
                     // The flag hides the key and both values: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     let caption = self.error_field_name(t, pos);
+                    let caption = self.error_text_name(t, pos, rec, caption)?;
                     return Err(error_redacted(
                         format!(
                             "{caption} must be equal to '{}'  in {table}: {key}. Current value is '{}'.",
@@ -2838,6 +2839,7 @@ impl Session {
                 Value::Text(_) | Value::Code(_) | Value::Date(..) | Value::DateTime(_)
             );
         let name = self.error_field_name(t, pos);
+        let name = self.error_text_name(t, pos, rec, name)?;
         let full = match what.take() {
             Some(w) => format!("{name} {w} in {} {key}.", self.caption(t)),
             None if blank_value => format!("You must specify {name} in {} {key}.", self.caption(t)),

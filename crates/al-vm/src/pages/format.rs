@@ -1056,7 +1056,9 @@ impl Session {
         let ctl = &page_of(&engine, st).controls[idx];
         match self.control_caption_translation(st, idx)? {
             super::caption_translation::ControlCaption::Text(t) => return Ok(t),
-            super::caption_translation::ControlCaption::Source => {}
+            super::caption_translation::ControlCaption::RefusedOnMain { text: Some(t), .. } => return Ok(t),
+            super::caption_translation::ControlCaption::RefusedOnMain { text: None, .. }
+            | super::caption_translation::ControlCaption::Source => {}
             super::caption_translation::ControlCaption::Legacy => {
                 if let Some(why) = self.control_caption_refusal(st, idx) {
                     return unsupported(why);

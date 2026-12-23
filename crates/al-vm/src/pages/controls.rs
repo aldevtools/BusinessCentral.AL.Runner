@@ -48,7 +48,8 @@ impl Session {
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (r, _) => r,
-        };
+        }
+        .map_err(|e| self.failed_write(st, idx, e));
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -820,7 +821,7 @@ impl Session {
                         "a refused entry of {n} characters (how the message shortens it is not pinned)"
                     ));
                 };
-                let mut msg = format!("Your entry of '{named}' is not an acceptable value for '{caption}'.");
+                let mut msg = self.unacceptable_value(st, idx, &ty, &named, &caption);
                 // A Date adds how the client reads one (corpus:"W2 Value Tests"/Date_IsoSpellings and
                 // corpus:"W5 WorkDate Tests", BC 27.5 and 29.0); the text holds a CR, a backslash, a CR and
                 // a backslash where one would expect line breaks.

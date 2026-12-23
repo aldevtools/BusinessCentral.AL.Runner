@@ -70,9 +70,10 @@ impl Session {
         result
     }
 
-    /// The name a `TestField` of a blank value gives field `pos`: a CaptionClass field's caption as `FieldCaption` reads
-    /// it. A read the runner refuses keeps the Caption.
-    pub(crate) fn test_field_name(
+    /// The name the relation, `FieldError` and `TestField` (blank and mismatch) error texts give field `pos`: a
+    /// CaptionClass field's caption as `FieldCaption` reads it. A read the runner refuses keeps the Caption,
+    /// but for a literal text with no comma.
+    pub(crate) fn error_text_name(
         &mut self,
         t: &al_data::TableDef,
         pos: usize,
@@ -89,7 +90,18 @@ impl Session {
                 }
                 Ok(name)
             }
-            Err(Signal::Unsupported(_)) => Ok(declared),
+            // A literal text with no comma and no subscriber: the caption read is refused, the error texts name the text
+            // itself (corpus-pr2612:"LT CapLang Caption").
+            Err(Signal::Unsupported(_)) => match self
+                .field_property(t, pos, "CaptionClass")
+                .and_then(|v| crate::recmeta::string_literal(&v))
+            {
+                Some(class) if !class.is_empty() && !class.contains(',') => {
+                    assume(Assumption::CaptionClassFieldLanguage);
+                    Ok(class)
+                }
+                _ => Ok(declared),
+            },
             Err(e) => Err(e),
         }
     }
