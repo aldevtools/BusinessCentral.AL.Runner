@@ -90,6 +90,8 @@ struct PartControl {
     props: Props,
     /// The `SubPageView` has a `filter(..)`.
     filter_view: bool,
+    /// The `SubPageView` has a `sorting(..)` or `order(..)`.
+    sorted_view: bool,
     /// The part control's only property is an Editable expression.
     editable_expression: bool,
     extension: bool,
@@ -204,6 +206,7 @@ impl Session {
             && pc.host_has_source
             && opened
             && pc.props == Props::None
+            && !pc.sorted_view
             && pc.host.borrow().cursor != Cursor::None;
         if !shape || locked || pc.extension || pc.link == Link::Other || (pc.filter_view && !filter_view_cell) {
             return Ok(false);
@@ -331,7 +334,8 @@ impl Session {
             matches!(control.prop("editable"), Some(ir::PropVal::Routine(_))) && control.prop("enabled").is_none();
         let view = control.part_link.as_ref().and_then(|l| l.view.as_ref());
         let view = view.map(|v| v.to_ascii_lowercase().split_whitespace().collect::<String>());
-        let filter_view = view.is_some_and(|v| v.contains("filter("));
+        let filter_view = view.as_ref().is_some_and(|v| v.contains("filter("));
+        let sorted_view = view.is_some_and(|v| v.contains("sorting(") || v.contains("order("));
         let (card_host, document_host, list_part) =
             (host_type == "card", host_type == "document", part_type == "listpart");
         drop(engine);
@@ -362,6 +366,7 @@ impl Session {
             editable_expression,
             extension,
             filter_view,
+            sorted_view,
             card_host,
             document_host,
             list_part,

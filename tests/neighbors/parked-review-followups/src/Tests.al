@@ -355,6 +355,11 @@ page 50804 "NHL Route Doc"
                 part(FltLines; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
             }
             part(CEd; "NHL Line Card") { SubPageLink = Head = const('ZZ'); Editable = true; }
+            group(OffSorted)
+            {
+                Editable = false;
+                part(SortedFlt; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = sorting("No.") where(Quantity = filter(1 .. 10)); }
+            }
         }
     }
 }
@@ -1374,6 +1379,17 @@ codeunit 50790 "NHL Tests"
         for I := 1 to 40 do
             if TP.Lines.Note.Editable() then
                 Error('Served_Ro_ViewManyReads: Yes on read %1', I);
+    end;
+
+    [Test]
+    procedure Keep_Doc_SortedFilterGroup()
+    var
+        TP: TestPage "NHL Route Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.SortedFlt.Quantity.Editable()) <> 'Yes' then
+            Error('Keep_Doc_SortedFilterGroup: got %1, want Yes', Format(TP.SortedFlt.Quantity.Editable()));
     end;
 
     [PageHandler]
