@@ -92,6 +92,18 @@ class Obsmode(Base):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual('SingleInstance = true' in self.read(path), observing)
 
+    def test_the_search_is_named_when_the_helper_is_not_found_once(self):
+        def obsmode():
+            return subprocess.run([sys.executable, os.path.join(TOOLS, 'obsmode.py'), 'on'],
+                                  capture_output=True, text=True, env=dict(os.environ, CORPUS=self.tmp.name))
+        self.assertIn('/_fixtures/ProbeObserver.Codeunit.al, found []', obsmode().stderr)
+        for folder in ('al-language', 'al-language-support'):
+            os.makedirs(os.path.join(self.tmp.name, 'tests', folder, '_fixtures'))
+            self.write(os.path.join('tests', folder, '_fixtures', 'ProbeObserver.Codeunit.al'), '')
+        r = obsmode()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('al-language-support', r.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

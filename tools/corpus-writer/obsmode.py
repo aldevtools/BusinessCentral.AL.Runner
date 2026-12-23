@@ -4,7 +4,11 @@ import sys, glob
 import os, subprocess
 CORPUS = os.environ.get('CORPUS', os.path.expanduser('~/corpus'))
 # by name: the corpus moved the fixtures from tests/al-language to tests/al-language-support, and an older pin has the old place
-[P] = glob.glob(glob.escape(CORPUS) + '/tests/*/_fixtures/ProbeObserver.Codeunit.al')
+pattern = glob.escape(CORPUS) + '/tests/*/_fixtures/ProbeObserver.Codeunit.al'
+found = sorted(glob.glob(pattern))
+if len(found) != 1:
+    sys.exit(f'obsmode: expected one helper at {pattern}, found {found}')
+[P] = found
 if sys.argv[1] == 'off':
     # the published form is the committed file: commit changes of the helper BEFORE observing
     subprocess.check_call(['git', '-C', CORPUS, 'checkout', '--', os.path.relpath(P, CORPUS)]); sys.exit()
