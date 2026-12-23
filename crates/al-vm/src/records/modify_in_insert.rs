@@ -1,4 +1,4 @@
-//! The error of a `Modify` of Rec inside the running `Insert` of it, before the insert's write: "You cannot change the value
+//! The error of a `Modify` or `Rename` of Rec inside the running `Insert` of it, before the insert's write: "You cannot change the value
 //! of the SystemId field.". A rule of the Insert, whatever runs it: the operation is the entry of `running_ops.rs`, not the
 //! xRec call of `write_call_xrec.rs`, which only some statements open.
 
@@ -17,7 +17,9 @@ impl Session {
     /// error, code `19@1438`, while an `Insert` of `rec` runs that has not written its row
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
     /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
-    /// header there). The facts:
+    /// header there). A `Rename` raises it on the same facts, after its OnBeforeRename and OnRename and under `if` too, its
+    /// identification the new key (corpus PR 2555, not yet pinned, `SidTriggerActs_*Rename*`); a `Delete` raises nothing of
+    /// its own. The facts:
     /// - The buffer holds the version of a stored row ([`RecordState::row_id`]), whatever put it there, also a `Get` or `:=`
     ///   inside the Insert, and whatever code runs the Insert: a Record or RecordRef variable, a report or XmlPort row, a row
     ///   of a `ModifyAll` or `DeleteAll` (corpus PR 2555, not yet pinned, XRecNestedMatrixSidActsSources*Tests.Codeunit.al
