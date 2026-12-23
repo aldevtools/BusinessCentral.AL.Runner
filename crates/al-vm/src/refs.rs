@@ -1162,6 +1162,14 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        // An operation a RecordRef method starts shares no view (`records/xrec_view_to_rec.rs`).
+        self.shared_views.ref_op_starts();
+        let r = self.recordref_op_gated(method, lib, args);
+        self.shared_views.ref_op_ends();
+        r
+    }
+
+    fn recordref_op_gated(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;

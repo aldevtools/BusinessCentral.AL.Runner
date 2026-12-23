@@ -143,10 +143,6 @@
 54025 PL_ItemRef_C2
 54025 SL_ItemRef_C1
 54025 SL_ItemRef_C2
-54200 Location_Chain_OnAfterDelete_CodeunitProc
-54200 Location_Chain_OnAfterDelete_Validate
-54200 Location_Chain_OnAfterInsert_CodeunitProc
-54200 Location_Chain_OnAfterInsert_Validate
 54320 A_Delete_CodeunitChangesCopy
 54320 A_Delete_VarChangesXRec
 54320 A_Insert_CodeunitChangesCopy

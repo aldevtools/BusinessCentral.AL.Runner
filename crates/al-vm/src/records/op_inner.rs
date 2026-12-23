@@ -1895,11 +1895,14 @@ impl Session {
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
                     .or_else(|| self.write_call_validate_xrec(rec))
+                    .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
-                })?;
+                });
+                self.validate_xrec_back(rec, &xrec);
+                validated?;
                 if sum_flowfield {
                     self.finish_flowfield_validate(rec, &t, pos, flowfield_error, args.get(1).cloned(), old_value)?;
                 }
@@ -1991,6 +1994,7 @@ impl Session {
                 crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
+                let view = self.rename_view(rec);
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
                 if let Some(tr) = self.table_trigger(&t, "OnRename") {
@@ -2113,6 +2117,7 @@ impl Session {
                             self.permissions = sets;
                             moved?;
                         }
+                        self.rename_view_back(rec, &xrec, view);
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
@@ -2357,7 +2362,7 @@ impl Session {
             rec.borrow_mut().page_view = Default::default();
         }
         if let Some(Value::Record(src)) = args.first() {
-            if let Some(why) = copy_refused_mark(src) {
+            if let Some(why) = copy_refused_mark(src).filter(|why| !self.shared_views.copy_served(why, method)) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));
             }
         }
