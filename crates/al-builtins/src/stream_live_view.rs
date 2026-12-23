@@ -76,13 +76,18 @@ pub struct View {
     pub replaced: bool,
     /// [`LiveView::reloads`] of the buffer the stream read when it last looked.
     seen_reloads: u32,
+    /// [`BlobBuf::saved_mark`](crate::stream::BlobBuf) of the buffer when the stream was made: the report save whose content
+    /// the stream was made on.
+    made_on: Option<Arc<str>>,
 }
 
 impl View {
     /// The view of a stream just made on `buf`.
     pub(crate) fn of(buf: &BlobRef) -> View {
+        let buf = buf.borrow();
         View {
-            seen_reloads: buf.borrow().live_view.reloads,
+            seen_reloads: buf.live_view.reloads,
+            made_on: buf.saved_mark().cloned(),
             ..View::default()
         }
     }
@@ -90,6 +95,12 @@ impl View {
     /// Whether the stream moved to another buffer (assumption `instream-live-view`).
     pub fn moved(&self) -> bool {
         self.moved
+    }
+
+    /// Whether the stream was made on the content the save that left `mark` wrote. No for a stream made before that save,
+    /// which BC may give nothing to read (corpus PR 2077, InStreamBeforeBlobWrite.al:812).
+    pub(crate) fn made_on(&self, mark: &Arc<str>) -> bool {
+        self.made_on.as_ref().is_some_and(|on| Arc::ptr_eq(on, mark))
     }
 
     /// Whether `buf`, which the stream reads, is still the content of what it was made on: it was made on no record field, or

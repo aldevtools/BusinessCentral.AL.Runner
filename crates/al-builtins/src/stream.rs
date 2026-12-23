@@ -1966,7 +1966,8 @@ fn in_length(ctx: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> N
 /// `InStream.Length` of a stream on the content a report save wrote (assumption `report-output-stream-length`, corpus PR 2600,
 /// RPTStreamLength.Codeunit.al): [`crate::placeholder_output::stream_size`]. Asked of the buffer the stream reads now
 /// (`in_state` follows a replaced Blob where `instream-live-view` measures it), and only while that buffer holds what the save
-/// wrote ([`BlobBuf::saved_mark`]: not a `CopyStream` target, not a file's content), shows bytes (an unloaded Blob shows none)
+/// wrote ([`BlobBuf::saved_mark`]: not a `CopyStream` target, not a file's content), only for a stream made on that content
+/// ([`crate::stream_live_view::View::made_on`]), while the buffer shows bytes (an unloaded Blob shows none)
 /// and is still its field's (BC's stream of a replaced Blob reads the new content, InStreamBeforeBlobWrite.al:511; the runner
 /// does not follow from a placeholder). `None` otherwise: the general path answers, which refuses every placeholder.
 fn placeholder_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
@@ -1981,7 +1982,7 @@ fn placeholder_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
         let mut buf = blob.borrow_mut();
         let asked = buf
             .saved_mark()
-            .filter(|_| !buf.visible().is_empty() && s.view.still_holds(&blob));
+            .filter(|mark| s.view.made_on(mark) && !buf.visible().is_empty() && s.view.still_holds(&blob));
         let Some(mark) = asked.cloned() else {
             return Ok(None);
         };

@@ -167,6 +167,36 @@ codeunit 77205 "NB SL Refused Tests"
         Check('x', Signs(Copied));
     end;
 
+    [Test]
+    procedure Refused_StreamMadeBeforeTheSave()
+    var
+        Row: Record "NB SL Row" temporary;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Seed();
+        Row.Data.CreateInStream(InS);
+        Row.Data.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        Check('x', Signs(InS));
+    end;
+
+    // Corpus PR 2077, InStreamBeforeBlobWrite.al:812: BC reads nothing through this reader.
+    [Test]
+    procedure Refused_ReaderBeforeTheSaveAfterCalcFields()
+    var
+        Row: Record "NB SL Row" temporary;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Seed();
+        Row.Data.CreateOutStream(OutS);
+        Row.CalcFields(Data);
+        Row.Data.CreateInStream(InS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        Check('x', Signs(InS));
+    end;
+
     local procedure Seed()
     var
         Row: Record "NB SL Row";

@@ -1332,16 +1332,18 @@ a document is not run, though nothing in that path looks at the content.
 
 ### Proposal
 
-`InStream.Length` of a stream on the content a report save itself wrote into a Blob is the same `Value::PlaceholderSize` as
+`InStream.Length` of a stream made on the content a report save itself wrote into a Blob is the same `Value::PlaceholderSize` as
 `Blob.Length`, with the type BigInteger. It answers where `Blob.Length`'s size does and nowhere else (the uses of the
 amendments of 2026-11-12b and issue 10446). It rests on two pins: BC's output is not empty
 (corpus:"LT AM Report Output Tests"/Probe), and the length of a stream is that of its whole content, wherever the stream
 stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end).
 
 The buffer carries that fact as `BlobBuf::saved_output`, set by the save and dropped by every `CopyStream` into the buffer;
-copies of the whole buffer (a record assignment, `Insert` and `CalcFields`) keep it.
+copies of the whole buffer (a record assignment, `Insert` and `CalcFields`) keep it. A stream
+remembers the content it was made on, and answers only for that one.
 
-Refused: a Blob that a `CopyStream` filled, a File stream and a Blob that holds a file's content, a stream that shows no bytes
+Refused: a stream made before the save wrote the content (corpus PR 2077, InStreamBeforeBlobWrite.al:812, measures such a
+reader empty), a Blob that was the target of a `CopyStream`, a File stream and a Blob that holds a file's content, a stream that shows no bytes
 (a record read without CalcFields), and a stream whose record's Blob field holds another buffer by now or whose record is
 gone. After `Clear` of a `Temp Blob` the stream reads the empty content, and its length is 0 (`instream-live-view`).
 

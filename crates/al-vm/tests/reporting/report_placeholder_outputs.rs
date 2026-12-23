@@ -301,7 +301,7 @@ codeunit 50975 "RPO Tests"
         Tmp.Other.CreateInStream(J);
         exit(Signs(J));
     end;
-    // A record assignment copies the Blob field with what the save wrote.
+    // A field assignment copies the Blob with what the save wrote.
     procedure LengthOfAStreamOnAnAssignedBlob(): Text
     var Tmp: Record "RPO Row" temporary; I: InStream;
     begin
@@ -338,6 +338,39 @@ codeunit 50975 "RPO Tests"
         CopyStream(O, J);
         Tmp.Data.CreateInStream(I);
         exit(Signs(I));
+    end;
+    // Corpus PR 2077, InStreamBeforeBlobWrite.al:812: a reader made before the write, through an OutStream made before
+    // CalcFields, reads nothing on a temporary record.
+    procedure LengthOfAReaderMadeBeforeTheSaveAfterCalcFields(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Tmp.Data.CreateOutStream(O);
+        Tmp.CalcFields(Data);
+        Tmp.Data.CreateInStream(I);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        exit(Signs(I));
+    end;
+    // `Copy := Row` copies the record, its Blobs included.
+    procedure LengthOfAStreamOnAnAssignedRecord(): Text
+    var Tmp: Record "RPO Row" temporary; Copy: Record "RPO Row" temporary; I: InStream;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        Copy := Tmp;
+        Copy.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    local procedure SignsOfTheRecordsBlob(Row: Record "RPO Row" temporary): Text
+    var I: InStream;
+    begin
+        Row.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamInAByValueRecord(): Text
+    var Tmp: Record "RPO Row" temporary;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        exit(SignsOfTheRecordsBlob(Tmp));
     end;
     local procedure StreamOfALocalRecord(var I: InStream)
     var Tmp: Record "RPO Row" temporary;
@@ -829,6 +862,8 @@ fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_some
         "LengthOfAStreamOnACopy",
         "LengthOfACopyOfAReplacedStream",
         "LengthAfterACopyIntoTheSavedBlob",
+        "LengthOfAReaderMadeBeforeTheSaveAfterCalcFields",
+        "LengthOfAStreamMadeBeforeTheSave",
         "LengthOfAnUnloadedBlob",
         "LengthAfterTheRecordIsGone",
     ] {
@@ -838,7 +873,8 @@ fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_some
         ("StreamLength", "Yes|No"),
         ("LengthOfAStreamOnAnAssignedBlob", "Yes|No"),
         ("LengthOfAStreamOnAStoredRow", "Yes|No"),
-        ("LengthOfAStreamMadeBeforeTheSave", "Yes|No"),
+        ("LengthOfAStreamOnAnAssignedRecord", "Yes|No"),
+        ("LengthOfAStreamInAByValueRecord", "Yes|No"),
         ("LengthOfAStreamWrittenOver", "Yes|No"),
     ] {
         assumptions::clear_hits();

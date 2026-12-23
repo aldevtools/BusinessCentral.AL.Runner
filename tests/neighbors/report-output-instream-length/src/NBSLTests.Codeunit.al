@@ -159,17 +159,33 @@ codeunit 77206 "NB SL Tests"
     end;
 
     [Test]
-    procedure Served_StreamMadeBeforeTheSave()
+    procedure Served_AssignedRecord()
     var
         Row: Record "NB SL Row" temporary;
+        Copy: Record "NB SL Row" temporary;
         InS: InStream;
-        OutS: OutStream;
     begin
-        Seed();
-        Row.Data.CreateInStream(InS);
-        Row.Data.CreateOutStream(OutS);
-        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
+        Copy := Row;
+        Copy.Data.CreateInStream(InS);
         Check('No|Yes|Yes', Signs(InS));
+    end;
+
+    [Test]
+    procedure Served_ByValueRecord()
+    var
+        Row: Record "NB SL Row" temporary;
+    begin
+        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
+        Check('No|Yes|Yes', SignsOfTheRecordsBlob(Row));
+    end;
+
+    local procedure SignsOfTheRecordsBlob(Row: Record "NB SL Row" temporary): Text
+    var
+        InS: InStream;
+    begin
+        Row.Data.CreateInStream(InS);
+        exit(Signs(InS));
     end;
 
     local procedure Seed()
