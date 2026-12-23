@@ -1,8 +1,8 @@
 //! The cross-app order of table extension insert and modify triggers (`ext_validate_order.rs` `Session::ext_triggers_in_order`):
-//! served only where every app is as in an order cell of corpus PRs 1802 and 1812, either known apps outside Microsoft's
-//! that are not the table's app (assumption `cross-app-table-ext-trigger-order`, insert and delete triggers), or the table
-//! and one extension in one dependency app with the others in their own apps (assumption `table-ext-same-dependency-app`,
-//! also the modify triggers); every other placement keeps main's id order, unflagged.
+//! one list of the table's extensions for every placement (assumption `cross-app-table-ext-trigger-order`: the apps that hold
+//! an extension, dependencies first, ascending app id; corpus PRs 1802 and 1812 and 2284 measure the cells). A run whose
+//! bodies with code run in another order than main's id order is flagged with that assumption, never clean, whatever the
+//! placement; the order no longer reads `table-ext-same-dependency-app`.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -180,7 +180,8 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
 }
 
 /// The measured placement: the table in A, the extensions in B and in the app under test. The visit order puts B (a
-/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app).
+/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app; the order is not
+/// served clean while corpus PR 2284 is not pinned).
 #[test]
 fn extensions_outside_the_table_app_run_in_the_visit_order() {
     assert_eq!(
@@ -198,7 +199,10 @@ fn an_extension_in_the_table_app_runs_first() {
         in_b: false,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// A, then B, then the app under test, for Insert and Modify (corpus PR 1812 XRecSameDepTests.al `SameABM_Insert_True`,
@@ -213,20 +217,24 @@ fn the_table_app_then_its_dependents_on_insert_and_modify() {
         };
         assert_eq!(
             run(shape),
-            ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp)),
+            ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder)),
             "{go}"
         );
     }
 }
 
-/// A Modify across apps none of which is the table's: no cell measures it, main's id order, unflagged.
+/// A Modify across apps none of which is the table's: the same visit order as an Insert (corpus PR 2262
+/// TableExtChainTests.al `Cell_M2`, no extension in the table's app), flagged.
 #[test]
-fn a_modify_outside_the_table_app_keeps_the_id_order() {
+fn a_modify_outside_the_table_app_runs_in_the_visit_order() {
     let shape = Shape {
         go: "GoModify",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// A subscriber of the table's events in the app under test, with an extension in the table's app: the table's app, then
@@ -241,14 +249,13 @@ fn a_subscriber_with_an_extension_in_the_table_app_runs_the_table_app_first() {
     };
     assert_eq!(
         run(shape),
-        ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp))
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
     );
 }
 
-/// A subscriber in a Microsoft app: no cell has one (XRecSameDepSubTests.al header "Not measured"), main's id order,
-/// unflagged.
+/// A subscriber in a Microsoft app: the order reads the apps of the extensions only, not the subscribers.
 #[test]
-fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
+fn a_subscriber_in_a_microsoft_app_does_not_move_the_order() {
     let shape = Shape {
         in_a: true,
         in_b: false,
@@ -256,21 +263,27 @@ fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
         subscriber: Sub::InB,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
-/// A subscriber in a second app under test: the cells have one app under test, main's id order, unflagged.
+/// A subscriber in a second app under test: the order reads the apps of the extensions only, not the subscribers.
 #[test]
-fn a_subscriber_in_a_second_app_under_test_keeps_the_id_order() {
+fn a_subscriber_in_a_second_app_under_test_does_not_move_the_order() {
     let shape = Shape {
         in_a: true,
         subscriber: Sub::InSecondRoot,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
-/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on a table placed as in the cell (owner
+/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on any placement (owner
 /// rule: a fix never adds a refusal; review of PR 9954 r1). The extensions' triggers ran before it, so the order they ran in
 /// is flagged by the entry of its placement.
 #[test]
@@ -282,7 +295,7 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
     };
     assert_eq!(
         run(shape),
-        ("error".into(), Some(Assumption::TableExtSameDependencyApp))
+        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
     );
     let shape = Shape {
         subscriber: Sub::RaisingInW,
@@ -294,21 +307,28 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
     );
 }
 
-/// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),
-/// also next to an extension in the table's app.
+/// An extension in a Microsoft app: only corpus PR 2284 K6 (`Publisher_MicrosoftAppBetweenS1AndS2_K6`) measures it, so the
+/// walk's order runs under the assumption, never clean (the pinned cells of PRs 1802 and 1812 have no such app), also next
+/// to an extension in the table's app.
 #[test]
-fn an_extension_in_a_microsoft_app_keeps_the_id_order() {
+fn an_extension_in_a_microsoft_app_runs_flagged_never_clean() {
     let shape = Shape {
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
     let shape = Shape {
         in_a: true,
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// An extension whose trigger body is empty cannot show the order it runs in: where the extensions with code run in main's id
@@ -323,7 +343,10 @@ fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
         empty_b: true,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// Stand-in table `table_id` (36: Sales Header, 18: Customer) of the Microsoft app with app id `ms`; with `deps`, one

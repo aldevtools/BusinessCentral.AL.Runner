@@ -19,8 +19,9 @@ use crate::describe::Describe;
 use crate::native::{Ctx, HttpOutgoing, NativeFn, Signal, raise, unsupported};
 use crate::signature::Signature;
 use crate::value::{
-    CookieState, HeaderBag, HeaderKind, HttpClientState, HttpContentState, HttpHeaderList, HttpRequestState,
-    HttpResponseState, LibraryValue, TestHttpRequestState, TestHttpResponseState, Value, new_header_list,
+    CookieState, Header, HeaderBag, HeaderKind, HttpClientState, HttpContentState, HttpHeaderList, HttpRequestState,
+    HttpResponseState, LibraryValue, TestHttpRequestState, TestHttpResponseState, UnpinnedReads, Value,
+    new_header_list,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -353,7 +354,7 @@ mod tests {
         with_content(Some(&mut content), |state| {
             let mut headers = state.headers.borrow_mut();
             headers.items.clear();
-            headers.items.push(("X-Unmeasured".into(), vec!["v".into()]));
+            headers::push_value(&mut headers.items, "X-Unmeasured", "v".into(), false);
         })
         .unwrap();
         let stream = crate::stream::InState::of_blob_field(crate::stream::new_blob(), crate::stream::Encoding::Utf8);
@@ -454,7 +455,7 @@ mod tests {
         let mut b = HeaderBag::default();
         assert!(add_header(&mut b, "User-Agent", "A B / C D 365 E", false).is_ok());
         assert_eq!(
-            find(&b.items, "User-Agent").unwrap().1,
+            find(&b.items, "User-Agent").unwrap().values,
             vec!["A", "B/C", "D", "365", "E"]
         );
         for v in ["/", "a/b/c", "a@b"] {
@@ -497,6 +498,6 @@ mod tests {
             code(add_header(&mut b, "Date", "Tue, 15 Nov 1994 08:12:32 GMT", false)),
             "InvalidHeader:Format"
         );
-        assert_eq!(b.items.iter().filter(|(n, _)| n == "X-Test").count(), 1);
+        assert_eq!(b.items.iter().filter(|h| h.name == "X-Test").count(), 1);
     }
 }
