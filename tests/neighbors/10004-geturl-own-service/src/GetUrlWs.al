@@ -97,6 +97,12 @@ codeunit 78627 "NG Ws Url Tests"
     end;
 
     [Test]
+    procedure FreshTenantQueryOData()
+    begin
+        Ends(GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Query, 100), '/TopCustomerOverview');
+    end;
+
+    [Test]
     procedure CodeunitSoapOwn()
     begin
         Clean();
@@ -219,15 +225,6 @@ codeunit 78627 "NG Ws Url Tests"
     end;
 
     [Test]
-    procedure TwoUnpublishedPages()
-    var
-        Ws: Record "Tenant Web Service";
-    begin
-        Clean();
-        Publish(Ws."Object Type"::Page, Page::"NG Ws List", 'NGAlpha', false); Publish(Ws."Object Type"::Page, Page::"NG Ws List", 'NGZulu', false); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Page, Page::"NG Ws List"), '');
-    end;
-
-    [Test]
     procedure TwoPublishedPagesRecord()
     var
         R: Record "NG Ws Row";
@@ -237,19 +234,88 @@ codeunit 78627 "NG Ws Url Tests"
     end;
 
     [Test]
+    procedure NameWithDigitAfterBlank()
+    begin
+        Clean();
+        Cu('NG 2a'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit"), '/Codeunit/NG_2a');
+    end;
+
+    [Test]
+    procedure FreshTenantPage42Soap()
+    begin
+        Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Page, 42), '/WS/<co>/Page/SalesOrder');
+    end;
+}
+
+// The calls the runner reports as not run, apart from the served ones: a test after a refused one is flagged for that.
+codeunit 78628 "NG Ws Refused Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Publish(ObjType: Option; ObjId: Integer; Name: Text; IsPublished: Boolean)
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Ws.Init();
+        Ws."Object Type" := ObjType;
+        Ws."Object ID" := ObjId;
+        Ws."Service Name" := CopyStr(Name, 1, MaxStrLen(Ws."Service Name"));
+        Ws.Published := IsPublished;
+        Ws.Insert();
+    end;
+
+    local procedure Clean()
+    var
+        Ws: Record "Tenant Web Service";
+        R: Record "NG Ws Row";
+        C: Record "NG Ws Code Row";
+    begin
+        Ws.DeleteAll();
+        R.DeleteAll();
+        C.DeleteAll();
+    end;
+
+    local procedure Cu(Name: Text)
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Publish(Ws."Object Type"::Codeunit, Codeunit::"NG Ws Codeunit", Name, true);
+    end;
+
+    local procedure Pg(ObjId: Integer; Name: Text)
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Publish(Ws."Object Type"::Page, ObjId, Name, true);
+    end;
+
+    local procedure Ends(Actual: Text; Suffix: Text)
+    begin
+        if Suffix = '' then begin
+            if Actual <> '' then
+                Error('expected the empty text, got %1', Actual);
+        end else
+            if not Actual.EndsWith(Suffix.Replace('<co>', CompanyName().Replace(' ', '%20'))) then
+                Error('expected ...%1, got %2', Suffix, Actual);
+    end;
+
+    [Test]
+    procedure TwoUnpublishedPages()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Clean();
+        Publish(Ws."Object Type"::Page, Page::"NG Ws List", 'NGAlpha', false); Publish(Ws."Object Type"::Page, Page::"NG Ws List", 'NGZulu', false); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Page, Page::"NG Ws List"), '');
+    end;
+
+    [Test]
     procedure TwoPublishedQueries()
     var
         Ws: Record "Tenant Web Service";
     begin
         Clean();
         Publish(Ws."Object Type"::Query, Query::"NG Ws Query", 'NGZulu', true); Publish(Ws."Object Type"::Query, Query::"NG Ws Query", 'NGAlpha', true); Ends(GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Query, Query::"NG Ws Query"), '/NGAlpha');
-    end;
-
-    [Test]
-    procedure NameWithDigitAfterBlank()
-    begin
-        Clean();
-        Cu('NG 2a'); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit"), '/Codeunit/NG_2a');
     end;
 
     [Test]
@@ -375,18 +441,6 @@ codeunit 78627 "NG Ws Url Tests"
     begin
         Clean();
         Cu('NGSvc'); R.Id := 7; R.Insert(); R.Get(7); Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Ws Codeunit", R), '');
-    end;
-
-    [Test]
-    procedure FreshTenantQueryOData()
-    begin
-        Ends(GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Query, 100), '/TopCustomerOverview');
-    end;
-
-    [Test]
-    procedure FreshTenantPage42Soap()
-    begin
-        Ends(GetUrl(ClientType::SOAP, CompanyName(), ObjectType::Page, 42), '/WS/<co>/Page/SalesOrder');
     end;
 
     [Test]
