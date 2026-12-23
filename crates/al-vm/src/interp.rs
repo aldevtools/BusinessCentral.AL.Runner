@@ -1933,6 +1933,21 @@ impl Session {
         Ok(())
     }
 
+    /// The checks of `:=` into the record variable `dst`. It takes no record of another table; that only happens through a Variant
+    /// (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack). A stored CRM record is used by the value it takes (W24 of corpus PR 2562).
+    fn record_variable_takes(&self, dst: &records::Rec, src: &records::Rec, how: Store) -> Result<(), Signal> {
+        if dst.borrow().table != src.borrow().table {
+            return Err(crate::transactions::al_error_code(
+                "The requested operation is not supported.",
+                "NotSupportedOperation",
+            ));
+        }
+        if how == Store::Assign {
+            self.handover_connection_check(dst)?;
+        }
+        Ok(())
+    }
+
     /// [`Self::write_as`] of any value into any place.
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
@@ -1979,7 +1994,8 @@ impl Session {
             // corpus:"LT Y23 Variant Record View"/Y23_SecondRecordTemporary). A Variant given the very record it holds keeps it, and with it the table a Variant parameter was bound
             // to (a temporary record's rows): replacing that gave the callee an empty table (Find Record
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
-            let replaces_variant = matches!(self.place_type(p, f), RtType::Variant)
+            let into_variant = matches!(self.place_type(p, f), RtType::Variant);
+            let replaces_variant = into_variant
                 && match self.read(p, f) {
                     Ok(Value::Record(d)) => !Rc::ptr_eq(&d, src),
                     _ => false,
@@ -1995,18 +2011,8 @@ impl Session {
                     _ => self.read(p, f),
                 };
                 if let Ok(Value::Record(dst)) = dst {
-                    // A record variable takes no record of another table; that only happens through a Variant
-                    // (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack).
-                    if dst.borrow().table != src.borrow().table && !matches!(self.place_type(p, f), RtType::Variant) {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: "The requested operation is not supported.".into(),
-                            code: "NotSupportedOperation".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
-                    }
-                    if how == Store::Assign && dst.borrow().crm && !matches!(self.place_type(p, f), RtType::Variant) {
-                        self.handover_connection_check(&dst)?;
+                    if !into_variant {
+                        self.record_variable_takes(&dst, src, how)?;
                     }
                     if !Rc::ptr_eq(src, &dst) {
                         if let ir::Place::Global(i) = p {
