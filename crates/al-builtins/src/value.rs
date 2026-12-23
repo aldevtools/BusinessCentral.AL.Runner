@@ -2311,9 +2311,9 @@ pub enum LibraryValue {
     /// The XmlNode that `AsXmlNode` of an unassigned XmlElement returns (al-builtins `xml/unassigned_element.rs`): only
     /// `IsXmlElement` and `WriteTo(Text)` are admitted on it (`is_node_of_unassigned_element`); every other use refuses.
     XmlNodeOfUnassignedElement,
-    /// A RecordRef after `Close`: not open, as one never opened (`Empty`), but the corpus measured fewer of its members
-    /// (al-vm `unopened_refs.rs`). `recordref_closed::not_open` tells both apart from an open one.
-    ClosedRecordRef,
+    /// A RecordRef after `Close`, or that an `Open` or a `Get` left not open: not open, as one never opened (`Empty`), but the
+    /// corpus measured other members of it, by what left it so (al-vm `unopened_refs.rs`); `recordref_closed::not_open`.
+    ClosedRecordRef(crate::recordref_closed::ClosedBy),
     /// A RecordRef or a KeyRef that holds nothing after a call that emptied it: it answers as one never opened or never assigned,
     /// except the members the corpus measured only on a new variable (`recordref_closed`, al-vm `unopened_refs.rs`).
     EmptiedRef(EmptiedRef),

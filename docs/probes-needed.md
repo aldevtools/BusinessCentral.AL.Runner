@@ -2243,7 +2243,6 @@ call that reaches the facts).
 | Shape | Status | Probe wanted | Code |
 |---|---|---|---|
 | A record after Media.ImportStream or MediaSet.ImportStream from an InStream never created: HasValue, MediaId and MediaSet Count of its field, Insert then Get; the import into an inserted record (then Modify and Get) and into a temporary record | REFUSED (the record carries `UNCREATED_IMPORT_BUFFER`; inserted and temporary records keep main's refusal) | Observe-form draft, codeunit 66995 in corpus:"LT UH Streams After Import", not yet opened | al-builtins `stream_cleared.rs` `import_from_uncreated` |
-| FindLast, GetFilters, Next, KeyIndex(1), SetRecFilter and SetLoadFields(1) on a RecordRef after an Open that raised or a Get(RecordId) that missed | REFUSED (the ref counts as closed) | The same draft, codeunit 66996 `AfterFailedOpen_Members`, `AfterMissedGet_Members` | al-vm `unopened_refs.rs` `after_open_attempt` |
 | The same members after Open(0) and after Open then Clear; KeyRef FieldCount and Active after Clear | ASSUMED `recordref-not-open-members`, `keyref-unassigned-members` (counted as never opened or never assigned; named in the entry texts) | The same draft, `AfterOpenZero_Members`, `AfterOpenClear_Members`, `KeyRef_AfterClear_Members` | al-vm `unopened_refs.rs` |
 | RecordRef.CopyLinks on a RecordRef not open from a Variant that holds a Record, a Record with a filter, a Record standing on a stored row, a RecordRef with a field filter | REFUSED | The same draft, `CopyLinks_Sources` | al-vm `unopened_refs.rs` `copy_links_source_measured` |
 
