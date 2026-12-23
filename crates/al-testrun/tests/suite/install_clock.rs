@@ -135,9 +135,9 @@ fn created_at_is_served_for_every_insert_form() {
     }
 }
 
-/// Two subscribers of one codeunit have no known order (ADR-046 amendment 3), also where each writes a table of its own.
+/// Two subscribers of one codeunit run by name (al-testrun `the_install_subscribers_of_one_codeunit_run_in_the_order_of_their_names`).
 #[test]
-fn created_at_stays_refused_for_two_install_subscribers_of_one_codeunit() {
+fn created_at_is_served_for_two_install_subscribers_of_one_codeunit() {
     let pair = r#"
 table 50303 "Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 codeunit 50304 "Pair"
@@ -148,7 +148,22 @@ codeunit 50304 "Pair"
     local procedure Two() var O: Record "Other"; begin O.Id := 1; if O.Insert() then; end;
 }
 "#;
-    refused(&with(CHECKED, CHECKED, pair, "RunOrder"), "SystemCreatedAt");
+    passes_marked(&with(CHECKED, CHECKED, pair, "RunOrder"));
+}
+
+/// An install trigger and a subscriber of one codeunit have no known order (ADR-046 amendment 3).
+#[test]
+fn created_at_stays_refused_for_an_install_trigger_and_a_subscriber_of_one_codeunit() {
+    let both = r#"
+codeunit 50304 "Both"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var R: Record "Row"; begin R.Id := 3; if R.Insert() then; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Extension Triggers", 'OnInstallAppPerCompany', '', false, false)]
+    local procedure One() var R: Record "Row"; begin R.Id := 4; if R.Insert() then; end;
+}
+"#;
+    refused(&with(CHECKED, CHECKED, both, "RunOrder"), "SystemCreatedAt");
 }
 
 /// The per-database part has one routine, so its own rows have a known order, but it adds its row with a plain Insert.

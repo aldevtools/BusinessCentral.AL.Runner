@@ -142,8 +142,9 @@ pub(crate) fn plan(
         };
         routines.push((*so, *sr, part));
     }
-    // Amendment 3: ascending codeunit id across the 65536 boundary ([`order_of`]).
-    routines.sort_by_key(|&(o, r, _)| (object_id(lowered, o), o, r));
+    // Amendment 3: ascending codeunit id across the 65536 boundary ([`order_of`]). The sort is stable: the subscribers of one
+    // codeunit stay in the order of the registry, by name.
+    routines.sort_by_key(|&(o, _, _)| (object_id(lowered, o), o));
     for (o, r, part) in routines {
         let app = objs[o].app as usize;
         let e = by_app.entry(app).or_insert_with(|| AppInstall {
@@ -237,12 +238,14 @@ const HIGHEST_PROBED_ID: u32 = 99_999;
 /// UrBlockOrderTests.al:59-81, 50300 50301 50302 before 90511 90512 90515, corpus PR 810, writer UR, branch
 /// al-runtime-rs-staging-ur 1ac158e1; inside one block corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart, corpus PR
 /// 807). Both are in the pinned corpus. Ids above 99999 could not be published there: the same integer comparison is an
-/// assumption. Two subscribers of one codeunit are not
-/// pinned (every pin has one routine per codeunit and event). The earlier contradiction,
+/// assumption. The subscribers of one codeunit run by name (corpus:"LT SBI Subscriber By Id Tests"/ById_ExtensionTriggers_OnInstallApp for these
+/// two events; corpus:"Probe Event Order Tests"/StaticSubscribers_OneCodeunit_OrderAndSharedInstance for the name against the
+/// declaration). An install trigger and a subscriber of one codeunit are not pinned. The earlier contradiction,
 /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, is SystemRowVersion of buffered plain Inserts (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts),
 /// not the run order.
 fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
-    if a.0 == b.0 {
+    let trigger = |(o, r): (usize, usize)| lowered.program.objects[o].routines[r].is_trigger;
+    if a.0 == b.0 && (trigger(a) || trigger(b)) {
         return Order::Unknown;
     }
     if object_id(lowered, a.0).max(object_id(lowered, b.0)) > HIGHEST_PROBED_ID {
@@ -345,12 +348,12 @@ pub fn facts_of(
             for part in [Part::Company, Part::Database] {
                 let routines = app.part(part);
                 let closures: Vec<Closure> = routines.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
-                // Amendment 3: the routines run in ascending codeunit id ([`order_of`]); only two subscribers of one
-                // codeunit have no known order. A table the order shows is refused only through such a pair; through
+                // Amendment 3: the routines run in ascending codeunit id ([`order_of`]); only an install trigger
+                // and a subscriber of one codeunit have no known order. A table the order shows is refused only through such a pair; through
                 // any other pair it is a flagged pass.
                 let order = |i: usize, j: usize| {
                     format!(
-                        "{} and {} of {name} are install subscribers of one codeunit in the {} part, and the order BC runs them in is not pinned (ADR-046 amendment 3)",
+                        "{} and {} of {name} are an install trigger and an install subscriber of one codeunit in the {} part, and the order BC runs them in is not pinned (ADR-046 amendment 3)",
                         label(lowered, routines[i].0, routines[i].1),
                         label(lowered, routines[j].0, routines[j].1),
                         part.label()
