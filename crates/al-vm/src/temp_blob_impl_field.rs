@@ -78,12 +78,11 @@ impl Session {
         };
         let in_impl = al_builtins::native::Ctx::calling_object(&*self)
             .is_some_and(|(app, object)| app == "System Application" && object == "Temp Blob Impl.");
-        if in_impl {
-            if let Ok(Value::Record(rc)) = self.read(base, f)
-                && rc.borrow().temporary
-            {
-                self.temp_blob_impl_fields.note(&rc, *pos);
-            }
+        if in_impl
+            && let Ok(Value::Record(rc)) = self.read(base, f)
+            && rc.borrow().temporary
+        {
+            self.temp_blob_impl_fields.note(&rc, *pos);
         }
     }
 }
