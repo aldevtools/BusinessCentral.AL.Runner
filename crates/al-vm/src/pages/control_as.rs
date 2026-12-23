@@ -1,6 +1,6 @@
 //! What TestField `AsInteger()`, `AsDecimal()`, `AsBoolean()`, `AsDate()`, `AsTime()` and `AsDateTime()` answer or raise for
 //! the value a control holds. It depends on the kind of the value alone: not on what the control is bound to, its page or
-//! how the page was opened (corpus:"LT ASC Var Tests", corpus:"LT ASC Field Tests", corpus:"LT ASC Shape Tests").
+//! how the page was opened (corpus-pr2502:"LT ASC Var Tests", corpus-pr2502:"LT ASC Field Tests", corpus-pr2502:"LT ASC Shape Tests").
 
 use super::error_code;
 use al_builtins::assumptions::{Assumption, assume};
@@ -24,6 +24,9 @@ enum Held<'a> {
 
 fn held(v: &Value) -> Option<Held<'_>> {
     Some(match v {
+        // Rendered content and call stack markers, and closing dates, are not measured.
+        Value::Text(s) | Value::Code(s) if s.has_marker() => return None,
+        Value::Date(_, true) => return None,
         Value::Text(s) | Value::Code(s) => Held::Text(s.as_str()),
         // The client's text of a formula is without the angle brackets (FormulaSet).
         Value::DateFormula(s) => Held::Text(s.trim_start_matches('<').trim_end_matches('>')),

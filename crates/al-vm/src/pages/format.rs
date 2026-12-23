@@ -147,7 +147,7 @@ impl Session {
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
             // AsDateTime of a Text or Integer field raises on a page with no row what no AL code catches, so
-            // corpus:"LT ASC Shape Tests" has no AsDateTime cell for one.
+            // corpus-pr2502:"LT ASC Shape Tests" has no AsDateTime cell for one.
             let measured = self
                 .control_field(st, idx)
                 .is_some_and(|f| matches!(f.ty, RtType::Text(_) | RtType::Integer));
@@ -164,6 +164,11 @@ impl Session {
             _ => rfn::ControlRead::Other,
         };
         let v = self.control_value_read(st, idx, read)?;
+        // No label control is measured: its caption converts as any Text does.
+        let engine = self.engine_of(st);
+        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) {
+            return ops::convert(v, to);
+        }
         super::control_as::control_value_as(v, to)
     }
 
