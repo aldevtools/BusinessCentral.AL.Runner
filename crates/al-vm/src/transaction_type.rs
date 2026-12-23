@@ -181,8 +181,8 @@ impl Session {
     }
 
     /// A set to `new` once the transaction may have started: after a database call, or at the start of a codeunit's first
-    /// test method (`OpenTx::runner_tx`). Measured (record/TxTypeSetAfterCall.al TxS01 to TxS15 of the open probe,
-    /// `transaction-type-set-after-start`; the pins named at each arm):
+    /// test method (`OpenTx::runner_tx`). Pinned by corpus:"TxS Set After Call", TxS01 to TxS15
+    /// (the cases named at each arm):
     /// - a set to the type the transaction has has no effect;
     /// - after a write: at UpdateNoLocks a set to Update or Snapshot raises DB:CannotChangeTransactionType and a set to
     ///   Browse or Report has no effect; at Update no set has an effect;
@@ -208,46 +208,31 @@ impl Session {
                 name(new)
             ));
         }
-        let pinned = match (decided, from, new) {
-            // A set to the type it has after a write at UpdateNoLocks or Update: main's answer, kept (the passing tests
-            // corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows make it after a write at UpdateNoLocks; TxS01 and TxS07 measure it).
-            // After a read it rests on the open probe (TxS11 to TxS15).
-            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE, _) if new == from => true,
-            (_, _, _) if new == from => false,
+        match (decided, from, new) {
+            // After a write corpus:"TxS Set After Call"/TxS01_NoLocksWrite_SetUpdateNoLocks_NoEffect and TxS07, after a read TxS11
+            // to TxS15, one per type.
+            _ if new == from => Ok(()),
             // A set to Report after a read at the Update the test before left (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
-            (false, UPDATE, REPORT) => true,
-            (false, ..) => {
-                return unsupported(format!(
-                    "Database.CurrentTransactionType set to {} after a read call while the type is {} (whether the read \
-                     started the transaction depends on the server's data cache: not pinned)",
-                    name(new),
-                    name(from)
-                ));
-            }
-            // After a write at UpdateNoLocks: a set to Update raises and a set to Report has no effect
-            // (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows), a set to Browse or Report has no effect and a set to Snapshot raises
-            // (corpus:"LT PlT Database"/CurrentTransactionType_ReadsWorkInBrowseAndReport); at Update a set to Snapshot has no effect
-            // (corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored).
-            (_, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT | BROWSE | REPORT) | (_, UPDATE, SNAPSHOT) => true,
-            (_, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE, _) => false,
+            (false, UPDATE, REPORT) => Ok(()),
+            (false, ..) => unsupported(format!(
+                "Database.CurrentTransactionType set to {} after a read call while the type is {} (whether the read \
+                 started the transaction depends on the server's data cache: not pinned)",
+                name(new),
+                name(from)
+            )),
+            // corpus:"TxS Set After Call"/TxS02_NoLocksWrite_SetUpdate_Raises, corpus:"TxS Set After Call"/TxS03_NoLocksWrite_SetSnapshot_Raises.
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT) => Err(cannot_change_type(from, new)),
+            // corpus:"TxS Set After Call"/TxS04_NoLocksWrite_SetBrowse_NoEffect and TxS05; at Update corpus:"TxS Set After Call"/TxS06_UpdateWrite_SetUpdateNoLocks_NoEffect
+            // and TxS08 to TxS10.
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, BROWSE | REPORT)
+            | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | SNAPSHOT | BROWSE | REPORT) => Ok(()),
             // A write at another type raises (`gate_read_only_type`), so it cannot have started the transaction.
-            _ => {
-                return unsupported(format!(
-                    "Database.CurrentTransactionType set to {} after a database call while the type is {} (not pinned)",
-                    name(new),
-                    name(from)
-                ));
-            }
-        };
-        if !pinned {
-            al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterStart);
-            let origin = &mut self.tx.type_origin;
-            origin.marks = origin.marks.with(Assumption::TransactionTypeSetAfterStart);
+            _ => unsupported(format!(
+                "Database.CurrentTransactionType set to {} after a database call while the type is {} (not pinned)",
+                name(new),
+                name(from)
+            )),
         }
-        if new != from && from == TRANSACTION_TYPE_UPDATE_NO_LOCKS && matches!(new, UPDATE | SNAPSHOT) {
-            return Err(cannot_change_type(from, new));
-        }
-        Ok(())
     }
 
     /// Before the rollback of an asserterror: whether it ends the transaction the test runner may have started before a

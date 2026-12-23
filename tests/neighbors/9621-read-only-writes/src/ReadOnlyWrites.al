@@ -322,6 +322,65 @@ codeunit 77215 "NB RO Tests"
     Subtype = Test;
 
     [Test]
+    procedure SetAfterUpdateInsert()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Row.Id := 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::Browse);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetAfterUpdateModify()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Row.Note := 'x';
+        Row.Modify();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterBrowseRead()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+        Row.Get(1);
+        CurrentTransactionType(TransactionType::Browse);
+        if CurrentTransactionType() <> TransactionType::Browse then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
     procedure Snapshot_Insert()
     var
         Row: Record "NB RO Plain";

@@ -28,7 +28,6 @@ fn run(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<&'static str>)> {
         .collect()
 }
 
-const SET_AFTER_START: &str = "transaction-type-set-after-start";
 const READ_ONLY: &str = "transaction-type-read-only-writes";
 const ROLLBACK: &str = "first-test-rollback-ends-runner-transaction";
 
@@ -39,11 +38,9 @@ fn the_probe_of_sets_after_a_database_call_passes_with_its_marks() {
     let want = |n: &str| -> Vec<&str> {
         let no: u32 = n[3..5].parse().unwrap();
         match no {
-            // Pinned: UpdateNoLocks then Update and Report (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows), Snapshot and Browse
-            // (corpus:"LT PlT Database"/CurrentTransactionType_ReadsWorkInBrowseAndReport); Update then Snapshot (corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored); a set to the
-            // type the transaction has after a write. After a read the set to the type it has rests on the open probe.
-            1..=5 | 7 | 8 | 35 => vec![],
-            6 | 9..=15 => vec![SET_AFTER_START],
+            // Pinned: corpus:"TxS Set After Call", which holds these cells itself.
+            1..=15 | 35 => vec![],
+            // Pinned there too; the entry stays for its cells of a Snapshot report.
             16..=34 => vec![READ_ONLY],
             _ => panic!("{n}"),
         }
