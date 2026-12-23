@@ -12,6 +12,7 @@ use super::blank_record::Cause;
 use super::open::Landing;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::{AlError, ExceptionKind};
 
 /// The page types this module owns.
 pub(super) const DIALOGS: [al_ir::PageType; 2] = [al_ir::PageType::StandardDialog, al_ir::PageType::NavigatePage];
@@ -32,6 +33,56 @@ enum DialogRoute {
     Action,
     /// An action's RunObject with RunPageMode = Create (AC).
     CreateAction,
+}
+
+/// The errors of a dialog's OnNewRecord whose fate the cells measure, one class per raiser in the page source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ErrorClass {
+    /// `Error(text)` and `Error('')` (cells `*Err*`).
+    Dialog,
+    /// `Get` of a row that is not there (`*Get*`).
+    RecordNotFound,
+    /// `TestField` of an empty field (`*Tf*`).
+    TestField,
+    /// A division by zero (`*Div*`).
+    DivideByZero,
+}
+
+impl ErrorClass {
+    fn of(e: &AlError) -> Option<ErrorClass> {
+        match (e.code.as_str(), e.exception) {
+            ("Dialog", _) => Some(ErrorClass::Dialog),
+            ("TestField", _) => Some(ErrorClass::TestField),
+            (_, ExceptionKind::RecordNotFound) => Some(ErrorClass::RecordNotFound),
+            (_, ExceptionKind::DivideByZero) => Some(ErrorClass::DivideByZero),
+            _ => None,
+        }
+    }
+}
+
+/// What BC does with an error of a dialog's OnNewRecord at the open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    /// The open succeeds without a row and the error is the last error.
+    Hold,
+    /// The statement that opened the page raises the error.
+    Raise,
+    /// The page aborts: `Page <caption> has to close.`, which no TryFunction and no `Codeunit.Run` catches.
+    Abort,
+}
+
+/// The one table of the cells Try_*, Bare_* and Ae_* (corpus PR 2602, open).
+fn landing_verdict(class: ErrorClass, route: DialogRoute) -> Verdict {
+    match (class, route) {
+        (ErrorClass::Dialog | ErrorClass::RecordNotFound, _) => Verdict::Hold,
+        (ErrorClass::TestField | ErrorClass::DivideByZero, DialogRoute::RunModal | DialogRoute::CreateAction) => {
+            Verdict::Raise
+        }
+        (
+            ErrorClass::TestField | ErrorClass::DivideByZero,
+            DialogRoute::Test | DialogRoute::Trap | DialogRoute::PageHandler | DialogRoute::Action,
+        ) => Verdict::Abort,
+    }
 }
 
 impl Session {
@@ -81,34 +132,29 @@ impl Session {
         !(st.borrow().modal && self.declares_or_ext_declares(st, "onfindrecord"))
     }
 
-    /// What the blank landing of a dialog does with what it met; `true`: an error is held. `Error(text)` and `Error('')` of
-    /// the page's OnNewRecord, of a page extension's and of a subscriber of OnNewRecordEvent are all held: the open succeeds,
-    /// the text is the last error and the page shows no row (Empty_*_ErrT*, ErrE*, XErr* and Sub* cells). A TestField of the
-    /// page's own trigger under RunModal raises the TestField error (Empty_Modal_Tf* cells, `hold_or_abort`). On every other
-    /// route BC ends the whole test with a FormAbortException no TryFunction catches; that is not built, the error is raised
-    /// as the open's error, as main's OpenNew raised it.
+    /// What the blank landing of a dialog does with what it met; `true`: an error is held. `landing_verdict` decides by the class
+    /// of the error and the route, whoever raised it: the page's OnNewRecord, a page extension's (cells `*E`) or a subscriber
+    /// of OnNewRecordEvent (`*S`). An error of another class is raised as the open's error, as main's OpenNew raised it.
     pub(super) fn dialog_landing_error(&mut self, st: &St, cause: Cause, landing: Landing) -> Result<bool, Signal> {
-        let (e, trigger) = match landing {
+        let e = match landing {
             Landing::Done => return Ok(false),
-            Landing::NewRecordFailed(e) => (e, true),
-            Landing::NewRecordEventFailed(e) => (e, false),
+            Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => e,
             Landing::StampFailed(e) => {
                 return Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false);
             }
         };
-        let modal_run = {
-            let s = st.borrow();
-            s.modal && s.page_run.is_none()
+        let (Some(class), Some(route)) = (ErrorClass::of(&e), Self::dialog_route(st)) else {
+            return Err(Signal::Error(e));
         };
-        match e.code.as_str() {
-            "Dialog" => {
+        match landing_verdict(class, route) {
+            Verdict::Hold => {
                 assume(Assumption::OpenNewDialogFirstRow);
                 self.hold_landing_error(*e).map(|()| true)
             }
-            "TestField" if trigger && modal_run && self.own_new_record_failed(st) => {
+            Verdict::Raise if class == ErrorClass::TestField && self.own_new_record_failed(st) => {
                 self.hold_or_abort(st, cause, true, e)
             }
-            _ => Err(Signal::Error(e)),
+            Verdict::Raise | Verdict::Abort => Err(Signal::Error(e)),
         }
     }
 
