@@ -493,7 +493,7 @@ RUST_FACT = {"src": "Src", "class": "Class", "place": "Place", "props": "Props",
              "stype": "SType", "rtype": "RType", "sobs": "SObs", "robs": "RObs", "raccess": "RAccess", "apps": "Apps", "own": "Own",
              "setby": "SetBy", "decl": "Decl"}
 FILES = {pr: path.rsplit("/", 1)[1] for pr, _, path in SOURCES}
-# The green CI run a family comment cites, for a pull request still open.
+# The green CI run a family comment cites, where the run is the evidence of the whole file.
 RUNS = {2324: "Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), "}
 
 
