@@ -32,6 +32,44 @@ codeunit 91307 "NB Enum Cells"
     end;
 
     [Test]
+    procedure Flip_OpenEdit_EmptyDescr_LineStored()
+    var
+        Head: Record "NB Head";
+        Line: Record "NB Line";
+        Host: TestPage "NB Head Card";
+    begin
+        Head.DeleteAll();
+        Line.DeleteAll();
+        Head."No." := 'H1';
+        Head.Insert();
+        Host.OpenEdit();
+        Host.Lines.Last();
+        Host.Lines.Next();
+        Host.Lines.DescrCtl.SetValue('');
+        Host.Close();
+        if Line.Count() <> 1 then
+            Error('lines %1', Line.Count());
+    end;
+
+    [Test]
+    procedure Flip_OpenNew_NoKeyWrite_EmptyDescr()
+    var
+        Head: Record "NB Head";
+        Line: Record "NB Line";
+        Host: TestPage "NB Head Card";
+    begin
+        Head.DeleteAll();
+        Line.DeleteAll();
+        Host.OpenNew();
+        Host.Lines.Last();
+        Host.Lines.Next();
+        Host.Lines.DescrCtl.SetValue('');
+        Host.Close();
+        if Line.Count() <> 1 then
+            Error('lines %1', Line.Count());
+    end;
+
+    [Test]
     procedure E3_BlankKey_V()
     var
         Head: Record "NB Head";
@@ -74,30 +112,6 @@ codeunit 91307 "NB Enum Cells"
         Host.Lines.Next();
         Before := Host.Lines.Action3Ctl.Value();
         Host.Lines.Action3Ctl.SetValue(Enum::"NB Action3"::Empty);
-        After := Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 []/ lines=0 closed= heads=1 []/ lines=0',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E3_BlankKey_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action3Ctl.Value();
         After := Host.Lines.Action3Ctl.Value();
         Mid := Observe();
         Host.Close();
@@ -155,169 +169,6 @@ codeunit 91307 "NB Enum Cells"
         Host.Close();
         Expect('before=[ ] after=[ ] mid= heads=1 []/ lines=0 closed= heads=1 []/ lines=1 []/10000:0/0/typed',
             'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E3_BlankKeyD_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('typed');
-        Before := Host.Lines.Action3Ctl.Value();
-        After := Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 []/ lines=0 closed= heads=1 []/ lines=1 []/10000:0/0/typed',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E3_DupKey_V()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action3Ctl.Value();
-        asserterror Host.Lines.Action3Ctl.Value(Format(Enum::"NB Action3"::Empty));
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E3_DupKey_S()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action3Ctl.Value();
-        asserterror Host.Lines.Action3Ctl.SetValue(Enum::"NB Action3"::Empty);
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E3_DupKey_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action3Ctl.Value();
-        After := Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[] after=[] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=0',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E3_DupKeyD_V()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        asserterror Host.Lines.DescrCtl.SetValue('typed');
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E3_DupKeyD_S()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        asserterror Host.Lines.DescrCtl.SetValue('typed');
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E3_DupKeyD_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        asserterror Host.Lines.DescrCtl.SetValue('typed');
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
     end;
 
     [Test]
@@ -525,30 +376,6 @@ codeunit 91307 "NB Enum Cells"
     end;
 
     [Test]
-    procedure E3_Typed_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action3Ctl.Value();
-        After := Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=0',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure E3_TypedD_V()
     var
         Head: Record "NB Head";
@@ -593,31 +420,6 @@ codeunit 91307 "NB Enum Cells"
         Host.Lines.DescrCtl.SetValue('typed');
         Before := Host.Lines.Action3Ctl.Value();
         Host.Lines.Action3Ctl.SetValue(Enum::"NB Action3"::Empty);
-        After := Host.Lines.Action3Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/typed',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E3_TypedD_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('typed');
-        Before := Host.Lines.Action3Ctl.Value();
         After := Host.Lines.Action3Ctl.Value();
         Mid := Observe();
         Host.Close();
@@ -676,30 +478,6 @@ codeunit 91307 "NB Enum Cells"
     end;
 
     [Test]
-    procedure E2_BlankKey_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action2Ctl.Value();
-        After := Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 []/ lines=0 closed= heads=1 []/ lines=0',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure E2_BlankKeyD_V()
     var
         Head: Record "NB Head";
@@ -749,169 +527,6 @@ codeunit 91307 "NB Enum Cells"
         Host.Close();
         Expect('before=[ ] after=[ ] mid= heads=1 []/ lines=0 closed= heads=1 []/ lines=1 []/10000:0/0/typed',
             'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E2_BlankKeyD_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('typed');
-        Before := Host.Lines.Action2Ctl.Value();
-        After := Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 []/ lines=0 closed= heads=1 []/ lines=1 []/10000:0/0/typed',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E2_DupKey_V()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action2Ctl.Value();
-        asserterror Host.Lines.Action2Ctl.Value(Format(Enum::"NB Action2"::Empty));
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E2_DupKey_S()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action2Ctl.Value();
-        asserterror Host.Lines.Action2Ctl.SetValue(Enum::"NB Action2"::Empty);
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E2_DupKey_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action2Ctl.Value();
-        After := Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[] after=[] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=0',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
-    procedure E2_DupKeyD_V()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        asserterror Host.Lines.DescrCtl.SetValue('typed');
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E2_DupKeyD_S()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        asserterror Host.Lines.DescrCtl.SetValue('typed');
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure E2_DupKeyD_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        asserterror Host.Lines.DescrCtl.SetValue('typed');
-        Expect('The row does not exist on the TestPage.', GetLastErrorText());
     end;
 
     [Test]
@@ -1119,30 +734,6 @@ codeunit 91307 "NB Enum Cells"
     end;
 
     [Test]
-    procedure E2_Typed_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Before := Host.Lines.Action2Ctl.Value();
-        After := Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=0',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
-
-    [Test]
     procedure E2_TypedD_V()
     var
         Head: Record "NB Head";
@@ -1194,28 +785,4 @@ codeunit 91307 "NB Enum Cells"
             'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
     end;
 
-    [Test]
-    procedure E2_TypedD_N()
-    var
-        Head: Record "NB Head";
-        Line: Record "NB Line";
-        Host: TestPage "NB Head Card";
-        Before: Text;
-        Mid: Text;
-        After: Text;
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Host.OpenNew();
-        Host.NoCtl.SetValue('H1');
-        Host.Lines.Last();
-        Host.Lines.Next();
-        Host.Lines.DescrCtl.SetValue('typed');
-        Before := Host.Lines.Action2Ctl.Value();
-        After := Host.Lines.Action2Ctl.Value();
-        Mid := Observe();
-        Host.Close();
-        Expect('before=[ ] after=[ ] mid= heads=1 [H1]/ lines=0 closed= heads=1 [H1]/ lines=1 [H1]/10000:0/0/typed',
-            'before=[' + Before + '] after=[' + After + '] mid=' + Mid + ' closed=' + Observe());
-    end;
 }

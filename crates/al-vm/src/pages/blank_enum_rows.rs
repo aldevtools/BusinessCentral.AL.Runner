@@ -22,6 +22,7 @@
 
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
 
@@ -205,7 +206,7 @@ impl Session {
     ///   optionally one value typed into a Text control of the line: a text that is not empty makes the line dirty (D), an
     ///   empty one leaves it clean (`blank_text_leaves_new_line`); then the value typed into the enum control, the running call;
     /// - the host and the link: `code_key_linked`. The value typed into the key is not a fact: a blank key and a typed one
-    ///   give the same cells;
+    ///   give the same cells (the empty one through `blank-enum-new-line-empty-values`);
     /// - the lines stored under the link: one under OpenEdit (:161-:170 `Seed`), none under OpenNew; the control holds the
     ///   Replace member on the existing row (:324 `before=[Replace]`) and the blank member on the new-row line (:313).
     #[allow(clippy::too_many_arguments)]
@@ -289,7 +290,15 @@ impl Session {
             matches!(&rec.borrow().fields[f], Value::Text(t) if t.is_empty() == (line == LinePosition::NewClean))
         });
         let filters = rec.borrow().filters.clone();
-        Ok(held_ok && descr_ok && self.stored_rows_passing(&rec, filters.to_vec())? == moves)
+        let cell = held_ok && descr_ok && self.stored_rows_passing(&rec, filters.to_vec())? == moves;
+        // The pin types 'H1'; the empty key is the assumption's.
+        if cell
+            && open == HostOpen::NewHeader
+            && matches!(&self.page_rec(host).borrow().fields[key], Value::Code(k) if k.is_empty())
+        {
+            assume(Assumption::BlankEnumNewLineEmptyValues);
+        }
+        Ok(cell)
     }
 
     /// The field index of the host table's key when the host and the part's link have the pin's shape: the key is one Code
@@ -322,8 +331,8 @@ impl Session {
     }
 
     /// Whether the empty text typed into control `idx` leaves the new-row line clean, so nothing is stored for it (BC 28.5
-    /// gives `lines=0` after the Close, and after the blank enum member typed next; al-runner issue 7380,
-    /// EnumBlankOpenNewKeys.al of the corpus). Pinned cell, every fact required: the ListPart of `PART_PAGES` with
+    /// gives `lines=0` after the Close, and after the blank enum member typed next; assumption
+    /// `blank-enum-new-line-empty-values`, corpus PR 2544). Pinned cell, every fact required: the ListPart of `PART_PAGES` with
     /// AutoSplitKey and DelayedInsert on a Card the test opened with OpenNew; the calls are the key typed, `Last`, `Next` and
     /// this write; the control is a Text field control of the line (`blank_enum_control_pinned`) over an empty value; neither
     /// table runs code; no row is stored under the link.
@@ -373,10 +382,14 @@ impl Session {
         let host_table = self.table(&self.page_rec(&host))?.object as usize;
         let empty = matches!(&rec.borrow().fields[field], Value::Text(t) if t.is_empty());
         let filters = rec.borrow().filters.clone();
-        Ok(empty
+        let cell = empty
             && self.table_code_is(host_table, &[])
             && self.table_runs_no_code_for(table, field)
-            && self.stored_rows_passing(&rec, filters.to_vec())? == 0)
+            && self.stored_rows_passing(&rec, filters.to_vec())? == 0;
+        if cell {
+            assume(Assumption::BlankEnumNewLineEmptyValues);
+        }
+        Ok(cell)
     }
 
     /// The enum facts of `blank_enum_list_rows_pinned`: the number of members (2: ordinals 0 and 1; 3: ordinals 0, 1 and 2),
