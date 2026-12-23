@@ -508,14 +508,13 @@ impl Session {
         let Some(table) = self.engine.program.objects[t.object as usize].table.as_ref() else {
             return true;
         };
-        self.leaves_effect(exprs.iter().map(|(pos, _)| table.fields.get(*pos).and_then(|f| f.caption_class)))
-    }
-
-    /// Whether one of `routines` can leave something behind that AL code reads later (`Engine::lasting_effect`): only then can
-    /// a test tell how often, or whether, a page open ran it. An unknown routine (`None`) counts as one that does.
-    pub(super) fn leaves_effect(&self, routines: impl IntoIterator<Item = Option<(usize, usize)>>) -> bool {
-        (routines.into_iter())
-            .any(|r| r.is_none_or(|(object, routine)| self.engine.lasting_effect(object, routine).is_some()))
+        exprs.iter().any(|(pos, _)| {
+            table
+                .fields
+                .get(*pos)
+                .and_then(|f| f.caption_class)
+                .is_none_or(|(object, routine)| self.engine.lasting_effect(object, routine).is_some())
+        })
     }
 
     /// Why the empty-record runs of a page open are refused: the CaptionClass expression of a field of `t` can leave

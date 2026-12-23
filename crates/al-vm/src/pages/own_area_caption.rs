@@ -96,7 +96,10 @@ impl Session {
         })?;
         // The open of the pinned Card translates like any other reader. Elsewhere the event of the open is the assumption's: a
         // test can tell it only through what a subscriber leaves behind.
-        let on_pinned_card = matches!(st.borrow().literal_classes_at_open, LiteralClassesAtOpen::PinnedCard { .. });
+        let on_pinned_card = matches!(
+            st.borrow().literal_classes_at_open,
+            LiteralClassesAtOpen::PinnedCard { .. }
+        );
         if !kept && !on_pinned_card {
             let language = self.global_language();
             self.pages.open_translations.push((class.to_string(), language));
@@ -166,21 +169,25 @@ impl Session {
             s.test_open_edit() || s.test_open_view()
         };
         let table = self.page_rec(st).borrow().table as usize;
-        let held = |s: &Self| (s.caption_translations.iter()).any(|(t, l, _)| *l != 1033 && classes.iter().any(|(_, c)| c == t));
+        let held = |s: &Self| {
+            (s.caption_translations.iter()).any(|(t, l, _)| *l != 1033 && classes.iter().any(|(_, c)| c == t))
+        };
         if !opened || !self.literal_card_session_pinned() || held(self) || !self.table_code_is(table, &[]) {
             return Ok(false);
         }
         let engine = self.engine();
         let fields = (engine.program.objects[table].table.iter()).flat_map(|t| &t.fields);
         // The platform's system fields (ids from 2000000000) are on every table of the pin too.
-        let declared = fields.filter(|f| f.id < 2_000_000_000).all(|f| match f.properties.as_slice() {
-            [] => true,
-            [(k, raw)] => {
-                k.eq_ignore_ascii_case("CaptionClass")
-                    && crate::recmeta::string_literal(raw).is_some_and(|c| super::format::raises_resolve(&c))
-            }
-            _ => false,
-        });
+        let declared = fields
+            .filter(|f| f.id < 2_000_000_000)
+            .all(|f| match f.properties.as_slice() {
+                [] => true,
+                [(k, raw)] => {
+                    k.eq_ignore_ascii_case("CaptionClass")
+                        && crate::recmeta::string_literal(raw).is_some_and(|c| super::format::raises_resolve(&c))
+                }
+                _ => false,
+            });
         // The page shape last: it counts the table's rows.
         Ok(declared && self.own_area_pinned_page(st)? == Some(PageType::Card))
     }
@@ -191,14 +198,19 @@ impl Session {
         self.global_language() == 1033 && !self.caption_event_bound("onaftercaptionclassresolve")
     }
 
-    /// Whether a subscriber that a translation raises now (a manual one only while bound) can leave something behind.
+    /// Whether a subscriber that a translation raises now (a manual one only while bound) can leave something behind
+    /// (`Engine::subscriber_lasting_effect`), as `caption_class_leaves_effect` asks for an expression.
     fn caption_subscriber_leaves_effect(&self) -> bool {
         let engine = self.engine();
-        let raised = (al_ir::RAISED_CAPTION_CLASS_EVENTS.iter())
-            .filter_map(|e| engine.events.subscribers_at(crate::events::CAPTION_CLASS, &e.to_ascii_lowercase()))
+        (al_ir::RAISED_CAPTION_CLASS_EVENTS.iter())
+            .filter_map(|e| {
+                engine
+                    .events
+                    .subscribers_at(crate::events::CAPTION_CLASS, &e.to_ascii_lowercase())
+            })
             .flatten()
-            .filter(|s| !s.manual || self.is_bound_object(s.object));
-        self.leaves_effect(raised.map(|s| Some((s.object, s.routine))))
+            .filter(|s| !s.manual || self.is_bound_object(s.object))
+            .any(|s| engine.subscriber_lasting_effect(s).is_some())
     }
 
     /// `Caption()` of control `idx` over the literal CaptionClass `class` shows the text its open or its first read gave, and

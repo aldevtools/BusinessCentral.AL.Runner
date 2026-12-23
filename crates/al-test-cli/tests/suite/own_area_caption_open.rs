@@ -119,8 +119,8 @@ fn own_area_literal_classes_resolve_at_the_open_of_the_pinned_card() {
 
 /// The open resolves the literal texts on every Card, not only on the pinned one: with a page or table property, a field that is
 /// not a normal enabled field, a table with another row, an empty table and another language at the open. BC 28.5 answered each
-/// shape like the pinned Card (local probe of runner PR 11326, cells Lit_*). The open carries no mark, and no caption differs
-/// from the one an event at the first read gives.
+/// shape like the pinned Card (local probe of runner PR 11326, cells Lit_*). The subscriber logs into a global, so a test can
+/// tell the event of the open: the assumption carries it.
 #[test]
 fn own_area_literal_classes_resolve_at_the_open_of_every_measured_card() {
     let usage = "    UsageCategory = None;\n    layout\n    {\n        area(Content)\n        {\n            field(Id; Rec.Id) { ApplicationArea = All; }\n            field(\"Dimension 1\"";
@@ -181,7 +181,7 @@ fn own_area_literal_classes_resolve_at_the_open_of_every_measured_card() {
             &source,
             "LiteralReads",
             Outcome::Fail(PINNED_LITERAL.into()),
-            false,
+            true,
             shape,
         );
     }
