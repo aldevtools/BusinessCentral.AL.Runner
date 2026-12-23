@@ -11,7 +11,8 @@ use crate::value::Value;
 use std::cmp::Ordering;
 
 /// The text of `v` (`s`) in standard format `standard` with a length no type rule of `format_value` took. A length of 0
-/// keeps the text. `language` is the language `Format` runs in (`FormatCtx::language`); a format region never gets here.
+/// keeps the text. `language` is the language `Format` runs in (`FormatCtx::language`); a Date under a format region never gets here
+/// (`format_in_region` answers it).
 pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32, language: i32) -> Result<String, FormatFail> {
     let chars = s.chars().count();
     let fit = fit(chars, length);
@@ -20,7 +21,8 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32, language: i
     }
     if measured(v, standard, fit, length > 0)
         || measured_length(v, standard, chars, length)
-        || date_standard_cell(v, standard, fit, length > 0, language)
+        || pinned_date_standard(v, standard, fit, length > 0, language)
+        || date_standard_cell(v, standard, fit, language)
     {
         // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
         return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
@@ -75,6 +77,17 @@ fn measured(v: &Value, standard: i32, fit: Ordering, positive: bool) -> bool {
     }
 }
 
+/// The pinned cells of a defined Date in standard formats 1 to 4: a positive length as long as the text or longer, under
+/// language 1033, the one the line runs in (format 4 is a month name): corpus:"FLN Length Neighbors"/Date_Length_OtherFormats
+/// (15 January 2024 in 30 and in the text's own length).
+fn pinned_date_standard(v: &Value, standard: i32, fit: Ordering, positive: bool, language: i32) -> bool {
+    language == 1033
+        && positive
+        && matches!(fit, Ordering::Less | Ordering::Equal)
+        && matches!(standard, 1..=4)
+        && temporal_kind(v) == Some(Temporal::Date)
+}
+
 /// The pinned shapes where a cited line measures only some lengths, each by its value type, the standard format number and
 /// the lengths (or the sign of the length and how the text compares with it).
 fn measured_length(v: &Value, standard: i32, chars: usize, length: i32) -> bool {
@@ -120,20 +133,18 @@ const DATE_STANDARD_CELLS: &[(Temporal, &[i32])] = &[
     (Temporal::UndefinedDate, &[3, 4, 5, 6, 7, 8]),
 ];
 
-/// Whether `Format(v, length, standard)` of a Date, whose text the length does not cut, is a cell of `DATE_STANDARD_CELLS`. The
-/// probe runs under language 1033 only. A defined Date in formats 1 to 4 and a positive length is pinned (corpus:"FLN Length
-/// Neighbors"/Date_Length_OtherFormats, 15 January 2024 in 30 and in the text's own length); the other cells mark the assumption.
-fn date_standard_cell(v: &Value, standard: i32, fit: Ordering, positive: bool, language: i32) -> bool {
-    let kind = temporal_kind(v);
+/// Whether `Format(v, length, standard)` of a Date, whose text the length does not cut, is a cell of `DATE_STANDARD_CELLS`
+/// that no pinned line measures (`pinned_date_standard` is asked first). The probe runs under language 1033 only. Marks the
+/// assumption.
+fn date_standard_cell(v: &Value, standard: i32, fit: Ordering, language: i32) -> bool {
     let cell = language == 1033
         && matches!(fit, Ordering::Less | Ordering::Equal)
-        && kind.is_some_and(|kind| {
+        && temporal_kind(v).is_some_and(|kind| {
             DATE_STANDARD_CELLS
                 .iter()
                 .any(|&(k, standards)| k == kind && standards.contains(&standard))
         });
-    let pinned = positive && kind == Some(Temporal::Date) && matches!(standard, 1..=4);
-    if cell && !pinned {
+    if cell {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStandard);
     }
     cell
@@ -1400,5 +1411,11 @@ mod tests {
         assert!(refused(format_value(&dec, 10, 0, &de)));
         assert_eq!(format_value(&dec, 0, 0, &de).unwrap(), "1,5");
         assert_eq!(format_value(&Value::Integer(42), 5, 0, &de).unwrap(), "   42");
+        // A Date in a standard format of `DATE_STANDARD_CELLS`: `format_in_region` answers it, and nothing is marked.
+        for date in [Value::Date(day_from_civil(2022, 1, 2), false), Value::Date(0, false)] {
+            crate::assumptions::clear_hits();
+            assert!(refused(format_value(&date, 6, 6, &de)), "{date:?}");
+            assert!(crate::assumptions::take_hits().is_empty(), "{date:?}");
+        }
     }
 }
