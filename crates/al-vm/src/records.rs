@@ -2003,10 +2003,9 @@ impl Session {
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;
         for &pos in positions {
-            if let Value::Blob(b) = &mut rec.borrow_mut().fields[pos]
-                && b.borrow().saved_write
-            {
-                al_builtins::stream::own_save_state(b);
+            // CalcFields leaves the value the row's read, not the one this variable saved (`blob_compare`).
+            if let Value::Blob(b) = &mut rec.borrow_mut().fields[pos] {
+                b.set_saved(false);
             }
             let buf = match rec.borrow().fields[pos].clone() {
                 Value::Blob(buf) => buf,
@@ -2023,8 +2022,6 @@ impl Session {
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
-            // CalcFields leaves the value the row's read, not the one this variable saved (`blob_compare`).
-            buf.borrow_mut().saved_write = false;
             let copied_write = buf.borrow().refetch && buf.borrow().written;
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
@@ -2131,33 +2128,14 @@ impl Session {
         Ok(())
     }
 
-    /// Each Blob whose saved state the save will change, and that a second record can hold, becomes the record's own
-    /// (`own_save_state`). A temporary table's row holds the very buffer of the record (`temp_insert_blobs`), so there this
-    /// runs before the row is stored.
-    fn own_blobs_to_save(rec: &Rec) {
-        for v in &mut rec.borrow_mut().fields {
-            if let Value::Blob(b) = v
-                && b.borrow().loaded != b.borrow().saved_write
-            {
-                al_builtins::stream::own_save_state(b);
-            }
-        }
-    }
-
-    fn own_temp_blobs_to_save(rec: &Rec) {
-        if rec.borrow().temporary {
-            Self::own_blobs_to_save(rec);
-        }
-    }
-
     /// A successful Insert or Modify makes the Blobs of the buffer what is stored: none counts as written any more, and the
-    /// loaded ones are marked `BlobBuf::saved_write`.
+    /// loaded ones show this variable's saved state (`BlobRef::saved`).
     fn clear_blob_written(rec: &Rec) {
-        Self::own_blobs_to_save(rec);
         for v in &mut rec.borrow_mut().fields {
-            if let Value::Blob(b) = v {
-                let mut b = b.borrow_mut();
-                b.saved_write = b.loaded;
+            if let Value::Blob(slot) = v {
+                let loaded = slot.borrow().loaded;
+                slot.set_saved(loaded);
+                let mut b = slot.borrow_mut();
                 b.written = false;
                 b.written_base = None;
                 b.assigned_unsaved = false;

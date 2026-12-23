@@ -310,7 +310,7 @@ pub fn decode(r: &mut Reader) -> Option<Value> {
             let id = r.u32()?;
             Value::Enum(id, i32::from_le_bytes(r.take(4)?.try_into().ok()?))
         }
-        17 => Value::Blob(std::sync::Arc::new(crate::stream::BlobCell::new(
+        17 => Value::Blob(crate::stream::BlobRef::of(crate::stream::BlobCell::new(
             crate::blob_form::read(r)?,
         ))),
         _ => return None,

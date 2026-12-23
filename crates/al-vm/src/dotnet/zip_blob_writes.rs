@@ -322,7 +322,7 @@ mod tests {
 
     fn cell() -> StreamCell {
         Rc::new(std::cell::RefCell::new(LibraryValue::OutStream(
-            Arc::new(al_builtins::stream::BlobCell::new(BlobBuf::default())),
+            al_builtins::stream::BlobRef::of(al_builtins::stream::BlobCell::new(BlobBuf::default())),
             al_builtins::stream::Encoding::Utf8,
             None,
             Some(1),

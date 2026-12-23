@@ -580,9 +580,7 @@ impl Session {
         if writer != WholeWriter::TransferFields {
             self.note_write_call_touch(None, rec);
         }
-        let before = std::mem::replace(&mut d.fields, fields);
-        al_builtins::stream::held_by_second_record(&d.fields);
-        before
+        std::mem::replace(&mut d.fields, fields)
     }
 
     /// Notes that another record's fields went into the record `rec` (its state `d`, borrowed), which keeps its row version:

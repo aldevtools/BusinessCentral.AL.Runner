@@ -3,7 +3,6 @@
 
 use crate::assumptions::{Assumption, assume};
 use crate::stream::{BlobBuf, BlobCell, BlobRef, new_blob};
-use crate::value::{RecordState, Value};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -17,9 +16,10 @@ pub struct SharedBefore {
 }
 
 impl BlobBuf {
-    /// A write changed this buffer's content in place. The buffers it was one with do not receive it.
+    /// A write changed this buffer's content in place, or a new `OutStream` was created on it: no variable that holds it
+    /// shows the saved state any more (`BlobRef::saved`). The buffers it was one with do not receive the write.
     pub fn content_written(&mut self) {
-        self.saved_write = false;
+        self.saved_epoch = self.saved_epoch.wrapping_add(1);
         if let Some(s) = &mut self.shared_before {
             s.writes.fetch_add(1, Ordering::Relaxed);
             s.seen = s.seen.wrapping_add(1);
@@ -38,53 +38,16 @@ impl BlobBuf {
     }
 }
 
-/// The copy a write of a saved value into one field takes while another holder has the buffer `b`: the target does not take
-/// the saved state (`BlobBuf::saved_write`), and one buffer cannot hold both. Everything else stays as the shared buffer has
-/// it, and the two stay linked ([`SharedBefore`]).
+/// The copy a write of a saved value into one field takes while another holder has the buffer `b` (corpus PR 2497,
+/// Y49BlobSaveMoves.al: a later write into the source does not reach the target, and the reverse). The slot starts
+/// without the saved state; everything else stays as the shared buffer has it, and the two stay linked ([`SharedBefore`]).
 pub fn copy_for_field_write(b: &BlobRef) -> BlobRef {
-    let copy = linked_copy(b);
-    copy.borrow_mut().saved_write = false;
-    copy
-}
-
-/// The saved state belongs to the record variable that saved (`BlobBuf::saved_write`, corpus PR 2497): before a save or a
-/// `CalcFields` changes it on the field value `b`, a record whose buffer a second record can hold takes its own, linked
-/// ([`SharedBefore`]).
-pub fn own_save_state(b: &mut BlobRef) {
-    if b.borrow().in_two_records && Arc::strong_count(b) > 1 {
-        *b = linked_copy(b);
-    }
-}
-
-/// A second record takes over the buffers in `fields` without a move of each Blob (`blob_transfer::moved`): each buffer
-/// another holder has is in two records from here (`BlobBuf::in_two_records`), so a save or `CalcFields` of one record
-/// leaves the other's saved state (corpus, Y49BlobSaveMoves.al: `SetTable(Rec, false)`, `GetTable` of a Variant that
-/// holds a RecordRef, `Duplicate`). What is shared stays shared.
-pub fn held_by_second_record(fields: &[Value]) {
-    for v in fields {
-        if let Value::Blob(b) = v
-            && Arc::strong_count(b) > 1
-        {
-            b.borrow_mut().in_two_records = true;
-        }
-    }
-}
-
-/// The clone of a record that a second record variable or page holds ([`held_by_second_record`]).
-pub fn second_record(rec: &RecordState) -> RecordState {
-    let copy = rec.clone();
-    held_by_second_record(&copy.fields);
-    copy
-}
-
-fn linked_copy(b: &BlobRef) -> BlobRef {
-    let mut copy = {
+    let copy = {
         let mut source = b.borrow_mut();
         source.shared_before.get_or_insert_default();
         source.clone()
     };
-    copy.in_two_records = false;
-    Arc::new(BlobCell::new(copy))
+    BlobRef::of(BlobCell::new(copy))
 }
 
 /// The unloaded copy a Get of a temporary record hands out for a persisted Blob.
@@ -106,7 +69,7 @@ pub fn unread_content_blob() -> BlobRef {
 pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
     let b = b.borrow();
     // The marks a copy keeps; every other field starts as a buffer's default (not written, not a row's, no stream).
-    std::sync::Arc::new(BlobCell::new(BlobBuf {
+    BlobRef::of(BlobCell::new(BlobBuf {
         bytes: b.bytes.clone(),
         loaded,
         fetched: loaded,
@@ -127,15 +90,13 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.dotnet_view = 0;
     copy.dotnet_rewritten = false;
     copy.temp_inserted = false;
-    copy.saved_write = false;
     copy.shared_before = None;
-    copy.in_two_records = false;
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
     copy.temp_read = false;
     copy.shared_pos = None;
     copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
-    std::sync::Arc::new(BlobCell::new(copy))
+    BlobRef::of(BlobCell::new(copy))
 }
 
 /// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`).

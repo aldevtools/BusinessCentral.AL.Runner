@@ -25,7 +25,8 @@
 //! An answer that differs from the one without the save state (`without_save_state`; an empty value that shows only bytes
 //! against one that shows only the row, and a saved value against the row, among them) runs under
 //! `blob-compare-record-states` (the save shapes: corpus-pr2467:"LT Y49 Blob Compare Saves"; a `Rename` and `Media` are not
-//! marked here; what ends the saved state: `blob_transfer::written_into_field`).
+//! marked here; what ends the saved state: `blob_transfer::written_into_field`). The saved state is the slot's
+//! (`BlobRef::saved`), not the buffer's: two variables that hold one buffer each have their own.
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
@@ -43,6 +44,7 @@ struct Seen {
 }
 
 fn seen(b: &BlobRef) -> Result<Seen, Signal> {
+    let saved = b.saved();
     let buf: &BlobBuf = &b.borrow();
     if buf.render_pending.is_some() {
         return Err(Signal::Unsupported(
@@ -53,7 +55,7 @@ fn seen(b: &BlobRef) -> Result<Seen, Signal> {
     Ok(Seen {
         content: buf.unread_content || !buf.bytes.is_empty(),
         bytes: loaded.then(|| buf.bytes.clone()),
-        row: !loaded || buf.saved_write,
+        row: !loaded || saved,
         copied_loaded: loaded && buf.refetch,
     })
 }

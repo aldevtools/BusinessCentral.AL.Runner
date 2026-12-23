@@ -111,14 +111,9 @@ pub struct BlobBuf {
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,
-    /// The buffer was loaded when this variable's `Insert` or `Modify` stored it, and no `CalcFields` or stream write came
-    /// after: a comparison sees both the bytes and the stored row (`blob_compare`). A record assignment's copy
-    /// keeps it, and so do the measured `RecordRef` transfers (al-vm `blob_transfer::moved`); every other copy drops it.
-    pub saved_write: bool,
-    /// A record move or field write left this buffer in a second record's field. Set by al-vm `blob_transfer`; where it is
-    /// set, a change of `saved_write` takes the record its own buffer first (`blob_copies::own_save_state`). A stream on
-    /// the buffer does not set it: a record with streams only keeps the buffer they write into.
-    pub in_two_records: bool,
+    /// Counts what ends the saved state of every variable that holds this buffer: a content write and
+    /// `CreateOutStream` (`BlobBuf::content_written`). A variable's slot keeps the count of its save (`BlobRef::saved`).
+    pub saved_epoch: u32,
     /// Set on the buffers that a field write split (`blob_copies::copy_for_field_write`); other copies drop it.
     pub shared_before: Option<crate::blob_copies::SharedBefore>,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
@@ -454,10 +449,44 @@ impl BlobCell {
     }
 }
 
-pub type BlobRef = std::sync::Arc<BlobCell>;
+/// A Blob value in one slot (a record variable's field, a Variant): the buffer, which every holder of the value shares,
+/// and the saved state, which belongs to this slot alone. A clone of the slot copies both, so a second record that takes
+/// the fields over starts with the state of the first and changes only its own from there.
+#[derive(Debug, Clone)]
+pub struct BlobRef {
+    cell: std::sync::Arc<BlobCell>,
+    /// `BlobBuf::saved_epoch` when this variable's `Insert` or `Modify` stored the loaded buffer ([`BlobRef::saved`]).
+    saved_at: Option<u32>,
+}
+
+impl std::ops::Deref for BlobRef {
+    type Target = std::sync::Arc<BlobCell>;
+    fn deref(&self) -> &Self::Target {
+        &self.cell
+    }
+}
+
+impl BlobRef {
+    pub fn of(cell: BlobCell) -> BlobRef {
+        BlobRef { cell: std::sync::Arc::new(cell), saved_at: None }
+    }
+
+    /// The buffer was loaded when this variable's `Insert` or `Modify` stored it, and neither a `CalcFields` of this
+    /// variable nor a write to the buffer came after: a comparison sees both the bytes and the stored row
+    /// (`blob_compare`). The copy a record assignment makes keeps it, and so do the measured `RecordRef` transfers
+    /// (al-vm `blob_transfer::moved`); every other copy of the buffer starts without it.
+    pub fn saved(&self) -> bool {
+        self.saved_at == Some(self.cell.borrow().saved_epoch)
+    }
+
+    /// This variable saved the buffer (`on`), or read it again or took it as a single field's value (not `on`).
+    pub fn set_saved(&mut self, on: bool) {
+        self.saved_at = on.then(|| self.cell.borrow().saved_epoch);
+    }
+}
 
 pub fn new_blob() -> BlobRef {
-    std::sync::Arc::new(BlobCell::new(BlobBuf {
+    BlobRef::of(BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
         shared_pos: None,
@@ -478,8 +507,7 @@ pub fn new_blob() -> BlobRef {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
-        saved_write: false,
-        in_two_records: false,
+        saved_epoch: 0,
         shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
@@ -1191,7 +1219,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             if std::sync::Arc::strong_count(b) > 1 {
                 let mut copy = b.borrow().clone();
                 copy.inserted = false;
-                *b = std::sync::Arc::new(BlobCell::new(copy));
+                *b = BlobRef::of(BlobCell::new(copy));
             }
         }
     }
@@ -1238,7 +1266,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.loaded = true;
         buf.refetch = false;
         buf.persisted = false;
-        buf.saved_write = false;
+        buf.content_written();
         crate::stream_self_copy::open(&mut buf);
         edits
     };
@@ -1296,8 +1324,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
-        saved_write: false,
-        in_two_records: false,
+        saved_epoch: 0,
         shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
@@ -1311,7 +1338,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
     });
     set_stream(
         &a[0],
-        LibraryValue::InStream(InState::live(std::sync::Arc::new(b), enc)),
+        LibraryValue::InStream(InState::live(BlobRef::of(b), enc)),
     )
 }
 

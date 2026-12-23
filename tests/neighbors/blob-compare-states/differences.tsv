@@ -33,3 +33,6 @@ NB Blob Second::Blob_Second_GetTableOfVariantRecordRef	ASSUMED blob-compare-reco
 NB Blob Second::Blob_Second_Duplicate	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
 NB Blob Second::Blob_Second_PageGetRecord	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
 NB Blob Second::Blob_Second_PageModifiesItsRec	ASSUMED blob-compare-record-states (corpus PR 2497, 2530)
+NB Blob Second::Blob_Second_TypedHandlerPageRun	ASSUMED blob-compare-record-states (corpus PR 2538)
+NB Blob Second::Blob_Second_TypedHandlerPageRunTemporary	ASSUMED blob-compare-record-states (corpus PR 2538)
+NB Blob Second::Blob_Second_TypedHandlerSetRecord	ASSUMED blob-compare-record-states (corpus PR 2538)

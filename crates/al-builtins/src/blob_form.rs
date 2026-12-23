@@ -36,7 +36,6 @@ const UTF16_BINARY: u32 = 1 << 14;
 const DOTNET_REWRITTEN: u32 = 1 << 15;
 const NEVER_LOADED_INSERT: u32 = 1 << 16;
 const TEMP_READ: u32 = 1 << 17;
-const SAVED_WRITE: u32 = 1 << 18;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -62,7 +61,6 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         assigned_unsaved,
         assigned_write,
         unread_content,
-        saved_write,
         never_loaded_insert,
         temp_read,
         utf16_binary,
@@ -72,8 +70,9 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         line_breaks,
         // A link between live buffers (`stream_live_view`): a baseline has no reader, so the bytes form keeps none.
         live_view: _,
+        // The count belongs with the slots that saved (`BlobRef`): a stored row has none.
+        saved_epoch: _,
         shared_before: _,
-        in_two_records: _,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -92,7 +91,6 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*file, FILE),
         (*assigned_unsaved, ASSIGNED_UNSAVED),
         (*unread_content, UNREAD_CONTENT),
-        (*saved_write, SAVED_WRITE),
         (*never_loaded_insert, NEVER_LOADED_INSERT),
         (*temp_read, TEMP_READ),
         (*utf16_binary, UTF16_BINARY),
@@ -174,7 +172,6 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         assigned_unsaved: on(ASSIGNED_UNSAVED),
         assigned_write,
         unread_content: on(UNREAD_CONTENT),
-        saved_write: on(SAVED_WRITE),
         never_loaded_insert: on(NEVER_LOADED_INSERT),
         temp_read: on(TEMP_READ),
         utf16_binary: on(UTF16_BINARY),
@@ -192,8 +189,8 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         },
         line_breaks: LineBreakHistory::read(r)?,
         live_view: Default::default(),
+        saved_epoch: 0,
         shared_before: None,
-        in_two_records: false,
     })
 }
 
@@ -258,7 +255,6 @@ impl BlobBuf {
             assigned_unsaved,
             assigned_write,
             unread_content,
-            saved_write,
             never_loaded_insert,
             temp_read,
             utf16_binary,
@@ -267,8 +263,8 @@ impl BlobBuf {
             shared_pos,
             line_breaks,
             live_view,
+            saved_epoch: _,
             shared_before: _,
-            in_two_records: _,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -295,7 +291,6 @@ impl BlobBuf {
             ("assigned_unsaved", *assigned_unsaved == other.assigned_unsaved),
             ("assigned_write", *assigned_write == other.assigned_write),
             ("unread_content", *unread_content == other.unread_content),
-            ("saved_write", *saved_write == other.saved_write),
             ("never_loaded_insert", *never_loaded_insert == other.never_loaded_insert),
             ("temp_read", *temp_read == other.temp_read),
             ("utf16_binary", *utf16_binary == other.utf16_binary),
@@ -351,7 +346,6 @@ mod tests {
             assigned_unsaved: true,
             assigned_write: AssignedWrite::NeverInsertedEmpties,
             unread_content: true,
-            saved_write: true,
             never_loaded_insert: true,
             temp_read: true,
             utf16_binary: true,
@@ -361,8 +355,8 @@ mod tests {
             line_breaks,
             // A copy stands in no view, so the set buffer keeps the default: the one field this test cannot set apart.
             live_view: Default::default(),
+            saved_epoch: 0,
             shared_before: Default::default(),
-            in_two_records: false,
         }
     }
 
@@ -388,7 +382,7 @@ mod tests {
         // The fields `copy_blob` does not carry over; every other one it keeps. A new `BlobBuf` field shows up here until
         // `copy_blob` decides whether a copy keeps it.
         let a = every_field_set();
-        let copy = crate::stream::copy_blob(&std::sync::Arc::new(crate::stream::BlobCell::new(a.clone())), false);
+        let copy = crate::stream::copy_blob(&crate::stream::BlobRef::of(crate::stream::BlobCell::new(a.clone())), false);
         let dropped = a.differing_fields(&copy.borrow());
         assert_eq!(
             dropped,
@@ -409,7 +403,6 @@ mod tests {
                 "assigned_unsaved",
                 "assigned_write",
                 "unread_content",
-                "saved_write",
                 "never_loaded_insert",
                 "temp_read",
                 "unicode_read",

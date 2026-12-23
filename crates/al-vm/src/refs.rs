@@ -68,7 +68,7 @@ fn handle(name: &str, v: LibraryValue) -> Value {
 
 /// A `RecordRef` handle on a copy of the record `rec` (what an event hands its subscriber).
 pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
-    let copy = al_builtins::stream::second_record(&rec.borrow());
+    let copy = rec.borrow().clone();
     handle("RecordRef", LibraryValue::RecordRef(Rc::new(RefCell::new(copy))))
 }
 
@@ -175,7 +175,6 @@ impl Session {
         }
         let mut copy = rec.borrow().clone();
         own_unloaded_blobs(&mut copy);
-        al_builtins::stream::held_by_second_record(&copy.fields);
         // Written into the buffer itself: the RecordRef the Variant was assigned from holds that buffer too and shows the
         // new filters and row (:118-133 `target after`, :128-138 `variant after target reset`).
         *dst.borrow_mut() = copy;
@@ -1398,7 +1397,7 @@ impl Session {
             "Duplicate" => {
                 // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
                 // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
-                let copy = al_builtins::stream::second_record(&rec.borrow());
+                let copy = rec.borrow().clone();
                 Ok(handle(
                     "RecordRef",
                     LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),

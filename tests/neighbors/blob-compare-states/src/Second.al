@@ -21,10 +21,44 @@ page 50826 "NB Move Card Modify"
     end;
 }
 
+// Answered by a Page-typed PageHandler: the handler steps the page's Rec and reads it through a RecordRef.
+page 50827 "NB Typed Card"
+{
+    SourceTable = "NB Move Row";
+    PageType = Card;
+    layout { area(Content) { field(Id; Rec.Id) { } } }
+
+    procedure Step(Op: Text; Id: Integer)
+    begin
+        case Op of
+            'i':
+                begin
+                    Rec.Id := Id;
+                    Rec.Insert();
+                end;
+            'm':
+                Rec.Modify();
+            'c':
+                Rec.CalcFields(Bin);
+        end;
+    end;
+
+    procedure RefOfRec(var R: RecordRef)
+    begin
+        R.GetTable(Rec);
+    end;
+}
+
 codeunit 50824 "NB Blob Second"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    var
+        Given: Record "NB Move Row";
+        HandlerOp: Text;
+        HandlerGot: Text;
+        HandlerSets: Boolean;
 
     local procedure Letter(Equal: Boolean): Text
     begin
@@ -208,12 +242,82 @@ codeunit 50824 "NB Blob Second"
         exit(Got(S));
     end;
 
-    // A stream opened before a second variable took the Blob over and went away still writes into the record after its Insert.
-    local procedure StreamAfter(How: Text): Text
+    // Page.Run(Id, S) answered by a Page-typed handler: T is the page's Rec, read in the handler after its step.
+    local procedure TypedRun(Temp: Boolean; Saved: Boolean; Side: Text; Op: Text): Text
+    var
+        S: Record "NB Move Row";
+        T: Record "NB Move Row" temporary;
+        O: OutStream;
+    begin
+        Seed();
+        HandlerSets := false;
+        HandlerOp := '';
+        if Side = 't' then
+            HandlerOp := Op;
+        if Temp then begin
+            T.Id := 1;
+            T.Bin.CreateOutStream(O);
+            O.WriteText('abc');
+            T.Insert();
+            T.CalcFields(Bin);
+            if Saved then
+                T.Modify();
+            Page.Run(Page::"NB Typed Card", T);
+            if Side = 's' then
+                StepRec(T, Op, 41);
+            exit(Got(T) + '/' + HandlerGot);
+        end;
+        S.Get(1);
+        S.CalcFields(Bin);
+        if Saved then
+            S.Modify();
+        Page.Run(Page::"NB Typed Card", S);
+        if Side = 's' then
+            StepRec(S, Op, 41);
+        exit(Got(S) + '/' + HandlerGot);
+    end;
+
+    // SetRecord inside the Page-typed handler hands the page the record Given.
+    local procedure TypedSet(Saved: Boolean; Side: Text; Op: Text): Text
+    begin
+        Seed();
+        HandlerSets := true;
+        HandlerOp := '';
+        if Side = 't' then
+            HandlerOp := Op;
+        Clear(Given);
+        Given.Get(1);
+        Given.CalcFields(Bin);
+        if Saved then
+            Given.Modify();
+        Page.Run(Page::"NB Typed Card");
+        if Side = 's' then
+            StepRec(Given, Op, 41);
+        exit(Got(Given) + '/' + HandlerGot);
+    end;
+
+    [PageHandler]
+    procedure TypedCard(var P: Page "NB Typed Card")
+    var
+        R: RecordRef;
+    begin
+        if HandlerSets then
+            P.SetRecord(Given);
+        if HandlerOp <> '' then
+            P.Step(HandlerOp, 40);
+        P.RefOfRec(R);
+        HandlerGot := GotRef(R);
+    end;
+
+    // A stream opened before a second variable took the Blob over still writes into the record after its Insert, whether
+    // the second variable went away (Gone) or lives on.
+    local procedure StreamAfter(How: Text; Gone: Boolean): Text
     var
         A: Record "NB Move Row";
         C: Record "NB Move Row";
+        P: Page "NB Move Card";
         S: RecordRef;
+        D: RecordRef;
         O: OutStream;
         I: InStream;
         T: Text;
@@ -234,9 +338,20 @@ codeunit 50824 "NB Blob Second"
                 C := A;
             'copy':
                 C.Copy(A);
+            'setrecord':
+                P.SetRecord(A);
+            'duplicate':
+                begin
+                    S.GetTable(A);
+                    D := S.Duplicate();
+                end;
         end;
-        Clear(C);
-        S.Close();
+        if Gone then begin
+            Clear(C);
+            Clear(P);
+            Clear(D);
+            S.Close();
+        end;
         A.Insert();
         O.WriteText('cd');
         A.Modify();
@@ -269,15 +384,57 @@ codeunit 50824 "NB Blob Second"
     var
         Res: Text;
     begin
-        Res := 'none ' + StreamAfter('') + ' gettable ' + StreamAfter('gettable') + ' settable ' + StreamAfter('settable') +
-            ' record ' + StreamAfter('record') + ' copy ' + StreamAfter('copy');
+        Res := 'none ' + StreamAfter('', true) + ' gettable ' + StreamAfter('gettable', true) + ' settable ' + StreamAfter('settable', true) +
+            ' record ' + StreamAfter('record', true) + ' copy ' + StreamAfter('copy', true);
         if Res <> 'none abcd gettable abcd settable abcd record abcd copy abcd' then
             Error('stream: got %1', Res);
+    end;
+
+    [Test]
+    procedure Blob_Second_StreamAfterHandOver()
+    var
+        Res: Text;
+        How: Text;
+        No: Integer;
+    begin
+        for No := 1 to 6 do begin
+            How := SelectStr(No, 'gettable,settable,record,copy,setrecord,duplicate');
+            Res += How + ' ' + StreamAfter(How, true) + '/' + StreamAfter(How, false) + ' ';
+        end;
+        if Res <> 'gettable abcd/abcd settable abcd/abcd record abcd/abcd copy abcd/abcd setrecord abcd/abcd duplicate abcd/abcd ' then
+            Error('stream hand-over: got %1', Res);
+    end;
+
+    [Test]
+    [HandlerFunctions('TypedCard')]
+    procedure Blob_Second_TypedHandlerPageRun()
+    begin
+        Matrix('typedrun', 'false: FFT/FFT ti FFT/TTT tm FFT/TTT tc FFT/FFT si TTT/FFT sm TTT/FFT sc FFT/FFT; true: TTT/TTT ti TTT/TTT tm TTT/TTT tc TTT/FFT si TTT/TTT sm TTT/TTT sc FFT/TTT; ');
+    end;
+
+    [Test]
+    [HandlerFunctions('TypedCard')]
+    procedure Blob_Second_TypedHandlerPageRunTemporary()
+    begin
+        Matrix('typedtemp', 'false: FFT/FFT ti FFT/TTT tm FFT/TTT tc FFT/FFT si TTT/FFT sm TTT/FFT sc FFT/FFT; true: TTT/TTT ti TTT/TTT tm TTT/TTT tc TTT/FFT si TTT/TTT sm TTT/TTT sc FFT/TTT; ');
+    end;
+
+    [Test]
+    [HandlerFunctions('TypedCard')]
+    procedure Blob_Second_TypedHandlerSetRecord()
+    begin
+        Matrix('typedset', 'false: FFT/FFT ti FFT/TTT tm FFT/TTT tc FFT/FFT si TTT/FFT sm TTT/FFT sc FFT/FFT; true: TTT/TTT ti TTT/TTT tm TTT/TTT tc TTT/FFT si TTT/TTT sm TTT/TTT sc FFT/TTT; ');
     end;
 
     local procedure Cell(Route: Text; Saved: Boolean; Side: Text; Op: Text): Text
     begin
         case Route of
+            'typedrun':
+                exit(TypedRun(false, Saved, Side, Op));
+            'typedtemp':
+                exit(TypedRun(true, Saved, Side, Op));
+            'typedset':
+                exit(TypedSet(Saved, Side, Op));
             'settable':
                 exit(SetTableFalse(Saved, Side, Op));
             'variant':

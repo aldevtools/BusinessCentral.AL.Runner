@@ -724,18 +724,9 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
-    let source = match &v {
-        Value::Blob(b) => Some(std::sync::Arc::as_ptr(b)),
-        _ => None,
-    };
     let mut out = moved_blob(cur, v, how, holder, kind)?;
     if how.writes_a_field() {
         out = written_into_field(cur, out);
-    } else if let Value::Blob(b) = &out
-        && source == Some(std::sync::Arc::as_ptr(b))
-        && !matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b))
-    {
-        b.borrow_mut().in_two_records = true;
     }
     unmeasured_after_move(how, &out);
     Ok(out)
@@ -828,34 +819,26 @@ fn moved_blob(
 
 /// The copy of a measured cell.
 fn cell_copy(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
-    let copy = copy_for_assignment(b);
-    copy.borrow_mut().saved_write = b.borrow().saved_write;
+    let mut copy = copy_for_assignment(b);
+    copy.set_saved(b.saved());
     copy
 }
 
-/// `v` as a write of one field of a record, which holds `cur` now, stores it: the field does not take the saved state (`BlobBuf::saved_write`), and
-/// the source keeps its own. A buffer another holder still has is copied here, because it cannot hold both
-/// (`copy_for_field_write`: a look at either after a later write into the other is flagged); the field's own
-/// buffer written back into it loses the state where it is (a stream created on it keeps writing there). A move of a whole
-/// record keeps the state, as do Delete, a rollback and a `Validate` without a value, which write no value into the field
+/// `v` as a write of one field of a record, which holds `cur` now, stores it: the field's slot does not take the saved
+/// state (`BlobRef::saved`), and the source's slot keeps its own. A saved value another holder still has is copied
+/// (`copy_for_field_write`: a look at either after a later write into the other is flagged); the field's own buffer
+/// written back into it stays where it is (a stream created on it keeps writing there). A move of a whole record keeps
+/// the state, as do Delete, a rollback and a `Validate` without a value, which write no value into the field
 /// (`blob-compare-record-states`; corpus PR 2497, Y49BlobSaveMoves.al). Every write of a
 /// value into one field comes here: through [`moved`], and from `Record.Validate`, which stores its value without it.
 pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
-    let Value::Blob(b) = v else { return v };
+    let Value::Blob(mut b) = v else { return v };
     let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
-    let (saved, two) = {
-        let b = b.borrow();
-        (b.saved_write && !b.bytes.is_empty(), b.in_two_records)
-    };
-    // `b` is one holder, the field's own slot a second one.
-    if saved && (!own || two) && std::sync::Arc::strong_count(&b) > 1 + usize::from(own) {
+    // `b` is one holder; a second one is the source of the value.
+    if !own && b.saved() && !b.borrow().bytes.is_empty() && std::sync::Arc::strong_count(&b) > 1 {
         return Value::Blob(copy_for_field_write(&b));
     }
-    if saved {
-        b.borrow_mut().saved_write = false;
-    } else if !own {
-        b.borrow_mut().in_two_records = true;
-    }
+    b.set_saved(false);
     Value::Blob(b)
 }
 
@@ -1256,8 +1239,6 @@ impl Session {
         }
         if from_record {
             self.move_blobs(copy.table as usize, &mut copy.fields, None, BlobMove::GetTable, holder)?;
-        } else {
-            al_builtins::stream::held_by_second_record(&copy.fields);
         }
         Ok(copy)
     }

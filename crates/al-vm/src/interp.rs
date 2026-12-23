@@ -2014,9 +2014,9 @@ impl Session {
                             .fields
                             .iter()
                             .map(|f| match f {
-                                Value::Blob(b) => {
-                                    let b = b.borrow();
-                                    Value::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
+                                Value::Blob(slot) => {
+                                    let b = slot.borrow();
+                                    let mut copy = al_builtins::stream::BlobRef::of(al_builtins::stream::BlobCell::new(
                                         al_builtins::stream::BlobBuf {
                                             bytes: b.bytes.clone(),
                                             write_pos: 0,
@@ -2036,8 +2036,6 @@ impl Session {
                                             // (`Session::load_blobs`, al-runner issue 7360).
                                             written: b.written,
                                             written_base: b.written_base.clone(),
-                                            // corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow.
-                                            saved_write: b.saved_write,
                                             render_pending: b.render_pending.clone(),
                                             inserted: b.inserted,
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
@@ -2046,7 +2044,10 @@ impl Session {
                                             // Every other field starts as a new buffer's (not persisted, no stream).
                                             ..Default::default()
                                         },
-                                    )))
+                                    ));
+                                    // corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow.
+                                    copy.set_saved(slot.saved());
+                                    Value::Blob(copy)
                                 }
                                 other => other.clone(),
                             })
