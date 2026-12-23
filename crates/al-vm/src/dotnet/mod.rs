@@ -18,6 +18,7 @@ mod gettype;
 mod graph_mock;
 mod graph_query;
 mod gzip_inflate;
+mod gzip_read;
 pub(crate) mod instream_arg;
 mod invoke_exception;
 mod last_error;
@@ -222,7 +223,8 @@ pub struct DotNetState {
     /// are not counted, each because it acts on an instance that dies with the code that made it, or only reads: the
     /// runner's own fixed-member calls (GetType, Convert, MemoryStream, `Regex.Split`, formatting), `foreach`
     /// enumeration (`host_call`: GetEnumerator, MoveNext, Current on the enumerated instance), CopyStream to and from a
-    /// .NET stream (`copy_stream_with_dotnet`: write into and read from the stream instance), the Dispose of a temporary
+    /// .NET stream (`copy_stream_with_dotnet`: write into and read from the stream instance), `GZipStream.Read` and
+    /// `CopyTo(MemoryStream)` (`gzip_read.rs`: write into the array or stream instance), the Dispose of a temporary
     /// entry stream (`zip_entry_streams.rs` `close_entry_stream`), `host_static_call` (a registry member that builds a
     /// value, such as `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor
     /// from the host clock). A new host path is decided here.

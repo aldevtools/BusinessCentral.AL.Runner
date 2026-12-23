@@ -89,7 +89,6 @@ guarded-run-consistent-preview-invt-pick
 guarded-run-consistent-preview-posting
 guarded-run-consistent-preview-purchase
 guarded-run-consistent-two-key
-gzip-decompress-shapes
 http-contains-empty-name
 http-stream-write-keeps-removed-content-type
 hub-disabled-login-once

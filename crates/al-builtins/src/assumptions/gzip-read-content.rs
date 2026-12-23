@@ -1,0 +1,25 @@
+GZipReadContent => {
+    id: "gzip-read-content",
+    assumed: "DotNet System.IO.Compression.GZipStream.Read(Byte[], Offset, Count) and CopyTo(MemoryStream) on a decompressing stream over an InStream of a Blob (al-vm `dotnet/gzip_read.rs`). The nine GZipDotNet_Size* and GZipDotNet_Stored* tests of corpus:\"GZip DotNet Bad Trailer\" pin how many bytes each call gives and where it raises; this entry covers the rest. (1) Read writes the decoded bytes into the array at Offset and nothing else in it, every variable on the array sees them, and the Reads joined are the plain data. Count 0 gives 0 and takes nothing; at the end every Read gives 0. (2) Offset -1, Count -1 and Offset + Count past the array raise ArgumentOutOfRange and take nothing. (3) The Read that raises InvalidData has written the bytes of its Inflate call into the array; the next Read raises the same error and writes nothing, and so does CopyTo. (4) A Read stops at the end of a member; bytes after a member that are no member are ignored; a cut member gives the bytes before the cut, then 0; an empty stream gives 0; text that is no gzip raises. (5) CopyTo after a Read copies the rest; Read after CopyTo gives 0. After Dispose both raise ObjectDisposed. On a compressing stream Read raises InvalidOperation and CopyTo(MemoryStream) NotSupported. (6) CopyTo(MemoryStream) writes at the target's position over what is there and leaves the position after the last byte, also when it raises; a closed target raises ObjectDisposed. (7) The wrapped InStream keeps its AL position, EOS, Length and next byte, also one that was read from before the GZipStream was made; a second GZipStream made on it after a Read by the first decodes from the AL position. Every Read and CopyTo(MemoryStream) is marked, also where only its pinned count is looked at. Measured on BC 28.5 on Linux for members of 30 to 262144 bytes, valid, with a CRC32 of 0 and with a broken second stored block. The bytes of a raise are served for every raise corpus:\"GZip Header Shapes\" and the GZZ GZip Trailer codeunits measure for CopyTo, because the same Inflate call raises. Refused: AL using the InStream or writing its Blob between two calls, an InStream that reads no Blob, two faults in one call, a call after a CopyTo that raised, a second CopyTo, another array type, a target that is open but not writable, a buffer size other than 81920 and 4096.",
+    tests: "No Microsoft test.",
+    probe: "Corpus PR 2641 (branch 10201-gzip-read-content): tests/al-language-onprem-dotnet/dotnet/dotnet/GZipDotNetBadTrailer.al, the last 14 tests of codeunit 95301 \"GZip DotNet Bad Trailer\". One of them, GZipDotNet_InStreamAfterCopyToOutStream, is no case of this entry: it measures CopyTo(OutStream), where the runner moves the AL position to the end and BC leaves it.",
+    awaiting: Awaiting {
+        issues: &[10201],
+        cases: &[
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_Read_JoinedBytesAreThePlainData"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_Read_OffsetAndCount"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_Read_WrongTrailer_ArrayAndNextRead"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_Read_StreamShapes"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_InStreamAfterRead"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_InStreamAfterCopyToMemory"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_InStreamNotAtItsStart"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_Read_BrokenSecondBlock"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_SecondGZipStreamOnTheSameInStream"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_Read_NextToCopyToAndDispose"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_CopyToMemory_ContentAndPosition"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_CopyToMemory_TargetWithBytes"#,
+            r#"corpus-pr2641:"GZip DotNet Bad Trailer"/GZipDotNet_ReadAndCopyToMemory_OutsideATryFunction"#,
+        ],
+        since: "2026-12-23",
+    },
+}

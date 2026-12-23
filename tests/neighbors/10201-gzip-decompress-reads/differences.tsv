@@ -1,0 +1,11 @@
+# key	entry
+Neighbors GZip Read Tests::CopyToOutStream_BufferSizes	PINNED corpus:"GZip DotNet Bad Trailer"/GZipDotNet_Size131073_Valid the copyto81920 cell; main marked gzip-decompress-shapes
+Neighbors GZip Read Tests::Read_ArrayOfGetBytes	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_ArrayOfAMemoryStream	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_ArrayDotNetAlreadyHolds	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_InStreamOfABlobField_PositionStays	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_AfterCopyToOutStream	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterRead	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToMemoryStream	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToMemoryStream_AfterALWrote	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_CompressingStream_Raises	ASSUMED gzip-read-content (corpus PR 2641)

@@ -30,16 +30,6 @@ fn refuses(stream: &[u8]) -> bool {
     matches!(copy_to(stream, BUFFER), Err(Signal::Unsupported(_)))
 }
 
-/// The decoder's answer and whether it marked `gzip-decompress-shapes`.
-fn served(stream: &[u8], buffer: usize) -> (Decoded, bool) {
-    al_builtins::assumptions::clear_hits();
-    let d = kept(stream, buffer);
-    (
-        d,
-        al_builtins::assumptions::take_hit_bits().has(al_builtins::assumptions::Assumption::GZipDecompressShapes),
-    )
-}
-
 fn raised(bytes: &[u8]) -> Decoded {
     Decoded {
         bytes: bytes.to_vec(),
@@ -74,7 +64,7 @@ fn noise(n: usize) -> Vec<u8> {
         .collect()
 }
 
-/// The empty member of GZipShapeHelper.al (corpus PR 1888) with flag byte `flags`.
+/// The empty member of GZipShapeHelper.al with flag byte `flags`.
 fn empty_member(flags: u8) -> Vec<u8> {
     let mut m = vec![0x1f, 0x8b, 8, flags, 0, 0, 0, 0, 0, 0, 3, 0];
     m.extend_from_slice(&[0; 8]);
@@ -102,7 +92,7 @@ fn a_valid_stream_decodes_whole() {
 
 #[test]
 fn a_raise_keeps_the_calls_before_it() {
-    // corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes: 131072 of 131073; GZipDotNetBadTrailer.al:211 (corpus PR 1888): 77824 of 81920 at 4096.
+    // corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes: 131072 of 131073; corpus:"GZip DotNet Bad Trailer"/GZipDotNet_Size81920_Crc0: 77824 of 81920 at 4096.
     let d = kept(&crc0(gzip(&pattern(131_073))), BUFFER);
     assert!(d.raised);
     assert_eq!(d.bytes, pattern(131_072));
@@ -115,32 +105,29 @@ fn a_raise_keeps_the_calls_before_it() {
 fn a_first_member_header_error_keeps_nothing_at_any_length() {
     let big = gzip(&noise(200_000));
     assert!(big.len() > BUFFER);
-    // Not gzip: pinned (corpus:"PZ Gzip Probe"/GZip_Decompress_InvalidInput), so no mark.
-    assert_eq!(served(&pattern(200_000), BUFFER), (raised(&[]), false));
-    // Reserved flag E0 is pinned, 20 only by corpus PR 1888.
-    assert_eq!(served(&with_flags(&big, 0xe0), BUFFER), (raised(&[]), false));
-    assert_eq!(served(&with_flags(&big, 0x20), BUFFER), (raised(&[]), true));
-    assert_eq!(served(&with_flags(&big, 0x20), 4096), (raised(&[]), true));
-    // A first block of type 3: FF pinned, FE (not the last block) only by corpus PR 1888.
+    // Not gzip: corpus:"PZ Gzip Probe"/GZip_Decompress_InvalidInput.
+    assert_eq!(kept(&pattern(200_000), BUFFER), raised(&[]));
+    // Reserved flags E0 and 20: corpus:"GZip Header Shapes"/GZipShape_FirstBigFlags.
+    assert_eq!(kept(&with_flags(&big, 0xe0), BUFFER), raised(&[]));
+    assert_eq!(kept(&with_flags(&big, 0x20), BUFFER), raised(&[]));
+    assert_eq!(kept(&with_flags(&big, 0x20), 4096), raised(&[]));
+    // A first block of type 3, FF and FE (not the last block): corpus:"GZip Header Shapes"/GZipShape_BlockTypeBytes.
     let header = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0];
-    assert_eq!(served(&[&header[..], &[0xff]].concat(), BUFFER), (raised(&[]), false));
-    assert_eq!(served(&[&header[..], &[0xfe]].concat(), BUFFER), (raised(&[]), true));
+    assert_eq!(kept(&[&header[..], &[0xff]].concat(), BUFFER), raised(&[]));
+    assert_eq!(kept(&[&header[..], &[0xfe]].concat(), BUFFER), raised(&[]));
 }
 
 #[test]
 fn a_named_field_member_raises_only_where_measured() {
     // corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer: a wrong trailer after a name field in an 83-byte member.
-    assert_eq!(
-        served(&with_name(&crc0(gzip(&pattern(83)))), BUFFER),
-        (raised(&[]), false)
-    );
+    assert_eq!(kept(&with_name(&crc0(gzip(&pattern(83)))), BUFFER), raised(&[]));
     assert!(
         refuses(&with_name(&crc0(gzip(&noise(200_000))))),
         "a large member with a name field"
     );
     let mut method7 = gzip(&pattern(83));
     method7[2] = 7;
-    assert_eq!(served(&method7, BUFFER), (raised(&[]), true), "method 7");
+    assert_eq!(kept(&method7, BUFFER), raised(&[]), "method 7");
 }
 
 #[test]
@@ -149,8 +136,8 @@ fn a_later_member_header_error_keeps_the_members_before_it() {
     // A plain second member with a wrong trailer in one chunk: pinned.
     let bad = crc0(gzip(b"second member"));
     assert_eq!(
-        served(&[good.clone(), bad.clone()].concat(), BUFFER),
-        (raised(b"first member;"), false)
+        kept(&[good.clone(), bad.clone()].concat(), BUFFER),
+        raised(b"first member;")
     );
     for (stream, kept_len) in [
         ([good.clone(), empty_member(0xe0)].concat(), 13),
@@ -158,48 +145,35 @@ fn a_later_member_header_error_keeps_the_members_before_it() {
         ([good.clone(), vec![0x1f, 0x8b, 99, 0]].concat(), 13),
         ([good.clone(), vec![0x1f, 0x8b, 8, 0xe0, 0, 0]].concat(), 13),
     ] {
-        let (d, marked) = served(&stream, BUFFER);
-        assert_eq!(
-            (d.raised, d.bytes.len(), marked),
-            (true, kept_len, true),
-            "{stream:02x?}"
-        );
+        let d = kept(&stream, BUFFER);
+        assert_eq!((d.raised, d.bytes.len()), (true, kept_len), "{stream:02x?}");
     }
-    // A valid header prefix after a member: no error, no mark.
+    // A valid header prefix after a member: no error.
     assert_eq!(
-        served(&[good.clone(), vec![0x1f, 0x8b, 8, 0, 0, 0]].concat(), BUFFER),
-        (
-            Decoded {
-                bytes: b"first member;".to_vec(),
-                raised: false
-            },
-            false
-        )
+        kept(&[good.clone(), vec![0x1f, 0x8b, 8, 0, 0, 0]].concat(), BUFFER),
+        Decoded {
+            bytes: b"first member;".to_vec(),
+            raised: false
+        }
     );
     // After a member longer than one chunk, every byte of it is kept.
     let plain = noise(200_000);
     for buffer in [BUFFER, 4096] {
-        let (d, marked) = served(&[gzip(&plain), empty_member(0xe0)].concat(), buffer);
+        let d = kept(&[gzip(&plain), empty_member(0xe0)].concat(), buffer);
         assert_eq!(
-            (d, marked),
-            (
-                Decoded {
-                    bytes: plain.clone(),
-                    raised: true
-                },
-                true
-            )
+            d,
+            Decoded {
+                bytes: plain.clone(),
+                raised: true
+            }
         );
-        let (d, marked) = served(&[gzip(&plain), bad.clone()].concat(), buffer);
+        let d = kept(&[gzip(&plain), bad.clone()].concat(), buffer);
         assert_eq!(
-            (d, marked),
-            (
-                Decoded {
-                    bytes: plain.clone(),
-                    raised: true
-                },
-                true
-            )
+            d,
+            Decoded {
+                bytes: plain.clone(),
+                raised: true
+            }
         );
     }
     // A raise after the second member gave output is not measured.
@@ -210,28 +184,22 @@ fn a_later_member_header_error_keeps_the_members_before_it() {
 }
 
 #[test]
-fn a_short_stream_marks_unless_pinned() {
-    assert_eq!(served(&[1, 2, 3, 4, 5], BUFFER), (raised(&[]), false));
+fn a_short_stream_answers_by_its_kind() {
+    assert_eq!(kept(&[1, 2, 3, 4, 5], BUFFER), raised(&[]));
     assert_eq!(
-        served(&[0x1f, 0x8b, 8, 0], BUFFER),
-        (
-            Decoded {
-                bytes: Vec::new(),
-                raised: false
-            },
-            false
-        )
+        kept(&[0x1f, 0x8b, 8, 0], BUFFER),
+        Decoded {
+            bytes: Vec::new(),
+            raised: false
+        }
     );
-    assert_eq!(served(&[0x41, 0x41], BUFFER), (raised(&[]), true));
+    assert_eq!(kept(&[0x41, 0x41], BUFFER), raised(&[]));
     assert_eq!(
-        served(&[0x1f, 0x8b, 8, 2], BUFFER),
-        (
-            Decoded {
-                bytes: Vec::new(),
-                raised: false
-            },
-            true
-        )
+        kept(&[0x1f, 0x8b, 8, 2], BUFFER),
+        Decoded {
+            bytes: Vec::new(),
+            raised: false
+        }
     );
 }
 
@@ -258,7 +226,7 @@ fn member_with(plain: &[u8], flags: u8, crc: Option<[u8; 2]>) -> Vec<u8> {
 
 #[test]
 fn every_measured_header_error_raises_at_its_member() {
-    // Corpus PR 1888 (e63eee813), GZipHeaderShapes.al:371-651: a header zlib rejects raises in the first call of its
+    // corpus:"GZip Header Shapes": a header zlib rejects raises in the first call of its
     // member, keeping the members before it; the first of two faults decides.
     let plain = pattern(200_000);
     let good = gzip(b"first member;");
@@ -289,22 +257,22 @@ fn every_measured_header_error_raises_at_its_member() {
         ([vec![0x1f, 0x8b, 8, 0x60], vec![0; 6]].concat(), b""),
         (vec![0x1f, 0x8b, 7, 0], b""),
     ] {
-        assert_eq!(served(&stream, BUFFER), (raised(before), true), "{:02x?}", &stream[..4]);
+        assert_eq!(kept(&stream, BUFFER), raised(before), "{:02x?}", &stream[..4]);
     }
     // The right header CRC decodes, also after a named field; a stream that ends before the flag byte is empty.
     let ok = |bytes: &[u8]| Decoded {
         bytes: bytes.to_vec(),
         raised: false,
     };
-    assert_eq!(served(&member_with(&plain, 0x0a, None), BUFFER), (ok(&plain), false));
+    assert_eq!(kept(&member_with(&plain, 0x0a, None), BUFFER), ok(&plain));
     for short in [&[0][..], &[0x1f, 0x8b, 7]] {
-        assert_eq!(served(short, BUFFER), (ok(b""), true), "{short:02x?}");
+        assert_eq!(kept(short, BUFFER), ok(b""), "{short:02x?}");
     }
 }
 
 #[test]
 fn an_unmeasured_header_error_keeps_mains_answer() {
-    // Main decoded a member of method 8 whatever its header CRC and left a short tail alone: corpus PR 1888 measures a
+    // Main decoded a member of method 8 whatever its header CRC and left a short tail alone: corpus:"GZip Header Shapes" measures a
     // wrong header CRC after none or one named field, and the methods 0, 7, 9 and 99.
     let plain = pattern(200_000);
     let ok = |bytes: &[u8]| Decoded {
@@ -312,18 +280,18 @@ fn an_unmeasured_header_error_keeps_mains_answer() {
         raised: false,
     };
     let two_fields = member_with(&plain, 0x0e, Some([0x12, 0x34]));
-    assert_eq!(served(&two_fields, BUFFER), (ok(&plain), false));
+    assert_eq!(kept(&two_fields, BUFFER), ok(&plain));
     let good = gzip(b"first member;");
     assert_eq!(
-        served(
+        kept(
             &[good.clone(), member_with(&plain, 0x1a, Some([0, 0]))].concat(),
             BUFFER
         ),
-        (ok(&[b"first member;".as_slice(), &plain].concat()), false)
+        ok(&[b"first member;".as_slice(), &plain].concat())
     );
     assert_eq!(
-        served(&[good.clone(), vec![0x1f, 0x8b, 5, 0, 0]].concat(), BUFFER),
-        (ok(b"first member;"), false)
+        kept(&[good.clone(), vec![0x1f, 0x8b, 5, 0, 0]].concat(), BUFFER),
+        ok(b"first member;")
     );
     // Main refused a corrupt member, another method and a short stream no cell lists; a measured fault after an
     // unmeasured header refuses.
@@ -344,4 +312,90 @@ fn an_unmeasured_header_error_keeps_mains_answer() {
     for short in [&[0x1f, 0x8b, 8, 0x06][..], &[0x1f, 0x8b, 5, 0]] {
         assert!(refuses(short), "{short:02x?}");
     }
+}
+
+/// The sizes `Reader::read` gives until it gives none or raises, and the bytes joined.
+fn read_all(stream: Vec<u8>, count: usize) -> (Vec<usize>, Vec<u8>, bool) {
+    let mut reader = Reader::new(stream);
+    let (mut sizes, mut joined) = (Vec::new(), Vec::new());
+    loop {
+        match reader.read(count).expect("served") {
+            ReadAnswer::Bytes(b) if b.is_empty() => return (sizes, joined, false),
+            ReadAnswer::Bytes(b) => {
+                sizes.push(b.len());
+                joined.extend(b);
+            }
+            ReadAnswer::Raised(_) => return (sizes, joined, true),
+        }
+    }
+}
+
+/// `plain` in stored blocks of 16384 bytes (corpus:"GZip Wrap Helper"/StoredDeflate).
+fn stored(plain: &[u8]) -> Vec<u8> {
+    let whole = gzip(plain);
+    let mut out = whole[..10].to_vec();
+    let blocks = plain.chunks(16384);
+    let last = blocks.len() - 1;
+    for (i, block) in blocks.enumerate() {
+        let n = block.len() as u16;
+        out.push(u8::from(i == last));
+        out.extend_from_slice(&n.to_le_bytes());
+        out.extend_from_slice(&(!n).to_le_bytes());
+        out.extend_from_slice(block);
+    }
+    out.extend_from_slice(&whole[whole.len() - 8..]);
+    out
+}
+
+#[test]
+fn a_read_gives_what_one_inflate_call_gives() {
+    // corpus PR 2641, GZipDotNet_Read_JoinedBytesAreThePlainData.
+    let plain = pattern(131_073);
+    assert_eq!(
+        read_all(gzip(&plain), 81_920),
+        (vec![81_920, 49_153], plain.clone(), false)
+    );
+    let (sizes, joined, raised) = read_all(crc0(stored(&plain)), 81_920);
+    assert_eq!(
+        sizes,
+        [
+            8177, 8192, 8187, 8192, 8187, 8192, 8187, 8192, 8187, 8192, 8187, 8192, 8187, 8192, 8187, 8192
+        ]
+    );
+    assert_eq!((joined.as_slice(), raised), (&plain[..131_022], true));
+    // A Read stops at the end of a member (GZipDotNet_Read_StreamShapes).
+    let member = gzip(&pattern(100));
+    assert_eq!(read_all([member.clone(), member].concat(), 4096).0, [100, 100]);
+}
+
+#[test]
+fn a_raising_read_gives_its_lost_bytes_once() {
+    // corpus PR 2641, GZipDotNet_Read_WrongTrailer_ArrayAndNextRead.
+    let mut reader = Reader::new(crc0(gzip(&pattern(30))));
+    assert_eq!(reader.read(40).expect("served"), ReadAnswer::Raised(pattern(30)));
+    assert_eq!(reader.read(40).expect("served"), ReadAnswer::Raised(Vec::new()));
+    let nothing = Copied {
+        runs: Vec::new(),
+        raised: true,
+    };
+    assert_eq!(reader.copy_rest(BUFFER).expect("served"), nothing);
+}
+
+#[test]
+fn a_copy_after_a_read_gives_the_rest_in_the_runs_of_its_buffer() {
+    let plain = pattern(10_000);
+    let mut reader = Reader::new(gzip(&plain));
+    reader.read(15).expect("served");
+    let rest = reader.copy_rest(4096).expect("served");
+    assert_eq!(rest.runs.iter().map(Vec::len).collect::<Vec<_>>(), [4096, 4096, 1793]);
+    assert_eq!(rest.runs.concat(), plain[15..]);
+    assert_eq!(reader.read(15).expect("served"), ReadAnswer::Bytes(Vec::new()));
+}
+
+#[test]
+fn a_call_after_a_copy_that_raised_is_refused() {
+    let mut reader = Reader::new(crc0(gzip(&pattern(30))));
+    assert!(reader.copy_rest(BUFFER).expect("served").raised);
+    assert!(matches!(reader.read(1), Err(Signal::Unsupported(_))));
+    assert!(matches!(reader.copy_rest(BUFFER), Err(Signal::Unsupported(_))));
 }
