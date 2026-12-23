@@ -1698,17 +1698,19 @@ impl Session {
                 let filters = rec.borrow().filters.clone();
                 let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
                     .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
-                // A bulk write that goes row by row raises nothing over no row: a subscriber of the table's events (also
-                // an unbound manual one), or the table's trigger with RunTrigger (corpus PR 2487).
-                if matching == 0 && self.bulk_goes_by_row(&t, method, triggers) {
-                    // Global triggers are not measured here: refused as a write with triggers.
-                    let global = if method == R::ModifyAll {
+                // A bulk write that goes row by row reads first, so over no row it raises a denied read and nothing
+                // else: a subscriber of the table's events (also an unbound manual one), the table's trigger with
+                // RunTrigger, or database events on (corpus PR 2487).
+                if matching == 0 {
+                    let op = if method == R::ModifyAll {
                         GlobalOp::Modify
                     } else {
                         GlobalOp::Delete
                     };
-                    let global = self.global_enabled(&t, global)?;
-                    return self.row_state_write_denial(access, caller, global);
+                    if self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)? {
+                        self.row_state_write_denial(access, caller, false)?;
+                        return self.permission_gate_record(R::Count, rec, &[], caller);
+                    }
                 }
                 if matching == 0 && !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
                     self.row_state_write_denial(access, caller, triggers)?;
