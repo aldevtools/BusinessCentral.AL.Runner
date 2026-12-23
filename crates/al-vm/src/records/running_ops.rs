@@ -76,9 +76,7 @@ struct Serving {
     /// writes and the Insert error it leaves pending are its product.
     statement: bool,
     /// Admitted with a record method outside the measured acts allowed to have touched Rec (the statement's own `Insert` or
-    /// `Rename` on Rec does): the row it leaves is its product.
-    row: bool,
-    /// [`Self::row`], and the operation above is an `Insert` or a `Delete`: the triggers of those two, the table's own and the
+    /// `Rename` on Rec does), and the operation above is an `Insert` or a `Delete`: the triggers of those two, the table's own and the
     /// extension's before, on and after triggers, are the hosts of the cells that read xRec after a Rename of Rec
     /// (`TI_`, `EBI_`, `EI_`, `EAI_`, `TD_`, `EBD_`, `ED_` and `EAD_R1V_RenOther`, corpus PR 2401 at 9a3e70ef7). The triggers of a
     /// Modify or a Rename keep main's xRec after a Rename.
@@ -86,13 +84,9 @@ struct Serving {
 }
 
 /// What the store write of a served nested statement itself produced, kept on the operations above it. The rules that change a statement's
-/// answer ([`Session::before_row_write`], [`Session::key_first_versions`]) fire for these and for no other write.
+/// answer ([`Session::before_row_write`]) fire for these and for no other write.
 #[derive(Clone)]
 pub(crate) enum Produced {
-    /// The row (its primary key and the row version stored) an `Insert`, `Modify` or `Rename` wrote: an `Insert` of that key
-    /// reports the key's error before the SystemId's while the row at the key still has that version (cells `EI_R1V_RenOther`,
-    /// `EI_R1V_InsOther_NoTrig`).
-    Row(Vec<Value>, i64),
     /// The version a `Modify(true)` wrote to the row with this primary key: a later `Modify` or `Delete` of that row through a
     /// buffer that does not hold it raises DB:RecordChanged (`EM_L1V_ModSame`).
     Version(Vec<Value>, i64),
@@ -207,8 +201,8 @@ impl Session {
     fn serving_of(&self, table: u32, rec: &Rec, nested: &OpFacts) -> Serving {
         let depth = self.frames.len();
         let above = |o: &Rc<RunningOp>| o.depth != depth && o.table == table;
-        // The nested statement's rules (a row written during the statement, a pending duplicate Insert, the key's error before the
-        // SystemId's) have cells only where the trigger above the statement is a trigger of a table that a table extension extends
+        // The nested statement's rules (a row written during the statement, a pending duplicate Insert) have cells only where
+        // the trigger above the statement is a trigger of a table that a table extension extends
         // (`XRecVarTransferObjects.al`: the table's and the extension's triggers). A table without an extension has no cell: main's answer.
         let Some((host, outer)) = self
             .running_ops
@@ -226,11 +220,9 @@ impl Session {
                 .is_ok()
         };
         let ext_host = self.extended_table_trigger_at(host);
-        let row = ext_host && miss(true);
         Serving {
             statement: ext_host && nested.run_trigger && miss(false),
-            row,
-            rename: row && matches!(outer, RecordOp::Insert | RecordOp::Delete),
+            rename: ext_host && matches!(outer, RecordOp::Insert | RecordOp::Delete) && miss(true),
         }
     }
 
@@ -252,12 +244,12 @@ impl Session {
     }
 
     /// The successful store write of the `Insert`, `Modify` or `Rename` that runs on `rec`, called in the arm of that write,
-    /// before the triggers and subscribers after it: the row it stored, by key and row version, is noted on every operation of
+    /// before the triggers and subscribers after it: the row a served `Modify(true)` stored, by key and row version, is noted on every operation of
     /// its table that runs above it ([`Produced`]). Nothing is read later: a callback that writes the row again or loads another
     /// into Rec, and the body of the trigger above, supply no product.
     pub(crate) fn note_row_written(&self, rec: &Rec, t: &TableDef) {
         let Some(op) = self.op_on(rec) else { return };
-        if !op.serving.statement && !op.serving.row {
+        if !op.serving.statement || op.facts.method != RecordOp::Modify {
             return;
         }
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
@@ -267,14 +259,7 @@ impl Session {
             return;
         };
         let key = Self::sql_key(rec, t, &rec.borrow().fields);
-        let mut produced = Vec::new();
-        if op.serving.statement && op.facts.method == RecordOp::Modify {
-            produced.push(Produced::Version(key.clone(), version));
-        }
-        if op.serving.row {
-            produced.push(Produced::Row(key, version));
-        }
-        self.leave_above(&op, &produced);
+        self.leave_above(&op, &[Produced::Version(key, version)]);
     }
 
     /// The store refused the row of the `Insert` that runs on `rec` and its error is now the one pending (`defer_insert`, which
@@ -351,25 +336,5 @@ impl Session {
             self.raise_if_written_since(t, rec, entry, &produced)?;
         }
         Ok(())
-    }
-
-    /// The row versions that let the Insert on `rec` of table `t` report the row's primary key before the SystemId's unique
-    /// index (`system_id_unique.rs`, assumption `insert-key-error-before-system-id`): a single `Insert(true)` statement of AL code,
-    /// and the versions of the rows with its key that served nested statements wrote. Empty: main's answer.
-    pub(crate) fn key_first_versions(&self, rec: &Rec, t: &TableDef) -> Vec<i64> {
-        let Some((facts, produced)) = self.operation_on(rec) else {
-            return Vec::new();
-        };
-        if !facts.statement() || facts.method != RecordOp::Insert {
-            return Vec::new();
-        }
-        let key = Self::sql_key(rec, t, &rec.borrow().fields);
-        let same = |k: &[Value]| super::stale_rule::same_key(k, &key);
-        (produced.iter())
-            .filter_map(|p| match p {
-                Produced::Row(k, v) if same(k) => Some(*v),
-                _ => None,
-            })
-            .collect()
     }
 }
