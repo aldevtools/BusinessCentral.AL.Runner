@@ -150,8 +150,9 @@ fn effective_prop(engine: &Engine, object: usize, name: &str) -> Result<Option<S
     }
 }
 
-/// Whether the page says `Editable = false`. On a Card, List or Worksheet one extension's value wins over the page's own
-/// (assumption page-extension-editable-wins). Elsewhere, and when several extensions set it, the page's own value.
+/// Whether the page says `Editable = false`, its extensions included: the one owner of that reading. On a Card, Document, List,
+/// ListPlus, Worksheet, StandardDialog or NavigatePage one extension's value wins over the page's own (assumption
+/// page-extension-editable-wins). Elsewhere, and when several extensions set it, the page's own value.
 fn editable_says_false(engine: &Engine, object: usize) -> bool {
     use al_ir::PageType as T;
     let is_false = |v: &str| v.trim().eq_ignore_ascii_case("false");
@@ -165,7 +166,7 @@ fn editable_says_false(engine: &Engine, object: usize) -> bool {
     };
     let measured = matches!(
         engine.object_facts[object].page_type,
-        Some(T::Card | T::List | T::Worksheet)
+        Some(T::Card | T::Document | T::List | T::ListPlus | T::Worksheet | T::StandardDialog | T::NavigatePage)
     );
     if effective == own || !measured {
         return own;

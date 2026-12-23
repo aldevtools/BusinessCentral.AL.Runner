@@ -1570,6 +1570,17 @@ impl PageState {
         preset
     }
 
+    /// The preset a Page variable hands to the TestPage that trapped its run: the variable keeps none and took none.
+    pub(crate) fn hand_over_editable_preset(&mut self) -> Option<bool> {
+        self.editable_preset.take()
+    }
+
+    /// The run that took a preset ended (`mark_closed`): the next open of this page has none
+    /// (corpus-pr2511:"PAG OMa PresetsAndCreate", the Seq_Reuse* and Seq_SecondRun* cells).
+    pub(crate) fn end_run_preset(&mut self) {
+        self.open_preset = None;
+    }
+
     /// The preset the running page took, or one it still holds (a part takes none).
     pub(crate) fn run_preset(&self) -> Option<bool> {
         let preset = self.editable_preset.or(self.open_preset);

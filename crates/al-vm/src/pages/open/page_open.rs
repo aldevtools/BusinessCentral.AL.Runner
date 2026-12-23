@@ -280,7 +280,7 @@ impl Session {
     /// A trapped `Page.Run` takes the Page variable's `Editable` preset as a handled run does, on every page shape, and the run
     /// consumes it (assumption trap-page-editable-preset).
     fn adopt_editable_preset(&self, from: &St, to: &St) {
-        let preset = from.borrow_mut().take_editable_preset();
+        let preset = from.borrow_mut().hand_over_editable_preset();
         to.borrow_mut().editable_preset = preset;
     }
 

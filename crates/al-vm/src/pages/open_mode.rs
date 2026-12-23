@@ -90,7 +90,8 @@ impl Session {
                     return OpenOn::AsAsked;
                 }
                 // Editable = false, whatever InsertAllowed and ModifyAllowed say (assumption open-new-editable-false-first-row).
-                if editable == Flag::False {
+                // `says_editable_false` owns the reading; several extensions or an expression keep the open as asked.
+                if editable != Flag::Other && self.says_editable_false(st) {
                     // The List with a SourceTableView is pinned (ui-handlers/Y41SelectionAfterClose.al:295 G401_OpenNew_List_SourceTableView).
                     let facts = &self.engine.object_facts[st.borrow().object as usize];
                     if facts.page_type != Some(al_ir::PageType::List) || !facts.has_source_table_view {

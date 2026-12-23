@@ -1541,7 +1541,8 @@ impl Session {
         }
         let page_type = engine.object_facts[object].page_type.clone();
         if page_type == Some(T::NavigatePage) {
-            if cursor != Cursor::None {
+            // Without a row and without an expression the answer is the one it had.
+            if cursor != Cursor::None || expression {
                 assume(Assumption::PageCaptionByPageType);
             }
             return Ok(Some(base.to_string()));
@@ -1655,7 +1656,7 @@ impl Session {
             && !self.says_editable_false(st)
     }
 
-    /// Whether page `st`'s own property says `Editable = false`.
+    /// Whether page `st` says `Editable = false`, its extensions included (`editable_says_false`).
     pub(super) fn says_editable_false(&self, st: &St) -> bool {
         editable_says_false(&self.engine(), st.borrow().object as usize)
     }

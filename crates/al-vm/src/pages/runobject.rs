@@ -146,7 +146,9 @@ impl Session {
             ir::RunMode::Create => PageMode::New,
         };
         if mode == PageMode::New {
-            self.refuse_worksheet_create(target)?;
+            // The action's refusal is not pinned yet (assumption run-page-mode-create-insert-off-first-row); OpenNew's is.
+            self.refuse_worksheet_create(target)
+                .inspect_err(|_| assume(Assumption::RunPageModeCreateInsertOffFirstRow))?;
         }
         // A page caught by TestPage.Trap() is not answered by a handler (corpus
         // corpus:"ARPM Tests"/RunPageModeCreate_Trapped_Triggers).
