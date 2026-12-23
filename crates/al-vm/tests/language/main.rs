@@ -221,6 +221,7 @@ mod platform_subscribers_by_id;
 mod private_use_chars;
 mod proc_assign;
 mod profile_frame_names;
+mod profiler_ops;
 mod profiler_tree;
 mod qe_decimal_digits;
 mod query_getfilters_static_filter;
