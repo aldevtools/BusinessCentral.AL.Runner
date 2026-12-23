@@ -42,7 +42,8 @@ impl Manager {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 LibraryValue::Empty => Manager::Unassigned,
                 LibraryValue::XmlNamespaces(v)
-                    if v.base_scope_pairs().is_some_and(|p| p == [("m".to_string(), "urn:n".to_string())]) =>
+                    if v.base_scope_pairs()
+                        .is_some_and(|p| p == [("m".to_string(), "urn:n".to_string())]) =>
                 {
                     Manager::PinnedBinding
                 }
