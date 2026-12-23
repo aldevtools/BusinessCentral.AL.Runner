@@ -764,6 +764,19 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// The record a Page variable that is not open keeps from `SetRecord`: its own values and Blobs. The rows of a temporary
+    /// record stay with it, so the page shows the table's rows
+    /// (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
+    fn record_for_a_page_variable(r: &Rec) -> Rec {
+        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        al_builtins::stream::own_contents(&mut copy.borrow_mut().fields);
+        copy.borrow_mut().crm_opened.into_new_record();
+        copy.borrow_mut().temporary = false;
+        copy.borrow_mut().temp_id = None;
+        Self::without_marked_only(&copy);
+        copy
+    }
+
     /// A part of a Page-typed modal handler's page: `SetRecord` gives its Rec the record's values and Blobs, and a temporary
     /// record's rows (`blob-compare-record-states`, corpus PR 2574).
     fn part_takes_set_record(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
@@ -774,9 +787,7 @@ impl Session {
         if rec.borrow().table != r.borrow().table {
             return Ok(());
         }
-        al_builtins::assumptions::assume(
-            al_builtins::assumptions::Assumption::BlobCompareRecordStates,
-        );
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobCompareRecordStates);
         self.typed_handler_record(&rec, r)
     }
 
@@ -1111,14 +1122,7 @@ impl Session {
                         al_builtins::value::RecordState::copy_buffer(&view, r);
                         return Ok(Value::Null);
                     }
-                    let copy = Rc::new(RefCell::new(r.borrow().clone()));
-                    al_builtins::stream::own_contents(&mut copy.borrow_mut().fields);
-                    copy.borrow_mut().crm_opened.into_new_record();
-                    // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
-                    // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
-                    copy.borrow_mut().temporary = false;
-                    copy.borrow_mut().temp_id = None;
-                    Self::without_marked_only(&copy);
+                    let copy = Self::record_for_a_page_variable(r);
                     let mut s = st.borrow_mut();
                     s.set_record = Some(copy);
                     s.set_view = false;

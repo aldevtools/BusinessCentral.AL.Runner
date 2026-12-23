@@ -2849,23 +2849,23 @@ impl Session {
                     Value::Option(n, m) => m.get(*n as usize).map_or("", String::as_str),
                     _ => "",
                 };
-                let pinned = answer == "LookupOK" && !st.borrow().statement_run;
-                let handed_back =
-                    matches!(answer, "OK" | "LookupOK" | "LookupCancel" | "Yes" | "No") && !st.borrow().statement_run;
+                let used = !st.borrow().statement_run;
+                let handed_back = used && matches!(answer, "OK" | "LookupOK" | "LookupCancel" | "Yes" | "No");
                 if let (true, Some(r), true) = (handed_back, &record, self.has_source(st)) {
                     let page_rec = self.page_rec(st);
                     if page_rec.borrow().table == r.borrow().table
                         && page_rec.borrow().fields.len() == r.borrow().fields.len()
                     {
                         let fields = page_rec.borrow().fields.clone();
-                        if !Value::all_identical(&fields, &r.borrow().fields) {
-                            if !pinned {
-                                al_builtins::assumptions::assume(
-                                    al_builtins::assumptions::Assumption::BlobCompareRecordStates,
-                                );
-                            }
-                            r.borrow_mut().fields = fields;
+                        // `identical` misses some Blob state (Modify on a temporary source), so the values are always taken.
+                        let observable = !Value::all_identical(&fields, &r.borrow().fields)
+                            || fields.iter().any(|f| matches!(f, Value::Blob(_)));
+                        if observable && !matches!(answer, "LookupOK") {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::BlobCompareRecordStates,
+                            );
                         }
+                        r.borrow_mut().fields = fields;
                     }
                 }
                 Ok(v.clone())
