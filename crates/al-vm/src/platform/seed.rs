@@ -262,6 +262,16 @@ pub(crate) enum ServiceTable {
     TenantWebService,
 }
 
+/// One web service row that names an object ([`Session::service_rows`]).
+pub(crate) struct NamingRow {
+    pub(crate) name: String,
+    pub(crate) published: bool,
+    /// Every column but Object Type, Object ID, Service Name and Published is as a blank row has it.
+    pub(crate) blank_else: bool,
+    /// A fresh tenant has a row with this Service Name for the object.
+    pub(crate) seeded: bool,
+}
+
 /// The first id of the system fields (SystemId, SystemCreatedAt, ...): a fresh tenant's row and an inserted row differ there.
 const SYSTEM_FIELDS: u32 = 2_000_000_000;
 
@@ -304,14 +314,32 @@ impl Session {
         Ok(false)
     }
 
-    /// The rows of the table `which` that name the object: the store's rows when the program has the table, else the rows of
-    /// a fresh tenant ([`ServiceRow`]).
+    /// The rows of the table `which` that name the object, as one of [`ServiceRow`]'s cases ([`Session::service_rows`]).
     pub(crate) fn service_table_row(
         &self,
         which: ServiceTable,
         object_type: i32,
         object_id: i32,
     ) -> Result<ServiceRow, al_builtins::native::Signal> {
+        let mut rows = self.service_rows(which, object_type, object_id)?;
+        Ok(match (rows.pop(), rows.is_empty()) {
+            (None, _) => ServiceRow::None,
+            (Some(r), true) if r.published && r.blank_else => ServiceRow::Plain {
+                name: r.name,
+                seeded: r.seeded,
+            },
+            _ => ServiceRow::Other,
+        })
+    }
+
+    /// Every row of the table `which` that names the object, in primary key order: the store's rows when the program has
+    /// the table, else the row of a fresh tenant above.
+    pub(crate) fn service_rows(
+        &self,
+        which: ServiceTable,
+        object_type: i32,
+        object_id: i32,
+    ) -> Result<Vec<NamingRow>, al_builtins::native::Signal> {
         let table = match which {
             ServiceTable::WebService => WEB_SERVICE,
             ServiceTable::TenantWebService => TENANT_WEB_SERVICE,
@@ -323,10 +351,15 @@ impl Session {
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
             .and_then(|oi| self.engine.tables[oi].clone());
         let Some(t) = loaded else {
-            return Ok(seeded.map_or(ServiceRow::None, |name| ServiceRow::Plain {
-                name: name.to_string(),
-                seeded: true,
-            }));
+            return Ok(seeded
+                .map(|name| NamingRow {
+                    name: name.to_string(),
+                    published: true,
+                    blank_else: true,
+                    seeded: true,
+                })
+                .into_iter()
+                .collect());
         };
         let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
             typed_equal_ends: false,
@@ -340,41 +373,41 @@ impl Session {
             eq(6, Value::Integer(object_id)),
         ];
         let err = |e: al_data::StoreError| al_builtins::native::Signal::unsupported(format!("{e}"));
-        let scan = al_data::Scan {
-            key: 0,
-            filters: &filters,
-            ascending: true,
-            after: None,
-        };
-        let row = match self.store.count(&self.cx, &t, &filters).map_err(err)? {
-            0 => return Ok(ServiceRow::None),
-            1 => self.store.next(&self.cx, &t, &scan).map_err(err)?,
-            _ => return Ok(ServiceRow::Other),
-        };
-        let Some(row) = row else { return Ok(ServiceRow::None) };
-        // Object Type, Object ID, Service Name and Published = Yes set, every other column as a blank row has it: the
-        // columns of the rows of a fresh tenant (`web_service_rows`) and of a row inserted with only these set.
+        // Object Type, Object ID, Service Name and Published set, every other column as a blank row has it: the columns of
+        // the rows of a fresh tenant (`web_service_rows`) and of a row inserted with only these set.
         let blank = super::blank(&t);
-        let plain = t.fields.iter().enumerate().all(|(i, f)| match f.id {
-            3 | 6 | 9 => true,
-            12 => matches!(row[i], Value::Boolean(true)),
-            id if id >= SYSTEM_FIELDS => true,
-            _ => matches!(
-                al_builtins::ops::compare(&row[i], &blank[i]),
-                Ok(std::cmp::Ordering::Equal)
-            ),
-        });
-        let name = match &row[pos(&t, 9)] {
-            Value::Text(n) | Value::Code(n) => n.as_str().to_string(),
-            _ => return Ok(ServiceRow::Other),
-        };
-        Ok(match plain {
-            true => ServiceRow::Plain {
+        let mut out = Vec::new();
+        let mut after: Option<Vec<Value>> = None;
+        loop {
+            let scan = al_data::Scan {
+                key: 0,
+                filters: &filters,
+                ascending: true,
+                after: after.as_deref(),
+            };
+            let Some(row) = self.store.next(&self.cx, &t, &scan).map_err(err)? else {
+                return Ok(out);
+            };
+            let blank_else = t.fields.iter().enumerate().all(|(i, f)| match f.id {
+                3 | 6 | 9 | 12 => true,
+                id if id >= SYSTEM_FIELDS => true,
+                _ => matches!(
+                    al_builtins::ops::compare(&row[i], &blank[i]),
+                    Ok(std::cmp::Ordering::Equal)
+                ),
+            });
+            let (name, blank_else) = match &row[pos(&t, 9)] {
+                Value::Text(n) | Value::Code(n) => (n.as_str().to_string(), blank_else),
+                _ => (String::new(), false),
+            };
+            out.push(NamingRow {
                 seeded: seeded == Some(name.as_str()),
+                published: matches!(row[pos(&t, 12)], Value::Boolean(true)),
                 name,
-            },
-            false => ServiceRow::Other,
-        })
+                blank_else,
+            });
+            after = Some(al_data::position(&t, 0, &row));
+        }
     }
 
     /// The seed rows that depend on the program only (All Profile, Web Service, Tenant Web Service), without their

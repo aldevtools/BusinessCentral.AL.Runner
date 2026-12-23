@@ -1,4 +1,0 @@
-# Runner 130450 and the strict-order chain, as the corpus runs the codeunits.
---isolation
-required
---strict-order
