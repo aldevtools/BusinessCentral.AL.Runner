@@ -1,0 +1,4 @@
+# key	entry
+NB BF Tests::Card_TableOfAnotherApp	PINNED corpus:"PCV VarField Tests"/PCV_BareVarField_Read (which of the two names the control binds; the rest is a control bound to a field, as on main)
+NB BF Tests::List_Repeater	PINNED corpus:"PCV VarField Tests"/PCV_BareVarField_Read (which of the two names the control binds; the rest is a control bound to a field, as on main)
+NB BF Tests::Wizard_TemporaryTable	PINNED corpus:"PCV VarField Tests"/PCV_BareVarField_Write (which of the two names the control binds; the rest is a control bound to a field, as on main)

@@ -5,6 +5,49 @@ use super::shared::with_field_guard;
 use super::*;
 
 impl Lowerer<'_> {
+    /// The position of the field `name` in the source table `table`.
+    fn field_position(&self, table: Option<usize>, name: &str) -> Option<usize> {
+        let fields = &self.members[table?].fields;
+        fields.iter().position(|x| x.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Whether object `o` has a procedure or trigger named `name`.
+    fn has_routine(&self, o: usize, name: &str) -> bool {
+        self.routine_nodes
+            .get(o)
+            .iter()
+            .any(|r| r.name().eq_ignore_ascii_case(name))
+    }
+
+    /// Whether a control of the page's own layout that names both field `p` of the source table and a page variable, bare,
+    /// is bound to the field: it shows the row's value and the field's caption, and a typed value goes to the field
+    /// (corpus:"PCV VarField Tests"/PCV_BareVarField_Read, corpus:"PCV VarField Tests"/PCV_BareVarField_Write; al-runner
+    /// issue 7397). It is the field a bare name means in the page's code (`check::calls::lookup_name`).
+    ///
+    /// Only what those tests measure: a Normal field the table itself declares, a variable of a plain `var` section, no
+    /// procedure of that name, and the four pairs of a field type and a variable type. A control of a page extension, a
+    /// request page and every other pair stay refused (the caller).
+    fn field_binds_before_page_var(&self, page: &ast::Object, (oi, table): (usize, Option<usize>), p: usize) -> bool {
+        let Some(t) = table else { return false };
+        let field = &self.members[t].fields[p];
+        let declares = |v: &ast::VarDecl| v.names().iter().any(|n| n.eq_ignore_ascii_case(&field.name));
+        let Some(var) = page.var_decls().find(declares).and_then(|v| v.type_ref()) else {
+            return false;
+        };
+        field.class == crate::members::FieldClass::Normal
+            && field.declared_in == Some(t)
+            && !page.protected_var_decls().any(|v| declares(&v))
+            && !self.has_routine(oi, &field.name)
+            && !self.has_routine(t, &field.name)
+            && matches!(
+                (&field.ty, Ty::from_type_ref(&var)),
+                (Ty::Decimal, Ty::Decimal)
+                    | (Ty::Text(_), Ty::Text(_))
+                    | (Ty::Code(_), Ty::Code(_))
+                    | (Ty::Integer, Ty::Text(_))
+            )
+    }
+
     /// The binding of a control over `Rec.<name>`: the field of that name, else, in an extension, the source routine
     /// (`pages::needed` made it) when `name` is a parameterless procedure of the table: the control shows its value as the call
     /// does (corpus:"PAG Record Method Tests"/PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
@@ -17,11 +60,7 @@ impl Lowerer<'_> {
         source: impl FnOnce() -> Option<usize>,
     ) -> Option<ir::Binding> {
         let t = table?;
-        if let Some(p) = self.members[t]
-            .fields
-            .iter()
-            .position(|x| x.name.eq_ignore_ascii_case(name))
-        {
+        if let Some(p) = self.field_position(table, name) {
             return Some(ir::Binding::Field(p));
         }
         let method = self
@@ -32,13 +71,7 @@ impl Lowerer<'_> {
         // On the page's own layout (List or Card), `Rec.Count` and the five other Record methods language pages/controls/RecCountControl.al
         // measured (open corpus PR 1525, assumption `page-control-rec-method-source`, issue 7875), when the table declares no
         // procedure of that name.
-        let rec_method = own_rec_methods
-            && crate::pages::rec_method::measured_name(name)
-            && !self
-                .routine_nodes
-                .get(t)
-                .iter()
-                .any(|r| r.name().eq_ignore_ascii_case(name));
+        let rec_method = own_rec_methods && crate::pages::rec_method::measured_name(name) && !self.has_routine(t, name);
         ((in_extension && method) || rec_method)
             .then(source)
             .flatten()
@@ -49,12 +82,7 @@ impl Lowerer<'_> {
     /// named Count: the Record method (RecCountControl.al `CountParens_List`, `BareCount_List`, `CountFieldParens_TableHasFieldNamedCount`).
     fn rec_count_call(&self, src: &str, oi: usize, table: Option<usize>) -> bool {
         let t = src.trim().to_ascii_lowercase();
-        let named = |o: usize| {
-            self.routine_nodes
-                .get(o)
-                .iter()
-                .any(|r| r.name().eq_ignore_ascii_case("count"))
-        };
+        let named = |o: usize| self.has_routine(o, "count");
         (t == "rec.count()" || t == "count") && !named(oi) && !table.is_some_and(named)
     }
 
@@ -302,16 +330,17 @@ impl Lowerer<'_> {
                             None => unsupported.push(format!("control {} is bound to unknown field {f}", raw.name)),
                         }
                     }
-                    // A page variable with the name of a field of the source table: which one a bare name binds is not pinned.
-                    Some(crate::pages::Source::Var(v))
-                        if table.is_some_and(|t| {
-                            self.members[t].fields.iter().any(|x| x.name.eq_ignore_ascii_case(&v))
-                        }) =>
-                    {
-                        unsupported.push(format!(
-                            "control {} is bound to the bare name {v}, which is a page variable and also a field of the source table (which one BC binds is not pinned)",
-                            raw.name
-                        ));
+                    // A page variable with the name of a field of the source table.
+                    Some(crate::pages::Source::Var(v)) if let Some(p) = self.field_position(table, &v) => {
+                        let own_page_control = raw.owner.is_none() && request_section.is_none();
+                        if own_page_control && self.field_binds_before_page_var(&ow.obj, (oi, table), p) {
+                            binding = ir::Binding::Field(p);
+                        } else {
+                            unsupported.push(format!(
+                                "control {} is bound to the bare name {v}, which is a page variable and also a field of the source table (which one BC binds is not pinned)",
+                                raw.name
+                            ));
+                        }
                     }
                     Some(crate::pages::Source::Var(v)) => {
                         let slot = match raw.owner {
@@ -328,26 +357,15 @@ impl Lowerer<'_> {
                     }
                     // A bare name of a field of the source table (no `Rec.`, warning AL0604) is that field: the control shows
                     // the field's caption and value (corpus:"LT AA Controls Tests"/AA_BP_Page_BareSystemIdField, `SystemId`). Pinned only where
-                    // nothing else in scope has the name; with a procedure of the page or the table or a page variable of that
-                    // name, which one BC binds is not pinned: refused. Another CONTROL of that name does not change the binding: both
+                    // nothing else in scope has the name; with a procedure of the page or the table of that name, or in a page
+                    // extension a variable of the base page, which one BC binds is not pinned: refused (a control's own page
+                    // variable: the arm above). Another CONTROL of that name does not change the binding: both
                     // read and write the field (corpus:"LT R6858 Control Names", al-runner issue 6858).
                     Some(crate::pages::Source::Expr)
                         if let Some((n, p)) = crate::pages::plain_name(raw_args.get(1).map_or("", |a| a.as_str()))
-                            .and_then(|n| {
-                                let t = table?;
-                                let p = self.members[t]
-                                    .fields
-                                    .iter()
-                                    .position(|x| x.name.eq_ignore_ascii_case(&n))?;
-                                Some((n, p))
-                            }) =>
+                            .and_then(|n| self.field_position(table, &n).map(|p| (n, p))) =>
                     {
-                        let named = |o: usize| {
-                            self.routine_nodes
-                                .get(o)
-                                .iter()
-                                .any(|r| r.name().eq_ignore_ascii_case(&n))
-                        };
+                        let named = |o: usize| self.has_routine(o, &n);
                         let other = named(oi)
                             || named(ow.object)
                             || table.is_some_and(named)
