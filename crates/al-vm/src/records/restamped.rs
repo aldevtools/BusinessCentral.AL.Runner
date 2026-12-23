@@ -235,8 +235,8 @@ impl Session {
             .get(r.key)
             .is_some_and(|k| k.iter().any(|&p| self.shows_row_version(t, p)));
         if (filtered || sorted) && self.holds_restamped(cx, t, false)? {
-            let positional = method == RecordOp::Next
-                || (method == RecordOp::Find && !matches!(find_form, Some("-" | "+")));
+            let positional =
+                method == RecordOp::Next || (method == RecordOp::Find && !matches!(find_form, Some("-" | "+")));
             if self.committed_find_served(cx, t, r, sorted && positional)? {
                 assume(Assumption::RestampedCommittedFind);
                 return Ok(());

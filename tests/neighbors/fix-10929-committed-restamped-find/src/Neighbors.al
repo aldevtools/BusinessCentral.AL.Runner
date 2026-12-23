@@ -12,6 +12,7 @@ table 98300 "CR Row"
     {
         field(1; Id; Integer) { }
         field(2; Name; Text[30]) { }
+        field(3; Amount; Integer) { }
     }
 
     keys
@@ -73,6 +74,7 @@ codeunit 98303 "CR Scenario"
         Other: Record "CR Other";
     begin
         Row.Id := 20;
+        Row.Amount := 20;
         Row.Insert();
         Other.Id := 1;
         Other.Insert();
@@ -85,6 +87,7 @@ codeunit 98303 "CR Scenario"
         Row: Record "CR Row";
     begin
         Row.Id := Id;
+        Row.Amount := Id;
         Row.Insert();
         Commit();
     end;
@@ -405,5 +408,203 @@ codeunit 98304 "CR Find Tests"
         Tmp.Insert();
         Tmp.SetFilter(SystemRowVersion, '>%1', Mark1);
         Scenario.Check('temporary', Format(Tmp.Count()), '1');
+    end;
+
+    // Rows of one send, and finds that start at the place of a buffer.
+
+    [Test]
+    procedure OneSend_Sorted_Walk()
+    var
+        Ins: Record "CR Row";
+        Last: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Last.Reset();
+        Last.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('one send', Scenario.Ids(Last), '[20,15,10,]');
+    end;
+
+    [Test]
+    procedure OneSend_ReadBuffer_FindNext()
+    var
+        Ins: Record "CR Row";
+        Last: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.Get(20);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('read buffer', Format(Ins.Find('>')) + ' ' + Format(Ins.Id), 'Yes 15');
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_FindNext()
+    var
+        Ins: Record "CR Row";
+        Last: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('insert buffer', Format(Ins.Find('>')) + ' ' + Format(Ins.Id), 'Yes 10');
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_Assigned()
+    var
+        Ins: Record "CR Row";
+        Last: Record "CR Row";
+        Other: Record "CR Other";
+        Cp: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Cp := Ins;
+        Cp.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('assigned', Format(Cp.Next()), '1');
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_Copied()
+    var
+        Ins: Record "CR Row";
+        Last: Record "CR Row";
+        Other: Record "CR Other";
+        Cp: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Cp.Copy(Ins);
+        Cp.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('copied', Format(Cp.Next()), '1');
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_SetTable()
+    var
+        Ins: Record "CR Row";
+        Last: Record "CR Row";
+        Other: Record "CR Other";
+        RecRef: RecordRef;
+        Cp: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        RecRef.GetTable(Ins);
+        RecRef.SetTable(Cp);
+        Cp.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('settable', Format(Cp.Next()), '1');
+    end;
+
+    [Test]
+    procedure OneSend_InsertBuffer_TransferFields()
+    var
+        Ins: Record "CR Row";
+        Last: Record "CR Row";
+        Other: Record "CR Other";
+        Cp: Record "CR Row";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Last.Id := 15;
+        Last.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Cp.TransferFields(Ins);
+        Cp.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('transferfields', Format(Cp.Next()), '1');
+    end;
+
+    [Test]
+    procedure SentAlone_InsertBuffer_FindNext()
+    var
+        Ins: Record "CR Row";
+        Other: Record "CR Other";
+    begin
+        Scenario.Clear();
+        Ins.Id := 20;
+        Ins.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.V := 1;
+        Other.Modify();
+        Commit();
+        Scenario.InsertS(10);
+        Ins.SetCurrentKey(SystemRowVersion);
+        Scenario.Check('alone', Format(Ins.Find('>')) + ' ' + Format(Ins.Id), 'Yes 10');
+    end;
+
+    [Test]
+    procedure CalcSums_Above_Mark2()
+    var
+        Row: Record "CR Row";
+    begin
+        Setup();
+        Row.SetFilter(SystemRowVersion, '>%1', Mark2);
+        Row.CalcSums(Amount);
+        Scenario.Check('calcsums', Format(Row.Amount), '5');
     end;
 }
