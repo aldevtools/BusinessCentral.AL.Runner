@@ -7,6 +7,9 @@
 //! - corpus:"LT P95 GetUrl Objects"/GetUrl_Object_Types_Web, corpus:"LT P95 GetUrl Objects"/GetUrl_Object_Ids_Web and corpus:"LT GetUrl Shape"/GetUrl_Web_ObjectTypesAndIds, corpus:"LT GetUrl Shape"/GetUrl_Web_WithRecord (object type and id),
 //! - corpus:"LT GUB GetUrl Bookmark Filter" (bookmark of the key, filter text, UseFilters), corpus:"LT P95 GetUrl Record", corpus:"LT P95 GetUrl Layout".
 //!
+//! The Default, Phone, Tablet and Desktop object forms the corpus does not pin yet are the arms of `get_url_default` and
+//! `get_url_mobile` that mark assumption `geturl-client-forms`; the SOAP, OData, ODataV4 and Api cells are `service_forms.rs`.
+//!
 //! `GetUrl` for `ClientType::Web`, Default, Windows, Phone, Tablet, Desktop, Background, Management,
 //! NAS, SOAP, OData, ODataV4 and Api with a company, an object, a record bookmark or filters
 //! (ADR-042).
@@ -23,7 +26,9 @@ mod base;
 mod no_client;
 mod object;
 mod record_part;
+mod service_forms;
 
+use al_builtins::assumptions::{Assumption, assume};
 use base::{Base, Client};
 use object::{Family, ObjectPart, assume_page_record_five_arguments, is_open_recordref, object_part};
 
@@ -109,6 +114,12 @@ fn base64(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+/// Whether a `GetUrl` record argument is a Record variable of a stored table (no RecordRef, not temporary): the state of the
+/// probe's records for every cell of assumption `geturl-client-forms` that has a Record.
+fn stored_record_var(v: Option<&Value>) -> bool {
+    matches!(v, Some(Value::Record(r)) if !r.borrow().temporary)
 }
 
 /// The record argument of `GetUrl`: a Record or an open RecordRef.
@@ -247,6 +258,13 @@ impl Session {
                         url.push_str(filter);
                     }
                 }
+                // A query, a table and a codeunit on the http tier, also for an id no object has (assumption
+                // `geturl-client-forms`, corpus PR 2323, "GU7586 Desktop Clients").
+                (Some(kind @ ("Query" | "Codeunit" | "Table")), 4) if !base.public() => {
+                    let kind = kind.to_lowercase();
+                    url.push_str(&format!("run{kind}?{kind}={id}"));
+                    assume(Assumption::GetUrlClientForms);
+                }
                 (kind, n) => return object::refuse_default_form(kind, n),
             }
         }
@@ -341,9 +359,9 @@ impl Session {
     /// `/api/`; with a company `/WS/<company>/Services` or `/ODataV4/Company('<company>')`, the empty company as none;
     /// with an object or a record the empty text. Pinned by metadata/session-system/TGetUrl.al:481-559 on corpus master
     /// (TV_GetUrl_ClientSOAP, _ClientOData, _ClientODataV4, _ClientApi): the company `My Company`, page 21, report 69367,
-    /// a page with a record and UseFilters false, a codeunit (SOAP, ODataV4) and a query (ODataV4). Refused: Api with a
-    /// company (the id in `companies(...)` is not pinned), other company characters (`.` only with an object) and every other
-    /// form.
+    /// a page with a record and UseFilters false, a codeunit (SOAP, ODataV4) and a query (ODataV4). The other company and
+    /// object cells are `service_forms.rs` (assumption `geturl-client-forms`). Refused: Api with a company that exists (the id
+    /// in `companies(...)` is not pinned) and every cell neither file names.
     fn get_url_service(&mut self, base: &Base, kind: &str, args: &[Value]) -> Result<Value, Signal> {
         let public = base.public();
         let refuse = |why: &str| {
@@ -362,7 +380,11 @@ impl Session {
                         .chars()
                         // With public base addresses `.` too without an object (the session company: corpus PR 2176
                         // `Co_Session_*`; cells `Session_Name_*_Trailing_Blanks` of tests/al-language-https-geturl-shapes-a).
-                        .all(|c| c.is_ascii_alphanumeric() || c == ' ' || (c == '.' && (args.len() > 2 || public))) =>
+                        .all(|c| match service_forms::company_char(c, args.len() > 2) {
+                            Some(service_forms::CompanyChar::Pinned) => true,
+                            Some(service_forms::CompanyChar::Assumed) => !public || c == '.',
+                            None => false,
+                        }) =>
             {
                 t.as_str().to_string()
             }
@@ -385,6 +407,9 @@ impl Session {
                 && n > 0
                 && self.web_service_row_names(ty, n)?
             {
+                if let Some(answer) = self.service_object_form(base, kind, args, &company, true)? {
+                    return Ok(answer);
+                }
                 return unsupported(format!(
                     "GetUrl(ClientType::{kind}) of an object published as a web service: the address with its service name is not built"
                 ));
@@ -420,6 +445,10 @@ impl Session {
                 _ => false,
             };
             if !pinned {
+                // Not published here (the branch above returned), so only the unpublished cells apply.
+                if let Some(answer) = self.service_object_form(base, kind, args, &company, false)? {
+                    return Ok(answer);
+                }
                 return refuse("this object type or argument list");
             }
             if args.len() > 4 {
@@ -427,10 +456,7 @@ impl Session {
             }
             return Ok(base.none());
         }
-        if kind == "Api" && public && !company.is_empty() {
-            return self.api_company(base, &company);
-        }
-        service_address(base, kind, &company.replace(' ', "%20"), args.len())
+        self.service_company_address(base, kind, &company, args.len())
     }
 }
 
@@ -499,14 +525,30 @@ impl Session {
                 (Some("Page"), 6) => matches!(args.get(5), Some(Value::Boolean(_))),
                 _ => false,
             };
-        if !pinned_form && !public_form {
+        // The cells of assumption `geturl-client-forms` (corpus PR 2323, "GU7586 Desktop Clients"; corpus PR 2540,
+        // "GU7586 Record Cells"), on the http tier only: a query, table or codeunit with a positive
+        // id, and any of the five object types with a Record variable of a stored table. `web_query` writes them.
+        let probed_form = !base.public()
+            && positive_id
+            && match (kind.as_deref(), args.len()) {
+                (Some("Query" | "Table" | "Codeunit"), 4) => true,
+                (Some("Page" | "Report" | "Query" | "Table" | "Codeunit"), 5 | 6) => {
+                    stored_record_var(args.get(4)) && matches!(args.get(5), None | Some(Value::Boolean(_)))
+                }
+                _ => false,
+            };
+        if !pinned_form && !public_form && !probed_form {
             return unsupported(format!(
                 "GetUrl({}; the call had {} arguments): for Phone, Tablet and Desktop only a company, a page or report with a positive id, and a page with a record and UseFilters false are pinned",
                 args.first().describe(),
                 args.len()
             ));
         }
-        Ok(match self.web_query(args)? {
+        let query = self.web_query(args)?;
+        if probed_form && !pinned_form {
+            assume(Assumption::GetUrlClientForms);
+        }
+        Ok(match query {
             Some(query) => base.with_query(&query),
             None => base.none(),
         })
