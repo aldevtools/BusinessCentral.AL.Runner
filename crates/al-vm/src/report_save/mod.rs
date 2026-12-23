@@ -18,7 +18,7 @@
 //! the row shape; `cells.rs` the rows with their corpus lines; `cells_decl.rs` the rows of a report
 //! whose `WordLayout` and `RDLCLayout` properties declare its layouts (corpus pull request 1381); `cells_items.rs` the
 //! rows of two or three top-level data items, or nested items whose top item breaks, with no row; `cells_platform_first.rs` the rows where the platform's check
-//! comes before any trigger (corpus pull request 1579);
+//! comes before any trigger (corpus pull request 1579); `cells_rgba_trees.rs` the rgba replace on the Html of a data item tree (corpus pull request 1952);
 //! `lookup.rs` the exact lookup (overlapping rows nest, the most specific answers), the miss reason
 //! (facts never measured, nearest rows) and the rgba reason; `events.rs` the layout-event subscribers
 //! that refuse; `errors.rs` the error texts; `mod.rs` `save_before_run` (called by `reports.rs`
@@ -30,6 +30,7 @@ mod cells;
 mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
+mod cells_rgba_trees;
 mod errors;
 mod events;
 mod fact_report;
@@ -41,6 +42,8 @@ mod lookup;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_rgba;
 
 use std::sync::Arc;
 
