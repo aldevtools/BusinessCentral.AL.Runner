@@ -11,7 +11,7 @@
 //! Rec's code may only read fields and call those finds and `Get` with constants; besides that only value and text builtins (`VALUE_FAMILIES`,
 //! `SYSTEM_VALUES`) and procedures are called: no other record, no page, report, codeunit, dialog, session or event is
 //! reached, and nothing writes Rec or the Which. An `Error` is allowed only directly after a `case`, with no `else` and every
-//! branch ending in `exit`, on a global the code does not write (never on the Which). Anything else, or anything the reading does not know, is `Unmeasured`. Entry point: `first_find_outcomes`.
+//! branch ending in `exit`, on a global no ask's code writes (never on the Which; `Reading::guard_written`). Anything else, or anything the reading does not know, is `Unmeasured`. Entry point: `first_find_outcomes`.
 
 use al_builtins::builtin_id::ids;
 use al_ir as ir;
@@ -164,10 +164,27 @@ const SYSTEM_VALUES: [&str; 41] = [
     "WorkDate",
 ];
 
-/// What a reading gives: the outcomes, path by path, and the fields of Rec the code reads.
+/// What a reading gives: the outcomes, path by path, the fields of Rec the code reads, the globals it writes and the globals
+/// its `Error` guards rest on, each as (object, slot).
 pub(super) struct Reading {
     pub(super) outcomes: Vec<Outcome>,
     pub(super) rec_fields: Vec<usize>,
+    written: Vec<(usize, usize)>,
+    guards: Vec<(usize, usize)>,
+}
+
+impl Reading {
+    /// Adds the reading of a later ask of the same trigger: it runs on what this one left.
+    pub(super) fn then(&mut self, later: Reading) {
+        self.rec_fields.extend(later.rec_fields);
+        self.written.extend(later.written);
+        self.guards.extend(later.guards);
+    }
+
+    /// Whether an `Error` guard's `case` is on a global one of the asks writes: that value may reach the `Error`.
+    pub(super) fn guard_written(&self) -> bool {
+        self.guards.iter().any(|g| self.written.contains(g))
+    }
 }
 
 /// The outcomes of OnFindRecord (`routine` of page `page`, whose Rec is global `rec_slot`) asked `ask`, path by path.
@@ -206,16 +223,17 @@ pub(super) fn first_find_outcomes(
             locals: Vec::new(),
         },
     )?;
-    // A guard after a `case` on a global the code writes may be reached by a value that code gave it.
-    if reader.guards.iter().any(|g| reader.written.contains(g)) {
-        return Err(Unmeasured);
-    }
     outcomes.sort_unstable();
     outcomes.dedup();
     let mut rec_fields = reader.rec_fields;
     rec_fields.sort_unstable();
     rec_fields.dedup();
-    Ok(Reading { outcomes, rec_fields })
+    Ok(Reading {
+        outcomes,
+        rec_fields,
+        written: reader.written,
+        guards: reader.guards,
+    })
 }
 
 struct Reader<'a> {

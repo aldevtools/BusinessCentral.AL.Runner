@@ -11,7 +11,7 @@
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
 //! `first_find_body.rs`); every other code keeps `=><`. When that `=>` answers false, OnFindRecord is asked again with `=><`
-//! with Rec as before the first ask (`find_at_open`; corpus PRs 2249 and 2505, al-runner issue 11156,
+//! with Rec as before the first ask (`find_at_open`; corpus PRs 2249, 2505, 2567 and 2630, al-runner issue 11156,
 //! `onopenpage-first-row-other-answers`). Entry points: `Session::onopenpage_row_asks_forward`, `Session::find_at_open`.
 
 use super::*;
@@ -28,8 +28,8 @@ pub(in crate::pages) enum Forward {
     No,
     PastTheFirstRow,
     /// With `lands_last`, a true answer to `=>` may leave Rec on the last row (`FindLast`, `Find('+')`); with
-    /// `second_moves`, a true answer to the second ask may leave it off the first row (`FindLast`, `Get`), on a surface the
-    /// cells measure that on.
+    /// `second_moves`, a true answer to the second ask may leave it off the first row (`FindLast`, `Get`), over the stored
+    /// row, where the cells measure that.
     OnTheFirstRow {
         lands_last: bool,
         second_moves: bool,
@@ -51,9 +51,19 @@ struct Served {
     uses_other: bool,
     /// A true answer may leave Rec on the last row (`FindLast`, `Find('+')`).
     lands_last: bool,
-    /// The second ask may move Rec off the first row, on a surface that is measured (`Forward::OnTheFirstRow`).
+    /// The second ask may move Rec off the first row over the stored row (`Forward::OnTheFirstRow`).
     second_moves: bool,
+    /// Some answer the code can give may leave Rec off the first row, in any state.
+    off_first: bool,
 }
+
+/// OnNextRecord as the cells write it (2505 OpenFirstRowAnswers.al:297-:302, 2567 OpenFirstRowCombos.al:293-:298), directly
+/// or through their log's procedure (2505 :251-:254).
+const NEXT_DIRECT: &str = "begin exit(Rec.Next(Steps)); end";
+const NEXT_LOGGED: &str = "var Log: Codeunit \"«L»\"; begin exit(Log.Next(Rec, Steps)); end";
+const NEXT_PROCEDURE: &str = "procedure Next(var Row: Record \"«T»\"; Steps: Integer): Integer: begin Moved := Row.Next(Steps); \
+     Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end";
+const ADD_PROCEDURE: &str = "procedure Add(Entry: Text): begin Entries := (Entries + (Entry + ';')); end";
 
 /// The kind of the one field Rec's buffer holds apart from its stored row.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -214,19 +224,20 @@ impl Session {
             uses_other,
             lands_last,
             second_moves,
-        }) = self.first_find_measured(st, held, other, list_open_view)
+            off_first,
+        }) = self.first_find_measured(st, held, other)
         else {
             return Ok(None);
         };
-        // A true answer from the last row steps back over the view as it opens; a view the runner's read does not serve so
-        // keeps main's `=><` (no new refusal).
-        if (lands_last || second_moves) && !self.open_read_from_the_last_row_served(&rec)? {
+        // A true answer off the first row steps back over the view as it opens, through OnNextRecord: only the cells' body
+        // there, and a view the runner's read serves so; else main's `=><` (no new refusal).
+        if off_first && !(self.next_record_as_the_cells(st) && self.open_read_from_the_last_row_served(&rec)?) {
             return Ok(None);
         }
         // Not pinned yet: corpus PRs 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
         if uses_other {
-            // Not pinned yet: corpus PRs 2249 and 2505 (`onopenpage-first-row-other-answers`).
+            // Not pinned yet: corpus PRs 2249, 2505, 2567 and 2630 (`onopenpage-first-row-other-answers`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
         }
         Ok(Some(Forward::OnTheFirstRow {
@@ -261,41 +272,30 @@ impl Session {
         state && !self.declares(st, "oninit")
     }
 
-    /// Whether the page of `st` is its own, or a part with no other part after it on its host.
-    fn no_part_follows(&self, st: &St) -> bool {
-        let Some((host, control)) = st.borrow().host.clone() else {
-            return true;
-        };
-        let Some(host) = host.upgrade() else { return false };
-        let object = host.borrow().object as usize;
-        let engine = self.engine();
-        engine.program.objects[object].page.as_ref().is_some_and(|p| {
-            p.controls
-                .iter()
-                .skip(control + 1)
-                .all(|c| c.kind != al_ir::ControlKind::Part)
-        })
-    }
-
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
     /// with Rec's buffer `held`; `uses_other` when that takes more than the plain ones. Plain, measured by every cell of the
     /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,
     /// with `other` (`other_answers_measured`): false, true with no read, a value the reading does not know, and `FindSet`,
     /// `FindLast` or `Find('+')` in place of the Which, one kind of find on a path (corpus PRs 2505 and 2567, the modes A to
-    /// J); the code may then read the changed field. A count outside the counted table's key is measured only so.
+    /// J); the code may then read the changed field. Cells that read it in OnFindRecord: an assigned SystemId (2249
+    /// OpenFirstRowConsumers.al:230, :235; 2505 OpenFirstRowAnswers.al:201), a count (2249 :230, :232; 2505 :203) and a
+    /// Date FlowFilter (2505 :205). A count outside the counted table's key is measured only so.
     ///
     /// Where `=>` can answer false, the second ask's code is read too: the answers of the modes A to J (a find with the
-    /// Which, true or false with no find), and `FindLast` or a `Get` answering true (2567 OpenFirstRowCombos.al modes K :202 and M :204). K and M
-    /// are measured on a temporary List opened with OpenView and on its ListPart with no later part, plain and unfiltered
-    /// (:1874 - :1907). The cells of the other surfaces run one body that holds every mode, so elsewhere K or M is served only
-    /// next to a find with the Which, and the part keeps main's refusal there.
+    /// Which, true or false with no find), and `FindLast` or a `Get` answering true (2567 OpenFirstRowCombos.al modes K :202
+    /// and M :204). Over the stored row K and M are measured on every surface of the other answers: a temporary List opened
+    /// with OpenView and its ListPart (2567 :1874-:1907), and corpus PR 2630 OpenFirstRowSecondAsk.al a database List
+    /// (:1478, :1489), OpenEdit, Run, RunModal (:1500-:1557), a filtered view (:1568, :1579), a part with a later part
+    /// (:1590, :1602), a Get of the first or last row (:1614-:1647) and bodies with no find (:1766-:1799). In a changed
+    /// state no cell measures them: the cells of the states run one body that holds every mode, so such a body is served
+    /// only next to a find with the Which, without `second_moves`.
     ///
-    /// Two surfaces are measured for fewer answers. A changed buffer on a database List: the answers of 2249's body (false,
-    /// `FindLast`, then a find with the Which). A part with a later part: the modes B, E and J (2567 :1838 - :1862); a body
-    /// of other answers is served only when it holds both B's and E's.
+    /// Next to a later part every mode is measured (2567 :1838-:1862; 2630 :1658-:1754). A changed buffer on a database
+    /// List is measured for fewer answers: false, `FindLast`, then a find with the Which (2249; one answer alone, 2630
+    /// :1810-:1832).
     ///
     /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
-    fn first_find_measured(&self, st: &St, held: Held, other: bool, list_open_view: bool) -> Option<Served> {
+    fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
         use super::first_find_body::{Answer, Outcome, Reads, first_find_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
@@ -307,25 +307,15 @@ impl Session {
         let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
             return None;
         };
-        let (temporary, filtered) = {
-            let rec = self.page_rec(st);
-            let r = rec.borrow();
-            (r.temporary, !r.filters.is_empty())
-        };
-        let last_part = self.no_part_follows(st);
-        let database_change = !temporary && held != Held::Exactly;
-        let moves_measured = temporary
-            && !filtered
-            && held == Held::Exactly
-            && last_part
-            && (list_open_view || st.borrow().host.is_some());
+        let database_change = !self.page_rec(st).borrow().temporary && held != Held::Exactly;
+        let moves_measured = held == Held::Exactly;
         let which = |o: &Outcome| matches!((o.answer, o.reads), (Answer::Found | Answer::True, Reads::WHICH));
         let found_which = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::WHICH);
         let no_find_false = |o: &Outcome| (o.answer, o.reads) == (Answer::False, Reads::NONE);
         let found_last = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::FIND_LAST);
         let read = |ask| first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok();
         let mut reading = read("=>")?;
-        let mut second_moves = false;
+        let (mut second_moves, mut second_can_move) = (false, false);
         if reading
             .outcomes
             .iter()
@@ -344,7 +334,12 @@ impl Session {
                 return None;
             }
             second_moves = can_move && moves_measured;
-            reading.rec_fields.extend(second.rec_fields);
+            second_can_move = can_move;
+            reading.then(second);
+        }
+        // A write in one ask can reach an `Error` in the next.
+        if reading.guard_written() {
+            return None;
         }
         let mut uses_other = match held {
             Held::Exactly => false,
@@ -359,15 +354,8 @@ impl Session {
             }
         }
         let outcomes = &reading.outcomes;
-        let of_2249_and_b_e_j = |o: &Outcome| which(o) || no_find_false(o) || found_last(o);
-        if uses_other && database_change && !outcomes.iter().all(of_2249_and_b_e_j) {
-            return None;
-        }
-        if uses_other
-            && !last_part
-            && !outcomes.iter().all(of_2249_and_b_e_j)
-            && !(outcomes.iter().any(no_find_false) && outcomes.iter().any(found_last))
-        {
+        let of_2249 = |o: &Outcome| which(o) || no_find_false(o) || found_last(o);
+        if uses_other && database_change && !outcomes.iter().all(of_2249) {
             return None;
         }
         let lands_last = outcomes
@@ -377,7 +365,43 @@ impl Session {
             uses_other: uses_other || second_moves,
             lands_last,
             second_moves,
+            off_first: lands_last || second_can_move,
         })
+    }
+
+    /// Whether OnNextRecord of `st` reads as the cells' (`NEXT_DIRECT`, or `NEXT_LOGGED` with its two procedures, which
+    /// nothing subscribes to).
+    fn next_record_as_the_cells(&self, st: &St) -> bool {
+        use crate::pages::pinned_body::{Callees, Names, procedure_line, routine_text};
+        let engine = self.engine();
+        let program = &engine.program;
+        let object = st.borrow().object as usize;
+        let Some(&(_, routine)) = page_of(&engine, st).triggers.iter().find(|(n, _)| n == "onnextrecord") else {
+            return false;
+        };
+        let mut callees = Callees::new();
+        let Some(body) = routine_text(program, object, routine, &mut callees) else {
+            return false;
+        };
+        if body == NEXT_DIRECT {
+            return callees.is_empty();
+        }
+        let mut names = Names::default();
+        let &[(log, next)] = callees.as_slice() else {
+            return false;
+        };
+        let mut inner = Callees::new();
+        let next_reads = names.line_is(&body, NEXT_LOGGED)
+            && !engine.events.any_subscriber_of(log)
+            && procedure_line(program, log, next, &mut inner).is_some_and(|t| names.line_is(&t, NEXT_PROCEDURE));
+        let &[(of_add, add)] = inner.as_slice() else {
+            return false;
+        };
+        let mut none = Callees::new();
+        next_reads
+            && of_add == log
+            && procedure_line(program, of_add, add, &mut none).is_some_and(|t| t == ADD_PROCEDURE)
+            && none.is_empty()
     }
 
     /// The page of `st` is unextended with no subscriber and declares OnOpenPage, OnFindRecord, OnNextRecord and
