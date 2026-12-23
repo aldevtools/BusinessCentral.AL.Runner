@@ -45,7 +45,9 @@ impl Session {
                 } else {
                     "MediaSet"
                 };
-                return Some(if self.has(al_version::Gate::FieldRefMediaVariantEvaluateErrorFrom28) {
+                let target = self.engine.target.as_ref();
+                let evaluates = al_version::fieldref_media_variant_evaluate_error(target);
+                return Some(if al_builtins::assumptions::inherited_in(target, evaluates) {
                     al_builtins::native::raise(
                         format!("The value \"{}\" can't be evaluated into type {name}.", s.as_str()),
                         "Evaluate:Argument",

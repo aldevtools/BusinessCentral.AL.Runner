@@ -203,10 +203,6 @@ pub enum Gate {
     /// FvcIntegerIntoDateRecordStates.al:152-374, :455-681 at e8d2b4d5, FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52,
     /// FvcTemporalIntoNumberPlaces.al:832-938, FvcIntegerIntoDateAssertError.al:68-293).
     FieldRefTextNumberEvaluateErrorFrom28,
-    /// A Text or Code inside a Variant written into a Media or MediaSet field through a FieldRef raises the Evaluate error
-    /// from BC 28; BC 27 raises `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` with code `Argument`
-    /// (corpus PR 2531, FieldRefMediaWrittenForms.al `AssertEvaluate`).
-    FieldRefMediaVariantEvaluateErrorFrom28,
     /// `Evaluate(FieldRef, Text)` into a Guid field with its result used, on a text that is no Guid: it answers false and leaves
     /// the field on every version; BC 28 and 29 also clear the last error, BC 27 keeps the InvalidGuidFormat error
     /// (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9, corpus PR 1120). Not consumed yet.
@@ -526,7 +522,6 @@ impl Gate {
         Gate::OptionFieldRefSetEvaluateErrorFrom28,
         Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28,
         Gate::FieldRefTextNumberEvaluateErrorFrom28,
-        Gate::FieldRefMediaVariantEvaluateErrorFrom28,
         Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28,
         Gate::MetadataNotFoundNamesTheCallerFrom28,
         Gate::FullyQualifiedNameRunAndOpenFrom28,
@@ -638,7 +633,6 @@ impl Gate {
             | Gate::OptionFieldRefSetEvaluateErrorFrom28
             | Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28
             | Gate::FieldRefTextNumberEvaluateErrorFrom28
-            | Gate::FieldRefMediaVariantEvaluateErrorFrom28
             | Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28
             | Gate::MetadataNotFoundNamesTheCallerFrom28
             | Gate::FullyQualifiedNameRunAndOpenFrom28
@@ -667,7 +661,6 @@ impl Gate {
             | Gate::OptionFieldRefSetEvaluateErrorFrom28
             | Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28
             | Gate::FieldRefTextNumberEvaluateErrorFrom28
-            | Gate::FieldRefMediaVariantEvaluateErrorFrom28
             | Gate::JsonSelectTokensListFrom28
             | Gate::EnvironmentPreviewRingsFrom28
             | Gate::FieldClassKeyFieldReferenceFrom28
@@ -679,7 +672,6 @@ impl Gate {
             | Gate::OtherRecordOptionCaptionFrom29
             | Gate::EmptyActionViewEveryRowFrom28
             | Gate::EmptyActionViewOneRowAgainFrom29
-            | Gate::RequestPageExtensionRecordTriggerOrderFrom28
             | Gate::ReportSaveAsXmlHeaderHasCompanyBlock => self.evidence_of_first_gates(),
             Gate::CallStackRunnerFramesGoneFrom28 => &[
                 Evidence(r#"corpus:"LT AG Cs Holder"/ExpectedRunnerFrames"#),
@@ -806,6 +798,9 @@ impl Gate {
                 Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed"#),
                 Evidence(r#"corpus:"LT Y Report Parts Tests""#),
             ],
+            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence(
+                r#"corpus:"LT AB Tests"/ReqPagePlainReportOkWithExtensionTriggers"#,
+            )],
             Gate::MetadataNotFoundNamesTheCallerFrom28 => &[
                 Evidence(r#"corpus:"LT T Validate Layout Tests"/Validate_Static_UnknownReport_Errors"#),
                 // The layout members and DefaultLayout for a missing report id, called from the test method.
@@ -952,9 +947,6 @@ impl Gate {
     /// The evidence of the first gates of `evidence` (split out to keep that function short).
     fn evidence_of_first_gates(self) -> &'static [Evidence] {
         match self {
-            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence(
-                r#"corpus:"LT AB Tests"/ReqPagePlainReportOkWithExtensionTriggers"#,
-            )],
             Gate::ReportSaveAsXmlHeaderHasCompanyBlock => &[
                 Evidence(r#"corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat"#),
                 Evidence(r#"corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat"#),
@@ -1065,9 +1057,6 @@ impl Gate {
             Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28 => {
                 &[Evidence(r#"corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate"#)]
             }
-            Gate::FieldRefMediaVariantEvaluateErrorFrom28 => &[Evidence(
-                r#"corpus-pr2531:"LT FMW Tests"/Variant_Text_ValueAssign_Media"#,
-            )],
             Gate::FieldRefTextNumberEvaluateErrorFrom28 => &[
                 Evidence(r#"corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters"#),
                 // The number types (and Boolean, Date, Guid and Option at :294) set from a text through FieldRef.Value.
