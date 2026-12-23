@@ -276,6 +276,27 @@ impl Session {
         pos: usize,
         rec: Option<&Rc<RefCell<RecordState>>>,
     ) -> Result<String, Signal> {
+        if !self.caption_class_field(t, pos) {
+            return self.field_caption_resolved(t, pos, rec);
+        }
+        let caption = self.in_current_language_cache(|s| s.field_caption_resolved(t, pos, rec))?;
+        let translated = self.field_caption_translated(t, pos).is_some();
+        let caption = match caption.is_empty() {
+            true => self.field_fallback_caption(t, pos)?,
+            false => caption,
+        };
+        if translated {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        }
+        Ok(caption)
+    }
+
+    fn field_caption_resolved(
+        &mut self,
+        t: &TableDef,
+        pos: usize,
+        rec: Option<&Rc<RefCell<RecordState>>>,
+    ) -> Result<String, Signal> {
         let written = self.field_caption_written(t, pos, true)?;
         // With an OnAfterCaptionClassResolve subscriber an area 3 CaptionClass is translated as well, which raises the event
         // (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030; FieldCaption: corpus:"LT WC Ext Caption Resolve"
@@ -309,7 +330,7 @@ impl Session {
             WrittenCaption::Expr(expr) => {
                 let class = self.field_caption_class_value(t, pos, rec, &expr)?;
                 match expression_class(&class) {
-                    ExprCaption::FieldCaption => Ok(self.field_caption(t, pos)),
+                    ExprCaption::FieldCaption => Ok(String::new()),
                     ExprCaption::Text(c) => self.expression_text_caption(&class, c),
                     ExprCaption::Translate => self.caption_class_translate(&class),
                     // A subscriber that resolves the text to the empty caption leaves the field's Caption on a table read
@@ -317,7 +338,10 @@ impl Session {
                     // a control shows the empty text, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `cap1`).
                     ExprCaption::Plain => {
                         match self.expression_plain_caption(&t.fields[pos].name, &class, |_| Ok(true))? {
-                            caption if caption.is_empty() && class.contains(',') => Ok(self.field_caption(t, pos)),
+                            // A CaptionML field keeps the source Caption here; `field_caption_checked` reads the others'.
+                            caption if caption.is_empty() && class.contains(',') && !self.caption_class_field(t, pos) => {
+                                Ok(self.field_caption(t, pos))
+                            }
                             caption => Ok(caption),
                         }
                     }
@@ -338,8 +362,14 @@ impl Session {
         if let Some(why) = self.field_caption_class_refusal(t, pos) {
             return unsupported(why);
         }
-        // A translation file of the table's app gives the caption in another language (ADR-053 step 2).
-        match self.field_caption_translation(t, pos, caption_read) {
+        // A translation file of the table's app gives the caption in another language (ADR-053 step 2). `FieldCaption` of a
+        // CaptionClass field reads the class first; its translated Caption is only the fallback.
+        let class_read = caption_read && self.caption_class_field(t, pos);
+        let translation = match class_read {
+            true => Ok(None),
+            false => self.field_caption_translation(t, pos, caption_read),
+        };
+        match translation {
             Err(why) => return unsupported(why),
             Ok(Some(text)) => return Ok(WrittenCaption::Text(text)),
             Ok(None) => {}
@@ -365,6 +395,8 @@ impl Session {
         }
         if let Some(class) = declared.and_then(|v| string_literal(&v)) {
             return match class.split_once(',') {
+                // Empty: the caller reads the translated Caption.
+                _ if class_read && (class.is_empty() || class == "3,") => Ok(WrittenCaption::Text(String::new())),
                 Some(("3", "")) => Ok(WrittenCaption::Text(self.field_caption(t, pos))),
                 Some(("3", rest)) => Ok(WrittenCaption::Text(rest.to_string())),
                 Some(_) => Ok(WrittenCaption::Class(class)),
@@ -1303,7 +1335,9 @@ impl Session {
                     }
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
-                    return Err(empty_field_error(&self.error_field_name(t, pos), &table, &key));
+                    let name = self.error_field_name(t, pos);
+                    let name = self.test_field_name(t, pos, rec, name)?;
+                    return Err(empty_field_error(&name, &table, &key));
                 }
             }
             Some(want) => {
