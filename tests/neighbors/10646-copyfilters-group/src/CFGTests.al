@@ -1,5 +1,5 @@
 // Neighbors of CopyFilters moving the filter group (runner issue 10646). Each test states the group the target stands in.
-// TemporaryBoth is unmeasured and keeps the group; SelfCopy copies nothing.
+// TemporaryBoth moves the group like the other kinds (corpus PR 2583); SelfCopy copies nothing.
 table 97970 "CFG Row"
 {
     DataClassification = SystemMetadata;
@@ -199,7 +199,7 @@ codeunit 97971 "CFG Tests"
         Seed();
         T.FilterGroup(2);
         U.CopyFilters(T);
-        if Format(U.FilterGroup()) <> '0' then
+        if Format(U.FilterGroup()) <> '2' then
             Error('filter group %1', U.FilterGroup());
     end;
 

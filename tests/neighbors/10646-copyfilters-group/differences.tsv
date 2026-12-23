@@ -9,3 +9,5 @@ CFG Tests::TargetGroup1_SourceGroup0	ASSUMED copy-filters-filter-group (corpus P
 CFG Tests::TargetGroup1_SourceGroup2	ASSUMED copy-filters-filter-group (corpus PR 2583)
 CFG Tests::TemporarySource	ASSUMED copy-filters-filter-group (corpus PR 2583)
 CFG Tests::TemporaryTarget	ASSUMED copy-filters-filter-group (corpus PR 2583)
+CFG Take Back Tests::HolderTakesBackAfterCopyFilters	REFUSED taking the filter in filter group 1
+CFG Tests::TemporaryBoth	ASSUMED copy-filters-filter-group (corpus PR 2583)
