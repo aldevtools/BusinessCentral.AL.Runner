@@ -2085,6 +2085,7 @@ impl Session {
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
                         d.load.partial = load.partial;
+                        d.load.written = load.written;
                         drop(d);
                     }
                     if let ir::Place::Global(i) = p {

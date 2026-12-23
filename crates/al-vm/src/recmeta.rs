@@ -1184,6 +1184,7 @@ impl Session {
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
         d.load.partial = s.load.partial;
+        d.load.written = s.load.written;
         if share && s.temporary {
             d.temp_id = s.temp_id.clone();
             if let Some(id) = d.temp_id.as_ref().filter(|_| by_record) {

@@ -52,9 +52,6 @@ fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
 /// OnValidate and OnInsert and the inserted row: Init_AfterLoadFieldsReset_NewKey_Validate_InsertTrue,
 /// Init_StillPartial_NewKey_Validate_InsertTrue, Init_AfterLoadFields_NewKey_PlainInsert).
 pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
-    if r.load.buffer.is_none() {
-        r.load.written = false;
-    }
     if let Some(b) = r
         .load
         .buffer
@@ -67,8 +64,8 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
 
 /// The record operations besides an assignment that make `AreFieldsLoaded` answer true (`LoadState::written`).
 pub(crate) fn note_write_op(method: al_builtins::record_op::RecordOp, r: &mut al_builtins::value::RecordState) {
-    use al_builtins::record_op::RecordOp::{Insert, Modify, SetPosition, TransferFields};
-    if matches!(method, Insert | Modify | SetPosition | TransferFields) {
+    use al_builtins::record_op::RecordOp::{Insert, Modify, SetPosition, TransferFields, Validate};
+    if matches!(method, Insert | Modify | SetPosition | TransferFields | Validate) {
         r.load.written = true;
     }
 }
