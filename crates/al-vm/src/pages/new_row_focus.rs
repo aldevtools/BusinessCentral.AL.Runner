@@ -29,7 +29,7 @@
 //!   DelayedInsert, SourceTableTemporary, SourceTableView, Editable or InsertAllowed), no trigger (the `*_Traced_*` cells
 //!   measure only logging OnNewRecord, OnInsertRecord and OnModifyRecord bodies), no action, no page extension;
 //! - its controls: groups, fields of Rec whose only property is ApplicationArea and that have no trigger (no variable
-//!   control), the first of them on the single key field, and at most one part, with no link or a `field()` link to the
+//!   control), the first of them on the single key field, and at most one part, with no link or a `field()` link (in the content, not the FactBoxes) to the
 //!   host key, no Provider and no SubPageView, that shows a plain ListPart over a table with no code (`part_page_measured`);
 //! - its Rec at New(): no filter, no marks, not temporary;
 //! - the host table: Text, Code and Integer fields over a Code key, DataClassification only, on the table and its fields, one key, no table extension, no subscriber, no
@@ -104,9 +104,7 @@ impl Session {
         if target.is_some() && Rc::ptr_eq(&host, st) && !read && after != TypedRow::None {
             // Another control outside the key takes the focus: main inserts the row there too.
             let inserts = control.is_some_and(|(i, _)| {
-                matches!(m, PageMethod::SetValue | PageMethod::Activate)
-                    && host.borrow().focus != Some(i)
-                    && self.control_outside_key(&host, i)
+                m == PageMethod::SetValue && host.borrow().focus != Some(i) && self.control_outside_key(&host, i)
             });
             host.borrow_mut().typed_new_row = if inserts { TypedRow::None } else { TypedRow::Unmeasured };
         }
@@ -289,6 +287,8 @@ fn page_facts_measured(engine: &crate::Engine, object: usize, key: &[usize]) -> 
                     .any(|p| k.eq_ignore_ascii_case(p))
             })
             && c.part_page.is_some_and(|p| part_page_measured(engine, p))
+            // The cells link a part only in the content.
+            && !(c.factbox && c.part_link.as_ref().is_some_and(|l| !l.entries.is_empty()))
             && c.part_link.as_ref().is_none_or(|l| {
                 l.provider.is_none()
                     && l.view.is_none()

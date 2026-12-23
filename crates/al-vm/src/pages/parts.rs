@@ -2277,7 +2277,7 @@ impl Session {
     /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused.
+    /// reached before are refused. The row the SetValue after New() inserted has its own rule (`TypedRow`).
     ///
     /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
     /// Document hosts of its cells (`save_host_edit_at_unlinked_part_call`).
@@ -2318,6 +2318,11 @@ impl Session {
         if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
             return Ok(());
         }
+        // A call after the typed insert that no cell takes (`new_row_focus.rs`): main saves and refuses nothing.
+        let typed = host.borrow().typed_new_row;
+        if typed == TypedRow::Unmeasured {
+            return Ok(());
+        }
         let o = host.borrow().object as usize;
         let other_reached = host
             .borrow()
@@ -2341,7 +2346,6 @@ impl Session {
         // field of a part in the content linked to the host key saves the inserted row's edit, of a FactBox part without
         // a link saves nothing (a content part without a link is taken above, corpus PR 2213). No other read is in a
         // cell, and main saves and refuses nothing there.
-        let typed = host.borrow().typed_new_row;
         if typed != TypedRow::None {
             let measured = typed == TypedRow::Measured && m == PageMethod::Value && target.is_some() && !other_reached;
             if !measured || !self.part_is_linked(&host, child) || self.part_in_factbox(&host, child) {

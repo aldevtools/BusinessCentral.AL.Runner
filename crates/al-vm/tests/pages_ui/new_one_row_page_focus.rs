@@ -74,8 +74,44 @@ page 52836 "NRF Card Lines" { PageType = Card; SourceTable = "NRF Host";
 page 52837 "NRF ListPlus Linked" { PageType = ListPlus; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
         part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
+page 52838 "NRF Card Unlinked" { PageType = Card; SourceTable = "NRF Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
+        part(Lines; "NRF Lines") { } } } }
+page 52839 "NRF Card FactBox Linked" { PageType = Card; SourceTable = "NRF Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } }
+        area(FactBoxes) { part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 codeunit 52825 C
 {
+    procedure PartReadAfterActivate(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Code2.Activate();
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit(H.Name);
+    end;
+    procedure UnlinkedPartReadAfterCaption(): Text
+    var P: TestPage "NRF Card Unlinked"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        s := P.Caption();
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit(H.Name);
+    end;
+    procedure FactBoxLinkedPartInsert(): Text
+    var P: TestPage "NRF Card FactBox Linked"; H: Record "NRF Host";
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        exit(Format(H.Count()));
+    end;
     procedure PartReadAfterHostAssert(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text; n: Integer;
     begin
@@ -581,6 +617,8 @@ fn another_host_call_before_the_part_read_saves_nothing() {
         "PartReadAfterHostAssert",
         "PartReadAfterSameControlTypedAgain",
         "PartReadAfterFilterRead",
+        "PartReadAfterActivate",
+        "UnlinkedPartReadAfterCaption",
     ] {
         assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", routine)), "", "{routine}");
     }
@@ -597,4 +635,13 @@ fn a_part_field_read_after_a_second_typed_field_is_refused() {
 #[test]
 fn a_filter_call_before_new_keeps_the_focus_on_the_old_row() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "FilterBeforeNew")), "1 2");
+}
+
+/// No cell links a part in the FactBoxes to the host.
+#[test]
+fn a_linked_factbox_part_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "FactBoxLinkedPartInsert")),
+        "0"
+    );
 }
