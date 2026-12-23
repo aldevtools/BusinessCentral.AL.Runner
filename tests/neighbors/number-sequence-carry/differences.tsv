@@ -1,0 +1,3 @@
+# key	entry
+NC Other Name::OtherName	PINNED corpus:"LT Y56 D2 Reads"/D2_Report#'later_d' (the sequence no earlier codeunit touched is read at what b holds, as a sequence in a chain with no Delete or Restart is; the cell shows the same read of b for a sequence the earlier codeunit deleted without taking numbers (SeqCarry.al:206-277), no corpus cell reads an untouched one after a taker; main refused it for the Delete of another sequence)
+NC Other Scope::SameNameOtherScope	PINNED corpus:"LT Y56 D2 Reads"/D2_Report#'later_d' (the same name in the other scope is another sequence, untouched, so b holds it (same cell and reasoning as the row above))

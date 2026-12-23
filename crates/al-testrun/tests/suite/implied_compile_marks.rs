@@ -98,14 +98,20 @@ fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
 }
 
 #[test]
-fn only_tests_that_reach_the_floor_apps_objects_are_flagged() {
+fn only_tests_that_reach_the_floor_apps_unmeasured_objects_are_flagged() {
     let rt = run(&["base"]);
-    for clean in ["OwnTableOnly", "BaseCodeOnly", "BaseTableNotExtended"] {
+    // A table extension and a codeunit of such an app, and the table it extends, are what corpus PR 1843 measures
+    // (`compiled_as_measured`): their compile carries no mark. Its enum extension and the enum it extends keep it.
+    for clean in [
+        "OwnTableOnly",
+        "BaseCodeOnly",
+        "BaseTableNotExtended",
+        "RunsFloorCode",
+        "TouchesExtendedTable",
+    ] {
         assert!(!flagged(&rt, clean), "{clean}");
     }
-    for marked in ["RunsFloorCode", "TouchesExtendedTable", "ReadsExtendedEnum"] {
-        assert!(flagged(&rt, marked), "{marked}");
-    }
+    assert!(flagged(&rt, "ReadsExtendedEnum"));
 }
 
 #[test]

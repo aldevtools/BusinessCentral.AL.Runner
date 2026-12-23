@@ -1,0 +1,16 @@
+{
+ "id": "7e2a4b10-1059-4000-8000-0000000002d1",
+ "name": "RecordRef Lock As Record Lock",
+ "publisher": "AL Runner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "idRanges": [
+  {
+   "from": 53100,
+   "to": 53105
+  }
+ ],
+ "dependencies": []
+}
