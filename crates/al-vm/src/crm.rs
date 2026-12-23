@@ -8,12 +8,14 @@
 //! - Modify, Delete and Rename change the rows (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename); a missing key raises `DB:RecordNotFound` and a duplicate Insert
 //!   `DB:RecordExists` with the table's usual texts (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection);
 //! - a registered connection that is not the default is not used: the "must be registered" error (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_RegisteredButNotDefault);
-//! - UnregisterTableConnection drops the connection's rows, and a second connection starts empty (:281-310);
+//! - UnregisterTableConnection takes the rows from the name, and a second connection starts empty (:281-310); a record opened before
+//!   keeps them (corpus PRs 2581 and 2598);
 //! - Insert gives a null Guid primary key a fresh Guid and keeps a preset one (session-system/TestDatabaseTableConnectionCrm.al:128-170).
 //!
 //! What is not pinned is refused: a method that reads or writes the rows other than those above, a table or table extension
 //! trigger, a table event subscriber or a database trigger on a write, a Rename of a key other fields relate to, a primary key
-//! that is not one Guid field, and any read of a connection's rows after a rollback that may have had to take back a write.
+//! that is not one Guid field, and any read of a connection's rows after a rollback that may have had to take back a write, other than
+//! that of a caught error or a failing `Codeunit.Run`, which keeps the rows (corpus PR 2598).
 //!
 //! A `TableType = CRM` table through the `@@test@@` table connection: one `MemStore` per registered
 //! registration (`Session::crm_stores`), `store_for` routes a CRM record to the store of the one it was opened
@@ -140,6 +142,7 @@ impl Session {
             named.map_or("", |(name, _)| name.as_str())
         };
         let mut stores: Vec<_> = (crm.stores.values())
+            .filter(|(r, _)| Rc::strong_count(r) > 1)
             .map(|(r, s)| {
                 let CrmStore {
                     store,

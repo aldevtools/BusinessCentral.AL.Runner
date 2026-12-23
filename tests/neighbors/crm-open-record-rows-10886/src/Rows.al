@@ -76,6 +76,16 @@ codeunit 50911 "NBW Tests"
     [Test] procedure Move_ResetInit_Gone() begin Move('ResetInit', true, 2); end;
     [Test] procedure Move_AssignFromOther() begin Move('AssignFromOther', false, 2); end;
     [Test] procedure Move_AssignFromOther_Gone() begin Move('AssignFromOther', true, 2); end;
+    [Test] procedure Target_SetTable() begin Target('SetTable', 1); end;
+    [Test] procedure Target_Copy() begin Target('Copy', 1); end;
+    [Test] procedure Target_TransferFields() begin Target('TransferFields', 1); end;
+    [Test] procedure Target_RefCopy() begin Target('RefCopy', 1); end;
+    [Test] procedure Target_SetTableIntoVariantRef() begin Target('SetTableIntoVariantRef', 1); end;
+    [Test] procedure Run_Succeeds() begin Target('Run', 1); end;
+    [Test] procedure Run_Fails() begin Target('RunFails', 1); end;
+    [Test] procedure NamedResult_AtEnd() begin Target('NamedAtEnd', 1); end;
+    [Test] procedure NamedResult_BareExit() begin Target('NamedBareExit', 1); end;
+    [Test] procedure NamedResult_ToFresh() begin Target('NamedToFresh', 2); end;
     // main refuses these.
     [Test] procedure Error_Insert() begin Kept('Insert', 'Error'); end;
     [Test] procedure Error_Modify() begin Kept('Modify', 'Error'); end;
@@ -139,6 +149,67 @@ codeunit 50911 "NBW Tests"
                 Error('a row under B');
         if Now <> '' then
             Disconnect(Now);
+    end;
+
+    // Bound is opened under A (one row), OpenB under B (two rows), which is the default: what Bound, or a RecordRef of it, counts afterwards.
+    local procedure Target(Cell: Text; Expected: Integer)
+    var
+        Bound: Record "NBW Row";
+        OpenB: Record "NBW Row";
+        Fresh: Record "NBW Row";
+        RefA: RecordRef;
+        RefB: RecordRef;
+        Held: Variant;
+        N: Integer;
+    begin
+        Connect('A');
+        AddRow(Bound, 'a1');
+        RefA.GetTable(Bound);
+        Held := RefA;
+        Connect('B');
+        AddRow(OpenB, 'b1');
+        AddRow(OpenB, 'b2');
+        RefB.GetTable(OpenB);
+        Commit();
+        case Cell of
+            'SetTable': begin RefB.SetTable(Bound); N := Bound.Count(); end;
+            'Copy': begin Bound.Copy(OpenB); N := Bound.Count(); end;
+            'TransferFields': begin Bound.TransferFields(OpenB); N := Bound.Count(); end;
+            'RefCopy': begin RefA.Copy(OpenB); N := RefA.Count(); end;
+            'SetTableIntoVariantRef': begin RefB.SetTable(Held); N := RefA.Count(); end;
+            'Run': begin if not Codeunit.Run(Codeunit::"NBW Count Run", Bound) then Error('it failed'); Bound.TestField(Name, '1'); N := Bound.Count(); end;
+            'RunFails': begin Bound.Name := 'fail'; if Codeunit.Run(Codeunit::"NBW Count Run", Bound) then Error('it ran'); if GetLastErrorText() <> '1' then Error('callee: %1', GetLastErrorText()); N := Bound.Count(); end;
+            'NamedAtEnd': N := NamedAtEnd().Count();
+            'NamedBareExit': N := NamedBareExit().Count();
+            'NamedToFresh': begin Fresh := NamedAtEnd(); N := Fresh.Count(); end;
+        end;
+        if N <> Expected then
+            Error('%1, expected %2', N, Expected);
+        Disconnect('A');
+        Disconnect('B');
+    end;
+
+    local procedure NamedAtEnd() Result: Record "NBW Row"
+    var
+        Row: Record "NBW Row";
+    begin
+        Connect('A');
+        AddRow(Result, 'a1');
+        Connect('B');
+        AddRow(Row, 'b1');
+        AddRow(Row, 'b2');
+    end;
+
+    local procedure NamedBareExit() Result: Record "NBW Row"
+    var
+        Row: Record "NBW Row";
+    begin
+        Connect('A');
+        AddRow(Result, 'a1');
+        Connect('B');
+        AddRow(Row, 'b1');
+        AddRow(Row, 'b2');
+        exit;
     end;
 
     // One write to the rows of A, then an error that is caught: the write stays.
@@ -280,5 +351,17 @@ codeunit 50912 "NBW Insert Fails"
         Row.Name := 'a2';
         Row.Insert();
         Error('x');
+    end;
+}
+
+codeunit 50913 "NBW Count Run"
+{
+    TableNo = "NBW Row";
+
+    trigger OnRun()
+    begin
+        if Rec.Name = 'fail' then
+            Error(Format(Rec.Count()));
+        Rec.Name := Format(Rec.Count());
     end;
 }

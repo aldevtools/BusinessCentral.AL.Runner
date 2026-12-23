@@ -1459,6 +1459,7 @@ impl RecordState {
     /// declared value that came with an unmeasured copy stays unpinned here too.
     pub fn copy_as_new_variable(&self) -> RecordState {
         let mut st = self.clone();
+        st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
         if self.security_filtering_array {
