@@ -48,7 +48,8 @@ impl Session {
     /// HVF_NewTypedKey_VisibleVariableFalse, :4741 HVT_NewTypedKey_VisibleVariableTrue), a key field looked up (:4811
     /// HK_NewUntouched_KeyField, :6263 K2_LookupK1_OtherBlank_HostEmpty), a host table with triggers and a field
     /// OnValidate (:5091 HW_NewUntouched_WholeShape, :6695 HV_NoteValidate_NewUntouched), FlowFields (:6571
-    /// HF_FlowFields_NewUntouched). A table extension of the source table is not read: no cell on one of these hosts has one.
+    /// HF_FlowFields_NewUntouched). The source table has no table extension and no event subscriber: no table of these hosts
+    /// has either.
     fn close_only_host_is(&self, st: &St, idx: usize) -> bool {
         if self.relation_host(st) != Some(RelationOrigin::List) || !self.relation_control_plain(st, idx) {
             return false;
@@ -73,12 +74,30 @@ impl Session {
                 &page.controls[idx].props,
                 &["visible", "applicationarea", "caption", "tooltip"],
             )
+            && self.host_table_unextended(st)
+    }
+
+    /// The source table of page `st` has no table extension and no event subscriber.
+    fn host_table_unextended(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        let object = table.object as usize;
+        let engine = self.engine();
+        engine.program.objects[object]
+            .table
+            .as_ref()
+            .is_some_and(|t| t.extensions.is_empty())
+            && !engine.events.any_subscriber_of(object)
     }
 
     /// The relation is the one the field's declaration writes, with one arm, no condition and no where(): the only kind the
     /// cells have (corpus PR 2349, LookupCloseOnlyObjects.al at b46cb9f5bf, `LKC Host` field "R_b0", :4106
     /// S_B0_Rows1_Blank_Existing).
     /// A control's own TableRelation (its field has none), an `if`/`else` relation and one a `modify(..)` set are not measured.
+    /// `TableRelation = Table;` is the same arm with the related table's primary key field (corpus:"PGA LC Lookup Handler
+    /// Close"/CardField_Lookup_HandlerOkOnOtherRow: a lookup over that form writes the picked row's key).
     fn plain_field_relation(field: &ir::Field) -> bool {
         field.relation
             && field.relation_set_by == ir::RelationSetBy::Declaration
