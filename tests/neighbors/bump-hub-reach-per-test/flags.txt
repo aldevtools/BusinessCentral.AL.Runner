@@ -1,3 +1,0 @@
-# Runner 130450 and the TestRunnerHub, as the corpus hub chain runs the codeunits.
---isolation
-required

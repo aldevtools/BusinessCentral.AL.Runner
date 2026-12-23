@@ -1,4 +1,4 @@
-//! Al-runner issue 8697, through the neighbor app tests/neighbors/8697-bg-worker-last-error (a copy of corpus PR 1516,
+//! Al-runner issue 8697, through the neighbor app 8697-bg-worker-last-error of runner PR 8705 (a copy of corpus PR 1516,
 //! tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al, and the shapes next to it): a page background task's
 //! worker has a last error and an error collection of its own (`al-vm` pages/background.rs `ChildParked`).
 
@@ -13,13 +13,13 @@ fn outcomes(codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
 /// The outcomes of `codeunit`, with the AL source `extra` next to the neighbor app's files.
 fn outcomes_with(extra: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = [
-        include_str!("../../../../tests/neighbors/8697-bg-worker-last-error/src/Probe.al"),
-        include_str!("../../../../tests/neighbors/8697-bg-worker-last-error/src/Neighbors.al"),
-        include_str!("../../../../tests/neighbors/8697-bg-worker-last-error/src/Assert.al"),
-        include_str!("../../../../tests/neighbors/8697-bg-worker-last-error/src/ProbeShapes.al"),
-        include_str!("../../../../tests/neighbors/8697-bg-worker-last-error/src/ProbeLastErrorObject.al"),
-        include_str!("../../../../tests/neighbors/8697-bg-worker-last-error/src/CemFixtures.al"),
-        include_str!("../../../../tests/neighbors/8697-bg-worker-last-error/src/NeighborsMore.al"),
+        include_str!("../fixtures/8697-bg-worker-last-error/Probe.al"),
+        include_str!("../fixtures/8697-bg-worker-last-error/Neighbors.al"),
+        include_str!("../fixtures/8697-bg-worker-last-error/Assert.al"),
+        include_str!("../fixtures/8697-bg-worker-last-error/ProbeShapes.al"),
+        include_str!("../fixtures/8697-bg-worker-last-error/ProbeLastErrorObject.al"),
+        include_str!("../fixtures/8697-bg-worker-last-error/CemFixtures.al"),
+        include_str!("../fixtures/8697-bg-worker-last-error/NeighborsMore.al"),
         extra,
     ]
     .join("\n");

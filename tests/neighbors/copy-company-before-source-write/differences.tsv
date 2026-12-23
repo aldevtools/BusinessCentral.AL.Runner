@@ -1,3 +1,0 @@
-# key	entry
-NB CB Tests::NoWrite_Pinned	PINNED corpus:"LT CS Combined Three Manual"/CopyCompany_ManualSubscribers_ThreeBound
-NB CB Tests::BeforeWritesIntoSessionCompany	PINNED corpus:"LT CS Mode 03"/Before_AllEffects a Before subscriber that writes a table of the session company (write table) and commits; the copy keeps its rows

@@ -14,22 +14,20 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralProperties.al");
+const PROBE: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralProperties.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/Neighbors.al");
 
 /// The cells with an OnValidate on the controls that carry the literals (corpus pull request 1754, merged at 00ce4f82,
 /// pinned), whole, as the neighbor app holds it.
-const VALIDATE: &str =
-    include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralPropertiesValidate.al");
+const VALIDATE: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralPropertiesValidate.al");
 
 /// The neighbors the review of PR 9666 asks for, each with BC's answer (BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9655-literal-properties/ReviewNeighbors.al");
 
 /// The neighbor of a literal on a related control (review of PR 9666, 2026-12-01 04:39Z), with BC's answer (BC 29.1).
-const RELATION: &str =
-    include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralRelationNeighbors.al");
+const RELATION: &str = include_str!("../fixtures/9655-literal-properties/LiteralRelationNeighbors.al");
 
 /// Every cell passes clean of the literal entry: both controls of the repro, and each literal alone (pinned).
 #[test]
@@ -148,18 +146,15 @@ pub(super) fn refused(source: &str, codeunit: &str, n: usize, why: &str) {
 
 /// The probe of corpus pull request 1852 (merged at 7d1cc8e3, pinned), whole: 1692's literal controls on the page with
 /// every property kind.
-const EVERY_KIND: &str =
-    include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralEveryKind.al");
+const EVERY_KIND: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralEveryKind.al");
 
 /// The probe of corpus pull request 1857 (merged at 124f9d16, pinned), whole: a literal control beside a control with a
 /// TableRelation.
-const BESIDE_RELATION: &str =
-    include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralBesideRelation.al");
+const BESIDE_RELATION: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralBesideRelation.al");
 
 /// Literal sets no cell measures, a literal Style beside a StyleExpr, and literals beside an array-element control or a
 /// cue-group part (review of PR 9666, 2026-12-02), each with BC's answer (BC 29.1).
-const SET_NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralSetNeighbors.al");
+const SET_NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/LiteralSetNeighbors.al");
 
 /// The cells of corpus pull request 1852 pass, flagged with the page-properties entry, and with the literal entry on the
 /// page with every property kind: each shape of the literal controls on the page with every property kind, and the copied base cell of 1682.
@@ -209,15 +204,14 @@ fn issue_9666_literal_set_neighbors_keep_main() {
 
 /// The probe of corpus pull request 1871 (merged at 38dee04e, pinned), whole: the literal shapes on the pages with one
 /// property kind, and the literal controls before the landing control and before the Value control.
-const KINDS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralKinds.al");
+const KINDS: &str = include_str!("../fixtures/9655-literal-properties/ProbeLiteralKinds.al");
 
 /// A SetValue into a control that carries a literal (review of PR 9666, 2026-12-03), with BC's answer (BC 29.1).
-const WRITE_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/WriteNeighbors.al");
+const WRITE_NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/WriteNeighbors.al");
 
 /// A literal control beside a control with a TableRelation in shapes no cell measures (review of PR 9666, 2026-12-03), with
 /// BC's answer (BC 29.1).
-const RELATION_SHAPES: &str =
-    include_str!("../../../../tests/neighbors/9655-literal-properties/src/RelationShapeNeighbors.al");
+const RELATION_SHAPES: &str = include_str!("../fixtures/9655-literal-properties/RelationShapeNeighbors.al");
 
 /// The cells of corpus pull request 1871 pass: each literal shape on 1682's pages with one property kind (LT NA1), 1692's two
 /// literal controls in the other slots (LT NB1), the two literal controls in the other slots of the page with every property
@@ -272,8 +266,7 @@ fn issue_9666_literal_beside_unmeasured_relations_keep_main() {
 /// A literal control beside a FactBox the part gate takes on the plain page (review of PR 9666, 2026-12-03 12:36Z), with BC's
 /// answer (BC 29.1): beside the FactBox that enqueues its task through a procedure (corpus pull request 1695) and beside the
 /// FactBox with an OnPageBackgroundTaskError, which no literal cell measures.
-const PART_NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralPartNeighbors.al");
+const PART_NEIGHBORS: &str = include_str!("../fixtures/9655-literal-properties/LiteralPartNeighbors.al");
 
 /// Those literal pages keep main's refusal at the landing's refresh.
 #[test]
@@ -289,7 +282,7 @@ fn issue_9666_literal_beside_unmeasured_factboxes_keep_main() {
 #[test]
 fn issue_9666_literal_beside_a_joined_visible_action_keeps_main() {
     keeps_main_refusal(
-        include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralJoinedVisibleNeighbors.al"),
+        include_str!("../fixtures/9655-literal-properties/LiteralJoinedVisibleNeighbors.al"),
         "LT NK7 Nb Tests",
     );
 }
@@ -302,7 +295,7 @@ fn issue_9666_literal_beside_a_joined_visible_action_keeps_main() {
 /// systempart beside the plain parts. Each passes as on main and keeps the literal entry (al-runner issue 10348).
 #[test]
 fn issue_10348_unmeasured_slots_keep_the_assumption() {
-    let slots = include_str!("../../../../tests/neighbors/9655-literal-properties/src/SlotNeighbors.al");
+    let slots = include_str!("../fixtures/9655-literal-properties/SlotNeighbors.al");
     passes_flagged(&format!("{KINDS}\n{slots}"), "LT NA6 Nb Tests", 10);
 }
 
@@ -311,8 +304,8 @@ fn issue_10348_unmeasured_slots_keep_the_assumption() {
 /// cell. Each passes and keeps the literal entry (review of al-runner PR 11071).
 #[test]
 fn issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption() {
-    let facts = include_str!("../../../../tests/neighbors/9655-literal-properties/src/SlotFactNeighbors.al");
-    let values = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ValueNeighbors.al");
+    let facts = include_str!("../fixtures/9655-literal-properties/SlotFactNeighbors.al");
+    let values = include_str!("../fixtures/9655-literal-properties/ValueNeighbors.al");
     let source = format!("{KINDS}\n{facts}\n{values}");
     // M04 (no OnValidate on Value) and M17 (Remark outside the repeater) are refused at a later step, so they are the
     // neighbor app's alone.

@@ -1,3 +1,0 @@
-# key	entry
-N1753 Tests::TriggerLogsThroughTrace	PINNED corpus:"LT SD Floor 1753"/Extra_TriggerLog the same trigger, its log now through the shared trace shape (corpus PR 2411)
-N1753 Tests::SubscribersLogThroughTrace	PINNED corpus:"LT SD Floor 1753"/Subscriber_Date_1 the same subscriber pair, their log now through the shared trace shape (corpus PR 2411)

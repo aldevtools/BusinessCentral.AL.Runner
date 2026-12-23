@@ -1,0 +1,6 @@
+# key	entry
+NB COO Sets Tests::Completed_StartsAtUpdateNoLocks_EverySetTakesEffect	ASSUMED company-open-pending-transaction (corpus PR 2501); main refuses the company open (a set after a read); flag accepted until the bump that pins that PR
+NB COO Sets Tests::Completed_FindSetRow_SetUpdate_Raises	ASSUMED company-open-pending-transaction (corpus PR 2501); main refuses the company open (a set after a read); flag accepted until the bump that pins that PR
+NB COO Sets Tests::Completed_GetAtUpdateNoLocks_SetTakesEffect	ASSUMED company-open-pending-transaction (corpus PR 2501); main refuses the company open (a set after a read); flag accepted until the bump that pins that PR
+NB COO Sets Tests::Completed_GetAtBrowse_SetUpdate_Raises	ASSUMED company-open-pending-transaction (corpus PR 2501); main refuses the company open (a set after a read); flag accepted until the bump that pins that PR
+NB COO Sets Tests::Completed_TemporaryUpdLock_SetTakesEffect	ASSUMED company-open-pending-transaction (corpus PR 2501); main refuses the company open (a set after a read); flag accepted until the bump that pins that PR

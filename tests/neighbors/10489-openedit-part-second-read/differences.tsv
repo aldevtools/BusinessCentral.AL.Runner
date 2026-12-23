@@ -1,4 +1,0 @@
-# key	entry
-# Issue 10534 (runner PR 10543): the plain part whose OnOpenPage ends with Get on day 2 (60 rows, its own Ask): main read it
-# from day 1; the head opens it on day 2, as BC does in every state probe PRs 2071 and 2119 measured.
-NB10489 Tests::OpenEdit_PlainGetPart_MainsRead	ASSUMED plain-part-get-later-row (the test asserts main's read from day 1; the head opens the part on day 2 and reads it twice, as probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2 measured on BC, so it fails)

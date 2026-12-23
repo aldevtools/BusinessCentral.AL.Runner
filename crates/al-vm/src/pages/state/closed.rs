@@ -28,6 +28,7 @@ macro_rules! closed_check {
 
 closed_check! {
     ran: !*ran,
+    new_denied_by_rule: !*new_denied_by_rule,
     open_id: *open_id == 0,
     open: !*open,
     mode: untouched(mode),
@@ -69,6 +70,8 @@ closed_check! {
     visible_at_sync: !*visible_at_sync,
     journal_turned: journal_turned.is_none(),
     journal_stayed: !*journal_stayed,
+    set_table_view_called: !*set_table_view_called,
+    open_page_filters: open_page_filters.is_none(),
     field_captions_action_save: untouched(field_captions_action_save),
     window: window.is_untouched(),
     temp_ws_preloaded: !*temp_ws_preloaded,
@@ -115,6 +118,7 @@ closed_check! {
     part_first_fill: part_first_fill.is_none(),
     ext_columns_shown: ext_columns_shown.is_empty(),
     no_row: untouched(no_row),
+    blank_view_filled: !*blank_view_filled,
     empty_open_fields: empty_open_fields.is_none(),
     empty_open_silent: !*empty_open_silent,
     empty_open_line_lookup: !*empty_open_line_lookup,
@@ -279,6 +283,8 @@ closed_check! {
     agcr_after_new: !*agcr_after_new,
     shows_sibling_save: shows_sibling_save.is_none(),
     part_accessed: !*part_accessed,
+    host_write_served: !*host_write_served,
+    part_pass: untouched(part_pass),
     new_host_part_rows: !*new_host_part_rows,
     trapped_empty_part_skipped: !*trapped_empty_part_skipped,
     trapped_blank_part_edit: !*trapped_blank_part_edit,
