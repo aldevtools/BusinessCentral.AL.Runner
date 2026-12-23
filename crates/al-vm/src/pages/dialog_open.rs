@@ -12,7 +12,7 @@ use super::blank_record::Cause;
 use super::open::Landing;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{AlError, ExceptionKind};
+use al_builtins::native::{AlError, ExceptionKind, PageAbort};
 
 /// The page types this module owns.
 pub(super) const DIALOGS: [al_ir::PageType; 2] = [al_ir::PageType::StandardDialog, al_ir::PageType::NavigatePage];
@@ -165,8 +165,24 @@ impl Session {
             Verdict::Raise if class == ErrorClass::TestField && self.own_new_record_failed(st) => {
                 self.hold_or_abort(st, cause, true, e)
             }
-            Verdict::Raise | Verdict::Abort => Err(Signal::Error(e)),
+            Verdict::Raise => Err(Signal::Error(e)),
+            Verdict::Abort => Err(self.abort_dialog(st, e)),
         }
+    }
+
+    /// The page is gone, no close trigger runs, and `e` leaves the open as a page abort (`AlError::page_abort`). A dialog with a
+    /// CaptionML and no Caption raises `e` as main did: the text of its abort is not known.
+    fn abort_dialog(&mut self, st: &St, mut e: Box<AlError>) -> Signal {
+        let object = st.borrow().object as usize;
+        if let Some(text) = self.page_close_text(object) {
+            assume(Assumption::OpenNewDialogFirstRow);
+            self.mark_closed(st);
+            e.page_abort = Some(Box::new(PageAbort {
+                text,
+                through_try: false,
+            }));
+        }
+        Signal::Error(e)
     }
 
     /// What the page-variable controls of `st` read should the landing's error be held; taken before the landing runs. A Text

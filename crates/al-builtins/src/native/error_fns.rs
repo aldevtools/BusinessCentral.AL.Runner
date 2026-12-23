@@ -105,7 +105,9 @@ pub(super) fn get_last_error_object(
         // The class follows the error code for these (corpus:"LT LEK Tests"/Kind_FailingTestFieldWithValue, corpus:"LT LEK Tests"/Kind_FailingTestFieldWithoutValue,
         // _ModifyOfMissingRow, _DeleteOfMissingRow, _EvaluateWithoutReturnValue).
         ExceptionKind::Unknown if e.code == "Dialog" => NCL_DIALOG_EXCEPTION,
-        ExceptionKind::Unknown if e.code == "TestField" => TEST_FIELD_EXCEPTION,
+        ExceptionKind::Unknown if matches!(e.code.as_str(), "TestField" | "TestField:TargetInvocation") => {
+            TEST_FIELD_EXCEPTION
+        }
         ExceptionKind::Unknown if e.code == "Evaluate" => NCL_EVALUATE_EXCEPTION,
         ExceptionKind::Unknown if e.code == "DB:RecordNotFound" => RECORD_NOT_FOUND_EXCEPTION,
         ExceptionKind::Unknown | ExceptionKind::Cleared | ExceptionKind::ConsistentPageViewEnd => {

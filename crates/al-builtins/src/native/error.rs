@@ -49,6 +49,17 @@ pub struct AlError {
     /// `pages/part_refill_from_host.rs` `measured_error` serves an error at a refilled part's close read only from a call the
     /// cells measure.
     pub raised_by: RaisedBy,
+    /// BC aborted a page with this error: only an `asserterror` catches it (al-vm `caught_errors.rs`). `None`: any other error.
+    pub page_abort: Option<Box<PageAbort>>,
+}
+
+/// [`AlError::page_abort`]: what is known of the FormAbortException around the error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageAbort {
+    /// `Page <caption> has to close.`
+    pub text: String,
+    /// The abort went through a TryFunction call: an `asserterror` around it reads the abort, not the error inside it.
+    pub through_try: bool,
 }
 
 /// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:
@@ -204,6 +215,37 @@ impl AlError {
         crate::assumptions::add_hit_bits(self.read_hits);
     }
 
+    /// The text of a test this error ends: its message, for a page abort BC's text of an exception that is no AL error
+    /// (corpus PR 2602 (open), PageOpenModesDialogMatrix.al, the Bare_*Tf* and Bare_*Div* cells).
+    pub fn test_failure_text(&self) -> String {
+        match &self.page_abort {
+            Some(abort) => format!(
+                "Unexpected CLR exception thrown.: Microsoft.Dynamics.Framework.UI.FormAbortException: {}",
+                abort.text
+            ),
+            None => self.message.clone(),
+        }
+    }
+
+    /// The last error after an `asserterror` caught this error: a page abort answers the error inside it with the code
+    /// `<class>:TargetInvocation`, or itself (`FormAbort:<class>`, no text for `GetLastErrorText(true)`) when it went through
+    /// a TryFunction call first (local BC run for runner PR 10778, cells R_* and T_*). Any other error is unchanged.
+    pub fn caught_by_assert_error(mut self) -> AlError {
+        let Some(abort) = self.page_abort.take() else {
+            return self;
+        };
+        let class = self.code.split(':').next().unwrap_or_default();
+        if abort.through_try {
+            self.code = format!("FormAbort:{class}");
+            self.message = abort.text;
+            self.origin = ErrorOrigin::Redacted(String::new());
+            self.exception = ExceptionKind::Unknown;
+        } else {
+            self.code = format!("{class}:TargetInvocation");
+        }
+        self
+    }
+
     /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
     /// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2): the error itself, with main's text and origin where `main_text`
     /// and `main_origin` hold them (the uncaught failure text of an Internal ErrorInfo was not measured, corpus PR 1674).
@@ -215,6 +257,10 @@ impl AlError {
         }
         if let Some(origin) = e.main_origin.take() {
             e.origin = origin;
+        }
+        if e.page_abort.is_some() {
+            e.message = e.test_failure_text();
+            e.page_abort = None;
         }
         e.at_unmeasured_boundary()
     }

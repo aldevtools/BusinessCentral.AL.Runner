@@ -911,7 +911,8 @@ impl Session {
             Err(Signal::Error(e)) if guarded && e.message == crate::records::DEVICE_LICENSE_ERROR => {
                 Err(Signal::Error(e))
             }
-            Err(Signal::Error(mut e)) if guarded => {
+            Err(Signal::Error(e)) if guarded => {
+                let mut e = Self::caught_here(e, TrappedBy::GuardedRun)?;
                 self.trap_in_guarded_run(&mut e);
                 // The run's writes since its last Commit are undone, the error becomes the last
                 // error and the call returns false (corpus:"Test Codeunit Run Guard"/GuardedRun_TrapsInnerError_ReturnsFalse,

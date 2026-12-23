@@ -468,6 +468,7 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
+                    let e = Self::caught_here(e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
                     // is put back, a nested one's too).
                     let restored =

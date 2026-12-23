@@ -59,9 +59,12 @@ impl Session {
         }
     }
 
-    /// The error of a landing stays as the last error; the open goes on.
+    /// The error of a landing stays as the last error; the open goes on. The code of `Error` gets the suffix, the code of a failed
+    /// Get stays `DB:RecordNotFound` (local BC run for runner PR 10778, cells H_*).
     pub(super) fn hold_landing_error(&mut self, mut e: al_builtins::native::AlError) -> Result<(), Signal> {
-        e.code = "Dialog:TargetInvocation".into();
+        if e.code == "Dialog" {
+            e.code = "Dialog:TargetInvocation".into();
+        }
         self.hold_error(e)
     }
 
