@@ -8,6 +8,7 @@
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
+use crate::key_enabled::KeyUse;
 use al_builtins::date_filter_forms::datetime_rejected as dt_rejected;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, key_cmp};
@@ -1352,13 +1353,15 @@ impl Session {
 
     /// The first unique secondary key whose values `row` repeats in another row. `own` is the
     /// primary key of the row being rewritten (Modify, Rename), which does not count. For an
-    /// Insert, a row with the same primary key is the duplicate-key failure instead.
+    /// Insert, a row with the same primary key is the duplicate-key failure instead. A key `key_enabled` calls disabled is
+    /// no violation; `direct` says whether the write is the form its pin measures (`KeyUse::UniqueCheck`).
     fn unique_violation(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         row: &[Value],
         own: Option<&[Value]>,
+        direct: bool,
     ) -> Result<Option<usize>, Signal> {
         let unique: Vec<usize> = {
             let schema = self.engine.program.objects[t.object as usize]
@@ -1414,7 +1417,9 @@ impl Session {
                     n = n.saturating_sub(1);
                 }
             }
-            if n > 0 {
+            // A repeated value of a key `key_enabled` calls disabled is no violation (asked only here, so that an assumption
+            // marks the writes the disabled key changes the result of).
+            if n > 0 && self.key_enabled(t, k, rec.borrow().temporary, &KeyUse::UniqueCheck { direct, row }) {
                 return Ok(Some(k));
             }
         }
@@ -1422,7 +1427,7 @@ impl Session {
     }
 
     /// Whether table `t` declares a Blob field (a duplicate Insert into it fails at once).
-    fn has_blob_field(&self, t: &TableDef) -> bool {
+    pub(crate) fn has_blob_field(&self, t: &TableDef) -> bool {
         self.engine.program.objects[t.object as usize]
             .table
             .as_ref()

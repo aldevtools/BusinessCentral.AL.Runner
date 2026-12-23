@@ -10,6 +10,7 @@
 
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
+use crate::key_enabled::KeyUse;
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
@@ -1565,13 +1566,8 @@ impl Session {
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = key_count(&bt) as i64;
-                    if i < 1 || i > count {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: format!("The {} table does not have an active key at index {i}.", t.name),
-                            code: "DB:KeyNotFound".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
+                    if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
+                        return Err(self.current_key_index_error(&bt, &t.name, i, count));
                     }
                     let mut r = rec.borrow_mut();
                     if (i as usize) <= base {
@@ -1586,8 +1582,10 @@ impl Session {
                 }
                 let r = rec.borrow();
                 Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => r.key as i32 + 1,
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
+                    _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
+                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
+                        self.current_system_key_number(&bt)
+                    }
                     _ => -1,
                 }))
             }
@@ -1784,9 +1782,13 @@ impl Session {
         };
         let t = self.table(&rec)?;
         match method {
-            // Every key a table declares is enabled: the lowerer does not read key
-            // properties, and no corpus key sets Enabled = false.
-            "Active" => Ok(Value::Boolean(true)),
+            // A key with Enabled = false is not active (`key_enabled.rs`); every other key is.
+            "Active" => Ok(Value::Boolean(self.key_enabled(
+                &t,
+                k,
+                rec.borrow().temporary,
+                &KeyUse::Active,
+            ))),
             "FieldCount" => Ok(Value::Integer(key_fields(&t, k).map_or(0, |f| f.len()) as i32)),
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
             "FieldIndex" => {
