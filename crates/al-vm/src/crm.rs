@@ -144,9 +144,10 @@ impl Session {
         }
     }
 
-    /// A record handed to a RecordRef by `GetTable` or assigned to a Variant variable: a use of the record, so
+    /// A record handed to a RecordRef by `GetTable`, assigned to a Variant variable or passed to a by-value Variant parameter
+    /// (`CallSite::crm_into_variant`): a use of the record, so
     /// [`Session::connection_check`]'s error with no default connection (corpus PR 2479, FieldIndexKeyOrder.al, assumption
-    /// `recordref-gettable-crm-connection`). Neither reads a row, so rows after a rollback do not matter to them.
+    /// `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
     pub(crate) fn handover_connection_check(&self, src: &Rec) -> Result<(), Signal> {
         match self.connection_check(src) {
             Err(e @ Signal::Error(_)) => {

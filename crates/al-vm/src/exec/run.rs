@@ -1027,6 +1027,11 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
+        for &i in &site.crm_into_variant {
+            if let Some(Value::Record(rec)) = values.get(usize::from(i)) {
+                self.handover_connection_check(rec)?;
+            }
+        }
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
         let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
         self.next_call = crate::records::NextCall {

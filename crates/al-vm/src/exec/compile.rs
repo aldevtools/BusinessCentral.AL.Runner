@@ -640,6 +640,7 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
+                    crm_into_variant: self.crm_into_variant(e, args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -1676,6 +1677,29 @@ impl<'a> Compiler<'a> {
             .collect()
     }
 
+    /// The arguments of `call` that hand a plain local Record variable of a CRM table, not a parameter, to a by-value Variant
+    /// parameter (`CallSite::crm_into_variant`), in the measured call: a local procedure of the same object without attributes.
+    fn crm_into_variant(&self, call: &'a ir::Expr, args: &'a [ir::Arg]) -> Box<[u16]> {
+        if !self.calls_own_local_procedure(call) {
+            return Box::default();
+        }
+        let crm = |slot: usize| {
+            matches!(self.locals_ty.get(slot), Some(RtType::Record(t, _))
+                if ir::ObjectFacts::of(&self.program.objects[*t as usize]).crm())
+        };
+        args.iter()
+            .enumerate()
+            .filter_map(|(i, a)| match a {
+                ir::Arg::Value(ir::Expr::Convert(RtType::Variant, e))
+                    if matches!(&**e, ir::Expr::Load(ir::Place::Local(slot)) if *slot >= self.params && crm(*slot)) =>
+                {
+                    u16::try_from(i).ok()
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The record field read `e` is (`blob_transfer::FieldRead`), unless lowering recorded a scalar type for it: a Blob
     /// field's type is `Other`.
     fn blob_field_read(&self, e: &'a ir::Expr) -> Option<FieldRead> {
@@ -1729,6 +1753,26 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Whether `e` calls a local procedure of the same object without attributes on the current instance.
+    fn calls_own_local_procedure(&self, e: &ir::Expr) -> bool {
+        let ir::Expr::Call {
+            object,
+            routine,
+            instance,
+            ..
+        } = e
+        else {
+            return false;
+        };
+        let callee = &self.program.objects[*object].routines[*routine];
+        ir::is_same_object_procedure_argument(
+            *object == self.object,
+            instance.is_none(),
+            callee.local,
+            !callee.attributes.is_empty(),
+        )
+    }
+
     /// The arguments of `e` that sit in a measured place: a by-value argument of a local procedure of the same object
     /// without attributes, called on the current instance (`ir::is_same_object_procedure_argument`), and the value
     /// `List.Add` adds (FvcTemporalIntoNumberPlaces.al `argument`, `list_*`). Other procedures (a codeunit or record
@@ -1736,24 +1780,7 @@ impl<'a> Compiler<'a> {
     /// are not measured.
     fn mark_measured_args(&mut self, e: &'a ir::Expr) {
         let args = match e {
-            ir::Expr::Call {
-                object,
-                routine,
-                instance,
-                args,
-                ..
-            } if {
-                let callee = &self.program.objects[*object].routines[*routine];
-                ir::is_same_object_procedure_argument(
-                    *object == self.object,
-                    instance.is_none(),
-                    callee.local,
-                    !callee.attributes.is_empty(),
-                )
-            } =>
-            {
-                args.as_slice()
-            }
+            ir::Expr::Call { args, .. } if self.calls_own_local_procedure(e) => args.as_slice(),
             ir::Expr::Builtin { id, args, .. } if *id == al_builtins::builtin_id::ids::LIST_ADD_1 => args.as_slice(),
             _ => return,
         };

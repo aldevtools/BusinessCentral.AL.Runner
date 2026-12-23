@@ -4,6 +4,10 @@ codeunit 50860 "NFI Tests"
 {
     Subtype = Test;
 
+    var
+        GlobalHolder: Variant;
+        CalleeRan: Boolean;
+
     local procedure CheckOrder(var RR: RecordRef; Expected: Text)
     var
         Numbers: Text;
@@ -276,6 +280,68 @@ codeunit 50860 "NFI Tests"
     end;
 
     [Test]
+    procedure Assign_CrmNoConnectionGlobalVariant()
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        DropConnection();
+        ClearLastError();
+        asserterror GlobalHolder := Row;
+        CheckMustRegister();
+    end;
+
+    // The error comes before the procedure runs.
+    [Test]
+    procedure Pass_CrmNoConnectionByValueVariant()
+    var
+        Row: Record "NFI Table Type CRM";
+    begin
+        DropConnection();
+        CalleeRan := false;
+        ClearLastError();
+        asserterror TakeByValue(Row);
+        CheckMustRegister();
+        if CalleeRan then
+            Error('the procedure ran');
+    end;
+
+    // The Variant took the record while the connection was there.
+    [Test]
+    procedure GetTable_CrmVariantAfterUnregister()
+    var
+        Row: Record "NFI Table Type CRM";
+        Holder: Variant;
+        RR: RecordRef;
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
+        Holder := Row;
+        DropConnection();
+        ClearLastError();
+        asserterror RR.GetTable(Holder);
+        CheckMustRegister();
+    end;
+
+    // Not measured: a Variant that holds the record already is handed on as on main.
+    [Test]
+    procedure Pass_CrmVariantAfterUnregister()
+    var
+        Row: Record "NFI Table Type CRM";
+        Holder: Variant;
+    begin
+        DropConnection();
+        RegisterTableConnection(TableConnectionType::CRM, 'NFI', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'NFI');
+        Holder := Row;
+        DropConnection();
+        CalleeRan := false;
+        TakeByValue(Holder);
+        if not CalleeRan then
+            Error('the procedure did not run');
+    end;
+
+    [Test]
     procedure GetTable_CrmConnectionNotDefault()
     begin
         DropConnection();
@@ -305,6 +371,17 @@ codeunit 50860 "NFI Tests"
         DropConnection();
         RR.GetTable(Row);
         CheckOrder(RR, '2,3,1');
+    end;
+
+    local procedure TakeByValue(Holder: Variant)
+    begin
+        CalleeRan := true;
+    end;
+
+    local procedure CheckMustRegister()
+    begin
+        if GetLastErrorCode() <> 'Argument' then
+            Error('was %1: %2', GetLastErrorCode(), GetLastErrorText());
     end;
 
     local procedure CheckNoConnection(ByVariant: Boolean)
