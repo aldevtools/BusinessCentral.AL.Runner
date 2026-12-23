@@ -10,6 +10,7 @@ use crate::value::{LibraryValue, Value};
 /// (corpus:"Probe Type Forms"/Clear_JsonTypes_GiveFreshUnassigned, BC 27.5); an object or array
 /// gives its compact text; any other value is not pinned.
 pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<String, FormatFail> {
+    let l = &crate::json::node_handle(l);
     if let LibraryValue::Json(c) = &*l.borrow() {
         if let Some(why) = c.unpinned {
             return Err(FormatFail::Unsupported(why.to_string()));

@@ -95,7 +95,7 @@ impl Session {
                     }
                     copy
                 }
-                other => other.clone(),
+                other => al_builtins::json::wrapper_copy(other),
             })
             .collect();
         Value::Array(Rc::new(RefCell::new(items)))

@@ -180,6 +180,8 @@ impl Walker<'_> {
             | L::TestHttpRequest(_)
             | L::TestHttpResponse(_) => return Err(deferred(path, &kind.to_string())),
             L::FilterPageBuilder(_) => return Err(deferred(path, "FilterPageBuilder")),
+            // A variable of its own over a node a copy shares (`json::wrapper_copy`): the image has no form for it yet.
+            L::JsonWrapper(_) => return Err(deferred(path, "Json variable over a shared node")),
             L::DataTransferPlan(_) => return Err(deferred(path, "DataTransfer plan")),
             L::HttpClient(_) => return Err(never(path, "HttpClient")),
             L::File(_) => return Err(never(path, "File")),

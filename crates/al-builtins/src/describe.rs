@@ -189,7 +189,7 @@ impl Describe for LibraryValue {
             LibraryValue::TestHttpResponse(_) => "TestHttpResponseMessage".into(),
             LibraryValue::Version(_) => "Version".into(),
             LibraryValue::ErrorInfo(_) => "ErrorInfo".into(),
-            LibraryValue::Json(_) => "a JSON node".into(),
+            LibraryValue::Json(_) | LibraryValue::JsonWrapper(_) => "a JSON node".into(),
             LibraryValue::Xml(_) => "an XML node".into(),
             LibraryValue::XmlList(..) => "XmlNodeList".into(),
             LibraryValue::XmlAttrs(_) => "XmlAttributeCollection".into(),

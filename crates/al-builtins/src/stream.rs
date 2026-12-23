@@ -2945,7 +2945,7 @@ fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResul
         return unsupported("CopyArray range outside the source (not pinned)");
     }
     for i in 0..len {
-        dst[i] = src[pos + i].clone();
+        dst[i] = crate::json::wrapper_copy(&src[pos + i]);
     }
     Ok(Value::Null)
 }

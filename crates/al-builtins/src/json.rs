@@ -136,13 +136,60 @@ fn handle_of(v: &Value) -> Result<Handle, Signal> {
             unassigned_null: unassigned_null::on_first_use(name),
         });
     }
-    match &*h.borrow() {
+    let node = node_handle(h);
+    match &*node.borrow() {
         LibraryValue::Json(JsonCell {
             unpinned: Some(why), ..
         }) => unsupported(*why),
-        LibraryValue::Json(_) => Ok(h.clone()),
+        LibraryValue::Json(_) => Ok(node.clone()),
         other => unsupported(format!("{name} handle holding {}", other.describe())),
     }
+}
+
+/// The cell that holds the node of the Json variable cell `h`: the node of a [`LibraryValue::JsonWrapper`], else `h`.
+pub fn node_handle(h: &Handle) -> Handle {
+    match &*h.borrow() {
+        LibraryValue::JsonWrapper(node) => node.clone(),
+        _ => h.clone(),
+    }
+}
+
+/// Gives the variable cell `var` the new node `node`: `var` is a variable of its own over a node that a copy shares
+/// ([`wrapper_copy`]): the other variables keep the old node.
+fn rewrap(var: &Handle, node: &Handle) {
+    if let LibraryValue::JsonWrapper(old) = &mut *var.borrow_mut() {
+        *old = node.clone();
+    }
+}
+
+/// The copy `CopyArray` and an array passed by value make of the Json element `v`: a variable of its own over the same
+/// node. A member added through the copy shows in the source and the other way round; `ReadFrom` and `SetValue` on one of
+/// them give that one a new node and leave the other (WRAPPER_COPY_PINS). `v` becomes such a variable too, so a
+/// `ReadFrom` on the source leaves the copy. Another value, and a Json value whose content is not pinned
+/// ([`unpinned_object`]), is cloned as before.
+pub fn wrapper_copy(v: &Value) -> Value {
+    let Value::Library(name, var) = v else {
+        return v.clone();
+    };
+    let Ok(node) = handle_of(v) else {
+        return v.clone();
+    };
+    if Rc::ptr_eq(var, &node) {
+        // The variable cell is the node itself: move the node into a cell of its own, where its container and its
+        // children find it, and leave the variable as the first wrapper over it.
+        let split = Rc::new(RefCell::new(std::mem::take(&mut *var.borrow_mut())));
+        if let Some(container) = parent_of(&split) {
+            with_node(&container, |n| match n {
+                JsonNode::Object(kids) => kids.iter_mut().filter(|(_, c)| Rc::ptr_eq(c, var)).for_each(|(_, c)| *c = split.clone()),
+                JsonNode::Array(kids) => kids.iter_mut().filter(|c| Rc::ptr_eq(c, var)).for_each(|c| *c = split.clone()),
+                JsonNode::Scalar(_) => {}
+            });
+        }
+        adopt_children(&split);
+        *var.borrow_mut() = LibraryValue::JsonWrapper(split.clone());
+        return Value::Library(name.clone(), Rc::new(RefCell::new(LibraryValue::JsonWrapper(split))));
+    }
+    Value::Library(name.clone(), Rc::new(RefCell::new(LibraryValue::JsonWrapper(node))))
 }
 
 fn recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
@@ -1114,6 +1161,7 @@ pub fn array_items(v: &Value) -> Option<Vec<Value>> {
     if matches!(&*h.borrow(), LibraryValue::Empty) && name.eq_ignore_ascii_case("jsonarray") {
         return Some(Vec::new());
     }
+    let h = &node_handle(h);
     if !matches!(&*h.borrow(), LibraryValue::Json(_)) {
         return None;
     }
@@ -1254,9 +1302,14 @@ fn read_text_into(
     let mut r = r;
     let mut h = recv(r.as_deref_mut())?;
     let mut moved = false;
+    // A variable of its own over a shared node ([`wrapper_copy`]): it takes a new node when the text reads.
+    let wrapper = match &r {
+        Some(Value::Library(_, var)) if !Rc::ptr_eq(var, &h) => Some(var.clone()),
+        _ => None,
+    };
     // A variable whose node sits inside a container (it was added) reads into a new node of its own: the container keeps what it
     // holds (corpus:"LT P101 Array Add"/P101_Add_JsonToken, `Tk.ReadFrom(..)` after `A.Add(Tk)` leaves `A` as it was).
-    if parent_link(&h).and_then(|w| w.upgrade()).is_some() {
+    if wrapper.is_none() && parent_link(&h).and_then(|w| w.upgrade()).is_some() {
         if let Some(slot @ Value::Library(..)) = r {
             let Value::Library(name, _) = &*slot else {
                 unreachable!()
@@ -1314,6 +1367,13 @@ fn read_text_into(
     let LibraryValue::Json(JsonCell { node, .. }) = std::mem::take(&mut *parsed.borrow_mut()) else {
         unreachable!("parse builds JSON nodes")
     };
+    // The mark goes with the variable, as in a write in place.
+    if let Some(var) = &wrapper {
+        let own = new_handle(JsonNode::Scalar(Scalar::Null));
+        unassigned_null::copied(&h, &own);
+        rewrap(var, &own);
+        h = own;
+    }
     if let LibraryValue::Json(cell) = &mut *h.borrow_mut() {
         // The mark stays as it is: `unassigned_null` decides (`read_into_own_cell`).
         cell.node = node;
@@ -1464,6 +1524,16 @@ fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
         return unsupported("JSON method without a receiver");
     };
     let h = handle_of(v)?;
+    // A variable of its own over a shared node ([`wrapper_copy`]) takes a new node; the mark goes with the variable, as
+    // in a write in place.
+    if let Value::Library(_, var) = &*v {
+        if !Rc::ptr_eq(var, &h) && with_node(&h, |n| matches!(n, JsonNode::Scalar(_))) {
+            let own = new_handle(JsonNode::Scalar(s));
+            unassigned_null::copied(&h, &own);
+            rewrap(var, &own);
+            return Ok(own);
+        }
+    }
     let attached = matches!(&*h.borrow(), LibraryValue::Json(c) if c.parent.is_some());
     if attached {
         if let Value::Library(name, _) = v {
