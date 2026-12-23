@@ -115,8 +115,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
         }),
         runtime: None,
         app_json_keys: Vec::new(),
-        // A workspace app; only the platform package's grants are applied (issue 7853).
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: m.internals_visible_to.clone(),
     };
     let mut versions = AppVersions::parse(
         None,
