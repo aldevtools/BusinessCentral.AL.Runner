@@ -1,0 +1,5 @@
+# key	entry
+CFG Tests::SourceGroup0_TargetGroup2	ASSUMED copy-filters-filter-group (corpus PR 2583)
+CFG Tests::SourceGroup1_TargetGroup0	ASSUMED copy-filters-filter-group (corpus PR 2583)
+CFG Tests::SourceGroup2_Count	ASSUMED copy-filters-filter-group (corpus PR 2583)
+CFG Tests::SourceGroup2_TargetGroup0	ASSUMED copy-filters-filter-group (corpus PR 2583)
