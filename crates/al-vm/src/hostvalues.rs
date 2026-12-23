@@ -18,9 +18,10 @@ use al_builtins::value::Value;
 
 const MS_PER_DAY: i64 = 86_400_000;
 
-/// How far before the run clock install code runs: 12 hours (ADR-045 amendment 2026-12-23). The run clock starts at
-/// 12:34:56.789, so install code starts at 00:34:56.789 of the same day.
-const INSTALL_LEAD_MS: i64 = 43_200_000;
+/// How far before the run clock install code runs: 5 minutes, more than the longest install code measured (21.1 s, the
+/// corpus; 2.3 s, Microsoft's Tests-SCM with its dependencies; ADR-045 amendment 2026-12-23). The run clock starts at
+/// 12:34:56.789, so install code starts at 12:29:56.789. Longer install code moves the login on (`move_install_clock`).
+const INSTALL_LEAD_MS: i64 = 300_000;
 
 /// Day number (1 = 0001-01-01) of 1970-01-01.
 fn unix_epoch_day() -> i64 {

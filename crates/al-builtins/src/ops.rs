@@ -4,9 +4,8 @@
 //! Value operations: conversion, arithmetic, comparison, truthiness. Entry points: `convert`,
 //! `arith`, `compare_order`, `truthy`.
 
-use crate::date_difference::{closing_date_minus, datetime_difference, time_difference, undefined_date_difference};
+use crate::date_difference::{closing_date_minus, datetime_difference, undefined_date_difference};
 use crate::describe::Describe;
-use crate::install_clock::{Kind, note_order};
 use crate::native::raise;
 use crate::native::{Signal, date_invalid, unsupported};
 use crate::value::{LibraryValue, RtType, Value};
@@ -1137,7 +1136,7 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             // Time - Time is a number of milliseconds (`Format(T1 - T2, 0, 9)` is `-9000000`; corpus:"LT Binary DateTime Ops":
             // P195_Binary_TimeAndDateTimeOperands), which a Duration variable takes back (`Diff := T2 - T1`).
             // The result is an Integer (corpus:"LT P Binary Unary Expressions"/PBinary_ResultTypes: TypeOf is Integer).
-            return Ok(time_difference(*a, *b));
+            return Ok(V::Integer((a - b) as i32));
         }
         (V::DateTime(a), V::DateTime(b)) if op == Arith::Sub => return datetime_difference(*a, *b),
         (V::Date(a, ca), V::Date(b, cb)) if op == Arith::Sub && (*ca || *cb) => {
@@ -1632,15 +1631,9 @@ pub fn compare(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Byte(a), V::Byte(b)) => return Ok(a.cmp(b)),
         (V::Boolean(a), V::Boolean(b)) => return Ok(a.cmp(b)),
         (V::Date(a, ca), V::Date(b, cb)) => return Ok((a, ca).cmp(&(b, cb))),
-        (V::Time(a), V::Time(b)) => {
-            note_order(Kind::Time, *a, *b);
+        (V::Time(a), V::Time(b)) | (V::DateTime(a), V::DateTime(b)) | (V::Duration(a), V::Duration(b)) => {
             return Ok(a.cmp(b));
         }
-        (V::DateTime(a), V::DateTime(b)) => {
-            note_order(Kind::DateTime, *a, *b);
-            return Ok(a.cmp(b));
-        }
-        (V::Duration(a), V::Duration(b)) => return Ok(a.cmp(b)),
         (V::Guid(a), V::Guid(b)) => return Ok(a.cmp(b)),
         (V::Option(a, _), V::Option(b, _)) => return Ok(a.cmp(b)),
         // A column a platform row leaves unknown equals itself (a Modify that writes the row back unchanged, `IsDirty` of an

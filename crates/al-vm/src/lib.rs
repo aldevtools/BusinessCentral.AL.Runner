@@ -1990,7 +1990,7 @@ impl Session {
     /// The runner marks the time install codeunits run: `DataTransfer` is usable in it. Changes
     /// install code makes to rows the restored company holds are allowed and written down
     /// (ADR-020 amendment).
-    /// The session's clock runs 12 hours early in that time (ADR-045 amendment 2026-12-23).
+    /// The session's clock runs early in that time (`Session::move_install_clock`).
     pub fn set_install_scope(&mut self, on: bool) {
         self.move_install_clock(on);
         self.install_scope = on;

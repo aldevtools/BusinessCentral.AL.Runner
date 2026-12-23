@@ -206,11 +206,11 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
    every session counter (row version, Guid draws, clock draws) was the same in all of them.
 4. **What does not change.** A run without an oracle (`al-runner`), the day, stepping, and the catch-up rules.
 5. **A second reason: install code and tests stay on one day.** A corpus codeunit starts at 12:34:56.789 also because
-   the install lead of 12 hours then stays on the same day (the amendment on install code below): 12 hours before
-   12:34:56.789 is 00:34:56.789 of the same day. With the oracle's second, a suite BC ran before noon would have had its
+   the install lead then stays on the same day (the amendment on install code below): 5 minutes before
+   12:34:56.789 is 12:29:56.789. With the oracle's second, a suite BC ran just after midnight would have had its
    install time on the previous day. The install rule assumes one run start for the install code and the tests; a corpus
    codeunit on another day than the run is not covered by it (that was so before this amendment). Test:
-   `twelve_hours_before_a_codeunit_clock_is_the_same_day`.
+   `five_minutes_before_a_codeunit_clock_is_the_same_day`.
 6. **Evidence:** full corpus on BC 29 (all passes), one run each, user instructions. As CI runs it (replay on, 4000 starts):
    main's clock start 3,822 G, this one 1,951 G (-49 %). Replay off: 5,641 G and 5,643 G. Outcomes and failure texts of the
    main app (50,489 tests) and of the seven other apps: 0 differ between the old and the new clock start, and 0 between
@@ -218,24 +218,27 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
    (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 5,605 replays compared with their run, 0 differ. On `--area record` (590 sessions):
    750.5 G off, 398.4 G on (-47 %). Test: `test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start`.
 
-## Amendment: install code runs 12 hours before the run clock (2026-12-23, issue 11009)
+## Amendment: install code runs 5 minutes before the run clock (2026-12-23, issue 11009)
 
-### Status: Accepted (supervisor, 2026-12-21; confirmed 2026-12-23)
+### Status: Accepted (supervisor, 2026-12-23); replaces the acceptance of 2026-12-21
 
-While a session runs install code, its clock, its row stamps and its Login Datetime lie 12 hours before the run clock
+While a session runs install code, its clock, its row stamps and its Login Datetime lie 5 minutes before the run clock
 (`INSTALL_LEAD_MS`, al-vm `hostvalues.rs`; `Session::move_install_clock` is the one place that begins and ends it), and when
 the install code ends every value is what it is without the lead: on BC the rows of install code are older than the login of
-the test session (corpus PR 2395), and here they had the login's own instant. 12 hours is the largest whole number of hours
-that keeps the day, so install code starts at 00:34:56.789, `Today` and `WorkDate` do not move, and a date that install code
-writes equals the test's `Today`; the longest install code measured moves its clock by 22.5 s (corpus, 2026-12-21). In a
+the test session (corpus PR 2395), and here they had the login's own instant. Install code starts at 12:29:56.789, so
+`Today` and `WorkDate` do not move, and a date that install code writes equals the test's `Today`. Measured on BC 29,
+2026-12-23, as the time the session's clock moves while install code runs: 21,144 ms (corpus of the pin of that day) and
+2,279 ms (Microsoft's Tests-SCM with its dependencies, one run). Estimated, not measured: 65 s with the fixtures of corpus PR
+2614. 5 minutes leaves a margin of more than 4 times over the largest of them. Install code that runs longer does not break
+the order: the login of the tests then lies 1 ms after its end, and the clock moves on with it (`Baseline::install_end`,
+layout 15; test `install_code_longer_than_the_lead_is_older_than_the_login`). This replaces the rule of the amendment of
+2026-12-11 that a session starts on the run clock whatever its install code did. In a
 corpus run the lead counts from the earliest day of the run and of all codeunits of the oracle (`RunOptions::install_clock`),
 so that the rows are older than every codeunit's login. BC's own gap is the time between publish and login, which no test may
 rely on: the read of such a `SystemCreatedAt` runs through assumption `install-row-created-at`.
 
-The lead itself can be observed, so a test whose answer depends on it is flagged with the same assumption. The runner keeps
-the instants install code ran at (al-builtins `install_clock.rs`; an install baseline carries them, layout 15). An order or a
-difference of two DateTimes or Times is flagged when it is another one without the lead; every other one is not. Under
-`ALRUNNER_REAL_CLOCK` before 12:00 UTC the lead is shorter than 12 hours: it stops at midnight, so `Today` does not move.
+The lead stops at midnight, so `Today` does not move (`ALRUNNER_REAL_CLOCK` in the first 5 minutes of a day), and at the last
+stamp of the data, so the install code of an app runs after that of its dependencies.
 
 `SystemCreatedAt` of an install row is the clock at the call that adds the row, whatever the insert form; the assumption
 lists the forms. A row `NavApp.LoadPackageData` added stays refused where the order of the table is at stake: the row's own

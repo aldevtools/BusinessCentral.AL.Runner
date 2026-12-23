@@ -1,4 +1,4 @@
-//! Install code runs 12 hours before the run clock (ADR-045 amendment 2026-12-23), and a test may read SystemCreatedAt of the
+//! Install code runs 5 minutes before the run clock (ADR-045 amendment 2026-12-23), and a test may read SystemCreatedAt of the
 //! install rows of an app with two or more install routines where assumption `install-row-created-at` covers the table
 //! (`al_testrun` install_created.rs). Every other table keeps the refusal of ADR-046 amendment 1, A2 item d.
 
@@ -46,7 +46,7 @@ codeunit 50310 "Clock Tests"
     [Test] procedure SameDay() var A: Record "Row"; begin
         A.Get(1);
         if DT2Date(A.SystemCreatedAt) <> Today then Error('row %1, today %2', A.SystemCreatedAt, Today);
-        if CopyStr(Format(DT2Time(A.SystemCreatedAt), 0, 9), 1, 8) <> '00:34:56' then Error('row %1', Format(A.SystemCreatedAt, 0, 9));
+        if CopyStr(Format(DT2Time(A.SystemCreatedAt), 0, 9), 1, 8) <> '12:29:56' then Error('row %1', Format(A.SystemCreatedAt, 0, 9));
         if CopyStr(Format(Time, 0, 9), 1, 8) <> '12:34:56' then Error('test %1', Format(Time, 0, 9));
     end;
     [Test] procedure OtherField() var A: Record "Row"; begin A.Get(1); end;
@@ -95,7 +95,7 @@ fn created_at_is_served_when_a_routine_adds_rows_to_other_tables_in_other_ways()
 }
 
 #[test]
-fn install_code_runs_twelve_hours_before_the_tests_on_the_same_day() {
+fn install_code_runs_five_minutes_before_the_tests_on_the_same_day() {
     passes_marked(&with(CHECKED, CHECKED, "", "SameDay"));
 }
 
@@ -326,10 +326,10 @@ fn install_code_longer_than_the_lead_is_older_than_the_login() {
     }
 }
 
-/// The real clock at 01:34:56: the lead stops at midnight, so install code and the test read the same Today.
+/// The run clock at 00:02:56: the lead stops at midnight, so install code and the test read the same Today.
 #[test]
-fn install_code_before_noon_reads_the_day_of_the_tests() {
-    let start = run_clock_start(SystemClock::wall()) - 11 * 3_600_000;
+fn install_code_just_after_midnight_reads_the_day_of_the_tests() {
+    let start = run_clock_start(SystemClock::wall()) - 752 * 60_000;
     let opts = RunOptions {
         run_clock: Some(RunClock::At(start)),
         ..Default::default()
