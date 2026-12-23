@@ -1,0 +1,698 @@
+codeunit 50116 "X Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Go(Setup: Integer; Site: Text; Act: Integer)
+    var
+        Mode: Codeunit "X Mode";
+    begin
+        Mode.ArmUni('', '', '', false);
+        Run(Setup, Site, Act);
+    end;
+
+    local procedure Uni(Setup: Integer; K: Code[10]; U: Code[10]; Id: Code[10]; G: Boolean)
+    var
+        Mode: Codeunit "X Mode";
+    begin
+        Mode.ArmUni(K, U, Id, G);
+        if Setup = 31 then
+            Run(Setup, 'U.I', 1)
+        else
+            Run(Setup, '', 0);
+    end;
+
+    local procedure Run(Setup: Integer; Site: Text; Act: Integer)
+    var
+        T: Record "X Row";
+        U: Record "X Uni";
+        Mode: Codeunit "X Mode";
+        Ok: Boolean;
+        Msg: Text;
+        Out: Text;
+        I: Integer;
+    begin
+        T.DeleteAll(false);
+        U.DeleteAll(false);
+        for I := 1 to 4 do begin
+            T.K := 'K' + Format(I);
+            T.A := 'a1';
+            T.B := 'b' + Format(I);
+            T.Insert(false);
+        end;
+        for I := 1 to 2 do begin
+            U.K := 'K' + Format(I);
+            U.U := 'U' + Format(I);
+            U.A := 'old';
+            U.Insert(false);
+        end;
+        Mode.Arm(Setup, Site, Act);
+        Commit();
+        ClearLastError();
+        Ok := Codeunit.Run(Codeunit::"X Worker");
+        Msg := GetLastErrorText();
+        if Msg.Contains('System ID=') then
+            Msg := 'SYSID'
+        else
+            if Msg.Contains('already exists') then
+                Msg := 'KEY ' + CopyStr(Msg, StrLen(Msg) - 30)
+            else
+                if Msg.Contains('unique index') then
+                    Msg := 'UNI ' + CopyStr(Msg, StrLen(Msg) - 30);
+        Out := Format(Ok) + '|' + GetLastErrorCode() + '|' + CopyStr(Msg, 1, 70) + '|' + Mode.All() + '|db ';
+        T.Reset();
+        if T.FindSet() then
+            repeat
+                Out += T.K + '/' + T.B + ';';
+            until T.Next() = 0;
+        if U.FindSet() then
+            repeat
+                Out += U.K + '/' + U.U + '/' + U.A + ';';
+            until U.Next() = 0;
+        Error(Out);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_1()
+    begin
+        Go(1, 'E.BD', 1);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_2()
+    begin
+        Go(1, 'E.BD', 2);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_3()
+    begin
+        Go(1, 'E.BD', 3);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_4()
+    begin
+        Go(1, 'E.BD', 4);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_5()
+    begin
+        Go(1, 'E.BD', 5);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_6()
+    begin
+        Go(1, 'E.BD', 6);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_7()
+    begin
+        Go(1, 'E.BD', 7);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_8()
+    begin
+        Go(1, 'E.BD', 8);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_9()
+    begin
+        Go(1, 'E.BD', 9);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_10()
+    begin
+        Go(1, 'E.BD', 10);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_11()
+    begin
+        Go(1, 'E.BD', 11);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_12()
+    begin
+        Go(1, 'E.BD', 12);
+    end;
+
+    [Test]
+    procedure N_S1_EBD_13()
+    begin
+        Go(1, 'E.BD', 13);
+    end;
+
+    [Test]
+    procedure N_S1_TD_1()
+    begin
+        Go(1, 'T.D', 1);
+    end;
+
+    [Test]
+    procedure N_S1_TD_2()
+    begin
+        Go(1, 'T.D', 2);
+    end;
+
+    [Test]
+    procedure N_S1_TD_3()
+    begin
+        Go(1, 'T.D', 3);
+    end;
+
+    [Test]
+    procedure N_S1_TD_4()
+    begin
+        Go(1, 'T.D', 4);
+    end;
+
+    [Test]
+    procedure N_S1_TD_5()
+    begin
+        Go(1, 'T.D', 5);
+    end;
+
+    [Test]
+    procedure N_S1_TD_6()
+    begin
+        Go(1, 'T.D', 6);
+    end;
+
+    [Test]
+    procedure N_S1_TD_7()
+    begin
+        Go(1, 'T.D', 7);
+    end;
+
+    [Test]
+    procedure N_S1_TD_8()
+    begin
+        Go(1, 'T.D', 8);
+    end;
+
+    [Test]
+    procedure N_S1_TD_9()
+    begin
+        Go(1, 'T.D', 9);
+    end;
+
+    [Test]
+    procedure N_S1_TD_10()
+    begin
+        Go(1, 'T.D', 10);
+    end;
+
+    [Test]
+    procedure N_S1_TD_11()
+    begin
+        Go(1, 'T.D', 11);
+    end;
+
+    [Test]
+    procedure N_S1_TD_12()
+    begin
+        Go(1, 'T.D', 12);
+    end;
+
+    [Test]
+    procedure N_S1_TD_13()
+    begin
+        Go(1, 'T.D', 13);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_1()
+    begin
+        Go(2, 'E.BD', 1);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_2()
+    begin
+        Go(2, 'E.BD', 2);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_3()
+    begin
+        Go(2, 'E.BD', 3);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_4()
+    begin
+        Go(2, 'E.BD', 4);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_5()
+    begin
+        Go(2, 'E.BD', 5);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_6()
+    begin
+        Go(2, 'E.BD', 6);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_7()
+    begin
+        Go(2, 'E.BD', 7);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_8()
+    begin
+        Go(2, 'E.BD', 8);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_9()
+    begin
+        Go(2, 'E.BD', 9);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_10()
+    begin
+        Go(2, 'E.BD', 10);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_11()
+    begin
+        Go(2, 'E.BD', 11);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_12()
+    begin
+        Go(2, 'E.BD', 12);
+    end;
+
+    [Test]
+    procedure N_S2_EBD_13()
+    begin
+        Go(2, 'E.BD', 13);
+    end;
+
+    [Test]
+    procedure N_S2_TD_1()
+    begin
+        Go(2, 'T.D', 1);
+    end;
+
+    [Test]
+    procedure N_S2_TD_2()
+    begin
+        Go(2, 'T.D', 2);
+    end;
+
+    [Test]
+    procedure N_S2_TD_3()
+    begin
+        Go(2, 'T.D', 3);
+    end;
+
+    [Test]
+    procedure N_S2_TD_4()
+    begin
+        Go(2, 'T.D', 4);
+    end;
+
+    [Test]
+    procedure N_S2_TD_5()
+    begin
+        Go(2, 'T.D', 5);
+    end;
+
+    [Test]
+    procedure N_S2_TD_6()
+    begin
+        Go(2, 'T.D', 6);
+    end;
+
+    [Test]
+    procedure N_S2_TD_7()
+    begin
+        Go(2, 'T.D', 7);
+    end;
+
+    [Test]
+    procedure N_S2_TD_8()
+    begin
+        Go(2, 'T.D', 8);
+    end;
+
+    [Test]
+    procedure N_S2_TD_9()
+    begin
+        Go(2, 'T.D', 9);
+    end;
+
+    [Test]
+    procedure N_S2_TD_10()
+    begin
+        Go(2, 'T.D', 10);
+    end;
+
+    [Test]
+    procedure N_S2_TD_11()
+    begin
+        Go(2, 'T.D', 11);
+    end;
+
+    [Test]
+    procedure N_S2_TD_12()
+    begin
+        Go(2, 'T.D', 12);
+    end;
+
+    [Test]
+    procedure N_S2_TD_13()
+    begin
+        Go(2, 'T.D', 13);
+    end;
+
+    [Test]
+    procedure J_Replace()
+    begin
+        Go(20, '', 0);
+    end;
+
+    [Test]
+    procedure J_Assign()
+    begin
+        Go(21, '', 0);
+    end;
+
+    [Test]
+    procedure J_AssignReplaceSameId()
+    begin
+        Go(22, '', 0);
+    end;
+
+    [Test]
+    procedure J_AssignReplaceOtherId()
+    begin
+        Go(23, '', 0);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U9_IdK1()
+    begin
+        Uni(30, 'K1', 'U9', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U9_IdK1_G()
+    begin
+        Uni(30, 'K1', 'U9', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U9_IdK2()
+    begin
+        Uni(30, 'K1', 'U9', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U9_IdK2_G()
+    begin
+        Uni(30, 'K1', 'U9', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U1_IdK1()
+    begin
+        Uni(30, 'K1', 'U1', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U1_IdK1_G()
+    begin
+        Uni(30, 'K1', 'U1', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U1_IdK2()
+    begin
+        Uni(30, 'K1', 'U1', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U1_IdK2_G()
+    begin
+        Uni(30, 'K1', 'U1', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U2_IdK1()
+    begin
+        Uni(30, 'K1', 'U2', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U2_IdK1_G()
+    begin
+        Uni(30, 'K1', 'U2', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U2_IdK2()
+    begin
+        Uni(30, 'K1', 'U2', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Given_K1_U2_IdK2_G()
+    begin
+        Uni(30, 'K1', 'U2', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U9_IdK1()
+    begin
+        Uni(30, 'K9', 'U9', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U9_IdK1_G()
+    begin
+        Uni(30, 'K9', 'U9', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U9_IdK2()
+    begin
+        Uni(30, 'K9', 'U9', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U9_IdK2_G()
+    begin
+        Uni(30, 'K9', 'U9', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U1_IdK1()
+    begin
+        Uni(30, 'K9', 'U1', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U1_IdK1_G()
+    begin
+        Uni(30, 'K9', 'U1', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U1_IdK2()
+    begin
+        Uni(30, 'K9', 'U1', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U1_IdK2_G()
+    begin
+        Uni(30, 'K9', 'U1', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U2_IdK1()
+    begin
+        Uni(30, 'K9', 'U2', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U2_IdK1_G()
+    begin
+        Uni(30, 'K9', 'U2', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U2_IdK2()
+    begin
+        Uni(30, 'K9', 'U2', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Given_K9_U2_IdK2_G()
+    begin
+        Uni(30, 'K9', 'U2', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U9_IdK1()
+    begin
+        Uni(31, 'K1', 'U9', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U9_IdK1_G()
+    begin
+        Uni(31, 'K1', 'U9', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U9_IdK2()
+    begin
+        Uni(31, 'K1', 'U9', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U9_IdK2_G()
+    begin
+        Uni(31, 'K1', 'U9', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U1_IdK1()
+    begin
+        Uni(31, 'K1', 'U1', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U1_IdK1_G()
+    begin
+        Uni(31, 'K1', 'U1', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U1_IdK2()
+    begin
+        Uni(31, 'K1', 'U1', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U1_IdK2_G()
+    begin
+        Uni(31, 'K1', 'U1', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U2_IdK1()
+    begin
+        Uni(31, 'K1', 'U2', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U2_IdK1_G()
+    begin
+        Uni(31, 'K1', 'U2', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U2_IdK2()
+    begin
+        Uni(31, 'K1', 'U2', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K1_U2_IdK2_G()
+    begin
+        Uni(31, 'K1', 'U2', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U9_IdK1()
+    begin
+        Uni(31, 'K9', 'U9', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U9_IdK1_G()
+    begin
+        Uni(31, 'K9', 'U9', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U9_IdK2()
+    begin
+        Uni(31, 'K9', 'U9', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U9_IdK2_G()
+    begin
+        Uni(31, 'K9', 'U9', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U1_IdK1()
+    begin
+        Uni(31, 'K9', 'U1', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U1_IdK1_G()
+    begin
+        Uni(31, 'K9', 'U1', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U1_IdK2()
+    begin
+        Uni(31, 'K9', 'U1', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U1_IdK2_G()
+    begin
+        Uni(31, 'K9', 'U1', 'K2', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U2_IdK1()
+    begin
+        Uni(31, 'K9', 'U2', 'K1', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U2_IdK1_G()
+    begin
+        Uni(31, 'K9', 'U2', 'K1', true);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U2_IdK2()
+    begin
+        Uni(31, 'K9', 'U2', 'K2', false);
+    end;
+
+    [Test]
+    procedure U_Trig_K9_U2_IdK2_G()
+    begin
+        Uni(31, 'K9', 'U2', 'K2', true);
+    end;
+}

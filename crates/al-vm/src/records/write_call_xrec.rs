@@ -966,9 +966,15 @@ impl Session {
     ///
     /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
     /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
-    /// Whether `x` is the xRec of a running call, or a by-value copy of it.
-    pub(crate) fn is_call_xrec(&self, x: &Rec) -> bool {
-        self.write_calls.borrow().iter().any(|c| c.is_xrec(x))
+    /// Whether `x` is the xRec, or a by-value copy of it, of the innermost running call on a record of its table: the
+    /// call whose triggers the cells of a `Modify` through xRec run in (al-runner PR 11106 review round 2, cells
+    /// `C_S1_*_13`, `_14`, corpus PR 2478). The xRec of a call further out, used inside a nested call of the same table,
+    /// has no cell.
+    pub(crate) fn xrec_of_innermost_call(&self, x: &Rec) -> bool {
+        let table = table_of(x);
+        (self.write_calls.borrow().iter().rev())
+            .find(|c| c.rec.upgrade().is_some_and(|r| table_of(&r) == table))
+            .is_some_and(|c| c.is_xrec(x))
     }
 
     /// `copy` was made by value from `source`.

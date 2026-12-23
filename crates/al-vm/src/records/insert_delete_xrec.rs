@@ -722,23 +722,27 @@ impl Session {
     /// `delete_all`: the record of such a `DeleteAll` whose row `rec` is (per row xRec is the row as read with the caller's
     /// filters and key, XRecPartialDepTests.al `DepBI_DeleteAll_True`). xRec gets Rec's fields as they are now (for an insert,
     /// before `assign_system_id`). `run_trigger`: the statement's RunTrigger argument. The second value is the call of a table where [`ExtXrecMiss::NoExtensionTrigger`] holds.
-    /// Whether `rec`, filled under `SetLoadFields`, no longer matches the row stored under its key: that row changed
-    /// after the fetch, or the key did. BC raises InconsistentRead or DB:RecordChanged in that `Delete(true)` (al-runner
-    /// PR 11106 review round 2, cells `C_S9`, `C_S10`, `C_S19`, corpus PR 2478; al-runner issues 10939 and 11109), which
-    /// is not built, so xRec there keeps main's refusal. A store error counts as changed.
+    /// Whether `rec` no longer holds the row it fetched: filled under `SetLoadFields`, the row stored under its key
+    /// changed after the fetch, or the key did; filled by a full fetch, the key did. BC raises InconsistentRead or
+    /// DB:RecordChanged in that `Delete(true)` (al-runner PR 11106 review round 2, corpus PR 2478: cells `C_S9`, `C_S10`,
+    /// `C_S19` partial, `C_S13`, `C_S14` full; al-runner issues 10939 and 11109), which is not built, so xRec there keeps
+    /// main's refusal. A store error counts as changed.
     fn fetched_row_changed(&mut self, t: &TableDef, rec: &Rec) -> bool {
-        let fetched = {
+        let (fetched, partial) = {
             let r = rec.borrow();
             match &r.load.buffer {
-                Some(b) if r.load.list.request().is_some() && !r.temporary => b.fetched.0.clone(),
-                _ => None,
+                Some(b) if !r.temporary => (b.fetched.0.clone(), r.load.list.request().is_some()),
+                _ => (None, false),
             }
         };
         let Some(fetched) = fetched else {
             return false;
         };
+        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        if !partial {
+            return !fields_identical(&pk, &Self::sql_key(rec, t, &fetched));
+        }
         let stored = self.cx_for(rec, t).and_then(|cx| {
-            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
             al_data::Store::get(&*self.store_for(rec)?, &cx, t, &pk).map_err(|e| Signal::unsupported(format!("{e}")))
         });
         !matches!(stored, Ok(Some(row)) if fields_identical(&row, &fetched))
@@ -1311,14 +1315,16 @@ impl Session {
     }
 
     /// A record method on an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs` `unpinned_buffer_op`). The call's xRec is
-    /// one buffer (`write_call_xrec.rs` `XrecBuffer`), so a method that acts on its fields or its load state runs with the mark
-    /// kept, in a trigger of a table extension and in code it hands the xRec to, and the triggers after it read what it left:
-    /// `Get` of another row, `Init`, `Clear`, `SetLoadFields` with and without a `Get`, `TransferFields`, `Validate` and
-    /// `Modify`, in each trigger position of a single `Insert(true)` and `Delete(true)` and of the rows of a
-    /// `DeleteAll(true)` (al-runner PR 11106 review round 2, cells `C_S1_*` to `C_S6_*`, acts 3 to 9, 13 and 14, corpus PR
-    /// 2478), and the reads of XRecInsDelObjects.al:112-137 `LogTrigger` (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`).
-    /// A method that writes its view ([`writes_view`]) other than `Clear` keeps main's refusal: no cell runs one. The table's
-    /// metadata (`metadata`) reads neither its buffer nor its view, as on main.
+    /// one buffer (`write_call_xrec.rs` `XrecBuffer`), so the methods below run with the mark kept and the triggers after
+    /// them read what they left. The list is the methods a cell runs; every other method keeps main's refusal:
+    /// - `Get`, `Init`, `Clear`, `SetLoadFields`, `TransferFields` and `Validate` in a trigger of the table or of its
+    ///   extension, in each trigger position of a single `Insert(true)` and `Delete(true)` and of the rows of a
+    ///   `DeleteAll(true)` (al-runner PR 11106 review round 2, cells `C_S1_*` to `C_S6_*`, acts 3 to 9, corpus PR 2478);
+    /// - `Modify()` and `Modify(false)` of the xRec of the innermost call of its table, there and in a procedure that got
+    ///   the xRec (acts 13 and 14; [`Session::xrec_modify_before_version_compare`]). `Modify(true)` is not on the list
+    ///   (review round 3, cells `N_*_7` to `N_*_9`, corpus PR 2478: not served yet);
+    /// - the reads of XRecInsDelObjects.al:112-137 `LogTrigger` in code of a table extension (`GetFilters`, `MarkedOnly`,
+    ///   `CurrentKey`, `Count`), and the table's metadata (`metadata`: it reads neither its buffer nor its view), as on main.
     pub(super) fn insert_delete_xrec_op(
         &mut self,
         method: RecordOp,
@@ -1328,8 +1334,11 @@ impl Session {
     ) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
         let in_extension = (self.frames.last()).is_some_and(|o| extensions_of(&self.engine.program, table).contains(o));
+        let in_table_code = in_extension || self.frames.last() == Some(&table);
         let measured = match method {
-            RecordOp::MarkedOnly => in_extension && args.is_empty(),
+            RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count => {
+                in_extension && args.is_empty()
+            }
             // Its filter group read in the extension's OnBeforeInsert and OnBeforeDelete is Rec's (corpus PR 1938
             // XRecCallShapesTests.al `Flt_ExtBI_GetFilters_FilterGroup2`, `Flt_ExtBD_GetFilters_FilterGroup2`: `G2 x=2 r=2`,
             // `G0 x=0 r=0`), under `xrec-copy-at-call`. In the extension's other triggers it is not measured.
@@ -1337,9 +1346,18 @@ impl Session {
                 assume(Assumption::XrecCopyAtCall);
                 true
             }
-            RecordOp::Clear => true,
-            RecordOp::Modify => !self.xrec_modify_before_version_compare(rec)?,
-            m => metadata || !writes_view(Some(m)),
+            RecordOp::Get
+            | RecordOp::Init
+            | RecordOp::Clear
+            | RecordOp::SetLoadFields
+            | RecordOp::TransferFields
+            | RecordOp::Validate => in_table_code,
+            RecordOp::Modify => {
+                matches!(args.first(), None | Some(Value::Boolean(false)))
+                    && self.xrec_of_innermost_call(rec)
+                    && !self.xrec_modify_before_version_compare(rec)?
+            }
+            _ => metadata,
         };
         if !measured {
             return Err(Signal::unsupported(format!(
