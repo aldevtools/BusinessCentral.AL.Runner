@@ -1825,6 +1825,7 @@ mod tests {
                     key_props: vec![vec![]],
                     key_declared_in: vec![None],
                     removed_key_declared_in: vec![],
+                    removed_keys: vec![],
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],
