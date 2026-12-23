@@ -1259,6 +1259,8 @@ table 53680 "NB9 Host"
         field(34; "R int"; Integer) { TableRelation = "NB9 Rel int"."No."; }
         field(35; "R c10"; Code[10]) { TableRelation = "NB9 Rel b"."No."; }
         field(36; "R nf"; Code[20]) { TableRelation = "NB9 Rel b"; }
+        field(37; Note; Text[50]) { }
+        field(38; "R ff"; Code[20]) { FieldClass = FlowFilter; TableRelation = "NB9 Rel b"."No."; }
         field(33; "R wh"; Code[20]) { TableRelation = "NB9 Rel b"."No." where(Name = const('')); }
     }
     keys
@@ -1353,6 +1355,8 @@ page 53682 "NB9 Host P"
                 field("R ctl"; Rec."R ctl") { TableRelation = "NB9 Rel b"."No."; }
                 field("R if"; Rec."R if") { }
                 field("R wh"; Rec."R wh") { }
+                field(Note; Rec.Note) { }
+                field("R ff"; Rec."R ff") { }
                 field("R nf"; Rec."R nf") { }
                 field("R int"; Rec."R int") { }
                 field("R c10"; Rec."R c10") { }
@@ -1954,5 +1958,65 @@ codeunit 53676 "NB9 Host Subscriber"
     [EventSubscriber(ObjectType::Table, Database::"NB9 Host Sub", 'OnAfterInsertEvent', '', false, false)]
     local procedure OnInsertHost(var Rec: Record "NB9 Host Sub")
     begin
+    end;
+}
+
+table 53693 "NB9 Host Tmp"
+{
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; "Key A"; Code[20]) { }
+        field(2; "R b"; Code[20]) { TableRelation = "NB9 Rel b"."No."; }
+    }
+    keys
+    {
+        key(PK; "Key A") { Clustered = true; }
+    }
+}
+
+page 53666 "NB9 H Tmp Table"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Tmp";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("Key A"; Rec."Key A") { }
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+}
+
+page 53667 "NB9 H Locked"
+{
+    PageType = List;
+    SourceTable = "NB9 Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("Key A"; Rec."Key A") { }
+                field("R b"; Rec."R b") { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(false);
     end;
 }
