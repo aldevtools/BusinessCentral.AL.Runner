@@ -21,7 +21,9 @@ impl ReachIndex {
     /// Whether `head` is a codeunit whose triggers no database event starts: one with `Subtype = Install` or
     /// `Subtype = Upgrade` (the platform runs its triggers when the app is installed or upgraded), or with
     /// `Subtype = Test`. The last is a limit of assumption `disabled-test-sequence-next-codeunit`, not a fact: a
-    /// Microsoft routine behind a database event that runs a test codeunit by an id is not followed.
+    /// Microsoft routine behind a database event that runs a test codeunit by an id is not followed. Without it the
+    /// cases that pin the assumption are not run: the `OnRun` of corpus test codeunits draws from a name that is no
+    /// constant (corpus:"LT SQCB Setup"/OnRun).
     fn triggers_not_entered(head: &al_ir::ObjectHead) -> bool {
         let subtype = head.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case("Subtype"));
         head.kind == ObjKind::Codeunit
@@ -32,9 +34,34 @@ impl ReachIndex {
             })
     }
 
-    /// The entry points: of every object outside Microsoft's dependency apps, its triggers (but
-    /// [`ReachIndex::triggers_not_entered`]), its procedures when it is a
-    /// codeunit that lists an interface after `implements`, and its subscribers to an event that a routine of one of
+    /// Whether the platform itself runs routine `rt` of an object of `kind`: every routine of a page or a page
+    /// extension, the triggers of a codeunit, and of any other object its triggers and its `__` routines (a report's
+    /// column expressions). The one owner of the rule, for what running an object reaches and for the entry points.
+    pub(super) fn entry_routine(kind: ObjKind, rt: &al_ir::Routine) -> bool {
+        match kind {
+            ObjKind::Page | ObjKind::PageExtension => true,
+            ObjKind::Codeunit => rt.is_trigger,
+            _ => rt.is_trigger || rt.name.starts_with("__"),
+        }
+    }
+
+    /// Whether an object outside Microsoft's dependency apps that can hold code was not compiled: nothing read its
+    /// bodies, its subscribers among them (`Program::uncompiled_subscribers` are all in such objects).
+    fn own_uncompiled(lowered: &Lowered) -> bool {
+        use ObjKind::*;
+        let mut heads = lowered.program.objects.heads().iter().enumerate();
+        heads.any(|(o, h)| {
+            let code = !matches!(
+                h.kind,
+                Enum | EnumExtension | Interface | PermissionSet | PermissionSetExtension | Profile
+            );
+            h.uncompiled && code && !Self::microsofts(lowered, o)
+        })
+    }
+
+    /// The entry points: of every object outside Microsoft's dependency apps, the routines the platform runs
+    /// ([`ReachIndex::entry_routine`], but none of a codeunit of [`ReachIndex::triggers_not_entered`]), its
+    /// procedures when it is a codeunit that lists an interface after `implements`, and its subscribers to an event that a routine of one of
     /// Microsoft's dependency apps declares or that no routine declares (the platform raises it: the events of
     /// `Global Triggers`, of a table's and a page's triggers, of the company open). A subscriber to an event that such
     /// an object itself declares is none: only its own code raises it, and the reach of an entry point follows that.
@@ -62,7 +89,7 @@ impl ReachIndex {
             let routines = objs[o].routines.iter().enumerate();
             entries.extend(
                 routines
-                    .filter(|(_, rt)| implements || triggers && rt.is_trigger)
+                    .filter(|(_, rt)| implements || triggers && Self::entry_routine(head.kind, rt))
                     .map(|(r, _)| (o, r)),
             );
         }
@@ -73,8 +100,8 @@ impl ReachIndex {
 
     /// Whether a body outside Microsoft's dependency apps in the reach of the entry points
     /// ([`ReachIndex::own_entry_points`]) holds a `NumberSequence` call that can change one of the sequences `followed`
-    /// (company, name): a call with a constant name takes that sequence, a call with any other name can take each. The
-    /// bodies are collected once per engine. A part of that reach that is not known does not count: what it can lead
+    /// (company, name): a call with a constant name takes that sequence, a call with any other name can take each, and
+    /// so can an object of those apps that was not compiled. The bodies are collected once per engine. A part of that reach that is not known does not count: what it can lead
     /// to outside Microsoft's dependency apps is an entry point again.
     pub(crate) fn own_entries_take(
         &self,
@@ -96,7 +123,9 @@ impl ReachIndex {
                 .flatten()
                 .filter(|&(o, _)| !Self::microsofts(lowered, o));
             let bodies = own.filter_map(|(o, r)| self.summary(events, lowered, o, r));
-            bodies.flat_map(|s| s.sequences_taken.iter().cloned()).collect()
+            let unread = Self::own_uncompiled(lowered).then_some(None);
+            let names = bodies.flat_map(|s| s.sequences_taken.iter().cloned());
+            names.chain(unread).collect()
         });
         taken.iter().any(|name| match name {
             Some(name) => followed.iter().any(|(_, f)| f.eq_ignore_ascii_case(name)),
@@ -249,6 +278,22 @@ mod tests {
                 format!("{src} codeunit 50110 Tests {{ Subtype = Test; [Test] procedure T() begin {take} end; }}");
             assert_eq!(takes(&src, &[&OWN[..], &["Tests"]].concat(), "s"), expected, "{name}");
         }
+        // A report column and a control of a page extension: the platform evaluates them as the object runs.
+        for (name, object) in [
+            (
+                "Rep",
+                "report 50111 Rep { dataset { dataitem(C; Customer) { column(Col; NumberSequence.Next('S')) { } } } }",
+            ),
+            (
+                "CardExt",
+                "page 21 Card { SourceTable = Customer; layout { area(content) { } } }
+                 pageextension 50112 CardExt extends Card {
+                     layout { addlast(content) { field(X; NumberSequence.Next('S')) { } } } }",
+            ),
+        ] {
+            let src = format!("{SRC} {object}");
+            assert!(takes(&src, &[&OWN[..], &[name]].concat(), "S"), "{name}");
+        }
         // A procedure behind the OnRun trigger of a codeunit without a Subtype.
         let helper = "procedure Helper() begin OnOwn(); end;";
         assert!(takes(
@@ -256,6 +301,25 @@ mod tests {
             &OWN,
             "S"
         ));
+    }
+
+    // An object of ours that was not compiled has bodies nobody read: it can take each sequence. One of Microsoft's, or
+    // one of a kind that has no code, can not.
+    #[test]
+    fn own_entries_take_counts_an_object_of_ours_that_was_not_compiled() {
+        for (object, own, expected) in [
+            ("Log", &OWN[..], true),
+            ("Draws", &OWN[..], false),
+            ("Shape", &["Shape", "OwnRow"][..], false),
+        ] {
+            let (mut l, events) = program(SRC, own, true, "Microsoft");
+            let program = std::sync::Arc::get_mut(&mut l.program).expect("unshared");
+            let i = program.objects.heads().iter().position(|o| o.name == object).unwrap();
+            program.objects[i].uncompiled = true;
+            let followed = [(String::new(), "S".to_string())].into();
+            let taken = ReachIndex::new(&events, &l).own_entries_take(&events, &l, &followed);
+            assert_eq!(taken, expected, "{object}");
+        }
     }
 
     // A call with a constant name takes that sequence only; a name that is no constant can be each; a call inside one

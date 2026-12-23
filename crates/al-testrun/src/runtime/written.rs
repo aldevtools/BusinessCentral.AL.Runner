@@ -963,10 +963,9 @@ impl<'a> Walk<'a> {
                 xo.routines
                     .iter()
                     .enumerate()
-                    .filter(|(_, rt)| match obj.kind {
-                        ObjKind::Codeunit => rt.is_trigger && rt.name.eq_ignore_ascii_case("OnRun"),
-                        ObjKind::Page => true,
-                        _ => rt.is_trigger || rt.name.starts_with("__"),
+                    .filter(|(_, rt)| {
+                        ReachIndex::entry_routine(obj.kind, rt)
+                            && (obj.kind != ObjKind::Codeunit || rt.name.eq_ignore_ascii_case("OnRun"))
                     })
                     .map(|(r, _)| (x, r)),
             );
