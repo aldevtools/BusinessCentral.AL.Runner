@@ -154,18 +154,6 @@ codeunit 50112 "XMA Tests"
     end;
 
     [Test]
-    procedure GetEx_ModifiesThatRow()
-    var
-        Row: Record "XMA Row";
-    begin
-        Prepare(Row);
-        State.Arm('getex');
-        asserterror Row.Insert(true);
-        if State.Dump() <> 'modified EX;' then
-            Error('OBS %1 %2', State.Dump(), GetLastErrorText());
-    end;
-
-    [Test]
     procedure Init_DoesNotExist()
     begin
         InsertFails('init', 'does not exist', '');
@@ -246,5 +234,19 @@ codeunit 50112 "XMA Tests"
         Row.K := 'NEW';
         Row.Val := 'buf';
         DeleteReads(Row, 'X=NEW/buf;');
+    end;
+
+    // Last: main raises the SystemId error here and the head refuses (the primary key's error is deferred), which would
+    // flag every test behind it.
+    [Test]
+    procedure GetEx_ModifiesThatRow()
+    var
+        Row: Record "XMA Row";
+    begin
+        Prepare(Row);
+        State.Arm('getex');
+        asserterror Row.Insert(true);
+        if State.Dump() <> 'modified EX;' then
+            Error('OBS %1 %2', State.Dump(), GetLastErrorText());
     end;
 }
