@@ -50,7 +50,7 @@ const SOURCELESS_PART: &[&str] = &[
 
 /// `Add` of codeunit 53001 "SH Trace", the one procedure the cells' host trigger calls.
 const TRACE_ADD: &[&str] = &[
-    "var Entry: Record \"«E»\"; begin Lines.Add(Line); if AlsoToTable then begin Entry.\"Line\" := CopyStr(Line, 1, 250); \
+    "\"«L»\".Add: var Entry: Record \"«E»\"; begin Lines.Add(Line); if AlsoToTable then begin Entry.\"Line\" := CopyStr(Line, 1, 250); \
      Entry.Insert(); end; end",
 ];
 
