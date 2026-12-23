@@ -60,7 +60,7 @@ impl Session {
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
             || st.borrow().stale
-            || !st.borrow().window_from_start
+            || !st.borrow().window.from_start
             || st.borrow().window.is_empty()
         {
             return Ok(None);
@@ -122,11 +122,7 @@ impl Session {
     ) -> Result<Option<bool>, Signal> {
         let shape = {
             let s = st.borrow();
-            s.host.is_none()
-                && s.window_from_start
-                && !s.window_eof
-                && !s.window_whole
-                && s.window.len() == Self::WINDOW
+            s.host.is_none() && s.window.one_load_from_start() && !s.window.whole
         };
         if !shape
             || !self.declares(st, "onnextrecord")
@@ -136,7 +132,7 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(st);
-        for i in Self::WINDOW - 2..Self::WINDOW {
+        for i in load_size() - 2..load_size() {
             let stored = st.borrow().window[i].stored.clone();
             rec.borrow_mut().fields = stored.into();
             self.populate_current(st)?;
@@ -153,7 +149,7 @@ impl Session {
                 .window
                 .push(crate::pages::WindowRow { key, stored, shown });
             new_rows += 1;
-            if new_rows == Self::WINDOW {
+            if is_a_load(new_rows) {
                 return unsupported(
                     "GoToKey past a second full block of rows of a find list (the reads are not pinned)",
                 );
@@ -161,9 +157,9 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.window_eof = true;
-            s.window_whole = true;
-            s.view_read_to_end = true;
+            s.window.eof = true;
+            s.window.whole = true;
+            s.window.read_to_end = true;
         }
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
         let Some(at) = at else {
@@ -197,12 +193,7 @@ impl Session {
     ) -> Result<Option<bool>, Signal> {
         let shape = {
             let s = st.borrow();
-            s.host.is_none()
-                && s.cursor == Cursor::Row
-                && !s.draft
-                && !s.stale
-                && s.window_from_start
-                && (s.window.len() > Self::WINDOW || (s.window.len() == Self::WINDOW && !s.window_eof))
+            s.host.is_none() && s.cursor == Cursor::Row && !s.draft && !s.stale && s.window.a_load_or_more_from_start()
         };
         let triggers = [
             "onfindrecord",
@@ -257,8 +248,8 @@ impl Session {
     pub(super) fn window_past_first_block_unpinned(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let past = {
             let s = st.borrow();
-            s.window.len() > Self::WINDOW
-                && !s.window_whole
+            s.window.holds_over_a_load()
+                && !s.window.whole
                 && !s.window_read_up
                 && s.open_read_on != crate::pages::state::OpenReadOn::OneBlock
         };

@@ -26,7 +26,7 @@ impl Session {
         // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
         // move.
-        if (st.borrow().new_line && whole.is_none()) || st.borrow().window_eof || (find_page && !rec.borrow().ascending)
+        if (st.borrow().new_line && whole.is_none()) || st.borrow().window.eof || (find_page && !rec.borrow().ascending)
         {
             return Ok(None);
         }
@@ -58,10 +58,10 @@ impl Session {
     /// `last_reads_long_view_pinned` and `tree_open_reads_on_pinned`) the reads go on to the end of the view in one go; a view
     /// that then gives more rows than that is not the pinned one and is refused (a safety net, the predicates counted the rows).
     pub(super) fn read_block_past_the_window(&mut self, st: &St, pinned_rows: Option<usize>) -> Result<(), Signal> {
-        let most = pinned_rows.map_or(Self::WINDOW, |n| n + 1);
+        let most = pinned_rows.map_or(load_size(), |n| n + 1);
         let (new_rows, ended) = self.read_on_from_the_last_row_held(st, Some(most))?;
         match pinned_rows {
-            None if new_rows == Self::WINDOW => {
+            None if is_a_load(new_rows) => {
                 return unsupported(
                     "a list with a second full block of rows past the window (the reads are not pinned)",
                 );
@@ -80,7 +80,7 @@ impl Session {
 
     /// The client reads the last row it holds again, then the rows after it, each pushed to the window, until the view ends or it
     /// has read `most` new rows (`None`: to the end of the view). Rec is left on the last row read. The new rows read, and whether
-    /// the view ended (then the window holds the whole view from where it starts: `window_eof`, `window_whole`, and an open that
+    /// the view ended (then the window holds the whole view from where it starts: `window.eof`, `window.whole`, and an open that
     /// read one block on has read to the end, `OpenReadOn::ToTheEnd`).
     pub(super) fn read_on_from_the_last_row_held(
         &mut self,
@@ -97,8 +97,8 @@ impl Session {
         while most.is_none_or(|m| new_rows < m) {
             if !self.nav_next(st, 1)? {
                 let mut s = st.borrow_mut();
-                s.window_eof = true;
-                s.window_whole = true;
+                s.window.eof = true;
+                s.window.whole = true;
                 if s.open_read_on == super::state::OpenReadOn::OneBlock {
                     s.open_read_on = super::state::OpenReadOn::ToTheEnd;
                 }
@@ -181,7 +181,7 @@ impl Session {
             return Ok(None);
         }
         let n = self.view_row_count(st)?;
-        Ok(rows.contains(&n).then(|| n as usize - Self::WINDOW))
+        Ok(rows.contains(&n).then(|| n as usize - load_size()))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with
@@ -189,7 +189,7 @@ impl Session {
     fn stands_on_first_row_of_unread_view(&mut self, st: &St) -> Result<bool, Signal> {
         let stands = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start
+            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window.from_start
         };
         Ok(stands && self.window_is_start_of_unread_view(st)?)
     }
@@ -200,7 +200,7 @@ impl Session {
         let rec = self.page_rec(st);
         let on_first = {
             let s = st.borrow();
-            !s.window_eof && s.window.len() == Self::WINDOW && Self::same_key(&s.window[0].key, &self.row_key(&rec)?)
+            !s.window.eof && s.window.holds_one_load() && Self::same_key(&s.window[0].key, &self.row_key(&rec)?)
         };
         if !on_first {
             return Ok(false);
@@ -211,7 +211,7 @@ impl Session {
             self.record_op(RecordOp::FindSet, &probe, &mut [])?,
             Value::Boolean(true)
         );
-        for i in 0..Self::WINDOW {
+        for i in 0..load_size() {
             let same = more && {
                 let s = st.borrow();
                 Self::same_key(&s.window[i].key, &self.row_key(&probe)?)
@@ -287,6 +287,6 @@ impl Session {
         };
         let rows = self.tree_rows(&rec, level)?;
         let levels = rows.len() == ROWS && rows.iter().enumerate().all(|(i, (_, l))| *l == i32::from(i % 5 != 0));
-        Ok((levels && self.window_is_start_of_unread_view(st)?).then_some(ROWS - Self::WINDOW))
+        Ok((levels && self.window_is_start_of_unread_view(st)?).then_some(ROWS - load_size()))
     }
 }

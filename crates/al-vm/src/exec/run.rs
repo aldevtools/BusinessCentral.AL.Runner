@@ -279,7 +279,8 @@ impl Session {
                             B::Add => x.checked_add(y).map(Value::Integer),
                             B::Sub => x.checked_sub(y).map(Value::Integer),
                             B::Mul => x.checked_mul(y).map(Value::Integer),
-                            B::Mod if y != 0 => Some(Value::Integer(x.wrapping_rem(y))),
+                            // The smallest Integer mod -1 overflows (corpus:"LT ScT Int Arith"/Integer_Overflow `min_mod_neg`): `None` takes the general path.
+                            B::Mod if y != 0 => x.checked_rem(y).map(Value::Integer),
                             B::Eq => Some(Value::Boolean(x == y)),
                             B::Ne => Some(Value::Boolean(x != y)),
                             B::Lt => Some(Value::Boolean(x < y)),
@@ -1192,6 +1193,11 @@ impl Session {
         recv: Option<&Value>,
         values: &mut [Value],
     ) -> Result<(), Signal> {
+        // A held TestPage field may be passed by value. Check the callback before
+        // dispatch so the plain, stream and VM paths use the same allowlist.
+        if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
+            hook.note_call(site.id);
+        }
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);

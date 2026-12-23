@@ -28,7 +28,7 @@ pub(super) type Callees = Vec<(usize, usize)>;
 /// The lines of page `object`: its properties as written (`PageType = Worksheet`; SourceTable as the name of the table it
 /// resolves to, in quotes), then each control
 /// (`field Quantity in Rows = Quantity {applicationarea=All}` and a line per trigger; a part in the FactBoxes area is a
-/// `factbox part`), then each page trigger
+/// `factbox part`; a part's SubPageLink and SubPageView among its properties), then each page trigger
 /// (`trigger OnOpenPage: begin ... end`). `None` for a page with an extension, an extension trigger, a refusal, a control
 /// declared by an extension, or anything else the renderer does not write.
 pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
@@ -149,7 +149,7 @@ pub(super) fn page_lines_with_field(
                                 _ => None,
                             })
                     };
-                    if l.view.is_some() || l.provider.is_some() || !l.enum_values.is_empty() {
+                    if l.provider.is_some() || !l.enum_values.is_empty() {
                         return None;
                     }
                     for (at, e) in l.entries.iter().enumerate() {
@@ -205,6 +205,11 @@ pub(super) fn page_lines_with_field(
         lines.push(format!("extension trigger {name}: {body}"));
     }
     Some(lines)
+}
+
+/// The object of kind `kind` named `name`, as a name slot bound it.
+pub(super) fn object_named(program: &ir::Program, name: &str, kind: ir::ObjKind) -> Option<usize> {
+    program.objects.iter().position(|o| o.kind == kind && o.name == name)
 }
 
 /// The table page `object` shows (the type of its Rec), if any.
@@ -631,6 +636,37 @@ pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&st
     })
 }
 
+/// As `callees_are`, each procedure written with its signature, `"<object>".<signature>: <body>` (`signature_text`), and its
+/// object declaring each global the matched `want` lists with it, written `var <name>: <type>` (as `declaration_lines`): the
+/// types of a procedure's parameters and of the globals it reads decide what its body does (a Code flag upper-cases the
+/// letters a Text one keeps; review of al-runner PR 10506, round 13).
+pub(super) fn declared_callees_are(
+    engine: &crate::Engine,
+    callees: &Callees,
+    want: &[(&str, &[&str])],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    callees.iter().all(|&(o, r)| {
+        let mut inner = Vec::new();
+        let (Some(body), Some(signature)) = (routine_text(program, o, r, &mut inner), signature_text(program, o, r))
+        else {
+            return false;
+        };
+        let text = format!("\"{}\".{signature}: {body}", program.objects[o].name);
+        let declares = |line: &str| {
+            program.objects[o].globals.iter().any(|g| {
+                type_text(program, &g.ty).is_some_and(|t| format!("var {}: {t}", g.name).eq_ignore_ascii_case(line))
+            })
+        };
+        inner.is_empty()
+            && !engine.events.any_subscriber_of(o)
+            && want
+                .iter()
+                .any(|(w, globals)| globals.iter().all(|g| declares(g)) && names.line_is(&text, w))
+    })
+}
+
 /// As `callees_are`, and a procedure may call others that read as one of `want` and call nothing themselves (the page's
 /// ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's FilterStep and UpdateStep).
 pub(super) fn callees_with_calls_are(
@@ -789,6 +825,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),

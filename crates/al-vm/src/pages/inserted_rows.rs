@@ -39,10 +39,10 @@ impl Session {
                 && s.cursor == Cursor::Row
                 && !s.draft
                 && !s.dirty
-                && s.window_from_start
+                && s.window.from_start
                 && !s.window.is_empty()
-                && !s.window_whole
-                && s.window.len() <= Self::WINDOW
+                && !s.window.whole
+                && !s.window.holds_over_a_load()
         };
         if !shape
             || !self.has_source(st)
@@ -58,7 +58,7 @@ impl Session {
             return Ok(());
         }
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        let full = st.borrow().window.len() == Self::WINDOW;
+        let full = st.borrow().window.holds_one_load();
         let mut rows: Vec<crate::pages::WindowRow> = Vec::new();
         self.ret_used = true;
         let mut at = matches!(
@@ -66,7 +66,7 @@ impl Session {
             Value::Boolean(true)
         );
         while at {
-            if rows.len() == Self::WINDOW {
+            if is_a_load(rows.len()) {
                 if !full {
                     return Ok(());
                 }
@@ -107,10 +107,10 @@ impl Session {
             })
             .collect::<Vec<_>>();
         let mut s = st.borrow_mut();
-        s.window = window.into();
+        s.window.set_rows(window);
         if full {
             // The view gained a row past a full window: it goes on after the window.
-            s.window_eof = false;
+            s.window.eof = false;
         }
         Ok(())
     }
@@ -122,7 +122,7 @@ impl Session {
     pub(super) fn forget_rows_held_behind_a_new_first_row(&mut self, st: &St) -> Result<(), Signal> {
         let shape = {
             let s = st.borrow();
-            s.host.is_none() && s.window_from_start && !s.window.is_empty()
+            s.host.is_none() && s.window.from_start && !s.window.is_empty()
         };
         if !shape
             || !self.is_list(st)
@@ -145,7 +145,7 @@ impl Session {
         if st.borrow().window.iter().any(|w| Self::same_key(&w.key, &first)) {
             return Ok(());
         }
-        st.borrow_mut().window_from_start = false;
+        st.borrow_mut().window.from_start = false;
         Ok(())
     }
 
@@ -185,7 +185,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.window.clear();
-            s.window_from_start = false;
+            s.window.from_start = false;
             s.window_top_unread = false;
         }
         if same_filters || st.borrow().cursor != Cursor::Row || st.borrow().draft || st.borrow().dirty {

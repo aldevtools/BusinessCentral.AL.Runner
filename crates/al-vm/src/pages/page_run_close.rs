@@ -91,6 +91,9 @@ pub(crate) enum PageRunCall {
     /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
     /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
     VariableAfterSetTableViewAndSetRecord,
+    /// `SetTableView(Row)` once, then `Run()`, and no other call on the Page variable (HandedFilterSources.al:920 of
+    /// corpus PR 2058, `filter_reading.rs`; see `set_table_view_then`).
+    VariableAfterSetTableView,
     /// Any other run.
     Other,
 }
@@ -114,8 +117,16 @@ impl PageRunCall {
             [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
                 Self::VariableAfterSetTableViewAndSetRecord
             }
+            calls if Self::set_table_view_then(calls, PageMethod::Run) => Self::VariableAfterSetTableView,
             _ => Self::Other,
         }
+    }
+
+    /// `calls` are exactly one `SetTableView`, then `last`, and nothing else: the one call the cells measure
+    /// (HandedFilterSources.al:920, HandedFilterPageFacts.al:2568). Two calls before one run have no cell and keep main's
+    /// answer.
+    pub(crate) fn set_table_view_then(calls: &[PageMethod], last: PageMethod) -> bool {
+        matches!(calls, [PageMethod::SetTableView, l] if *l == last)
     }
 }
 
@@ -141,7 +152,7 @@ impl PageRun {
 }
 
 /// More calls than this are not kept in `PageState::code_calls`: a longer list is no pinned run.
-const KEPT_CODE_CALLS: usize = 3;
+pub(super) const KEPT_CODE_CALLS: usize = 3;
 
 /// Where the run of a `PageRun` page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -328,7 +339,11 @@ impl Session {
     /// (`KEPT_CODE_CALLS`, `PageRunCall::of_variable`).
     pub(super) fn note_page_code_call(st: &St, method: PageOp) {
         let mut s = st.borrow_mut();
-        if method.recv() == PageRecv::Page && s.code_calls.len() < KEPT_CODE_CALLS {
+        if method.recv() != PageRecv::Page {
+            return;
+        }
+        s.code_called_but_caption |= method.method() != PageMethod::Caption;
+        if s.code_calls.len() < KEPT_CODE_CALLS {
             s.code_calls.push(method.method());
         }
     }

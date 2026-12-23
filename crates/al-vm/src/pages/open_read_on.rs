@@ -59,6 +59,7 @@
 use super::page_run_close::PageRunCall;
 use super::pinned_shape::TestCall;
 use super::state::OpenReadOn;
+use super::state::row_block::{is_a_load, load_size};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -385,10 +386,7 @@ impl Session {
     /// the window again and up to 20 rows after it, then, with OnAfterGetCurrRecord, the row it opens on once more (the read
     /// that follows and OnAfterGetCurrRecord are the open's own).
     pub(super) fn open_reads_on_flat(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().window.len() != Self::WINDOW
-            || self.tree_indentation(st).is_some()
-            || !self.opens_reading_on(st)?
-        {
+        if !st.borrow().window.holds_one_load() || self.tree_indentation(st).is_some() || !self.opens_reading_on(st)? {
             return Ok(());
         }
         // A view of exactly one window reads as on main; only the steps that rely on the end it knows rest on the assumption
@@ -400,7 +398,7 @@ impl Session {
         let rec = self.page_rec(st);
         let opened_on = rec.borrow().fields.clone();
         let xrec = self.page_xrec_fields(st);
-        let (_, ended) = self.read_on_from_the_last_row_held(st, Some(Self::WINDOW))?;
+        let (_, ended) = self.read_on_from_the_last_row_held(st, Some(load_size()))?;
         rec.borrow_mut().fields = opened_on;
         self.set_xrec_fields(st, xrec);
         st.borrow_mut().open_read_on = if ended {
@@ -418,8 +416,8 @@ impl Session {
     /// row after it, the rows its cut hides too. The client's rows then split into the ones the tree shows and the ones it hides.
     pub(in crate::pages) fn open_reads_on_tree(&mut self, st: &St) -> Result<(), Signal> {
         let held = st.borrow().window.len() + st.borrow().tree_hidden.len();
-        if held != Self::WINDOW
-            || st.borrow().window_eof
+        if !is_a_load(held)
+            || st.borrow().window.eof
             || self.tree_indentation(st).is_none()
             || !self.tree_expand_all_with_row_triggers(st)
             || !self.opens_reading_on(st)?
@@ -449,7 +447,7 @@ impl Session {
         let rec = self.page_rec(st);
         // The rows the open read, in the order of the view (the tree's cut left out).
         let view: Vec<Vec<Value>> = self.tree_rows(&rec, level)?.into_iter().map(|(k, _)| k).collect();
-        if view.len() == Self::WINDOW {
+        if is_a_load(view.len()) {
             Self::knows_the_end_of_the_view(st);
             return Ok(());
         }
@@ -461,17 +459,17 @@ impl Session {
             read
         };
         let mut window = Vec::with_capacity(view.len());
-        for key in view.iter().take(Self::WINDOW) {
+        for key in view.iter().take(load_size()) {
             if let Some(i) = read.iter().position(|w| Self::same_key(&w.key, key)) {
                 window.push(read.remove(i));
             }
         }
-        if window.len() != Self::WINDOW {
+        if !is_a_load(window.len()) {
             return unsupported(
                 "the open of a tree whose repeater has a control with an Editable expression, with rows its open did not read in order (not pinned)",
             );
         }
-        st.borrow_mut().window = window.into();
+        st.borrow_mut().window.set_rows(window);
         let opened_on = rec.borrow().fields.clone();
         let xrec = self.page_xrec_fields(st);
         let landed = self.row_key(&rec)?;
@@ -535,7 +533,7 @@ impl Session {
         }
         // The facts known before the read are checked there (`leave_an_unmeasured_refresh_to_main`).
         let tree = self.tree_indentation(st).is_some();
-        let measured = plain && forward.len() == Self::WINDOW && if tree { back.is_empty() } else { back.len() <= 1 };
+        let measured = plain && is_a_load(forward.len()) && if tree { back.is_empty() } else { back.len() <= 1 };
         if !measured {
             self.leave_the_rows_read_on_to_main(st)?;
             return Ok(false);
@@ -544,25 +542,25 @@ impl Session {
         if tree {
             // The tree's cut splits these rows (`read_tree_rows_whole`); it reads on after its OnAfterGetCurrRecord.
             let mut s = st.borrow_mut();
-            s.window = forward.to_vec().into();
-            s.window_from_start = true;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.window.set_rows(forward.to_vec());
+            s.window.from_start = true;
+            s.window.eof = false;
+            s.window.whole = false;
             s.open_read_on = OpenReadOn::TreeAfterTheRefresh;
             return Ok(true);
         }
         {
             let mut s = st.borrow_mut();
-            s.window = back.iter().rev().chain(forward).cloned().collect::<Vec<_>>().into();
-            s.window_from_start = true;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.window.set_rows(back.iter().rev().chain(forward).cloned().collect());
+            s.window.from_start = true;
+            s.window.eof = false;
+            s.window.whole = false;
             s.open_read_on = OpenReadOn::OneBlock;
         }
         let rec = self.page_rec(st);
         let on = rec.borrow().fields.clone();
         let xrec = self.page_xrec_fields(st);
-        self.read_on_from_the_last_row_held(st, Some(Self::WINDOW))?;
+        self.read_on_from_the_last_row_held(st, Some(load_size()))?;
         rec.borrow_mut().fields = on;
         self.set_xrec_fields(st, xrec);
         self.populate_current(st)?;
@@ -597,7 +595,7 @@ impl Session {
             let s = st.borrow();
             let pos = s.window.iter().position(|w| Self::same_key(&w.key, &key));
             let before = s.open_read_on_action_rows;
-            s.window_from_start
+            s.window.from_start
                 && if tree {
                     s.open_read_on == OpenReadOn::ToTheEnd
                         && s.window.len() + s.tree_hidden.len() == 30
@@ -643,25 +641,25 @@ impl Session {
         let mut s = st.borrow_mut();
         let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
         if flat
-            && s.window_from_start
+            && s.window.from_start
             && s.open_read_on == OpenReadOn::ToTheEnd
-            && s.window_whole
-            && s.window.len() < 2 * Self::WINDOW
-            && at.is_some_and(|i| i >= Self::WINDOW)
+            && s.window.whole
+            && s.window.len() < 2 * load_size()
+            && at.is_some_and(|i| i >= load_size())
         {
             s.forget_window_reads();
             return Ok(());
         }
-        if !s.window_from_start || !at.is_some_and(|i| i < Self::WINDOW) {
+        if !s.window.from_start || !at.is_some_and(|i| i < load_size()) {
             return unsupported(
                 "the refresh of a list whose open read on past its window, standing past its first window, in a shape not measured",
             );
         }
         let mut w = s.window.take();
-        w.truncate(Self::WINDOW);
-        s.window = w.into();
-        s.window_eof = false;
-        s.window_whole = false;
+        w.truncate(load_size());
+        s.window.set_rows(w);
+        s.window.eof = false;
+        s.window.whole = false;
         s.open_read_on = OpenReadOn::No;
         Ok(())
     }
@@ -686,14 +684,14 @@ impl Session {
     /// PR 2190 Flat40_NextOntoTheLastRowHeld, Flat40_GoToKeyLastRow to Flat99_GoToKeyLastRow `last` `Yes|<last>|`).
     pub(super) fn read_on_reached_the_end(st: &St) -> bool {
         let s = st.borrow();
-        s.open_read_on == OpenReadOn::ToTheEnd && s.window_eof && s.window.len() > Self::WINDOW
+        s.open_read_on == OpenReadOn::ToTheEnd && s.window.eof && s.window.holds_over_a_load()
     }
 
     /// The client holds the whole view from the row it opened on: no later move reads past the rows held.
     fn knows_the_end_of_the_view(st: &St) {
         let mut s = st.borrow_mut();
-        s.window_eof = true;
-        s.window_whole = true;
+        s.window.eof = true;
+        s.window.whole = true;
         s.open_read_on = OpenReadOn::ToTheEnd;
     }
 
@@ -701,7 +699,7 @@ impl Session {
     /// list whose open read its whole view.
     pub(super) fn last_reads_past_the_rows_held(&self, st: &St, whole_find_view: bool) -> bool {
         let s = st.borrow();
-        s.open_read_on != OpenReadOn::ToTheEnd && s.window.len() == Self::WINDOW && !whole_find_view
+        s.open_read_on != OpenReadOn::ToTheEnd && s.window.holds_one_load() && !whole_find_view
     }
 
     /// `Last` after a read that stopped after a block past the window: the last row held again and every row after it (Open60Rows,
@@ -755,7 +753,7 @@ impl Session {
         let rec = self.page_rec(st);
         let on = rec.borrow().fields.clone();
         let xrec = self.page_xrec_fields(st);
-        self.read_on_from_the_last_row_held(st, Some(Self::WINDOW))?;
+        self.read_on_from_the_last_row_held(st, Some(load_size()))?;
         rec.borrow_mut().fields = on;
         self.set_xrec_fields(st, xrec);
         Ok(())

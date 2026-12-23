@@ -1,0 +1,2 @@
+# key	entry
+R7 T 79724::CardFind_PageRun_Error_Held	ASSUMED new-record-error-held (corpus PR 2401 BRY CFind_PageRun_EmptyView_Quiet_First: under Page.Run BC reads OnFindRecord once, as the runner does; main refused the raise)

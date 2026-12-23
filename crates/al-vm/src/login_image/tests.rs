@@ -2,8 +2,9 @@
 //! what the login replay check compares (`Session::state_lines`), plus direct asserts where the render cannot see.
 //!
 //! Conditions of the maintainer (al-runner issue 8211), kept in al-testrun `login_replay.rs`, not here: the key holds
-//! content or SHA-256, never a 64-bit digest; the test codeunit stays in the key. The image holds `Session::test_object`
-//! by value, so an image is only ever thawed into a session of the same test codeunit.
+//! content or SHA-256, never a 64-bit digest. The image does not hold `Session::test_object` (a target keeps its own);
+//! the start's key holds the codeunit only when the login read it (ADR-073 amendment 2026-12-19), so an image is thawed
+//! into a session of another test codeunit when the login never read it.
 
 use super::*;
 use crate::{Engine, Instance, Session};
@@ -449,6 +450,20 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(ours.ascending, theirs.ascending);
 }
 
+/// The note on a filter a writer without a reading cell put there (`records/filter_writer.rs`) comes back with the filter.
+#[test]
+fn a_record_keeps_the_note_on_its_filters_writer() {
+    let mut f = fx();
+    f.run("FillTemps");
+    f.run("FilterTemps");
+    record_of(f.get("T1")).borrow_mut().filters.note_unread_writer(|_| true);
+    let mut twin = round_trip(&mut f.session);
+    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
+    let theirs = theirs.borrow();
+    assert!(!theirs.filters.is_empty());
+    assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
+}
+
 fn ref_array(v: Value) -> Rc<RefCell<Vec<Value>>> {
     match v {
         Value::Array(a) => a,
@@ -830,6 +845,19 @@ fn the_render_takes_every_value_the_image_takes() {
         f.run("ReadCollections"),
         outcome(&mut twin, f.keeper, "ReadCollections")
     );
+}
+
+// The starts' caps ask every kept image for its bytes on each session (`login_start.rs` `State::bytes`), so the walk over
+// the nodes is made once: a node added after the first answer does not change it (an image is never changed after it is
+// made; the test plants the node to show the answer is kept).
+#[test]
+fn the_kept_bytes_are_measured_once() {
+    let mut f = fx();
+    f.run("FillTemps");
+    let mut image = image(&mut f.session);
+    let first = image.kept_bytes();
+    image.arena.nodes.push(arena::Node::Array(Vec::new()));
+    assert_eq!(image.kept_bytes(), first);
 }
 
 #[test]
@@ -1722,6 +1750,35 @@ fn a_json_link_to_a_cell_with_another_payload_refuses_the_thaw() {
             .thaw_login_image(&whole)
             .unwrap_or_else(|why| panic!("a {place} link to a JSON cell: {}", why.reason()));
     }
+}
+
+// The check's twin starts from the bytes of the session's data before its login (`LoginBase::portable`), which do not hold
+// the flag "the data is what a test codeunit left": the twin of such a session lacked it, and the check named
+// `field.codeunit_left` as a difference of the round trip and of the replay against the run (BC 29 testlibraries pass).
+#[test]
+fn the_twin_of_a_session_that_starts_from_what_a_codeunit_left_starts_from_it_too() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.codeunit_left = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(twin.starts_from_what_a_codeunit_left());
+}
+
+// The session's data before its login says "a codeunit left it" also while the session runs inside its test codeunit
+// (`Session::data_now`); the twin starts as the session did, with the session's own flag: a session that did not start
+// from what a codeunit left has a twin that did not either (every round trip of the BC 27, 28 and 29 main passes named
+// `field.codeunit_left`).
+#[test]
+fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.in_test_codeunit = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(!twin.starts_from_what_a_codeunit_left());
 }
 
 // A login-created SingleInstance codeunit that holds a declared TestPage no call touched (corpus
