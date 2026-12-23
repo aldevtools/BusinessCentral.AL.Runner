@@ -51,15 +51,17 @@ const VIEW: (Opened, Row) = (Opened::View, Row::Changed);
 const VIEW_EDIT: (Opened, Row) = (Opened::ViewThenEdit, Row::Changed);
 const NEW: (Opened, Row) = (Opened::Edit, Row::New);
 const VIEW_NEW: (Opened, Row) = (Opened::View, Row::New);
+const VIEW_EDIT_NEW: (Opened, Row) = (Opened::ViewThenEdit, Row::New);
 
 /// The page type ("" states none) and the states measured on it, each with a cell of datatypes/testpage/close/LTY67CSLog.Codeunit.al
 /// (corpus PR 2066). The Edit action on the other list types is refused earlier by main.
 const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     // R1_ cells (the Card of codeunit "LT Y67 CS Tests"); B_Card_TableInsertError_SecondClose; Y67CloseSaveError.al:244 pins the Card's existing row.
-    // New() after OpenView: corpus PR 2507 TC_Card_N_N_DLG_NONE_V.
-    ("card", &[EDIT, VIEW, VIEW_EDIT, NEW, VIEW_NEW]),
-    // List_TableModifyError_SecondClose, C_List_ViewMode_*, B_List_*; TC_List_N_I_DLG_SET_V
-    ("list", &[EDIT, VIEW, NEW, VIEW_NEW]),
+    // New() after OpenView: corpus PR 2507 TC_Card_N_N_DLG_NONE_V; after OpenView and Edit: TC_Card_N_I_DLG_SET_VE.
+    ("card", &[EDIT, VIEW, VIEW_EDIT, NEW, VIEW_NEW, VIEW_EDIT_NEW]),
+    // List_TableModifyError_SecondClose, C_List_ViewMode_*, B_List_*; TC_List_N_I_DLG_SET_V; after the Edit action:
+    // TC_List_N_C_DLG_SET_VE, TC_List_N_I_DLG_SET_VE
+    ("list", &[EDIT, VIEW, VIEW_EDIT, NEW, VIEW_NEW, VIEW_EDIT_NEW]),
     // Worksheet_*, B_Worksheet_*
     ("worksheet", &[EDIT, VIEW, NEW]),
     // ListPlus_*, B_ListPlus_*
@@ -74,11 +76,11 @@ const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     ("navigatepage", &[EDIT, VIEW, NEW]),
     // StdDialog_*, B_StdDialog_*
     ("standarddialog", &[EDIT, VIEW, NEW]),
-    // A_Default_*; corpus PR 2507 TC_None_N_C_DLG_SET_V, TC_None_N_I_DLG
-    ("", &[EDIT, VIEW, NEW]),
-    // A_Headline_*
+    // A_Default_*; corpus PR 2507 TC_None_N_C_DLG_SET_V, TC_None_N_I_DLG, TC_None_N_C_DLG_SET_VE
+    ("", &[EDIT, VIEW, VIEW_EDIT, NEW]),
+    // A_Headline_*; the correction after the failed Close: corpus PR 2507 TC_Headline_N_C_DLG_SET_E, _TF_SET_E
     ("headlinepart", &[EDIT]),
-    // A_ConfigDlg_*
+    // A_ConfigDlg_*; corpus PR 2507 TC_ConfigDlg_N_C_DLG_SET_E, _TF_SET_E
     ("configurationdialog", &[EDIT]),
     // A_Prompt_PageModifyError_LeftOpen and _Read: the row New() started is stored by the time of the Close. A temporary
     // source only, the one the probe's PromptDialog reads.
@@ -374,11 +376,12 @@ impl Session {
     }
 
     /// A new row of a Card or List the test opened with OpenView is not inserted when the test moves to its next control:
-    /// the insert is still pending at Close (corpus PR 2507 TC_Card_N_N_DLG_NONE_V, TC_List_N_N_DLG_SET_V).
+    /// the insert is still pending at Close (corpus PR 2507 TC_Card_N_N_DLG_NONE_V, TC_List_N_N_DLG_SET_V). After the Edit
+    /// action it is inserted at that control, as after OpenEdit (TC_Card_N_N_DLG_NONE_VE, TC_List_N_N_DLG_SET_VE).
     pub(super) fn insert_waits_for_close(&self, st: &St) -> bool {
         let (object, by_view) = {
             let s = st.borrow();
-            let by_view = s.opened_by_test && s.opened_in() == PageMode::View && s.draft;
+            let by_view = s.opened_by_test && s.opened_in() == PageMode::View && s.mode == PageMode::View && s.draft;
             (s.object as usize, by_view)
         };
         let waits = by_view
