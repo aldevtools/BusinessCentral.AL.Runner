@@ -207,7 +207,10 @@ codeunit 50205 "LD Stamp Tests"
     let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
     let added = with_data(file.clone(), MORE, "Added");
     assert_eq!(added.outcome, Outcome::Pass);
-    assert_eq!(added.assumptions, vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt]);
+    assert_eq!(
+        added.assumptions,
+        vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt]
+    );
     let loaded = with_data(file, MORE, "Loaded");
     assert!(
         matches!(&loaded.outcome, Outcome::NotRun(why) if why.contains("SystemCreatedAt of a row of LD Row")),

@@ -162,8 +162,16 @@ codeunit 50305 "Database"
 }
 "#;
     // Row holds one set of rows for all companies: the per-database part cannot write a per-company table.
-    let src = source(CHECKED, CHECKED, database).replacen("table 50300 \"Row\" {", "table 50300 \"Row\" { DataPerCompany = false;", 1);
-    passes_marked(&result_of(vec![app("test", &[], src)], vec![al_sema::AppKind::Workspace], "RunOrder"));
+    let src = source(CHECKED, CHECKED, database).replacen(
+        "table 50300 \"Row\" {",
+        "table 50300 \"Row\" { DataPerCompany = false;",
+        1,
+    );
+    passes_marked(&result_of(
+        vec![app("test", &[], src)],
+        vec![al_sema::AppKind::Workspace],
+        "RunOrder",
+    ));
 }
 
 /// Every install session that runs while the app is installed runs its Company Triggers and login subscribers, those of
@@ -257,7 +265,11 @@ fn one_routine(test: &str) -> TestResult {
             files: system,
         },
     ];
-    result_of(apps, vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency], test)
+    result_of(
+        apps,
+        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
+        test,
+    )
 }
 
 /// With one install routine the order of the rows is known: a sort on the stamp says nothing the lead could change.
@@ -292,7 +304,11 @@ fn install_code_before_noon_reads_the_day_of_the_tests() {
         &opts,
     )
     .expect("runs");
-    let r = rt.results().iter().find(|t| t.test == "InstallDay").expect("the test ran");
+    let r = rt
+        .results()
+        .iter()
+        .find(|t| t.test == "InstallDay")
+        .expect("the test ran");
     assert_eq!(r.outcome, Outcome::Pass);
 }
 
