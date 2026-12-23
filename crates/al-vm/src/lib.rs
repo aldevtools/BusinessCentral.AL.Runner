@@ -130,6 +130,7 @@ mod globaltriggers;
 pub mod group1_sessions;
 mod hostvalues;
 mod http;
+mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
@@ -1265,6 +1266,8 @@ pub struct Session {
     pub(crate) test_object: test_object::TestObject,
     /// The `TestHttpRequestPolicy` of the running test codeunit (`None`: the property is absent).
     pub(crate) http_policy: Option<&'static str>,
+    /// The stored answer of the outbound-request prompt (`http_prompt.rs`).
+    pub(crate) http_outbound_answer: Option<http_prompt::StoredAnswer>,
     /// A scratch run (`al-runner serve`'s `execute`): the text of every `Message` raised outside a test
     /// method, in order. `None`: such a call is refused, as BC's behaviour then is not pinned.
     pub(crate) scratch_messages: Option<Vec<String>>,
@@ -1728,6 +1731,7 @@ impl Session {
             permissions: None,
             test_object: Default::default(),
             http_policy: None,
+            http_outbound_answer: None,
             scratch_messages: None,
             tdd_reached: Default::default(),
             global_group1: Default::default(),

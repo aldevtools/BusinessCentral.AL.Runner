@@ -2011,14 +2011,23 @@ pub struct TestHttpRequestState {
     pub request_type: Value,
 }
 
+/// How a request no handler answered ends (`http::failed_connection`, `http::blocked`).
+#[derive(Debug, Clone)]
+pub struct FailedRequest {
+    /// The approval prompt was answered with a block.
+    pub blocked: bool,
+    pub message: String,
+    pub code: String,
+    /// `GetLastErrorText(true)` of the error is measured: it is the text.
+    pub measured_text: bool,
+}
+
 /// What a `TestHttpResponseMessage` holds: what a `[HttpClientHandler]` answers.
 #[derive(Debug, Clone)]
 pub struct TestHttpResponseState {
-    /// The request went out for real (no handler answered it) and failed before any connection
-    /// (`http::failure_without_connection`): the response reads status 0 and keeps nothing of the handler's.
-    pub request_failed: bool,
-    /// The error a failed request leaves as the last error (text, code) when the call's result is used.
-    pub failure: Option<(String, String)>,
+    /// No handler answered the request and it failed or was blocked (`http::answer_failed`): the response keeps nothing
+    /// of the handler's.
+    pub failed: Option<FailedRequest>,
     pub status: i32,
     pub reason: String,
     /// The handler set `ReasonPhrase`; when it did not, BC gives the reason phrase of the status.

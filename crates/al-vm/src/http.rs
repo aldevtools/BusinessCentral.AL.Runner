@@ -9,7 +9,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::http::{fresh_test_response, split_url};
 use al_builtins::native::{HttpOutgoing, Signal, raise, unsupported};
-use al_builtins::value::{LibraryValue, TestHttpRequestState, TestHttpResponseState, Value};
+use al_builtins::value::{FailedRequest, LibraryValue, TestHttpRequestState, TestHttpResponseState, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -93,9 +93,10 @@ impl Session {
                     ),
                     "TestCodeunitUnhandledHttpRequest",
                 ),
-                // The request goes out for real, with no approval prompt (corpus bump 43: corpus:"Test HttpClient" and
-                // corpus:"LT CZ Http Outbound" bind no StrMenuHandler).
-                _ => real_request(&request.url),
+                // The request goes out for real: under no policy property a bound [StrMenuHandler] is asked first
+                // (`http_prompt.rs`).
+                None => self.prompted_request(&request.url),
+                Some(_) => real_request(&request.url, false),
             };
         }
         if !request.url.contains("://") && !matches!(policy, Some("BlockOutboundRequests" | "AllowOutboundFromHandler"))
@@ -160,7 +161,7 @@ impl Session {
                     "NotAllowedHttpClientHandlerFallThrough",
                 );
             }
-            Value::Boolean(true) => return real_request(&request.url),
+            Value::Boolean(true) => return real_request(&request.url, false),
             other => return unsupported(format!("an [HttpClientHandler] that answers {}", other.describe())),
         }
         match resp {
@@ -175,21 +176,23 @@ impl Session {
 }
 
 /// A request that goes out for real: answered only where it fails before any connection
-/// (`al_builtins::http::failure_without_connection`), else refused, since the runtime never opens a connection (ADR-027).
-fn real_request(url: &str) -> Result<TestHttpResponseState, Signal> {
-    match al_builtins::http::failure_without_connection(url) {
-        Some((message, code)) => {
-            let mut failed = fresh_test_response();
-            failed.request_failed = true;
-            failed.failure = Some((message.into(), code.into()));
-            Ok(failed)
-        }
+/// (`al_builtins::http::failed_connection`), else refused, since the runtime never opens a connection (ADR-027).
+pub(crate) fn real_request(url: &str, prompted: bool) -> Result<TestHttpResponseState, Signal> {
+    match al_builtins::http::failed_connection(url, prompted) {
+        Some(failed) => Ok(failed_response(failed)),
         None => unsupported(
             "an outbound HTTP request that a test handler does not answer: the runtime never opens a connection (ADR-027). \
              To run the test, bind an [HttpClientHandler] that answers the request, or set TestHttpRequestPolicy = \
              BlockOutboundRequests on the test codeunit to get BC's error for it",
         ),
     }
+}
+
+/// The state of a request no handler answered that ends as `failed`.
+pub(crate) fn failed_response(failed: FailedRequest) -> TestHttpResponseState {
+    let mut state = fresh_test_response();
+    state.failed = Some(failed);
+    state
 }
 
 /// A response whose handler set a status but no `ReasonPhrase` gets the status's reason phrase: 200 keeps "OK"
