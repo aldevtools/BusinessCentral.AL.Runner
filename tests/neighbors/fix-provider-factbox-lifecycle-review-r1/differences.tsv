@@ -19,3 +19,4 @@ TK G6::R_CardFB_Modal	ASSUMED provider-chain-read-only-part-new-record,provider-
 TK G6::R_DocFB_EditGoTo	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
 TK G6::R_DocXC_Run	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
 TK G6::R_LPXC_EditLand	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
+TK G2::Z_FB_CP_RO_none	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515, corpus PR 2546) main refused this shape; the head answers it and misses lnew(0) and lr(0) of the CardPart Provider in the trigger log, issue 11177
