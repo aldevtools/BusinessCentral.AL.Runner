@@ -91,6 +91,18 @@ codeunit 50100 "N Call Stack Mark"
         Check(Target.Content.Length(), 6);
     end;
 
+    // Content replaced by other content is no call stack text any more.
+    [Test]
+    procedure CallStack_ThenOverwrittenByBinary()
+    var
+        Log: Record "N Log" temporary;
+    begin
+        Written(Log, TextEncoding::MSDos);
+        Clear(Log.Content);
+        Binary(Log, 1, 2, 239, 183, 144, 3);
+        Check(Log.Content.Length(), 6);
+    end;
+
     // A call stack text stays refused on every route that carries its bytes.
     [Test]
     procedure CallStack_BlobLength()
@@ -215,18 +227,6 @@ codeunit 50100 "N Call Stack Mark"
         Target.Content.CreateOutStream(OutStr);
         OutStr.WriteText(All);
         Refused(Target.Content.Length());
-    end;
-
-    // Content replaced by other content is no call stack text any more.
-    [Test]
-    procedure CallStack_ThenOverwrittenByBinary()
-    var
-        Log: Record "N Log" temporary;
-    begin
-        Written(Log, TextEncoding::MSDos);
-        Clear(Log.Content);
-        Binary(Log, 1, 2, 239, 183, 144, 3);
-        Check(Log.Content.Length(), 6);
     end;
 
     local procedure Binary(var Log: Record "N Log" temporary; A: Byte; B: Byte; C: Byte)
