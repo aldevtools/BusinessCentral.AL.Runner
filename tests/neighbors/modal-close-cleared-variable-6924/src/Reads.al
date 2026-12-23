@@ -407,6 +407,7 @@ page 70505 "CR Reader"
     procedure RecAsc(): Boolean begin exit(Rec.Ascending()); end;
     procedure RecMark(): Boolean begin exit(Rec.Mark()); end;
     procedure RecWritten(): Integer begin Rec."No." := 3; exit(Rec."No."); end;
+    procedure RecFilters(): Text begin exit('[' + Format(Rec."No.") + '] [' + Rec.GetFilters() + ']'); end;
     procedure RecPassed(): Integer var R: Record "CR Row"; begin R := Rec; exit(R."No."); end;
 }
 
@@ -448,6 +449,16 @@ page 70507 "CR Temp"
     procedure Asc(): Boolean begin exit(Rec.Ascending()); end;
     procedure Marked(): Integer begin Rec.MarkedOnly(true); exit(Rec.Count()); end;
     procedure No(): Integer begin exit(Rec."No."); end;
+}
+
+page 70508 "CR Viewed"
+{
+    PageType = Card;
+    SourceTable = "CR Row";
+    SourceTableView = where("No." = filter(0 ..));
+    layout { area(Content) { group(Gr) { field(No; Rec."No.") { ApplicationArea = All; } } } }
+
+    procedure RecFilters(): Text begin exit('[' + Format(Rec."No.") + '] [' + Rec.GetFilters() + ']'); end;
 }
 
 codeunit 70503 "CR Close Tests"
@@ -655,6 +666,32 @@ codeunit 70503 "CR Close Tests"
 
     [ModalPageHandler]
     procedure TempH(var TP: TestPage "CR Temp")
+    begin
+        TP.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseH')]
+    procedure Closed_Rec_Filters()
+    var
+        P: Page "CR Reader";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual('[0] []', P.RecFilters(), 'Closed_Rec_Filters');
+    end;
+
+    [Test]
+    [HandlerFunctions('ViewedH')]
+    procedure Viewed_Rec_Filters()
+    var
+        P: Page "CR Viewed";
+    begin
+        asserterror P.RunModal();
+        Assert.AreEqual('[0] []', P.RecFilters(), 'Viewed_Rec_Filters');
+    end;
+
+    [ModalPageHandler]
+    procedure ViewedH(var TP: TestPage "CR Viewed")
     begin
         TP.Close();
     end;

@@ -32,3 +32,5 @@ CR Close Tests::Temp_CurrentKey	ASSUMED modal-handler-error-close-outside-lookup
 CR Close Tests::Temp_Field_Only	ASSUMED modal-handler-error-close-outside-lookup
 CR Close Tests::Temp_FindFirst	ASSUMED modal-handler-error-close-outside-lookup
 CR Close Tests::Temp_Mark	ASSUMED modal-handler-error-close-outside-lookup
+CR Close Tests::Closed_Rec_Filters	PINNED corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses
+CR Close Tests::Viewed_Rec_Filters	ASSUMED modal-handler-error-close-outside-lookup

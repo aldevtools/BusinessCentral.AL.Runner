@@ -129,7 +129,8 @@ impl Session {
 
     /// `P.Proc()` of routine `routine` of `object`: a routine that names no global but `CurrPage` and calls on nothing reads
     /// nothing the clear changed; the settings it reads through `CurrPage` pass [`Self::note_cleared_read`] themselves. Where
-    /// the blank `Rec` is pinned ([`Self::blank_rec_after_close_in_handler`]), reading its field values is that too.
+    /// the blank `Rec` is pinned ([`Self::blank_rec_after_close_in_handler`]), reading its field values is that too, and so
+    /// is `Rec.GetFilters()` on a page without `SourceTableView`, whose blank `Rec` has no filter.
     pub(crate) fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
         if !st.borrow().cleared_by_error {
             return;
@@ -144,7 +145,13 @@ impl Session {
         };
         let own = object == st.borrow().object as usize;
         let body = self.engine.program.objects[object].routines[routine].body.stmts();
-        let read = own.then(|| globals_mentioned(body, pinned_rec)).flatten();
+        let properties = &self.engine.program.objects[object].properties;
+        let viewed = properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"));
+        let read = own
+            .then(|| globals_mentioned(body, pinned_rec, pinned_rec.filter(|_| !viewed)))
+            .flatten();
         if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page)) {
             self.note_cleared_read(st);
         }
@@ -463,9 +470,16 @@ impl Session {
 }
 
 /// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on. For the record global
-/// `fields_of` a read of a field's value is no mention, and an assignment into it is one.
-fn globals_mentioned(body: &[al_ir::Stmt], fields_of: Option<usize>) -> Option<std::collections::BTreeSet<usize>> {
-    use al_ir::{Expr, Place};
+/// `fields_of` a read of a field's value is no mention, and an assignment into it is one. `GetFilters()` of the record
+/// global `filters_of` is no mention.
+fn globals_mentioned(
+    body: &[al_ir::Stmt],
+    fields_of: Option<usize>,
+    filters_of: Option<usize>,
+) -> Option<std::collections::BTreeSet<usize>> {
+    use al_builtins::builtin_id::BuiltinId;
+    use al_ir::{Arg, Expr, Place};
+    const GET_FILTERS: BuiltinId = BuiltinId::must("Record.GetFilters#1");
     fn root(p: &Place) -> Option<Option<usize>> {
         match p {
             Place::Local(_) => Some(None),
@@ -488,6 +502,10 @@ fn globals_mentioned(body: &[al_ir::Stmt], fields_of: Option<usize>) -> Option<s
         match e {
             Expr::Load(Place::Field(inner, _)) if matches!(**inner, Place::Global(n) if Some(n) == fields_of) => {}
             Expr::Load(p) => note(p),
+            Expr::Builtin { id, receiver, args, .. }
+                if *id == GET_FILTERS
+                    && args.is_empty()
+                    && matches!(receiver.as_deref(), Some(Arg::Ref(Place::Global(n))) if Some(*n) == filters_of) => {}
             Expr::Call { .. } | Expr::InterfaceCall { .. } | Expr::ThisInstance | Expr::BaseInstance => calls = true,
             _ => al_ir::types::expr_refs(e, &mut note),
         }
