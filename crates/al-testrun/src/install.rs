@@ -390,6 +390,7 @@ pub fn facts_of(
             }
         }
     }
+    crate::install_created::refuse_company_open_tables(lowered, events, &mut out);
     out
 }
 
@@ -1425,10 +1426,7 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
 /// The login events of the installed apps under test, as raised in a company where the dependency apps' Company Triggers
 /// subscribers do not run: each event with the subscribers of the apps installed so far, in the order BC raises them.
 fn installed_login_events(lowered: &Lowered, session: &Session) -> Vec<crate::login::OwnEvent> {
-    let mut events = crate::login::own_events(lowered, &session.engine.events);
-    // The two events the pin measures in the install session; the registration events are Microsoft's checklist code's
-    // (`login::RAISE_ONLY`, assisted setup) and are not raised here.
-    events.retain(|e| matches!(e.event, crate::login::INITIALIZATION | "onafterlogin"));
+    let mut events = crate::login::install_events(lowered, &session.engine.events);
     for e in &mut events {
         e.subscribers.retain(|&(o, _)| installed_now(lowered, session, o));
     }

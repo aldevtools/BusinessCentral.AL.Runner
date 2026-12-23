@@ -1,8 +1,8 @@
 //! `InstallFacts::created_at`: whether a test may read SystemCreatedAt of the install rows of an app with two or more install
-//! routines in one part (assumption `install-row-created-at`). Entry: [`add`].
+//! routines in one part (assumption `install-row-created-at`). Entries: [`add`], then [`refuse_company_open_tables`].
 
 use crate::baseline::other_inserts;
-use crate::install::{Closure, Order, label, order_of};
+use crate::install::{Closure, Order, closure, company_open_subscribers, label, order_of};
 use al_sema::lower::Lowered;
 use al_vm::InstallFacts;
 
@@ -48,6 +48,27 @@ pub(crate) fn add(
                 (_, Err(_)) => {}
                 (Some(why), fact) => *fact = Err(why),
                 (None, Ok(ids)) => ids.extend(&assumed),
+            }
+        }
+    }
+}
+
+/// Refuses every table a Company Triggers or login subscriber of an app under test writes. The install session of every
+/// app installed later runs those subscribers too, so the table can hold rows of several install sessions, and which apps
+/// are installed later is a fact of the environment (issue 11009:
+/// corpus-pr2395:"LT IC Install CCT Tests"/InstallSession_CanCreateTask_InSubscribers reads rows of one session).
+pub(crate) fn refuse_company_open_tables(lowered: &Lowered, events: &al_vm::events::Registry, out: &mut InstallFacts) {
+    let opens = company_open_subscribers(lowered, events, |o| !lowered.dependency[o]);
+    let logins = crate::login::install_events(lowered, events)
+        .into_iter()
+        .flat_map(|e| e.subscribers);
+    for (o, r) in opens.into_iter().chain(logins) {
+        for t in closure(lowered, o, r).written {
+            if let Some(fact @ Ok(_)) = out.created_at.get_mut(&(t as usize)) {
+                *fact = Err(format!(
+                    "{} writes it whenever a company opens, so other install sessions can have added rows (issue 11009)",
+                    label(lowered, o, r)
+                ));
             }
         }
     }

@@ -13,7 +13,12 @@ const CHECKED: &str = "if R.Insert() then;";
 /// The result of `test` of an app with table Row, two install codeunits whose OnInstallAppPerCompany adds one row each (keys 1
 /// and 2) with the statements `first` and `second`, and the objects `more`.
 fn with(first: &str, second: &str, more: &str, test: &str) -> TestResult {
-    let src = format!(
+    let src = source(first, second, more);
+    result_of(vec![app("test", &[], src)], vec![al_sema::AppKind::Workspace], test)
+}
+
+fn source(first: &str, second: &str, more: &str) -> String {
+    format!(
         r#"
 table 50300 "Row" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Login; DateTime) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
 table 50306 "Source" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
@@ -51,8 +56,7 @@ codeunit 50310 "Clock Tests"
     [Test] procedure Version() var A: Record "Row"; begin A.Get(1); if A.SystemRowVersion = 0 then Error('none'); end;
 }}
 "#
-    );
-    result_of(vec![app("test", &[], src)], vec![al_sema::AppKind::Workspace], test)
+    )
 }
 
 fn passes_marked(r: &TestResult) {
@@ -146,4 +150,55 @@ codeunit 50305 "Database"
 }
 "#;
     refused(&with(CHECKED, CHECKED, database, "RunOrder"), "SystemCreatedAt");
+}
+
+/// Every install session that runs while the app is installed runs its Company Triggers and login subscribers, those of
+/// later apps included, so such a table can hold rows of other sessions (issue 11009:
+/// corpus-pr2395:"LT IC Install CCT Tests"/InstallSession_CanCreateTask_InSubscribers).
+#[test]
+fn created_at_stays_refused_for_a_table_a_company_open_or_login_subscriber_writes() {
+    let system = r#"
+codeunit 150 "System Initialization"
+{
+    [IntegrationEvent(false, false)] procedure OnAfterInitialization() begin end;
+    [IntegrationEvent(false, false)] procedure OnAfterLogin() begin end;
+}
+codeunit 151 "System Initialization Impl."
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure Opened() var S: Codeunit "System Initialization"; begin S.OnAfterInitialization(); end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Completed() var S: Codeunit "System Initialization"; begin S.OnAfterLogin(); end;
+}
+"#;
+    for (publisher, event) in [
+        ("Company Triggers", "OnCompanyOpen"),
+        ("Company Triggers", "OnCompanyOpenCompleted"),
+        ("System Initialization", "OnAfterInitialization"),
+        ("System Initialization", "OnAfterLogin"),
+    ] {
+        let opens = |table: &str| {
+            format!(
+                r#"
+codeunit 50308 "Opens"
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"{publisher}", '{event}', '', false, false)]
+    local procedure Opened() var R: Record "{table}"; begin R.Id := 5; if R.Insert() then; end;
+}}
+"#
+            )
+        };
+        let run = |table: &str| {
+            result_of(
+                vec![
+                    app("system", &[], system.into()),
+                    app("test", &["system"], source(CHECKED, CHECKED, &opens(table))),
+                ],
+                vec![al_sema::AppKind::Dependency, al_sema::AppKind::Workspace],
+                "RunOrder",
+            )
+        };
+        refused(&run("Row"), "SystemCreatedAt");
+        passes_marked(&run("Source"));
+    }
 }
