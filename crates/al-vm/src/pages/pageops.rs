@@ -1278,10 +1278,7 @@ impl Session {
             // `Close()` of a Page variable whose modal page closed: after its handler failed (corpus:"LT Closed Close Tests"/Close_AfterModalClosed
             // Close_AfterModalClosed) and after it closed with OK (corpus:"LT P82 Page Var"/AfterRunModal_Members).
             // So does `CurrPage.Close()` in OnOpenPage of a Card over no table opened with OpenEdit (`no_source_close_in_open_ignored`).
-            PageMethod::Close if method.recv() == PageRecv::Page && self.close_does_nothing(st) => {
-                self.ask_registered_form(st)?;
-                Ok(Value::Null)
-            }
+            PageMethod::Close if method.recv() == PageRecv::Page && self.close_does_nothing(st) => self.ask_held(st),
             // In a Page-typed PageHandler of Page.Run the handler's Close does nothing: no trigger, and the handler goes on
             // (corpus:"LT Y17 PH Tests"/PageTypedHandler_RunWithRecord_Close `handler;closed;`).
             PageMethod::Close

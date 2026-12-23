@@ -1,5 +1,6 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
+use crate::pages::platform_close::action_value;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -342,14 +343,6 @@ impl Session {
         }
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == action)
-            .unwrap_or(0) as i32;
         // The parts are asked first, with the action None; the host's own OnQueryClosePage follows
         // (corpus:"Probe Part Close Link":
         // Parts_CloseTriggers_AllPartsQueryClose_ThenHost_ThenPartsClose_ThenHost).
@@ -382,15 +375,11 @@ impl Session {
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
         self.no_source_host_part_close_order(st, &mut open_parts)?;
-        let none_ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == "None")
-            .unwrap_or(0) as i32;
         for part in &open_parts {
             if !part.borrow().parts.is_empty() {
                 return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
             }
-            let answer = match self.query_close_answer(part, vec![Value::Option(none_ordinal, members.clone())]) {
+            let answer = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(_)) => {
                     return unsupported("an error in a part's OnQueryClosePage (not pinned)");
                 }
@@ -425,7 +414,7 @@ impl Session {
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
         // (corpus:"QCE Query Close Error Tests").
-        let veto = match self.query_close_answer(st, vec![Value::Option(ordinal, members)]) {
+        let veto = match self.query_close_answer(st, vec![action_value(action)]) {
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
                 if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {

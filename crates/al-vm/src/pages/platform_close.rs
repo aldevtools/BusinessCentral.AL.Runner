@@ -1,7 +1,7 @@
 //! The close the platform asks of a page its handler left open (`answer_page`), a `TestPage.Close()` in a modal handler,
 //! and what a Page variable is after either. Owns `PageState::variable_form`. Entry points: `close_page_left_open` and
 //! `closed_in_modal_handler` (by `answer_page`), `raise_registered_form` and `end_variable_run` (by `run_page_var`),
-//! `ask_registered_form` (by `Clear` and `Close()`), `take_released_form` (by the next use).
+//! `ask_held` (by `Clear` and `Close()`), `take_released_form` (by the next use).
 //!
 //! Measured in corpus PR 2634 (pages/refused-close-matrix) and 2412 (pages/dialog-close-refused/DialogCloseRefused.al), for
 //! pages without parts; what those do not pin runs under the assumption `dialog-close-refused`.
@@ -11,7 +11,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// The argument of a close trigger asked with `action`.
-pub(super) fn action_value(action: &str) -> Value {
+pub(in crate::pages) fn action_value(action: &str) -> Value {
     let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
         .iter()
         .map(|m| m.to_string())
@@ -41,7 +41,10 @@ impl Session {
     /// Pages with parts are not in the matrix: every rule here keeps main's answer for them.
     fn without_parts(&self, st: &St) -> bool {
         let engine = self.engine();
-        page_of(&engine, st).controls.iter().all(|c| c.kind != ir::ControlKind::Part)
+        page_of(&engine, st)
+            .controls
+            .iter()
+            .all(|c| c.kind != ir::ControlKind::Part)
     }
 
     /// The form of `st` is gone: the next use of the variable makes a new one, with blank variables, and runs OnInit.
@@ -60,7 +63,10 @@ impl Session {
         }
         self.release_page_variable(st);
         assume(Assumption::DialogCloseRefused);
-        Err(error_code("A page with the identical handle has previously been registered.", "InvalidFormHandle"))
+        Err(error_code(
+            "A page with the identical handle has previously been registered.",
+            "InvalidFormHandle",
+        ))
     }
 
     /// End of a Page variable's `Run()` that returned Ok (`run_page_var`, `if variable_run`). No instance: a Trap() took it, or a
@@ -96,13 +102,12 @@ impl Session {
     }
 
     /// Clear(P) and P.Close() of a registered form ask OnQueryClosePage once more; its answer changes nothing.
-    pub(crate) fn ask_registered_form(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().variable_form != VariableForm::Registered {
-            return Ok(());
+    pub(crate) fn ask_held(&mut self, st: &St) -> Result<Value, Signal> {
+        if st.borrow().variable_form == VariableForm::Registered {
+            let action = action_value(self.unattended_action(st));
+            self.query_close_answer(st, vec![action])?;
         }
-        let action = action_value(self.unattended_action(st));
-        self.query_close_answer(st, vec![action])?;
-        Ok(())
+        Ok(Value::Null)
     }
 
     pub(super) fn close_page_left_open(&mut self, st: &St, modal: bool) -> Result<(), Signal> {
@@ -115,7 +120,10 @@ impl Session {
             let s = st.borrow();
             (s.lookup, s.object as usize)
         };
-        if !modal && lookup && self.engine.object_facts[object].page_type_lower() == "standarddialog" && self.without_parts(st)
+        if !modal
+            && lookup
+            && self.engine.object_facts[object].page_type_lower() == "standarddialog"
+            && self.without_parts(st)
         {
             assume(Assumption::DialogCloseRefused);
             a = "LookupCancel";

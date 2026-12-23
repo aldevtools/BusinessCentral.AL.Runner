@@ -185,15 +185,7 @@ impl Session {
                 method.method().name()
             ));
         }
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == veto.action)
-            .unwrap_or(0) as i32;
-        match self.query_close_answer(page, vec![Value::Option(ordinal, members)]) {
+        match self.query_close_answer(page, vec![crate::pages::platform_close::action_value(&veto.action)]) {
             Ok(Some(false)) => {
                 if veto.kind == TriggerKind::AfterGetCurrRecord {
                     self.pages.open_vetoed.push(Rc::downgrade(page));
