@@ -427,6 +427,12 @@ impl LiveCall {
         x
     }
 
+    /// The call is a row of a `DeleteAll(true)` that runs through the live cursor, on a version where a `Clear(xRec)` in
+    /// one of its triggers lets the statement go on (`goes_on` true) or ends it after that row (`goes_on` false).
+    fn cursor_row_clear(&self, goes_on: bool) -> bool {
+        (self.statement, self.cursor_row, self.clear_goes_on) == (false, true, goes_on)
+    }
+
     /// In a row of a `DeleteAll(true)` that runs through the live cursor `rec`, the xRec shares the caller's view: a
     /// trigger that returns with xRec `x` holding no filter (`Clear(xRec)`), its view else as `before`, leaves the
     /// cursor without its filters, so the statement goes on to the rows after the filtered ones; the row's later
@@ -435,7 +441,7 @@ impl LiveCall {
     /// keep the filters, end at K1, `C_S5_EBD_3`, `_4`, `_8`). Measured so on two majors; where the statement ends after that
     /// row instead (`clear_goes_on`), this answers false and the caller keeps main's refusal.
     fn row_view_cleared(&self, rec: &Rec, x: &RecordState, before: &XrecView) -> bool {
-        let no_filter = (self.statement, self.cursor_row, self.clear_goes_on) == (false, true, true)
+        let no_filter = self.cursor_row_clear(true)
             && x.filters.is_empty()
             && XrecView::of(x).same_beside_filters(before);
         if !no_filter || self.xfilters.is_empty() {
@@ -1352,6 +1358,10 @@ impl Session {
                 assume(Assumption::XrecCopyAtCall);
                 true
             }
+            // Where the statement ends after the row whose trigger cleared its xRec (`LiveCall::cursor_row_clear`), the
+            // extension's triggers keep main's refusal of the `Clear`, the one after the row's last event included
+            // (al-runner PR 11106 neighbor cells `C_S5_EAD_5`, `C_S6_EAD_5`: no later trigger reads `LiveCall::changed`).
+            RecordOp::Clear if in_extension && self.innermost_call(table, |c| c.cursor_row_clear(false)) == Some(true) => false,
             RecordOp::Get
             | RecordOp::Init
             | RecordOp::Clear
@@ -1377,6 +1387,11 @@ impl Session {
         self.record_op_unflagged(method, rec, args)
     }
 
+    /// `read` of the innermost measured call on `table` that still runs.
+    fn innermost_call<T>(&self, table: usize, read: impl Fn(&LiveCall) -> T) -> Option<T> {
+        (self.insert_delete_calls.borrow().iter().rev()).find(|c| c.table == table).map(|c| read(c))
+    }
+
     /// A `Modify` through the call's xRec `x` (or a copy of it) that keeps main's refusal:
     /// - in an `Insert(true)` statement whose xRec holds another row version than the inserted row: BC raises
     ///   DB:RecordChanged at the Modify (al-runner PR 11106 review round 2, cells `C_S3_EAI_13`, `_14`; with the row's own
@@ -1388,10 +1403,7 @@ impl Session {
     /// no row is stored it raises DB:RecordNotFound (`C_S1_EAD_13`, `C_S3_EBI_13`).
     fn xrec_modify_before_version_compare(&mut self, x: &Rec) -> Result<bool, Signal> {
         let table = x.borrow().table as usize;
-        let call = (self.insert_delete_calls.borrow().iter().rev())
-            .find(|c| c.table == table)
-            .map(|c| (c.statement, c.kind));
-        let Some((statement, kind)) = call else {
+        let Some((statement, kind)) = self.innermost_call(table, |c| (c.statement, c.kind)) else {
             return Ok(false);
         };
         if statement && matches!(kind, CallKind::Delete) {
