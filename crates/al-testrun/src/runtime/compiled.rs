@@ -479,12 +479,16 @@ pub struct NarrowInput<'a> {
     pub program: &'a al_ir::Program,
     /// The lowering `program` is part of: its call graph and why routines are refused (static selection).
     pub lowered: &'a Lowered,
+    /// The engine built from `program`.
+    pub engine: &'a al_vm::Engine,
     /// Per app of the program: its index as the caller gave it.
     pub order: &'a [usize],
     /// The test codeunits the run would run (caller's app index, codeunit id); `None`: all.
     pub only: Option<&'a [(usize, u32)]>,
     /// What the install baseline raised and touched (`impact_trace::keys`); `None`: it did not run.
     pub baseline: Option<&'a [String]>,
+    /// The workspace objects the install baseline entered (`affected::entered_keys`); empty: it did not run.
+    pub baseline_entered: &'a [String],
 }
 
 /// The test codeunits to run instead, as (caller's app index, codeunit id); `None` keeps the selection.

@@ -48,6 +48,8 @@ pub struct BaselineRun {
     pub restored: Vec<al_data::memory::RestoredChange>,
     /// With [`run_traced`]: what the install code raised and touched (`impact_trace::keys`).
     pub trace: Option<Vec<String>>,
+    /// With [`run_traced`]: the workspace objects the install code entered (`affected::entered_keys`).
+    pub entered: Vec<String>,
     /// The recorded runs of the login code over this baseline (`install::login_work_date`), kept in its file of the
     /// compile cache so that a later run replays them instead of running the code again.
     pub login: Vec<LoginRecord>,
@@ -57,6 +59,14 @@ pub struct BaselineRun {
     /// The install code read a resource file (`Engine::resources_read`, set while it ran): an entry with resource files of
     /// its own is then not run, whether this baseline ran for the request or was kept (al-runner issues 5635, 8206).
     pub read_resources: bool,
+}
+
+/// The baseline of `run` with its trace and the workspace objects its install code entered.
+pub(crate) fn parts(run: Option<BaselineRun>) -> (Option<Baseline>, Option<Vec<String>>, Vec<String>) {
+    match run {
+        Some(run) => (Some(run.baseline), run.trace, run.entered),
+        None => (None, None, Vec::new()),
+    }
 }
 
 /// One recorded run of the login code that sets WorkDate when a test session opens the company
@@ -491,7 +501,11 @@ pub fn run_traced_halting(
         ));
     }
     let restored = session.restored_changes();
-    let trace = trace.then(|| crate::impact_trace::keys(&lowered.program, &session.take_impact_trace()));
+    let traced = trace.then(|| session.take_impact_trace());
+    let entered = traced.as_ref().map_or_else(Vec::new, |t| {
+        crate::affected::entered_keys(&lowered.program, t, &lowered.dependency)
+    });
+    let trace = traced.map(|t| crate::impact_trace::keys(&lowered.program, &t));
     session.set_install_scope(false);
     let mut baseline = session.capture_baseline();
     baseline.workspace_installs = Some(workspace_installs);
@@ -507,6 +521,7 @@ pub fn run_traced_halting(
         total: roots.len(),
         restored,
         trace,
+        entered,
         login: Vec::new(),
         company_triggers_marks,
         read_resources: session.engine.resources_read.load(std::sync::atomic::Ordering::Relaxed),

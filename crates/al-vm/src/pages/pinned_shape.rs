@@ -99,9 +99,9 @@ pub struct PinnedEnd {
     pub part_moves: bool,
     pub no_writes: bool,
     pub next: NextEnd,
-    /// `Close` of the page is let through.
+    /// `Close` of the page is let through; with `part_steps`, after calls that are the start of one of its lists.
     pub close: bool,
-    /// `OK()` of the page is let through; then only one `Invoke` (of that action) is.
+    /// `OK()` of the page is let through, with `part_steps` as `close`; then only one `Invoke` (of that action) is.
     pub ok: bool,
     /// `P.Filter.GetFilter` and the page's `First`, `Next` and `GoToKey` are let through, any number of times (the walks of a
     /// scenario that reads the rows back).
@@ -226,9 +226,11 @@ pub(super) struct PinnedPart<'a> {
     pub sibling_parts: bool,
     /// The test's own filter (filter group 0) may be set on the part, next to the link's.
     pub user_filter: bool,
-    /// The host and the part are each over a temporary source: both may declare SourceTableTemporary, and both Recs are
-    /// temporary. Else the part's Rec is a stored table and the host declares only plain properties.
-    pub temporary: bool,
+    /// The host is over a temporary source: it declares SourceTableTemporary and its Rec is temporary. Else it declares only
+    /// plain properties.
+    pub host_temporary: bool,
+    /// The part's Rec is temporary. Else it is a stored table.
+    pub part_temporary: bool,
 }
 
 /// Properties that run nothing and change no read.
@@ -269,6 +271,11 @@ impl Session {
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         let (root, part) = Self::tree_root(st);
+        // A marked log refuses a call on the served part that does more than read. The host's calls run no part code, but
+        // for a Close or OK that reads the part, refused there (`unlinked_parts_read_at_end`).
+        if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
+            self.refuse_marked_since_open(&root)?;
+        }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
         };
@@ -276,7 +283,7 @@ impl Session {
             return unsupported(end.reason);
         }
         let let_through = match call {
-            // Not a call of the test client (`note_test_call`).
+            // No call to the refusals (`note_test_call`): page code's own, or the order read on a served host.
             None => true,
             // A call on a part that only reads is let through also once the calls no longer tell what the part shows (a
             // write to the store between two calls): a property read, and a value read of a part over a temporary table,
@@ -291,11 +298,15 @@ impl Session {
             // also once the calls no longer tell what the parts show.
             Some(c) if part.is_none() && !end.part_steps.is_empty() && Self::call_only_reads(c) => true,
             Some(_) if part.is_none() && !end.part_steps.is_empty() && Self::host_call_measured(&root, &end) => true,
-            Some(TestCall::Page(PageMethod::Close)) => end.close && part.is_none(),
+            Some(TestCall::Page(PageMethod::Close)) => {
+                end.close && part.is_none() && Self::ends_measured_steps(&root, &end)
+            }
             Some(TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew)) => {
                 end.reopen && part.is_none() && !root.borrow().open
             }
-            Some(TestCall::Page(PageMethod::OK)) if end.ok && part.is_none() => {
+            Some(TestCall::Page(PageMethod::OK))
+                if end.ok && part.is_none() && Self::ends_measured_steps(&root, &end) =>
+            {
                 root.borrow_mut().pinned_end = Some(PinnedEnd {
                     reopen: end.reopen,
                     ..PinnedEnd::after_ok(end.reason)
@@ -357,6 +368,27 @@ impl Session {
         measured
     }
 
+    /// Whether the test's Close or OK on `host`, the running call, ends calls `end.part_steps` measures: as one of its parts
+    /// sees them, the calls before it are the start of one of the lists. With no lists, any calls.
+    fn ends_measured_steps(host: &St, end: &PinnedEnd) -> bool {
+        if end.part_steps.is_empty() {
+            return true;
+        }
+        let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
+        let measured = parts.iter().any(|p| {
+            Self::part_steps_past_reads(p).is_some_and(|steps| {
+                steps
+                    .split_last()
+                    .is_some_and(|(_, before)| end.part_steps.iter().any(|measured| measured.starts_with(before)))
+            })
+        });
+        // The Close or OK takes a step: it runs under the steps' assumption, as a call of the lists does (`steps_measured`).
+        if measured && let Some(a) = end.steps_assumption {
+            al_builtins::assumptions::assume(a);
+        }
+        measured
+    }
+
     /// Whether the test's call on `host` itself is let through by `end.part_steps`, as one of its parts sees it.
     fn host_call_measured(host: &St, end: &PinnedEnd) -> bool {
         let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
@@ -375,13 +407,15 @@ impl Session {
         Some(steps)
     }
 
-    /// Whether test call `call` only reads the page, a control or the filter (`method_only_reads`), or is the page's `Filter`,
-    /// which only hands the filter out.
+    /// Whether test call `call` only reads the page or a control (`method_only_reads`) or the filter (`filter_read`), or is
+    /// the page's `Filter`, which only hands the filter out.
     fn call_only_reads(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(PageMethod::Filter) => true,
-            TestCall::Page(m) | TestCall::Other(m) => m != PageMethod::Value && Self::method_only_reads(m),
+            TestCall::Page(m) | TestCall::Other(m) => {
+                m != PageMethod::Value && (Self::method_only_reads(m) || Self::filter_read(m))
+            }
             TestCall::Write(_) => false,
         }
     }
@@ -419,6 +453,10 @@ impl Session {
             return None;
         }
         let m = method.method();
+        // Reading the filter's order runs no page code: after a served open on no row it is no call to the refusals.
+        if m == PageMethod::Ascending && args == 0 && Self::after_served_open(&Self::tree_root(st).0) {
+            return None;
+        }
         let call = match (control, m) {
             (None, _) => TestCall::Page(m),
             (Some(_), PageMethod::Value) if args == 0 => TestCall::Read,
@@ -611,9 +649,9 @@ impl Session {
     /// - the part control: a SubPageLink of `field(..)` entries only, on the leading fields of the part's primary key in
     ///   their order (none at all with `pin.unlinked`), no Provider, and a SubPageView that only sorts (no `where`; with
     ///   `pin.view_filter` any); the part's own SourceTableView only sorts;
-    /// - the part's Rec: a stored table (with `pin.temporary` a temporary one, and so is the host's), no marks, and no filter
-    ///   in any filter group but the link's on the link's fields (with `pin.view_filter` on any field, with `pin.user_filter`
-    ///   also the test's own, filter group 0).
+    /// - the part's Rec: a stored table (with `pin.part_temporary` a temporary one), no marks, and no filter in any filter
+    ///   group but the link's on the link's fields (with `pin.view_filter` on any field, with `pin.user_filter` also the
+    ///   test's own, filter group 0).
     pub(super) fn part_pages_are(&self, part: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let (host, Some(idx)) = Self::tree_root(part) else {
             return Ok(false);
@@ -628,10 +666,14 @@ impl Session {
             |p: &St, triggers: &[&str], properties: &[&str]| self.page_declares_within(p, triggers, properties);
         let plain_field = |c: &ir::Control| matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty();
         let host_page = page_of(&engine, &host);
-        let host_properties: &[&str] = if pin.temporary { &["sourcetabletemporary"] } else { &[] };
+        let host_properties: &[&str] = if pin.host_temporary {
+            &["sourcetabletemporary"]
+        } else {
+            &[]
+        };
         let host_ok = page_type(&host) == Some(pin.host_type.clone())
             && declares_within(&host, pin.host_triggers, host_properties)
-            && (!pin.temporary || (self.has_source(&host) && self.page_rec(&host).borrow().temporary))
+            && (!pin.host_temporary || (self.has_source(&host) && self.page_rec(&host).borrow().temporary))
             && host_page.controls.iter().enumerate().all(|(i, c)| match c.kind {
                 ir::ControlKind::Group => true,
                 ir::ControlKind::Field => plain_field(c),
@@ -706,7 +748,7 @@ impl Session {
                     .map(|(_, v)| v.as_str()),
             );
         let r = rec.borrow();
-        let rec_ok = r.temporary == pin.temporary
+        let rec_ok = r.temporary == pin.part_temporary
             && !r.marked_only
             && r.filters.iter().all(|f| {
                 (f.group == super::parts::LINK_GROUP && (pin.view_filter || link_fields.contains(&f.field)))
