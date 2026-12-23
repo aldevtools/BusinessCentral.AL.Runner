@@ -1601,14 +1601,14 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure NoTableTable() var F: Record "Field"; begin F.Get(50001, 2); if F.RelationTableNo = 0 then; end;
   [Test] procedure NoTableField() var F: Record "Field"; begin F.Get(50001, 2); if F.RelationFieldNo = 0 then; end;
   [Test] procedure NoFieldTable() var F: Record "Field"; begin F.Get(50001, 3); if F.RelationTableNo = 0 then; end;
-  [Test] procedure NoFieldField() var F: Record "Field"; begin F.Get(50001, 3); F.SetRange(RelationFieldNo, 0); if F.FindFirst() then; end; }"#;
+  [Test] procedure NoFieldField() var F: Record "Field"; begin F.SetRange(TableNo, 50001); F.SetRange("No.", 3); F.SetRange(RelationFieldNo, 0); if F.FindFirst() then; end; }"#;
     let o = outcomes(src);
     passes(&o, "Names");
     for (name, text) in [
         ("NoTableTable", "`Not There` is not compiled"),
         ("NoTableField", "`Not There` is not compiled"),
         ("NoFieldTable", "whose TableRelation is not understood"),
-        ("NoFieldField", "not"),
+        ("NoFieldField", "whose TableRelation is not understood"),
     ] {
         let why = not_run(&o, name);
         assert!(why.contains(text), "{name}: {why}");
