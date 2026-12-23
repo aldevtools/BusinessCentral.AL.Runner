@@ -94,8 +94,9 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 13: the rows sent in one insert batch with a later row follow the restamped rows (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
+/// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
+/// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -226,6 +227,8 @@ impl Baseline {
             put_i64(&mut out, r.from);
             put_i64(&mut out, r.to);
             out.push(u8::from(r.insert_value_read));
+            out.push(u8::from(r.alone));
+            put_i64(&mut out, r.committed_at);
         }
         put_u32(&mut out, self.followed.len() as u32);
         for ((table, company), batches) in self.followed.iter() {
@@ -345,6 +348,8 @@ impl Baseline {
                 from,
                 to,
                 insert_value_read: r.u8()? == 1,
+                alone: r.u8()? == 1,
+                committed_at: r.i64()?,
             });
         }
         let mut followed = crate::records::RestoredBatches::new();
@@ -818,6 +823,8 @@ mod tests {
                 from: 1_000_000_002,
                 to: 1_000_000_004,
                 insert_value_read: true,
+                alone: true,
+                committed_at: 1_000_000_009,
             }],
             followed: vec![
                 (

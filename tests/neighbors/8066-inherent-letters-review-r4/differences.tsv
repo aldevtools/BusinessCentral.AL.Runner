@@ -1,0 +1,34 @@
+# key	entry
+# Main refuses most shapes here (or runs them after a refused test). Refused states: runner issue 11197.
+N4 Tests::empty_off_delall_false_none	PINNED corpus:"LT P116 Mock Basics"/P116_ReadOnlySet
+N4 Tests::empty_off_delall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_off_delall_true_read	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_off_modall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_on_delall_false_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_on_delall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_on_delall_true_read	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_on_modall_false_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_on_modall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_ref_sub_delall_false_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_sub_delall_false_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_sub_delall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_sub_delall_true_read	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_sub_modall_false_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_sub_modall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_trg_delall_false_none	PINNED corpus:"LT P116 Mock Basics"/P116_ReadOnlySet
+N4 Tests::empty_trg_delall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_trg_delall_true_read	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::empty_trg_modall_false_none	PINNED corpus:"LT P116 Mock Basics"/P116_ReadOnlySet
+N4 Tests::empty_trg_modall_true_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::try_unused_on_delall_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::try_unused_on_modall_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::try_unused_sub_delall_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::try_unused_sub_modall_none	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::try_used_on_delall_none	REFUSED a permission denial
+N4 Tests::try_used_on_delall_read	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::try_used_on_modall_none	REFUSED a permission denial
+N4 Tests::try_used_on_modall_read	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2487)
+N4 Tests::try_used_sub_delall_none	REFUSED a permission denial
+N4 Tests::try_used_sub_delall_read	REFUSED DeleteAll inside a TryFunction
+N4 Tests::try_used_sub_modall_none	REFUSED a permission denial
+N4 Tests::try_used_sub_modall_read	REFUSED ModifyAll inside a TryFunction
