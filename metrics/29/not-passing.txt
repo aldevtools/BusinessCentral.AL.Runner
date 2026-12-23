@@ -5074,7 +5074,6 @@
 80627 Dialog_UpdateEdges
 80627 MessageHandler_CallsStrMenu_NoHandler
 80627 MessageHandler_CallsStrMenu_WithHandler
-80627 RequestPageHandler_InsertBeforeOk
 80670 RecordIdColumn_SaveAsCsv
 80670 RecordIdColumn_SetFilter
 80670 SecurityFiltering_AfterOpen
