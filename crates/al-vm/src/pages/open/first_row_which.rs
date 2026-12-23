@@ -79,8 +79,8 @@ impl Session {
     /// The find of an open's first read with `which`. On the first-row rule, a false answer to `=>` is followed by one more
     /// ask, `=><`, with Rec as it was before the first ask (so on the first row also after a `FindLast`), and the open goes on
     /// with that answer: true reads on from where OnFindRecord left Rec, false shows no row (corpus PR 2249, the
-    /// `*_SetSystemId` cells; corpus PR 2505 OpenFirstRowAnswers.al, the FalseAnswer cells :704, FindThenFalse :716,
-    /// FindLastThenFalse :752, FalseComparison :800, FalseThenTrueWithoutFind :812, AlwaysFalse :824). Only `first_find_measured` code gets here, which answers false only where a cell does.
+    /// `*_SetSystemId` cells; corpus PR 2505 OpenFirstRowAnswers.al, the FalseAnswer cells :702, FindThenFalse :714,
+    /// FindLastThenFalse :750, FalseComparison :798, FalseThenTrueWithoutFind :810, AlwaysFalse :822). Only `first_find_measured` code gets here, which answers false only where a cell does.
     pub(super) fn find_at_open(&mut self, st: &St, which: &str, forward: Forward) -> Result<bool, Signal> {
         if forward != Forward::OnTheFirstRow {
             return self.nav_find(st, which);
@@ -217,10 +217,10 @@ impl Session {
     /// exact buffer) is measured with Rec's buffer `held` on this route (corpus PR 2249 OpenFirstRowConsumers.al, the
     /// database and temporary Lists opened with OpenView; corpus PR 2505 OpenFirstRowAnswers.al, whose header says what is
     /// not measured):
-    /// - the stored row: a temporary List on every route and its ListPart (:704 - :1134, the FalseAnswer and FindLastAnswer cells), a database List opened with
-    ///   OpenView (:1018, :1033); a filtered view only on the temporary OpenView (:1242, :1254);
-    /// - SystemId assigned or a count: a List opened with OpenView, temporary or database, unfiltered (:836 - :954; 2249);
-    /// - a Date FlowFilter assigned: a temporary List opened with OpenView, unfiltered (:964 - :1006);
+    /// - the stored row: a temporary List on every route and its ListPart (:702 - :1154, the FalseAnswer and FindLastAnswer cells), a database List opened with
+    ///   OpenView (:1038, :1053); a filtered view only on the temporary OpenView (:1262, :1274);
+    /// - SystemId assigned or a count: a List opened with OpenView, temporary or database, unfiltered (:834 - :966; 2249);
+    /// - a Date FlowFilter assigned: a temporary List opened with OpenView, unfiltered (:978 - :1026);
     /// - a Blob: no cell.
     ///
     /// No cell of either probe declares OnInit.
@@ -244,8 +244,8 @@ impl Session {
     /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,
     /// with `other` (`other_answers_measured`): false, true with no read, a value the reading does not know (true or false,
     /// each measured), and `FindSet`, `FindLast` or `Find('+')` in place of the Which, one kind of find on a path
-    /// (corpus PR 2505 OpenFirstRowAnswers.al, the OpenView cells :692 FindAnswer to :800 FalseComparison); the code may then read the changed field
-    /// (2249 reads the counts and SystemId; 2505 SystemId :836, and the Date FlowFilter in FlowFilterFindAnswer :994 and FlowFilterFalseAnswer :1006).
+    /// (corpus PR 2505 OpenFirstRowAnswers.al, the OpenView cells :690 FindAnswer to :798 FalseComparison); the code may then read the changed field
+    /// (2249 reads the counts and SystemId; 2505 SystemId :834, and the Date FlowFilter in FlowFilterFindAnswer :1014 and FlowFilterFalseAnswer :1026).
     /// A count outside the counted table's key is measured only so. Any other code keeps main's `=><`: once it ran with
     /// `=>`, main's path cannot be taken up again (review rounds 17 to 19).
     fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
