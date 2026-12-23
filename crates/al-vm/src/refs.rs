@@ -1237,6 +1237,17 @@ impl Session {
         r
     }
 
+    /// What `RecordRef.GetTable` refuses or raises for its source record before it looks at the ref.
+    fn get_table_source_check(&self, src: &Rec) -> Result<(), Signal> {
+        if crate::records::media_key_marked(src) {
+            return Err(Signal::unsupported(format!(
+                "RecordRef.GetTable of a record {}",
+                crate::records::MEDIA_KEY
+            )));
+        }
+        self.handover_connection_check(src)
+    }
+
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         match method {
             "Open" => return self.rr_open(lib, args),
@@ -1257,11 +1268,8 @@ impl Session {
             // A ref that was never opened takes its table from the record (Assert.RecordIsEmpty does this).
             "GetTable" => {
                 let from_variant = std::mem::take(&mut self.variant_refs.get_table);
-                if matches!(args.first(), Some(Value::Record(src)) if crate::records::media_key_marked(src)) {
-                    return unsupported(format!("RecordRef.GetTable of a record {}", crate::records::MEDIA_KEY));
-                }
                 if let Some(Value::Record(src)) = args.first() {
-                    self.handover_connection_check(src)?;
+                    self.get_table_source_check(src)?;
                 }
                 let src = match args.first() {
                     // Through a Variant the record keeps its filters and loses its ChangeCompany
