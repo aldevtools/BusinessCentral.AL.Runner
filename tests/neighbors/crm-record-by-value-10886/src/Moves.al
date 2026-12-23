@@ -38,6 +38,9 @@ codeunit 50902 "NBC Callee" implements "NBC ITake"
 
     [InternalEvent(false)]
     internal procedure OnVarVariant(var Value: Variant) begin end;
+
+    [InternalEvent(false)]
+    internal procedure OnRecords(Rows: array[2] of Record "NBC Row") begin end;
 }
 codeunit 50903 "NBC Subscriber"
 {
@@ -52,6 +55,9 @@ codeunit 50903 "NBC Subscriber"
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBC Callee", 'OnVarVariant', '', false, false)]
     local procedure TakesVariantByValue(Value: Variant) var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBC Callee", 'OnRecords', '', false, false)]
+    local procedure TakesRecords(Rows: array[2] of Record "NBC Row") var Log: Codeunit "NBC Log"; begin Log.Set(true); end;
 }
 codeunit 50904 "NBC Tests"
 {
@@ -104,6 +110,30 @@ codeunit 50904 "NBC Tests"
     [Test] procedure W15_RecordsToVarArrayParameter() begin Runs('W15', true); end;
     [Test] procedure W16_FilledElementToValueArrayParameter() begin Raises('W16', false); end;
     [Test] procedure W20_NamedVariantResultFilledThenDisconnected() begin Raises('W20', true); end;
+    [Test] procedure W21_NamedRecordResultDiscarded() begin Runs('W21', true); end;
+    [Test] procedure W22_BareExitDiscarded() begin Runs('W22', true); end;
+    [Test] procedure W23_StoredToTemporary() begin Raises('W23', false); end;
+    [Test] procedure W24_TemporaryToStored() begin Raises('W24', false); end;
+    [Test] procedure W25_RecordToRecordArrayElement() begin Raises('W25', false); end;
+    [Test] procedure W26_ExitTemporaryDiscarded() begin Raises('W26', true); end;
+    [Test] procedure W29_RecordToItself() begin Raises('W29', false); end;
+    [Test] procedure W30_CopyIntoTemporary() begin Raises('W30', false); end;
+    [Test] procedure W31_TransferFieldsIntoTemporary() begin Raises('W31', false); end;
+    [Test] procedure W32_ExitStoredFromTemporaryResult() begin Raises('W32', true); end;
+    [Test] procedure W33_RecordsToPublisherWithArray() begin Raises('W33', false); end;
+
+    [Test]
+    procedure W27_ExitRecordResult_VarParameterKeepsItsValue()
+    var
+        OtherRow: Record "NBC Row";
+        Number: Integer;
+    begin
+        Start();
+        asserterror OtherRow := CountAndGetRow(Number);
+        Check(true);
+        if Number <> 1 then
+            Error('number: %1', Number);
+    end;
 
     [Test]
     procedure V19_RecordToUsedTryFunction()
@@ -231,6 +261,17 @@ codeunit 50904 "NBC Tests"
             'W15': IgnoreRecordsByVar(Rows);
             'W16': begin Fill(Holders[1]); IgnoreVariants(Holders); end;
             'W20': Dest := NamedVariantResult();
+            'W21': GetNamedRow();
+            'W22': GetRowByBareExit();
+            'W23': TemporaryRow := Row;
+            'W24': Row := TemporaryRow;
+            'W25': Rows[1] := Row;
+            'W26': GetTemporaryRow();
+            'W29': Row := Row;
+            'W30': TemporaryRow.Copy(Row);
+            'W31': TemporaryRow.TransferFields(Row);
+            'W32': GetTemporaryDeclared();
+            'W33': Callee.OnRecords(Rows);
         end;
     end;
 
@@ -245,6 +286,10 @@ codeunit 50904 "NBC Tests"
     local procedure CountAndReturnRow(var Number: Integer): Variant var Row: Record "NBC Row"; begin Log.Set(true); Number := 1; exit(Row); end;
     local procedure ReturnSource(): Variant begin Log.Set(true); exit(Source); end;
     local procedure GetRow(): Record "NBC Row" var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
+    local procedure GetRowByBareExit(): Record "NBC Row" begin Log.Set(true); exit; end;
+    local procedure GetTemporaryRow(): Record "NBC Row" var TemporaryRow: Record "NBC Row" temporary; begin Log.Set(true); exit(TemporaryRow); end;
+    local procedure GetTemporaryDeclared(): Record "NBC Row" temporary var Row: Record "NBC Row"; begin Log.Set(true); exit(Row); end;
+    local procedure CountAndGetRow(var Number: Integer): Record "NBC Row" var Row: Record "NBC Row"; begin Log.Set(true); Number := 1; exit(Row); end;
     local procedure GetNamedRow() Result: Record "NBC Row" begin Log.Set(true); end;
     local procedure NamedVariantResult() Result: Variant var Row: Record "NBC Row"; begin Log.Set(true); Connect(); Result := Row; Disconnect(); end;
     local procedure IgnoreTemporary(Row: Record "NBC Row" temporary) begin Log.Set(true); end;

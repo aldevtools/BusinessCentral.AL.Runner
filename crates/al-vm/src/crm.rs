@@ -145,39 +145,38 @@ impl Session {
     }
 
     /// A record that moves by value is a use of it: into a RecordRef (`GetTable`), into a Variant or another record (`:=`), into a
-    /// by-value parameter, also as an element of an array (a procedure, an event publisher or subscriber, an interface method), or as the
-    /// result of a procedure. With no default connection it raises [`Session::connection_check`]'s error (corpus PR 2479,
-    /// FieldIndexKeyOrder.al, corpus PR 2527, CrmRecordToVariant.al, and corpus PR 2562, CrmRecordMoves.al; assumption `recordref-gettable-crm-connection`). None of them reads a row, so rows after a rollback do not matter to them.
-    pub(crate) fn handover_connection_check(&self, src: &Rec) -> Result<(), Signal> {
-        match self.connection_check(src) {
-            Err(e @ Signal::Error(_)) => {
-                assume(Assumption::RecordRefGetTableCrmConnection);
-                Err(e)
-            }
-            _ => Ok(()),
+    /// by-value parameter, also as an element of an array (a procedure, an event publisher or subscriber, an interface method), as the
+    /// value of an `exit`, or as the source of `Copy` or `TransferFields`. With no default connection it raises
+    /// [`Session::connection_check`]'s error (corpus PR 2479, FieldIndexKeyOrder.al, corpus PR 2527, CrmRecordToVariant.al, and corpus
+    /// PR 2562, CrmRecordMoves.al; assumption `recordref-gettable-crm-connection`). The record that takes the value of a `:=` is used
+    /// too (W24), so this also runs for it. None of them reads a row, so rows after a rollback do not matter to them.
+    pub(crate) fn handover_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+        if !rec.borrow().crm || rec.borrow().temporary {
+            return Ok(());
         }
+        self.handover_needs_connection()
     }
 
-    /// How the body of routine `r` ended, with [`Session::handover_connection_check`] for its Variant or Record result, whether anybody
-    /// uses it or not: the value of an `exit`, or the named result (V15, V16, V22 and V23 of corpus PR 2527; W1 to W7 and W20 of corpus
-    /// PR 2562). The error is one of the routine: it is raised before the routine's frame is left, so its `var` parameters keep what they
-    /// got and the call stack names it (W18 and W19). A result nobody set, with no name, is not measured and is not checked.
-    pub(crate) fn result_connection_check(
-        &self,
-        r: &al_ir::Routine,
-        locals: &[Value],
-        ended: Result<(), Signal>,
-    ) -> Result<(), Signal> {
-        if !matches!(r.ret, Some(RtType::Variant | RtType::Record(..))) || self.report.flow_unwind.is_some() {
-            return ended;
+    /// [`Session::handover_connection_check`] for a record of a CRM table that is not temporary.
+    fn handover_needs_connection(&self) -> Result<(), Signal> {
+        if self.crm_default().is_some_and(|n| self.crm_stores.contains_key(&n)) {
+            return Ok(());
         }
-        let result = match &ended {
-            Err(Signal::Exit(Some(v))) => Some(v),
-            Ok(()) | Err(Signal::Exit(None)) => r.ret_local.and_then(|l| locals.get(l)),
-            Err(_) => None,
-        };
-        if let Some(Value::Record(rc)) = result {
+        assume(Assumption::RecordRefGetTableCrmConnection);
+        Err(crate::transactions::al_error_code(MUST_REGISTER, "Argument"))
+    }
+
+    /// How the body of routine `r` ended, with the connection check for the value of its `exit`, whether anybody uses the result or
+    /// not. A Variant result: the value is a stored CRM record (V15, V16, V22 and V23 of corpus PR 2527). A Record result: the value or
+    /// the result is one (W1 and W26 of corpus PR 2562). The error is one of the routine: it is raised before the routine's frame is
+    /// left, so its `var` parameters keep what they got and the call stack names it (W18, W19 and W27). A body that ends without
+    /// `exit(value)` moves nothing (W21 and W22).
+    pub(crate) fn exit_connection_check(&self, r: &al_ir::Routine, ended: Result<(), Signal>) -> Result<(), Signal> {
+        if let (Some(ret), Err(Signal::Exit(Some(Value::Record(rc))))) = (&r.ret, &ended) {
             self.handover_connection_check(rc)?;
+            if matches!(ret, RtType::Record(t, false) if self.engine.object_facts[*t as usize].crm()) {
+                self.handover_needs_connection()?;
+            }
         }
         ended
     }

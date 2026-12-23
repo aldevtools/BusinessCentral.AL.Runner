@@ -2005,6 +2005,9 @@ impl Session {
                             ..Default::default()
                         })));
                     }
+                    if how == Store::Assign && dst.borrow().crm && !matches!(self.place_type(p, f), RtType::Variant) {
+                        self.handover_connection_check(&dst)?;
+                    }
                     if !Rc::ptr_eq(src, &dst) {
                         if let ir::Place::Global(i) = p {
                             self.marked_wrote(&f.instance);

@@ -1112,6 +1112,9 @@ impl Session {
             Some(v) => ops::truthy(v)?,
             None => false,
         };
+        if by_record {
+            self.handover_connection_check(src)?;
+        }
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
         }
@@ -1599,6 +1602,7 @@ impl Session {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("TransferFields from {}", args.first().describe()));
         };
+        self.handover_connection_check(src)?;
         let init_pk = match args.get(1) {
             Some(v) => ops::truthy(v)?,
             None => true,

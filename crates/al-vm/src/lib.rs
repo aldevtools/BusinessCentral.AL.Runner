@@ -2741,7 +2741,7 @@ impl Session {
                 r.name
             )))
         };
-        outcome = self.result_connection_check(r, &frame.locals, outcome);
+        outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {
             self.cap_leave_frame(&outcome);
         }
