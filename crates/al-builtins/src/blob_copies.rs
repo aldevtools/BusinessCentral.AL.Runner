@@ -2,7 +2,9 @@
 //! them through `crate::stream`.
 
 use crate::assumptions::{Assumption, assume};
+use crate::record_fields::Fields;
 use crate::stream::{BlobBuf, BlobCell, BlobRef, new_blob};
+use crate::value::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -38,24 +40,33 @@ impl BlobBuf {
     }
 }
 
-/// Whether the slot `b` is in a state the two-holder probes measured (`blob-compare-record-states`): content this variable
-/// saved, or content of a stored row that a `CalcFields` loaded, with no write since.
-pub fn held_content(b: &BlobRef) -> bool {
-    let buf = b.borrow();
-    !buf.bytes.is_empty() && (b.saved() || (buf.db_row && buf.loaded && !buf.written))
+/// The buffer a second holder of the value in `b` takes: Business Central gives every holder its own Blob content, in
+/// every state of the value (loaded, saved, written, never loaded, empty), of stored and of temporary records. The copy keeps
+/// every mark and the saved state of `b`'s slot, so it shows what `b` shows until one of the two changes; the change does not
+/// reach the other, and a look at the other after it is flagged ([`SharedBefore`], `blob-compare-record-states`; corpus PR
+/// 2574). The one hand-over that shares is `RecordRef := RecordRef`: both variables hold one record there.
+pub fn own_content(b: &BlobRef) -> BlobRef {
+    let copy = {
+        let mut buf = b.borrow_mut();
+        buf.shared_before.get_or_insert_default();
+        buf.clone()
+    };
+    let mut own = BlobRef::of(BlobCell::new(copy));
+    own.set_saved(b.saved());
+    own
 }
 
-/// The buffer a second holder of the value in `b` takes: Business Central gives every record variable its own Blob content.
-/// The copy shows what `b` shows and starts with the saved state of `b`'s slot; a later content write, `Clear` or
-/// `CalcFields` on one does not reach the other, and the two stay linked ([`SharedBefore`]) so a look at one after a write
-/// into the other is flagged (`blob-compare-record-states`; corpus PR 2497, the save moves file, and the two-holder
-/// probe of al-runner pull request 11134).
-pub fn own_content(b: &BlobRef) -> BlobRef {
-    let link = b.borrow_mut().shared_before.get_or_insert_default().clone();
-    let mut copy = copy_for_assignment(b);
-    copy.borrow_mut().shared_before = Some(link);
-    copy.set_saved(b.saved());
-    copy
+/// [`own_content`] for every Blob of `fields`, which a record variable just took over from another one as they are.
+pub fn own_contents(fields: &mut Fields) {
+    // A shared buffer holds no Blob (`Fields`); walking it mutably would only copy it.
+    if fields.is_shared() {
+        return;
+    }
+    for v in fields {
+        if let Value::Blob(b) = v {
+            *b = own_content(b);
+        }
+    }
 }
 
 /// The unloaded copy a Get of a temporary record hands out for a persisted Blob.

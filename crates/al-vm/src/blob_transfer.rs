@@ -22,12 +22,11 @@
 //! `Argument` and `Session::bind_blobs` (record arguments), `Session::blobs_by_value`.
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::{
-    AssignedWrite, copy_blob_db_row_of, copy_for_assignment, held_content, new_blob, own_content,
-};
+use al_builtins::stream::{AssignedWrite, BlobRef, copy_blob_db_row_of, copy_for_assignment, new_blob, own_content};
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
 use al_ir::{Attribute, Const};
 use std::cell::RefCell;
@@ -52,6 +51,8 @@ pub(crate) enum BlobMove {
         from_own_record: bool,
         target_temporary: bool,
     },
+    /// `Record.Validate(Target.Field, Source)`.
+    Validate,
     /// A builtin's write-back of its by-reference receiver or argument (`Session::write_native_back`: Clear, CreateOutStream).
     WriteBack,
     /// `FieldRef.Value := Source`.
@@ -726,25 +727,37 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
-    let mut out = moved_blob(cur, v, how, holder, kind)?;
+    let Value::Blob(b) = &v else { return Ok(v) };
+    let in_place =
+        matches!(how, BlobMove::WriteBack) || matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b));
+    let mut out = match in_place {
+        true => b.clone(),
+        false => measured_copy(cur, b, how, holder, kind)?.unwrap_or_else(|| own_content(b)),
+    };
+    // A write of a value into one field does not hand over the saved state (`BlobRef::saved`), and the source keeps its own;
+    // so does the field's own value written back into it. A move of a whole record keeps the state, as do Delete, a rollback
+    // and a `Validate` without a value, which write no value into the field (`blob-compare-record-states`; corpus PR 2497).
     if how.writes_a_field() {
-        out = written_into_field(cur, out);
+        out.set_saved(false);
     }
+    let out = Value::Blob(out);
     unmeasured_after_move(how, &out);
     Ok(out)
 }
 
-/// [`moved`] before the mark of an assigned copy is settled.
-fn moved_blob(
+/// The value the target of `how` holds where a pin says more than that the content is its own; `None` for every other move,
+/// which gives the target its own content as it comes ([`own_content`]).
+fn measured_copy(
     cur: Option<&Value>,
-    v: Value,
+    b: &BlobRef,
     how: BlobMove,
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
-) -> Result<Value, Signal> {
-    let Value::Blob(b) = &v else { return Ok(v) };
-    if matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b)) {
-        return Ok(v);
+) -> Result<Option<BlobRef>, Signal> {
+    // What `FieldRef.Value` read of a Blob nobody loaded is an empty Blob in the field it is written to. Only a comparison
+    // tells the two apart, and that is flagged itself (`blob-compare-record-states`, corpus PR 2574).
+    if how.writes_a_field() && b.borrow().unread_content {
+        return Ok(Some(new_blob()));
     }
     let (s, uncompressed) = {
         let buf = b.borrow();
@@ -770,24 +783,30 @@ fn moved_blob(
         (s, buf.uncompressed)
     };
     match how {
-        BlobMove::WriteBack => return Ok(v),
-        BlobMove::Assign { .. } if s.row_copy && !s.loaded => return Ok(Value::Blob(new_blob())),
+        BlobMove::Assign { .. } if s.row_copy && !s.loaded => return Ok(Some(new_blob())),
+        // As an assignment (`blob-compare-record-states`, corpus PR 2574).
+        BlobMove::Validate if s.row_copy && !s.loaded => {
+            if s.content {
+                assume(Assumption::BlobCompareRecordStates);
+            }
+            return Ok(Some(new_blob()));
+        }
         BlobMove::Assign {
             from_own_record,
             target_temporary,
         } if std::sync::Arc::strong_count(b) > 1 => {
             let copy = assigned_copy(cur, b, &s, from_own_record, target_temporary);
             readers_follow(cur, &s, from_own_record, &copy);
-            return Ok(copy);
+            return Ok(Some(copy));
         }
-        BlobMove::Assign { .. } => return Ok(v),
-        BlobMove::TransferFields(_) if !s.loaded && !s.written => return Ok(Value::Blob(new_blob())),
+        BlobMove::Assign { .. } | BlobMove::Validate => return Ok(None),
+        BlobMove::TransferFields(_) if !s.loaded && !s.written => return Ok(Some(new_blob())),
         _ => {}
     }
     let plain = measured(how, &s, holder);
     let refused = refused_before(how, &s);
     if plain.is_none() && !refused {
-        return Ok(v);
+        return Ok(None);
     }
     // A buffer a read of a `Compressed = false` field handed out counts as a field of that kind.
     let kind = match (kind(), uncompressed) {
@@ -811,8 +830,8 @@ fn moved_blob(
         }
         _ => None,
     };
-    let Some(cell) = cell else { return Ok(v) };
-    Ok(Value::Blob(match cell {
+    let Some(cell) = cell else { return Ok(None) };
+    Ok(Some(match cell {
         Cell::Copy => {
             let copy = cell_copy(b);
             // Record.Copy and a by-value parameter of a temporary row nobody loaded: Insert and Modify do not write that Blob
@@ -828,56 +847,10 @@ fn moved_blob(
 }
 
 /// The copy of a measured cell.
-fn cell_copy(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
+fn cell_copy(b: &BlobRef) -> BlobRef {
     let mut copy = copy_for_assignment(b);
     copy.set_saved(b.saved());
     copy
-}
-
-/// `v` as a write of one field of a record, which holds `cur` now, stores it: the field's slot does not take the saved
-/// state (`BlobRef::saved`), and the source's slot keeps its own. Content another holder still has comes as the target's
-/// own ([`own_content`]); the field's own buffer written back into it stays where it is (a stream created on it keeps
-/// writing there). A move of a whole record keeps the state, as do Delete, a rollback and a `Validate` without a value,
-/// which write no value into the field (`blob-compare-record-states`; corpus PR 2497, the save moves file). Every write
-/// of a value into one field comes here: through [`moved`], and from `Record.Validate`, which stores its value without it.
-pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
-    let Value::Blob(mut b) = v else { return v };
-    let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
-    // `b` is one holder; a second one is the source of the value.
-    if !own && std::sync::Arc::strong_count(&b) > 1 && held_content(&b) {
-        b = own_content(&b);
-    }
-    b.set_saved(false);
-    Value::Blob(b)
-}
-
-impl Session {
-    /// The Blobs of `rec`, a second record variable that just took its fields over from another by a route that hands
-    /// them on as they are (`RecordRef.Duplicate`, `SetTable(Rec, false)`, `Page.SetRecord` inside a Page-typed handler).
-    /// Business Central gives each variable its own content with the giver's saved state: a write, `Clear`, `CalcFields`,
-    /// field write or save by one changes only its own (`blob-compare-record-states`, the two-holder probe of al-runner
-    /// pull request 11134: a stored record, a field without the `Compressed` property, content loaded or saved). Every
-    /// other state comes as before.
-    pub(crate) fn second_holder(&self, rec: &mut RecordState) {
-        if rec.temporary {
-            return;
-        }
-        for &(pos, kind) in self.engine.table_facts[rec.table as usize].blob_fields.iter() {
-            if let Some(Value::Blob(b)) = rec.fields.get_mut(pos)
-                && kind == FieldKind::Plain
-                && held_content(b)
-            {
-                *b = own_content(b);
-            }
-        }
-    }
-
-    /// [`Session::second_holder`] of `dst` after it took the fields of `src`, which may be one and the same variable.
-    pub(crate) fn second_holder_of(&self, dst: &RefCell<RecordState>, src: &RefCell<RecordState>) {
-        if !std::ptr::eq(dst, src) {
-            self.second_holder(&mut dst.borrow_mut());
-        }
-    }
 }
 
 impl BlobMove {
@@ -887,6 +860,7 @@ impl BlobMove {
         matches!(
             self,
             BlobMove::Assign { .. }
+                | BlobMove::Validate
                 | BlobMove::FieldRefValue
                 | BlobMove::FieldRefValidate
                 | BlobMove::TransferFields(_)
@@ -903,6 +877,7 @@ impl BlobMove {
             BlobMove::TransferFields(_) => "TransferFields",
             BlobMove::Variant | BlobMove::ReadIntoVariant { .. } => "an assignment to a Variant",
             BlobMove::Assign { .. } => "an assignment",
+            BlobMove::Validate => "Record.Validate",
             BlobMove::WriteBack => "a write-back",
             BlobMove::RecordCopy { .. } => "Record.Copy",
             BlobMove::RecordByValue { .. } => "a record passed by value",
@@ -922,7 +897,7 @@ fn assigned_copy(
     s: &Source,
     from_own_record: bool,
     target_temporary: bool,
-) -> Value {
+) -> BlobRef {
     let copy = copy_for_assignment(b);
     let source_in_cell = matches!(
         (b.borrow().temp_inserted, s.loaded, s.content, s.written),
@@ -934,7 +909,7 @@ fn assigned_copy(
         copy.borrow_mut().assigned_unsaved = true;
     }
     copy.borrow_mut().assigned_write = assigned_write(cur, b, s, from_own_record, target_temporary);
-    Value::Blob(copy)
+    copy
 }
 
 /// The streams on the buffer `cur` the field held read the copy `copy` that `Target.Field := Source` stored in its place, from the
@@ -943,10 +918,8 @@ fn assigned_copy(
 /// source a loaded Blob of another record that no row read left unloaded, in no other mark (`Source::plain_buffer`), and the
 /// target a loaded Blob of a row no read left unloaded, in no other mark either. Any other assignment keeps main's answer: a
 /// stream on the old buffer keeps reading it.
-fn readers_follow(cur: Option<&Value>, s: &Source, from_own_record: bool, copy: &Value) {
-    let (Some(Value::Blob(old)), Value::Blob(new)) = (cur, copy) else {
-        return;
-    };
+fn readers_follow(cur: Option<&Value>, s: &Source, from_own_record: bool, new: &BlobRef) {
+    let Some(Value::Blob(old)) = cur else { return };
     let target_plain = {
         let o = old.borrow();
         (
@@ -1004,6 +977,7 @@ fn assigned_write(
 fn unmeasured_after_move(how: BlobMove, v: &Value) {
     match how {
         BlobMove::Assign { .. }
+        | BlobMove::Validate
         | BlobMove::WriteBack
         | BlobMove::RecordCopy { .. }
         | BlobMove::RecordByValue { .. } => {}

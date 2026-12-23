@@ -1397,6 +1397,7 @@ impl RecordState {
     /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
     pub fn take_buffer(&mut self, src: &RecordState) {
         self.fields = src.fields.clone();
+        crate::blob_copies::own_contents(&mut self.fields);
         self.take_buffer_marks(src);
     }
 

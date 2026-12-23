@@ -1895,7 +1895,13 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    let v = crate::blob_transfer::written_into_field(Some(&rec.borrow().fields[pos]), v);
+                    let v = crate::blob_transfer::moved(
+                        Some(&rec.borrow().fields[pos]),
+                        v,
+                        crate::blob_transfer::BlobMove::Validate,
+                        crate::blob_transfer::Holder::Other,
+                        || crate::blob_transfer::FieldKind::Plain,
+                    )?;
                     crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self

@@ -1086,7 +1086,6 @@ impl Session {
                     if st.borrow().typed_handler && self.has_source(st) {
                         let rec = self.page_rec(st);
                         al_builtins::value::RecordState::copy_buffer(&rec, r);
-                        self.second_holder_of(&rec, r);
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
                     }
@@ -1096,6 +1095,7 @@ impl Session {
                         return Ok(Value::Null);
                     }
                     let copy = Rc::new(RefCell::new(r.borrow().clone()));
+                    al_builtins::stream::own_contents(&mut copy.borrow_mut().fields);
                     // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
                     // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
                     copy.borrow_mut().temporary = false;

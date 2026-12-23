@@ -22,6 +22,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
+use al_builtins::stream::own_contents;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
@@ -1459,7 +1460,7 @@ impl Session {
                 // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
                 // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
                 let copy = Rc::new(RefCell::new(rec.borrow().clone()));
-                self.second_holder_of(&copy, &rec);
+                own_contents(&mut copy.borrow_mut().fields);
                 Ok(handle("RecordRef", LibraryValue::RecordRef(copy)))
             }
             "SystemIdNo" | "SystemCreatedAtNo" | "SystemCreatedByNo" | "SystemModifiedAtNo" | "SystemModifiedByNo" => {
@@ -1777,7 +1778,7 @@ impl Session {
             // The Blobs move as `BlobMove::set_table` says.
             match BlobMove::set_table(args.len(), share) {
                 Some(how) => self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?,
-                None => self.second_holder(&mut d),
+                None => own_contents(&mut d.fields),
             }
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
             d.filters = s.filters.clone();
