@@ -128,6 +128,12 @@ codeunit 50113 T
     [Test] [HandlerFunctions('Failing')] procedure OnARow() begin Run(2, false, false); end;
     [Test] [HandlerFunctions('Failing')] procedure RowHanded() begin Run(9, true, false); end;
     [Test] procedure OpenFailed() begin Run(9, false, true); end;
+    [Test] [HandlerFunctions('Failing')] procedure SelectionFilter()
+    var P: Page "CV List"; R: Record "CV Row";
+    begin
+        asserterror P.RunModal();
+        P.SetSelectionFilter(R);
+    end;
     local procedure Run(Shown: Integer; Handed: Boolean; FailOpen: Boolean)
     var S: Codeunit "CV State"; P: Page "CV List"; R: Record "CV Row";
     begin
@@ -167,6 +173,7 @@ fn get_record_on_a_cleared_page_variable_is_flagged_unless_the_failed_page_stood
         ("OnARow", true),
         ("RowHanded", true),
         ("OpenFailed", true),
+        ("SelectionFilter", true),
     ];
     assert_eq!(flagged, want);
 }

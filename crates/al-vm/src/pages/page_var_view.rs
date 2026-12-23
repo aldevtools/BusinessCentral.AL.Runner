@@ -1,5 +1,6 @@
 //! `SetTableView` and `SetRecord` on a Page variable: what the page takes of the record it is handed, and what
-//! `SetSelectionFilter` hands back after the page closed, and what a failed `RunModal` leaves of the variable.
+//! `SetSelectionFilter` hands back after the page closed, what a failed `RunModal` leaves of the variable, and the build of a
+//! cleared variable's page at a setting.
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
 use super::*;
