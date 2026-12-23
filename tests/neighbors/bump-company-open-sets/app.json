@@ -1,3 +1,0 @@
-{ "id": "bc0e0d00-0000-4000-8000-000000000003", "name": "NB Company Open Sets", "publisher": "Neighbor bump-company-open-order", "version": "1.0.0.0",
-  "platform": "27.0.0.0", "application": "27.0.0.0", "runtime": "15.0",
-  "idRanges": [ { "from": 50400, "to": 50499 } ] }

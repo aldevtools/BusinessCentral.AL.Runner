@@ -53,6 +53,10 @@ codeunit 50100 Seqs
     begin
         NumberSequence.Next('S1');
     end;
+    procedure TakeAndRestart()
+    begin
+        NumberSequence.Next('S1'); NumberSequence.Next('S2'); NumberSequence.Restart('S1', 100);
+    end;
     procedure TakeNew()
     begin
         NumberSequence.Next('NEW');
@@ -104,7 +108,7 @@ fn after_at(routine: &str, site: Option<crate::SequenceSite>) -> (Session, Basel
 #[test]
 fn a_delete_after_numbers_were_taken_leaves_only_the_changed_names_unfollowed() {
     let (s, mut b) = after("TakeAndDelete");
-    let Some(Err(names)) = s.carry_numbers_taken(&mut b) else {
+    let Some(Err(names)) = s.carry_numbers_taken(&mut b, None) else {
         panic!("a Delete after numbers were taken is not followed");
     };
     let named = |n: &str| names.iter().any(|(_, name)| name == n);
@@ -118,7 +122,18 @@ fn a_delete_after_numbers_were_taken_leaves_only_the_changed_names_unfollowed() 
 #[test]
 fn numbers_taken_alone_are_followed() {
     let (s, mut b) = after("TakeOnly");
-    assert!(matches!(s.carry_numbers_taken(&mut b), Some(Ok(()))));
+    assert!(matches!(s.carry_numbers_taken(&mut b, None), Some(Ok(()))));
+}
+
+// Red before the fix: the `Err` returns came before the marks of the own sequences.
+#[test]
+fn own_sequences_are_marked_when_an_older_one_is_not_followed() {
+    let (s, mut b) = after("TakeAndDelete");
+    let mut start = b.clone();
+    start.sequences.retain(|(_, name), _| name != "S2");
+    assert!(matches!(s.carry_numbers_taken(&mut b, Some(&start)), Some(Err(_))));
+    let marked: Vec<_> = b.later_codeunit_sequences.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(marked, ["S2"]);
 }
 
 fn inserted_and_committed(procedure: &str) -> Vec<String> {
