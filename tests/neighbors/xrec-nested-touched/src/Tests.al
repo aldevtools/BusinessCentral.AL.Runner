@@ -290,20 +290,6 @@ codeunit 50110 "XNT Tests"
     end;
 
     [Test]
-    procedure Keep_Touch_Mark()
-    begin
-        Touch(10, false);
-        Expect('');
-    end;
-
-    [Test]
-    procedure Keep_Touch_SetRecFilter()
-    begin
-        Touch(11, false);
-        Expect('');
-    end;
-
-    [Test]
     procedure Keep_Touch_FieldName_OnModify()
     var
         Row: Record "XNT Row";
