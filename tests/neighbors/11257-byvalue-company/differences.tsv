@@ -22,3 +22,6 @@ Obs Company Tests::Write_ModifyAll	ASSUMED by-value-session-company (corpus PR 2
 Obs Company Tests::State_MarkedOnlyFlag	ASSUMED by-value-session-company (corpus PR 2591)
 Obs Company Tests::State_FiltersNarrow	ASSUMED by-value-session-company (corpus PR 2591)
 Obs Company Tests::State_LoadFieldsText	ASSUMED by-value-session-company (corpus PR 2591)
+Obs Company Tests::Use_CopyOfTheCopy	ASSUMED by-value-session-company (corpus PR 2591)
+Obs Company Tests::Use_HandedOnThenRead	ASSUMED by-value-session-company (corpus PR 2591)
+Obs Company Tests::Use_RecordRefGetTableOfTheCopy	ASSUMED by-value-session-company (corpus PR 2591)

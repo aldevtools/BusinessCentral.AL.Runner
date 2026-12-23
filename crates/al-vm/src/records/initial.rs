@@ -133,6 +133,7 @@ impl Session {
             temp_id,
             company: None,
             change_company_called: false,
+            moved_to_session_company: false,
             crm: self.engine.object_facts[table as usize].crm(),
             fields: self.initial_fields(table as usize),
             filters: Default::default(),

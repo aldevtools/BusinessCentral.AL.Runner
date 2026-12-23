@@ -4,6 +4,7 @@
 use crate::{Session, records};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
@@ -25,6 +26,9 @@ impl Session {
     /// copy (`subscriber`) has its own rule, `subscriber_view`. A copy of a caller in the session company is not touched,
     /// and neither is a record that stands elsewhere without an AL `ChangeCompany`.
     /// A `Variant` parameter is not touched either: what was measured of it (`RecordRef.GetTable`) drops the company anyway.
+    /// The assumption is recorded where the move can be seen ([`Session::note_session_company_use`]), not at the hand-off:
+    /// field reads answer the same in either company. A partial buffer is the exception, its unloaded fields read other
+    /// values from here on.
     pub(crate) fn by_value_session_company(
         &mut self,
         bound: &Value,
@@ -55,7 +59,8 @@ impl Session {
         if !changed {
             return Ok(());
         }
-        if copy.borrow().load.partial {
+        let partial = copy.borrow().load.partial;
+        if partial {
             let table = self.table(copy)?;
             crate::partial::default_unloaded_fields(&table, &mut copy.borrow_mut());
         }
@@ -63,8 +68,40 @@ impl Session {
         st.company = None;
         st.change_company_called = false;
         records::primary_view(&mut st);
-        assume(Assumption::ByValueSessionCompany);
+        if partial {
+            assume(Assumption::ByValueSessionCompany);
+        } else {
+            st.moved_to_session_company = true;
+        }
         Ok(())
+    }
+
+    /// Records `by-value-session-company` when the record method `method` on `rec` can see that a copy moved into the
+    /// session company: every method but those that answer from the field values and the table's names alone, on such a
+    /// copy, and one that takes the view or the links of such a copy given as its argument.
+    pub(crate) fn note_session_company_use(&self, method: RecordOp, rec: &Rc<RefCell<RecordState>>, args: &[Value]) {
+        use RecordOp::*;
+        let own = rec.borrow().moved_to_session_company
+            && !matches!(
+                method,
+                FieldNo
+                    | FieldName
+                    | FieldCaption
+                    | FieldActive
+                    | FieldError
+                    | TestField
+                    | TableName
+                    | TableCaption
+                    | IsTemporary
+                    | RecordId
+                    | Init
+                    | TransferFields
+            );
+        let source = matches!(method, Copy | CopyFilters | CopyLinks)
+            && matches!(args.first(), Some(Value::Record(s)) if s.borrow().moved_to_session_company);
+        if own || source {
+            assume(Assumption::ByValueSessionCompany);
+        }
     }
 
     /// A record passed by value is a copy (ADR-010), of an xRec of a running call with Rec's view now (`pull_xrec_view`). A

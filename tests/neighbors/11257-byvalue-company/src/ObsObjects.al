@@ -91,6 +91,17 @@ page 50100 "Obs Page"
     PageType = List;
     SourceTable = "Obs Row";
 
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
     procedure Describe(Copy: Record "Obs Row"): Text
     var
         Log: Codeunit "Obs Log";

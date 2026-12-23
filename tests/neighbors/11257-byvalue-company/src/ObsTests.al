@@ -572,4 +572,125 @@ codeunit 50110 "Obs Company Tests"
         Copy.Reset();
         Copy.ModifyAll(Amount, 7);
     end;
+
+    // Only field reads of the copy: the answer does not depend on the company, so the pass stays clean.
+    [Test]
+    procedure Use_FieldsOnly()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        Check(FieldsOnly(Row), '1 O1 100');
+    end;
+
+    [Test]
+    procedure Use_FieldsOnly_TemporaryParameter()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        Check(TempFields(Row), '1 O1 100');
+    end;
+
+    // The company is used by the copy or by a copy made from it.
+    [Test]
+    procedure Use_HandedOnThenRead()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        Check(HandOn(Row), 'S');
+    end;
+
+    [Test]
+    procedure Use_CopyOfTheCopy()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        Check(CopiedCount(Row), '2');
+    end;
+
+    [Test]
+    procedure Use_RecordRefGetTableOfTheCopy()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        Check(RefCount(Row), '2');
+    end;
+
+    [Test]
+    [HandlerFunctions('ObsPageHandler')]
+    procedure Use_PageRunModalOfTheCopy()
+    var
+        Row: Record "Obs Row";
+    begin
+        Caller(Row);
+        RunPage(Row);
+        Check(Log.Take(), '[S1]');
+    end;
+
+    // The platform placed the record in the other company, no AL ChangeCompany: as main.
+    [Test]
+    procedure Platform_PlacedByRecordRefOpen()
+    var
+        Row: Record "Obs Row";
+        RecRef: RecordRef;
+    begin
+        Seed();
+        RecRef.Open(Database::"Obs Row", false, OtherCompany());
+        RecRef.FindFirst();
+        RecRef.SetTable(Row);
+        Check(Log.Describe(Row), 'O O1');
+        Check(LocalCopy(Row), 'O O1');
+    end;
+
+    local procedure FieldsOnly(Copy: Record "Obs Row"): Text
+    begin
+        exit(Format(Copy.Id) + ' ' + Copy.Name + ' ' + Format(Copy.Amount));
+    end;
+
+    local procedure TempFields(Copy: Record "Obs Row" temporary): Text
+    begin
+        exit(Format(Copy.Id) + ' ' + Copy.Name + ' ' + Format(Copy.Amount));
+    end;
+
+    local procedure HandOn(Copy: Record "Obs Row"): Text
+    begin
+        exit(CompanyOf(Copy));
+    end;
+
+    local procedure CompanyOf(Copy: Record "Obs Row"): Text
+    begin
+        exit(Log.Co(Copy.CurrentCompany()));
+    end;
+
+    local procedure CopiedCount(Copy: Record "Obs Row"): Text
+    var
+        Other: Record "Obs Row";
+    begin
+        Other.Copy(Copy);
+        exit(Format(Other.Count()));
+    end;
+
+    local procedure RefCount(Copy: Record "Obs Row"): Text
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.GetTable(Copy);
+        exit(Format(RecRef.Count()));
+    end;
+
+    local procedure RunPage(Copy: Record "Obs Row")
+    begin
+        Page.RunModal(Page::"Obs Page", Copy);
+    end;
+
+    [ModalPageHandler]
+    procedure ObsPageHandler(var P: TestPage "Obs Page")
+    begin
+        P.First();
+        Log.Add(P.Name.Value());
+    end;
 }
