@@ -584,11 +584,16 @@ impl Session {
                 // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). After a write or a
                 // calculation every field reads loaded, system fields too (assumption `load-fields-written`).
                 if b.cleared {
-                    if !r.load.written && self.untouched_since_fresh(t, &r) {
+                    if r.load.written {
+                        assume(Assumption::LoadFieldsWritten);
+                        return Ok(Value::Boolean(true));
+                    }
+                    if self.untouched_since_fresh(t, &r) {
                         return Ok(Value::Boolean(false));
                     }
-                    assume(Assumption::LoadFieldsWritten);
-                    return Ok(Value::Boolean(true));
+                    return unsupported(
+                        "AreFieldsLoaded after Clear of a fetched record and a write to it (not pinned)",
+                    );
                 }
                 let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
                 // Fields in hand read loaded without the row cache (and without its assumption id).
