@@ -53,6 +53,8 @@ codeunit 77152 "NB RH Subscriber"
         Place: Codeunit "NB RH Place";
     begin
         Place.Write(2);
+        if Place.Get() = 'isolatedfail' then
+            Error('after the write');
     end;
 }
 codeunit 77153 "NB RH Writer"
@@ -108,6 +110,13 @@ report 77157 "NB RH Update Report"
 {
     ProcessingOnly = true;
     TransactionType = Update;
+    dataset { dataitem(Loop; "NB RH Row") { DataItemTableView = where(Id = const(1)); } }
+    requestpage { layout { area(Content) { } } }
+}
+report 77158 "NB RH Snapshot Report"
+{
+    ProcessingOnly = true;
+    TransactionType = Snapshot;
     dataset { dataitem(Loop; "NB RH Row") { DataItemTableView = where(Id = const(1)); } }
     requestpage { layout { area(Content) { } } }
 }
@@ -179,6 +188,30 @@ codeunit 77156 "NB RH Tests"
     [Test] [HandlerFunctions('PageOk')] procedure Run_Subscriber() begin At('subscriber', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Isolated() begin At('isolated', false, ':12'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Page_Isolated() begin At('isolated', true, ':12'); end;
+    // The subscriber fails after its Insert: the run goes on, and the row is gone.
+    [Test] [HandlerFunctions('PageOk')]
+    procedure Run_IsolatedFail()
+    var
+        Row: Record "NB RH Row";
+        Place: Codeunit "NB RH Place";
+    begin
+        Row.DeleteAll();
+        Commit();
+        Place.Set('isolatedfail');
+        Report.Run(Report::"NB RH Report");
+        if not Row.IsEmpty() then
+            Error('the row is there');
+    end;
+    [Test] [HandlerFunctions('SnapshotRaises')]
+    procedure Snapshot_Isolated()
+    var
+        Row: Record "NB RH Row";
+    begin
+        Row.DeleteAll();
+        Commit();
+        Report.Run(Report::"NB RH Snapshot Report");
+        Row.Get(2);
+    end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_RecordRef() begin At('recordref', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Try_Insert() begin TryAt('insert'); end;
     [Test] [HandlerFunctions('PageOk,MessageWrites')] procedure Run_Message() begin At('message', false, 'DB:BWTMissing:1'); end;
@@ -257,6 +290,9 @@ codeunit 77156 "NB RH Tests"
     procedure UpdateInserts(var Page: TestRequestPage "NB RH Update Report") var Place: Codeunit "NB RH Place"; begin Place.Write(2); Page.OK().Invoke(); end;
 
     [RequestPageHandler]
+    procedure SnapshotRaises(var Page: TestRequestPage "NB RH Snapshot Report") var Place: Codeunit "NB RH Place"; begin Place.Set('isolated'); Place.RaiseIsolated(); Page.OK().Invoke(); end;
+
+    [RequestPageHandler]
     procedure PageOk(var Page: TestRequestPage "NB RH Report")
     var
         Row: Record "NB RH Row";
@@ -276,7 +312,7 @@ codeunit 77156 "NB RH Tests"
                 Place.Write(2);
             'subscriber':
                 Place.Raise();
-            'isolated':
+            'isolated', 'isolatedfail':
                 Place.RaiseIsolated();
             'recordref':
                 begin
