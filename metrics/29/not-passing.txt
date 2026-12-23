@@ -1432,9 +1432,6 @@
 70320 DayMonthYear_Normal
 70320 ToText_Closing
 70323 Decimal_Edges
-70430 P116_ReadOnlySet
-70430 P116_SetC_InsertReadOnTarget
-70430 P116_UnknownSet
 70476 QB_CloudCallsPublicProcedureWithOnPremScopedImpl
 70515 CodeComparison
 70515 PYC_CodeAgainstTextLiteral
@@ -5722,7 +5719,6 @@
 84950 AccessByPermission_VirtualTablePage_QB
 85018 CalcField_RecordIf_NoRead_EmptyTable
 85018 RecordRefOpen_TableInformation
-85018 Subscriber_EmptySet_ReadInSubscriber
 85060 Item38_BigIntegerIntoIntegerAndEnumFlowFields
 85180 List_OfRecordRef
 85180 Variant_HoldingCodeunit_AssignBack
@@ -6762,12 +6758,6 @@
 91001 Ext_D365BasicDocInsert_DataClassificationBase
 91001 Ext_D365BasicDocInsert_NoPropertyBase
 91001 Ext_DocInsert_NoPropertyBase
-91001 IA_D365BasicReadLog_XAppWriter_ModifyM
-91001 IA_D365Basic_SameAppWriter_Insert
-91001 IA_D365Basic_SameAppWriter_ModifyM
-91001 IA_D365Basic_XAppWriter_Insert
-91001 IA_D365Basic_XAppWriter_ModifyM
-91001 IA_ReadLog_XAppWriter_ModifyM
 91020 Skip_FirstOfTwoTempHeaders_Instance
 91020 Skip_RealHeaderWithLines_Instance
 91020 Skip_TempHeaderWithLinesOptional_Instance
