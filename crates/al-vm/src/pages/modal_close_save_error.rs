@@ -37,6 +37,12 @@ impl Session {
     /// Closes the modal page `st` its handler left open with the unattended `action` (`answer_page`). In the shape this module
     /// names, an error of the save at close is RunModal's error; elsewhere such an error is refused.
     pub(super) fn close_modal_left_open(&mut self, st: &St, action: &str) -> Result<(), Signal> {
+        // A typed entry longer than its field: RunModal fails with its message and no close trigger runs
+        // (corpus:"LT OVL Tests"; `overlong_entry.rs`).
+        if let Err(e) = self.close_pending_entry(st) {
+            self.mark_closed(st);
+            return Err(e);
+        }
         let pinned = self.modal_close_save_pinned(st);
         let page_run = self.page_run_returned(st, action)?;
         let errors_before = st.borrow().errors.len();

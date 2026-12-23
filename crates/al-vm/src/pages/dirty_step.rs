@@ -339,6 +339,10 @@ impl Session {
         if top.borrow().save_failed && top.borrow().open {
             // Next answers No, Close closes and runs nothing (:1228 Card_ModifyError_Next `next` No, `close` empty).
             return match name {
+                // Previous after Next on a page that holds a typed overlong entry (corpus:"LT OVL Tests").
+                PageMethod::Previous if Rc::ptr_eq(&top, st) && Self::typed_pending_message(st).is_some() => {
+                    Ok(Value::Boolean(false))
+                }
                 PageMethod::Next if Rc::ptr_eq(&top, st) => Ok(Value::Boolean(false)),
                 PageMethod::Close if Rc::ptr_eq(&top, st) => {
                     self.mark_closed(st);
@@ -465,6 +469,11 @@ impl Session {
                     let ControlTarget::Control(idx) = c.target else {
                         return unsupported("SetValue on a page whose save before a step failed (not pinned)");
                     };
+                    // After a held overlong entry a control nothing validates takes a SetValue and stores nothing
+                    // (corpus:"LT OVL Tests").
+                    if Self::typed_pending_message(st).is_some() && !self.entry_is_validated(st, idx) {
+                        return Ok(Value::Null);
+                    }
                     let engine = self.engine();
                     let name = page_of(&engine, st).controls[idx].name.clone();
                     Err(key_fields_not_valid(&name, !self.is_list(st)))

@@ -182,4 +182,75 @@ impl Session {
         s.dirty = false;
         s.deferred_overlong.take().map(|p| p.message)
     }
+
+    /// An entry longer than the field on a control whose table field is Numeric: its characters are checked at SetValue, as
+    /// on a Numeric control (corpus:"LT OVL Tests").
+    pub(super) fn overlong_numeric_field(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> bool {
+        let max = match ty {
+            RtType::Text(Some(n)) => *n as usize,
+            RtType::Code(Some(n)) => *n as usize,
+            _ => return false,
+        };
+        Value::text_len(text) > max
+            && self.control_field(st, idx).is_some_and(|f| {
+                f.properties
+                    .iter()
+                    .any(|(k, v)| k.eq_ignore_ascii_case("Numeric") && v.trim().eq_ignore_ascii_case("true"))
+            })
+    }
+
+    /// A SetValue on a host while one of its parts holds a typed entry nothing validates: the entry is dropped and the
+    /// SetValue fails with its message, naming no field (corpus:"LT OVL Tests").
+    pub(super) fn drop_part_pending_entry(&self, st: &St) -> Option<Signal> {
+        let part = Self::part_with_pending_entry(st)?;
+        let mut p = part.borrow_mut();
+        p.dirty = false;
+        let message = p.deferred_overlong.take()?.message;
+        Some(error_code(
+            format!("Validation error for Field: ,  Message = '{message}'"),
+            "TestValidation",
+        ))
+    }
+
+    /// The open part of page `st` that holds a typed entry nothing validates.
+    fn part_with_pending_entry(st: &St) -> Option<St> {
+        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
+        parts
+            .into_iter()
+            .find(|p| {
+                let failed = p.borrow().save_failed;
+                p.borrow().open && !failed && Self::typed_pending_message(p).is_some()
+            })
+    }
+
+    /// The error a Close of page `st` raises for the entry it or one of its parts holds (corpus:"LT OVL Tests",
+    /// corpus:"LT Y80 ST Tests"): the page stays open, and a second Close succeeds.
+    pub(super) fn close_pending_entry(&mut self, st: &St) -> Result<(), Signal> {
+        let holder = if st.borrow().deferred_overlong.is_some() {
+            st.clone()
+        } else {
+            match Self::part_with_pending_entry(st) {
+                Some(p) => p,
+                None => return Ok(()),
+            }
+        };
+        let Some(pending) = holder.borrow_mut().deferred_overlong.take() else {
+            return Ok(());
+        };
+        if pending.typed {
+            self.before_pending_entry_close(&holder)?;
+        }
+        Err(error_code(pending.message, "TestWrapped"))
+    }
+
+    /// A modal page's handler closes it with a built-in action while it holds a typed entry nothing validates: the entry is
+    /// dropped, not saved and no error is raised (corpus:"LT OVL Tests").
+    pub(super) fn drop_pending_entry_at_modal_action(st: &St) {
+        if !st.borrow().modal || Self::typed_pending_message(st).is_none() {
+            return;
+        }
+        let mut s = st.borrow_mut();
+        s.deferred_overlong = None;
+        s.dirty = false;
+    }
 }

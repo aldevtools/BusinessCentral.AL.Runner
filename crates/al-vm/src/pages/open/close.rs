@@ -45,13 +45,7 @@ impl Session {
         self.close_after_swallowed_part_save(st)?;
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
-        let deferred = st.borrow_mut().deferred_overlong.take();
-        if let Some(pending) = deferred {
-            if pending.typed {
-                self.before_pending_entry_close(st)?;
-            }
-            return Err(error_code(pending.message, "TestWrapped"));
-        }
+        self.close_pending_entry(st)?;
         st.borrow_mut().close.test_close_started();
         self.pages.close_save_error = None;
         self.pages.test_close = true;
@@ -302,6 +296,9 @@ impl Session {
         }
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
+        if via_action {
+            Self::drop_pending_entry_at_modal_action(st);
+        }
         let saved = self.save_parts(st);
         if let Some(e) = self.document_part_save_error(st, &saved, via_action)? {
             return Err(e);

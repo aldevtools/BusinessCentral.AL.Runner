@@ -376,6 +376,9 @@ impl Session {
         // first, as it does when the host moves (corpus:"LT PnG Part Rows"/PendingPartRowSavedWhenHostMoves
         // PendingPartRowSavedWhenHostMoves) and when it closes (corpus:"OKP Ok Part Row Tests"); for a SetValue on a Document host
         // corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue pin it (other hosts: assumption part-row-saved-before-host-set-value).
+        if let Some(e) = self.drop_part_pending_entry(st) {
+            return Err(e);
+        }
         let start = self.save_before_host_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
         // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape), and OnBeforeValidate too on the
@@ -678,7 +681,8 @@ impl Session {
         // A Numeric page field takes digits only (corpus:"LT P119 PgProps Tests"/P119_PageNumericSetValue:
         // letters are refused with a TestValidation error). Other non-digits are not pinned.
         if matches!(ty, RtType::Text(_) | RtType::Code(_))
-            && matches!(page_of(&engine, st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
+            && (matches!(page_of(&engine, st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
+                || self.overlong_numeric_field(st, idx, &ty, &text))
             && !text.chars().all(|c| c.is_ascii_digit())
         {
             if !text.chars().any(|c| c.is_ascii_alphabetic()) {
