@@ -14,7 +14,7 @@ name: CI
 #                                 guard against the same leg of main, the workspace layer equality, and the nightly set
 #   cli-end-to-end                `dev_tooling` and `awaiting_registry` against the release build, one machine each
 #   corpus                        the gate of the check `corpus`: waits for corpus-run and cli-end-to-end
-#   release-tests-harness         `corpus_harness` (runs the finished `al-test-cli` over the whole corpus), except one test
+#   release-tests-harness         `corpus_harness` (runs the finished `al-test-cli` over selected corpus codeunits), except one test
 #   release-tests-threads-and-misc  that one test, `corpus_resolve_deps`, `platform_tables`, `must_not_compile`, the network
 #                                 tests and the perf budgets (the last nightly)
 #   release-tests-affected        the affected selection differential in parts, 3 by default (nightly set only)
@@ -493,7 +493,7 @@ jobs:
   # corpus in BC's order on BC 29 only, as before) and the job summary. What needs the oracle only and no run (the
   # not-passing lists against the base branch, the coverage maps, the `al-runner` binary of main) runs in the leg of BC 29.
   # The "Version comparison" table that `--all-versions` prints is not printed by a one-version run; it is information
-  # only and fails nothing. The release test `corpus_harness` still runs the all-versions process.
+  # only and fails nothing. The release test `corpus_harness` still runs the all-versions process, over selected codeunits.
   corpus-run:
     name: corpus run BC ${{ matrix.v }}
     # `!cancelled()`: a skipped `docs-check` (every event but a pull request) must not skip this job.
@@ -977,7 +977,7 @@ jobs:
 
   # The release tests that need an optimised build, in two jobs (2026-12-19: one job took 3086 s). The check name
   # `release-tests` of the main ruleset is the gate below.
-  #   corpus_harness   runs `al-test-cli` over the whole pinned corpus and its oracle (`--no-deps`), against the release
+  #   corpus_harness   runs `al-test-cli` over fixtures and selected codeunits of the pinned corpus, against the release
   #                    binary: every test of the file but the one that `release-tests-threads-and-misc` runs. The `test` job
   #                    leaves the file out (see the header); `dev_tooling` runs in `cli-end-to-end`. Its tests share one
   #                    corpus run through a static, so it keeps one process per binary. `--skip` keeps a test that someone
