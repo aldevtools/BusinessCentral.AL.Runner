@@ -1144,7 +1144,6 @@
 67749 PendingWrite_Print
 67749 TransactionTypeBrowse_ReportThatWrites
 67749 TransactionTypeReport_ReportThatWrites
-67749 TransactionTypeSnapshot_ReportThatWrites
 67761 FormatRegion_OddValues
 67761 Language_RejectedValues
 67761 Language_Set1031_FormatAndColumns
@@ -1543,8 +1542,6 @@
 71043 BN3_EnumAgainstIntegers
 71100 ValuesNeedingQuotes_Numbers
 71100 ValuesNeedingQuotes_Range
-71106 TransactionTypeSnapshot
-71106 TransactionTypeSnapshot_ThenWrite
 71118 CopyFilter_Basics
 71118 CopyFilter_CodeToText
 71118 CopyFilter_DifferentTypes
@@ -3874,13 +3871,9 @@
 78032 GetResourceAsText_Stream_InstallPerCompany
 78032 InstallPerCompany_SameAsTestSession
 78032 ListResources_All_InstallPerCompany
-78032 ListResources_All_TestSession
 78032 ListResources_GlobalFilters_InstallPerCompany
-78032 ListResources_GlobalFilters_TestSession
 78032 ListResources_Order_InstallPerCompany
-78032 ListResources_Order_TestSession
 78032 ListResources_PathFilters_InstallPerCompany
-78032 ListResources_PathFilters_TestSession
 78043 Full_C1
 78043 Full_C2
 78043 Full_C3

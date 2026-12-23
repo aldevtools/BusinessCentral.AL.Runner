@@ -79,11 +79,9 @@ fn five_argument_service_forms() {
             other => panic!("{name}: {other:?}"),
         }
     }
-    // A RecordRef that is not open: its error is pinned for ClientType::Web only (corpus:"LT P109 GetUrl"/TryClosed, corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
-    match get("ClosedRecordRef") {
-        Outcome::NotRun(why) => assert!(why.contains("RecordRef that is not open"), "{why}"),
-        other => panic!("ClosedRecordRef: {other:?}"),
-    }
+    // A RecordRef that is not open gives the empty text for the 11 client types, ODataV4 too (assumption `geturl-closed-recordref`; cells
+    // `Closed_5Args_SOAP_To_Api` of tests/al-language-https-geturl-shapes-a and `LT SO Closed RecordRef`, corpus PR 2402; the Web error: corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
+    assert_eq!(get("ClosedRecordRef"), Outcome::Pass);
     match get("PublishedSeedPage") {
         Outcome::NotRun(why) => assert!(why.contains("published as a web service"), "{why}"),
         other => panic!("PublishedSeedPage: {other:?}"),
