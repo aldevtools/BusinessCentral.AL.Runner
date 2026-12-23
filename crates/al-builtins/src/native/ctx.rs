@@ -211,6 +211,12 @@ pub trait Ctx: FormatCtx {
         Ok(())
     }
 
+    /// The code that raises runs directly in the body of a TryFunction whose result its caller uses (and no `asserterror` body
+    /// is running): that TryFunction catches the error. A context without TryFunctions answers `false`.
+    fn raised_in_own_used_try(&self) -> bool {
+        false
+    }
+
     fn last_error(&self) -> AlError;
     /// The code runs in a session that started with no error and has had none since, a page background task's worker
     /// (`GetLastErrorObject` answers null there); a context that does not know answers `false`.
@@ -428,10 +434,14 @@ pub trait Ctx: FormatCtx {
     fn evaluate_field_target(&mut self, _v: &Value) -> Option<Result<FieldTarget, Signal>> {
         None
     }
-    /// The declared values of enum object `id` as (ordinal, name), in declaration order with
-    /// extension values after them. `None` when the context has no program.
+    /// The declared values of enum object `id` as (ordinal, name), for a lookup by one of them: their order
+    /// is not the one AL sees ([`Self::enum_member_list`]). `None` when the context has no program.
     fn enum_members(&self, _id: u32) -> Option<Vec<(i32, String)>> {
         None
+    }
+    /// [`Self::enum_members`] in the order AL sees the list in.
+    fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
+        self.enum_members(id)
     }
     /// The captions the values of enum object `id` declare, as (ordinal, caption).
     fn enum_captions(&self, _id: u32) -> Vec<(i32, String)> {

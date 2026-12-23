@@ -101,7 +101,7 @@ impl Session {
         };
         let table_properties =
             |k: &str, v: &str| k.eq_ignore_ascii_case("DataClassification") && v.eq_ignore_ascii_case("SystemMetadata");
-        let measured = self.test_object == Some(test)
+        let measured = self.test_object() == Some(test)
             && codeunit(test)
             && codeunit(by)
             && heads[test].app == app

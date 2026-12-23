@@ -119,20 +119,20 @@ impl Session {
         }
     }
 
-    /// The error of a `New()` the page denies: the text names the page and its id, the code is DB:ClientInsertDenied (corpus
-    /// corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4).
-    pub(super) fn new_denied_error(&self, st: &St) -> Result<Signal, Signal> {
-        let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
-        let id = if self.is_request_page(st) { Some(0) } else { o.id };
+    /// The error of a `New()` the page denies: the text names the page (`new_denied_page_name`) and its id, the code is
+    /// DB:ClientInsertDenied (corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4).
+    pub(super) fn new_denied_error(&mut self, st: &St) -> Result<Signal, Signal> {
+        let id = {
+            let engine = self.engine();
+            let o = &engine.program.objects[st.borrow().object as usize];
+            if self.is_request_page(st) { Some(0) } else { o.id }
+        };
         let Some(id) = id else {
             return unsupported("New() on a page without an id denied by InsertAllowed (the text is not pinned)");
         };
+        let page = self.new_denied_page_name(st)?;
         Ok(error_code(
-            format!(
-                "New method failed because Insert is not allowed. Page = {}, Id = {id}.",
-                o.name
-            ),
+            format!("New method failed because Insert is not allowed. Page = {page}, Id = {id}."),
             "DB:ClientInsertDenied",
         ))
     }
@@ -506,13 +506,7 @@ impl Session {
         // A list longer than its window first reads on to the end of the view (the new line goes after the last row).
         let reads_on = {
             let s = st.borrow();
-            keep_focus
-                && s.host.is_none()
-                && s.cursor == Cursor::Row
-                && !s.draft
-                && s.window_from_start
-                && s.window.len() == Self::WINDOW
-                && !s.window_eof
+            keep_focus && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && s.window.one_load_from_start()
         } && self.is_list(st)
             && self.declares(st, "onaftergetrecord")
             && self.declares(st, "onaftergetcurrrecord")
@@ -528,10 +522,10 @@ impl Session {
                 && self.is_list(st)
                 && s.cursor == Cursor::Row
                 && !s.draft
-                && s.window_from_start
-                && (s.window.len() < Self::WINDOW || s.window_whole))
-                .then(|| s.window.last().map(|w| w.stored.clone()))
-                .flatten()
+                && s.window.from_start
+                && s.window.short_or_whole())
+            .then(|| s.window.last().map(|w| w.stored.clone()))
+            .flatten()
         };
         // New() from the untouched placeholder line the cursor moved onto keeps the row above it as the lower neighbour and
         // burns one interval on the placeholder (corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine:
@@ -788,7 +782,7 @@ impl Session {
         self.ret_used = false;
         // The page saves the row on fresh table globals: what an action set in them is gone (corpus
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
-        self.reset_table_globals(&rec);
+        self.reset_table_globals(&rec)?;
         self.pages.page_xrec = Some(self.page_xrec_fields(st));
         let changes_before = self.store.change_counter();
         let modified = self.record_op(RecordOp::Modify, &rec, &mut [Value::Boolean(true)]);
@@ -811,7 +805,10 @@ impl Session {
             if e.code == "DB:RecordNotFound" && !vetoed && self.typed_key_dropped_on_currpage_run(st)? {
                 return Ok(None);
             }
-            if e.code == "DB:RecordNotFound" && !vetoed {
+            // In the save at the first call on a part without a link, a row still stored means a trigger raised it (a Get of
+            // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound).
+            let from_trigger = st.borrow().part_call_saving && self.stored_row(&rec)?.is_some();
+            if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
                 );
@@ -1151,7 +1148,7 @@ impl Session {
         }
         self.ret_used = false;
         self.tx.immediate_errors = true;
-        let inserted = self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)]);
+        let inserted = self.insert_typed_card_row(st, &rec);
         self.tx.immediate_errors = false;
         inserted?;
         {

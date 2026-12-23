@@ -186,6 +186,13 @@ impl ReachFacts {
     }
 }
 
+/// The routines of `obj` that are triggers whose name contains `word` (every trigger when `None`).
+fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
+    (obj.routines.iter().enumerate())
+        .filter(move |(_, rt)| rt.is_trigger && word.is_none_or(|w| rt.name.contains(w)))
+        .map(|(r, _)| r)
+}
+
 /// What the reach walk looks up by object: the extensions of a table, page or report, objects by kind and id, the
 /// subscribers to the events of each object, and the subscribers of the `Global Triggers` database events. Built once
 /// per engine (`Engine::derived`): it depends on the program only.
@@ -208,6 +215,22 @@ pub(crate) struct ReachIndex {
 }
 
 impl ReachIndex {
+    /// The extensions of table, page or report `o`.
+    fn extensions_of(&self, lowered: &Lowered, o: usize) -> &[usize] {
+        let obj = &lowered.program.objects.heads()[o];
+        obj.id
+            .and_then(|id| self.extensions.get(&(obj.kind, id)))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The triggers of table `t` and of its extensions whose name contains `word` (every trigger when `None`).
+    pub(crate) fn table_triggers(&self, lowered: &Lowered, t: usize, word: Option<&str>) -> Vec<(usize, usize)> {
+        let objs = &lowered.program.objects;
+        (std::iter::once(t).chain(self.extensions_of(lowered, t).iter().copied()))
+            .flat_map(|o| trigger_routines(&objs[o], word).map(move |r| (o, r)))
+            .collect()
+    }
+
     pub fn new(events: &al_vm::events::Registry, lowered: &Lowered) -> ReachIndex {
         // Heads only: the index makes no object (ADR-054).
         let objs = lowered.program.objects.heads();
@@ -302,10 +325,32 @@ impl ReachIndex {
                 Step::Write(Some(t), _) => out.push(*t),
                 // A persistent write always comes with its `Write` step.
                 Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) => {}
-                Step::Write(None, _) | Step::Run(_) | Step::Unknown(_) => return None,
+                Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::Unnamed(_) => {
+                    return None;
+                }
             }
         }
         Some(out)
+    }
+
+    /// Whether routine `r` of `o` does something in its own body whose write target its static calls do not name: it runs
+    /// an object by an id known only at run time, writes a table not known statically (an xmlport, media, `DataTransfer`, a
+    /// `LoadPackageData` with a table id known only at run time, a record method on something that is not a variable) or
+    /// runs the triggers of one, or has a part it cannot say anything of (an object that is not compiled). A write through a
+    /// `RecordRef` and a `LoadPackageData` with a constant table id are not (`Step::NamedWrite`: `baseline::tables_changed_or_loaded`
+    /// names their tables, every table for a RecordRef on a run-time id), nor is a refused statement or routine (`Step::Unnamed`: what the
+    /// rest of its body names is its reach), for install code that could not run (`install::written_over`). `true` for a
+    /// routine the index does not know of.
+    pub(crate) fn writes_unresolved(
+        &self,
+        events: &al_vm::events::Registry,
+        lowered: &Lowered,
+        o: usize,
+        r: usize,
+    ) -> bool {
+        self.summary(events, lowered, o, r).is_none_or(|s| {
+            (s.steps.iter()).any(|step| matches!(step, Step::Write(None, _) | Step::Run(_) | Step::Unknown(_)))
+        })
     }
 
     /// How many routines have a recorded [`Summary`].
@@ -640,34 +685,7 @@ pub(crate) fn root(p: &Place) -> Option<(bool, usize)> {
 /// Calls `note` on every place `body` assigns, its loop variables included (statements only; the places of expressions
 /// are found by walking them).
 pub(crate) fn stmt_places(body: &[Stmt], note: &mut dyn FnMut(&Place)) {
-    stmt_assigns(body, &mut |p, _| note(p));
-}
-
-/// As [`stmt_places`], with the value a `:=` assigns (`None` for a loop variable).
-fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) {
-    for s in body {
-        match s {
-            Stmt::Assign(p, e) => note(p, Some(e)),
-            Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
-                note(var, None);
-                stmt_assigns(body, note);
-            }
-            Stmt::If(_, a, b) => {
-                stmt_assigns(a, note);
-                stmt_assigns(b, note);
-            }
-            Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => stmt_assigns(b, note),
-            Stmt::Case {
-                branches, otherwise, ..
-            } => {
-                for (_, b) in branches {
-                    stmt_assigns(b, note);
-                }
-                stmt_assigns(otherwise, note);
-            }
-            _ => {}
-        }
-    }
+    al_ir::types::stmt_assigns(body, &mut |p, _| note(p));
 }
 
 /// Calls `note` on each place expression `e` itself names: a load, a `var` argument, the receiver a builtin takes by
@@ -675,29 +693,7 @@ fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) {
 fn expr_places(e: &Expr, note: &mut dyn FnMut(&Place)) {
     match e {
         Expr::Load(p) => note(p),
-        _ => expr_refs(e, note),
-    }
-}
-
-/// Calls `note` on each place expression `e` itself passes by reference: a `var` argument, the receiver a builtin
-/// takes by reference (`R.Insert()`).
-fn expr_refs(e: &Expr, note: &mut dyn FnMut(&Place)) {
-    fn refs(args: &[Arg], note: &mut dyn FnMut(&Place)) {
-        for a in args {
-            if let Arg::Ref(p) = a {
-                note(p);
-            }
-        }
-    }
-    match e {
-        Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => refs(args, note),
-        Expr::Builtin { receiver, args, .. } => {
-            refs(args, note);
-            if let Some(Arg::Ref(p)) = receiver.as_deref() {
-                note(p);
-            }
-        }
-        _ => {}
+        _ => al_ir::types::expr_refs(e, note),
     }
 }
 
@@ -902,11 +898,7 @@ impl<'a> Walk<'a> {
     }
 
     fn extensions_of(&self, o: usize) -> Vec<usize> {
-        let obj = &self.lowered.program.objects[o];
-        obj.id
-            .and_then(|id| self.index.extensions.get(&(obj.kind, id)))
-            .cloned()
-            .unwrap_or_default()
+        self.index.extensions_of(self.lowered, o).to_vec()
     }
 
     /// The triggers of table `t` and of its extensions that the operations `ops` (bits of [`ops`]) run, and the
@@ -937,13 +929,7 @@ impl<'a> Walk<'a> {
                     ops::RENAME => "Rename",
                     _ => "Validate",
                 };
-                self.stack.extend(
-                    obj.routines
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, rt)| rt.is_trigger && rt.name.contains(word))
-                        .map(|(r, _)| (o, r)),
-                );
+                self.stack.extend(trigger_routines(obj, Some(word)).map(|r| (o, r)));
             }
         }
     }
@@ -1083,7 +1069,7 @@ impl<'a> Walk<'a> {
         for step in &s.steps {
             match step {
                 Step::Push(a, b) => self.stack.extend_from_slice(&s.pushes[*a as usize..*b as usize]),
-                Step::Unknown(why) => {
+                Step::Unknown(why) | Step::Unnamed(why) => {
                     if self.out.unknown.is_none() {
                         self.out.unknown = Some(why.to_string());
                     }
@@ -1095,6 +1081,7 @@ impl<'a> Walk<'a> {
                 Step::TableOps(t, ops) => self.table_ops(*t, *ops),
                 Step::Run(x) => self.run_object(*x),
                 Step::Write(t, insert) => self.note_table_write(*t, *insert),
+                Step::NamedWrite => self.note_table_write(None, false),
                 Step::Persistent(t) => self.note_persistent_write(*t),
             }
         }
@@ -1125,6 +1112,15 @@ enum Step {
     /// Part of the reach is not known, for this reason (cut to 160 characters). Only the routine's first is kept: once
     /// it is taken the walk's reason is set.
     Unknown(Box<str>),
+    /// A write through a `RecordRef` or a `NavApp.LoadPackageData` with a constant table id: as [`Step::Write`] of no table
+    /// for a walk. The tables it writes are named by `baseline::tables_changed_or_loaded` (a constant id) or by every table
+    /// (a run-time id there), so [`ReachIndex::writes_unresolved`] leaves it to that.
+    NamedWrite,
+    /// Part of the reach a walk takes as unknown ([`Step::Unknown`]) and that [`ReachIndex::writes_unresolved`] leaves to
+    /// `install::written_over`: a refused routine or construct (what the rest of its body names is its reach: ADR-083
+    /// amendment of 2026-12-13, point 3) and the triggers a `RecordRef` write runs (it runs those of the tables the write
+    /// names).
+    Unnamed(Box<str>),
     /// [`Walk::events`].
     Events(usize),
     /// [`Walk::table_ops`].
@@ -1212,6 +1208,11 @@ impl Rec<'_> {
         }
     }
 
+    /// A refused routine or construct, or the triggers of a `RecordRef` write: [`Step::Unnamed`].
+    fn unnamed(&mut self, why: impl FnOnce() -> String) {
+        self.step(Step::Unnamed(why().chars().take(160).collect::<String>().into()));
+    }
+
     fn events(&mut self, o: usize) {
         self.step(Step::Events(o));
     }
@@ -1254,7 +1255,7 @@ impl Rec<'_> {
         // The routine that writes an expression-bound page control is optional (`blocked_site`).
         if !rt.name.starts_with("__sourceset_") {
             if let Some(reason) = lowered.unsupported[o][r].first() {
-                self.unknown(|| format!("{}.{}: {reason}", obj.name, rt.name));
+                self.unnamed(|| format!("{}.{}: {reason}", obj.name, rt.name));
             }
         }
         // The event this routine publishes, when it is a publisher.
@@ -1418,7 +1419,7 @@ impl Rec<'_> {
         let mut assigned = false;
         stmt_places(body, &mut |p| assigned |= p == var);
         al_ir::types::for_each_expr_post(body, &mut |e| {
-            expr_refs(e, &mut |p| assigned |= p == var);
+            al_ir::types::expr_refs(e, &mut |p| assigned |= p == var);
         });
         if assigned {
             return;
@@ -1455,10 +1456,10 @@ impl Rec<'_> {
         }
         routine.body.read(|body| {
             let mut by_ref = false;
-            al_ir::types::for_each_expr_post(body, &mut |e| expr_refs(e, &mut |p| by_ref |= p == u));
+            al_ir::types::for_each_expr_post(body, &mut |e| al_ir::types::expr_refs(e, &mut |p| by_ref |= p == u));
             let mut sources = Vec::new();
             let mut ok = !by_ref;
-            stmt_assigns(body, &mut |p, e| match (p == u, e.map(Expr::unconverted)) {
+            al_ir::types::stmt_assigns(body, &mut |p, e| match (p == u, e.map(Expr::unconverted)) {
                 (false, _) => {}
                 (
                     true,
@@ -1476,9 +1477,9 @@ impl Rec<'_> {
             });
             sources.iter().all(|(g, t)| {
                 let mut by_ref = false;
-                al_ir::types::for_each_expr_post(body, &mut |e| expr_refs(e, &mut |p| by_ref |= p == g));
+                al_ir::types::for_each_expr_post(body, &mut |e| al_ir::types::expr_refs(e, &mut |p| by_ref |= p == g));
                 let mut built = !by_ref;
-                stmt_assigns(body, &mut |p, e| match (p == g, e.map(Expr::unconverted)) {
+                al_ir::types::stmt_assigns(body, &mut |p, e| match (p == g, e.map(Expr::unconverted)) {
                     (false, _) => {}
                     (
                         true,
@@ -1580,7 +1581,11 @@ impl Rec<'_> {
             // object (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor, corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall, corpus:"LT BG RunOnClient"/TY_RunOnClient_GuiAllowedGuard_CameraCreate, corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter, corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, corpus:"LT BG RunOnClient"/Y16TryClearAndVariant, corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant). Only the arguments
             // can be written (Office Host Provider.OnGetHostType, al-runner issue 6924).
             Expr::DotNet {
-                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign | al_ir::DotNetOp::ClientCall(_),
+                op:
+                    al_ir::DotNetOp::ClientNull
+                    | al_ir::DotNetOp::ClientAssign
+                    | al_ir::DotNetOp::MockParamAssign
+                    | al_ir::DotNetOp::ClientCall(_),
                 args,
                 ..
             } => self.arg_writes(o, args),
@@ -1594,7 +1599,7 @@ impl Rec<'_> {
             }
             Expr::Refused(why) => {
                 let at = format!("{}.{}", objs[o].name, objs[o].routines[r].name);
-                self.unknown(|| format!("{at}: {why}"));
+                self.unnamed(|| format!("{at}: {why}"));
             }
             Expr::BaseInstance => {}
             Expr::Builtin { id, receiver, args, .. } => {
@@ -1738,18 +1743,18 @@ impl Rec<'_> {
             Class::RecordTruncate => self.note_table_write(self.record_table(o, r, receiver).0),
             Class::RecordRefTruncate => {
                 self.out.reads_any = true;
-                self.note_table_write(None);
+                self.step(Step::NamedWrite);
             }
             Class::RecordRefOp(op) => {
                 self.out.reads_any = true;
                 if op != 0 && op != ops::VALIDATE {
-                    self.note_table_write(None);
+                    self.step(Step::NamedWrite);
                 }
                 if op & ops::KEEPS != 0 && receiver.is_some_and(|p| self.opens_rows(o, r, p)) {
                     self.note_persistent_write(None);
                 }
                 if op != 0 && ops::runs_triggers(method, args) {
-                    self.unknown(|| format!("{name} runs the triggers of a table that is not known"));
+                    self.unnamed(|| format!("{name} runs the triggers of a table that is not known"));
                 }
             }
             Class::ReadsAny => self.out.reads_any = true,
@@ -1766,6 +1771,11 @@ impl Rec<'_> {
             Class::LinkRead { recordref } => {
                 self.out.reads_any |= recordref;
                 self.platform_table(al_vm::RECORD_LINK);
+            }
+            // `NavApp.LoadPackageData` with a constant table id loads that table, which `baseline::tables_changed_or_loaded`
+            // names (al-runner issue 7359).
+            Class::WritesAnyTable if method == "LoadPackageData" && const_arg(0).is_some() => {
+                self.step(Step::NamedWrite)
             }
             Class::WritesAnyTable => self.note_table_write(None),
             Class::ImportsFile => {

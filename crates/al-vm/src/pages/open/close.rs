@@ -37,6 +37,9 @@ impl Session {
         if let Some(r) = self.close_after_failed_save(st) {
             return r;
         }
+        // After a part call's save was swallowed (`part_save_swallowed.rs`), Close saves nothing, or is refused after a TestField
+        // error.
+        self.close_after_swallowed_part_save(st)?;
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
         let deferred = st.borrow_mut().deferred_overlong.take();
@@ -50,6 +53,9 @@ impl Session {
         let format_procedures = self.format_procedures_close_saves(st)?;
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
         if let Some(r) = self.after_failed_close_save(st, &r) {
+            return r;
+        }
+        if let Some(r) = self.after_open_new_temp_insert_failed(st, &r) {
             return r;
         }
         // A refused TestPage.Close() leaves the variable not open all the same (corpus
@@ -98,11 +104,7 @@ impl Session {
                 // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
                 // al-runner issue 5769). Pinned outside a page handler only.
                 self.last_error = if self.ui_state.page_handler_depth == 0 {
-                    al_builtins::native::AlError {
-                        message: "The page cannot be closed at this time.".into(),
-                        code: "FormCloseNotAllowed".into(),
-                        ..Default::default()
-                    }
+                    crate::pages::state::veto_error()
                 } else {
                     al_builtins::native::unpinned_error()
                 };
