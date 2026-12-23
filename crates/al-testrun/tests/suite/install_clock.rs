@@ -5,7 +5,8 @@
 use super::install_subscriber_by_id::{app, result_of};
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
-use al_testrun::runtime::TestResult;
+use al_testrun::host::{RunClock, SystemClock, run_clock_start};
+use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun, TestResult};
 
 /// `if Insert() then`, the form of every install row the corpus cases of the entry read.
 const CHECKED: &str = "if R.Insert() then;";
@@ -160,7 +161,9 @@ codeunit 50305 "Database"
     trigger OnInstallAppPerDatabase() var R: Record "Row"; begin R.Id := 4; R.Insert(); end;
 }
 "#;
-    passes_marked(&with(CHECKED, CHECKED, database, "RunOrder"));
+    // Row holds one set of rows for all companies: the per-database part cannot write a per-company table.
+    let src = source(CHECKED, CHECKED, database).replacen("table 50300 \"Row\" {", "table 50300 \"Row\" { DataPerCompany = false;", 1);
+    passes_marked(&result_of(vec![app("test", &[], src)], vec![al_sema::AppKind::Workspace], "RunOrder"));
 }
 
 /// Every install session that runs while the app is installed runs its Company Triggers and login subscribers, those of
@@ -212,4 +215,112 @@ codeunit 50308 "Opens"
         passes_marked(&run("Row"));
         passes_marked(&run("Source"));
     }
+}
+
+/// Table Row with one install routine, which adds row 1 and stores the Today it saw.
+const ONE_ROUTINE: &str = r#"
+table 50300 "Row" { fields { field(1; Id; Integer) { } field(2; Day; Date) { } } keys { key(PK; Id) { } } }
+codeunit 50301 "First"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var R: Record "Row"; begin R.Id := 1; R.Day := Today; R.Insert(); end;
+}
+codeunit 50310 "Clock Tests"
+{
+    Subtype = Test;
+    [Test] procedure Sorted() var A: Record "Row"; begin
+        A.SetCurrentKey(SystemCreatedAt); A.FindFirst();
+        if A.SystemCreatedAt > CurrentDateTime then Error('later');
+    end;
+    [Test] procedure BeforeLogin() var A: Record "Row"; S: Record "Active Session"; begin
+        A.Get(1); S.Get(ServiceInstanceId(), SessionId());
+        if A.SystemCreatedAt > S."Login Datetime" then Error('row %1, login %2', A.SystemCreatedAt, S."Login Datetime");
+    end;
+    [Test] procedure InstallDay() var A: Record "Row"; begin
+        A.Get(1); if A.Day <> Today then Error('install %1, today %2', A.Day, Today);
+    end;
+}
+"#;
+
+/// The result of `test` of the app of [`ONE_ROUTINE`], with the platform `System` app, which declares `Active Session`.
+fn one_routine(test: &str) -> TestResult {
+    let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).expect("System.app"))
+        .expect("System.app reads")
+        .1;
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let apps = vec![
+        app("test", &[platform], ONE_ROUTINE.into()),
+        al_sema::workspace::AppSource {
+            id: platform.into(),
+            name: "System".into(),
+            dependencies: vec![],
+            files: system,
+        },
+    ];
+    result_of(apps, vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency], test)
+}
+
+/// With one install routine the order of the rows is known: a sort on the stamp says nothing the lead could change.
+#[test]
+fn a_sort_on_the_stamp_of_a_one_routine_table_is_a_clean_pass() {
+    let r = one_routine("Sorted");
+    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
+}
+
+/// The row is older than the login only because install code ran before the run clock.
+#[test]
+fn a_stamp_compared_with_the_login_is_marked_also_with_one_routine() {
+    passes_marked(&one_routine("BeforeLogin"));
+}
+
+/// The real clock at 01:34:56: the lead stops at midnight, so install code and the test read the same Today.
+#[test]
+fn install_code_before_noon_reads_the_day_of_the_tests() {
+    let start = run_clock_start(SystemClock::wall()) - 11 * 3_600_000;
+    let opts = RunOptions {
+        run_clock: Some(RunClock::At(start)),
+        ..Default::default()
+    };
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![app("test", &[], ONE_ROUTINE.into())],
+        vec![al_sema::AppKind::Workspace],
+        &[Manifest::default()],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &opts,
+    )
+    .expect("runs");
+    let r = rt.results().iter().find(|t| t.test == "InstallDay").expect("the test ran");
+    assert_eq!(r.outcome, Outcome::Pass);
+}
+
+/// A query column and a FlowField give the stamps without a row read.
+#[test]
+fn a_query_and_a_flowfield_over_the_stamps_are_marked() {
+    let more = r#"
+query 50311 "Stamps" { elements { dataitem(R; "Row") { column(Id; Id) { } column(Created; SystemCreatedAt) { } } } }
+table 50312 "Head"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Last; DateTime) { FieldClass = FlowField; CalcFormula = max("Row".SystemCreatedAt); }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 50313 "Indirect"
+{
+    Subtype = Test;
+    [Test] procedure Queried() var Q: Query "Stamps"; begin
+        Q.Open(); if not Q.Read() then Error('no row'); if Q.Created = 0DT then Error('blank');
+    end;
+    [Test] procedure Summed() var H: Record "Head"; begin
+        H.Id := 1; H.Insert(); H.CalcFields(Last); if H.Last = 0DT then Error('blank');
+    end;
+}
+"#;
+    passes_marked(&with(CHECKED, CHECKED, more, "Queried"));
+    passes_marked(&with(CHECKED, CHECKED, more, "Summed"));
 }

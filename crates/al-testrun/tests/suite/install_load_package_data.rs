@@ -152,11 +152,16 @@ codeunit 50201 "LD Tests"
 "#;
 
 fn run_with_data(file: Vec<u8>) -> Outcome {
+    with_data(file, "", "Rows").outcome
+}
+
+/// The result of `test` of the app of [`DATA_SRC`] with the objects `more`, shipping the data file `file`.
+fn with_data(file: Vec<u8>, more: &str, test: &str) -> al_testrun::runtime::TestResult {
     let apps = vec![AppSource {
         id: "11111111-1111-1111-1111-111111116650".into(),
         name: "LD".into(),
         dependencies: Vec::new(),
-        files: vec![("f.al".into(), DATA_SRC.into())],
+        files: vec![("f.al".into(), format!("{DATA_SRC}{more}"))],
     }];
     let manifest = al_testrun::runtime::Manifest {
         package_data: true,
@@ -165,10 +170,11 @@ fn run_with_data(file: Vec<u8>) -> Outcome {
     };
     let kinds = vec![al_sema::AppKind::Workspace];
     let rt = CorpusRuntime::run_for_apps(apps, kinds, &[manifest], &Default::default(), None, Default::default());
-    rt.first_outcome(&CaseId {
-        codeunit: 50201,
-        name: "Rows".into(),
-    })
+    rt.results()
+        .iter()
+        .find(|t| t.test == test)
+        .expect("the test ran")
+        .clone()
 }
 
 /// 2022-01-01 is day 738,155 since 0001-01-01 (Y85 T1: `2022-01-01`); 1753-01-01 (day 639,905) is the empty date.
@@ -179,6 +185,35 @@ const D1753: i64 = 639_905 * 864_000_000_000;
 fn load_package_data_inserts_the_rows_of_the_data_file_without_the_table_trigger() {
     let out = run_with_data(data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]));
     assert_eq!(out, Outcome::Pass);
+}
+
+/// A second install routine adds rows to the table, so its order rests on assumption `install-row-created-at`: a row the load
+/// added keeps the refusal of SystemCreatedAt, the row the routine added is served.
+#[test]
+fn created_at_of_a_loaded_row_stays_refused_where_the_other_rows_are_served() {
+    const MORE: &str = r#"
+codeunit 50204 "LD Second"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var Row: Record "LD Row"; begin Row.No := 'C3'; if Row.Insert() then; end;
+}
+codeunit 50205 "LD Stamp Tests"
+{
+    Subtype = Test;
+    [Test] procedure Added() var Row: Record "LD Row"; begin Row.Get('C3'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
+    [Test] procedure Loaded() var Row: Record "LD Row"; begin Row.Get('A1'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
+}
+"#;
+    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
+    let added = with_data(file.clone(), MORE, "Added");
+    assert_eq!(added.outcome, Outcome::Pass);
+    assert_eq!(added.assumptions, vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt]);
+    let loaded = with_data(file, MORE, "Loaded");
+    assert!(
+        matches!(&loaded.outcome, Outcome::NotRun(why) if why.contains("SystemCreatedAt of a row of LD Row")),
+        "{:?}",
+        loaded.outcome
+    );
 }
 
 #[test]

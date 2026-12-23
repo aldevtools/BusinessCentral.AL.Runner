@@ -96,9 +96,9 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
+/// Layout 15: the instants install code ran at (ADR-045 amendment 2026-12-23). Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -821,6 +821,7 @@ mod tests {
             .into_iter()
             .collect(),
             last_stamp: 639_277_389_274_520,
+            install_window: Default::default(),
             workspace_installs: Some(vec![SkippedInstall {
                 tables: [50000_u32, 50001].into_iter().collect(),
                 assumed: [50002_u32].into_iter().collect(),
@@ -872,6 +873,24 @@ mod tests {
             b.restamped_rows,
             b.followed
         )
+    }
+
+    // ADR-045 amendment 2026-12-23: a session restored from the baseline must still tell the instants of install code, or
+    // a test that depends on the lead passes unflagged.
+    #[test]
+    fn a_baseline_keeps_the_instants_of_install_code() {
+        let window = al_builtins::install_clock::InstallWindow {
+            from: 5,
+            to: 9,
+            lead: 43_200_000,
+            running: false,
+        };
+        let mut b = sample();
+        b.install_window = window;
+        let back = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
+        assert_eq!(back.install_window, window, "read back from its bytes");
+        let thawed = b.freeze().unwrap().thaw(None);
+        assert_eq!(thawed.install_window, window, "the shared baseline");
     }
 
     #[test]
