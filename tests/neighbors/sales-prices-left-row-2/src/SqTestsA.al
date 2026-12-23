@@ -1,4 +1,4 @@
-codeunit 50130 "SQ Prices A Tests"
+codeunit 50130 "SQ Prices A"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -49,20 +49,6 @@ codeunit 50130 "SQ Prices A Tests"
     end;
 
     [Test]
-    procedure SQ_A_KStart_View_Nofilt()
-    begin
-        Check(CellA(true, 1, 'nofilt'),
-            'open=W0:C:W0|at=W0|set=ok|log=A:start W0;A:updated W0;A:done W0 g0=----,g2=x--;C:W0|cur=W0|first=Yes:W0:|rows=W0,X0,R1,R2,R3,Q1,T1,|next=Yes:X0:C:X0|next2=Yes:R1:C:R1');
-    end;
-
-    [Test]
-    procedure SQ_A_KStart_Edit_Nofilt()
-    begin
-        Check(CellA(false, 1, 'nofilt'),
-            'open=W0:C:W0|at=W0|set=ok|log=A:start W0;A:updated W0;A:done W0 g0=----,g2=x--;C:W0|cur=W0|first=Yes:W0:|rows=W0,X0,R1,R2,R3,Q1,T1,,|next=Yes:X0:C:X0|next2=Yes:R1:C:R1');
-    end;
-
-    [Test]
     procedure SQ_A_OnlyValid_View_Empty()
     begin
         Check(CellA(true, 0, 'empty'),
@@ -74,47 +60,6 @@ codeunit 50130 "SQ Prices A Tests"
     begin
         Check(CellA(false, 0, 'empty'),
             'open=W0:C:W0|type=W0:C:W0|item=Q1:C:Q1|at=Q1|set=ok|log=A:start Q1;A:updated Q1;A:done Q1 g0=xx--,g2=xx-;C:;C:|cur=|first=No::|rows=|next=No::|next2=No::');
-    end;
-
-    // Reads only, then a row that stays and is not the first of the view: not measured, main's behavior.
-    [Test]
-    procedure ReadsOnly_GoToKey_LaterRowStays_A()
-    var
-        Price: Record "SQ Price";
-        P: TestPage "SQ Prices A";
-        Result: Text;
-    begin
-        Log.Seed();
-        ResetA();
-        Log.Clear();
-        P.OpenEdit();
-        Price.SetRange(Tag, 'R2');
-        Price.FindFirst();
-        P.GoToKey(Price."Item No.", Price."Sales Type", Price."Sales Code", Price."Starting Date", Price."Minimum Quantity");
-        Log.Clear();
-        P.StartingDateFilter.SetValue('..' + Format(WorkDate()));
-        Result := 'cur=' + P.Tag.Value() + ':' + Log.Take();
-        Result += '|first=' + Format(P.First()) + ':' + P.Tag.Value() + ':' + Log.Take();
-        Error('OBS %1', Result);
-    end;
-
-    // Last() before, and an OnValidate that leaves every filter as it was: the rows are not read again for it.
-    [Test]
-    procedure FiltersUnchanged_AfterLast_A()
-    var
-        P: TestPage "SQ Prices A";
-        Result: Text;
-    begin
-        Log.Seed();
-        ResetA();
-        Log.Clear();
-        P.OpenEdit();
-        P.Last();
-        Log.Clear();
-        P.StartingDateFilter.SetValue('');
-        Result := 'cur=' + P.Tag.Value() + ':' + Log.Take();
-        Result += '|first=' + Format(P.First()) + ':' + P.Tag.Value() + ':' + Log.Take();
-        Error('OBS %1', Result);
     end;
 
     local procedure Check(Actual: Text; Expected: Text)

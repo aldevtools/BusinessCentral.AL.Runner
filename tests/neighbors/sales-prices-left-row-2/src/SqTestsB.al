@@ -1,4 +1,4 @@
-codeunit 50131 "SQ Prices B Tests"
+codeunit 50131 "SQ Prices B"
 {
     Subtype = Test;
     TestPermissions = Disabled;

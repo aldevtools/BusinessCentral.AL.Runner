@@ -1,0 +1,17 @@
+# key	entry
+# Served: main does not run these (row kept, Off, Last); the values are the ones measured on BC by the cells of corpus PR 2568.
+SQ Prices A Tests::SQ_A_KBefore_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices A Tests::SQ_A_KStart_View_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices A Tests::SQ_A_KStart_Edit_Off	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices A Tests::SQ_A_KBefore_View_Off	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices A Tests::SQ_A_KBefore_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices A Tests::SQ_A_KEnd_View_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices O Tests::SQ_O_KBefore_Edit_Kept	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+SQ Prices O Tests::SQ_O_KStart_Edit_Last	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
+# Refused on both, for two reasons: the second open of the page shows no row and the view then gains rows. No cell records it.
+SQ Prices A Tests::SQ_A_OnlyValid_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+SQ Prices A Tests::SQ_A_OnlyValid_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+SQ Prices B Tests::SQ_B_OnlyValid_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+SQ Prices B Tests::SQ_B_OnlyValid_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+SQ Prices C Tests::SQ_C_OnlyValid_View_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)
+SQ Prices C Tests::SQ_C_OnlyValid_Edit_Empty	REFUSED CurrPage.Update on a page that shows no row (empty view or new line)

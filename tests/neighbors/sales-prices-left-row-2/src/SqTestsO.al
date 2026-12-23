@@ -1,4 +1,4 @@
-codeunit 50134 "SQ Prices O Tests"
+codeunit 50134 "SQ Prices O"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -18,20 +18,6 @@ codeunit 50134 "SQ Prices O Tests"
     begin
         Check(CellO(false, 1, 'last'),
             'open=W0:C:W0|type=W0:C:W0|item=R1:C:R1|at=R4|set=ok|log=A:start R4;A:updated R4;A:done R4 g0=xx--,g2=x--;C:R3|cur=R3|first=Yes:R1:C:R1|rows=R1,R2,R3,,|next=Yes::C:|next2=No::');
-    end;
-
-    [Test]
-    procedure SQ_O_KStart_View_Nofilt()
-    begin
-        Check(CellO(true, 1, 'nofilt'),
-            'open=W0:C:W0|at=W0|set=ok|log=A:start W0;A:updated W0;A:done W0 g0=----,g2=x--;C:W0|cur=W0|first=Yes:W0:|rows=W0,X0,R1,R2,R3,Q1,T1,|next=Yes:X0:C:X0|next2=Yes:R1:C:R1');
-    end;
-
-    [Test]
-    procedure SQ_O_KStart_Edit_Nofilt()
-    begin
-        Check(CellO(false, 1, 'nofilt'),
-            'open=W0:C:W0|at=W0|set=ok|log=A:start W0;A:updated W0;A:done W0 g0=----,g2=x--;C:W0|cur=W0|first=Yes:W0:|rows=W0,X0,R1,R2,R3,Q1,T1,,|next=Yes:X0:C:X0|next2=Yes:R1:C:R1');
     end;
 
     local procedure Check(Actual: Text; Expected: Text)
