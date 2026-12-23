@@ -292,7 +292,7 @@ impl Session {
             && h.mode == PageMode::View
             // Not a part of a host on no row: it reads no row (`page_first_row_from`, the pinned
             // PartLineBeforeHostKey.al:1797), but for the self-filled part, whose `=>` is chosen there
-            // (`self_filled_part.rs`, OpenFirstRowWhich.al:989).
+            // (`unlinked_part.rs`, OpenFirstRowWhich.al:989).
             && h.cursor == Cursor::Row
             && self.page_rec(&host).borrow().temporary
             && self.unextended_unsubscribed(&host)

@@ -224,7 +224,7 @@ impl Session {
                 | ListViewSwitch::EditFromView,
             ) => false,
         };
-        let first = s.window_from_start
+        let first = s.window.from_start
             && s.window.first().is_some_and(|w| {
                 Self::same_key(&w.key, &key) && stored.as_ref().is_some_and(|v| Self::same_values(&w.stored, v))
             });

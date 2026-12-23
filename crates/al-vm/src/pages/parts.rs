@@ -800,9 +800,9 @@ impl Session {
         self.set_xrec_fields(child, current);
         {
             let mut c = child.borrow_mut();
-            c.window = window.into();
-            c.window_from_start = true;
-            c.window_eof = true;
+            c.window.set_rows(window);
+            c.window.from_start = true;
+            c.window.eof = true;
             c.dirty = false;
         }
         self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
@@ -1255,8 +1255,8 @@ impl Session {
         if !child.borrow().open {
             return Ok(());
         }
-        // A self-filled part served at its host's open on no row keeps its row at the host's filter (`self_filled_part.rs`).
-        if self.self_filled_part_keeps_at_host_filter(host, child)? {
+        // A measured unlinked part on a host with no row reads nothing at the host's filter (`unlinked_part.rs`).
+        if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());
         }
         if child.borrow().link_validate_failed {
@@ -1326,7 +1326,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Default::default();
+            s.window.clear();
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
@@ -1912,7 +1912,7 @@ impl Session {
     /// host, then calls `read_part_rows_around`), `None` on the first row.
     fn both_later_row(&mut self, st: &St) -> Result<Option<PartView>, Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -1932,7 +1932,7 @@ impl Session {
                 "a part with UpdatePropagation Both that runs CurrPage.Update after the part's view left its row (which row it shows then is not pinned)",
             );
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "a part with UpdatePropagation Both that runs CurrPage.Update on a row other than its first of a view longer than a window (not pinned)",
             );
@@ -1991,7 +1991,7 @@ impl Session {
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held));
@@ -2012,7 +2012,7 @@ impl Session {
                 "a part's CurrPage.Update in a control's OnValidate after the part's view left its row (which row it shows then is not pinned)",
             );
         };
-        if rows.len() > Self::WINDOW {
+        if exceeds_a_load(rows.len()) {
             return unsupported(
                 "a part's CurrPage.Update in a control's OnValidate on a row other than its first of a view longer than a window (not pinned)",
             );
@@ -2362,8 +2362,8 @@ impl Session {
         s.host.is_some()
             && s.open
             && s.new_line
-            && s.window_from_start
-            && (s.window.len() < Self::WINDOW || s.window_whole)
+            && s.window.from_start
+            && s.window.short_or_whole()
             && self.is_list(st)
             && self.has_source(st)
             && !self.declares(st, "onfindrecord")
@@ -2380,8 +2380,7 @@ impl Session {
             s.host.is_some()
                 && s.open
                 && !s.new_line
-                && s.window_from_start
-                && s.window.len() < Self::WINDOW
+                && s.window.short_from_start()
                 && s.cursor == Cursor::Row
                 && !s.draft
                 && !s.dirty
@@ -2403,11 +2402,7 @@ impl Session {
     fn find_part_view_held(&self, st: &St) -> bool {
         let shape = {
             let s = st.borrow();
-            s.host.is_some()
-                && s.open
-                && s.new_line
-                && s.window_from_start
-                && (s.window.len() < Self::WINDOW || s.window_whole)
+            s.host.is_some() && s.open && s.new_line && s.window.from_start && s.window.short_or_whole()
         } && self.is_list(st)
             && self.has_source(st)
             && self.declares(st, "onfindrecord")

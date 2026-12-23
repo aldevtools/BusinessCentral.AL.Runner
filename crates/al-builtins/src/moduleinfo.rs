@@ -559,18 +559,42 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     }
 }
 
-/// `*` and `?` wildcards; the filter language is the documented one, the corpus only calls it
-/// (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds, corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds).
-fn glob(pattern: &str, text: &str) -> bool {
-    fn go(p: &[char], t: &[char]) -> bool {
-        match p.split_first() {
-            None => t.is_empty(),
-            Some(('*', rest)) => (0..=t.len()).any(|i| go(rest, &t[i..])),
-            Some(('?', rest)) => !t.is_empty() && go(rest, &t[1..]),
-            Some((c, rest)) => t.first().is_some_and(|x| x.eq_ignore_ascii_case(c)) && go(rest, &t[1..]),
+/// Whether `ListResources(filter)` lists `name` (corpus PR 2299, session-system/NavAppResourceMatrix.al, codeunit "ListRes Matrix
+/// Tests"; id `list-resources-filter-rules` while the matrix is not pinned). Characters compare in their case.
+/// - No `*`: the name contains the filter (`rd/d` lists `lrd/dup.lrdx`), so `""` lists every name.
+/// - With `*`: the name starts with the text before the first `*`. Each later character of the filter then takes its first
+///   occurrence after the one before, with no second try (`*.lrd` lists `dup.lXrd`, but `*d` does not list `lrd/m/pud.lrd`).
+///   A final `*` needs at least one more character (`top.lrd*` lists nothing); else the last character found ends the name.
+fn listed(filter: &str, name: &str) -> bool {
+    let Some((prefix, rest)) = filter.split_once('*') else {
+        return name.contains(filter);
+    };
+    let Some(tail) = name.strip_prefix(prefix) else {
+        return false;
+    };
+    let mut left = tail.chars();
+    let all_found = rest.chars().filter(|c| *c != '*').all(|w| left.any(|c| c == w));
+    all_found && left.next().is_some() == filter.ends_with('*')
+}
+
+/// What the pinned cells alone say about `name` (corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession,
+/// session-system/NavAppResourceListJson.al:392-412): the whole name, a `*` for any run of characters, `/` too, and for a filter
+/// without `*` or `/` the file one folder deep. A call that [`listed`] answers otherwise runs on the unpinned matrix.
+fn listed_by_pin(filter: &str, name: &str) -> bool {
+    fn glob(p: &str, t: &str) -> bool {
+        match p.split_once('*') {
+            None => p == t,
+            Some((head, rest)) => t.strip_prefix(head).is_some_and(|t| {
+                t.char_indices()
+                    .map(|(i, _)| i)
+                    .chain([t.len()])
+                    .any(|i| glob(rest, &t[i..]))
+            }),
         }
     }
-    go(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>())
+    filter.is_empty()
+        || glob(filter, name)
+        || (!filter.contains(['*', '/']) && name.split_once('/').is_some_and(|(_, file)| file == filter))
 }
 
 fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -584,17 +608,60 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
                 .ok_or_else(|| Signal::Unsupported("a resource filter that is not text".into()))?,
         ),
     };
-    if filter.is_none() {
-        // Every name of the package with its folder path; the pinned corpus asserts only that the call succeeds
-        // (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds). A filtered call keeps its unmarked
-        // path; its match rule is al-runner issue 9823.
+    let names: Vec<String> = resources.into_iter().map(|(n, _)| n).collect();
+    if filter.as_deref().is_none_or(str::is_empty) {
+        // Every name of the package with its folder path (corpus:"LT NRS Resource Tests"/ListResources_All_TestSession,
+        // al:371-372); the order of the package is not the order BC gives (not stable there).
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
     }
-    let items = resources
+    if let Some(f) = filter.as_deref() {
+        if names.iter().any(|n| listed(f, n) != listed_by_pin(f, n)) {
+            crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesFilterRules);
+        }
+    }
+    let items = names
         .into_iter()
-        .map(|(n, _)| n)
-        .filter(|n| filter.as_deref().is_none_or(|f| glob(f, n)))
+        .filter(|n| filter.as_deref().is_none_or(|f| listed(f, n)))
         .map(|s| Value::Text(s.into()))
         .collect();
     Ok(Value::List(Rc::new(RefCell::new(items))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_filter_without_a_star_is_a_part_of_the_name() {
+        assert!(listed("", "a.yaml"));
+        assert!(listed("rd/d", "lrd/dup.lrdx"));
+        assert!(!listed("dup.lrd", "lrd/m/dup.lXrd"));
+        assert!(!listed("nrs/?.yaml", "nrs/a.yaml"));
+    }
+
+    #[test]
+    fn a_star_filter_has_a_fixed_start_gaps_and_an_end() {
+        assert!(listed("*.lrd", "lrd/m/dup.lXrd"));
+        assert!(listed("*p1.lrg", "lrd/chr/p+1.lrg"));
+        assert!(!listed("*.lrd", "lrd/dup.lrdx"));
+        assert!(!listed("p+*.lrg", "lrd/chr/p+1.lrg"));
+        assert!(!listed("top.lrd*", "top.lrd"));
+        assert!(listed("top.l*", "top.lrd"));
+        assert!(!listed("*d", "lrd/m/pud.lrd"));
+        assert!(!listed("*", ""));
+    }
+
+    #[test]
+    fn the_id_is_taken_where_the_pinned_reading_differs() {
+        for (f, n) in [
+            ("*.json", "nrs/obj.json"),
+            ("a.yaml", "a.yaml"),
+            ("nrs/*", "nrs/sub/e.xml"),
+        ] {
+            assert_eq!(listed(f, n), listed_by_pin(f, n), "{f} {n}");
+        }
+        for (f, n) in [("a.yaml", "nrs/sub/a.yaml"), ("*.yaml", "x.yaXml"), ("nrs*", "nrs")] {
+            assert_ne!(listed(f, n), listed_by_pin(f, n), "{f} {n}");
+        }
+    }
 }
