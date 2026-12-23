@@ -24,6 +24,7 @@ codeunit 50909 "NBR Tests"
     [Test] procedure Ref_FieldSetFilter() begin Method('Ref_FieldSetFilter', ''); end;
     [Test] procedure Ref_FieldGetFilter() begin Method('Ref_FieldGetFilter', ''); end;
     [Test] procedure Ref_FieldGetRangeMin() begin Method('Ref_FieldGetRangeMin', ''); end;
+    [Test] procedure Ref_FieldGetRangeMax() begin Method('Ref_FieldGetRangeMax', ''); end;
     [Test] procedure Ref_FieldTestField() begin Method('Ref_FieldTestField', ''); end;
     [Test] procedure Ref_FieldValue() begin Method('Ref_FieldValue', ''); end;
     [Test] procedure Ref_Mark() begin Method('Ref_Mark', ''); end;
@@ -37,6 +38,7 @@ codeunit 50909 "NBR Tests"
     [Test] procedure Record_SetRecFilter() begin Method('Record_SetRecFilter', ''); end;
     [Test] procedure Record_GetFilter() begin Method('Record_GetFilter', ''); end;
     [Test] procedure Record_GetRangeMin() begin Method('Record_GetRangeMin', ''); end;
+    [Test] procedure Record_GetRangeMax() begin Method('Record_GetRangeMax', ''); end;
     [Test] procedure Record_FilterGroup() begin Method('Record_FilterGroup', ''); end;
     [Test] procedure Record_CurrentKey() begin Method('Record_CurrentKey', ''); end;
     [Test] procedure Record_Ascending() begin Method('Record_Ascending', ''); end;
@@ -65,6 +67,10 @@ codeunit 50909 "NBR Tests"
     [Test] procedure CopyFilter_Bound_FromFresh() begin Filters('Bound', 'Fresh', true, 'Connection'); end;
     [Test] procedure CopyFilter_Fresh_FromBound() begin Filters('Fresh', 'Bound', true, 'Connection'); end;
     [Test] procedure CopyFilter_Bound_FromBound() begin Filters('Bound', 'Bound', true, ''); end;
+    [Test] procedure CopyFilter_Fresh_FromOrdinary() begin Filters('Fresh', 'Ordinary', true, 'Connection'); end;
+    [Test] procedure CopyFilter_Bound_FromOrdinary() begin Filters('Bound', 'Ordinary', true, ''); end;
+    [Test] procedure CopyFilter_Ordinary_FromBound() begin Filters('Ordinary', 'Bound', true, ''); end;
+    [Test] procedure CopyFilter_Ordinary_FromFresh() begin Filters('Ordinary', 'Fresh', true, 'Connection'); end;
     [Test] procedure CopyFilter_Temporary_FromFresh() begin Filters('Temporary', 'Fresh', true, 'Connection'); end;
 
     // main refuses these: they stay last, so that no other test runs after a refused one.
@@ -163,6 +169,7 @@ codeunit 50909 "NBR Tests"
                 'Ref_FieldSetFilter': begin Ref.Field(2).SetFilter('>3'); Got := Ref.GetFilters(); Want := 'A: >3'; end;
                 'Ref_FieldGetFilter': begin Ref.Field(2).SetRange(3); Got := Ref.Field(2).GetFilter(); Want := '3'; end;
                 'Ref_FieldGetRangeMin': begin Ref.Field(2).SetRange(3); Got := Format(Ref.Field(2).GetRangeMin()); Want := '3'; end;
+                'Ref_FieldGetRangeMax': begin Ref.Field(2).SetRange(3, 5); Got := Format(Ref.Field(2).GetRangeMax()); Want := '5'; end;
                 'Ref_FieldTestField': Ref.Field(2).TestField(1);
                 'Ref_FieldValue': begin Ref.Field(2).Value := 4; Got := Format(Ref.Field(2).Value); Want := '4'; end;
                 'Ref_Mark': begin Ref.Mark(true); Got := Format(Ref.Mark()); Want := 'Yes'; end;
@@ -176,6 +183,7 @@ codeunit 50909 "NBR Tests"
                 'Record_SetRecFilter': begin Bound.SetRecFilter(); Got := Format(Bound.HasFilter()); Want := 'Yes'; end;
                 'Record_GetFilter': begin Bound.SetRange(A, 3); Got := Bound.GetFilter(A); Want := '3'; end;
                 'Record_GetRangeMin': begin Bound.SetRange(A, 3); Got := Format(Bound.GetRangeMin(A)); Want := '3'; end;
+                'Record_GetRangeMax': begin Bound.SetRange(A, 3, 5); Got := Format(Bound.GetRangeMax(A)); Want := '5'; end;
                 'Record_FilterGroup': begin Bound.FilterGroup(2); Got := Format(Bound.FilterGroup()); Want := '2'; end;
                 'Record_CurrentKey': begin Got := Bound.CurrentKey(); Want := 'K'; end;
                 'Record_Ascending': begin Got := Format(Bound.Ascending()); Want := 'Yes'; end;
@@ -221,11 +229,14 @@ codeunit 50909 "NBR Tests"
         Bound2: Record "NBC Row";
         TemporaryRow: Record "NBC Row" temporary;
         TemporaryRow2: Record "NBC Row" temporary;
+        Ordinary: Record "NBC Ordinary";
+        Ordinary2: Record "NBC Ordinary";
     begin
         Connect();
         Bound.A := 1;
         Bound2.SetRange(A, 3);
         TemporaryRow2.SetRange(A, 3);
+        Ordinary.SetRange(A, 3);
         Disconnect();
         ClearLastError();
         asserterror begin
@@ -242,13 +253,17 @@ codeunit 50909 "NBR Tests"
                 'BoundFreshYes': Fresh2.CopyFilter(A, Bound.A);
                 'FreshBoundYes': Bound2.CopyFilter(A, Fresh.A);
                 'BoundBoundYes': Bound2.CopyFilter(A, Bound.A);
+                'FreshOrdinaryYes': Ordinary.CopyFilter(A, Fresh.A);
+                'BoundOrdinaryYes': Ordinary.CopyFilter(A, Bound.A);
+                'OrdinaryBoundYes': Bound2.CopyFilter(A, Ordinary2.A);
+                'OrdinaryFreshYes': Fresh2.CopyFilter(A, Ordinary2.A);
                 'TemporaryFreshYes': Fresh2.CopyFilter(A, TemporaryRow.A);
                 else Error('no cell');
             end;
             Error('it ran');
         end;
         Check(Expected);
-        if (Expected = '') and (Bound.GetFilters() + TemporaryRow.GetFilters() <> 'A: 3') then
+        if (Expected = '') and (Bound.GetFilters() + TemporaryRow.GetFilters() + Ordinary2.GetFilters() <> 'A: 3') then
             Error('filters %1 %2', Bound.GetFilters(), TemporaryRow.GetFilters());
     end;
 
