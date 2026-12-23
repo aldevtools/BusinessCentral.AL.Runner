@@ -1658,15 +1658,25 @@ impl Session {
             return refuse("ADR-062 section 2");
         }
         let word = access.op.word();
+        // The database event BC raises before the denial of a write that touches no row or an existing key.
+        let mut event = None;
         match method {
             R::Insert if self.row_exists(rec)? => {
                 let triggers = !matches!(args, [] | [Value::Boolean(false)]);
                 self.row_state_write_denial(access, caller, triggers)?;
+                event = Some(GlobalOp::Insert);
             }
-            // Rename's arguments are the new key: it has no RunTrigger.
-            R::Modify | R::Delete | R::Rename if !self.row_exists(rec)? => {
-                let triggers = method != R::Rename && matches!(args, [Value::Boolean(true)]);
+            // Rename's arguments are the new key: it has no RunTrigger. Its event carries the new and the old row, which
+            // the gate does not build: with database events on, it is refused.
+            R::Rename if !self.row_exists(rec)? => {
+                let t = self.table(rec)?;
+                let global = self.global_enabled(&t, GlobalOp::Rename)?;
+                self.row_state_write_denial(access, caller, global)?;
+            }
+            R::Modify | R::Delete if !self.row_exists(rec)? => {
+                let triggers = matches!(args, [Value::Boolean(true)]);
                 self.row_state_write_denial(access, caller, triggers)?;
+                event = Some(if method == R::Modify { GlobalOp::Modify } else { GlobalOp::Delete });
             }
             R::Insert | R::Modify | R::Delete | R::Rename => {}
             R::ModifyAll | R::DeleteAll => {
@@ -1715,7 +1725,19 @@ impl Session {
         // there has its own error (corpus PR 2487).
         match method {
             R::Truncate => self.gate_truncate_try_function()?,
-            _ => self.gate_used_try_write(&method.name().to_ascii_uppercase())?,
+            _ => self
+                .gate_used_try_write(&method.name().to_ascii_uppercase())
+                // The write error replaces the permission denial (corpus PR 2487).
+                .inspect_err(|e| {
+                    if matches!(e, Signal::Error(_)) {
+                        assume(Assumption::InherentPermissionsLowerCaseLetters);
+                    }
+                })?,
+        }
+        // Database events of a denied write on a missing row or an existing key run before its error (corpus PR 2487).
+        if let Some(op) = event {
+            let t = self.table(rec)?;
+            self.global_trigger(&t, op, rec, None)?;
         }
         let heads = self.engine.program.objects.heads();
         let name = &heads[rec.borrow().table as usize].name;

@@ -353,9 +353,13 @@ impl Session {
         }
     }
 
-    /// Whether `rec` reads the rows of another company than the session's.
+    /// Whether `rec` reads the rows of another company than the session's: its table is per company and
+    /// `ChangeCompany` moved it. On a `DataPerCompany = false` table BC's denial names the app as in the session
+    /// company; of a FlowField the record's table decides, not the source's (corpus PR 2487).
     pub(crate) fn reads_other_company(&self, rec: &crate::records::Rec) -> bool {
-        rec.borrow().company.as_deref().is_some_and(|c| c != &*self.cx.company)
+        let r = rec.borrow();
+        let table = self.engine.tables.get(r.table as usize).and_then(Option::as_ref);
+        table.is_some_and(|t| t.per_company) && r.company.as_deref().is_some_and(|c| c != &*self.cx.company)
     }
 
     /// BC's error for FindSet with no match in another company (corpus-pr2329:"REC DnRd Tests", OC_findset_none,
