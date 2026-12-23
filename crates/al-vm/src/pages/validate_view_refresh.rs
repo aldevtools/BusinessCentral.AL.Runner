@@ -202,7 +202,7 @@ impl Session {
             },
         };
         if let Some(p) = v.pending.take() {
-            let step = self.validate_view_unrefreshed(st, v, &p)?;
+            let step = self.validate_view_unrefreshed(st, &p)?;
             v.steps.push(step);
         }
         let cells = page.cells();
@@ -400,7 +400,7 @@ impl Session {
     /// no CurrPage.Update, or the action. After the action the page's last read is that of main's refresh of a list without
     /// OnAfterGetCurrRecord: back to the first row of the view when rows stand before the row, else the row
     /// (ListValidateFilterRefresh.al:1054 `P.AGR(C);P.AGR(C);P.AGR(B);`, :1071 `P.AGR(A);P.AGR(A);`).
-    fn validate_view_unrefreshed(&mut self, st: &St, v: &mut ValidateView, p: &Pending) -> Result<Step, Signal> {
+    fn validate_view_unrefreshed(&mut self, st: &St, p: &Pending) -> Result<Step, Signal> {
         let failed = st.borrow().tree_calls.get(p.call).is_some_and(|c| c.failed);
         if failed {
             return Ok(p.ctl.map_or(Step::Other, Fail));
@@ -556,7 +556,7 @@ impl Session {
             rec.borrow_mut().fields = fields;
         }
         if page.tree() {
-            let done = self.validate_view_tree_refresh(st, page, at, at_key, without_curr, without_parts)?;
+            let done = self.validate_view_tree_refresh(st, page, without_curr, without_parts)?;
             if change == Drop && !done {
                 // With OnAfterGetCurrRecord only, OnAfterGetCurrRecord of the row the view settled on runs before the error, as in
                 // main's refresh (TreeValidateFilterShapes.al:729 `P.V(A2);P.AGCR(B);`, :996 `AGCR(B);`).
@@ -639,8 +639,6 @@ impl Session {
         &mut self,
         st: &St,
         page: CellPage,
-        at: Option<usize>,
-        at_key: Vec<Value>,
         without_curr: bool,
         without_parts: bool,
     ) -> Result<bool, Signal> {
