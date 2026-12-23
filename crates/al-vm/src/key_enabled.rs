@@ -145,9 +145,16 @@ impl Session {
         let inside = i >= 1 && i <= count;
         let (message, code) = if !inside && !self.removed_keys(bt).is_empty() {
             assume(Assumption::RemovedKeyCurrentKeyIndex);
-            ("Index was outside the bounds of the array.".to_string(), "AL:IndexOutOfRange")
+            (
+                "Index was outside the bounds of the array.".to_string(),
+                "AL:IndexOutOfRange",
+            )
         } else {
-            let no = if inside { self.key_table_number(bt, i as usize - 1) } else { i };
+            let no = if inside {
+                self.key_table_number(bt, i as usize - 1)
+            } else {
+                i
+            };
             (
                 format!("The {table} table does not have an active key at index {no}."),
                 "DB:KeyNotFound",
