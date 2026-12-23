@@ -142,8 +142,8 @@ fn forms_call(reader: VarKind, op: Group1Op, group: i32, args: usize) -> bool {
     match (reader, op, group, args) {
         // The view readers, in group 0 and by a reader that stands in group 1.
         (Record, Group1Op::Record(Count | IsEmpty | FindFirst | FindLast | FindSet | Next), 0 | 1, 0) => true,
-        // Init, Clear and Reset leave the set.
-        (Record, Group1Op::Record(Init | Clear | Reset), 0, 0) => true,
+        // Init, Clear and Reset leave the set. A reader in group 1: Init.
+        (Record, Group1Op::Record(Init), 0 | 1, 0) | (Record, Group1Op::Record(Clear | Reset), 0, 0) => true,
         // The writes, with and without their trigger arguments. Rename: a one-field primary key.
         (Record, Group1Op::Record(Insert), 0 | 1, 0..=2) => true,
         (Record, Group1Op::Record(Modify | Delete | DeleteAll), 0 | 1, 0..=1) => true,

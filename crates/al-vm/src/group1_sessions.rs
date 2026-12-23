@@ -894,6 +894,8 @@ impl Session {
         let reader = VarKind::of(matches!(op, Group1Op::Record(_)), temporary);
         let step = match op {
             Group1Op::Record(RecordOp::FindSet) => LoopStep::FindSet,
+            // A reader in group 1 also steps on from FindFirst (assumption `group-one-filter-forms-other-variable`).
+            Group1Op::Record(RecordOp::FindFirst) if group == 1 => LoopStep::FindSet,
             Group1Op::Record(RecordOp::Next) => LoopStep::Next,
             _ => LoopStep::Other,
         };
