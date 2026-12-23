@@ -97,4 +97,78 @@ codeunit 50122 "Raise Delta"
     begin
         Publisher.Ping();
     end;
+
+    procedure WrittenTable()
+    var
+        Row: Record "Written Row";
+    begin
+        Row.Ping();
+    end;
+
+    procedure WrittenCu()
+    var
+        Publisher: Codeunit "Written Cu";
+    begin
+        Publisher.Ping();
+    end;
+
+    procedure ExtTable()
+    var
+        Row: Record "Ext Row";
+    begin
+        Row.Ping();
+    end;
+}
+
+table 50128 "Written Row"
+{
+    Access = Internal;
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 50128 "Written Cu"
+{
+    Access = Internal;
+
+    procedure Ping()
+    begin
+        OnCuPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCuPing()
+    begin
+    end;
+}
+
+table 50129 "Ext Row"
+{
+    Access = Internal;
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
 }

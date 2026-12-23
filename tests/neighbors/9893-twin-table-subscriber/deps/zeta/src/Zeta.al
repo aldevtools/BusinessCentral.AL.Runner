@@ -107,6 +107,34 @@ codeunit 50142 "Raise Zeta"
     begin
         Publisher.Ping();
     end;
+
+    procedure WrittenTable()
+    var
+        Row: Record "Written Row";
+    begin
+        Row.Ping();
+    end;
+
+    procedure WrittenCu()
+    var
+        Publisher: Codeunit "Written Cu";
+    begin
+        Publisher.Ping();
+    end;
+
+    procedure BothTable()
+    var
+        Row: Record "Both Row";
+    begin
+        Row.Ping();
+    end;
+
+    procedure BothCu()
+    var
+        Publisher: Codeunit "Both Cu";
+    begin
+        Publisher.Ping();
+    end;
 }
 
 table 50145 "Bare Row"
@@ -138,4 +166,80 @@ codeunit 50146 "Bare Cu"
     local procedure OnCuPing()
     begin
     end;
+}
+
+table 50147 "Written Row"
+{
+    Access = Public;
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 50147 "Written Cu"
+{
+    Access = Public;
+
+    procedure Ping()
+    begin
+        OnCuPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCuPing()
+    begin
+    end;
+}
+
+table 50148 "Both Row"
+{
+    Access = Public;
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 50148 "Both Cu"
+{
+    Access = Public;
+
+    procedure Ping()
+    begin
+        OnCuPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCuPing()
+    begin
+    end;
+}
+
+table 50149 "Ext Row"
+{
+    fields
+    {
+        field(1; K; Integer) { }
+    }
 }

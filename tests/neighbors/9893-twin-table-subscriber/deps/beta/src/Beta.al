@@ -114,3 +114,54 @@ codeunit 50104 "Shared Pub Cu"
     begin
     end;
 }
+
+table 50105 "Both Row"
+{
+    Access = Public;
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 50106 "Both Cu"
+{
+    Access = Public;
+
+    procedure Ping()
+    begin
+        OnCuPing();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnCuPing()
+    begin
+    end;
+}
+
+codeunit 50107 "Raise Beta Both"
+{
+    procedure BothTable()
+    var
+        Row: Record "Both Row";
+    begin
+        Row.Ping();
+    end;
+
+    procedure BothCu()
+    var
+        Publisher: Codeunit "Both Cu";
+    begin
+        Publisher.Ping();
+    end;
+}
