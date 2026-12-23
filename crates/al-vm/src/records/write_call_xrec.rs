@@ -388,26 +388,28 @@ impl RowCopy {
         holds.then_some(&self.filters)
     }
 
-    /// Whether the caller's filters have a form the cells of XRecOwnValidateTests.al run: none, or one filter, which is on
-    /// a single-field primary key a two-ended `SetRange` (`T0_DeleteAll_Range` :783, one value in
-    /// `T2_DeleteAll_SetRangeOneValue` :942) or `1|2` (`T4_DeleteAll_FilterAlternatives` :914); and, read after the
-    /// trigger's own act only (`served` [`Served::TvCells`]), one value on a field outside the key
-    /// (`TV_DeleteAll_CallerOffKey_*` :2238, :2253) or on the first field of a longer key
-    /// (`TK_DeleteAll_OtherKeyField_*` :2207, :2222).
+    /// Whether the caller's filters have a form the cells of XRecOwnValidateTests.al run: none, or one filter, which is
+    /// - on a single-field primary key, a two-ended `SetRange` (`T0_DeleteAll_Range` :783), and before any act of the
+    ///   trigger also one value (`T2_DeleteAll_SetRangeOneValue` :942) or `1|2` (`T4_DeleteAll_FilterAlternatives` :914);
+    /// - read after the trigger's own act only (`served` [`Served::TvCells`]), one value on a field outside the key
+    ///   (`TV_DeleteAll_CallerOffKey_*` :2238, :2253) or on the first field of a longer key
+    ///   (`TK_DeleteAll_OtherKeyField_*` :2207, :2222).
     fn filters_in_cells(&self, served: Served) -> bool {
         let [f] = self.filters.as_slice() else {
             return self.filters.is_empty();
         };
         let key = &self.subscribers.key;
+        let after_act = served == Served::TvCells;
         match &f.expr {
             _ if f.group != 0 => false,
-            _ if one_value(&f.expr) => {
-                let after_act = served == Served::TvCells;
-                key.as_slice() == [f.field] || (after_act && (!key.contains(&f.field) || key.first() == Some(&f.field)))
-            }
+            _ if one_value(&f.expr) && key.as_slice() == [f.field] => !after_act,
+            _ if one_value(&f.expr) => after_act && (!key.contains(&f.field) || key.first() == Some(&f.field)),
             FilterExpr::Range(Some(_), Some(_)) => key.as_slice() == [f.field],
             FilterExpr::Or(v) => {
-                key.as_slice() == [f.field] && v.len() == 2 && v.iter().all(|e| matches!(e, FilterExpr::Eq(_)))
+                !after_act
+                    && key.as_slice() == [f.field]
+                    && v.len() == 2
+                    && v.iter().all(|e| matches!(e, FilterExpr::Eq(_)))
             }
             _ => false,
         }
@@ -977,8 +979,8 @@ impl WriteCall {
     }
 
     /// Whether the cells of the pinned table-objects/extensions/xrec-insert-delete/XRecOwnValidateTests.al measure the
-    /// copy the OnValidate of a Validate on Rec gets at `place`, `served` as [`Session::row_view_served`] served it, the
-    /// one place that decides it (runner issues 10402 and 10441): in a row of a `DeleteAll`, where the copy holds the
+    /// copy the OnValidate of a Validate on Rec gets at `place`, `served` as [`Session::row_view_served`] served it, with
+    /// [`Self::record_in_cells`] (runner issues 10402 and 10441): in a row of a `DeleteAll`, where the copy holds the
     /// caller's filters ([`Self::callers_filters`]: the layouts, subscribers and records `insert_delete_xrec.rs`
     /// `Session::call_scope` and `Session::own_trigger_readers` take from those cells, the SB cells' subscribers
     /// included), or after the own act of the TV cells in their views ([`Served::TvCells`]), while the call ran no

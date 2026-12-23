@@ -59,7 +59,6 @@ table 69980 "PIN Row"
 tableextension 69984 "PIN Ext" extends "PIN Row"
 {
     fields { field(69984; Extra; Integer) { } }
-    // trigger
 }
 table 69985 "PIN Two"
 {
@@ -143,6 +142,16 @@ codeunit 69982 C
         R.DeleteAll(true);
         Error(Log.Take());
     end;
+    procedure ActAfterAlternatives()
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log"; i: Integer;
+    begin
+        for i := 1 to 2 do begin R.Id := i; R.Mode := 12; R.Insert(false); end;
+        R.SetFilter(Id, '1|2');
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    [Test] procedure OwnViewUnderAlternatives() begin ActAfterAlternatives(); end;
     procedure Two(Field: Integer)
     var R: Record "PIN Two"; Log: Codeunit "PIN Log";
     begin
@@ -256,10 +265,15 @@ fn a_row_of_a_table_with_a_blob_marks_the_copy() {
 
 #[test]
 fn a_callers_filter_form_no_cell_runs_marks_the_copy() {
-    for test in ["TwoEndedRangeOffKey", "AlternativesOffKey", "TwoFilters"] {
-        assert!(run_without_subscriber(test), "{test}");
-    }
-    for test in ["OneValueOffKey", "LaterKeyField", "FirstKeyField", "IsolatedRows"] {
+    for test in [
+        "TwoEndedRangeOffKey",
+        "AlternativesOffKey",
+        "TwoFilters",
+        "OneValueOffKey",
+        "LaterKeyField",
+        "FirstKeyField",
+        "IsolatedRows",
+    ] {
         assert!(run_without_subscriber(test), "{test}");
     }
 }
@@ -270,6 +284,7 @@ fn a_triggers_own_view_form_no_cell_runs_marks_the_copy() {
         assert!(run(test).1, "{test}");
     }
     assert!(!run("OwnRangeSetFilter").1);
+    assert!(run_without_subscriber("OwnViewUnderAlternatives"));
 }
 
 #[test]
