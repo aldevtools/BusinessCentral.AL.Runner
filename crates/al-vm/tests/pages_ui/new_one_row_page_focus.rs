@@ -104,6 +104,17 @@ codeunit 52825 C
         s := P.Lines.Note.Value();
         exit(s);
     end;
+    procedure PartReadAfterActivateAndRetype(): Text
+    var P: TestPage "NRF Card Lines"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Code2.Activate();
+        P.Name.SetValue('N2');
+        s := P.Lines.Note.Value();
+        exit(s);
+    end;
     procedure UnlinkedPartReadAfterCaption(): Text
     var P: TestPage "NRF Card Unlinked"; H: Record "NRF Host"; s: Text;
     begin
@@ -635,10 +646,14 @@ fn another_host_call_before_the_part_read_saves_nothing() {
     }
 }
 
-/// On main the second SetValue inserts the row, so the read on a Card is refused there.
+/// On main a second control has inserted the row, so the read on a Card is refused there.
 #[test]
 fn a_part_field_read_after_a_second_typed_field_is_refused() {
-    for routine in ["PartReadAfterSecondTyped", "PartReadAfterActivateAndType"] {
+    for routine in [
+        "PartReadAfterSecondTyped",
+        "PartReadAfterActivateAndType",
+        "PartReadAfterActivateAndRetype",
+    ] {
         let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
         assert!(
             format!("{e:?}").contains("first field read on a part"),

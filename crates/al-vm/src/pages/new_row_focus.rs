@@ -102,13 +102,16 @@ impl Session {
         let after = host.borrow().typed_new_row;
         // Any call on a control of the host but a field read, its built-in actions among them, is in no cell.
         if target.is_some() && Rc::ptr_eq(&host, st) && !read && after != TypedRow::None {
-            // Another control outside the key takes the focus: main inserts the row there too.
+            // A control outside the key takes the focus from another one: main has inserted the row too.
             let typed = match after {
                 TypedRow::Measured(c) | TypedRow::Unmeasured(c) => c,
                 TypedRow::None => return,
             };
-            let inserts = control
-                .is_some_and(|(i, _)| m == PageMethod::SetValue && i != typed && self.control_outside_key(&host, i));
+            let inserts = control.is_some_and(|(i, _)| {
+                m == PageMethod::SetValue
+                    && (i != typed || host.borrow().focus != Some(i))
+                    && self.control_outside_key(&host, i)
+            });
             host.borrow_mut().typed_new_row = if inserts {
                 TypedRow::None
             } else {
