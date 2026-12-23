@@ -314,6 +314,9 @@ impl Session {
         if host.borrow().host.is_some() {
             return Ok(None);
         }
+        if !self.has_source(&host) {
+            return self.sourceless_host_filter(&host, st).map(|()| None);
+        }
         let Some(cell) = self.refill_cell(&host, st) else {
             return Ok(None);
         };

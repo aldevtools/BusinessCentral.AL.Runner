@@ -421,6 +421,7 @@ mod rows_client;
 mod runobject;
 mod server_row_lag;
 mod shown;
+mod sourceless_host_filter;
 pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;

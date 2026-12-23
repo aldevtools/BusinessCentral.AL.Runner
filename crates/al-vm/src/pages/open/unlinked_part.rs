@@ -1123,6 +1123,10 @@ impl Session {
         } else {
             return Ok(false);
         };
+        // A host without a source table has no Rec to hold a filter and is no measured host (al-runner issue 11239).
+        if !self.has_source(&host) {
+            return self.sourceless_host_filter(&host, st).map(|()| false);
+        }
         if !self.host_filter_is(&host, landing) {
             return Ok(false);
         }
