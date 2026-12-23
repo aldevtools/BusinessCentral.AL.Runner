@@ -1,0 +1,3 @@
+# key	entry
+NKL Tests::AllObj_FirstReader_CodeunitRow	PINNED corpus:"LT P163 AllObj Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns (main flagged the first reader of the listing only)
+NKL Tests::Layouts_SecondReader	ASSUMED text-key-ae-sorts-as-ae (corpus PR 1429; main flagged the first reader of the listing only)
