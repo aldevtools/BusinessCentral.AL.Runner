@@ -261,11 +261,10 @@ impl Session {
         }
         let (key_ctl, earlier) = if line == LinePosition::Existing {
             match steps.as_slice() {
-                [PartStep::Own(TestCall::Page(PageMethod::First)), PartStep::Own(TestCall::Write(w))]
-                    if open == HostOpen::Edit && *w == idx =>
-                {
-                    (None, Vec::new())
-                }
+                [
+                    PartStep::Own(TestCall::Page(PageMethod::First)),
+                    PartStep::Own(TestCall::Write(w)),
+                ] if open == HostOpen::Edit && *w == idx => (None, Vec::new()),
                 _ => return Ok(false),
             }
         } else {
@@ -367,14 +366,8 @@ impl Session {
     /// header's key, no stored row holding that key (`unsaved_host_key_free`); the calls of `new_line_writes`, none failed, the running write last (how many writes came before
     /// is no fact: the line is clean); the control is a Text field control of the line (`blank_enum_control_pinned`) over an
     /// empty value; neither table runs code; under OpenNew no row is stored under the link. A text from a Variant too.
-    pub(super) fn blank_text_leaves_new_line(
-        &mut self,
-        st: &St,
-        idx: usize,
-        arg: &Value,
-    ) -> Result<bool, Signal> {
-        if !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean
-        {
+    pub(super) fn blank_text_leaves_new_line(&mut self, st: &St, idx: usize, arg: &Value) -> Result<bool, Signal> {
+        if !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean {
             return Ok(false);
         }
         let Some(steps) = Self::part_steps(st) else {
