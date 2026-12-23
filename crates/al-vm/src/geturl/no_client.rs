@@ -95,7 +95,13 @@ impl Session {
         // A served call reads (and so marks) the client type; a kept one returns unmarked.
         let address = |session: &Self| {
             let kind = session.no_client_client_type();
-            session.service_address(kind, &encode(&company.replace('\'', "''"))?, args.len())
+            let client = if kind == "SOAP" {
+                super::Client::Soap
+            } else {
+                super::Client::OData
+            };
+            let base = session.url_base(client, kind)?;
+            super::service_address(&base, kind, &encode(&company.replace('\'', "''"))?, args.len())
         };
         Ok(Some(match answer {
             Answer::Main => return Ok(None),

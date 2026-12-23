@@ -16,8 +16,9 @@
 //!
 //! Entries: `Session::service_company_address`, `Session::service_object_form`.
 
+use super::base::Base;
 use super::no_client::object_kind;
-use super::{encode, member, service_row_type, stored_record_var};
+use super::{encode, member, service_address, service_row_type, stored_record_var};
 use crate::Session;
 use crate::platform::seed::{ServiceRow, ServiceTable};
 use al_builtins::assumptions::{Assumption, assume};
@@ -49,6 +50,7 @@ impl Session {
     /// The address of service type `kind` for a company with no object (`company` raw, empty for none).
     pub(super) fn service_company_address(
         &mut self,
+        base: &Base,
         kind: &str,
         company: &str,
         arg_count: usize,
@@ -56,6 +58,9 @@ impl Session {
         // Api names a company that does not exist by the empty text, whatever its characters (the probe's missing companies of
         // letters, letters and digits, spaces, a space alone, and each measured character); one that exists keeps the refusal of
         // `service_address`.
+        if kind == "Api" && base.public() && !company.is_empty() {
+            return self.api_company(base, company);
+        }
         if kind == "Api" && !company.is_empty() && !self.company_exists(company)? {
             assume(Assumption::GetUrlClientForms);
             return Ok(Value::Text("".into()));
@@ -65,10 +70,11 @@ impl Session {
         } else {
             company.replace('\'', "''")
         };
-        let address = self.service_address(kind, &encode(&text)?, arg_count)?;
-        if company
-            .chars()
-            .any(|c| company_char(c, false) == Some(CompanyChar::Assumed))
+        let address = service_address(base, kind, &encode(&text)?, arg_count)?;
+        if !base.public()
+            && company
+                .chars()
+                .any(|c| company_char(c, false) == Some(CompanyChar::Assumed))
         {
             assume(Assumption::GetUrlClientForms);
         }
@@ -80,11 +86,16 @@ impl Session {
     /// is measured (query 100: the empty text for SOAP and Api, the service address for OData and ODataV4, the empty text with a record).
     pub(super) fn service_object_form(
         &mut self,
+        base: &Base,
         kind: &str,
         args: &[Value],
         company: &str,
         published: bool,
     ) -> Result<Option<Value>, Signal> {
+        // Every cell was measured on the http tier.
+        if base.public() {
+            return Ok(None);
+        }
         let object = member(args.get(2));
         let id = match args.get(3) {
             Some(Value::Integer(n)) if *n > 0 => *n,
@@ -123,9 +134,9 @@ impl Session {
             // a query without a row, the app's own or one no object has, gives the empty text like the other types.
             4 if odata && object.as_deref() == Some("Query") && service_name.is_some() => {
                 let name = service_name.unwrap_or_default();
-                let base = self.service_address(kind, &encode(&company.replace('\'', "''"))?, 4)?;
-                let Value::Text(base) = base else { return Ok(None) };
-                Value::Text(format!("{}/{name}", base.as_str()).into())
+                let address = service_address(base, kind, &encode(&company.replace('\'', "''"))?, 4)?;
+                let Value::Text(address) = address else { return Ok(None) };
+                Value::Text(format!("{}/{name}", address.as_str()).into())
             }
             // The probe's ids are objects the program has and 2147483647; an id below one is not measured.
             4 => Value::Text("".into()),

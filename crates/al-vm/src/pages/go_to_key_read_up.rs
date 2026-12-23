@@ -103,8 +103,8 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
-            s.window_from_start = true;
+            s.window.set_rows(rows);
+            s.window.from_start = true;
             s.read_up_from_last = ReadUpFromLast::WalkedFromFirst;
         }
         for i in 0..=target {

@@ -30,6 +30,7 @@
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
 use crate::stability::MethodOrder;
+use al_builtins::assumptions::Assumption;
 use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -1034,19 +1035,36 @@ fn differing_apps<T: PartialEq>(both: Option<(Vec<T>, Vec<T>)>) -> BTreeSet<u32>
         .collect()
 }
 
-/// Assumption `subscriber-publisher-by-id` for install code: an Extension Triggers install subscriber of an app under test
-/// written with the bare id 2000000010 runs as the one that names the codeunit (corpus PR 1466, SbiSubscriberByIdTests.al:276;
+/// Assumptions `subscriber-publisher-by-id` and `by-id-codeunit-from-install` for install code: an Extension Triggers install
+/// subscriber of an app under test written with the bare id 2000000010 in a variant of corpus PR 1466's cell (SbiSubscriberByIdTests.al:276;
 /// al-vm `Registry::is_by_id_install`; a dependency app's one is a refused step every test runs after, `Registry::dependency_platform_by_id`). Its
 /// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
 fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
     let view = InstallView::new(lowered, order);
-    for app in plan(lowered, &engine.events, false, &view) {
+    let plans = [false, true]
+        .into_iter()
+        .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
+    for app in plans {
         let routines = app.company.iter().chain(&app.database);
-        for &(o, r) in routines.filter(|&&(o, r)| engine.events.is_by_id_install(o, r)) {
-            for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
-                let marks = out.assumed.entry(t as usize).or_default();
-                marks.insert(al_builtins::assumptions::Assumption::SubscriberPublisherById);
+        let routines: Vec<_> = routines.copied().collect();
+        // A bare-id subscriber of a codeunit event, in a shape corpus PR 2092 measured raised during a test (al-vm
+        // `Registry::is_by_id_codeunit`): the install code that raises it is no such cell, so the tables it changes mark too,
+        // under the entry of install code, which no cell of 2092 measures.
+        let reached = routines
+            .iter()
+            .flat_map(|&(o, r)| crate::runtime::subscribers_reached(engine, lowered, o, r))
+            .filter(|&(so, sr)| engine.events.is_by_id_codeunit(so, sr));
+        let by_id = routines
+            .iter()
+            .copied()
+            .filter(|&(o, r)| engine.events.is_by_id_install(o, r));
+        for (entry, routine) in by_id
+            .map(|r| (Assumption::SubscriberPublisherById, r))
+            .chain(reached.map(|r| (Assumption::ByIdCodeunitFromInstall, r)))
+        {
+            for t in with_subscribers(engine, lowered, routine, crate::baseline::tables_changed_or_loaded) {
+                out.assumed.entry(t as usize).or_default().insert(entry);
             }
         }
     }
@@ -1126,7 +1144,8 @@ pub(crate) struct InstallView {
 }
 
 impl InstallView {
-    /// The view of the run's apps installed in the order of the sort of `Program::apps` ([`install_ranks`]), arranged by
+    /// The view of the run's apps installed in the order of the sort of the run's list ([`install_ranks`]; the list is
+    /// `Program::apps` in its order, or the order of `AppInfo::list_position` for a pass that keeps or grows a compile), arranged by
     /// `order` (the stability dimension `order.installs`, [`arranged_ranks`]; `Declared` in a normal run).
     pub(crate) fn new(lowered: &Lowered, order: MethodOrder) -> Self {
         InstallView::of(lowered, AppGraph::new(&lowered.program.apps).view_all(), order)
@@ -1135,7 +1154,11 @@ impl InstallView {
     /// [`InstallView::new`] by the edges of `graph`.
     fn of(lowered: &Lowered, graph: View<'_>, order: MethodOrder) -> Self {
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
-        let mut view = InstallView::declared(graph, &names);
+        // The list the apps are sorted in: the run's list, which a pass that grows a compile does not have as its program
+        // order (`AppInfo::list_position`; apps of one position keep the program's order).
+        let mut listed: Vec<usize> = (0..names.len()).collect();
+        listed.sort_by_key(|&a| lowered.program.apps[a].list_position);
+        let mut view = InstallView::declared(graph, &names, &listed);
         if order != MethodOrder::Declared {
             // Only the partner apps change places (ADR-082 decision 3): Microsoft's apps, the apps they depend on and the
             // test-toolkit apps keep the declared order.
@@ -1151,14 +1174,13 @@ impl InstallView {
     }
 
     /// The view in the order of the sort of the apps `names` by the listed edges of `graph` ([`install_ranks`]).
-    fn declared(graph: View<'_>, names: &[&str]) -> Self {
-        let listed: Vec<usize> = (0..names.len()).collect();
+    fn declared(graph: View<'_>, names: &[&str], listed: &[usize]) -> Self {
         let deps = (0..graph.apps())
             .map(|a| graph.depends_listed(a).into_iter().map(|d| d as u32).collect())
             .collect();
         InstallView {
             deps,
-            rank: install_ranks(&direct_dependencies(graph), names, &listed),
+            rank: install_ranks(&direct_dependencies(graph), names, listed),
         }
     }
 
@@ -1740,7 +1762,7 @@ fn open_test_session_company(
     // leaves; else the apps under test's own login subscribers run where the login is raised, watched in a session the
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
-    let mut decision = session.test_object.map_or(crate::login::Login::None, |t| {
+    let mut decision = session.test_object_by_content().map_or(crate::login::Login::None, |t| {
         crate::login::decide(&engine, lowered, t, watched, after_refusal)
     });
     // Microsoft's code raises OnRegisterAssistedSetup only while the checklist is not set up (the pin measured a session
@@ -2386,6 +2408,8 @@ impl Stopped {
         let unknown =
             crate::stopped_state::roll_back_stopped_install(lowered, session, self.root, self.before, self.by_runner)
                 .or_else(|| self.leaves.clone());
+        // The reason and the set-back have read the fault site; AL code cannot (`Session::forget_refusal`).
+        session.forget_refusal();
         let why = format!(
             "install code {} did not run to its end and what it wrote was rolled back: {}",
             label(lowered, self.root.0, self.root.1),
@@ -2566,6 +2590,7 @@ fn guarded(
         return Err(stopped(reason, true));
     }
     session.clear_fault_site();
+    session.note_raised_mark();
     match call(session) {
         Ok(()) => Ok(true),
         // The reason names the routine and statement the refusal left from (al-runner issue 8142).
@@ -2573,7 +2598,10 @@ fn guarded(
             let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
             Err(stopped(format!("{}{at}", r.into_reason()), true))
         }
-        Err(Signal::Error(e)) => Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false)),
+        Err(Signal::Error(e)) => {
+            session.forget_uncaught_raise();
+            Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false))
+        }
         Err(_) => Ok(false),
     }
 }

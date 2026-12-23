@@ -2,8 +2,9 @@
 //! what the login replay check compares (`Session::state_lines`), plus direct asserts where the render cannot see.
 //!
 //! Conditions of the maintainer (al-runner issue 8211), kept in al-testrun `login_replay.rs`, not here: the key holds
-//! content or SHA-256, never a 64-bit digest; the test codeunit stays in the key. The image holds `Session::test_object`
-//! by value, so an image is only ever thawed into a session of the same test codeunit.
+//! content or SHA-256, never a 64-bit digest. The image does not hold `Session::test_object` (a target keeps its own);
+//! the start's key holds the codeunit only when the login read it (ADR-073 amendment 2026-12-19), so an image is thawed
+//! into a session of another test codeunit when the login never read it.
 
 use super::*;
 use crate::{Engine, Instance, Session};
@@ -449,6 +450,20 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(ours.ascending, theirs.ascending);
 }
 
+/// The note on a filter a writer without a reading cell put there (`records/filter_writer.rs`) comes back with the filter.
+#[test]
+fn a_record_keeps_the_note_on_its_filters_writer() {
+    let mut f = fx();
+    f.run("FillTemps");
+    f.run("FilterTemps");
+    record_of(f.get("T1")).borrow_mut().filters.note_unread_writer(|_| true);
+    let mut twin = round_trip(&mut f.session);
+    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
+    let theirs = theirs.borrow();
+    assert!(!theirs.filters.is_empty());
+    assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
+}
+
 fn ref_array(v: Value) -> Rc<RefCell<Vec<Value>>> {
     match v {
         Value::Array(a) => a,
@@ -832,6 +847,19 @@ fn the_render_takes_every_value_the_image_takes() {
     );
 }
 
+// The starts' caps ask every kept image for its bytes on each session (`login_start.rs` `State::bytes`), so the walk over
+// the nodes is made once: a node added after the first answer does not change it (an image is never changed after it is
+// made; the test plants the node to show the answer is kept).
+#[test]
+fn the_kept_bytes_are_measured_once() {
+    let mut f = fx();
+    f.run("FillTemps");
+    let mut image = image(&mut f.session);
+    let first = image.kept_bytes();
+    image.arena.nodes.push(arena::Node::Array(Vec::new()));
+    assert_eq!(image.kept_bytes(), first);
+}
+
 #[test]
 fn the_size_counts_what_the_image_holds() {
     let mut f = fx();
@@ -1111,6 +1139,11 @@ fn thaw_target_why_names_what_keeps_a_session_from_a_start() {
     assert_eq!(f.session.thaw_target_why(), None, "a new session is a target");
     let mut s = new_session(&f.session);
     s.enable_coverage();
+    assert_eq!(s.thaw_target_why(), Some("coverage"));
+    // The impact trace (`--affected`): a held login is not thawed, so the login runs in the session and its trace
+    // lands in the record of the session's codeunit.
+    let mut s = new_session(&f.session);
+    s.enable_impact_trace();
     assert_eq!(s.thaw_target_why(), Some("coverage"));
     let mut s = new_session(&f.session);
     s.trace_faults(true);
@@ -1721,5 +1754,125 @@ fn a_json_link_to_a_cell_with_another_payload_refuses_the_thaw() {
         new_session(&f.session)
             .thaw_login_image(&whole)
             .unwrap_or_else(|why| panic!("a {place} link to a JSON cell: {}", why.reason()));
+    }
+}
+
+// The check's twin starts from the bytes of the session's data before its login (`LoginBase::portable`), which do not hold
+// the flag "the data is what a test codeunit left": the twin of such a session lacked it, and the check named
+// `field.codeunit_left` as a difference of the round trip and of the replay against the run (BC 29 testlibraries pass).
+#[test]
+fn the_twin_of_a_session_that_starts_from_what_a_codeunit_left_starts_from_it_too() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.codeunit_left = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(twin.starts_from_what_a_codeunit_left());
+}
+
+// The session's data before its login says "a codeunit left it" also while the session runs inside its test codeunit
+// (`Session::data_now`); the twin starts as the session did, with the session's own flag: a session that did not start
+// from what a codeunit left has a twin that did not either (every round trip of the BC 27, 28 and 29 main passes named
+// `field.codeunit_left`).
+#[test]
+fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.in_test_codeunit = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(!twin.starts_from_what_a_codeunit_left());
+}
+
+// A login-created SingleInstance codeunit that holds a declared TestPage no call touched (corpus
+// FailedInsertDatabaseHookEffects.al:89, :98; corpus:"LGN RF Hub"/RF_Hub_Rows, LgnRunnerSessionsFill.al:392-393): the image
+// holds a closed page of the same object. A page a call opened, trapped, shared or changed stays refused.
+const PAGE_SRC: &str = r#"
+table 50100 Row
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+page 50110 CardPg
+{
+    PageType = Card;
+    SourceTable = Row;
+    layout { area(content) { field(Id; Rec.Id) { } } }
+}
+codeunit 50111 Holder
+{
+    SingleInstance = true;
+    var
+        Tp: TestPage CardPg; Tp2: TestPage CardPg; Pg: Page CardPg; R: Record Row;
+    procedure OpenIt() begin Tp.OpenView(); end;
+    procedure OpenAndClose() begin Tp.OpenView(); Tp.Close(); end;
+    procedure TrapIt() begin Tp.Trap(); end;
+    procedure LookupIt() begin Pg.LookupMode(true); end;
+    procedure SetRecordIt() begin Pg.SetRecord(R); end;
+    procedure SetViewIt() begin Pg.SetTableView(R); end;
+}
+"#;
+
+fn page_session() -> (Session, usize, usize) {
+    let l = al_testkit::compile(PAGE_SRC);
+    let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let at = |name: &str| engine.program.objects.iter().position(|o| o.name == name).expect(name);
+    let (holder, page) = (at("Holder"), at("CardPg"));
+    let mut s = Session::new(engine);
+    s.codeunit_instance(holder);
+    (s, holder, page)
+}
+
+#[test]
+fn a_declared_test_page_a_login_single_holds_is_imaged_as_a_closed_page() {
+    let (mut s, holder, page) = page_session();
+    let image = image(&mut s);
+    let mut twin = thaw(&s, &image);
+    // Read in place: a clone of the handle is a second holder.
+    let single = twin.codeunit_instance(holder);
+    let mut pages = Vec::new();
+    for global in ["Tp", "Tp2", "Pg"] {
+        let at = slot(&twin, holder, global);
+        let Value::TestPage(h) = &single.borrow().globals[at] else {
+            panic!("{global} holds no TestPage")
+        };
+        assert_eq!(crate::pages::state::never_opened(h), Some(page as u32), "{global}");
+        pages.push(h.get::<Rc<RefCell<crate::pages::state::PageState>>>().unwrap().clone());
+    }
+    drop(single);
+    // Each global holds its own page.
+    assert!(!Rc::ptr_eq(&pages[0], &pages[1]));
+    drop(pages);
+    // The thawed page opens as a declared one does.
+    answer(&mut twin, holder, "OpenIt");
+}
+
+#[test]
+fn a_test_page_a_call_touched_or_another_value_shares_is_refused_as_before() {
+    // The page client's own state (`field pages`, `events.pages_with_instance`) refuses the session first when a page was opened,
+    // trapped or given a record; the page value refuses the others.
+    let page = "TestPage (outside the session)";
+    for (routine, reason) in [
+        ("OpenIt", "field pages"),
+        ("OpenAndClose", "field pages"),
+        ("TrapIt", "field pages"),
+        ("LookupIt", page),
+        ("SetRecordIt", "field events.pages_with_instance"),
+        ("SetViewIt", page),
+        ("share", page),
+    ] {
+        let (mut s, holder, _) = page_session();
+        if routine == "share" {
+            let tp = get(&mut s, holder, "Tp");
+            let at = slot(&s, holder, "Tp2");
+            s.codeunit_instance(holder).borrow_mut().globals[at] = tp;
+        } else {
+            answer(&mut s, holder, routine);
+        }
+        s.commit_transaction();
+        let why = s.login_image(&crate::LoginBase::before_everything()).map(|_| ());
+        assert_eq!(why.map_err(|w| w.reason()), Err(reason.to_string()), "{routine}");
     }
 }

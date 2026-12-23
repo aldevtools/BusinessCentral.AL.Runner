@@ -1095,6 +1095,8 @@ fn run_version(
     render_note: &mut not_passing::RenderNote,
 ) -> Result<(VersionRun, Option<runtime::KeptCompile>), String> {
     let mut kept_out = None;
+    // The pass's job sets the public base addresses (or none): the passes run one after the other on this thread.
+    al_test_cli::host::set_public_base_urls(pass.settings.public_base_urls.clone());
     let r = run_version_inner(
         args,
         root,
@@ -1191,14 +1193,10 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
-/// The app folders of a pass: the corpus apps published before the main app, all folders in load order, and for each test
-/// app of the version where its folder is in that list (`app_index`, where the runtime finds its objects).
-///
-/// The corpus apps CI publishes before the main app are the internals fixture and the cross-app fixtures, including
-/// fixture D, which the main app does not depend on, in CI's order, then the main app (corpus `.github/workflows/ci.yml`,
-/// `app_dirs`; `deps::corpus_publish_dirs`). A pass of `alone` suites publishes their apps only (corpus PR 2034,
-/// `SuiteEntry::alone`). The other test apps of the version follow the main app (before any dependency app), each once
-/// however many runs use it.
+/// The app folders of a pass in load order, and for each test app of the version where its folder is in that list
+/// (`app_index`, where the runtime finds its objects): the corpus apps CI publishes before the main app (corpus
+/// `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`), the main app, then each test app once. A pass
+/// of `alone` suites publishes their apps only (corpus PR 2034, `SuiteEntry::alone`).
 #[allow(clippy::type_complexity)]
 fn pass_app_dirs<'a>(
     root: &Path,
@@ -1235,10 +1233,15 @@ fn published_app(root: &Path, cfg: &config::OracleFile, version: &config::Versio
 
 /// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
 ///
-/// The folders some suite lists in `extra_dirs` are left out (CI publishes them in that suite's job only); `own` is
-/// the pass's own list, which follows the internals fixture in its order.
+/// The app of every suite of every pass is left out of the automatic neighbor discovery, not only those of this pass. A
+/// suite app that the main app declares as a direct or transitive dependency still loads (`deps.rs:215`).
+/// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
+/// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
+/// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
+/// only); `own` is the pass's own list, which follows the internals fixture in its order.
 fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
-    let mut skip: Vec<PathBuf> = suites.iter().map(|s| root.join(&s.app)).collect();
+    let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
+    let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
     let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
     skip.extend(all_extra.map(|d| root.join(d)));
     let mut dirs = deps::corpus_publish_dirs_without(&root.join(&cfg.corpus_app), &skip)?;
@@ -1441,29 +1444,6 @@ fn slowest_tests(results: &[al_testrun::runtime::TestResult]) -> Vec<report::Slo
         .collect()
 }
 
-/// The suite's oracle is described by its own app: changes elsewhere in the corpus do not matter.
-fn check_suite_pin(
-    root: &Path,
-    cfg: &config::OracleFile,
-    version: &config::VersionEntry,
-    suite: &config::SuiteEntry,
-) -> Result<(), String> {
-    let scope = match suite.app.strip_prefix(cfg.corpus_repo.as_str()) {
-        Some(rest) if rest.starts_with('/') => format!("{}/", rest.trim_start_matches('/').trim_end_matches('/')),
-        _ => "tests/".to_string(),
-    };
-    pin::check_in(
-        &root.join(&cfg.corpus_repo),
-        suite
-            .corpus_commit
-            .as_deref()
-            .unwrap_or_else(|| version.oracle_commit(&cfg.corpus_commit)),
-        &cfg.corpus_commit,
-        &scope,
-    )
-    .map_err(|e| format!("BC {} {}: {e}", version.bc_version, suite.name))
-}
-
 /// The cases of the suite's files that only read (`SuiteEntry::readings_only_files`) are left out.
 fn without_readings_only(
     suite: &config::SuiteEntry,
@@ -1556,7 +1536,7 @@ fn run_version_inner(
     // The other test apps: each against its own oracle, pinned like the main one (ADR-007).
     let mut suite_data = Vec::new();
     for suite in &version.suites {
-        check_suite_pin(root, cfg, version, suite)?;
+        pin::check_suite(root, cfg, version, suite)?;
         let path = oracle_path.parent().unwrap_or(Path::new(".")).join(&suite.oracle);
         let text = read(&path)?;
         if suite.format == config::OracleFormat::Junit {
@@ -2816,58 +2796,12 @@ fn slowest_and_chain_lines(p: &al_testrun::runtime::Phases) -> Vec<String> {
 }
 
 #[cfg(test)]
+mod pass_tests;
+#[cfg(test)]
+mod publish_dirs_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
-
-    // Corpus PR 2034: two `alone` suites form one pass that is not main, with no extra apps; a suite without the key
-    // stays in the main pass.
-    #[test]
-    fn alone_suites_share_one_pass_of_their_own() {
-        let suite = |name: &str, alone: bool| -> config::SuiteEntry {
-            let t = format!(
-                "[[version.suite]]\nname = \"{name}\"\napp = \"corpus/tests/x\"\noracle = \"o.xml\"\nbaseline = \"b.txt\"\nalone = {alone}\n"
-            );
-            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0]
-                .clone()
-                .try_into()
-                .unwrap()
-        };
-        let mut version: config::VersionEntry =
-            toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
-        version.suites = vec![suite("a", true), suite("plain", false), suite("b", true)];
-        let passes = passes(&version);
-        let shape: Vec<(bool, bool, Vec<&str>)> = passes
-            .iter()
-            .map(|(v, p)| (p.main, p.alone, v.suites.iter().map(|s| s.name.as_str()).collect()))
-            .collect();
-        assert_eq!(shape, [(true, false, vec!["plain"]), (false, true, vec!["a", "b"])]);
-    }
-
-    // The install-session suite's app subscribes to Company Triggers OnCompanyOpen of every session of its environment
-    // (corpus tests/al-language-install-session/IsInstallSession.al:82); the corpus CI installs it in the job
-    // "BC Install Session" only (corpus ci.yml, job test-install-session). A suite that says `own_environment` runs in a
-    // pass of its own, so its subscribers do not reach the main app's tests.
-    #[test]
-    fn an_own_environment_suite_runs_in_a_pass_of_its_own() {
-        let suite = |name: &str, own: bool| -> config::SuiteEntry {
-            let t = format!(
-                "[[version.suite]]\nname = \"{name}\"\napp = \"corpus/tests/x\"\noracle = \"o.xml\"\nbaseline = \"b.txt\"\nown_environment = {own}\n"
-            );
-            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0]
-                .clone()
-                .try_into()
-                .unwrap()
-        };
-        let mut version: config::VersionEntry =
-            toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
-        version.suites = vec![suite("install", true), suite("plain", false)];
-        let all = passes(&version);
-        let shape: Vec<(bool, Vec<&str>)> = all
-            .iter()
-            .map(|(v, p)| (p.main, v.suites.iter().map(|s| s.name.as_str()).collect()))
-            .collect();
-        assert_eq!(shape, [(true, vec!["plain"]), (false, vec!["install"])]);
-    }
 
     /// ADR-065 amendment 1, item 2: a passing case of a suite's base list that the rename map sends to no oracle makes
     /// that suite's target red; the main app's target reports only its own.

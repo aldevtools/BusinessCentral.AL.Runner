@@ -760,8 +760,6 @@ pub(crate) struct Unit {
     hooks: crate::events::Hooks,
     /// See `Scratch::clock`.
     clock: crate::host::RunClock,
-    /// See `Scratch::clock_set`.
-    clock_set: bool,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     impact: bool,
     /// The test methods that run (`compiled::RunOnly`).
@@ -821,9 +819,6 @@ pub(crate) struct Scratch {
     /// The clock of the codeunit's sessions: the run's (`RunOptions::run_clock`), or where `RunOptions::clock_starts`
     /// starts this codeunit.
     clock: crate::host::RunClock,
-    /// `RunOptions::clock_starts` set `clock` for this codeunit: the login replay never takes or records a start then
-    /// (`login_start::RunFacts::perturbed`).
-    clock_set: bool,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     trace: bool,
     /// What each test raised and touched, as keys (`impact_trace::keys`).
@@ -856,14 +851,13 @@ pub(crate) struct Scratch {
     /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
     /// `carry_after.rs` `after_disabled_measured` serves a read of these tables only.
     login_tables: std::collections::BTreeSet<u32>,
-    /// The kinds of NumberSequence and IsolatedStorage call the codeunit's OnRun, tests or their handlers made (al-vm
-    /// `Session::storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
+    /// The NumberSequence and IsolatedStorage calls the codeunit's OnRun, tests or their handlers made (al-vm
+    /// `Session::take_storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
     /// runner steps do not count, as main's static reach did not walk them.
-    storage_calls: al_vm::StorageKinds,
-    /// The sequences those calls named (al-vm `Session::sequence_calls`; `carry_after.rs` `After::read_storage`).
-    sequence_calls: std::collections::BTreeSet<(String, String)>,
-    /// The isolated storage slots those calls named (al-vm `Session::isolated_calls`).
-    isolated_calls: al_vm::IsoScope,
+    calls: al_vm::StorageCalls,
+    /// What the run's `OnRun` and each test read of what an earlier codeunit left (`test_reads.rs`): a codeunit after a carry
+    /// is refused per test (`carry_after.rs` `After::refused`). `calls` and `leak_hits` are the union.
+    per_test: test_reads::PerTest,
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
@@ -957,7 +951,6 @@ impl Scratch {
     pub(crate) fn new(clock: crate::host::RunClock) -> Scratch {
         Scratch {
             clock,
-            clock_set: false,
             capture: Default::default(),
             order: Default::default(),
             messages: Default::default(),
@@ -978,9 +971,8 @@ impl Scratch {
             leak: Default::default(),
             leak_hits: Default::default(),
             login_tables: Default::default(),
-            storage_calls: al_vm::StorageKinds::NONE,
-            sequence_calls: Default::default(),
-            isolated_calls: Default::default(),
+            calls: Default::default(),
+            per_test: Default::default(),
             onrun_carry: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
@@ -1132,7 +1124,6 @@ fn run_unit(
             singles_past_stop: u.singles_past_stop,
             numbers_unmeasured: u.numbers_unmeasured.clone(),
             installs: u.installs.clone(),
-            clock_set: u.clock_set,
             ..Scratch::new(clock)
         };
         if u.coverage {
@@ -1231,7 +1222,6 @@ fn scratch_unit(
         order: order.clone(),
         hooks: hooks.clone(),
         clock,
-        clock_set: false,
         impact: opts.impact_trace,
         run_only: Default::default(),
         hub: false,
@@ -1408,6 +1398,8 @@ mod held_login;
 mod held_login_tests;
 #[cfg(test)]
 mod hub_sequence_tests;
+#[cfg(test)]
+mod impact_dotnet_tests;
 mod install_once;
 #[cfg(test)]
 mod install_reads_tests;
@@ -1468,6 +1460,7 @@ mod suite_rows_tests;
 mod table_reads;
 mod test_handlers;
 mod test_marks;
+mod test_reads;
 #[cfg(test)]
 mod tests;
 mod threads;

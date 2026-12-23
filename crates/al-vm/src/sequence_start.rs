@@ -447,12 +447,12 @@ impl Session {
         }
     }
 
-    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`]), not an
-    /// asserterror's or the runner's.
+    /// The rollback about to run is a failed run's ([`RollbackBy::GuardedRun`], [`RollbackBy::OtherInRun`],
+    /// [`RollbackBy::FailedCommit`]), not an asserterror's or the runner's.
     pub(crate) fn rollback_by_failed_run(&self) -> bool {
         matches!(
             self.access_notes.rollback_by,
-            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun)
+            Some(RollbackBy::GuardedRun | RollbackBy::OtherInRun | RollbackBy::FailedCommit)
         )
     }
 
@@ -488,6 +488,24 @@ impl Session {
         self.access_notes.storage_calls = StorageKinds::NONE;
         self.access_notes.sequence_calls.clear();
         self.access_notes.isolated_calls = Default::default();
+    }
+
+    /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
+    /// stretch of a run apart (al-testrun `run.rs`: one test, `PerTest`) takes the calls before it and keeps them apart;
+    /// it puts the union back once, with [`Session::add_storage_calls`], when the codeunit ends.
+    pub fn take_storage_calls(&mut self) -> crate::StorageCalls {
+        crate::StorageCalls {
+            kinds: std::mem::replace(&mut self.access_notes.storage_calls, StorageKinds::NONE),
+            sequences: std::mem::take(&mut self.access_notes.sequence_calls),
+            isolated: std::mem::take(&mut self.access_notes.isolated_calls),
+        }
+    }
+
+    /// Adds `calls` to the counted ones ([`Session::take_storage_calls`]).
+    pub fn add_storage_calls(&mut self, calls: &crate::StorageCalls) {
+        self.access_notes.storage_calls |= calls.kinds;
+        self.access_notes.sequence_calls.extend(calls.sequences.iter().cloned());
+        self.access_notes.isolated_calls.merge(&calls.isolated);
     }
 
     /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call
@@ -618,14 +636,42 @@ impl Session {
         }
     }
 
-    /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes.
+    /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes. The record events hear of
+    /// it first, while the notes still say who ended it.
     pub(crate) fn note_tx_end(&mut self, commit: bool) {
+        if self.capture.is_some() {
+            let op = match commit {
+                true => crate::TxEndOp::Commit,
+                false => crate::TxEndOp::Rollback,
+            };
+            self.cap_tx_end(op, self.reported_tx_end(commit));
+        }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
+        self.isolated_subscriber_tx_end(commit);
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,
         });
+    }
+
+    /// What the record events name the end [`Session::note_tx_end`] notes now (ADR-030 amendment 2026-12-19): an end that AL
+    /// code reached in the test's own session, by the note its owner left. `None`: no note (the runner's ends, the seeding
+    /// commits) or a background session's end, which no corpus test pins (maintainer, al-runner issue 10894, answers 2 and 7).
+    fn reported_tx_end(&self, commit: bool) -> Option<crate::TxEndBy> {
+        use crate::TxEndBy as By;
+        let notes = &self.access_notes;
+        match (self.background_session, commit, notes.commit_by, notes.rollback_by) {
+            (false, true, Some(CommitBy::Statement), _) => Some(By::Statement),
+            (false, true, Some(CommitBy::GuardedRun), _) => Some(By::GuardedRun),
+            (false, true, Some(CommitBy::IsolatedEvent), _) => Some(By::IsolatedEvent),
+            (false, true, Some(CommitBy::Other), _) => Some(By::Run),
+            (false, false, _, Some(RollbackBy::AssertError { .. })) => Some(By::AssertError),
+            (false, false, _, Some(RollbackBy::GuardedRun)) => Some(By::GuardedRun),
+            (false, false, _, Some(RollbackBy::FailedCommit)) => Some(By::FailedCommit),
+            (false, false, _, Some(RollbackBy::OtherInRun)) => Some(By::Run),
+            _ => None,
+        }
     }
 
     fn note_tx_point(&mut self, kind: TxPointKind) {

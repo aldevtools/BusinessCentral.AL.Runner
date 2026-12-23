@@ -1,7 +1,9 @@
 //! `captureValues` and `iterationTracking` (ADR-030): what a test's code did, as the JSON of AL Runner v2's `execute`.
 
 use al_testrun::events::CapturedAt;
-use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, Rendered, WriteEvent};
+use al_vm::{
+    CaptureConfig, ClosedBy, FieldChange, FieldValue, LoadEvent, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent,
+};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -103,28 +105,95 @@ fn write_event(w: &WriteEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, 
     if let Some(run) = w.run_trigger {
         m.insert("runTrigger".into(), json!(run));
     }
-    m.insert("table".into(), json!({"id": w.table_id, "name": w.table_name}));
-    m.insert("temporary".into(), json!(w.temporary));
-    if !w.key.is_empty() {
-        m.insert("key".into(), w.key.iter().map(key_field).collect());
-    }
+    record_of(&mut m, w.table_id, &w.table_name, w.temporary, &w.key);
     if let Some(fields) = &w.fields {
         m.insert("fields".into(), fields.iter().map(changed_field).collect());
     }
     if let Some(rows) = w.rows {
         m.insert("rows".into(), json!(rows));
     }
-    if let Some(scope) = &w.scope {
-        m.insert("scopeName".into(), json!(scope));
-    }
     if let Some(variable) = &w.variable {
         m.insert("variableName".into(), json!(variable));
     }
-    if let Some(s) = w.statement {
-        m.insert("statementId".into(), json!(s));
-        place(&mut m, c, s, files);
-    }
+    at_statement(&mut m, &w.scope, w.statement, c, files);
     tag(&mut m, base, w.loop_id, w.iteration);
+    Value::Object(m)
+}
+
+/// The record of a write or a load event.
+fn record_of(m: &mut Map<String, Value>, table_id: Option<u32>, table_name: &str, temporary: bool, key: &[FieldValue]) {
+    m.insert("table".into(), json!({"id": table_id, "name": table_name}));
+    m.insert("temporary".into(), json!(temporary));
+    if !key.is_empty() {
+        m.insert("key".into(), key.iter().map(key_field).collect());
+    }
+}
+
+/// Where a record event happened: its procedure, its statement and the statement's place.
+fn at_statement(
+    m: &mut Map<String, Value>,
+    scope: &Option<String>,
+    statement: Option<u32>,
+    c: &CapturedAt,
+    files: &dyn Fn(usize, &str) -> Option<String>,
+) {
+    if let Some(scope) = scope {
+        m.insert("scopeName".into(), json!(scope));
+    }
+    if let Some(s) = statement {
+        m.insert("statementId".into(), json!(s));
+        place(m, c, s, files);
+    }
+}
+
+/// One load (al-runner issue 10894 part 2). What does not apply is left out, and `inDependency` is there only when it is true.
+fn load_event(l: &LoadEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
+    let mut m = Map::new();
+    m.insert("seq".into(), json!(l.seq));
+    m.insert("kind".into(), json!("load"));
+    m.insert("operation".into(), json!("load"));
+    m.insert("found".into(), json!(l.found));
+    if l.in_dependency {
+        m.insert("inDependency".into(), json!(true));
+    }
+    record_of(&mut m, l.table_id, &l.table_name, l.temporary, &l.key);
+    if let Some(variable) = &l.variable {
+        m.insert("variableName".into(), json!(variable));
+    }
+    at_statement(&mut m, &l.scope, l.statement, c, files);
+    tag(&mut m, base, l.loop_id, l.iteration);
+    Value::Object(m)
+}
+
+/// What ended a transaction, as clients read it (docs/manual/tool-protocol.md, section 4c).
+fn ended_by(by: TxEndBy) -> &'static str {
+    match by {
+        TxEndBy::Statement => "statement",
+        TxEndBy::GuardedRun => "guardedRun",
+        TxEndBy::FailedCommit => "failedCommit",
+        TxEndBy::IsolatedEvent => "isolatedEvent",
+        TxEndBy::IsolatedSubscriber => "isolatedSubscriber",
+        TxEndBy::AssertError => "assertError",
+        TxEndBy::Run => "run",
+    }
+}
+
+/// One transaction end (al-runner issue 10894 part 3). A rollback has `undone`, and `undoneIncomplete` only when it is true.
+fn end_event(t: &TxEndEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
+    let mut m = Map::new();
+    m.insert("seq".into(), json!(t.seq));
+    m.insert("kind".into(), json!("transactionEnd"));
+    let rollback = t.operation == TxEndOp::Rollback;
+    m.insert("operation".into(), json!(if rollback { "rollback" } else { "commit" }));
+    m.insert("by".into(), json!(ended_by(t.by)));
+    if rollback {
+        m.insert("undone".into(), json!(t.undone));
+    }
+    if t.undone_incomplete {
+        m.insert("undoneIncomplete".into(), json!(true));
+    }
+    at_statement(&mut m, &t.scope, t.statement, c, files);
+    tag(&mut m, base, t.loop_id, t.iteration);
     Value::Object(m)
 }
 
@@ -138,7 +207,8 @@ fn number_of(m: &mut Map<String, Value>, seq: Option<&u32>) {
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
 /// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. The value of a statement that
 /// assigned one field of a record has `field` and `fieldValue` too. Each value and message has
-/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records, and then `seq` on each
+/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records, the loads and the transaction ends
+/// in the order of `seq`, and then `seq` on each
 /// value and message. Loop ids are `base` and above, so the ids of a response do not repeat.
 /// `files` names the files (`coverage::AppFiles::absolute`); `None` leaves a place out.
 pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
@@ -149,11 +219,23 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
     }
     let events = c.events.as_ref().filter(|_| cfg.events);
     if let Some(e) = events {
-        if e.truncated {
-            out.insert("recordEventsTruncated".into(), json!(true));
+        // What a bound dropped (`al_vm::MAX_RECORD_EVENTS`, one per list): writes, loads, transaction ends.
+        let missing = [
+            ("recordEventsTruncated", e.truncated),
+            ("recordLoadsTruncated", e.loads_truncated),
+            ("transactionEndsTruncated", e.ends_truncated),
+        ];
+        for (name, missing) in missing {
+            if missing {
+                out.insert(name.into(), json!(true));
+            }
         }
-        let writes = e.writes.iter().map(|w| write_event(w, c, base, files)).collect();
-        out.insert("recordEvents".into(), writes);
+        let writes = e.writes.iter().map(|w| (w.seq, write_event(w, c, base, files)));
+        let ends = e.ends.iter().map(|t| (t.seq, end_event(t, c, base, files)));
+        let loads = e.loads.iter().map(|l| (l.seq, load_event(l, c, base, files)));
+        let mut all: Vec<(u32, Value)> = writes.chain(loads).chain(ends).collect();
+        all.sort_by_key(|(seq, _)| *seq);
+        out.insert("recordEvents".into(), all.into_iter().map(|(_, v)| v).collect());
     }
     if cfg.values {
         let values: Vec<Value> = cap
@@ -345,6 +427,8 @@ mod tests {
     fn a_record_event_has_its_shape_and_the_values_and_messages_their_numbers() {
         let mut c = sample();
         c.events = Some(RecordEvents {
+            loads: Vec::new(),
+            loads_truncated: false,
             writes: vec![WriteEvent {
                 seq: 1,
                 operation: RecordOp::Modify,
@@ -375,9 +459,11 @@ mod tests {
                 loop_id: Some(0),
                 iteration: Some(2),
             }],
+            ends: Vec::new(),
             value_seq: vec![0, 2],
             message_seq: vec![3],
             truncated: false,
+            ends_truncated: false,
         });
         let all = CaptureConfig {
             values: true,
@@ -404,6 +490,89 @@ mod tests {
         assert!(
             off.get("recordEvents").is_none() && off["capturedValues"][1].get("seq").is_none(),
             "{off}"
+        );
+    }
+
+    /// Al-runner issue 10894 part 3: a transaction end in `recordEvents`, in the order of `seq`. A rollback
+    /// has `undone`, and `undoneIncomplete` only when the bound dropped some of the writes it undid (maintainer, answer 4); a
+    /// commit has neither.
+    #[test]
+    fn a_transaction_end_has_its_shape_and_its_place_in_the_order() {
+        use al_vm::{TxEndBy, TxEndEvent, TxEndOp};
+        let end = |seq, operation, by, undone: Vec<u32>, undone_incomplete| TxEndEvent {
+            seq,
+            operation,
+            by,
+            undone,
+            undone_incomplete,
+            scope: Some("OnRun".into()),
+            statement: Some(12),
+            loop_id: Some(0),
+            iteration: Some(2),
+        };
+        let mut c = sample();
+        c.events = Some(RecordEvents {
+            ends: vec![
+                end(0, TxEndOp::Commit, TxEndBy::Statement, vec![], false),
+                end(2, TxEndOp::Rollback, TxEndBy::AssertError, vec![1], true),
+            ],
+            truncated: true,
+            ..Default::default()
+        });
+        let events = CaptureConfig {
+            values: false,
+            loops: false,
+            events: true,
+        };
+        let j = json(&c, events, 7, &labels);
+        assert_eq!(
+            j["recordEvents"],
+            json!([
+                {"seq": 0, "kind": "transactionEnd", "operation": "commit", "by": "statement",
+                 "scopeName": "OnRun", "statementId": 12, "file": "/w/a.al", "line": 5, "column": 9, "loop": 7, "iteration": 2},
+                {"seq": 2, "kind": "transactionEnd", "operation": "rollback", "by": "assertError",
+                 "undone": [1], "undoneIncomplete": true,
+                 "scopeName": "OnRun", "statementId": 12, "file": "/w/a.al", "line": 5, "column": 9, "loop": 7, "iteration": 2}
+            ])
+        );
+        // Ends past their own bound are missing: the line says so apart from the writes (maintainer, issue 10894, the
+        // bound).
+        c.events = Some(RecordEvents {
+            ends_truncated: true,
+            ..Default::default()
+        });
+        let j = json(&c, events, 7, &labels);
+        assert_eq!(j["transactionEndsTruncated"], json!(true));
+        assert!(j.get("recordEventsTruncated").is_none(), "{j}");
+        let names: Vec<Value> = [
+            TxEndBy::Statement,
+            TxEndBy::GuardedRun,
+            TxEndBy::IsolatedEvent,
+            TxEndBy::Run,
+            TxEndBy::AssertError,
+            TxEndBy::FailedCommit,
+            TxEndBy::IsolatedSubscriber,
+        ]
+        .into_iter()
+        .map(|by| {
+            c.events = Some(RecordEvents {
+                ends: vec![end(0, TxEndOp::Rollback, by, vec![], false)],
+                ..Default::default()
+            });
+            json(&c, events, 7, &labels)["recordEvents"][0]["by"].clone()
+        })
+        .collect();
+        assert_eq!(
+            names,
+            [
+                "statement",
+                "guardedRun",
+                "isolatedEvent",
+                "run",
+                "assertError",
+                "failedCommit",
+                "isolatedSubscriber"
+            ]
         );
     }
 

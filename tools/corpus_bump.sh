@@ -3,12 +3,12 @@
 # ones oracle/README.md describes ("To bump"):
 #   1. check the run: completed and green (or the nightly exception of ADR-077), its results manifest (ADR-077,
 #      tools/corpus_bump_provenance.py), and its head commit on the corpus branch master (the default
-#      branch; it moves only through a pull request from al-runtime-rs-staging, merged with a merge commit);
+#      branch; it moves only through a pull request);
 #      when a merge commit brought the commit into master, that merge must hold exactly the commit's files;
 #   2. find the artifacts, download them and check their provenance (ADR-077): per leg (27.5, 28.5, 29.0) two or more
 #      named junit-test-results-<leg>, each holding one JUnit file of tools/corpus_bump_suites.py: the oracle
 #      (junit-al-language.xml), the OnPrem file and one per other corpus CI job (OnPrem DotNet, TestLibraries,
-#      Isolation Disabled, TryWrites, Install Session);
+#      Isolation Disabled, TryWrites, Install Session, GetUrl, ...);
 #   3. move the corpus submodule to the run's commit;
 #   4. copy the XML of each artifact downloaded in step 2 unchanged to oracle/<major>/<oracle file of its row>
 #      (junit.xml, junit-onprem.xml, ...);

@@ -355,6 +355,13 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// The app's place in the list of the run that installs the apps in list order (ADR-082 decision 1), when the
+    /// program's order is not that list: a pass that keeps or grows the compile of another pass has the kept apps first
+    /// (ADR-063), and installs them in the order the same pass compiled from source does (al-testrun
+    /// `install::InstallView`, al-runner issue 11002). Every app 0 where the program's order is the list. Set by the
+    /// front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub list_position: usize,
     /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
     /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
@@ -592,6 +599,10 @@ pub enum DotNetOp {
     /// argument (the target, by place) it is one when it holds the client null. Then the assignment raises or is refused;
     /// otherwise the result is the receiver, which the lowering stores.
     ClientAssign,
+    /// `Target := receiver` where `Target` is a by-value `MockGraphQuery` parameter, which goes by reference
+    /// (al-sema lower/dotnet.rs `is_mock_graph_query`). One argument, the target by place. The result is always the receiver;
+    /// an assignment outside the pinned shape marks its assumption (al-vm dotnet/mock_param.rs `mock_param_assign`).
+    MockParamAssign,
     /// `X.Member(args)` on a `[RunOnClient]` variable, for a member no corpus test pins (the argument of the op is the
     /// reason text). The call runs on the client, which a test session does not have: it is refused when it runs. The
     /// receiver is the client null (`ClientNull`). It touches nothing on the service tier except through its arguments.
@@ -771,6 +782,10 @@ pub struct Report {
     /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
     #[serde(default)]
     pub request_page_ext_triggers: bool,
+    /// The tables (object indices) that the shared trace's `Add`, which those triggers call, writes when its `AlsoToTable` is true
+    /// (al-sema `ext_request_triggers::shared_trace_add`); the VM refuses a write to them while the request page is open.
+    #[serde(default)]
+    pub request_page_trace_tables: Vec<u32>,
     /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
     /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
     #[serde(default)]
@@ -927,6 +942,11 @@ pub struct ReportColumn {
     /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
     #[serde(default)]
     pub source_syntax: SourceSyntax,
+    /// The source is a call of a procedure of the report itself or of the object of a global Record or Codeunit variable, with an
+    /// argument list or without (`Value(Row.Id)`, `Value()`, `Value`, `Setup.Title(Row.Id)`). Only the error wrap of
+    /// `dataset_column` (al-vm `reports/column_source_error.rs`) reads it.
+    #[serde(default)]
+    pub source_calls_procedure: bool,
     /// The table (object index) and field position whose `DecimalPlaces` decide the `decimalformatter` when the column states
     /// none: the field the source names (bare, `Item.Field` of the own item, or `Global.Field` of a global Record variable).
     #[serde(default)]
@@ -1438,6 +1458,10 @@ pub struct Page {
     /// Y24_P21_*), which is not built. Empty = nothing guarded.
     #[serde(default)]
     pub restricted_refusals: Vec<String>,
+    /// How many `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the layout declares (also in page
+    /// extensions). The page lists none of them as a control: the test client has no member for them.
+    #[serde(default)]
+    pub dropped_parts: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.
@@ -1841,6 +1865,16 @@ pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
 }
 
+/// What set a field's `TableRelation`: its declaration (also when nothing did), or the `modify(..)` block of one table
+/// extension, or those of two or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RelationSetBy {
+    #[default]
+    Declaration,
+    OneModify,
+    SeveralModifies,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Field {
     pub id: u32,
@@ -1904,6 +1938,9 @@ pub struct Field {
     /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
+    /// What set the field's `TableRelation`. Only the Field platform table reads it.
+    #[serde(default)]
+    pub relation_set_by: RelationSetBy,
     /// `--tdd` (ADR-051 decision 10): the field is a stub Text or Code field whose real length is not known yet; a
     /// write longer than its declared length raises `Signal::Unsupported` with this reason (FieldRef, TransferFields;
     /// assignment and Validate use `Expr::TddFit`). `None` without `--tdd`.
@@ -1965,6 +2002,10 @@ pub struct MetaRelationArm {
     /// ordinal of a `const` option member, the ordinals of a `filter(A | B)` joined by `|`.
     #[serde(default)]
     pub values: Vec<Option<String>>,
+    /// Parallel to `conditions`: for `const(" ")` on an Option with a blank member, that member's position. Lowering leaves a blank
+    /// member that is not the first one without a relation arm (al-sema `blank_const_member`).
+    #[serde(default)]
+    pub blank_member: Vec<Option<usize>>,
     /// Object index of the related table.
     pub table: usize,
     /// Position of the related field; `None`: the first primary key field.
@@ -2143,6 +2184,9 @@ pub struct Routine {
     /// other call pays for.
     #[serde(default)]
     pub reads_var_max_len: bool,
+    /// The source has a `with`: the lowering keeps only its body, so the record expression is in no statement.
+    #[serde(default)]
+    pub has_with: bool,
     /// The routine is declared `local`.
     #[serde(default)]
     pub local: bool,
@@ -2644,6 +2688,7 @@ mod tests {
             body: body.into(),
             expr_tys: vec![],
             reads_var_max_len: false,
+            has_with: false,
             local: false,
             internal: false,
         }
@@ -2764,6 +2809,7 @@ mod tests {
                     begin_pos: NO_POS,
                     expr_tys: vec![],
                     reads_var_max_len: false,
+                    has_with: false,
                     local: false,
                     internal: false,
                     body: vec![
