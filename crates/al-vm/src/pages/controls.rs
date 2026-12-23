@@ -30,8 +30,8 @@ impl Session {
             ir::Binding::Var(_) | ir::Binding::BaseVar(_)
         ) && page_of(&engine, st).controls[idx].trigger("onvalidate").is_some();
         let refill_held = (page_var_validated && self.temp_refill_shape_or_tree(st))
-        .then(|| self.row_key(&self.page_rec(st)))
-        .transpose()?;
+            .then(|| self.row_key(&self.page_rec(st)))
+            .transpose()?;
         // The rows of a tree the client had expanded: putting the cut back after OnValidate may expand the parent of Rec's row.
         let expanded = st.borrow().expanded.clone();
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).

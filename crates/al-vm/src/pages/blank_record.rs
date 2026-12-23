@@ -323,7 +323,12 @@ impl Session {
     /// After the action the rows are read at the First (`first_on_no_row`), as a page showing no row did before it kept the
     /// blank state. Not measured, so main's answer stays: five rows or more, Rec on a later row or on no row, another page
     /// type, a part, a page opened for view, and a validated field on a page outside `blank_row_measured`.
-    pub(in crate::pages) fn leave_blank_after_page_code(&mut self, st: &St, code: PageCode, blank: bool) -> Result<(), Signal> {
+    pub(in crate::pages) fn leave_blank_after_page_code(
+        &mut self,
+        st: &St,
+        code: PageCode,
+        blank: bool,
+    ) -> Result<(), Signal> {
         if !blank || !Self::shows_blank(st) || !self.facts(st)?.is_some_and(|f| f.kind == Kind::Worksheet) {
             return Ok(());
         }
