@@ -95,6 +95,8 @@ NB SQO Table View Tests::SQ_B_TableView0_N_leaves_Edit	ASSUMED list-left-row-set
 NB SQO Source Tests::OnInit0_OnOpenRemoves_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened (corpus PR 2568)
 # Main serves it too; only the run-order flag of an earlier refused test on main differs.
 NB SQO Source Tests::OnInit0_OnOpenRemoves_none_empty_Edit	ASSUMED list-left-row-settle-widened (corpus PR 2568)
+# Open issue 11270 (the runner keeps a group 0 filter of OnInit): SQ_C_GetRec0_N_leaves_View is wrong on main and
+# head alike, and 13 group 0 cells of SqcTests.al and SqoTests.al stay refused (no entry, both refuse).
 # Round 4: OpenView filter sources and source filters taken away (corpus PR 2568, SqcTests.al). Main refuses, head serves BC's value.
 NB SQC Clear Tests::SQ_C_Act2_N_leaves_Edit	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
 NB SQC Clear Tests::SQ_C_Act2_N_leaves_View	ASSUMED list-left-row-settle-any-view,list-left-row-settle-widened,ran-after-refused-step (corpus PR 2568)
