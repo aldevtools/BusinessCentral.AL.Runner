@@ -1,4 +1,4 @@
-# Main refused every port here (the trigger bodies were no list of measured assignments). Head serves the tests below by corpus PR 2361 (XpRt*.al, draft, not pinned). The Refused_* tests of NB TB Refused run on neither side, but Refused_ErrorUnusedResult refuses mid-run after the assumption.
+# Main refused every port here (the trigger bodies were no list of measured assignments). Head serves the tests below by corpus PR 2361 and TODOPR (XpRt*.al). The Refused_* tests of NB TB Refused run on neither side, but Refused_ErrorUnusedResult refuses mid-run after the assumption.
 # key	entry
 NB TB Tests::Report_Utf16	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2361, XpRtShapes.al:728-:938, XpRtCalls.al; with PR 2069 and 2076)
 NB TB Tests::Report_Utf8	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2361, XpRtShapes.al:728-:938, XpRtCalls.al; with PR 2069 and 2076)
@@ -9,4 +9,5 @@ NB TB Tests::Served_CallsCodeunit	ASSUMED xmlport-root-once-zero-lines,xmlport-r
 NB TB Tests::Served_DatabaseWrite	ASSUMED xmlport-root-once-zero-lines (corpus PR 2361, XpRtCalls.al:144-:368 insert-row mode: the rows are in the caller's transaction)
 NB TB Tests::Served_Commit	ASSUMED xmlport-root-once-zero-lines (corpus PR 2361, XpRtCommit.al:35, :79)
 NB TB Tests::Served_ErrorUsedResult	ASSUMED xmlport-root-once-zero-lines (corpus PR 2361, XpRtCalls.al:240 error mode: Export returns false)
-NB TB Refused::Refused_ErrorUnusedResult	ASSUMED xmlport-root-once-zero-lines (corpus PR 2361, XpRtCalls.al error mode: the error of an Export whose result is not used is not measured and refuses)
+NB TB Tests::Served_Skip	ASSUMED xmlport-root-once-zero-lines (corpus PR TODOPR, XpRtSteps.al *_Skip)
+NB TB Tests::Served_ErrorUnusedAfterWrite	ASSUMED xmlport-root-once-zero-lines (corpus PR TODOPR, XpRtSteps.al *_InsertError_Unused)

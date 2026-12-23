@@ -537,7 +537,7 @@ xmlport 88924 "NB TB Calls Codeunit"
 
 xmlport 88925 "NB TB Skips"
 {
-    // A line trigger that skips: refused.
+    // A line trigger that skips (XpRtSteps.al *_Skip).
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -861,7 +861,7 @@ xmlport 88931 "NB TB Validates Own"
 
 xmlport 88932 "NB TB Line View Key"
 {
-    // A line with a SourceTableView that has a filter and a key: not measured (the cells have one or the other), refused.
+    // A line with a SourceTableView that has a filter and a key: a sorting with no order is not measured, refused.
     Format = Xml;
     FormatEvaluate = Legacy;
     UseRequestPage = false;
@@ -938,7 +938,56 @@ xmlport 88933 "NB TB Write Then Error"
                 begin
                     Source."No." := 'E' + Format(Desadv."Line No.");
                     Source.Insert();
-                    Source.Get('MISSING');
+                    Error('after write');
+                end;
+            }
+
+            trigger OnAfterGetRecord()
+            begin
+                TestIndicator := 'P';
+            end;
+        }
+    }
+}
+
+xmlport 88935 "NB TB Test Field"
+{
+    // A line trigger that inserts a row and then fails: an error after a write is not measured, refused.
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "NB TB Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(SenderID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(ReceiverID) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentDate) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(DocumentNumber) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(TestIndicator) { MinOccurs = Once; MaxOccurs = Once; }
+            textelement(Version) { MinOccurs = Once; MaxOccurs = Once; }
+            tableelement(Desadv; "NB TB Line")
+            {
+                MinOccurs = Once;
+                MaxOccurs = Unbounded;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(MessageReferenceNumber) { }
+                textelement(referenceIdentification) { }
+                textelement(Status) { }
+
+                trigger OnAfterGetRecord()
+                var
+                    Source: Record "NB TB Source";
+                begin
+                    Source."No." := 'E' + Format(Desadv."Line No.");
+                    Source.Insert();
+                    Source.TestField("No.", 'NOPE');
                 end;
             }
 
@@ -1271,12 +1320,14 @@ codeunit 88941 "NB TB Refused"
     end;
 
     [Test]
-    procedure Refused_Skip()
+    procedure Served_Skip()
     var
         Doc: Text;
     begin
-        // A line trigger that skips: refused.
+        // A line trigger that skips line 10: the document holds line 20 alone (XpRtSteps.al *_Skip).
         Doc := Run(Xmlport::"NB TB Skips", TextEncoding::UTF8);
+        if (Doc.IndexOf('<Desadv>') = 0) or (Doc.IndexOf('<Desadv>') <> Doc.LastIndexOf('<Desadv>')) then
+            Error('expected one line in %1', Doc);
     end;
 
     [Test]
@@ -1320,17 +1371,41 @@ codeunit 88941 "NB TB Refused"
     var
         Doc: Text;
     begin
-        // A line view with a filter and a key at once: refused.
+        // A line view with a sorting and no order: refused.
         Doc := Run(Xmlport::"NB TB Line View Key", TextEncoding::UTF8);
     end;
 
     [Test]
-    procedure Refused_ErrorAfterWrite()
+    procedure Served_ErrorUnusedAfterWrite()
     var
-        Doc: Text;
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
     begin
-        // A line trigger that writes a row and then fails: refused.
-        Doc := Run(Xmlport::"NB TB Write Then Error", TextEncoding::UTF8);
+        // A line trigger that writes a row and then fails, the result of Export not used: the wrapped text is raised.
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        asserterror Xmlport.Export(Xmlport::"NB TB Write Then Error", OutS, Head);
+        if GetLastErrorText() <> 'Could not process node Desadv. The following error occurred: after write' then
+            Error('got %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Refused_OtherErrorKind()
+    var
+        Blob: Record "NB TB Blob";
+        Head: Record "NB TB Head";
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        // A line trigger whose TestField fails: neither Error(Text) nor Record.Get, not measured, refused.
+        Seed();
+        Head.Get('H1');
+        Head.SetRecFilter();
+        Blob.Data.CreateOutStream(OutS);
+        Ok := Xmlport.Export(Xmlport::"NB TB Test Field", OutS, Head);
     end;
 
     [Test]
