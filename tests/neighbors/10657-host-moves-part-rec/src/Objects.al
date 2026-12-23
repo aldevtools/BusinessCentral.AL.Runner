@@ -1561,7 +1561,7 @@ page 79784 "NB HMP Host Not Editable"
     end;
 }
 
-// The log codeunit 68834 of corpus PR 2141 (OpenFirstRowCopyAndMoves.al:48-164 at fec092ea), under other names.
+// The log codeunit 68834 of corpus PR 2141 (OpenFirstRowCopyAndMoves.al:51-167 at 9a79f35), under other names.
 codeunit 79785 "NB HMP OFC Log"
 {
     SingleInstance = true;
@@ -1680,7 +1680,7 @@ codeunit 79785 "NB HMP OFC Log"
     end;
 }
 
-// The part 68837 of corpus PR 2141 (:264-332), under other names, with a Get onto R4 as well.
+// The part 68837 of corpus PR 2141 (:267-335), under other names, with a Get onto R4 as well.
 page 79786 "NB HMP OFC Part"
 {
     PageType = ListPart;
