@@ -1,1 +1,58 @@
 # key	entry
+# Every Loaded_* and IsoLoaded_* cell stays red for one reason, which is not part of this change: after a FindSet loop that
+# ran to its end, AreFieldsLoaded answers Yes for a field Business Central reports as not loaded, on the caller's record
+# already (its own issue). The rest of each reading equals Business Central's. The Loaded_Codeunit_* cells are red on main
+# for the same reason and do not differ, so they have no row.
+BVP Tests::IsoLoaded_Codeunit_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::IsoLoaded_Page_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::IsoLoaded_Report_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::IsoLoaded_TableRec_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Iso_Default_TwoFilters	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_LockTable_NoFilter	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_LockTable_TwoFilters	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_ReadCommitted_TwoFilters	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_ReadUncommitted_NoFilter	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_ReadUncommitted_TwoFilters	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_RepeatableRead_TwoFilters	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_ByVar	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_CopyOfCopy	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_EventSubscriber	ASSUMED by-value-subscriber-view (corpus PR 2382)
+BVP Tests::Iso_UpdLock_NoFilter	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_OneFilter	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_TableCallee	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_TableProcedure	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_Temporary	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Iso_UpdLock_TwoFilters	PINNED corpus:"BTD Read Isolation Tests"
+BVP Tests::Loaded_CodeunitGlobal_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_OtherTable_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_PageRec_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Page_CalcFields	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Page_Count	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Page_Event	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Page_Filters	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Page_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Page_Range	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Report_CalcFields	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Report_Count	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Report_Event	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Report_Filters	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Report_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_Report_Range	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableExt_CalcFields	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableExt_Count	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableExt_Event	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableExt_Filters	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableExt_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableExt_Range	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableLocal_CalcFields	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableLocal_Count	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableLocal_Event	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableLocal_Filters	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableLocal_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableLocal_Range	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableRec_CalcFields	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableRec_Count	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableRec_Event	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableRec_Filters	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableRec_Key	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
+BVP Tests::Loaded_TableRec_Range	ASSUMED by-value-load-fields-after-read (corpus PR 1543)
