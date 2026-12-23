@@ -1168,6 +1168,7 @@ impl Session {
                     );
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "A page validation error built from an error")?;
+                crate::used_try_name::mark_name_use(&e);
                 // A control add-in call in a card control's own OnValidate (the add-in is never created in a test session) raises
                 // the add-in's error with NSValidationFailed: in front of its code (corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger
                 // AC_ControlAddIn_ProcedureCallFromFieldTrigger, BC28PLUS). On another page type, or out of the table's OnValidate,

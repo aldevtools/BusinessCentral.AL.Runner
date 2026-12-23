@@ -5,37 +5,37 @@
 //! test method uses it itself, so the root scope of the runner is (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3:
 //! 'RunTests' under the classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0); the OnRun of a
 //! guarded `Codeunit.Run` ([`Session::guarded_run_caller`]). Every deeper caller goes through assumption
-//! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9; corpus PR 2532, ReportHandlerEventTryNames.al, D1 to D10 and C1). Any other caller has no name: the error is
+//! `try-function-write-caller-name` (corpus PR 2523, ReportHandlerTryNames.al, S1 to S9; corpus PR 2532, ReportHandlerEventTryNames.al, D1 to D19 and C1). Any other caller has no name: the error is
 //! raised with an unpinned text.
 
 use crate::{AlError, Session, events};
 use al_builtins::assumptions::{Assumption, HitBits, inherited_in};
 use al_ir::ObjKind;
 
-/// The caller of a subscriber of a database event, which no AL procedure publishes: BC's own scope, whoever wrote or validated (corpus PR
-/// 2532, D1 to D10).
-const DATABASE_EVENT_SCOPE: &str = "InjectedEventMethodScope";
+/// The caller of a subscriber of an event the platform raises, which no AL procedure publishes: BC's own scope, whoever wrote or
+/// validated (corpus PR 2532, D1 to D10 and D14 to D19).
+const PLATFORM_EVENT_SCOPE: &str = "InjectedEventMethodScope";
 
-/// Whether subscriber `routine` handles a database event the cells have, all of a table. For the OnOpenPageEvent of a page BC raises
-/// another error (corpus PR 2532, D11), so a page event has no name here.
-fn measured_database_event(routine: &al_ir::Routine) -> bool {
+/// Whether subscriber `routine` handles an event of the platform that the cells have (corpus PR 2532): a table's Before and After event of
+/// Insert, Modify, Delete, Rename and Validate, and a page's of Validate (D18 and D19, inside the text of the validation error). For the
+/// OnOpenPageEvent of a page BC raises another error (D11), so it has no name here.
+fn measured_platform_event(routine: &al_ir::Routine) -> bool {
     routine.attributes.iter().any(|a| {
+        if !a.name.eq_ignore_ascii_case("EventSubscriber") {
+            return false;
+        }
         let args = events::split_args(&a.text);
-        a.name.eq_ignore_ascii_case("EventSubscriber")
-            && args
-                .first()
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("ObjectType::Table"))
-            && args.get(2).is_some_and(|event| {
-                matches!(
-                    events::unquote(event).to_ascii_lowercase().as_str(),
-                    "onbeforeinsertevent"
-                        | "onafterinsertevent"
-                        | "onaftervalidateevent"
-                        | "onaftermodifyevent"
-                        | "onafterdeleteevent"
-                        | "onafterrenameevent"
-                )
-            })
+        let [kind, _, event, ..] = args.as_slice() else {
+            return false;
+        };
+        let event = events::unquote(event).to_ascii_lowercase();
+        let of = (event.strip_prefix("onbefore").or_else(|| event.strip_prefix("onafter")))
+            .and_then(|rest| rest.strip_suffix("event"));
+        match kind.to_ascii_lowercase().as_str() {
+            "objecttype::table" => matches!(of, Some("insert" | "modify" | "delete" | "rename" | "validate")),
+            "objecttype::page" => of == Some("validate"),
+            _ => false,
+        }
     })
 }
 
@@ -61,13 +61,19 @@ impl TryScope {
     }
 }
 
+/// What `main` refuses where it does not know the name of TryFunctionWrite error `e` rests on the name, whether or not the test reads the
+/// text: a guarded `Codeunit.Run` that traps it and the validation error of a page built from it.
+pub(crate) fn mark_name_use(e: &AlError) {
+    if e.code == crate::transactions::TRY_FUNCTION_WRITE {
+        e.mark_read();
+    }
+}
+
 impl Session {
     /// Error `e` ends at a guarded `Codeunit.Run`. That the run traps a TryFunctionWrite rests on its name: with an unpinned one the
     /// run is refused.
     pub(crate) fn trap_in_guarded_run(&self, e: &mut AlError) {
-        if e.code == crate::transactions::TRY_FUNCTION_WRITE {
-            e.mark_read();
-        }
+        mark_name_use(e);
         self.add_top_frame(e);
     }
 
@@ -102,9 +108,9 @@ impl Session {
             return None;
         }
         if no_publisher {
-            // The database raises the event, so no publisher stands above the subscriber.
-            return measured_database_event(self.routine_at(user).1).then(|| TryScope {
-                name: DATABASE_EVENT_SCOPE.to_string(),
+            // The platform raises the event, so no publisher stands above the subscriber.
+            return measured_platform_event(self.routine_at(user).1).then(|| TryScope {
+                name: PLATFORM_EVENT_SCOPE.to_string(),
                 assumed: true,
             });
         }

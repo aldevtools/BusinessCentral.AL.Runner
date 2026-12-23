@@ -79,7 +79,8 @@ fn issue_11124_the_try_write_text_names_the_caller_of_the_procedure_that_uses_th
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Shapes no cell has: they keep the refusal to read the text.
+/// Shapes without a name keep the refusal to read the text: for the OnOpenPageEvent BC raises another error (corpus PR 2532, D11), and no
+/// cell runs in a session that a test starts.
 const UNMEASURED: &str = r#"
 table 50830 "UN Row" { fields { field(1; Id; Integer) { } field(2; Tag; Text[30]) { } } keys { key(PK; Id) { } } }
 table 50831 "UN Source" { fields { field(1; Id; Integer) { } field(2; Tag; Text[30]) { } } keys { key(PK; Id) { } } }
@@ -94,8 +95,8 @@ codeunit 50830 "UN Writer"
 }
 codeunit 50831 "UN Subscriber"
 {
-    [EventSubscriber(ObjectType::Page, Page::"UN Card", 'OnAfterValidateEvent', 'Tag', false, false)]
-    local procedure AfterControl(var Rec: Record "UN Source")
+    [EventSubscriber(ObjectType::Page, Page::"UN Card", 'OnOpenPageEvent', '', false, false)]
+    local procedure OpenCard(var Rec: Record "UN Source")
     var Writer: Codeunit "UN Writer";
     begin if Writer.TryWrite() then; end;
 
@@ -117,11 +118,10 @@ codeunit 50834 "UN Tests"
     Subtype = Test;
 
     [Test]
-    procedure PageControl()
+    procedure PageOpen()
     var Card: TestPage "UN Card";
     begin
-        Card.OpenNew();
-        asserterror Card.Tag.SetValue('x');
+        asserterror Card.OpenNew();
         Error(GetLastErrorText());
     end;
 
@@ -133,7 +133,7 @@ codeunit 50834 "UN Tests"
 "#;
 
 #[test]
-fn issue_11124_a_page_event_and_a_session_without_a_test_keep_the_refusal() {
+fn issue_11124_an_opened_page_and_a_session_without_a_test_keep_the_refusal() {
     let opts = RunOptions {
         isolation: Some(al_testrun::isolation::TestIsolation::Disabled),
         ..Default::default()
