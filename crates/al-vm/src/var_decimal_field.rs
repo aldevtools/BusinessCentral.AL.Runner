@@ -465,13 +465,7 @@ impl Session {
     /// raising write is the first) the field range rule decides before the parameter holds the value
     /// (`ops::field_write_range`, writer `FieldWrite::VarArgument`). Then the parameter is marked written: a later write
     /// keeps main's store, as does any other parameter.
-    pub(crate) fn var_param_store(
-        &self,
-        f: &Frame,
-        i: u16,
-        store: Option<VarStore>,
-        v: &Value,
-    ) -> Result<(), Signal> {
+    pub(crate) fn var_param_store(&self, f: &Frame, i: u16, store: Option<VarStore>, v: &Value) -> Result<(), Signal> {
         let i = usize::from(i);
         let Some(bound) = f.bound_fields.as_deref() else {
             return Ok(());
