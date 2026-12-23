@@ -358,7 +358,8 @@ page 58139 "NB5808 Db Callee Trace"
     end;
 }
 
-// OnAfterGetRecord modifies another row of the source table through another record variable: keeps main's read.
+// OnAfterGetRecord modifies another row of the source table through another record variable: reads on (corpus PR 2580
+// DirectMod30_OpenLast).
 page 58140 "NB5808 Other Modify"
 {
     PageType = Worksheet;
@@ -471,7 +472,7 @@ table 58147 "NB5808 Validated"
     }
 }
 
-// OnAfterGetRecord runs a codeunit instance, whose OnRun may write anything: keeps main's read.
+// OnAfterGetRecord runs a codeunit instance, whose OnRun modifies a source row: reads on (corpus PR 2580 RunInstMod30_OpenLast).
 page 58142 "NB5808 Run Instance"
 {
     PageType = Worksheet;
@@ -578,7 +579,7 @@ page 58144 "NB5808 Validate"
         Log: Codeunit "NB5808 Log";
 }
 
-// OnAfterGetRecord truncates rows of the source table (none here): keeps main's read.
+// OnAfterGetRecord truncates rows of the source table (none here): reads on (corpus PR 2580 TruncLater30_OpenLast).
 page 58145 "NB5808 Truncate"
 {
     PageType = Worksheet;
@@ -648,4 +649,216 @@ page 58148 "NB5808 Missing Mark"
 
     var
         Mark: Record "NB5808 Read Mark";
+}
+
+// OnAfterGetRecord reads a field caption, whose CaptionClass would run AL code: keeps main's read.
+page 58149 "NB5808 Field Caption"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        if Rec.FieldCaption(Quantity) = '' then;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// OnAfterGetCurrRecord writes the source table (not measured): keeps main's read.
+page 58146 "NB5808 Agcr Write"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Other: Record "NB5808 Row";
+    begin
+        if Other.Get(21) then
+            Other.Modify();
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// OnAfterGetRecord runs DeleteAll on the source table itself, not through a codeunit (not measured): keeps main's read.
+page 58147 "NB5808 Page Delete"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Other: Record "NB5808 Row";
+    begin
+        Other.SetRange("Line No.", 999999);
+        Other.DeleteAll();
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// OnAfterGetRecord validates a key field of the source table (not measured): keeps main's read.
+page 58131 "NB5808 Key Validate"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Other: Record "NB5808 Row";
+    begin
+        if Other.Get(21) then
+            Other.Validate("Line No.");
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// A row trigger that writes the source table, with a refresh after an action (not measured): the refresh keeps main's rows.
+page 58113 "NB5808 Write Actions"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(FlipEdit)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Other: Record "NB5808 Row";
+    begin
+        if Other.Get(21) then
+            Other.Modify();
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
 }

@@ -1,4 +1,4 @@
-// The pages of the checks that keep a shape no cell measures on main's read (al-vm pages/open_read_on.rs `row_triggers_may_touch_rec`,
+// The pages of the checks that keep a shape no cell measures on main's read (al-vm pages/open_read_on.rs `row_triggers`,
 // `page_facts_as_measured`, the owner of a tree's control): each changes one fact of "NB5808 Flat" or "NB5808 Tree".
 
 // OnAfterGetRecord reads Rec again with Get.

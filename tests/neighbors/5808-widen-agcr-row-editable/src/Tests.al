@@ -529,4 +529,82 @@ codeunit 58090 "NB5808 Tests"
         Check('next61', 'Yes|H21|RH21;RH21;CH21;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
+
+    // 60 rows, standing on row 1 right after the open, FlipEdit: the refresh reads on (corpus PR 2580 Act60_block_flip measured
+    // it after a second block).
+    [Test]
+    procedure Actions60_FlipEditFromRow1()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+    begin
+        Row.FillRows(60);
+        P.OpenEdit();
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RH11;RO11;RC11;RH12;RO12;RC12;RH13;RO13;RC13;RH14;RH1;RH1;CH1;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
+        P.Close();
+    end;
+
+    // 60 rows, a walk that reads a further block, back to row 1, InsertBefore: the refresh reads on (corpus PR 2580
+    // Act60_block_ins).
+    [Test]
+    procedure Actions60_InsertBeforeAfterFurtherBlock()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+        I: Integer;
+    begin
+        Row.FillRows(60);
+        P.OpenEdit();
+        for I := 2 to 40 do
+            P.Next();
+        P.First();
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RN0;RH1;RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RH11;RO11;RC11;RH12;RO12;RC12;RH13;RO13;RC13;RH14;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('next', 'Yes|O1|RO1;RO1;CO1;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // OnAfterGetRecord modifies a later source row through Codeunit.Run of a codeunit instance: reads on (corpus PR 2580
+    // RunInstMod30_OpenLast).
+    [Test]
+    procedure RunInstance30_OpenLast()
+    var
+        P: TestPage "NB5808 Run Instance";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;' + Reads(20, 30), P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The same by codeunit id (corpus PR 2580 RunIdMod30_OpenLast).
+    [Test]
+    procedure RunById30_OpenLast()
+    var
+        P: TestPage "NB5808 Run By Id";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;' + Reads(20, 30), P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A filtered Truncate of the source table: reads on (corpus PR 2580 TruncLater30_OpenLast).
+    [Test]
+    procedure Truncate30_OpenLast()
+    var
+        P: TestPage "NB5808 Truncate";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;' + Reads(20, 30), P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
 }

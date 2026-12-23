@@ -349,7 +349,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetRecord that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    // OnAfterGetRecord that reads Rec again with Get: not measured (`row_triggers`), main's read.
     [Test]
     procedure TrigGet30_OpenLast()
     var
@@ -362,7 +362,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetCurrRecord that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    // OnAfterGetCurrRecord that reads Rec again with Get: not measured (`row_triggers`), main's read.
     [Test]
     procedure AgcrGet30_OpenLast()
     var
@@ -375,7 +375,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // A procedure OnAfterGetRecord calls that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    // A procedure OnAfterGetRecord calls that reads Rec again with Get: not measured (`row_triggers`), main's read.
     [Test]
     procedure CalleeGet30_OpenLast()
     var
@@ -388,7 +388,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // An extension's OnAfterGetRecord that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    // An extension's OnAfterGetRecord that reads Rec again with Get: not measured (`row_triggers`), main's read.
     [Test]
     procedure ExtTrigGet30_OpenLast()
     var
@@ -401,7 +401,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // An OnAfterGetRecordEvent subscriber that reads Rec again with Get: not measured (`row_triggers_may_touch_rec`), main's read.
+    // An OnAfterGetRecordEvent subscriber that reads Rec again with Get: not measured (`row_triggers`), main's read.
     [Test]
     procedure SubGet30_OpenLast()
     var
@@ -414,7 +414,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetRecord that hands Rec on by var: not measured (`row_triggers_may_touch_rec`), main's read.
+    // OnAfterGetRecord that hands Rec on by var: not measured (`row_triggers`), main's read.
     [Test]
     procedure ByVar30_OpenLast()
     var
@@ -427,7 +427,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetRecord that writes a field of Rec: not measured (`row_triggers_may_touch_rec`), main's read.
+    // OnAfterGetRecord that writes a field of Rec: not measured (`row_triggers`), main's read.
     [Test]
     procedure FieldWrite30_OpenLast()
     var
@@ -440,7 +440,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetCurrRecord that runs ClearAll: not measured (`row_triggers_may_touch_rec`), main's read.
+    // OnAfterGetCurrRecord that runs ClearAll: not measured (`row_triggers`), main's read.
     [Test]
     procedure ClearAll30_OpenLast()
     var
@@ -453,7 +453,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetRecord that raises an event someone subscribes to with Rec: not measured (`row_triggers_may_touch_rec`), main's read.
+    // OnAfterGetRecord that raises an event someone subscribes to with Rec: not measured (`row_triggers`), main's read.
     [Test]
     procedure Raises30_OpenLast()
     var
@@ -700,7 +700,8 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // OnAfterGetRecord modifies another row of the source table through another record variable: keeps main's read.
+    // OnAfterGetRecord modifies another row of the source table: the open reads on (corpus PR 2580 DirectMod30_OpenLast);
+    // the row written is the same on both.
     [Test]
     procedure OtherModify30_OpenLast()
     var
@@ -741,21 +742,6 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.FlipEdit.Invoke();
         Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
         Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
-        P.Close();
-    end;
-
-    // 60 rows, standing on row 1, FlipEdit (no row inserted): keeps main's rows.
-    [Test]
-    procedure Actions60_FlipEditFromRow1()
-    var
-        Row: Record "NB5808 Row";
-        P: TestPage "NB5808 Actions";
-    begin
-        Row.FillRows(60);
-        P.OpenEdit();
-        Log.Take();
-        P.FlipEdit.Invoke();
-        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
         P.Close();
     end;
 
@@ -862,32 +848,6 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Log.Take();
     end;
 
-    // A row trigger that reaches a builtin which runs AL code or writes rows: keeps main's read (effects/table_write.rs),
-    // clean pass on both.
-    [Test]
-    procedure RunInstance30_OpenLast()
-    var
-        P: TestPage "NB5808 Run Instance";
-    begin
-        Stored(10);
-        P.OpenEdit();
-        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
-        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
-        P.Close();
-    end;
-
-    [Test]
-    procedure RunById30_OpenLast()
-    var
-        P: TestPage "NB5808 Run By Id";
-    begin
-        Stored(10);
-        P.OpenEdit();
-        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
-        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
-        P.Close();
-    end;
-
     [Test]
     procedure Validate30_OpenLast()
     var
@@ -901,9 +861,9 @@ codeunit 58092 "NB5808 Unchanged Tests"
     end;
 
     [Test]
-    procedure Truncate30_OpenLast()
+    procedure FieldCaption30_OpenLast()
     var
-        P: TestPage "NB5808 Truncate";
+        P: TestPage "NB5808 Field Caption";
     begin
         Stored(10);
         P.OpenEdit();
@@ -931,25 +891,71 @@ codeunit 58092 "NB5808 Unchanged Tests"
         asserterror P.OpenEdit();
     end;
 
-    // 60 rows, a walk that reads a further block, back to row 1, InsertBefore: the client holds 60 rows, not the 40 of the
-    // cells, so the refresh keeps main's rows.
+    // OnAfterGetCurrRecord writes the source table: keeps main's read (effects/table_write.rs).
     [Test]
-    procedure Actions60_InsertBeforeAfterFurtherBlock()
+    procedure AgcrWrite30_OpenLast()
+    var
+        P: TestPage "NB5808 Agcr Write";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // DeleteAll on the source table outside a codeunit: keeps main's read (effects/table_write.rs).
+    [Test]
+    procedure PageDelete30_OpenLast()
+    var
+        P: TestPage "NB5808 Page Delete";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Validate of a key field: keeps main's read (effects/table_write.rs).
+    [Test]
+    procedure KeyValidate30_OpenLast()
+    var
+        P: TestPage "NB5808 Key Validate";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30), Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A row trigger that writes the source table, on a view filtered after the open: the filtered view keeps main's read.
+    [Test]
+    procedure WriteFiltered30()
+    var
+        P: TestPage "NB5808 Run By Id";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetFilter("Line No.", '>0');
+        Check('filter', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A row trigger that writes the source table, with a refresh after an action on row 1 of 60 rows: keeps main's rows.
+    [Test]
+    procedure WriteActions60_FlipEdit()
     var
         Row: Record "NB5808 Row";
-        P: TestPage "NB5808 Actions";
-        I: Integer;
+        P: TestPage "NB5808 Write Actions";
     begin
         Row.FillRows(60);
         P.OpenEdit();
-        for I := 2 to 40 do
-            P.Next();
-        P.First();
         Log.Take();
-        Log.SetPending(0);
-        P.InsertRow.Invoke();
-        Check('action', 'H1|RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
-        Check('next', 'Yes|O1|CO1;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.FlipEdit.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
 

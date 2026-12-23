@@ -14,7 +14,7 @@
 //! *transient*: the empty record of the page open, a record or codeunit held in a local or in a variable of a
 //! transient instance, and a fresh instance of a codeunit an event subscriber runs on.
 //!
-//! The same walk answers whether a routine can change the rows of one table (`effects/table_write.rs`).
+//! The same walk answers whether a routine writes the rows of one table only as measured (`effects/table_write.rs`).
 
 use crate::Engine;
 use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
@@ -22,6 +22,7 @@ use std::collections::HashSet;
 
 mod open_risk;
 mod table_write;
+pub(crate) use table_write::{root, touches_rec};
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -167,8 +168,8 @@ struct Walk<'a> {
     checked_write: Option<String>,
     /// The first dialog (`dialog_checked_at_run_time`) the walk let through, as `calls <Dialog.Method>`.
     dialog: Option<String>,
-    /// The walk of [`Engine::may_change_table`] (`table_write.rs`): the table whose rows the routines must not change.
-    keeps_table: Option<u32>,
+    /// The walk of [`Engine::row_code_writes`] (`table_write.rs`): the table whose rows it watches.
+    watch: Option<table_write::Watch>,
 }
 
 impl<'a> Walk<'a> {
@@ -184,7 +185,7 @@ impl<'a> Walk<'a> {
             rec_guarded: 0,
             checked_write: None,
             dialog: None,
-            keeps_table: None,
+            watch: None,
         }
     }
 }
@@ -368,7 +369,7 @@ impl Walk<'_> {
         // SingleInstance codeunit, the bound one of a manual subscriber, else a fresh one.
         if let Some(p) = self.engine.events.publishers.get(&at) {
             if let Some(subs) = self.engine.events.subscribers_at(p.object, &p.event) {
-                if self.keeps_table.is_some() && !subs.is_empty() {
+                if self.watch.is_some() && !subs.is_empty() {
                     return Err("raises an event a subscriber listens to".into());
                 }
                 for s in subs.clone() {
@@ -394,7 +395,7 @@ impl Walk<'_> {
         }
         match place {
             // A variable is no table row; only what an index runs counts.
-            Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) if self.keeps_table.is_some() => Ok(()),
+            Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) if self.watch.is_some() => Ok(()),
             Place::Local(_) => Ok(()),
             Place::Global(slot) => {
                 let o = &self.engine.program.objects[at.0];
@@ -634,12 +635,10 @@ impl Walk<'_> {
                 id,
                 receiver,
                 args,
-                ret_used: _,
+                ret_used,
             } => {
-                if let Some(source) = self.keeps_table {
-                    if !self.keeps_the_table(*id, receiver.as_deref(), args, at, source) {
-                        return Err(format!("calls {}", id.name()));
-                    }
+                if self.watch.is_some() {
+                    self.watched_builtin(*id, receiver.as_deref(), args, *ret_used, at)?;
                     if let Some(r) = receiver {
                         self.args(std::slice::from_ref(r), at, inst)?;
                     }

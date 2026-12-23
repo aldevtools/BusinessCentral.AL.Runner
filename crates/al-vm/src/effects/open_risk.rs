@@ -65,7 +65,7 @@ const RECORD_READ: &[&str] = &[
 
 /// Record methods that read a field's caption: a field's CaptionClass runs AL code there, once per read, and what it changes
 /// stays changed (corpus:"LT QD CaptionClass Areas"/Literals_FieldCaption, corpus:"LT QD CaptionClass Areas"/Expressions_FieldCaption); a literal one runs the resolve subscribers.
-const RECORD_CAPTION_READ: &[&str] = &["FieldCaption", "GetFilter", "GetFilters"];
+pub(super) const RECORD_CAPTION_READ: &[&str] = &["FieldCaption", "GetFilter", "GetFilters"];
 
 /// Record methods whose result is a Text (for [`Walk::text_valued`]).
 const RECORD_TEXT_RESULT: &[&str] = &[
