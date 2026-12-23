@@ -1,0 +1,332 @@
+//! A number computed from the byte size of a placeholder report output is unknown, and the run refuses only where a test or a
+//! trigger sees it (al-runner issue 11423, `al_builtins::unknown_number`). The largest user is a page part that computes the text
+//! of a size control from the stored size of an attachment in OnAfterGetRecord. Rust tests: no answer of Business Central is
+//! asked, only that nothing unknown is seen.
+
+use al_testrun::Outcome;
+
+const SRC: &str = r#"
+table 50970 "PSA File"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Text[50]) { }
+        field(3; Data; Blob) { }
+        field(4; Bytes; Integer) { }
+        field(5; Shown; Decimal) { }
+        field(6; Note; Text[2048]) { }
+    }
+    keys { key(PK; Id) { } }
+}
+
+report 50971 "PSA Word"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = WordOne;
+    dataset { dataitem(T; "PSA File") { column(Id; Id) { } } }
+    rendering { layout(WordOne) { Type = Word; LayoutFile = 'PsaWord.docx'; } }
+}
+
+codeunit 50972 "PSA Size"
+{
+    procedure Size(): Integer
+    var Tmp: Record "PSA File" temporary; Out: OutStream;
+    begin
+        Tmp.Data.CreateOutStream(Out);
+        Report.SaveAs(Report::"PSA Word", '', ReportFormat::Html, Out);
+        exit(Tmp.Data.Length());
+    end;
+
+    procedure Shown(Bytes: Integer): Text
+    var Amount: Decimal; UnitName: Text; ShownLbl: Label '%1 %2';
+    begin
+        Amount := Bytes / 1024;
+        if Amount < 1024 then
+            UnitName := 'KB'
+        else begin
+            Amount := Amount / 1024;
+            UnitName := 'MB'
+        end;
+        exit(StrSubstNo(ShownLbl, Round(Amount, 1, '>'), UnitName));
+    end;
+}
+
+page 50973 "PSA Files"
+{
+    PageType = ListPart;
+    SourceTable = "PSA File";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Name; Rec.Name) { }
+                field(SizeShown; SizeShown) { }
+                field(UnitShown; UnitShown) { }
+            }
+        }
+    }
+    var SizeShown: Text; UnitShown: Text; Kilo: Decimal;
+
+    trigger OnAfterGetRecord()
+    var S: Codeunit "PSA Size";
+    begin
+        SizeShown := S.Shown(Rec.Bytes);
+        Kilo := Rec.Bytes / 1024;
+        if Kilo > 1024 then
+            UnitShown := 'large'
+        else
+            UnitShown := 'small';
+    end;
+}
+
+page 50974 "PSA Host"
+{
+    PageType = Card;
+    SourceTable = "PSA File";
+    layout { area(Content) { field(Id; Rec.Id) { } part(Files; "PSA Files") { } } }
+}
+
+codeunit 50975 "PSA Page Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed(Unknown: Boolean)
+    var F: Record "PSA File"; S: Codeunit "PSA Size";
+    begin
+        F.DeleteAll();
+        F.Id := 1; F.Name := 'a.pdf'; F.Bytes := 2048; if Unknown then F.Bytes := S.Size(); F.Insert();
+        F.Id := 2; F.Name := 'b.pdf'; F.Bytes := 3 * 1024 * 1024; if Unknown then F.Bytes := S.Size(); F.Insert();
+    end;
+
+    [Test]
+    procedure RowsMovedAndNothingRead()
+    var P: TestPage "PSA Host";
+    begin
+        Seed(true);
+        P.OpenEdit();
+        P.Files.First();
+        if P.Files.Name.Value() <> 'a.pdf' then Error('first: %1', P.Files.Name.Value());
+        if not P.Files.Next() then Error('no second row');
+        if P.Files.Name.Value() <> 'b.pdf' then Error('second: %1', P.Files.Name.Value());
+        if P.Files.Next() then Error('a third row');
+        P.Close();
+    end;
+
+    [Test]
+    procedure TextFromLocalsRead()
+    var P: TestPage "PSA Host";
+    begin
+        Seed(true);
+        P.OpenEdit();
+        P.Files.First();
+        if P.Files.SizeShown.Value() = '2 KB' then;
+    end;
+
+    [Test]
+    procedure TextOfAGlobalRead()
+    var P: TestPage "PSA Host";
+    begin
+        Seed(true);
+        P.OpenEdit();
+        P.Files.First();
+        if P.Files.UnitShown.Value() = 'small' then;
+    end;
+
+    [Test]
+    procedure KnownSizesRead()
+    var P: TestPage "PSA Host";
+    begin
+        Seed(false);
+        P.OpenEdit();
+        P.Files.First();
+        P.Files.SizeShown.AssertEquals('2 KB');
+        P.Files.UnitShown.AssertEquals('small');
+        P.Files.Next();
+        P.Files.SizeShown.AssertEquals('3 MB');
+        P.Files.UnitShown.AssertEquals('large');
+    end;
+}
+
+codeunit 50976 "PSA Served"
+{
+    Subtype = Test;
+    var S: Codeunit "PSA Size"; GlobalText: Text; GlobalNumber: Decimal;
+
+    [Test]
+    procedure ArithmeticAgainstZero()
+    var X: Decimal; I: Integer; B: BigInteger;
+    begin
+        X := S.Size() / 1024;
+        if not (X > 0) then Error('quotient');
+        if X = 0 then Error('quotient zero');
+        X := X * 3 + 1;
+        if X <= 0 then Error('product and sum');
+        X := -X;
+        if X >= 0 then Error('minus');
+        if Abs(X) <= 0 then Error('abs');
+        if Round(Abs(X), 1, '>') <= 0 then Error('round');
+        if Power(S.Size(), 2) <= 0 then Error('power');
+        I := S.Size() - 1;
+        if I < 0 then Error('difference');
+        I := S.Size() div 2;
+        if I < 0 then Error('div');
+        I := S.Size() mod 1000;
+        if I < 0 then Error('mod');
+        B := S.Size();
+        B := B * 1000 + 5;
+        if B <= 0 then Error('BigInteger');
+    end;
+
+    [Test]
+    procedure BranchesAssignOtherVariables()
+    var A: Text; B: Text; N: Integer; Untouched: Text;
+    begin
+        N := 4;
+        Untouched := 'kept';
+        if S.Size() > 1000 then A := 'x' else begin B := 'y'; N := 5; end;
+        if Untouched <> 'kept' then Error('untouched: %1', Untouched);
+        if N <= 0 then Error('4 and 5 are both greater than 0');
+    end;
+
+    [Test]
+    procedure KnownConditionKeepsItsValues()
+    var A: Text;
+    begin
+        if S.Size() > 0 then A := 'x' else A := 'y';
+        if A <> 'x' then Error('A: %1', A);
+    end;
+
+    [Test]
+    procedure CaseOnTheSize()
+    var A: Text; B: Text;
+    begin
+        case S.Size() of
+            1: A := 'one';
+            2 .. 1000, 1024: begin A := 'some'; B := 'b'; end;
+            else A := 'many';
+        end;
+        case true of
+            S.Size() < 1000: A := 'small';
+            else A := 'large';
+        end;
+    end;
+
+    [Test]
+    procedure NestedAndCombined()
+    var X: Decimal; N: Integer; A: Text;
+    begin
+        N := 1;
+        X := S.Size() / 1024;
+        if X >= 1024 then begin
+            X := X / 1024;
+            if X >= 1024 then begin X := X / 1024; A := 'GB'; end else A := 'MB';
+        end else
+            if N = 1 then A := 'KB' else A := '';
+        if (X > 10) and not (X > 20) then A := 'between';
+        if X in [10 .. 20] then A := 'between';
+        if X <= 0 then Error('X is greater than 0 in every branch');
+    end;
+
+    [Test]
+    procedure GlobalsAssigned()
+    begin
+        GlobalText := 'old';
+        if S.Size() > 1024 then begin GlobalText := 'new'; GlobalNumber := 2; end else GlobalNumber := 1;
+        if GlobalNumber <= 0 then Error('1 and 2 are both greater than 0');
+    end;
+
+    [Test]
+    procedure TextsMade()
+    var A: Text; B: Text;
+    begin
+        A := Format(S.Size());
+        B := 'size: ' + A;
+        A += ' bytes';
+        B := StrSubstNo('%1, %2', A, S.Size() / 1024);
+        A := S.Shown(S.Size());
+    end;
+}
+
+codeunit 50977 "PSA Refused"
+{
+    Subtype = Test;
+    var S: Codeunit "PSA Size"; Calls: Integer;
+
+    local procedure Called(): Text begin Calls += 1; exit('called'); end;
+    local procedure IsLarge(Large: Boolean): Boolean begin exit(Large); end;
+
+    [Test] procedure BranchCalls() var A: Text; begin if S.Size() > 1000 then A := Called() else A := 'y'; end;
+    [Test] procedure BranchCallsAlone() begin if S.Size() > 1000 then Called(); end;
+    [Test] procedure BranchExits() begin if S.Size() > 1000 then exit; end;
+    [Test] procedure BranchErrors() begin if S.Size() > 1000 then Error('large'); end;
+    [Test] procedure BranchWritesField() var F: Record "PSA File"; begin if S.Size() > 1000 then F.Name := 'x' else F.Name := 'y'; end;
+    [Test] procedure BranchAssignsBoolean() var B: Boolean; begin if S.Size() > 1000 then B := true; end;
+    [Test] procedure BranchAssignsElement() var A: array[2] of Text; begin if S.Size() > 1000 then A[1] := 'x'; end;
+    [Test] procedure BranchCouldOverflow() var N: Integer; begin N := 2147483647; if S.Size() > 1000 then N := N + 1; end;
+    [Test] procedure BranchCouldDivideByZero() var N: Decimal; Z: Decimal; begin if S.Size() > 1000 then N := 1 / Z; end;
+    [Test] procedure CaseBranchCalls() var A: Text; begin case S.Size() of 1: A := 'x'; 2: A := Called(); end; end;
+    [Test] procedure CaseLabelCalls() var A: Text; begin case S.Size() of 1: A := 'x'; StrLen(Called()): A := 'y'; end; end;
+    [Test] procedure ConditionInCall() var A: Text; begin if IsLarge(S.Size() > 1000) then A := 'x' else A := 'y'; end;
+    [Test] procedure ConditionWithCall() var A: Text; begin if (S.Size() > 1000) and IsLarge(true) then A := 'x' else A := 'y'; end;
+    [Test] procedure LoopCondition() var N: Integer; begin while S.Size() > N + 1000 do N += 1000; end;
+    [Test] procedure BooleanStored() var B: Boolean; begin B := S.Size() > 1000; end;
+    [Test] procedure TextAfterBranchCompared() var A: Text; begin if S.Size() > 1000 then A := 'x' else A := 'y'; if A = 'x' then Error('x'); end;
+    [Test] procedure OldTextMayStay() var A: Text; begin A := 'old'; if S.Size() > 1000 then A := 'new'; if A = 'old' then Error('old'); end;
+    [Test] procedure NumberAfterBranchCompared() var N: Integer; begin if S.Size() > 1000 then N := 1 else N := 2; if N = 1 then Error('1'); end;
+    [Test] procedure TextInError() begin Error(S.Shown(S.Size())); end;
+    [Test] procedure TextInMessage() begin Message(S.Shown(S.Size())); end;
+    [Test] procedure TextIntoField() var F: Record "PSA File"; begin F.Note := S.Shown(S.Size()); end;
+    [Test] procedure TextIntoShortText() var A: Text[30]; begin A := S.Shown(S.Size()); end;
+    [Test] procedure TextLength() begin if StrLen(S.Shown(S.Size())) > 3 then; end;
+    [Test] procedure ComputedIntoField() var F: Record "PSA File"; begin F.Shown := S.Size() / 1024; end;
+    [Test] procedure IntegerSumOverflow() var N: Integer; begin N := S.Size() + 1; end;
+    [Test] procedure IntegerProductOverflow() var N: Integer; begin N := S.Size() * 2; end;
+    [Test] procedure DecimalIntoIntegerOverflow() var N: Integer; D: Decimal; begin D := S.Size(); D := D * 2; N := D; end;
+    [Test] procedure PowerOverflow() var D: Decimal; begin D := Power(S.Size(), 9); end;
+    [Test] procedure DividedByTheSize() var D: Decimal; begin D := 1 / S.Size(); end;
+    [Test] procedure ModuloTheSize() var N: Integer; begin N := 100 mod S.Size(); end;
+    [Test] procedure DifferenceAgainstZero() begin if S.Size() - 1 = 0 then Error('one byte'); end;
+    [Test] procedure RoundToZero() begin if Round(S.Size() / 1024, 1) = 0 then Error('zero'); end;
+    [Test] procedure RoundPrecisionUnknown() var D: Decimal; begin D := Round(10, S.Size()); end;
+}
+"#;
+
+const SIZE: &str = "the byte size of a placeholder";
+
+fn assert_pass(codeunit: &str) {
+    let all = al_testkit::outcomes_in(SRC, codeunit);
+    let wrong: Vec<_> = all.iter().filter(|(_, o)| *o != Outcome::Pass).collect();
+    assert!(!all.is_empty() && wrong.is_empty(), "not passed: {wrong:#?}");
+}
+
+fn refused(o: &Outcome) -> bool {
+    matches!(o, Outcome::NotRun(why) if why.contains(SIZE))
+}
+
+#[test]
+fn a_part_that_computes_a_size_text_nobody_reads_runs() {
+    let all = al_testkit::outcomes_in(SRC, "PSA Page Tests");
+    let wrong: Vec<_> = all
+        .iter()
+        .filter(|(n, o)| match n.as_str() {
+            "TextFromLocalsRead" | "TextOfAGlobalRead" => !refused(o),
+            _ => *o != Outcome::Pass,
+        })
+        .collect();
+    assert!(all.len() == 4 && wrong.is_empty(), "wrong: {wrong:#?}");
+}
+
+#[test]
+fn an_unknown_number_stays_unknown_until_it_is_seen() {
+    assert_pass("PSA Served");
+}
+
+#[test]
+fn a_look_at_an_unknown_number_refuses() {
+    let all = al_testkit::outcomes_in(SRC, "PSA Refused");
+    let wrong: Vec<_> = all.iter().filter(|(_, o)| !refused(o)).collect();
+    assert!(all.len() == 32 && wrong.is_empty(), "{} tests, not refused: {wrong:#?}", all.len());
+}
