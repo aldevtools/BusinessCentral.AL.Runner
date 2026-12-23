@@ -1,6 +1,6 @@
-//! A static ColumnFilter on a plain (not aggregated) column (al-runner issues 5199, 11363): the shapes corpus:"LT QCF ColumnFilter
-//! GetFilter" does not measure. There `GetFilter` and `GetFilters` refuse, and a removed runtime filter leaves the static
-//! one in place. Runtime filters alone stay pinned
+//! A static ColumnFilter on a plain (not aggregated) column (al-runner issues 5199, 11363): the shapes that
+//! corpus:"LT QCF ColumnFilter GetFilter" does not measure. There `GetFilter` and `GetFilters` refuse, and a removed runtime
+//! filter leaves the static one in place. Runtime filters alone stay pinned
 //! (corpus:"Probe Query Contracts"/Query_GetFilters_TextForSingleAndCombinedFilters, corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
 
 use al_builtins::native::Signal;
