@@ -335,9 +335,9 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // A cleared XmlElement or XmlAttribute is an unassigned one and a cleared XmlNode an empty one; another variable that
         // holds the same node keeps it, and the node stays in its document (corpus branch al-runtime-rs-staging-ul b753d3fb7a,
         // corpus:"LT UL Clear Xml Ref"/ClearXmlElement_SecondVariable, corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable).
-        // An XmlAttribute that holds one reads as unassigned after the Clear (corpus:"LT Y7 Xml Attr Get Missing"/
-        // Y7_AttrGet_EmptyNamespace_Expression); what its other holders keep is the assumption. One never assigned (a failed
-        // Create) stays so (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace).
+        // An XmlAttribute that holds one reads as unassigned after the Clear
+        // (corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Expression); what its other holders keep is the
+        // assumption. One never assigned (a failed Create) stays so (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace).
         Value::Library(name, h) if matches!(name.as_str(), "XmlElement" | "XmlNode" | "XmlAttribute") => {
             if name.as_str() == "XmlAttribute" && !matches!(&*h.borrow(), crate::value::LibraryValue::Empty) {
                 crate::assumptions::assume(crate::assumptions::Assumption::ClearHeldXmlAttribute);
