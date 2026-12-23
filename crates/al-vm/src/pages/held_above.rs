@@ -10,8 +10,9 @@
 //! list-first-above-held-rows, corpus PRs 1823, 1899 and 1911). Previous on the top row held steps up the same way, answers false
 //! and leaves the cursor there; Close then reads the cursor row unless it stands on the first row of the view, before any code
 //! the close runs (`held_above_close.rs`, al-runner issue 10469). After a step back that reached the first row of the view,
-//! Previous there answers false and reads nothing, and after a read-on Close then reads that row (corpus:"LT PnF Find List Moves"/
-//! WD_DayList_TwentyPrevious_ThenPreviousFromTheTopRowHeld, testpage/PnF06FindListMoves.al:2904, al-runner issue 10338;
+//! Previous there answers false and reads nothing, and after a read-on Close then reads that row
+//! (corpus:"LT PnF Find List Moves"/WD_DayList_TwentyPrevious_ThenPreviousFromTheTopRowHeld,
+//! testpage/PnF06FindListMoves.al:2904, al-runner issue 10338;
 //! `PreviousOnTopRow`).
 //! Every other move from that state is refused: Last, GoToKey and GoToRecord belong to al-runner issue 9500. A First that finds
 //! no row above the rows held is refused, and so is every move after First: BC then reads the cursor row when the page closes
