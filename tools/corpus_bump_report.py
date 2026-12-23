@@ -120,8 +120,8 @@ def main(d):
     body.append(f"Corpus bump to master `{sha[:12]}` from `{old[:12]}`, made by the corpus bump bot from corpus run "
                 f"[{run}](https://github.com/{repo}/actions/runs/{run}).")
     body.append("")
-    body.append("The bot does not merge. It changed only the corpus pin, `oracle/`, the harness counts in "
-                "`crates/al-test-cli/tests/corpus_harness.rs` and the not-passing lists `metrics/*/not-passing*.txt` "
+    body.append("The bot does not merge. It changed only the corpus pin, `oracle/` "
+                "and the not-passing lists `metrics/*/not-passing*.txt` "
                 "(ADR-065): lines for new oracle cases that do not pass, and the deletion of stale lines. It never "
                 "adds a line for a case the old oracle had. In `crates/` and `docs/` it changed only citations by "
                 "name, rewritten to the new pin (ADR-065 amendment 2).")
