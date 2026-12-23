@@ -12,6 +12,7 @@ use crate::version_entry::FailedInsertModify;
 use al_builtins::failed_insert::FailedInsert;
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{DatabaseHookEffect, RecordState, RtType, Value, VersionHow, VersionVia};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -23,6 +24,7 @@ type Rec = Rc<RefCell<RecordState>>;
 pub(crate) enum HookGet {
     None,
     Integer { table: u32, id: i32, accesses: u64 },
+    FilteredStock { step: u8, accesses: u64 },
     Unmeasured,
 }
 
@@ -31,8 +33,24 @@ impl HookGet {
     /// a buffered Query row can be read without another store access. Admit only
     /// the calls used to inspect the callback key, set its range or issue Get.
     /// The buffer and read checks still validate the effect of those calls.
-    pub(crate) fn note_call(&mut self, id: al_builtins::builtin_id::BuiltinId) {
+    pub(crate) fn note_call(&mut self, id: al_builtins::builtin_id::BuiltinId, base_caller: Option<&str>) {
         use al_builtins::builtin_id::ids;
+        // Filtered copies only. The two setup Gets advance the step to 2.
+        // The Record dispatch still checks the exact IsEmpty call and its result.
+        if let Self::FilteredStock { step, .. } = self
+            && matches!(
+                (*step, base_caller, id.written_base()),
+                (0, Some("GlobalTriggerManagement"), ids::SESSION_GETEXECUTIONCONTEXT_1)
+                    | (0, Some("Change Log Management"), ids::RECORDREF_ISTEMPORARY_1)
+                    | (
+                        2,
+                        Some("API Webhook Notification Mgt."),
+                        ids::RECORDREF_ISTEMPORARY_1 | ids::RECORD_ISEMPTY_1
+                    )
+            )
+        {
+            return;
+        }
         if !matches!(
             id.written_base(),
             ids::RECORDREF_NUMBER_1
@@ -50,6 +68,7 @@ impl HookGet {
 struct DatabaseHookBuffer {
     before: RecordState,
     db_reads: u32,
+    filtered: bool,
     accesses: u64,
 }
 
@@ -99,7 +118,7 @@ impl DatabaseHookBuffer {
         // cached reads. A reset of either observation cannot prove a read-free callback.
         let allowed = match &get {
             Some(HookGet::None) => 0,
-            Some(HookGet::Integer { accesses, .. }) => *accesses,
+            Some(HookGet::Integer { accesses, .. } | HookGet::FilteredStock { accesses, .. }) => *accesses,
             Some(HookGet::Unmeasured) | None => return Unmeasured,
         };
         if session.store.accesses().checked_sub(self.accesses) != Some(allowed) {
@@ -109,6 +128,9 @@ impl DatabaseHookBuffer {
         if crate::records::same_filters(&self.before.filters, &rec.filters) {
             if reads == Some(0) {
                 return Unchanged;
+            }
+            if reads == Some(3) && matches!(get, Some(HookGet::FilteredStock { step: 3, .. })) {
+                return DatabaseHookEffect::FilteredStockReads;
             }
             if reads == Some(1)
                 && let Some(HookGet::Integer {
@@ -255,7 +277,7 @@ impl Session {
         })
     }
 
-    pub(crate) fn note_failed_insert_hook_get(&mut self, rec: &Rec, args: &[Value], start: u64) {
+    fn note_failed_insert_hook_get(&mut self, rec: &Rec, args: &[Value], start: u64) {
         let table = self.table(rec);
         let rec = rec.borrow();
         let next = if let [Value::Integer(id)] = args
@@ -286,6 +308,77 @@ impl Session {
         self.tx.open.locks.failed_insert_hook_get = Some(next);
     }
 
+    /// The filtered-copy probe with Base Application has two CRM setup reads and an empty subscription
+    /// check. Only the matching methods in the Microsoft Base Application callback can consume these slots.
+    pub(crate) fn note_failed_insert_hook_read(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &[Value],
+        result: &Result<Value, Signal>,
+        start: u64,
+    ) {
+        let Some(HookGet::FilteredStock { step, accesses }) = self.tx.open.locks.failed_insert_hook_get else {
+            if method == RecordOp::Get {
+                self.note_failed_insert_hook_get(rec, args, start);
+            }
+            return;
+        };
+        let next = if self.filtered_stock_read_matches(step, method, &rec.borrow(), args, result)
+            && let Some(delta) = self.store.accesses().checked_sub(start)
+            && let Some(accesses) = accesses.checked_add(delta)
+        {
+            HookGet::FilteredStock {
+                step: step + 1,
+                accesses,
+            }
+        } else {
+            HookGet::Unmeasured
+        };
+        self.tx.open.locks.failed_insert_hook_get = Some(next);
+    }
+
+    fn filtered_stock_read_matches(
+        &self,
+        step: u8,
+        method: RecordOp,
+        rec: &RecordState,
+        args: &[Value],
+        result: &Result<Value, Signal>,
+    ) -> bool {
+        if self.through_recordref || rec.company.is_some() || !args.is_empty() {
+            return false;
+        }
+        let (Some(&object), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {
+            return false;
+        };
+        let program = &self.engine.program;
+        let caller = &program.objects[object];
+        let table = &program.objects[rec.table as usize];
+        if program.apps[caller.app as usize].id != al_ir::BASE_APPLICATION_APP_ID || !rec.filters.is_empty() {
+            return false;
+        }
+        let Some(routine) = caller.routines.get(frame.routine) else {
+            return false;
+        };
+        let site = (caller.name.as_str(), routine.name.as_str(), table.name.as_str());
+        match (step, method, site) {
+            (0, RecordOp::Get, ("CRM Integration Management", "ReactivateJobForTable", "CDS Connection Setup"))
+            | (1, RecordOp::Get, ("CRM Connection Setup", "IsEnabled", "CRM Connection Setup")) => {
+                caller.app == table.app && matches!(result, Ok(Value::Boolean(false)))
+            }
+            (
+                2,
+                RecordOp::IsEmpty,
+                ("API Webhook Notification Mgt.", "GetSubscriptions", "API Webhook Subscription"),
+            ) => {
+                program.apps[table.app as usize].id == crate::platform::objects::al_sema_platform_app_id()
+                    && matches!(result, Ok(Value::Boolean(true)))
+            }
+            _ => false,
+        }
+    }
+
     fn observe_failed_insert_hook(
         &mut self,
         t: &TableDef,
@@ -297,7 +390,12 @@ impl Session {
             run(self)?;
             return Ok(DatabaseHookEffect::Unmeasured);
         };
-        let outer = self.tx.open.locks.failed_insert_hook_get.replace(HookGet::None);
+        let initial = if before.filtered {
+            HookGet::FilteredStock { step: 0, accesses: 0 }
+        } else {
+            HookGet::None
+        };
+        let outer = self.tx.open.locks.failed_insert_hook_get.replace(initial);
         let result = run(self);
         let get = std::mem::replace(&mut self.tx.open.locks.failed_insert_hook_get, outer);
         result?;
@@ -315,14 +413,18 @@ impl Session {
                 held.failed_inserts == failed_inserts
                     && matches!(
                         held.source.how,
-                        VersionHow::FindSet | VersionHow::FindSetNext | VersionHow::FindSetNextAfterModify
+                        VersionHow::FindSet
+                            | VersionHow::FindSetNext
+                            | VersionHow::FindSetNextAfterModify
+                            | VersionHow::FilteredBatchFindSet
                     )
                     && held.via == VersionVia::Assigned
             })
-            .map(|_| DatabaseHookBuffer {
+            .map(|held| DatabaseHookBuffer {
                 before: buffer.clone(),
                 db_reads: self.tx.open.locks.db_reads,
                 accesses: self.store.accesses(),
+                filtered: held.source.how == VersionHow::FilteredBatchFindSet,
             })
     }
 

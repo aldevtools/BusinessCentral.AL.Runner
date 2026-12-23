@@ -1213,7 +1213,13 @@ impl Session {
         // A held TestPage field may be passed by value. Check the callback before
         // dispatch so the plain, stream and VM paths use the same allowlist.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
-            hook.note_call(site.id);
+            let base_caller = matches!(hook, crate::stale_own_modify::HookGet::FilteredStock { .. })
+                .then(|| self.frames.last())
+                .flatten()
+                .map(|&object| &self.engine.program.objects[object])
+                .filter(|o| self.engine.program.apps[o.app as usize].id == al_ir::BASE_APPLICATION_APP_ID)
+                .map(|o| o.name.as_str());
+            hook.note_call(site.id, base_caller);
         }
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
