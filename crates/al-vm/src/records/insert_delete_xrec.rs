@@ -485,7 +485,7 @@ impl<'a> ByStatement<'a> {
 pub(crate) type InsertDeleteCall = (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>);
 
 /// The call of `write_call_xrec.rs` an insert or delete runs as, if any: the `plain` one, or the measured call's.
-fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
+pub(crate) fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
     (call.1.as_ref().map(WriteCallGuard::call)).or_else(|| call.0.as_ref().ok().map(|c| c.write.call()))
 }
 

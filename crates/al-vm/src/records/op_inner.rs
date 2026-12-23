@@ -3,6 +3,7 @@
 //! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
 //! `clear_record` (`Clear` of a record).
 
+use super::insert_delete_xrec::write_call_of;
 use super::sql_range::ModifyCaller;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
@@ -521,6 +522,9 @@ impl Session {
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
+                if let (Some(write), Some(id)) = (write_call_of(&call), &assigned) {
+                    write.gave_system_id(id);
+                }
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
                 self.company_insert_after_before_event(&t, rec, run)?;
                 // xRec in the insert triggers is the buffer without the SystemId it was just given

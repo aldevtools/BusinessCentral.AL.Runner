@@ -149,6 +149,8 @@ impl XrecBuffer {
 pub(crate) struct WriteCall {
     /// The record handle the call runs on.
     handle: usize,
+    /// The SystemId the call gave Rec, for an `Insert` ([`WriteCall::gave_system_id`]).
+    given_system_id: Cell<Option<[u8; 16]>>,
     /// Rec, whose view its xRecs take at every read of theirs ([`Session::pull_xrec_view`]).
     rec: Weak<RefCell<RecordState>>,
     kind: CallKind,
@@ -543,6 +545,23 @@ impl WriteCall {
 
     fn statement(&self) -> bool {
         matches!(self.scope, CallScope::Statement)
+    }
+
+    /// Notes the SystemId an `Insert` just gave Rec, before any event or trigger of it runs.
+    pub(crate) fn gave_system_id(&self, id: &Value) {
+        if let Value::Guid(g) = id {
+            self.given_system_id.set(Some(*g));
+        }
+    }
+
+    /// Whether `rec` (table `t`) still holds the SystemId the call gave it.
+    fn holds_given_system_id(&self, t: &TableDef, rec: &Rec) -> bool {
+        let slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
+        let held = slot.and_then(|i| match rec.borrow().fields[i] {
+            Value::Guid(g) => Some(g),
+            _ => None,
+        });
+        held.is_some() && held == self.given_system_id.get()
     }
 
     /// Notes that the call writes its row now (`written`).
@@ -1126,6 +1145,7 @@ impl Session {
         };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
+            given_system_id: Cell::new(None),
             rec: Rc::downgrade(rec),
             kind,
             written: Cell::new(false),
@@ -1833,7 +1853,8 @@ impl Session {
     }
 
     /// A `Modify` or `Modify(true)` of `rec` (table `t`) in a running `Insert` of it, before the insert's write, on a
-    /// normal table: "You cannot change the value of the SystemId field." with code `19@1438`, also under `if ... then`
+    /// normal table, while Rec still holds the SystemId that `Insert` gave it: "You cannot change the value of the
+    /// SystemId field." with code `19@1438`, also under `if ... then`
     /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
     /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
     /// header there). The measured shape: Rec held the version of its own `Insert` (XRecRecMethodsSTests.al:43-66) or of
@@ -1845,13 +1866,17 @@ impl Session {
     /// source of the buffer (an own `Modify` or `Rename`, a fresh record: corpus PR 1829
     /// XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`, `DB:RecordNotFound`) and every other frame (a procedure)
     /// keeps main's answer.
+    ///
+    /// What the code did to Rec since decides through that SystemId (corpus PR 2483, not yet pinned, XRecModifyActs*): a
+    /// read of a stored row (`Get`, `Find`) replaces it with that row's and `Init` clears it, and the Modify then runs as
+    /// any other; a failed `Get`, `TransferFields` or a key assignment leaves it, and the error stays.
     pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let handle = Rc::as_ptr(rec) as usize;
         let table = rec.borrow().table as usize;
         let d = self.frames.len().checked_sub(1);
         let raises = (self.write_calls.borrow().iter()).any(|c| {
             let open = c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get();
-            let Some(d) = d.filter(|_| open && c.measured_source) else {
+            let Some(d) = d.filter(|_| open && c.measured_source && c.holds_given_system_id(t, rec)) else {
                 return false;
             };
             let in_trigger = self.trigger_of_call_at(c, rec, d, Reader::ProcedureOrModify) == Some(d);
