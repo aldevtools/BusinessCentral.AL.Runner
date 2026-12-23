@@ -332,7 +332,8 @@ impl Session {
                 "{} while Database.CurrentTransactionType is {} (measured for Insert of a new key, Modify that changes a row, \
                  Delete of a row, DeleteAll and ModifyAll of a matching row, without RunTrigger, of an application table \
                  with no AutoIncrement field, no subscriber of its database events and no global database trigger, in the \
-                 code of a test)",
+                 code of a test; with a subscriber of the global triggers in the session, only after an earlier write of \
+                 the table asked it and it left every trigger of the table off)",
                 method.name(),
                 type_members().get(ty as usize).cloned().unwrap_or_default()
             ));
@@ -374,8 +375,8 @@ impl Session {
     /// Whether a write at a type that does not write has the shape the cells measure (TxTypeSetAfterCall.al TxS16 to TxS34): a
     /// record variable of an application table with no AutoIncrement field, in the code of a test (not in a report, a
     /// Codeunit.Run, a TryFunction or a page, not under TransactionModel None), the statement form, no RunTrigger, no
-    /// subscriber of the table's database events and no global database trigger, so no AL code runs for the call before
-    /// the write. Insert of a key that is not stored, Modify that changes a field of a fully loaded row that is stored,
+    /// subscriber of the table's database events and no global database trigger ([`Self::no_global_trigger_measured`]), so no
+    /// AL code runs for the call before the write. Insert of a key that is not stored, Modify that changes a field of a fully loaded row that is stored,
     /// Delete of a stored row, DeleteAll (also of no row) and ModifyAll of at least one row, with no FlowField filter.
     fn read_only_write_measured(
         &mut self,
@@ -389,9 +390,20 @@ impl Session {
             && self.tx.tx_world == 0
             && !self.no_transaction()
             && !self.ret_used
-            && !self.engine.events.has_global_triggers
             && self.plain_write(method, t, rec, args)?
-            && self.write_changes_a_row(method, t, rec, cx)?)
+            && self.write_changes_a_row(method, t, rec, cx)?
+            && self.no_global_trigger_measured(t)?)
+    }
+
+    /// Whether no global database trigger can run for a write of `t`, in the state the cells measure. Their app holds
+    /// subscribers of `Global Triggers` that answer nothing for the cells' table (corpus:"ALT Global Trigger Sub"/EnableGlobalTableTriggers,
+    /// corpus:"ALT Global Trigger Sub"/EnableDatabaseTableTriggers), and the cell's first DeleteAll has asked them before the type is
+    /// set (corpus:"TxS Set After Call"/Reset). So with a subscriber: an earlier write asked, every event is off, and the
+    /// write is in the code of a test ([`Self::in_test_code`]; corpus:"TxS Set After Call"/WriteAtType,
+    /// corpus:"TxS Set After Call"/SetAfterTrappedWrite). A table not asked yet is not measured: whether BC asks before it raises.
+    /// Without a subscriber no trigger can run.
+    fn no_global_trigger_measured(&mut self, t: &al_data::TableDef) -> Result<bool, Signal> {
+        Ok(!self.engine.events.has_global_triggers || (self.in_test_code() && self.global_answered_off(t)?))
     }
 
     /// Whether the write is one on a record variable of an application table with no AutoIncrement field, outside a TryFunction, with

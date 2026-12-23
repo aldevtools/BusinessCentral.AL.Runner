@@ -1,0 +1,8 @@
+# key	entry
+NB RO Tests::Snapshot_Insert	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
+NB RO Tests::Browse_Modify	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
+NB RO Tests::Report_Delete	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
+NB RO Tests::Snapshot_DeleteAll	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
+NB RO Tests::Browse_ModifyAll	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
+NB RO Tests::Report_DeleteAllNoRows	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
+NB RO Tests::HelperProcedure	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)

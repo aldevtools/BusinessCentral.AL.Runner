@@ -20,7 +20,7 @@
 //! and session (AL Runner reads that in BC's `GetTriggersOnTable`); that `Insert(false)` and the
 //! other `RunTrigger = false` writes raise the database events too.
 //!
-//! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`,
+//! Entry points: `global_setup`, `global_enabled`, `global_answered_off`, `global_trigger`, `end_install_session_setups`,
 //! `write_raises_no_global_event`.
 
 use crate::Session;
@@ -34,6 +34,9 @@ use al_data::TableDef;
 /// What the subscribers of `Global Triggers` answered for one table.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct GlobalSetup {
+    /// The subscribers were asked and returned. `false` while they are being asked, and for a table noted as asked without
+    /// an ask (`setup_ask_cells.rs`).
+    pub answered: bool,
     /// `GetGlobalTableTriggerMask` has the Rename bit.
     pub global_rename: bool,
     pub insert: bool,
@@ -112,7 +115,12 @@ impl Session {
         match asked {
             Ok(setup) => {
                 self.carry_ask_marks(&held);
-                let setup = GlobalSetup { uses, held, ..setup };
+                let setup = GlobalSetup {
+                    answered: true,
+                    uses,
+                    held,
+                    ..setup
+                };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
@@ -230,6 +238,17 @@ impl Session {
                 GlobalOp::Delete => s.delete,
                 GlobalOp::Rename => s.rename || s.global_rename,
             })
+    }
+
+    /// Whether the subscribers of `Global Triggers` answered for table `t` earlier in this session and left every event
+    /// off. It never asks. The answer is taken as [`Session::global_setup`] takes it, with what the ask read.
+    pub(crate) fn global_answered_off(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        let off = (self.events.global_setups.get(&(t.object as usize)))
+            .is_some_and(|s| s.answered && s.answer() == [false; 5]);
+        if off {
+            self.global_setup(t)?;
+        }
+        Ok(off)
     }
 
     /// Whether database events are on for `op` on table `t`.
