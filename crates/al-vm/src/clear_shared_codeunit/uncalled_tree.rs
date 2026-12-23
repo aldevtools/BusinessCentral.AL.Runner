@@ -553,6 +553,8 @@ impl Session {
     /// stack ([`Runner::Library`]). The calls between the two are not read: every kind corpus PR 2628 varies gives the same
     /// values (CNPCallKindTest.Codeunit.al, CNPCallKindMoreTest.Codeunit.al, the FrameKind_* cells of
     /// ClearSharedCodeunitCallPaths.al; the assumption entry names the kinds no corpus cell holds).
+    /// The walk counts the frames of a starting session: in a session `StartSession` started, BC gives the same values as in
+    /// the test session (corpus PR 2628, CNPSessionKindTest.Codeunit.al).
     fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>) -> bool {
         self.frame_access(below, library, false).is_some() && (0..below).any(|i| self.is_test_method_frame(i))
     }
