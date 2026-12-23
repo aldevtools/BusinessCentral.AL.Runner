@@ -8,7 +8,8 @@
 //! - The captions are those in force when the Variant is read, not when it was filled (`Ctx::option_captions_in_force`);
 //!   the text of a list entry that is missing or empty is the member name ([`member_texts`]).
 //! - `StrSubstNo`, `Error` and `Message`, and `SetRange`, `SetFilter`, `Validate` and `FieldRef.Value :=` of a Text or Code
-//!   field read the caption: [`read_text`]. A `:=` into a Text or Code raises TypeConversion ([`conversion_error`]).
+//!   field read the caption: [`read_text`]. So does a Text or Code target given `FieldRef.Value` itself; a Variant
+//!   variable into a Text or Code raises TypeConversion ([`conversion_error`]).
 //! - `Format` of the Variant (`System.Format#1`, `System.Format#2`, `System.FormatVariant#1`) reads the captions in the
 //!   forms the probe measured, under the language it measured: [`format`]. Where that gives another result than the member
 //!   names give, the run marks the assumption. Every other form and language gives the result of
