@@ -731,6 +731,8 @@ pub struct PageState {
     pub code_called_but_caption: bool,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.
     pub last_run_modal: Option<bool>,
+    /// The last run of this variable had its close refused, in a measured shape (`platform_close.rs`).
+    pub refused_close: Option<crate::pages::platform_close::RefusedClose>,
     /// The rows of a tree (a repeater with ShowAsTree) expanded with `Expand(true)`, by primary key.
     pub expanded: Vec<Vec<Value>>,
     /// The rows a tree shows (its cut), by primary key, as last computed (`apply_tree_cut`).

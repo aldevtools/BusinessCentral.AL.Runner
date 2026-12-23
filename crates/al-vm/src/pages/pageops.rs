@@ -300,6 +300,7 @@ impl Session {
             Some(Value::TestPage(st)) => {
                 self.fresh_page_for_held_reopen(method, st);
                 let st = st_of(st).clone();
+                self.refuse_after_refused_close(&st, Some(method.method()))?;
                 Self::note_page_code_call(&st, method);
                 let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;

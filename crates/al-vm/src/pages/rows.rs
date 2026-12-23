@@ -2644,6 +2644,7 @@ impl Session {
         // corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable `IOIO`); a second RunModal does not
         // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
+        let fresh = self.run_after_refused_close(&st, modal)?;
         let last = st.borrow_mut().last_run_modal.replace(modal);
         if let (false, Some(last)) = (trapped, last) {
             if last != modal {
@@ -2651,7 +2652,7 @@ impl Session {
                     "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
                 );
             }
-            if !modal {
+            if !modal && !fresh {
                 let own_globals = self.engine.program.objects[object as usize].globals.iter().any(|g| {
                     !["Rec", "xRec", "CurrPage"]
                         .iter()
@@ -2903,10 +2904,18 @@ impl Session {
             let page_type = self.engine.object_facts[st.borrow().object as usize]
                 .page_type_lower()
                 .to_string();
+            // The Page variable's run of a StandardDialog: DialogCloseRefused.al:531 (`dialog-close-refused`).
+            let variable_dialog = st.borrow().modal_run == ModalRun::Variable
+                && !st.borrow().lookup
+                && self.bare_page_type(&st) == "standarddialog";
+            if variable_dialog {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
+            }
             let pinned = matches!(
                 (page_type.as_str(), st.borrow().modal_run),
                 ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            ) || self.empty_open_test_close_measured(&st)?;
+            ) || variable_dialog
+                || self.empty_open_test_close_measured(&st)?;
             if !pinned {
                 return unsupported(
                     "a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card (not pinned)",
@@ -2930,32 +2939,7 @@ impl Session {
                 "TestCodeUnit",
             ));
         }
-        if st.borrow().open {
-            let a = self.unattended_action(&st);
-            // A save at close that raises: pages/modal_close_save_error.rs.
-            self.close_modal_left_open(&st, a)?;
-            if st.borrow().open {
-                // The platform closes the page the handler left open, and OnQueryClosePage
-                // raises again: a second message, a second refusal. The caller gets control back
-                // with the page gone and no action completed; the page's writes stay (corpus
-                // corpus:"QCM Query Close Msg Tests":
-                // ErrorInQueryClosePage_MessageConsumed_CallerRegainsControl, ..._SettlesThePagesUncommittedWrite).
-                // A refusal by a plain `false` of a modal page's own OnQueryClosePage: RunModal answers None without an error,
-                // the last error is the veto's, and OnClosePage does not run (pages/triggers/
-                // PageModalQueryCloseVeto.al:275 Modal_HandlerDoesNothing_VetoAlways; after a vetoed OK or Cancel in the
-                // handler the platform asks once more with its own action, :129, :148, :255; the next run is a clean one, :309).
-                let vetoed = st.borrow().close.vetoed();
-                if !(modal && (st.borrow().close.error() || vetoed)) {
-                    return unsupported("a page whose OnQueryClosePage refused the platform's close");
-                }
-                if vetoed {
-                    self.refuse_unpinned_modal_veto(&st)?;
-                    self.last_error = crate::pages::state::veto_error();
-                }
-                self.mark_closed(&st);
-                st.borrow_mut().result = Some("None".into());
-            }
-        }
+        self.close_page_left_open(&st, modal)?;
         // A handler that left its page torn down closed it without OK (corpus
         // testpage/lifecycle/TestPageTeardown.al:1930; the non-lookup reading is docs-only).
         if modal && !st.borrow().open && st.borrow().result.is_none() {

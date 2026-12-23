@@ -252,6 +252,7 @@ mod part_tree_typed;
 mod part_unsettled;
 mod part_view_host_new;
 mod parts;
+mod platform_close;
 mod qualified_name;
 mod read_backwards;
 mod read_only_host_part;

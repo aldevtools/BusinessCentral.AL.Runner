@@ -891,6 +891,7 @@ impl Session {
                 // is constructed at first use.
                 Value::TestPage(st) => {
                     let st = crate::pages::into_st(st);
+                    self.refuse_after_refused_close(&st, None)?;
                     let i = self.construct_page(&st)?;
                     self.note_outside_page_call(&st, &f.instance);
                     lagged = self.enter_server_row(&st);

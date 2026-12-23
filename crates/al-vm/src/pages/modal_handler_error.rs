@@ -20,7 +20,7 @@ impl Session {
             .any(|(n, _, _)| n == "onqueryclosepage");
         if ext_query || engine.events.is_subscribed(object, "onqueryclosepageevent") {
             return unsupported(
-                "a modal page whose close was refused, with an extension's OnQueryClosePage or a subscriber to its close event (not pinned)",
+                "a page whose close was refused, with an extension's OnQueryClosePage or a subscriber to its close event (not pinned)",
             );
         }
         Ok(())
