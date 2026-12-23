@@ -292,3 +292,11 @@ fn the_controls_pass_unmarked() {
         assert!(!marks.contains(&A), "{name}: {marks:?}");
     }
 }
+
+/// A part a page extension adds, hidden at the open and shown by the host's row trigger that fills it (the shape of the
+/// NST_ExtDoc cells).
+#[test]
+fn a_part_shown_after_the_open_by_the_hosts_row_trigger_is_served() {
+    const SHOWN_LATER: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/ShownLater.al");
+    assert_served(PAGES, SHOWN_LATER, "NSP Shown Later");
+}
