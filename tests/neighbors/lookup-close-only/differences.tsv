@@ -19,3 +19,4 @@ NB9 T46::Callee_KeepsValueInCodeunit	ASSUMED relation-lookup-close-only (corpus 
 NB9 T47::Callee_InsertsTempRecord	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al B0_BareBaseline_NewRow_Rows1)
 NB9 T84::CalleeTakesItsOwnTrap	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al S_B0_Rows1_Blank_NewUntouched)
 NB9 T86::RelationWithoutAFieldName	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al S_B0_Rows1_Blank_NewUntouched)
+NB9 T94::UntouchedStoredRow	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyTests.al S_B0_Rows1_Blank_Existing)

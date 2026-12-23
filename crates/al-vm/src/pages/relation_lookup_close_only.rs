@@ -4,8 +4,9 @@
 //! cells measured not to run (the actions, the views, the card of `CardPageId`, the triggers, procedures, subscribers and
 //! extensions of the related table) is not compared; a page with a trigger or an event subscriber of its own stays out. Only an
 //! admitted lookup takes `TestPage.Close()` in the handler (`relation_lookup_close.rs` `pinned_origin`). Owner of:
-//! `relation_close_only` (the gate), `close_only_page_is` (the lookup page's controls and code), `handler_only_closes` (the
-//! handler's body) and `relation_close_only_ran` (what the handler's calls did, and the flag). Entry points: `relation_close_only`,
+//! `relation_close_only` (the gate), `close_only_host_is` (the host page and its row), `host_table_plain` (the source table),
+//! `plain_field_relation` (the looked-up field's relation), `close_only_page_is` (the lookup page's controls and code),
+//! `handler_only_closes` (the handler's body) and `relation_close_only_ran` (what the handler's calls did, and the flag). Entry points: `relation_close_only`,
 //! `relation_footprint` and `relation_close_only_ran`, all called by `lookup_through_page`.
 
 use super::relation_lookup_close::RelationOrigin;
@@ -19,7 +20,7 @@ impl Session {
     /// corpus PR 2349; `false` for every other lookup, which keeps the path it has. Each fact is read by equality with the
     /// cell that measured it:
     /// - the host: `close_only_host_is`;
-    /// - the looked-up field: a Code[20] field (every looked-up field of the cells) with no OnLookup (a table field's or a page
+    /// - the looked-up field: a Normal Code[20] field (every looked-up field of the cells) with no OnLookup (a table field's or a page
     ///   control's OnLookup runs instead of the lookup page and no handler is called, :4533
     ///   HL_NewUntouched_Ref2_TableFieldOnLookup, :4636 HLK_NewTypedKey_PageFieldOnLookup);
     /// - the relation: `plain_field_relation`;
@@ -30,6 +31,7 @@ impl Session {
     pub(super) fn relation_close_only(&self, st: &St, idx: usize, field: &ir::Field, related: &St) -> bool {
         let page = related.borrow().object;
         self.close_only_host_is(st, idx)
+            && field.stored
             && field.ty == RtType::Code(Some(20))
             && field.on_lookup.is_none()
             && Self::plain_field_relation(field)
@@ -48,10 +50,18 @@ impl Session {
     /// HVF_NewTypedKey_VisibleVariableFalse, :4741 HVT_NewTypedKey_VisibleVariableTrue), a key field looked up (:4811
     /// HK_NewUntouched_KeyField, :6263 K2_LookupK1_OtherBlank_HostEmpty), a host table with triggers and a field
     /// OnValidate (:5091 HW_NewUntouched_WholeShape, :6695 HV_NoteValidate_NewUntouched), FlowFields (:6571
-    /// HF_FlowFields_NewUntouched). The source table has no table extension and no event subscriber: no table of these hosts
-    /// has either.
+    /// HF_FlowFields_NewUntouched). The source table is a Normal table with no table extension and no event subscriber: no
+    /// table of these hosts is otherwise. The page is editable at the lookup (no cell calls `CurrPage.Editable(false)`), and a
+    /// stored row holds no unsaved change (on a stored row the cells only go to it: :4106 S_B0_Rows1_Blank_Existing).
     fn close_only_host_is(&self, st: &St, idx: usize) -> bool {
         if self.relation_host(st) != Some(RelationOrigin::List) || !self.relation_control_plain(st, idx) {
+            return false;
+        }
+        let stored_row_changed = {
+            let s = st.borrow();
+            s.dirty && !s.draft
+        };
+        if stored_row_changed || !self.page_editable(st) {
             return false;
         }
         let engine = self.engine();
@@ -74,33 +84,35 @@ impl Session {
                 &page.controls[idx].props,
                 &["visible", "applicationarea", "caption", "tooltip"],
             )
-            && self.host_table_unextended(st)
+            && self.host_table_plain(st)
     }
 
-    /// The source table of page `st` has no table extension and no event subscriber.
-    fn host_table_unextended(&self, st: &St) -> bool {
+    /// The source table of page `st` has `TableType` Normal (or none), no table extension and no event subscriber.
+    fn host_table_plain(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let Ok(table) = self.table(&rec) else {
             return false;
         };
         let object = table.object as usize;
         let engine = self.engine();
-        engine.program.objects[object]
+        matches!(
+            engine.object_facts[object].table_type,
+            None | Some(ir::TableType::Normal)
+        ) && engine.program.objects[object]
             .table
             .as_ref()
             .is_some_and(|t| t.extensions.is_empty())
             && !engine.events.any_subscriber_of(object)
     }
 
-    /// The relation is the one the field's declaration writes, with one arm, no condition and no where(): the only kind the
+    /// The relation has one arm, no condition and no where(): the only kind the
     /// cells have (corpus PR 2349, LookupCloseOnlyObjects.al at b46cb9f5bf, `LKC Host` field "R_b0", :4106
     /// S_B0_Rows1_Blank_Existing).
-    /// A control's own TableRelation (its field has none), an `if`/`else` relation and one a `modify(..)` set are not measured.
+    /// A control's own TableRelation (its field has none) and an `if`/`else` relation are not measured.
     /// `TableRelation = Table;` is the same arm with the related table's primary key field: a lookup over that form writes
     /// the picked row's key (corpus:"PGA LC Lookup Handler Close"/CardField_Lookup_HandlerOkOnOtherRow).
     fn plain_field_relation(field: &ir::Field) -> bool {
         field.relation
-            && field.relation_set_by == ir::RelationSetBy::Declaration
             && matches!(field.relation_arms.as_slice(), [arm]
                 if arm.conditions.is_empty() && arm.wheres.as_ref().is_some_and(Vec::is_empty))
     }
@@ -169,6 +181,7 @@ impl Session {
         };
         let engine = self.engine();
         let globals = &engine.program.objects[object].globals;
+        let test = |o: u32| Self::is_test_codeunit(&engine.program.objects[o as usize]);
         let routine = &engine.program.objects[object].routines[routine];
         let stmts: Vec<&Stmt> = routine
             .body
@@ -187,7 +200,7 @@ impl Session {
             && stmts.iter().filter(|s| is_close(s)).count() == 1
             && stmts
                 .iter()
-                .all(|s| is_close(s) || matches!(s, Stmt::Expr(e) if is_literal_call(e, globals)))
+                .all(|s| is_close(s) || matches!(s, Stmt::Expr(e) if is_literal_call(e, globals, &test)))
     }
 
     /// What a run of the handler's calls can have done that the session counts or holds ([`Footprint`]).
@@ -258,10 +271,10 @@ pub(super) struct Footprint {
     state: crate::state_stamp::StateStamp,
 }
 
-/// A call of a procedure on a global codeunit variable of `globals`, every argument a literal. A procedure of the handler's
-/// own codeunit is not one: it reaches the test's TestPage variables. Every cell's calls are on a global codeunit variable
+/// A call of a procedure on a global codeunit variable of `globals`, every argument a literal. Not one: a procedure of the
+/// handler's own codeunit, or of a variable of a test codeunit (`test`, by object index): it can reach TestPage variables. Every cell's calls are on a global codeunit variable
 /// (:1006 H_b0, `Log.Add`).
-fn is_literal_call(e: &Expr, globals: &[ir::Slot]) -> bool {
+fn is_literal_call(e: &Expr, globals: &[ir::Slot], test: &dyn Fn(u32) -> bool) -> bool {
     fn literal(e: &Expr) -> bool {
         match e {
             Expr::Const(_) => true,
@@ -279,6 +292,6 @@ fn is_literal_call(e: &Expr, globals: &[ir::Slot]) -> bool {
         return false;
     };
     matches!(&**instance, Expr::Load(Place::Global(g))
-        if globals.get(*g).is_some_and(|s| matches!(s.ty, RtType::Codeunit(_))))
+        if globals.get(*g).is_some_and(|s| matches!(s.ty, RtType::Codeunit(o) if !test(o))))
         && args.iter().all(|a| matches!(a, Arg::Value(v) if literal(v)))
 }
