@@ -73,6 +73,10 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
         "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
     ),
     (
+        "AL0404",
+        "`Clustered` or `Unique` on a key, `AutoIncrement` or `SqlTimestamp` on a field that a table extension adds, set to `true` or `false` (alcodes/table_extension_properties.rs; cases 1415, 1491 and 1498; the forms they do not hold: assumption `table-extension-property-forms`; not in an app in which member order finds an error)",
+    ),
+    (
         "AL0172",
         "unary minus on an Enum or Option variable or field, unary minus or plus on a Duration (check/infer.rs; cases 0584, 0585, 1531, 1532, 1728, 2268)",
     ),
@@ -729,6 +733,10 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         if page && ws.kinds[o.app] != AppKind::Dependency && !misordered.contains(&o.app) {
             page_layout_properties::check(ws, oi, &mut out);
             page_views::check(ws, oi, &ws.object_ast(oi), &mut out);
+        }
+        // Next to an error of member order alc gives no AL0404 either (assumption `table-extension-property-forms`).
+        if ws.kinds[o.app] != AppKind::Dependency && !misordered.contains(&o.app) {
+            table_extension_properties::check(ws, oi, &mut out);
         }
     }
     // AL0169: a property value that is none of the property's values.
@@ -2742,5 +2750,6 @@ mod page_views;
 mod permissions_property;
 mod scope_verbatim;
 mod subscriber_var_param;
+mod table_extension_properties;
 #[cfg(test)]
 mod tests;
