@@ -1,7 +1,7 @@
 //! Own-area CaptionClass texts of a page's source table fields (al-runner issues 7410 and 7431, `literal_caption_open.rs` and
 //! `own_area_control_caption_pinned` in al-vm): the Card shape record/captions/CaptionClassOwnArea.al:587-633 pins resolves the
 //! literal texts at the open, the pages of :315-357 show a subscriber's caption for an expression. Every neighbor keeps main's
-//! result (main's answer, or main's refusal) or refuses.
+//! answer of BC 28.5 for the neighbors is asserted per shape.
 
 use crate::user_reports::run_with_deps;
 use al_builtins::assumptions::Assumption;
@@ -11,8 +11,6 @@ use al_testrun::isolation::TestIsolation;
 
 const FIXTURE: &str = include_str!("../fixtures/own-area-literal-open.al");
 
-/// What main gives the literal Card test of the fixture: the first read resolves the text, the second reuses it.
-const MAIN_LITERAL: &str = "open=none r1=[R[2,1]] ev=(TSTL|2,1) r2=[R[2,1]] ev=none";
 /// What the pinned Card gives it (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice).
 const PINNED_LITERAL: &str = "open=(TSTL|2,1)(TSTM|2,1) r1=[R[2,1]] ev=none r2=[R[2,1]] ev=none";
 
@@ -88,10 +86,15 @@ fn outcome_and_hits(source: &str, test: &str) -> (Outcome, Vec<Assumption>) {
     (got, ids)
 }
 
-fn assert_not_run(outcome: &Outcome, reason: &str, shape: &str) {
-    assert!(
-        matches!(outcome, Outcome::NotRun(why) if why.contains(reason)),
-        "{shape}: {outcome:?}"
+/// `test` gives `expected`, the answer of BC 28.5 for `shape`; with `flagged` its run passes through the assumption whose probe
+/// measures it.
+pub(crate) fn assert_measured(source: &str, test: &str, expected: Outcome, flagged: bool, shape: &str) {
+    let (got, hits) = outcome_and_hits(source, test);
+    assert_eq!(got, expected, "{shape}");
+    assert_eq!(
+        hits.contains(&Assumption::CaptionClassFieldLanguage),
+        flagged,
+        "{shape}: {hits:?}"
     );
 }
 
@@ -114,10 +117,12 @@ fn own_area_literal_classes_resolve_at_the_open_of_the_pinned_card() {
     );
 }
 
-/// Neighbors of the pinned Card keep main's result: a page or table property, a field that is not a normal enabled field, a
-/// table with another row, an empty table, a page that is not the pin's, or another language at the open.
+/// The open resolves the literal texts on every Card, not only on the pinned one: with a page or table property, a field that is
+/// not a normal enabled field, a table with another row, an empty table and another language at the open. BC 28.5 answered each
+/// shape like the pinned Card (local probe of runner PR 11326, cells Lit_*). The open carries no mark, and no caption differs
+/// from the one an event at the first read gives.
 #[test]
-fn own_area_literal_classes_outside_the_pinned_card_keep_main_result() {
+fn own_area_literal_classes_resolve_at_the_open_of_every_measured_card() {
     let usage = "    UsageCategory = None;\n    layout\n    {\n        area(Content)\n        {\n            field(Id; Rec.Id) { ApplicationArea = All; }\n            field(\"Dimension 1\"";
     let field = |props: &str| {
         changed(
@@ -172,10 +177,12 @@ fn own_area_literal_classes_outside_the_pinned_card_keep_main_result() {
             before(FIXTURE, BEFORE_LITERAL_OPEN, "        GlobalLanguage(1031);\n"),
         ),
     ] {
-        assert_eq!(
-            outcome(&source, "LiteralReads"),
-            Outcome::Fail(MAIN_LITERAL.into()),
-            "{shape}"
+        assert_measured(
+            &source,
+            "LiteralReads",
+            Outcome::Fail(PINNED_LITERAL.into()),
+            false,
+            shape,
         );
     }
 }
@@ -245,11 +252,11 @@ fn own_area_literal_open_that_would_refuse_keeps_main_open() {
     );
 }
 
-/// After the pinned open, `Caption()` reads the open's translation only after the pinned calls (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice:
-/// Caption, Caption, SetValue, Caption, Close). Any other call before the read, a failed SetValue, a language or binding change
-/// and a translation the session dropped are not measured: refused.
+/// After the open, `Caption()` shows the open's text and raises nothing, also after calls the pinned test does not have: a Next, a
+/// SetValue, a failed SetValue, a filter, a language or binding change and SelectLatestVersion (local probe of runner PR 11326 on
+/// BC 28.5, cells Read_*).
 #[test]
-fn own_area_literal_read_after_calls_the_pin_does_not_have_refuses() {
+fn own_area_literal_read_after_other_calls_shows_the_text_of_the_open() {
     let unbound = "codeunit 50417 \"Own Area Manual\"\n{\n    EventSubscriberInstance = Manual;\n    [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Caption Class\", 'OnResolveCaptionClass', '', true, true)]\n    local procedure OnResolve(CaptionArea: Text; CaptionExpr: Text; Language: Integer; var Caption: Text; var Resolved: Boolean)\n    begin\n    end;\n}\n";
     let with_manual = |src: String| {
         format!(
@@ -307,18 +314,21 @@ fn own_area_literal_read_after_calls_the_pin_does_not_have_refuses() {
             after(FIXTURE, AFTER_LITERAL_OPEN, "        SelectLatestVersion();\n"),
         ),
     ] {
-        assert_not_run(
-            &outcome(&source, "LiteralReads"),
-            "Caption() of a field CaptionClass the page resolved at the open",
+        assert_measured(
+            &source,
+            "LiteralReads",
+            Outcome::Fail(PINNED_LITERAL.into()),
+            true,
             shape,
         );
     }
 }
 
-/// An own-area expression on a page or after calls outside the pins keeps main's refusal: a Card opened with OpenView, a Card
-/// with a group, a table trigger, a page Caption, a Next before the read; a List with two rows or opened with OpenEdit.
+/// An own-area expression shows the text its open gave on pages and after calls outside the pins too: a Card opened with OpenView, a
+/// Card with a group, a table trigger, a page Caption, a Next before the read; a List with two rows or opened with OpenEdit (local
+/// probe of runner PR 11326 on BC 28.5, cells Expr_*).
 #[test]
-fn own_area_expression_caption_outside_the_pinned_pages_keeps_the_refusal() {
+fn own_area_expression_caption_on_other_pages_shows_the_text_of_the_open() {
     let list_second_row = "        Row.Id := 2;\n        Row.Insert();\n";
     for (shape, test, source) in [
         (
@@ -373,7 +383,11 @@ fn own_area_expression_caption_outside_the_pinned_pages_keeps_the_refusal() {
             changed(FIXTURE, "        List.OpenView();\n", "        List.OpenEdit();\n"),
         ),
     ] {
-        assert_not_run(&outcome(&source, test), "al-runner issue 7431", shape);
+        let expected = match test {
+            "ExpressionRead" => "open=(TSTX|2,1) cap=[R[2,1]]",
+            _ => "open=(TSTY|2,1) r1=[R[2,1]] ev=none r2=[R[2,1]] ev=none",
+        };
+        assert_measured(&source, test, Outcome::Fail(expected.into()), true, shape);
     }
 }
 
@@ -395,19 +409,5 @@ fn own_area_expression_open_whose_runs_leave_nothing_is_not_flagged() {
     assert!(
         !hits.contains(&Assumption::PageOpenCaptionClassEmptyRecordCount),
         "{hits:?}"
-    );
-}
-
-/// A subscriber's caption the pinned Card filled at the open is read only after the pinned test calls: a `Next` before the read
-/// refuses at the read (`refuse_own_area_expression_read`).
-#[test]
-fn own_area_expression_read_after_a_next_refuses_at_the_read() {
-    assert_not_run(
-        &outcome(
-            &before(FIXTURE, EXPR_CARD_READ, "        Card.Next();\n"),
-            "ExpressionRead",
-        ),
-        "whose own-area CaptionClass expression a subscriber resolved",
-        "Next before the read",
     );
 }
