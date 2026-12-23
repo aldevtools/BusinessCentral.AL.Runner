@@ -242,6 +242,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
 - `workspace/implied_use.rs`: Apps whose compile used an implied dependency. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
+- `xmlports/namespaces.rs`: XmlPort Namespaces rules. Entry: `resolve`.
 
 ### al-syntax
 
