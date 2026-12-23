@@ -20,7 +20,7 @@ Chk Current Key Index::CurrentKeyIndex_DisabledUniqueKey_Raises	ASSUMED disabled
 Chk Current Key Index::SetView_DisabledKey_IndexIsMinusOne	ASSUMED disabled-key-current-key-index (corpus PR 2486)
 Chk Current Key Index::DisabledPendingKeyBare_IsNotActive	ASSUMED keyref-active-disabled-key (corpus PR 2486)
 Chk Uniq Repeated Writes::RepeatedKeyRow_WritesAgain	ASSUMED disabled-unique-key-write (local standalone app on BC 28.5, not a cell of corpus PR 2226)
-Chk Key Numbers::RemovedKeyOfAnExtensionOfADependencyTable	ASSUMED removed-key-current-key-index (corpus PR 2486)
+Chk Key Numbers::RemovedKeyOfAnExtensionOfADependencyTable	ASSUMED disabled-key-current-key-index,removed-key-current-key-index (corpus PR 2486)
 Chk Key Numbers::RemovedKey_Active_DisabledClusteredKey	ASSUMED keyref-active-disabled-key (corpus PR 2486)
 Chk Key Numbers::RemovedKey_DisabledKeyErrorNamesItsNumber	ASSUMED disabled-key-current-key-index (corpus PR 2486)
 Chk Key Numbers::RemovedKey_OutsideTheKeys	ASSUMED removed-key-current-key-index (corpus PR 2486)
