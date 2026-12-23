@@ -15,8 +15,12 @@ impl Session {
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, and after a handler's error
         // GetRecordPageVarCloseKinds.al PageVar_Empty_KeyFg0_Val_TpClose).
         let before = st.borrow().before_failed_run.clone();
-        if let (Some(before), true) = (before, st.borrow().instance.is_none()) {
-            return self.page_get_record(&before, args);
+        if let Some(before) = before {
+            if st.borrow().instance.is_none() {
+                return self.page_get_record(&before, args);
+            }
+            // A procedure call built the cleared page again: it answers from a blank Rec.
+            Self::note_cleared_difference(st, |_, _| true);
         }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");

@@ -23,7 +23,6 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
-                Self::note_cleared_page_var_use(st_of(st));
                 self.card_number_read_ends(st_of(st), None, method.method(), args);
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
@@ -1059,10 +1058,9 @@ impl Session {
                     st.borrow_mut().set_lookup_mode(on);
                     Ok(Value::Null)
                 }
-                None => Ok(Value::Boolean(st.borrow().lookup)),
+                None => Ok(Self::page_var_lookup_mode(st)),
             },
-            // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus
-            // corpus:"TSR Tests").
+            // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
             PageMethod::SetRecord => match args.first() {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;

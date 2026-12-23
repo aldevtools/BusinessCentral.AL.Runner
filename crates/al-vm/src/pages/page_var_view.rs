@@ -3,6 +3,7 @@
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
 use super::*;
+use crate::records::XrecView;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -57,8 +58,8 @@ impl Session {
     /// A Page variable's `RunModal` that ends in an error clears the variable, as `Clear(P)` does: a fresh page with no
     /// instance, so the globals of the page and its extensions, `LookupMode`, `Editable`, `SetTableView` and `SetRecord`
     /// are gone. The state is replaced in place, the variable keeps its handle. `GetRecord` alone still answers from the
-    /// old state (`page_get_record`). Assumption `modal-handler-error-close-outside-lookup`, passed where the cleared
-    /// variable is built again.
+    /// old state (`page_get_record`). Assumption `modal-handler-error-close-outside-lookup`, passed only by a later
+    /// statement that reads a difference between the cleared and the kept state (`note_cleared_*`, the only readers).
     fn clear_failed_page_var(&mut self, st: &St) {
         if st.borrow().open {
             self.mark_closed(st);
@@ -68,9 +69,83 @@ impl Session {
         st.borrow_mut().before_failed_run = Some(Rc::new(RefCell::new(old)));
     }
 
-    /// A statement uses a Page variable that a failed `RunModal` cleared ([`Self::clear_failed_page_var`]).
-    pub(super) fn note_cleared_page_var_use(st: &St) {
-        if st.borrow().before_failed_run.is_some() {
+    /// The state before the failed `RunModal` that cleared `st`, if one did.
+    fn before_clear(st: &St) -> Option<Rc<RefCell<PageState>>> {
+        st.borrow().before_failed_run.clone()
+    }
+
+    /// The cleared variable answers a statement otherwise than the kept one would when `differs` says so.
+    pub(super) fn note_cleared_difference(st: &St, differs: impl FnOnce(&PageState, &PageState) -> bool) {
+        if let Some(old) = Self::before_clear(st)
+            && differs(&old.borrow(), &st.borrow())
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
+        }
+    }
+
+    /// `P.LookupMode` of a Page variable.
+    pub(super) fn page_var_lookup_mode(st: &St) -> Value {
+        Self::note_cleared_difference(st, |old, new| old.lookup != new.lookup);
+        Value::Boolean(st.borrow().lookup)
+    }
+
+    /// A procedure call (`routine` of `object`) on a cleared Page variable whose new instance is `inst`: it reads a
+    /// difference when a global it mentions held another value before the clear, or it mentions `CurrPage` and a view
+    /// fact differs. A routine that calls on, or one of an extension, counts as mentioning every global.
+    pub(crate) fn note_cleared_page_var_call(
+        &mut self,
+        st: &St,
+        object: usize,
+        routine: usize,
+        inst: &Rc<RefCell<al_builtins::value::Instance>>,
+    ) {
+        let Some(old) = Self::before_clear(st) else {
+            return;
+        };
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let curr_page = page.curr_page_slot;
+        let own = object == st.borrow().object as usize;
+        let body = engine.program.objects[object].routines[routine].body.stmts();
+        let read = own.then(|| globals_mentioned(body)).flatten();
+        let view = read.as_ref().is_none_or(|r| r.contains(&curr_page))
+            && view_facts(&old.borrow()) != view_facts(&st.borrow());
+        let old = old.borrow();
+        let base = old.instance.as_ref().is_some_and(|o| {
+            globals_differ(&o.borrow(), &inst.borrow(), |slot| {
+                slot != curr_page && read.as_ref().is_none_or(|r| r.contains(&slot))
+            })
+        });
+        // A routine of the page itself that calls nothing reads no extension's global.
+        let ext = read.is_none()
+            && old
+                .ext_instances
+                .iter()
+                .zip(&st.borrow().ext_instances)
+                .any(|((_, o), (_, n))| globals_differ(&o.borrow(), &n.borrow(), |_| true));
+        if view || base || ext {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
+        }
+    }
+
+    /// `Run`/`RunModal` of a cleared Page variable: the open reads what the variable holds, so it differs when a view
+    /// setting or a global other than Rec and xRec (the open positions them) held another value before the clear.
+    pub(crate) fn note_cleared_page_var_run(&mut self, st: &St) {
+        let Some(old) = Self::before_clear(st) else {
+            return;
+        };
+        let object = st.borrow().object as usize;
+        let o = &self.engine.program.objects[object];
+        let skip = [Some(page_of(&self.engine, st).curr_page_slot), o.rec_slot, o.xrec_slot];
+        let current = st.borrow().instance.clone();
+        let current = current.unwrap_or_else(|| self.instance(object));
+        Self::note_cleared_difference(st, |old_st, new_st| {
+            view_facts(old_st) != view_facts(new_st)
+                || (old_st.set_view, old_st.set_record.is_some()) != (new_st.set_view, new_st.set_record.is_some())
+        });
+        if let Some(i) = &old.borrow().instance
+            && globals_differ(&i.borrow(), &current.borrow(), |slot| !skip.contains(&Some(slot)))
+        {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
         }
     }
@@ -105,6 +180,9 @@ impl Session {
     /// PVM_SetTableView_MarkedOnly_SelectionAfter and :186 _FilterGroups (`Marked: Yes`: the group-2 and OR filters of the view are
     /// not shown in group 0). Answers false when the page or Sel is not of that kind; another closing action is refused.
     pub(super) fn selection_of_a_closed_marked_only_page(&mut self, st: &St, dst: &Rec) -> Result<bool, Signal> {
+        // Every SetSelectionFilter of a record comes here first: a variable a failed RunModal cleared stands on no row, the
+        // kept page on its rows.
+        Self::note_cleared_difference(st, |_, _| true);
         let (closed, set_view, result) = {
             let s = st.borrow();
             (!s.open && s.instance.is_some(), s.set_view, s.result.clone())
@@ -368,5 +446,61 @@ impl Session {
             return Ok(true);
         }
         Ok(false)
+    }
+}
+
+/// What `CurrPage` and the next open read of the variable's settings.
+fn view_facts(s: &PageState) -> (bool, Option<bool>, bool, Option<&str>) {
+    (s.lookup, s.editable_preset, s.editable_off, s.caption.as_deref())
+}
+
+/// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on.
+fn globals_mentioned(body: &[al_ir::Stmt]) -> Option<std::collections::BTreeSet<usize>> {
+    use al_ir::{Expr, Place};
+    fn root(p: &Place) -> Option<Option<usize>> {
+        match p {
+            Place::Local(_) => Some(None),
+            Place::Global(n) => Some(Some(*n)),
+            Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
+            Place::Index(inner, _) | Place::Field(inner, _) | Place::RecGlobal(inner, ..) => root(inner),
+        }
+    }
+    let mut read = std::collections::BTreeSet::new();
+    let mut calls = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        let mut note = |p: &Place| match root(p) {
+            Some(slot) => read.extend(slot),
+            None => calls = true,
+        };
+        match e {
+            Expr::Load(p) => note(p),
+            Expr::Call { .. } | Expr::InterfaceCall { .. } | Expr::ThisInstance | Expr::BaseInstance => calls = true,
+            _ => al_ir::types::expr_refs(e, &mut note),
+        }
+    });
+    (!calls).then_some(read)
+}
+
+/// Whether a global `wanted` names holds another value in `b` than in `a`.
+fn globals_differ(
+    a: &al_builtins::value::Instance,
+    b: &al_builtins::value::Instance,
+    wanted: impl Fn(usize) -> bool,
+) -> bool {
+    a.globals
+        .iter()
+        .zip(b.globals.iter())
+        .enumerate()
+        .any(|(slot, (x, y))| wanted(slot) && !same_global(x, y))
+}
+
+/// The same value as code reads it; a value this cannot compare counts as another.
+fn same_global(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Record(a), Value::Record(b)) => {
+            let (a, b) = (a.borrow(), b.borrow());
+            XrecView::of(&a).same(&XrecView::of(&b)) && Session::same_values(&a.fields, &b.fields)
+        }
+        _ => al_builtins::ops::compare(a, b).ok() == Some(std::cmp::Ordering::Equal),
     }
 }
