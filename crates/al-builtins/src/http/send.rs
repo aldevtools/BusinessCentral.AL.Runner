@@ -191,28 +191,9 @@ pub(super) fn send(
     let Some(Value::Library(_, cell)) = response else {
         return unsupported("HttpClient call without a response variable");
     };
-    // A request that failed before any connection (`failure_without_connection`) leaves a response with status 0 and the
-    // reason `NavHttpClient Request Failed`, not successful, not blocked, an empty body and no headers, also over a response
-    // a handler filled before (corpus:"LT DA Send Failure"/Get_UnresolvableHost_ReturnsFalse, corpus:"LT DA Send Failure"/Send_UnresolvableHost_ReturnsFalse; al-language-onprem/http/
-    // corpus:"LT AY Http Handler"/PY_FailedCall_IntoFilledResponse). With its result used the call answers false and
-    // the error is the last error; as a statement it raises the error (corpus:"LT DA Send Failure"/Get_UnusedReturnValue_RaisesError, corpus:"LT DA Send Failure"/Send_UnusedReturnValue_RaisesError).
-    if state.request_failed {
-        let mut failed = fresh_response();
-        failed.status = 0;
-        failed.reason = "NavHttpClient Request Failed".into();
-        *cell.borrow_mut() = LibraryValue::HttpResponse(failed);
-        let Some((message, code)) = state.failure else {
-            return unsupported("a failed HttpClient call without an error");
-        };
-        if !c.ret_used() {
-            return raise(message, &code);
-        }
-        c.set_last_error(crate::native::AlError {
-            message,
-            code,
-            ..Default::default()
-        });
-        return Ok(Value::Boolean(false));
+    // A request no handler answered that failed or was blocked (`outbound`).
+    if let Some(failed) = state.failed {
+        return answer_failed(c, cell, failed);
     }
     // A handler that set IsSuccessfulRequest to false makes the call answer false with the response it filled; as a statement
     // the call raises nothing (corpus:"LT DA Http Handler Odd"/Handler_UnsuccessfulRequest, corpus:"LT DA Http Handler Odd"/Handler_BlockedAndUnsuccessful).
