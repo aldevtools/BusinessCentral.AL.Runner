@@ -264,7 +264,11 @@ impl al_builtins::native::Ctx for Session {
         form: al_builtins::native::ErrorTextForm,
     ) -> Result<Value, Signal> {
         self.field_error_form = Some(form);
-        let r = self.record(al_builtins::record_op::RecordOp::FieldError, rec, args);
+        let r = if matches!(rec, Some(Value::Record(_))) {
+            self.record(al_builtins::record_op::RecordOp::FieldError, rec, args)
+        } else {
+            self.ref_op("FieldRef.FieldError#1", rec, args)
+        };
         self.field_error_form = None;
         r
     }
