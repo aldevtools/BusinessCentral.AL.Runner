@@ -116,13 +116,13 @@ codeunit 50795 "OT Tests"
 }
 "#;
 
-#[test]
-fn issue_10987_an_isolated_subscriber_has_its_own_transaction_and_keeps_a_sessions_commit() {
+fn run(allow_write_in_try_functions: bool) -> CorpusRuntime {
     let opts = RunOptions {
         isolation: Some(TestIsolation::Disabled),
+        allow_write_in_try_functions,
         ..Default::default()
     };
-    let rt = CorpusRuntime::run_suites_with(
+    CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
             name: "a".into(),
@@ -136,7 +136,21 @@ fn issue_10987_an_isolated_subscriber_has_its_own_transaction_and_keeps_a_sessio
         Default::default(),
         &[SuiteRun::everything()],
         &opts,
-    );
+    )
+}
+
+/// Where writes in a TryFunction are allowed, the try refuses nothing, so the subscriber keeps its own transaction and writes.
+#[test]
+fn issue_11124_a_used_try_that_may_write_keeps_the_subscribers_own_transaction() {
+    let rt = run(true);
+    let results = rt.results();
+    let r = results.iter().find(|r| r.test == "TryN5").expect("TryN5");
+    assert_eq!(r.outcome, Outcome::Fail("2 rows".into()));
+}
+
+#[test]
+fn issue_10987_an_isolated_subscriber_has_its_own_transaction_and_keeps_a_sessions_commit() {
+    let rt = run(false);
     let mut wrong = Vec::new();
     for (cell, id) in [
         ("N1", Some("isolated-subscriber-own-transaction")),
