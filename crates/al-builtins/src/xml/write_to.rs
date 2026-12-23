@@ -60,13 +60,13 @@ fn is_pinned_document(doc: &Handle) -> bool {
 ///   (xml/XmlDocReadWrite.al:392 WriteTo_Options, :418 WriteTo_Options_Whitespace; corpus:"LT P104 Write Node" `v2_m2`).
 /// - A character XML 1.0 does not allow raises in the shapes of [`raises_with_options`] and leaves the Text as it was.
 /// - An attribute is not pinned (corpus:"LT P97 Attr WriteTo"/WriteTo_TextOptions asserts nothing).
-pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    write_to_text_options_as(Receiver::Own, r, a)
+pub(super) fn write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_options_as(Receiver::Own, c.ret_used(), r, a)
 }
 
 /// [`write_to_text_options`] through an XmlNode.
-pub(super) fn node_write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    write_to_text_options_as(Receiver::Node, r, a)
+pub(super) fn node_write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_options_as(Receiver::Node, c.ret_used(), r, a)
 }
 
 /// Whether `WriteTo` with XmlWriteOptions raises where the check stopped at `bad`, as pinned by
@@ -76,7 +76,8 @@ pub(super) fn node_write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>,
 /// - one of [`MEASURED_IN_TEXT`] in a text of the root;
 /// - U+0001 in a comment, CDATA or processing instruction of the root, or in the root's first attribute or namespace.
 ///
-/// Every other shape keeps main's result, the text written whole without an error.
+/// Every cell calls it as a statement, so the callers ask only when the result is not used (what a used result answers is not
+/// measured). Every other shape keeps main's result, the text written whole without an error.
 fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwritable) -> bool {
     let Some((_, place)) = &bad.value_start else {
         return false;
@@ -96,7 +97,7 @@ fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwrit
     measured_value && measured_document
 }
 
-fn write_to_text_options_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+fn write_to_text_options_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_write_to(r)?;
     let indent = match &a[0] {
         Value::Library(_, cell) => match &*cell.borrow() {
@@ -116,7 +117,7 @@ fn write_to_text_options_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Valu
         }
         "XmlDocument" | "XmlElement" => match serialize_checked(&h, indent)? {
             Ok(text) => text,
-            Err(bad) if raises_with_options(recv, &h, &a[0], &bad) => return Err(nav_argument()),
+            Err(bad) if !used && raises_with_options(recv, &h, &a[0], &bad) => return Err(nav_argument()),
             Err(_) => serialize_with(&h, indent)?,
         },
         _ => serialize(&h)?,
@@ -173,20 +174,20 @@ pub(super) fn declaration_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Val
 /// stream, the declaration saying `utf-8`; `PreserveWhitespace(true)` writes the document unindented
 /// (corpus:"Probe XmlDoc WriteTo OutStream"). A document without a `utf-8` declaration is written as
 /// [`outstream_declaration`] says; another shape is refused.
-pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    write_to_outstream_as(Receiver::Own, r, a)
+pub(super) fn write_to_outstream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_outstream_as(Receiver::Own, c.ret_used(), r, a)
 }
 
 /// [`write_to_outstream`] through an XmlNode.
-pub(super) fn node_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    write_to_outstream_as(Receiver::Node, r, a)
+pub(super) fn node_write_to_outstream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_outstream_as(Receiver::Node, c.ret_used(), r, a)
 }
 
 /// [`write_to_outstream`] called on the AL type `recv`; the stream records the call
 /// ([`super::write_to_position::note_write_to`]).
-fn write_to_outstream_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+fn write_to_outstream_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let mut placed = None;
-    let result = write_node_to_outstream(recv, r, a, &mut placed);
+    let result = write_node_to_outstream(recv, used, r, a, &mut placed);
     if let Some(stream) = a.last() {
         super::write_to_position::note_write_to(stream, placed);
     }
@@ -195,6 +196,7 @@ fn write_to_outstream_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Value])
 
 fn write_node_to_outstream(
     recv: Receiver,
+    used: bool,
     r: Option<&mut Value>,
     a: &mut [Value],
     placed: &mut Option<Placed>,
@@ -222,7 +224,7 @@ fn write_node_to_outstream(
         Some(options) => match serialize_checked(&h, indent)? {
             Ok(text) => (text, None, Keep::Whole),
             Err(bad) => {
-                let kept = if raises_with_options(recv, &h, options, &bad) {
+                let kept = if !used && raises_with_options(recv, &h, options, &bad) {
                     super::write_to_position::kept_with_options(&a[stream], &bad)?
                 } else {
                     None
@@ -240,6 +242,11 @@ fn write_node_to_outstream(
             Ok(text) => {
                 clean = true;
                 (text, None, Keep::Whole)
+            }
+            // A bad namespace is measured only as a statement (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths): a used
+            // result keeps main's write.
+            Err(bad) if used && matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
+                (serialize_with(&h, indent)?, None, Keep::Whole)
             }
             Err(bad) => match super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)? {
                 Some((kept, p)) => {

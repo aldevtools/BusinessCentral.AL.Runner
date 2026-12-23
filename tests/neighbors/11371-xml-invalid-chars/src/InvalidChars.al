@@ -278,6 +278,50 @@ codeunit 78623 "NB XI Kept"
         Head8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>', Locked = true;
 
     [Test]
+    procedure InnerXml_Code1AndCode2()
+    begin
+        L.Same('x#1;yx#2;y', L.Show(XmlElement.Create('a', '', L.Bad(1) + L.Bad(2)).InnerXml()));
+    end;
+
+    [Test]
+    procedure Options_Text_ResultUsed()
+    var
+        Opt: XmlWriteOptions;
+        Result: Text;
+        Ok: Boolean;
+    begin
+        Opt.PreserveWhitespace(true);
+        Ok := L.InDoc(XmlElement.Create('a', '', L.Bad(1))).WriteTo(Opt, Result);
+        L.Same('true ' + Head + '<a>x#1;y</a>', Format(Ok, 0, 9) + ' ' + L.Show(Result));
+    end;
+
+    [Test]
+    procedure Options_Stream_ResultUsed()
+    var
+        Row: Record "NB XI Row" temporary;
+        Opt: XmlWriteOptions;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Opt.PreserveWhitespace(true);
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.InDoc(XmlElement.Create('a', '', L.Bad(1))).WriteTo(Opt, OutS);
+        L.Same('ok ' + Head8 + '<a>x#1;y</a>', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure Namespace_StreamWithoutOptions_ResultUsed()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.InDoc(XmlElement.Create('a', L.Bad(1))).WriteTo(OutS);
+        L.Same('ok ' + Head8 + '#13;#10;<a xmlns="x#1;y" />', L.Answer(Ok, Row));
+    end;
+
+    [Test]
     procedure InnerXml_TextBesideComment()
     var
         E: XmlElement;

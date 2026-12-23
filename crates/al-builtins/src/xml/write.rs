@@ -49,8 +49,14 @@ pub(super) fn holds_one_thing(el: &Handle) -> bool {
 }
 
 /// `s` with each character of [`MEASURED_IN_TEXT`] as a character reference in capital hex digits, `&#x1;`, `&#x1F;`
-/// (corpus:"Xml Invalid Chars Elem Paths"/ElemText_InnerXml_Disallowed).
+/// (corpus:"Xml Invalid Chars Elem Paths"/ElemText_InnerXml_Disallowed). A text that also holds another character XML 1.0 does
+/// not allow is not measured and stays as it is.
 fn with_char_refs(s: &str) -> String {
+    if s.chars()
+        .any(|c| parse::is_invalid_xml_char(c) && !MEASURED_IN_TEXT.contains(&c))
+    {
+        return s.to_string();
+    }
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         if MEASURED_IN_TEXT.contains(&c) {
