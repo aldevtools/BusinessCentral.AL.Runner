@@ -17,11 +17,10 @@ pub use awaited::{
     control_expr_arithmetic_visible_reads, failed_session_rollback_measured, fieldref_media_variant_evaluate_error,
     http_probe_1424_measured, journal_temp_part_reads_after_refresh, member_text_into_option_evaluate_error,
     page_save_values_function_measured, prompt_allow_connection_error, recordref_rename_text_into_integer_evaluates,
-    report_inherent_twins_measured,
-    runner_function_next_kept_measured, runner_function_no_commit_measured, runner_function_range_commit_measured,
-    runner_function_storage_measured, section_order_al0926, system_table_reads_measured,
-    temporary_table_blob_line_breaks_measured, visible_names_row_field_reads_yes, web_service_client_type_measured,
-    web_service_session_measured, xrec_leading_params_measured,
+    report_inherent_twins_measured, runner_function_next_kept_measured, runner_function_no_commit_measured,
+    runner_function_range_commit_measured, runner_function_storage_measured, section_order_al0926,
+    system_table_reads_measured, temporary_table_blob_line_breaks_measured, visible_names_row_field_reads_yes,
+    web_service_client_type_measured, web_service_session_measured, xrec_leading_params_measured,
 };
 pub use choose::{AppVersions, Chosen, TargetError, choose_target};
 pub use gates::{
