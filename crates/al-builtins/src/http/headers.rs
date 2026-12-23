@@ -154,9 +154,9 @@ pub(super) fn push_value(items: &mut Vec<Header>, name: &str, value: String, sec
     }
 }
 
-/// The one value a typed header holds now (Cache-Control), where the header stands (corpus:"LT Hdr198 Cache Triples"/
-/// P198_InterleavedAndRemoved `keys`; `TryAddWithoutValidation` the same, assumption http-secret-header-names). No values
-/// means a Cache-Control without a directive was added: no header, and a SecretText still makes the name secret.
+/// The one value a typed header holds now (Cache-Control), where the header stands
+/// (corpus:"LT Hdr198 Cache Triples"/P198_InterleavedAndRemoved `keys`; `TryAddWithoutValidation` the same,
+/// assumption http-secret-header-names). No values means a Cache-Control without a directive was added: no header, and a SecretText still makes the name secret.
 fn replace_values(items: &mut Vec<Header>, stored: String, values: Vec<String>, secret: bool) {
     if !values.is_empty() {
         list_where_added(items, &stored);
