@@ -2021,7 +2021,7 @@ impl Session {
         if self.declares(st, "onaftergetcurrrecord") && self.declares(st, "onaftergetrecord") {
             return self.read_list_again_from_row(st, &rec, &key);
         }
-        if !self.stands_on_first_of_view(st, &rec, &key)? {
+        if !self.stands_on_first_of_view(st, &rec, &key)? || self.get_record_only_rereads(st)? {
             return self.read_list_again_from_row(st, &rec, &key);
         }
         st.borrow_mut().landing_first = true;
@@ -2076,7 +2076,7 @@ impl Session {
                     && a.group == b.group
                     && matches!((self.filter_text(&a.expr), self.filter_text(&b.expr)), (Ok(x), Ok(y)) if x == y)
             });
-        if same {
+        if same && self.declares(st, "onaftergetcurrrecord") {
             return self.same_filters_on_empty_new_line(st, without_curr, without_parts);
         }
         match (self.declares(st, "onfindrecord"), self.declares(st, "onnextrecord")) {

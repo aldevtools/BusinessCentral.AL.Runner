@@ -109,4 +109,16 @@ impl Session {
         }
         Ok(())
     }
+
+    /// Whether an action on page `st` reads the rows as from a later row also when the page stands on the first row of its
+    /// view: on the page of `get_record_only_cell` (WrTests.al, variant W: WR_W_Lookup_OrdP2 `all=` after the action
+    /// `B1 B1 B2 B3 B4 B5 B1`, the one-row view of WR_W_Lookup_OrdP2DateTwo `A3 A3`). Every other list keeps the read of its
+    /// window (`read_page_again`).
+    pub(super) fn get_record_only_rereads(&mut self, st: &St) -> Result<bool, Signal> {
+        let cell = self.get_record_only_cell(st)?;
+        if cell {
+            assume(Assumption::ListValidateFilterGetRecordOnly);
+        }
+        Ok(cell)
+    }
 }
