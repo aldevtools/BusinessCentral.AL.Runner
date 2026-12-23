@@ -49,6 +49,8 @@ table 69980 "PIN Row"
             WriteXRec();
         if Mode = 8 then
             Rec.WriteXRecOnRec();
+        if Mode = 17 then
+            Id := 5;
         Validate(Aux, 9);
     end;
     procedure WriteXRecOnRec()
@@ -175,7 +177,7 @@ codeunit 69982 C
     var R: Record "PIN Two"; Log: Codeunit "PIN Log"; i: Integer;
     begin
         for i := 1 to 2 do begin R.A := 1; R.B := i; R.Mode := Mode; R.Insert(false); end;
-        if Mode <> 3 then R.SetRange(A, 1);
+        if (Mode = 1) or (Mode = 2) then R.SetRange(A, 1);
         Log.Take();
         R.DeleteAll(true);
         Error(Log.Take());
@@ -183,6 +185,8 @@ codeunit 69982 C
     [Test] procedure ActOnTheCallersKeyField() begin TwoAct(1); end;
     [Test] procedure ActOnTheOtherKeyField() begin TwoAct(2); end;
     [Test] procedure ActWithNoCallerFilterOnALongerKey() begin TwoAct(3); end;
+    [Test] procedure NoActOnALongerKey() begin TwoAct(0); end;
+    [Test] procedure KeyFieldWrittenBeforeTheValidate() begin Rows(17); end;
     procedure Isolated()
     var R: Record "PIN Row"; Log: Codeunit "PIN Log";
     begin
@@ -330,4 +334,10 @@ fn on_a_longer_key_only_an_act_on_the_other_field_marks_nothing() {
     assert!(run("ActOnTheCallersKeyField").1);
     assert!(run("ActWithNoCallerFilterOnALongerKey").1);
     assert!(!run("ActOnTheOtherKeyField").1);
+}
+
+#[test]
+fn a_longer_key_without_an_act_or_a_written_key_field_marks_the_copy() {
+    assert!(run("NoActOnALongerKey").1);
+    assert!(run("KeyFieldWrittenBeforeTheValidate").1);
 }

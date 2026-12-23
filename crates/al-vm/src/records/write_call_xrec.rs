@@ -389,17 +389,21 @@ impl RowCopy {
     }
 
     /// Whether the caller's filters have a form the cells of XRecOwnValidateTests.al run: none, or one filter, which is
-    /// - on a single-field primary key, a two-ended `SetRange` (`T0_DeleteAll_Range` :783), and before any act of the
+    /// - on a single-field primary key (on a longer one only the last case below; no cell reads a copy there before an
+    ///   act), a two-ended `SetRange` (`T0_DeleteAll_Range` :783), and before any act of the
     ///   trigger also one value (`T2_DeleteAll_SetRangeOneValue` :942) or `1|2` (`T4_DeleteAll_FilterAlternatives` :914);
     /// - read after the trigger's own act only (`served` [`Served::TvCells`]), one value on a field outside a
     ///   single-field key (`TV_DeleteAll_CallerOffKey_*` :2238, :2253) or on the first field of a two-field key
     ///   (`TK_DeleteAll_OtherKeyField_*` :2207, :2222).
     fn filters_in_cells(&self, served: Served) -> bool {
+        let key = &self.subscribers.key;
+        let after_act = served == Served::TvCells;
+        if key.len() > 1 && !after_act {
+            return false;
+        }
         let [f] = self.filters.as_slice() else {
             return self.filters.is_empty();
         };
-        let key = &self.subscribers.key;
-        let after_act = served == Served::TvCells;
         match &f.expr {
             _ if f.group != 0 => false,
             _ if one_value(&f.expr) && key.as_slice() == [f.field] => !after_act,
@@ -414,6 +418,12 @@ impl RowCopy {
             }
             _ => false,
         }
+    }
+
+    /// Whether the fields `written` in the row are ones the cells' code writes: `Note`, `Aux` and the like, never a field
+    /// of the primary key or one the caller filtered.
+    fn writes_in_cells(&self, written: &[usize]) -> bool {
+        (written.iter()).all(|i| !self.subscribers.key.contains(i) && !self.filters.iter().any(|f| f.field == *i))
     }
 
     /// Whether the filters the trigger's own act left (`filters` besides the caller's) have the form of the TV cells:
@@ -1030,6 +1040,7 @@ impl WriteCall {
     fn record_in_cells(&self, r: &RecordState, place: CopyPlace, served: Served) -> bool {
         matches!(&self.scope, CallScope::Row(row) if row.cells_table
                 && row.filters_in_cells(served)
+                && self.written_fields(r).is_some_and(|w| row.writes_in_cells(&w))
                 && (served != Served::TvCells || row.own_view_in_cells(&r.filters, self.row_view.get())))
             && declared_view(r)
             && (!r.temporary || place == CopyPlace::OwnTrigger)
