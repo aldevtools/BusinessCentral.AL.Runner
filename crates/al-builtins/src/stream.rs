@@ -120,9 +120,9 @@ pub struct BlobBuf {
     /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
     /// A stream write clears it; a copy does not keep it.
     pub never_loaded_insert: bool,
-    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
-    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
-    /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
+    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId, Find or Next handed out (al-vm
+    /// `Session::measured_temp_read`), or an XMLport export's pass (`Session::mark_pass_read`), or the unloaded Blob a
+    /// temporary Rename kept (`Session::renamed_blob`). A copy of the record keeps it, a copy of the field does not.
     pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
@@ -2007,7 +2007,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         return answer;
     }
     let mut enc_used = Encoding::Windows;
-    crate::stream_cleared::refuse_cleared(r.as_deref())?;
+    crate::stream_cleared::refuse_cleared_read_text(r.as_deref(), a)?;
     let text = with_in_of(r, false, |s| {
         s.refuse_unicode_switch()?;
         // A UTF-8 mark is taken as one only by a stream created with `TextEncoding::UTF8` (handlers/
@@ -2191,6 +2191,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     if a.len() == 1 && matches!(a[0], Value::Text(_) | Value::Code(_)) {
         crate::stream_cleared::refuse_uncreated(r.as_deref(), "Read")?;
     }
+    crate::stream_cleared::read_integer_uncreated(r.as_deref(), a, c.ret_used())?;
     // `Read(Text, Length)`: per encoding in `stream_read_len` (UTF-8 and the single-byte encodings); UTF-16 is not pinned beyond
     // corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed and stays refused.
     if let (2, Value::Text(_) | Value::Code(_), Some(Value::Integer(n))) = (a.len(), &a[0], a.get(1)) {
@@ -2566,12 +2567,8 @@ fn accent_fit(enc: Encoding, text: String) -> String {
 /// `WriteText(Text)` writes the text in the stream's encoding and no terminator; `WriteText()` writes
 /// CR LF (:OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed).
 fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // Only `WriteText(Text)` of a stream never created is measured (`stream_cleared::uncreated_result`).
-    if crate::stream_cleared::never_created(r.as_deref())
-        && a.len() == 1
-        && matches!(a[0], Value::Text(_) | Value::Code(_))
-    {
-        return crate::stream_cleared::uncreated_result(c.ret_used(), "OutStream", Value::Integer(0));
+    if let Some(answer) = crate::stream_cleared::write_text_uncreated(r.as_deref(), a, c.ret_used()) {
+        return answer;
     }
     let (b, enc) = out_buf(r)?;
     let cut = write_text_length(enc, a)?;
@@ -2682,9 +2679,8 @@ fn decimal_bytes(d: &rust_decimal::Decimal) -> Result<Vec<u8>, Signal> {
 /// (:OutStream_Write_BinaryFormsOfEachType, all little endian), a Date 4 and a Decimal 12 (see
 /// [`date_bytes`], [`decimal_bytes`]).
 fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // Only `Write(Integer)` of a stream never created is measured (`stream_cleared::uncreated_result`).
-    if crate::stream_cleared::never_created(r.as_deref()) && a.len() == 1 && matches!(a[0], Value::Integer(_)) {
-        return crate::stream_cleared::uncreated_result(c.ret_used(), "OutStream", Value::Integer(0));
+    if let Some(answer) = crate::stream_cleared::write_uncreated(r.as_deref(), a, c.ret_used()) {
+        return answer;
     }
     let (b, enc) = out_buf(r.as_deref_mut())?;
     // A Record or a RecordId cannot be written to a stream of a Blob or a Temp Blob, with a length or without one: the error

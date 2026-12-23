@@ -299,7 +299,7 @@ impl Group1Filters {
     }
 
     /// The worker ended: what it set in group 1 ends with it (:506, :556), and the test session's filters are back as they
-    /// were (:489, :521), also where the worker took them back in its session (tests/neighbors/8670-bg-worker-filter-group1,
+    /// were (:489, :521), also where the worker took them back in its session (8670-bg-worker-filter-group1 of runner PR 8676,
     /// "G1N Worker Clears", Business Central 29.1). Later calls on those tables run through the assumption.
     pub(crate) fn leave_worker(&mut self, parked: Filters) {
         self.worker_parked = None;
