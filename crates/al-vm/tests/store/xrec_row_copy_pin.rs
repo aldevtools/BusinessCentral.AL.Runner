@@ -35,12 +35,25 @@ table 69980 "PIN Row"
             SetRange(Id, Id);
         if Mode = 5 then
             xRec.Note := 'W';
+        if Mode = 10 then
+            SetRange(Id, 1, 9);
+        if Mode = 11 then
+            SetFilter(Id, '<>9');
+        if Mode = 12 then
+            SetFilter(Id, '1..9');
+        if Mode = 7 then
+            WriteXRec();
         Validate(Aux, 9);
+    end;
+    procedure WriteXRec()
+    begin
+        xRec.Note := 'W';
     end;
 }
 tableextension 69984 "PIN Ext" extends "PIN Row"
 {
     fields { field(69984; Extra; Integer) { } }
+    // trigger
 }
 codeunit 69981 "PIN Log"
 {
@@ -91,6 +104,26 @@ codeunit 69982 C
         R.DeleteAll(true);
         Error(Log.Take());
     end;
+    procedure Filtered(Which: Integer)
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log";
+    begin
+        R.Id := 1; R.Note := 'ROW1'; R.Aux := 2; R.Insert(false);
+        if Which = 1 then R.SetRange(Aux, 0, 100);
+        if Which = 2 then R.SetFilter(Aux, '2|3');
+        if Which = 3 then begin R.SetRange(Id, 1, 2); R.SetRange(Aux, 2); end;
+        if Which = 4 then R.SetRange(Aux, 2);
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    [Test] procedure XRecWrittenInProcedure() begin Rows(7); end;
+    [Test] procedure TwoEndedRangeOffKey() begin Filtered(1); end;
+    [Test] procedure AlternativesOffKey() begin Filtered(2); end;
+    [Test] procedure TwoFilters() begin Filtered(3); end;
+    [Test] procedure OneValueOffKey() begin Filtered(4); end;
+    [Test] procedure OwnTwoValueSetRange() begin Rows(10); end;
+    [Test] procedure OwnUnequalSetFilter() begin Rows(11); end;
+    [Test] procedure OwnRangeSetFilter() begin Rows(12); end;
     [Test] procedure Plain() begin Rows(0); end;
     [Test] procedure SubscriberWritesTwo() begin Rows(4); end;
     [Test] procedure XRecWritten() begin Rows(5); end;
@@ -103,9 +136,23 @@ codeunit 69982 C
 
 /// The log the test's rows wrote, and whether reading it marked `xrec-copy-at-call`.
 fn run(test: &str) -> (String, bool) {
+    run_src(SRC, test)
+}
+
+fn run_src(src: &str, test: &str) -> (String, bool) {
     take_hits();
-    let seen = al_testkit::error_message(al_testkit::run_in(SRC, "C", test));
+    let seen = al_testkit::error_message(al_testkit::run_in(src, "C", test));
     (seen, take_hits().contains(&Assumption::XrecCopyAtCall))
+}
+
+/// [`run`] without the table's subscriber, which limits the caller's filter forms by itself.
+fn run_without_subscriber(test: &str) -> bool {
+    let src = SRC.replace(
+        "[EventSubscriber(ObjectType::Table, Database::\"PIN Row\", 'OnBeforeDeleteEvent', '', false, false)]",
+        "",
+    );
+    assert_ne!(src, SRC);
+    run_src(&src, test).1
 }
 
 #[test]
@@ -141,4 +188,34 @@ fn a_row_under_another_key_marks_the_copy() {
 #[test]
 fn a_write_to_xrec_before_the_validate_marks_the_copy() {
     assert!(run("XRecWritten").1);
+}
+
+#[test]
+fn a_write_to_xrec_in_a_returned_procedure_marks_the_copy() {
+    assert!(run("XRecWrittenInProcedure").1);
+}
+
+#[test]
+fn a_row_of_a_table_with_a_blob_marks_the_copy() {
+    let src = SRC.replace(
+        "field(69984; Extra; Integer) { }",
+        "field(69984; Extra; Integer) { } field(69985; Data; Blob) { }",
+    );
+    assert!(run_src(&src, "Plain").1);
+}
+
+#[test]
+fn a_callers_filter_form_no_cell_runs_marks_the_copy() {
+    for test in ["TwoEndedRangeOffKey", "AlternativesOffKey", "TwoFilters"] {
+        assert!(run_without_subscriber(test), "{test}");
+    }
+    assert!(!run_without_subscriber("OneValueOffKey"));
+}
+
+#[test]
+fn a_triggers_own_view_form_no_cell_runs_marks_the_copy() {
+    for test in ["OwnTwoValueSetRange", "OwnUnequalSetFilter"] {
+        assert!(run(test).1, "{test}");
+    }
+    assert!(!run("OwnRangeSetFilter").1);
 }

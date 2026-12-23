@@ -26,7 +26,15 @@ table 50940 "PIN Row"
             SetRange(Id, Id);
         if Mode = 5 then
             xRec.Note := 'W';
+        if Mode = 7 then
+            WriteXRec();
+        if Mode = 11 then
+            SetFilter(Id, '<>9');
         Validate(Aux, 9);
+    end;
+    procedure WriteXRec()
+    begin
+        xRec.Note := 'W';
     end;
 }
 tableextension 50944 "PIN Ext" extends "PIN Row"
@@ -118,6 +126,8 @@ codeunit 50942 C
     [Test] procedure PartialRows() begin Partial(); end;
     [Test] procedure FilterGroupRows() begin Grouped(); end;
     [Test] procedure OwnSetRange() begin Rows(6); end;
+    [Test] procedure XRecWrittenInProcedure() begin Rows(7); end;
+    [Test] procedure OwnUnequalSetFilter() begin Rows(11); end;
     [Test] procedure Plain() begin Rows(0); end;
     [Test] procedure SubscriberWritesTwo() begin Rows(4); end;
     [Test] procedure XRecWritten() begin Rows(5); end;

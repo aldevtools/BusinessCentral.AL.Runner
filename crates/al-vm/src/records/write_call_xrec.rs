@@ -157,8 +157,8 @@ pub(crate) struct WriteCall {
     /// on Rec by code outside Microsoft's apps, or the call left its measured shape: no cell of XRecOwnValidateTests.al
     /// runs it, so from then on a copy of the call rests on corpus PR 1912's acts ([`WriteCall::leave_cells`]).
     beyond_cells: Cell<bool>,
-    /// The copies the OnValidates of the call got, kept so that a write into one is seen at the next
-    /// ([`WriteCall::xrec`]).
+    /// The copies the OnValidates of a row of a `DeleteAll` got, kept so that a write into one is seen at the next
+    /// ([`WriteCall::xrec`]); none once the call left the cells.
     given: RefCell<Vec<Rec>>,
 }
 
@@ -339,6 +339,48 @@ impl RowCopy {
         };
         holds.then_some(&self.filters)
     }
+}
+
+impl RowCopy {
+    /// Whether the caller's filters have a form the cells of XRecOwnValidateTests.al run: none, or one filter, which is on
+    /// a single-field primary key a two-ended `SetRange` (`T0_DeleteAll_Range` :783, one value in
+    /// `T2_DeleteAll_SetRangeOneValue` :942) or `1|2` (`T4_DeleteAll_FilterAlternatives` :914), on a field outside the key
+    /// one value (`TV_DeleteAll_CallerOffKey_*` :2238, :2253), and on the first field of a longer key one value, read
+    /// after the trigger's own act only (`TK_DeleteAll_OtherKeyField_*` :2207, :2222, `served` [`Served::TvCells`]).
+    fn filters_in_cells(&self, served: Served) -> bool {
+        let [f] = self.filters.as_slice() else {
+            return self.filters.is_empty();
+        };
+        let key = &self.subscribers.key;
+        match &f.expr {
+            _ if f.group != 0 => false,
+            _ if one_value(&f.expr) => key.len() == 1 || key.first() != Some(&f.field) || served == Served::TvCells,
+            FilterExpr::Range(Some(_), Some(_)) => key.as_slice() == [f.field],
+            FilterExpr::Or(v) => {
+                key.as_slice() == [f.field] && v.len() == 2 && v.iter().all(|e| matches!(e, FilterExpr::Eq(_)))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the filters the trigger's own act left (`filters` besides the caller's) have the form of the TV cells:
+    /// after `SetRange` one value (`TV_DeleteAll_SetRangeInTrigger` :1703), after `SetFilter` a range of two values
+    /// (`TV_DeleteAll_SetFilterInTrigger` :1718, `'1..9'`).
+    fn own_view_in_cells(&self, filters: &[FieldFilter], view: RowView) -> bool {
+        let callers = |f: &FieldFilter| {
+            (self.filters.iter()).any(|c| same_filters(std::slice::from_ref(c), std::slice::from_ref(f)))
+        };
+        filters.iter().filter(|f| !callers(f)).all(|f| match view {
+            RowView::OwnSetRange => one_value(&f.expr),
+            RowView::OwnSetFilter => matches!(f.expr, FilterExpr::Range(Some(_), Some(_))) && !one_value(&f.expr),
+            RowView::Unwritten | RowView::Inherited | RowView::Other => false,
+        })
+    }
+}
+
+/// Whether `e` is one value, as `SetRange(F, A)` leaves it.
+fn one_value(e: &FilterExpr) -> bool {
+    matches!(e, FilterExpr::Range(Some(a), Some(b)) if a.identical(b))
 }
 
 /// Where the copy an OnValidate gets in a table extension's code of a row holds the caller's filters
@@ -664,7 +706,7 @@ impl WriteCall {
             view_assumption: xs.view_assumption,
         };
         xs.fields = self.fields.clone().into();
-        let pinned = !self.beyond_cells.get() && self.record_in_cells(&xs, CopyPlace::OwnTrigger);
+        let pinned = !self.beyond_cells.get() && self.record_in_cells(&xs, CopyPlace::OwnTrigger, Served::Unwritten);
         xs.buffer_assumption = (!pinned).then_some(Assumption::XrecCopyAtCall);
         xs.view_assumption = xs.view_assumption.or(Some(Assumption::XrecCopyAtCall));
         Some(main)
@@ -773,6 +815,19 @@ impl WriteCall {
         xrecs.push(h);
     }
 
+    /// Keeps the copy `x` of a row's OnValidate in [`Self::given`] while the call is in the cells. One with a Blob is not
+    /// kept, as keeping it would share the Blob: the call leaves the cells.
+    fn keep(&self, x: Rec) {
+        if !matches!(self.scope, CallScope::Row(_)) || self.beyond_cells.get() {
+            return;
+        }
+        if x.borrow().fields.iter().any(|v| matches!(v, Value::Blob(..))) {
+            self.leave_cells();
+        } else {
+            self.given.borrow_mut().push(x);
+        }
+    }
+
     /// Gives `x`, the xRec of `reader` at `place` on `rec`, which holds the fields of the call, the view of the call
     /// and registers it: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`; every record
     /// method on it reads the buffer too, `records.rs` `Session::record_op`) unless the cells of the pinned
@@ -856,11 +911,15 @@ impl WriteCall {
     }
 
     /// Whether the row's record `r` is in a state the cells run, for a reader at `place`: a table of theirs
-    /// ([`RowCopy::cells_table`]), no mark, the primary key ascending, no `SetLoadFields`, the standard filter group, and
+    /// ([`RowCopy::cells_table`]), no mark, the primary key ascending, no `SetLoadFields`, the standard filter group,
     /// temporary only for the table's own trigger (`T0_DeleteAll_Range_Temporary` :1012,
-    /// `T1D_DeleteAll_Range_Temporary` :1040). A single statement never is.
-    fn record_in_cells(&self, r: &RecordState, place: CopyPlace) -> bool {
-        matches!(&self.scope, CallScope::Row(row) if row.cells_table)
+    /// `T1D_DeleteAll_Range_Temporary` :1040), the caller's filters in a form of theirs ([`RowCopy::filters_in_cells`])
+    /// and, `served` as [`Served::TvCells`], the trigger's own in one ([`RowCopy::own_view_in_cells`]). A single
+    /// statement never is.
+    fn record_in_cells(&self, r: &RecordState, place: CopyPlace, served: Served) -> bool {
+        matches!(&self.scope, CallScope::Row(row) if row.cells_table
+                && row.filters_in_cells(served)
+                && (served != Served::TvCells || row.own_view_in_cells(&r.filters, self.row_view.get())))
             && r.marks.is_empty()
             && !r.marked_only
             && r.key == 0
@@ -923,18 +982,19 @@ impl WriteCall {
         // Code wrote an xRec of the call (a field, or a `Get` of another row): BC has one xRec for the operation, and
         // no cell writes it.
         let written = |x: &Rec| x.try_borrow().is_ok_and(|x| !self.holds_call_fields(&x));
-        if (self.xrecs.borrow().iter()).any(|h| h.x.upgrade().is_some_and(|x| written(&x))) {
+        if !self.beyond_cells.get() && (self.xrecs.borrow().iter()).any(|h| h.x.upgrade().is_some_and(|x| written(&x)))
+        {
             self.leave_cells();
         }
         let x = Session::xrec_handle(rec, self.fields.clone());
-        self.given.borrow_mut().push(x.clone());
         self.give_copy(
             &x,
             rec,
             place,
             Reader::Validate,
-            self.validate_copy_pinned(place, served) && self.record_in_cells(&rec.borrow(), place),
+            self.validate_copy_pinned(place, served) && self.record_in_cells(&rec.borrow(), place, served),
         );
+        self.keep(x.clone());
         x
     }
 }
@@ -979,14 +1039,13 @@ pub(crate) fn outer_record_miss(
 /// other facts hold when this runs.
 fn caller_group_2_measured(r: &RecordState) -> bool {
     let in_group = |g: i32| r.filters.iter().any(|f| f.group == g);
-    let form = |e: &FilterExpr| matches!(e, FilterExpr::Range(Some(lo), Some(hi)) if lo.identical(hi));
     !r.temporary
         && (r.filter_group == 2 || r.filter_group == 0)
         && in_group(0)
         && in_group(2)
         && r.filters
             .iter()
-            .all(|f| (f.group == 0 || f.group == 2) && form(&f.expr))
+            .all(|f| (f.group == 0 || f.group == 2) && one_value(&f.expr))
 }
 
 /// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
@@ -1150,7 +1209,7 @@ impl Session {
             copies_as_given: Cell::new(true),
             row_subscribers: Cell::new(row_subscribers),
             beyond_cells: Cell::new(false),
-            given: RefCell::new(Vec::new()),
+            given: RefCell::default(),
         });
         // A subscriber outside Microsoft's apps on a row the SB cells do not measure: the row keeps main's answer from
         // its start, also in that subscriber's own Validate.
