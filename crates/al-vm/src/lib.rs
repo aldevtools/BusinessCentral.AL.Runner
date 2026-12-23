@@ -1006,6 +1006,9 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
+    /// The sequences whose calls in a later codeunit pass through assumption `later-codeunit-sequences`: those of the
+    /// baseline the session started from and those `later_read_step_fate` answered (`Baseline::later_codeunit_sequences`).
+    pub(crate) later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1688,6 +1691,7 @@ impl Session {
             company_built: false,
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             demo_written: Default::default(),
             gl_setup_written: false,
             setup_caption_read_early: false,

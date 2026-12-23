@@ -1,0 +1,31 @@
+# key	entry
+NS M1::A_Seed	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS M1::B_Act	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS M1::C_Later	ASSUMED later-codeunit-sequences,test-codeunit-onrun-rows (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS N1::A_Seed	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS N1::B_Act	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS N1::C_Later	ASSUMED test-codeunit-onrun-rows (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS N2::A_Seed	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS N2::B_Act	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS N2::C_Later	ASSUMED later-codeunit-sequences,test-codeunit-onrun-rows (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS N3::A_Seed	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS N3::B_Act	ASSUMED test-codeunit-onrun-rows (the test itself does not change: main flagged it only as a link before the refused C_Later)
+NS N3::C_Later	ASSUMED later-codeunit-sequences,test-codeunit-onrun-rows (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS O2::C_Later	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS O3::A_Seed	PINNED corpus:"LT Y56 R1 Restarts" the test itself does not change: main flagged it only as a link before the codeunit's refused C_Later, which now runs
+NS O3::B_Act	PINNED corpus:"LT Y56 R1 Restarts" the test itself does not change: main flagged it only as a link before the codeunit's refused C_Later, which now runs
+NS O3::C_Later	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS O4::A_Seed	PINNED corpus:"LT Y56 R1 Restarts" the test itself does not change: main flagged it only as a link before the codeunit's refused C_Later, which now runs
+NS O4::B_Act	PINNED corpus:"LT Y56 R1 Restarts" the test itself does not change: main flagged it only as a link before the codeunit's refused C_Later, which now runs
+NS O4::C_Later	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_MA	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_MB	PINNED corpus:"LT Y56 R2 Reads" a sequence no step touched: main refused this reader only because of another sequence of the chain
+NS Z Reader::R_MC	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_N1	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_N2	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_N3	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_O1	PINNED corpus:"LT Y56 R2 Reads" a sequence no step touched: main refused this reader only because of another sequence of the chain
+NS Z Reader::R_O2	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_O3	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_O4	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current and the cells of the entry)
+NS Z Reader::R_U1	PINNED corpus:"LT Y56 R2 Reads" a sequence no step touched: main refused this reader only because of another sequence of the chain
