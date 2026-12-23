@@ -465,7 +465,6 @@ impl Session {
                 }
                 Op::CharAt { d, a, b } => self.op_char_at(f, d, a, b, nl)?,
                 Op::BlobFieldRead { r, read } => self.op_blob_field_read(f, r, read)?,
-                Op::CrmIntoVariant { i } => self.crm_into_variant_op(&f.locals[i as usize])?,
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
                     if ops::compare(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Equal {
@@ -538,7 +537,7 @@ impl Session {
     }
 
     /// `asserterror`: runs the body `pc..stop`; returns where the code goes on. Its end without an error passes
-    /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
+    /// `pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
     fn op_assert(
@@ -548,19 +547,21 @@ impl Session {
         pc: usize,
         stop: usize,
         from: u16,
-        lone: bool,
+        lone: LoneBody,
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_open_now();
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
-        let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
+        let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());
+        let outer = std::mem::replace(&mut self.lone_assert, lone_write);
+        let pending_before = self.tx.open.deferred_insert.is_some();
         let body = self.run_range::<true>(chunk, f, pc, stop);
         self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
-                self.refuse_pending_at_assert_end()?;
+                self.pending_at_assert_end(lone == LoneBody::Insert, pending_before)?;
                 Err(Signal::Error(Box::new(al_builtins::native::AlError {
                     message: "An error was expected inside an ASSERTERROR statement.".into(),
                     code: "AssertError".into(),
@@ -1037,11 +1038,6 @@ impl Session {
         }
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
-        }
-        for &i in &site.crm_into_variant {
-            if let Some(Value::Record(rec)) = values.get(usize::from(i)) {
-                self.handover_connection_check(rec)?;
-            }
         }
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
         let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;

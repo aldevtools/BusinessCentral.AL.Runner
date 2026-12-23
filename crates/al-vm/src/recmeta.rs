@@ -638,7 +638,7 @@ impl Session {
             | RecordOp::HasLinks
             | RecordOp::CopyLinks => self.record_links(method, rec, t, args),
             RecordOp::TableName => Ok(Value::Text(t.name.clone().into())),
-            RecordOp::TableCaption => self.caption_checked(t).map(|c| Value::Text(c.into())),
+            RecordOp::TableCaption => self.table_caption_value(t),
             RecordOp::FieldName => Ok(Value::Text(t.fields[arg_pos(args, 0)?].name.clone().into())),
             RecordOp::FieldCaption => self
                 .field_caption_checked(t, arg_pos(args, 0)?, Some(rec))
@@ -1089,7 +1089,8 @@ impl Session {
 
     /// The checks every record meta method makes first (`record_meta_op`, `record_ref_copy`).
     fn meta_op_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
-        self.connection_check(rec)?;
+        self.method_connection_check(rec, method)?;
+        self.other_record_connection_check(method, args)?;
         self.crm_method_check(t, rec, method, args)
     }
 
@@ -1112,6 +1113,9 @@ impl Session {
             Some(v) => ops::truthy(v)?,
             None => false,
         };
+        // Before the ShareTable error (Copy_RecTemp_SrcFresh_NoConn_ShareTrue of corpus PR 2581, and for a RecordRef
+        // Copy_RefTemp_FromFresh_NoConn_ShareTrue of corpus PR 2590).
+        self.open_crm_record(src)?;
         if Rc::ptr_eq(src, rec) {
             return Ok(Value::Null);
         }
@@ -1599,6 +1603,7 @@ impl Session {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("TransferFields from {}", args.first().describe()));
         };
+        self.open_crm_record(src)?;
         let init_pk = match args.get(1) {
             Some(v) => ops::truthy(v)?,
             None => true,
@@ -2885,6 +2890,14 @@ pub(crate) enum ExprCaption {
     /// A text with no comma, or with an area that is not a number: the caption is the text as it is
     /// (`Session::expression_plain_caption`).
     Plain,
+}
+
+impl Session {
+    /// The `TableCaption` value: the caption the measured own-app extension reader gives.
+    fn table_caption_value(&self, t: &TableDef) -> Result<Value, Signal> {
+        self.caption_checked(t, crate::translations::CaptionReader::TableCaption)
+            .map(|c| Value::Text(c.into()))
+    }
 }
 
 /// The reading of a CaptionClass expression's result `class`.

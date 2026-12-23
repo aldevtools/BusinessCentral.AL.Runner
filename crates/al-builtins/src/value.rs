@@ -693,6 +693,9 @@ pub struct RecordState {
     /// The table is `TableType = CRM`: any use needs a registered table connection
     /// (corpus:"Probe Crm No Connection").
     pub crm: bool,
+    /// The record of a CRM table was used with its connection, or is a copy of one that was: moving it and writing its fields need no
+    /// connection any more (al-vm `crm.rs`).
+    pub crm_opened: bool,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
     pub filters: crate::filter_set::FilterSet,
@@ -1843,17 +1846,37 @@ pub enum HeaderKind {
     Default,
 }
 
+/// One header name of a [`HeaderBag`], with its values in order.
+#[derive(Debug, Clone)]
+pub struct Header {
+    pub name: String,
+    pub values: Vec<String>,
+    /// Some value was added as `SecretText`, which makes the name secret as a whole: only `ContainsSecret`,
+    /// `GetSecretValues` and `Keys` see it (`http::headers`).
+    pub secret: bool,
+    /// Some value was added as text.
+    pub plain: bool,
+    /// The reads of this entry that rest on http-secret-header-names because of the content write that made it.
+    pub unpinned: UnpinnedReads,
+}
+
+/// See [`Header::unpinned`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum UnpinnedReads {
+    #[default]
+    None,
+    /// `WriteFrom(SecretText)` set it: every read but `Contains`, which corpus:"LT P97 Content Secret" pins.
+    Values,
+    /// `WriteFrom(InStream)` left a secret entry standing: every read.
+    All,
+}
+
 /// The headers of a request, response, content or client: names with the casing they were first added with,
-/// each with its values in order. Secret values (added as `SecretText`) are kept apart.
+/// in first-add order, plain and secret ones in one list.
 #[derive(Debug, Default)]
 pub struct HeaderBag {
     pub kind: HeaderKind,
-    pub items: Vec<(String, Vec<String>)>,
-    pub secret: Vec<(String, Vec<String>)>,
-    /// The headers of a content written from a SecretText: they list one header that is not the Content-Type, which no test
-    /// names (corpus:"LT P97 Content Secret"/Secret_Content_Headers `keys` 1, `has_type` No). Reading
-    /// the list, or a header other than the Content-Type, is refused.
-    pub unnamed_secret_header: bool,
+    pub items: Vec<Header>,
     /// `HttpRequestMessage.SetCookie` wrote the `Cookie` header of these request headers (http::request_cookies).
     pub set_cookies: bool,
     /// Something other than the measured calls changed this collection: Add of a text value, TryAddWithoutValidation,
@@ -1862,6 +1885,24 @@ pub struct HeaderBag {
     /// `HttpHeaders.Contains('')` is measured only on collections without it (`http::headers::contains_empty_measured`).
     /// Nothing clears it: a collection keeps it while it lives.
     pub edited: bool,
+}
+
+impl Header {
+    /// An entry whose values were all added as text, or all as SecretText.
+    pub fn new(name: String, values: Vec<String>, secret: bool) -> Header {
+        Header {
+            name,
+            values,
+            secret,
+            plain: !secret,
+            unpinned: UnpinnedReads::None,
+        }
+    }
+
+    /// The `Content-Type` a fresh or cleared content holds.
+    pub fn default_content_type() -> Header {
+        Header::new("Content-Type".into(), vec!["text/plain; charset=utf-8".into()], false)
+    }
 }
 
 /// The headers of an `HttpContent`, request, response or client, shared with every `HttpHeaders` handed out.
@@ -1946,10 +1987,7 @@ pub struct HttpContentState {
 impl Default for HttpContentState {
     fn default() -> Self {
         let headers = new_header_list(HeaderKind::Content);
-        headers
-            .borrow_mut()
-            .items
-            .push(("Content-Type".into(), vec!["text/plain; charset=utf-8".into()]));
+        headers.borrow_mut().items.push(Header::default_content_type());
         HttpContentState {
             data: Vec::new(),
             headers,
@@ -2041,14 +2079,23 @@ pub struct TestHttpRequestState {
     pub request_type: Value,
 }
 
+/// How a request no handler answered ends (`http::failed_connection`, `http::blocked`).
+#[derive(Debug, Clone)]
+pub struct FailedRequest {
+    /// The approval prompt was answered with a block.
+    pub blocked: bool,
+    pub message: String,
+    pub code: String,
+    /// `GetLastErrorText(true)` of the error is measured: it is the text.
+    pub measured_text: bool,
+}
+
 /// What a `TestHttpResponseMessage` holds: what a `[HttpClientHandler]` answers.
 #[derive(Debug, Clone)]
 pub struct TestHttpResponseState {
-    /// The request went out for real (no handler answered it) and failed before any connection
-    /// (`http::failure_without_connection`): the response reads status 0 and keeps nothing of the handler's.
-    pub request_failed: bool,
-    /// The error a failed request leaves as the last error (text, code) when the call's result is used.
-    pub failure: Option<(String, String)>,
+    /// No handler answered the request and it failed or was blocked (`http::answer_failed`): the response keeps nothing
+    /// of the handler's.
+    pub failed: Option<FailedRequest>,
     pub status: i32,
     pub reason: String,
     /// The handler set `ReasonPhrase`; when it did not, BC gives the reason phrase of the status.
@@ -2371,10 +2418,11 @@ pub enum LibraryValue {
     /// An InStream: a snapshot being read.
     InStream(crate::stream::InState),
     /// An OutStream: appends to a Blob buffer. The third part is what the VM kept when the stream was opened on a Blob field
-    /// of a temporary record ([`crate::stream::OutOpen`]). The last part is the buffer's
+    /// of a temporary record ([`crate::stream::OutOpen`]). The fourth is the buffer's
     /// [`crate::stream::BlobBuf::content_edits`] right after the `Blob.CreateOutStream` that made this stream (`None` for a
     /// stream made otherwise): every OutStream of one Blob shares its buffer, so this tells them apart (al-vm
-    /// `zip_blob_writes`).
+    /// `zip_blob_writes`). A `File.CreateOutStream` stores the file's stream generation there instead
+    /// ([`crate::stream::BlobBuf::file_streams`]).
     OutStream(
         crate::stream::BlobRef,
         crate::stream::Encoding,
