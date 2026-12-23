@@ -50,8 +50,15 @@ codeunit 77152 "NB RH Subscriber"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB RH Place", 'OnRaisedIsolated', '', false, false)]
     local procedure OnRaisedIsolated()
     var
+        Row: Record "NB RH Row";
         Place: Codeunit "NB RH Place";
     begin
+        if Place.Get() = 'try modify' then begin
+            Row.Get(1);
+            Row.Note := 'changed';
+            Row.Modify();
+            exit;
+        end;
         Place.Write(2);
         if Place.Get() = 'isolatedfail' then
             Error('after the write');
@@ -119,6 +126,12 @@ report 77158 "NB RH Snapshot Report"
     TransactionType = Snapshot;
     dataset { dataitem(Loop; "NB RH Row") { DataItemTableView = where(Id = const(1)); } }
     requestpage { layout { area(Content) { } } }
+}
+page 77159 "NB RH Card"
+{
+    PageType = Card;
+    SourceTable = "NB RH Row";
+    layout { area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } } }
 }
 codeunit 77156 "NB RH Tests"
 {
@@ -244,7 +257,20 @@ codeunit 77156 "NB RH Tests"
     [Test] [HandlerFunctions('PageOk')] [TransactionModel(TransactionModel::AutoRollback)]
     procedure Rollback_Page() begin WritesUnderAutoRollback(true); end;
 
+    // The other handlers the handler reaches (corpus PR 2514, N1 to N6).
+    [Test] [HandlerFunctions('PageOk,SendWrites')] procedure Run_Notification() begin At('send', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,SendWrites')] procedure Page_Notification() begin At('send', true, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,LinkWrites')] procedure Run_Hyperlink() begin At('hyperlink', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,SendOnly,RecallWrites')] procedure Run_Recall() begin At('recall', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,ModalWrites')] procedure Run_ModalPage() begin At('modal page', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,PageWrites')] procedure Run_Page() begin At('page', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_PlainTryIsolated() begin At('plain try', false, ':12'); end;
+
     // Last: a runner that refuses one of these marks every test after it.
+    // An isolated event inside a TryFunction of the handler (corpus PR 2514, T1 to T4): the try refuses the write, the event swallows the error.
+    [Test] [HandlerFunctions('PageOk')] procedure Run_TryIsolated() begin TryIsolated('try insert', false, 'INSERT'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Page_TryIsolated() begin TryIsolated('try insert', true, 'INSERT'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_TryIsolatedModify() begin TryIsolated('try modify', false, 'MODIFY'); end;
     // The code the handler itself reads: Place holds it after the run.
     [Test] [HandlerFunctions('PageOk,MessageWrites')]
     procedure Run_MessageCode()
@@ -271,6 +297,47 @@ codeunit 77156 "NB RH Tests"
         Row.Get(2);
     end;
 
+    local procedure TryIsolated(NewPlace: Text; RequestPageOnly: Boolean; Method: Text)
+    var
+        Row: Record "NB RH Row";
+        Place: Codeunit "NB RH Place";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        Place.Set(NewPlace);
+        Call(RequestPageOnly);
+        if Place.Get() <> 'TryFunctionWrite:Call to the function ''' + Method + ''' is not allowed inside the call to ''PageOk'' when it is used as a TryFunction.' then
+            Error(Place.Get());
+        Row.FindFirst();
+        if (Row.Count() <> 1) or (Row.Note <> '') then
+            Error('%1 rows, %2', Row.Count(), Row.Note);
+    end;
+
+    // The TryFunctionWrite error names the caller of this procedure.
+    local procedure UseTry()
+    begin
+        ClearLastError();
+        if TryRaise() then;
+    end;
+
+    [TryFunction]
+    local procedure TryRaise() var Place: Codeunit "NB RH Place"; begin Place.RaiseIsolated(); end;
+
+    [SendNotificationHandler]
+    procedure SendWrites(var Sent: Notification): Boolean var Place: Codeunit "NB RH Place"; begin Place.Write(2); exit(true); end;
+    [SendNotificationHandler]
+    procedure SendOnly(var Sent: Notification): Boolean begin exit(true); end;
+    [RecallNotificationHandler]
+    procedure RecallWrites(var Sent: Notification): Boolean var Place: Codeunit "NB RH Place"; begin Place.Write(2); exit(true); end;
+    [HyperlinkHandler]
+    procedure LinkWrites(Url: Text[1024]) var Place: Codeunit "NB RH Place"; begin Place.Write(2); end;
+    [ModalPageHandler]
+    procedure ModalWrites(var Card: TestPage "NB RH Card") var Place: Codeunit "NB RH Place"; begin Place.Write(2); Card.OK().Invoke(); end;
+    [PageHandler]
+    procedure PageWrites(var Card: TestPage "NB RH Card") var Place: Codeunit "NB RH Place"; begin Place.Write(2); end;
+
     [TryFunction]
     local procedure TryWrite()
     var
@@ -293,11 +360,12 @@ codeunit 77156 "NB RH Tests"
     procedure SnapshotRaises(var Page: TestRequestPage "NB RH Snapshot Report") var Place: Codeunit "NB RH Place"; begin Place.Set('isolated'); Place.RaiseIsolated(); Page.OK().Invoke(); end;
 
     [RequestPageHandler]
-    procedure PageOk(var Page: TestRequestPage "NB RH Report")
+    procedure PageOk(var RequestPage: TestRequestPage "NB RH Report")
     var
         Row: Record "NB RH Row";
         TempRow: Record "NB RH Row" temporary;
         RowRef: RecordRef;
+        Sent: Notification;
         Place: Codeunit "NB RH Place";
     begin
         case Place.Get() of
@@ -314,6 +382,26 @@ codeunit 77156 "NB RH Tests"
                 Place.Raise();
             'isolated', 'isolatedfail':
                 Place.RaiseIsolated();
+            'try insert', 'try modify':
+                begin
+                    UseTry();
+                    Place.Set(GetLastErrorCode() + ':' + GetLastErrorText());
+                end;
+            'plain try':
+                TryRaise();
+            'send', 'recall':
+                begin
+                    Sent.Message('m');
+                    Sent.Send();
+                    if Place.Get() = 'recall' then
+                        Sent.Recall();
+                end;
+            'hyperlink':
+                Hyperlink('https://example.com');
+            'modal page':
+                Page.RunModal(Page::"NB RH Card");
+            'page':
+                Page.Run(Page::"NB RH Card");
             'recordref':
                 begin
                     RowRef.Open(Database::"NB RH Row");
@@ -353,8 +441,8 @@ codeunit 77156 "NB RH Tests"
             'report':
                 Report.Run(Report::"NB RH Inner");
             'validate':
-                Page.Entry.SetValue('x');
+                RequestPage.Entry.SetValue('x');
         end;
-        Page.OK().Invoke();
+        RequestPage.OK().Invoke();
     end;
 }

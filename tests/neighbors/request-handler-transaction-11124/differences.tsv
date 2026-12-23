@@ -22,3 +22,12 @@ NB RH Tests::Run_StrMenu	ASSUMED request-page-handler-no-transaction (corpus PR 
 NB RH Tests::Run_MessageCode	ASSUMED request-page-handler-no-transaction (corpus PR 2504 B5)
 NB RH Tests::Run_Update	ASSUMED request-page-handler-no-transaction (corpus PR 2504 E1)
 NB RH Tests::Try_Insert	PINNED corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk
+NB RH Tests::Run_TryIsolated	ASSUMED request-page-handler-no-transaction (corpus PR 2514 T1)
+NB RH Tests::Page_TryIsolated	ASSUMED request-page-handler-no-transaction (corpus PR 2514 T2)
+NB RH Tests::Run_TryIsolatedModify	ASSUMED request-page-handler-no-transaction (corpus PR 2514 T3)
+NB RH Tests::Run_Notification	ASSUMED request-page-handler-no-transaction (corpus PR 2514 N1)
+NB RH Tests::Page_Notification	ASSUMED request-page-handler-no-transaction (corpus PR 2514 N2)
+NB RH Tests::Run_Hyperlink	ASSUMED request-page-handler-no-transaction (corpus PR 2514 N3)
+NB RH Tests::Run_Recall	ASSUMED request-page-handler-no-transaction (corpus PR 2514 N4)
+NB RH Tests::Run_ModalPage	ASSUMED request-page-handler-no-transaction (corpus PR 2514 N5)
+NB RH Tests::Run_Page	ASSUMED request-page-handler-no-transaction (corpus PR 2514 N6)
