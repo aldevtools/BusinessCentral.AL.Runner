@@ -34,43 +34,6 @@ codeunit 78622 "MI Writes"
     end;
 }
 
-codeunit 78623 "MI Session"
-{
-    trigger OnRun()
-    var
-        W: Codeunit "MI Writes";
-    begin
-        W.Add('SES-KEPT');
-        Commit();
-        W.Add('SES-GONE');
-        W.FailedRead();
-        W.Add('SES-AFTER');
-    end;
-}
-
-codeunit 78624 "MI Session Tests"
-{
-    Subtype = Test;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Session_EndsAsWithAnError()
-    var
-        W: Codeunit "MI Writes";
-        Id: Integer;
-    begin
-        ClearLastError();
-        if not StartSession(Id, Codeunit::"MI Session") then
-            Error('not started');
-        if GetLastErrorText() <> '' then
-            Error('last error %1', GetLastErrorText());
-        if not W.Has('SES-KEPT') then
-            Error('the committed row is gone');
-        if W.Has('SES-GONE') or W.Has('SES-AFTER') then
-            Error('an uncommitted row stayed');
-    end;
-}
-
 codeunit 78625 "MI Worker"
 {
     trigger OnRun()

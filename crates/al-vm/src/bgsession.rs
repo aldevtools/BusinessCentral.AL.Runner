@@ -130,6 +130,7 @@ impl Session {
             return refuse("a start while the starting session holds an uncommitted write or a lock");
         }
         let mut plain_record = false;
+        let no_record = record.is_none();
         let record = match record {
             None => None,
             Some(Value::Record(rc)) => {
@@ -270,9 +271,15 @@ impl Session {
         }
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
-            Ok(Value::Boolean(false)) if self.failed_session_served(&session_error, timeout_ms, plain_record) => Ok(id),
+            Ok(Value::Boolean(false))
+                if self.failed_session_served(&session_error, timeout_ms, plain_record, no_record) =>
+            {
+                Ok(id)
+            }
             // An error no AL code catches ends the session as any other: the run did not trap it, so it is the signal.
-            Err(Signal::Uncatchable(e)) if self.failed_session_served(&e, timeout_ms, plain_record) => Ok(id),
+            Err(Signal::Uncatchable(e)) if self.failed_session_served(&e, timeout_ms, plain_record, no_record) => {
+                Ok(id)
+            }
             Ok(_) => refuse("an error in the new session"),
             Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
@@ -281,27 +288,30 @@ impl Session {
 
     /// Whether the session that failed with `e` is one whose end BC measured: whatever it wrote since its last Commit is
     /// rolled back (`codeunit_run` did that: the rollback of a failed run) and what it committed stays; the starting session
-    /// sees no error. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
+    /// sees no error. `no_record` is a call that hands no Record over. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below; a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
+    /// error of the kinds below (with no Record, for the `ModuleInfo` read's error only); a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
     /// show to depend on the writes before it) keeps main's answer.
-    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
+    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool, no_record: bool) -> bool {
         use al_builtins::native::ExceptionKind as K;
         // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
         // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
         // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
         // The .NET exception of a `ModuleInfo` read ([`al_builtins::moduleinfo::is_not_found_read`]) by the StartSession
-        // cells of its assumption, without and with a Commit before the read.
-        let measured_error = al_builtins::moduleinfo::is_not_found_read(e) || match e.exception {
-            K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
-            K::Unknown => e.code == "DB:RecordExists",
-            _ => false,
-        };
-        let shape = timeout_ms.is_none() && plain_record && measured_error && !self.background_unmeasured;
+        // cells of its assumption, without and with a Commit before the read, with no Record and with a Record handed over.
+        let not_found_read = al_builtins::moduleinfo::is_not_found_read(e);
+        let measured_error = not_found_read
+            || match e.exception {
+                K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
+                K::Unknown => e.code == "DB:RecordExists",
+                _ => false,
+            };
+        let measured_record = plain_record || (no_record && not_found_read);
+        let shape = timeout_ms.is_none() && measured_record && measured_error && !self.background_unmeasured;
         let target = self.engine.target.as_ref();
         let served = shape
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));

@@ -1,0 +1,2 @@
+# key	entry
+MI Session Tests::Session_EndsAsWithAnError	ASSUMED module-info-read-after-failed-lookup,failed-session-rolls-back (corpus PR 1945, 2618)
