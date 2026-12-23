@@ -20,11 +20,14 @@ pub(super) enum WalkParts {
     /// A top-level List host whose ListPart showed no row and landed in a cell of a host with the page triggers of probe 1378, at
     /// a GoToRecord that is the test's first call since the open (`Session::passed_row_cell`).
     TriggerCellList,
+    /// The logging cells' cards at a GoToRecord onto the second host row, where the host stands already
+    /// (`part_kept_view.rs` `goto_again_reads_parts`): their part follows each row the walk passes.
+    GoToRecordAgain,
 }
 
 impl Session {
     /// Whether the parts of `st` read again at each row the walk passes, and in which shape (see the module).
-    pub(super) fn walk_reads_parts(&self, st: &St) -> Option<WalkParts> {
+    pub(super) fn walk_reads_parts(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<Option<WalkParts>, Signal> {
         let document = {
             let object = st.borrow().object as usize;
             self.engine.object_facts[object].page_type == Some(al_ir::PageType::Document)
@@ -32,9 +35,14 @@ impl Session {
             && st.borrow().host.is_none()
             && !st.borrow().parts.is_empty();
         if document {
-            return Some(WalkParts::DocumentHost);
+            return Ok(Some(WalkParts::DocumentHost));
         }
-        self.trigger_cell_walk(st).then_some(WalkParts::TriggerCellList)
+        if self.trigger_cell_walk(st) {
+            return Ok(Some(WalkParts::TriggerCellList));
+        }
+        Ok(self
+            .goto_again_reads_parts(st, stood_on, want)?
+            .then_some(WalkParts::GoToRecordAgain))
     }
 
     /// The walk of `st` passes a row whose lines its parts do not show: in the shape `walk`, they read their rows there. On the
@@ -42,7 +50,7 @@ impl Session {
     /// reads nothing, as before. Sets `walk_synced_parts` when the parts read.
     pub(super) fn sync_parts_passed(&mut self, st: &St, walk: Option<WalkParts>) -> Result<(), Signal> {
         let synced = match walk {
-            Some(WalkParts::DocumentHost) => self.sync_parts(st).map(|()| true)?,
+            Some(WalkParts::DocumentHost | WalkParts::GoToRecordAgain) => self.sync_parts(st).map(|()| true)?,
             Some(WalkParts::TriggerCellList) => {
                 self.during_host_move(HostMove::passing(PageMethod::GoToRecord), |s| {
                     let cell = s.passed_row_cell(st)?;

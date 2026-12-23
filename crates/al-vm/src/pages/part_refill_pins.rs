@@ -813,6 +813,13 @@ const CELLS: &[Cell] = &[
     },
 ];
 
+impl Cell {
+    /// The Round Card over its Round part: its OnAfterGetRecord counts its calls and refills with that count.
+    pub(super) fn is_round_card(&self) -> bool {
+        self.host == ROUND_CARD_HOST && self.part == ROUND_CARD_PART
+    }
+}
+
 impl Session {
     /// The cell of `CELLS` host `host`, part `part`, their tables, the table the calculation reads (when the cell has one) and
     /// every procedure their code calls (and the procedures those call: the Card cells' `Refill` calls `AddLine`) read as, the

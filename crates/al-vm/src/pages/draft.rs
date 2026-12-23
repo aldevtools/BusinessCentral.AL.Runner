@@ -822,6 +822,10 @@ impl Session {
                 st.part_call_saving || st.close.saving
             };
             let from_trigger = saving && self.stored_row(&rec)?.is_some();
+            if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger && self.refill_drops_renamed_row(st)? {
+                st.borrow_mut().dirty = false;
+                return Ok(None);
+            }
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",

@@ -43,6 +43,7 @@
 //! `refuse_row_access_on_part_left_by_its_view` (by `first_part_access`, which every test call on a
 //! part passes), `note_part_rows_read_by_test_filter`, `end_test_filter_steps_elsewhere`.
 
+use super::part_kept_view_pins::PartCells;
 use super::part_refill_pins::{Cell, MeasuredWrite};
 use super::pinned_shape::TestCall;
 use super::*;
@@ -123,6 +124,37 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the save of part `st`'s row, which the test renamed by typing into "Line No.", is one the logging cells measure:
+    /// it runs at the host's field, whose OnValidate refills the part and deletes every row, so whether BC writes the renamed
+    /// row shows nowhere (corpus:"PG PRC Tests"/SetTwice_LogPlainCard_PartWriteFirst_LogsSecondRefill,
+    /// corpus:"PG PRC Tests"/SetTwice_LogCard_PartWriteFirst_LogsSecondRefill,
+    /// corpus:"PG PRC Tests"/GoToRecord_LogCard_PartWriteFirst_RefillOnI1_LogsKeptView).
+    pub(super) fn refill_drops_renamed_row(&self, st: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let typed_line_no = matches!(st.borrow().test_writes.as_slice(), [w]
+            if page_of(&engine, st).controls[w.control].name.eq_ignore_ascii_case("Line No."));
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let Some(host) = host.filter(|_| typed_line_no) else {
+            return Ok(false);
+        };
+        let Some(TestCall::Write(control)) = Self::running_host_call(st) else {
+            return Ok(false);
+        };
+        let at_field = page_of(&engine, &host)
+            .controls
+            .get(control)
+            .is_some_and(|c| c.name.eq_ignore_ascii_case("RequiredQty"));
+        if !(at_field && Self::trapped_route(&host)) {
+            return Ok(false);
+        }
+        let idx = host.borrow().parts.iter().find(|(_, c)| Rc::ptr_eq(c, st)).map(|(i, _)| *i);
+        Ok(idx.is_some_and(|idx| {
+            [PartCells::LogCard, PartCells::LogPlainCard]
+                .into_iter()
+                .any(|cells| self.part_cell_pages(&host, idx, st, cells))
+        }))
+    }
+
     /// The test's writes on part `st` since it opened are those of one test of `cell` (`Cell::writes`): none, or the one
     /// `SetValue` the cell measured, on the single row held when the part's own `CurrPage.Update` was asked. Any other write, on
     /// another row, of another control or value, or a second one, keeps the refusal.
@@ -179,6 +211,7 @@ impl Session {
         s.refresh.set_update_left_view(None);
         s.left_view_test_filter = TestFilterReread::Off;
         s.left_view_asked_by = asked_by;
+        s.left_view_row_held = false;
         drop(s);
         let (held, short) = {
             let s = st.borrow();
@@ -203,6 +236,7 @@ impl Session {
                 .zip(&held)
                 .all(|(row, key)| Self::same_key(&table.primary_key(row), key));
         if !same {
+            st.borrow_mut().left_view_row_held = true;
             st.borrow_mut().refresh.set_update_left_view(Some(held));
         }
         Ok(())
@@ -214,12 +248,17 @@ impl Session {
     /// test's own `Filter.SetFilter`) keeps main's answer. Kept too: the calls `reads_no_row` lists, and after the test's own
     /// filter the calls `measured_step_after_test_filter` admits.
     pub(super) fn refuse_row_access_on_part_left_by_its_view(
-        &self,
+        &mut self,
         st: &St,
         m: PageMethod,
         target: Option<&ControlTarget>,
         field_read: bool,
     ) -> Result<(), Signal> {
+        if !field_read {
+            st.borrow_mut().left_view_row_held = false;
+        } else if self.read_right_after_host_step(st, target)? {
+            return Ok(());
+        }
         let waits = {
             let s = st.borrow();
             s.refresh.asked_by_update()
@@ -392,7 +431,11 @@ impl Session {
                     .any(|(n, how)| *how == m && n.eq_ignore_ascii_case(&c.name))
                     && (step != Step::Filtered || cell.read_without_move)
             }
-            _ => field_read && step == Step::First && named(cell.value_reads, c),
+            _ => {
+                field_read
+                    && (step == Step::First || (step == Step::Filtered && self.reads_at_each_step(st, cell)))
+                    && named(cell.value_reads, c)
+            }
         });
         let on = |step| Some(TestFilterReread::On { cell, step });
         match (step, m, target) {
@@ -403,6 +446,57 @@ impl Session {
             (Step::Next, PageMethod::Previous, None) if cell.next_previous => on(Step::Previous),
             _ => None,
         }
+    }
+
+    /// Whether the test opened the host of part `st` as the cells that read the row at each step did: OpenEdit, the host's
+    /// action or a GoToRecord having asked the part's Update, over `cell`, the Round Card's (corpus:"LT PFU Tests"/CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst,
+    /// corpus:"LT PFG Round GoTo Tests"/OpenEdit_RoundCardGoToRecordReadAtEachStep_RowRefreshed).
+    fn reads_at_each_step(&self, st: &St, cell: &Cell) -> bool {
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let step = matches!(st.borrow().left_view_asked_by, HostStep::Action | HostStep::GoToRecord);
+        step && cell.is_round_card() && host.is_some_and(|h| h.borrow().test_open_edit())
+    }
+
+    /// A Value read of part `st` right after the host step, before any other call on the part, in a cell of
+    /// `reads_at_each_step`: the part shows the row it held, read again, so its Rec goes to it, also where the step's refresh
+    /// read the rows from the top. The held rows are the one row the test's filter left, and the test wrote nothing.
+    fn read_right_after_host_step(&mut self, st: &St, target: Option<&ControlTarget>) -> Result<bool, Signal> {
+        let Some(&ControlTarget::Control(idx)) = target else {
+            return Ok(false);
+        };
+        let (host, held) = {
+            let s = st.borrow();
+            if !s.left_view_row_held {
+                return Ok(false);
+            }
+            let host = s.host.as_ref().and_then(|(h, _)| h.upgrade());
+            (host, s.refresh.update_left_view().cloned())
+        };
+        let (Some(host), Some([held])) = (host, held.as_deref()) else {
+            return Ok(false);
+        };
+        let Some(cell) = self.refill_cell(&host, st) else {
+            return Ok(false);
+        };
+        let name = page_of(&self.engine(), st).controls[idx].name.clone();
+        let filtered = matches!(st.borrow().test_filters.as_slice(), [f] if f.field == cell.filter_field);
+        if !(filtered
+            && self.reads_at_each_step(st, cell)
+            && cell.value_reads.iter().any(|n| n.eq_ignore_ascii_case(&name))
+            && self.writes_measured(st, cell))
+        {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let used = self.ret_used;
+        let rows = self.view_rows(&rec, usize::MAX);
+        self.ret_used = used;
+        let Some(row) = rows?.into_iter().find(|r| Self::same_key(&table.primary_key(r), held)) else {
+            return Ok(false);
+        };
+        rec.borrow_mut().fields = row.into();
+        Ok(true)
     }
 
     /// The calls that answer without the part's current row: `Filter` and its `GetFilter` and `SetFilter`, `CurrentKey` and

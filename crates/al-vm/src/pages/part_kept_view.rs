@@ -354,6 +354,45 @@ impl Session {
         }
     }
 
+    /// Whether the walk of a GoToRecord of `host` to the row `want`, where it stands already, is one the probe measured: the
+    /// second row of the host's view, on the trapped route, over the card or the logging card with OnAfterGetCurrRecord and
+    /// its temporary part, line for line, after the part kept a view. BC then reads the first row's OnAfterGetRecord once
+    /// more, and the part follows each row (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`
+    /// `again:AGR(I1);RF(I1)[g4=I2,...];AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];...`,
+    /// `GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow`). Every other stayed move keeps main's path.
+    pub(super) fn goto_again_reads_parts(&mut self, host: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
+        let child = {
+            let h = host.borrow();
+            match h.parts.as_slice() {
+                [(idx, child)] if h.format_procedure_goto && h.hidden_parts.is_empty() => Some((*idx, child.clone())),
+                _ => None,
+            }
+        };
+        let Some((idx, child)) = child else {
+            return Ok(false);
+        };
+        if !(Self::trapped_route(host) && self.declares(host, "onaftergetcurrrecord")) {
+            return Ok(false);
+        }
+        let cell = {
+            let kept = &child.borrow().part_kept_view;
+            kept.kept().is_some()
+                && ((kept.untouched() && self.part_cell_pages(host, idx, &child, PartCells::PlainCard))
+                    || (kept.untouched_since_open_but_early_writes()
+                        && self.part_cell_pages(host, idx, &child, PartCells::LogCard)))
+        };
+        if !cell {
+            return Ok(false);
+        }
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let used = self.ret_used;
+        let rows = self.view_rows(&rec, 2);
+        self.ret_used = used;
+        Ok(Self::same_key(stood_on, want)
+            && matches!(rows?.as_slice(), [_, second] if Self::same_key(&table.primary_key(second), want)))
+    }
+
     /// Whether the move of a host whose part kept no view, only the one it opened with, is one the logging cells measure:
     /// GoToRecord onto another row of the logging card with OnAfterGetCurrRecord, on the trapped route, the part untouched
     /// since it opened (`GoToRecord_LogCard_NoRefillOnI1_ThenSetOnI2_LogsOpenView` `set:VAL(I2);RF(I2)[g4=I2,g0=]`). Every other such
@@ -382,7 +421,7 @@ impl Session {
     }
 
     /// `measured_route` by Run of a trapped variable after SetTableView and SetRecord only: the route of the logging cells.
-    fn trapped_route(host: &St) -> bool {
+    pub(super) fn trapped_route(host: &St) -> bool {
         Self::measured_route(host) && host.borrow().trapped_run_after_view_and_record()
     }
 
