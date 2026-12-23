@@ -920,23 +920,23 @@ impl Session {
             return false;
         };
         e.filters.iter().all(|f| {
-                t.fields.get(f.field).is_some_and(|d| {
-                    matches!(
-                        d.ty,
-                        RtType::Integer
-                            | RtType::BigInteger
-                            | RtType::Decimal
-                            | RtType::Date
-                            | RtType::Time
-                            | RtType::DateTime
-                            | RtType::Boolean
-                            | RtType::Option(_)
-                            | RtType::Enum(_)
-                            | RtType::Text(_)
-                            | RtType::Code(_)
-                            | RtType::Guid
-                    )
-                })
+            t.fields.get(f.field).is_some_and(|d| {
+                matches!(
+                    d.ty,
+                    RtType::Integer
+                        | RtType::BigInteger
+                        | RtType::Decimal
+                        | RtType::Date
+                        | RtType::Time
+                        | RtType::DateTime
+                        | RtType::Boolean
+                        | RtType::Option(_)
+                        | RtType::Enum(_)
+                        | RtType::Text(_)
+                        | RtType::Code(_)
+                        | RtType::Guid
+                )
+            })
         })
     }
 
