@@ -125,7 +125,10 @@ fn stored_record_var(v: Option<&Value>) -> bool {
 /// The record argument of `GetUrl`: a Record or an open RecordRef.
 fn record_arg(s: &crate::Session, v: Option<&Value>) -> Result<Rec, Signal> {
     match v {
-        Some(Value::Record(r)) => Ok(r.clone()),
+        Some(Value::Record(r)) => {
+            s.note_session_company_handed(r);
+            Ok(r.clone())
+        }
         Some(Value::Library(_, l)) => match &*l.borrow() {
             LibraryValue::RecordRef(r) => {
                 s.by_value_view_handed(r, || "GetUrl with a RecordRef".into())?;

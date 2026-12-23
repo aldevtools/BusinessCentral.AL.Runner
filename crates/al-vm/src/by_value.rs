@@ -2,9 +2,6 @@
 //! StartSession or a Variant, becomes. Entry: `Session::record_by_value`.
 
 use crate::{Session, records};
-use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::Signal;
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
@@ -18,91 +15,6 @@ impl Session {
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
         Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// A by-value parameter copy stands in the session company, also where the caller's record stands in another one
-    /// after ChangeCompany (assumption `by-value-session-company`): `bound` is what `call_inner` bound to a by-value
-    /// parameter, `param` its declared type: a record or an array of records. It has the view of a fresh record (no filters, the primary key
-    /// ascending, no marks), and a field the caller did not load is loaded with the default of its type. Exceptions: `Codeunit.Run` hands the record itself and no parameter, and a subscriber's
-    /// copy (`subscriber`) has its own rule, `subscriber_view`. A copy of a caller in the session company is not touched,
-    /// and neither is a record that stands elsewhere without an AL `ChangeCompany`.
-    /// A `Variant` parameter is not touched either: what was measured of it (`RecordRef.GetTable`) drops the company anyway.
-    /// The assumption is recorded where the move can be seen ([`Session::note_session_company_use`]), not at the hand-off:
-    /// field reads answer the same in either company. A partial buffer is the exception, its unloaded fields read other
-    /// values from here on.
-    pub(crate) fn by_value_session_company(
-        &mut self,
-        bound: &Value,
-        param: &RtType,
-        subscriber: bool,
-    ) -> Result<(), Signal> {
-        if subscriber {
-            return Ok(());
-        }
-        match (bound, param) {
-            (Value::Record(rc), RtType::Record(..)) => self.copy_into_session_company(rc),
-            (Value::Array(a), RtType::Array(_, e)) if matches!(**e, RtType::Record(..)) => {
-                a.borrow().iter().try_for_each(|v| match v {
-                    Value::Record(rc) => self.copy_into_session_company(rc),
-                    _ => Ok(()),
-                })
-            }
-            _ => Ok(()),
-        }
-    }
-
-    fn copy_into_session_company(&mut self, copy: &Rc<RefCell<RecordState>>) -> Result<(), Signal> {
-        // Only AL's ChangeCompany was measured. A record the platform itself puts in another company (company copy) keeps it.
-        let changed = {
-            let c = copy.borrow();
-            c.company.is_some() && c.change_company_called
-        };
-        if !changed {
-            return Ok(());
-        }
-        let partial = copy.borrow().load.partial;
-        if partial {
-            let table = self.table(copy)?;
-            crate::partial::default_unloaded_fields(&table, &mut copy.borrow_mut());
-        }
-        let mut st = copy.borrow_mut();
-        st.company = None;
-        st.change_company_called = false;
-        records::primary_view(&mut st);
-        if partial {
-            assume(Assumption::ByValueSessionCompany);
-        } else {
-            st.moved_to_session_company = true;
-        }
-        Ok(())
-    }
-
-    /// Records `by-value-session-company` when the record method `method` on `rec` can see that a copy moved into the
-    /// session company: every method but those that answer from the field values and the table's names alone, on such a
-    /// copy, and one that takes the view or the links of such a copy given as its argument.
-    pub(crate) fn note_session_company_use(&self, method: RecordOp, rec: &Rc<RefCell<RecordState>>, args: &[Value]) {
-        use RecordOp::*;
-        let own = rec.borrow().moved_to_session_company
-            && !matches!(
-                method,
-                FieldNo
-                    | FieldName
-                    | FieldCaption
-                    | FieldActive
-                    | FieldError
-                    | TestField
-                    | TableName
-                    | TableCaption
-                    | IsTemporary
-                    | RecordId
-                    | Init
-                    | TransferFields
-            );
-        let source = matches!(method, Copy | CopyFilters | CopyLinks)
-            && matches!(args.first(), Some(Value::Record(s)) if s.borrow().moved_to_session_company);
-        if own || source {
-            assume(Assumption::ByValueSessionCompany);
-        }
     }
 
     /// A record passed by value is a copy (ADR-010), of an xRec of a running call with Rec's view now (`pull_xrec_view`). A

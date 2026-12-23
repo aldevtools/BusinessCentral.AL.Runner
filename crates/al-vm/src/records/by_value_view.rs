@@ -79,8 +79,10 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 mod fresh_call;
+mod fresh_copy;
 mod hand_on;
 mod ref_source;
+pub(crate) use fresh_copy::fresh_copy;
 pub(crate) use ref_source::RefStep;
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy whose view [`Session::by_value_view`] does not decide.
@@ -1581,6 +1583,7 @@ impl Session {
             && from_codeunit
             && measured_state(&s)
             && matches!(callee_kind, ObjKind::Codeunit | ObjKind::Report);
+        let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
         let mut c = copy.borrow_mut();
         if auto_calc_dropped {
             c.auto_calc.clear();
@@ -1621,10 +1624,7 @@ impl Session {
                 c.view_assumptions = [Assumption::ByValueReportProcedure].into();
             }
             None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
-                primary_view(&mut c);
-                if load_dropped {
-                    c.load.list.replace(None);
-                }
+                fresh_copy(&mut c);
                 // Every step of the chain: the view's and, with a load request, the loaded state's.
                 c.view_assumptions = load_read
                     .then_some(Assumption::ByValueLoadFieldsAfterRead)
@@ -1636,6 +1636,10 @@ impl Session {
             // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
             // (record/filters/ByValueRecordView.al:1378 `ByValue_ReportProcedure_FromCodeunit_SecondaryKeyNoFilter`).
             None if measured != Some(Evidence::Pinned) && callee_kind != ObjKind::Report && plain_view && no_filter => {
+            }
+            None if session_caller => {
+                fresh_copy(&mut c);
+                c.view_assumptions = [Assumption::ByValueSessionCompany].into();
             }
             None => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             // A FlowField key with a filter, another order or marks: no cell has it (each cell of PwFlowFieldKeyRule.al and of
@@ -1783,6 +1787,11 @@ impl Session {
                 .collect();
             return Value::Record(Rc::new(RefCell::new(st)));
         }
+        if unmarked && self.temporary_marked_fresh(call.callee, call.dispatch == Dispatch::Direct, &st) {
+            fresh_copy(&mut st);
+            st.view_assumptions = [Assumption::ByValueSessionCompany].into();
+            return Value::Record(Rc::new(RefCell::new(st)));
+        }
         match (shape, call.dispatch) {
             (true, Dispatch::Direct) => {
                 st.filters.clear();
@@ -1924,6 +1933,7 @@ impl Session {
     pub(crate) fn by_value_view_into_ref(&self, rec: &Rec) {
         self.pull_xrec_view(rec);
         serve_event_reads(rec);
+        self.note_session_company_handed(rec);
         self.mark_view_assumptions(&rec.borrow().view_assumptions);
     }
 
