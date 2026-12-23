@@ -69,7 +69,81 @@ impl Session {
         }
     }
 
-    /// The empty-record runs of the open of page `st`; `Ok(true)` when the open's row run ran too (`caption_state_free_pin`).
+    /// The cell of the probe of runner PR 11326 (280 cells, one page per type and 25 count pages) the open of page `st` belongs to,
+    /// by page type, way to open it and place of a part. `None`: no cell (a Page variable's run, a PageHandler, a RunModal with a
+    /// record, a nested part, a ListPart in the FactBoxes area, PromptDialog, HeadlinePart, any other page type).
+    pub(super) fn caption_open_cell(&self, st: &St) -> Option<CaptionOpenCell> {
+        use al_ir::PageType::{
+            Card, ConfirmationDialog, Document, List, ListPlus, NavigatePage, Other, StandardDialog, Worksheet,
+        };
+        let engine = self.engine();
+        let page_type = |st: &St| engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let own = page_type(st)?;
+        let is = |t: &al_ir::PageType, kind: &str| matches!(t, Other(o) if o == kind);
+        let s = st.borrow();
+        let Some((host, idx)) = &s.host else {
+            let way = OpenWay::of(&s)?;
+            let (base, modal) = match own {
+                Card | Document | ListPlus => (6, 2),
+                StandardDialog | NavigatePage => (5, 2),
+                ConfirmationDialog if way == OpenWay::Modal => (5, 2),
+                List | Worksheet => (5, 1),
+                _ if is(&own, "listpart") => (5, 1),
+                _ if is(&own, "cardpart") => (5, 2),
+                _ => return None,
+            };
+            // OpenNew of a StandardDialog and a NavigatePage shows a row: its row run is not built.
+            let counted = way != OpenWay::New || !matches!(own, StandardDialog | NavigatePage);
+            let (shown, row) = match way {
+                OpenWay::EditOrView | OpenWay::New => (0, 1),
+                OpenWay::Run => (1, 1),
+                OpenWay::RunWithRecord => (0, 2),
+                OpenWay::Modal => (modal, 1),
+            };
+            return Some(CaptionOpenCell {
+                base,
+                shown,
+                row,
+                counted,
+            });
+        };
+        let host = host.upgrade()?;
+        let (of, way) = (page_type(&host)?, OpenWay::of(&host.borrow())?);
+        let factbox = page_of(&engine, &host).controls[*idx].factbox;
+        let measured = match of {
+            Card | Document if !factbox => is(&own, "cardpart") || is(&own, "listpart"),
+            Card | Document | List if factbox => is(&own, "cardpart"),
+            ListPlus => !factbox && (is(&own, "cardpart") || is(&own, "listpart")),
+            _ => way == OpenWay::EditOrView && is(&of, "rolecenter") && (is(&own, "cardpart") || is(&own, "listpart")),
+        };
+        // A part of a page opened for a new record runs them more often (31 for two parts): not built.
+        measured.then_some(CaptionOpenCell {
+            base: if factbox { 5 } else { 6 },
+            shown: 0,
+            row: 1,
+            counted: way != OpenWay::New,
+        })
+    }
+
+    /// How often the open of page `st` runs the CaptionClass expressions (assumption `page-open-caption-class-empty-record-count`):
+    /// `CaptionOpenCell::base` times with an empty record and once more per field control, a variable's too; one that says
+    /// `Visible = false` does not count.
+    fn caption_open_runs(&self, st: &St) -> Option<CaptionOpenRuns> {
+        let cell = self.caption_open_cell(st).filter(|cell| cell.counted)?;
+        let engine = self.engine();
+        let controls = page_of(&engine, st).controls.iter();
+        Some(CaptionOpenRuns {
+            empty: cell.base
+                + controls
+                    .filter(|c| c.kind == ir::ControlKind::Field && !hidden(c))
+                    .count(),
+            shown: cell.shown,
+            row: cell.row,
+        })
+    }
+
+    /// The empty-record runs of the open of page `st`; how many times the open's row run is still to do (0 when it ran too,
+    /// `caption_state_free_pin`).
     /// How many times: writer SX pinned it for a Card or a List opened with OpenView or OpenEdit over a table with one CaptionClass
     /// expression field (Card 8, List 7) or two with the same expression (Card 18, List 16 in all; corpus
     /// corpus:"LT SX CaptionClass Count"/SX_CardOne_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_CardTwo_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_ListOne_OpenEdit, corpus:"LT SX CaptionClass Count"/SX_ListTwo_OpenEdit
@@ -81,22 +155,60 @@ impl Session {
         t: &al_data::TableDef,
         exprs: &[(usize, String)],
         empty: &Rec,
-    ) -> Result<bool, Signal> {
+    ) -> Result<usize, Signal> {
         if self.run_caption_open_state_free(st, t, exprs, empty)? {
-            return Ok(true);
+            return Ok(0);
         }
-        match self.caption_empty_runs_pinned(st, exprs) {
-            Some(runs) => {
-                for _ in 0..runs {
-                    self.caption_open_pass(st, exprs, |this, pos, expr| {
-                        this.field_caption_class_value(t, pos, Some(empty), expr)
-                    })?;
-                }
-            }
+        let measured = self.caption_open_runs(st);
+        let pinned = self.caption_empty_runs_pinned(st, exprs);
+        // Without a cell and without a pin: 20 runs, as the corpus saw on one Card (`run_caption_empty_unpinned`).
+        let runs = measured.unwrap_or(CaptionOpenRuns {
+            empty: pinned.unwrap_or(20),
+            shown: 0,
+            row: 1,
+        });
+        // The count has a reader only through what an expression leaves behind: an expression that leaves nothing runs without the
+        // mark (a dialog or an Error with a text refuses below when a run raises it, and a Record write the walk let through when
+        // the expression's own routine runs it).
+        let pin_holds = pinned == Some(runs.empty) && runs.shown == 0 && runs.row == 1;
+        if !pin_holds && self.caption_class_leaves_effect(t, exprs) {
+            al_builtins::assumptions::assume(
+                al_builtins::assumptions::Assumption::PageOpenCaptionClassEmptyRecordCount,
+            );
+        }
+        if pinned.is_some() {
+            self.run_caption_passes(st, exprs, &runs, |this, pos, expr| {
+                this.field_caption_class_value(t, pos, Some(empty), expr)
+            })?;
+        } else {
             // The open's row run and those of later moves refuse a dialog too (`PageState::caption_dialogs_refused`).
-            None => self.run_caption_empty_unpinned(st, t, exprs, empty)?,
+            self.run_caption_empty_unpinned(st, t, exprs, empty, &runs)?;
         }
-        Ok(false)
+        Ok(runs.row)
+    }
+
+    /// The passes of `runs` over the expressions `exprs` with an empty record, then those over the shown ones.
+    fn run_caption_passes(
+        &mut self,
+        st: &St,
+        exprs: &[(usize, String)],
+        runs: &CaptionOpenRuns,
+        run: impl Fn(&mut Self, usize, &str) -> Result<String, Signal>,
+    ) -> Result<(), Signal> {
+        for _ in 0..runs.empty {
+            self.caption_open_pass(st, exprs, &run)?;
+        }
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        let on_control = |pos: usize| {
+            (controls.iter()).any(|c| matches!(c.binding, ir::Binding::Field(p) if p == pos) && !hidden(c))
+        };
+        for _ in 0..runs.shown {
+            for (pos, expr) in exprs.iter().filter(|(pos, _)| on_control(*pos)) {
+                run(self, *pos, expr)?;
+            }
+        }
+        Ok(())
     }
 
     /// Runs `f` with `dialogs` in force for the dialogs and errors the CaptionClass runs inside it raise
@@ -310,6 +422,7 @@ impl Session {
         t: &al_data::TableDef,
         exprs: &[(usize, String)],
         empty: &Rec,
+        runs: &CaptionOpenRuns,
     ) -> Result<(), Signal> {
         if let Some(why) = self.caption_class_lasting_effect(t, exprs) {
             return unsupported(why);
@@ -319,34 +432,15 @@ impl Session {
                 return unsupported(why);
             }
         }
-        // The count has a reader only through what an expression leaves behind: a write it keeps (`effects::Effect::Kept`).
-        // Expressions that leave nothing run without the mark (a dialog or an Error with a text refuses below when a run raises
-        // it, and a Record write the walk let through when the expression's own routine runs it).
-        if self.caption_class_keeps_effect(t, exprs) {
-            al_builtins::assumptions::assume(
-                al_builtins::assumptions::Assumption::PageOpenCaptionClassEmptyRecordCount,
-            );
-        }
         {
             let mut s = st.borrow_mut();
             s.caption_dialogs_refused = true;
             s.caption_writes_checked = true;
         }
-        // A Card runs them 6 times and once more for each of its field controls (probe of runner PR 11326: 2 controls, 8; the
-        // same rule gives the pinned 8, 9 and 11 of the Cards with 2, 3 and 5 controls and the 20 of the one with 14).
-        let runs = {
-            let engine = self.engine();
-            let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-            let controls = (page_of(&engine, st).controls.iter()).filter(|c| c.kind == ir::ControlKind::Field);
-            if card { 6 + controls.count() } else { 20 }
-        };
         self.with_caption_dialogs(CaptionDialogs::Refused, |this| {
-            for _ in 0..runs {
-                this.caption_open_pass(st, exprs, |this, pos, expr| {
-                    this.field_caption_class_value_write_checked(t, pos, empty, expr)
-                })?;
-            }
-            Ok(())
+            this.run_caption_passes(st, exprs, runs, |this, pos, expr| {
+                this.field_caption_class_value_write_checked(t, pos, empty, expr)
+            })
         })
     }
 
@@ -412,8 +506,8 @@ impl Session {
             })
     }
 
-    /// Whether the CaptionClass expression of a field of `t` in `exprs` can leave a kept write behind (`effects::Effect::Kept`).
-    fn caption_class_keeps_effect(&self, t: &al_data::TableDef, exprs: &[(usize, String)]) -> bool {
+    /// Whether the CaptionClass expression of a field of `t` in `exprs` can leave something behind (`Engine::lasting_effect`).
+    fn caption_class_leaves_effect(&self, t: &al_data::TableDef, exprs: &[(usize, String)]) -> bool {
         let Some(table) = self.engine.program.objects[t.object as usize].table.as_ref() else {
             return true;
         };
@@ -422,12 +516,7 @@ impl Session {
                 .fields
                 .get(*pos)
                 .and_then(|f| f.caption_class)
-                .is_none_or(|(object, routine)| {
-                    matches!(
-                        self.engine.lasting_effect(object, routine),
-                        Some(crate::effects::Effect::Kept(_))
-                    )
-                })
+                .is_none_or(|(object, routine)| self.engine.lasting_effect(object, routine).is_some())
         })
     }
 
@@ -507,6 +596,69 @@ impl Session {
         st.borrow_mut().field_captions_row = Some(rec.borrow().fields.to_vec());
         Ok(())
     }
+}
+
+/// What the probe of runner PR 11326 measured at the open of a page (`Session::caption_open_cell`).
+pub(super) struct CaptionOpenCell {
+    /// Empty-record runs of every expression on a page without a field control.
+    base: usize,
+    /// `CaptionOpenRuns::shown`.
+    shown: usize,
+    /// `CaptionOpenRuns::row`.
+    row: usize,
+    /// The counts are built; else only the translations at the open.
+    counted: bool,
+}
+
+/// How often a page open runs the CaptionClass expressions of its source table's fields (`Session::caption_open_runs`).
+struct CaptionOpenRuns {
+    /// Runs of every expression with an empty record.
+    empty: usize,
+    /// More such runs of each expression whose field a control shows.
+    shown: usize,
+    /// Runs of the shown expressions with the open's row.
+    row: usize,
+}
+
+/// The ways to open a page the probe of runner PR 11326 has cells for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpenWay {
+    /// The test's own OpenEdit or OpenView.
+    EditOrView,
+    /// The test's own OpenNew.
+    New,
+    /// `Page.Run(Id)` caught by `TestPage.Trap`.
+    Run,
+    /// `Page.Run(Id, Rec)` caught by `TestPage.Trap`.
+    RunWithRecord,
+    /// `Page.RunModal(Id)`, called as a statement, answered by a ModalPageHandler.
+    Modal,
+}
+
+impl OpenWay {
+    fn of(s: &PageState) -> Option<Self> {
+        use super::page_run_close::PageRunCall::{StaticWithRecord, StaticWithoutRecord};
+        if s.test_open_edit() || s.test_open_view() {
+            Some(Self::EditOrView)
+        } else if s.test_open_new() {
+            Some(Self::New)
+        } else if s.static_modal_without_record() && !s.lookup {
+            Some(Self::Modal)
+        } else if s.caught_by_trap && !s.modal && s.host.is_none() {
+            match s.trapped_run? {
+                StaticWithoutRecord => Some(Self::Run),
+                StaticWithRecord => Some(Self::RunWithRecord),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether control `c` says the literal `Visible = false`.
+fn hidden(c: &ir::Control) -> bool {
+    super::part_field_gate::literal_false(c.prop("visible"))
 }
 
 /// Which dialogs and errors the CaptionClass runs in progress may raise (`Session::caption_dialog_refusal`).

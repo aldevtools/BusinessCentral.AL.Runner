@@ -123,9 +123,8 @@ impl Session {
             let Value::Record(empty) = self.default_value(&RtType::Record(t.object, false)) else {
                 return unsupported("an empty record of the page's source table");
             };
-            if self.run_caption_open_empty_runs(st, &t, &exprs, &empty)? {
-                return Ok(());
-            }
+            let row_runs = self.run_caption_open_empty_runs(st, &t, &exprs, &empty)?;
+            return self.fill_field_captions_with_row(st, &t, &exprs, row_runs);
         } else {
             // The other rows the open reads and a Next() run no expression, and Caption() keeps the open's value
             // (QdCaptionClassAreas.al:591-630 QF_List_OpenView `rest=20@3;23@3;24@3;`, `next_calls = id0>0=No fields0= rest=`,
