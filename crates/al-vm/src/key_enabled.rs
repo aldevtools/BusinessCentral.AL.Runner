@@ -12,6 +12,7 @@ use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
 use crate::Session;
+use crate::refs::{int_arg, key_fields};
 
 type Rec = std::rc::Rc<std::cell::RefCell<al_builtins::value::RecordState>>;
 
@@ -19,7 +20,7 @@ type Rec = std::rc::Rc<std::cell::RefCell<al_builtins::value::RecordState>>;
 pub(crate) enum KeyUse<'a> {
     /// `KeyRef.Active()` (`refs.rs`, `keyref_op`).
     Active,
-    /// `RecordRef.CurrentKeyIndex(i)` and `RecordRef.CurrentKeyIndex()` (`refs.rs`, `recordref_op`).
+    /// `RecordRef.CurrentKeyIndex(i)` and `RecordRef.CurrentKeyIndex()` (`recordref_current_key_index`).
     CurrentKeyIndex,
     /// The unique check of a write that stores `row`. `direct`: the write is the Insert or Modify statement of AL code on a
     /// Record variable, without the trigger (`Insert()`, `Modify()`, its result used or not): the form corpus PR 2226 writes.
@@ -105,8 +106,9 @@ impl Session {
     /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: -1 when it is disabled, else its
     /// position among the keys `KeyIndex` counts (from 1) when the key declared right after it is not Removed, and its Key
     /// table `No.` when a Removed key follows it or when it is the last key of a table without a SystemId key
-    /// (corpus-pr2486:"LT KRN Removed Key Index"/DeclaredKeyIsSelectedAndReadByItsKeyIndex; assumption
-    /// removed-key-current-key-index for the other places of the Removed keys). Without a Removed key before it the two
+    /// (corpus-pr2486:"LT KRN Removed Key Index"/DeclaredKeyIsSelectedAndReadByItsKeyIndex,
+    /// corpus-pr2551:"LT RKN Key Numbers"/Stored_Mid; assumption removed-key-current-key-index for every read that is not
+    /// the position). Without a Removed key before it the two
     /// numbers are the same.
     pub(crate) fn current_key_number(&self, bt: &TableDef, rec: &Rec, k: usize) -> i32 {
         if self.current_key_disabled(bt, rec, k) {
@@ -114,10 +116,13 @@ impl Session {
         }
         let position = k as i32 + 1;
         let number = self.key_table_number(bt, k) as i32;
-        let last_of_all = k + 1 == bt.keys.len() && self.system_key(bt).is_none();
         let removed_next = self.removed_keys(bt).iter().any(|r| r.before as usize == k + 1);
+        let last_of_all = k + 1 == bt.keys.len() && self.system_key(bt).is_none();
         if number == position || !(removed_next || last_of_all) {
             return position;
+        }
+        if !removed_next {
+            self.mark_no_system_key(bt, k as i64 + 2);
         }
         assume(Assumption::RemovedKeyCurrentKeyIndex);
         number
@@ -126,14 +131,20 @@ impl Session {
     /// The fields of the hidden SystemId key that follows the declared keys of `bt`. A table with `TableType = Temporary`
     /// has none (runner issue 11191, assumption temporary-table-no-systemid-key): `KeyCount` and `KeyIndex` end at the
     /// declared keys, `CurrentKeyIndex` cannot select it and reads -1 after `SetCurrentKey(SystemId)`, and the Key virtual
-    /// table has no `$systemId` row (corpus-pr2486:"LT RKR Removed Key Rows"/RemovedKeyOfATemporaryTable_HasARow).
+    /// table has no `$systemId` row (corpus-pr2486:"LT RKR Removed Key Rows"/RemovedKeyOfATemporaryTable_HasARow). A
+    /// caller whose answer differs for that reason marks it (`mark_no_system_key`).
     pub(crate) fn system_key(&self, bt: &TableDef) -> Option<Vec<usize>> {
-        let fields = crate::refs::key_fields(bt, bt.keys.len())?;
-        if self.engine.object_facts[bt.object as usize].temporary() {
+        let temporary = self.engine.object_facts[bt.object as usize].temporary();
+        key_fields(bt, bt.keys.len()).filter(|_| !temporary)
+    }
+
+    /// Marks temporary-table-no-systemid-key when an answer reaches key number `i` of `bt` (from 1) and that number would be
+    /// the SystemId key on a table of another `TableType`. Every other number reads the same with and without the rule.
+    pub(crate) fn mark_no_system_key(&self, bt: &TableDef, i: i64) {
+        let past_declared = i == bt.keys.len() as i64 + 1;
+        if past_declared && self.engine.object_facts[bt.object as usize].temporary() {
             assume(Assumption::TemporaryTableNoSystemidKey);
-            return None;
         }
-        Some(fields)
     }
 
     /// The keys `KeyCount` counts: the declared ones and the SystemId key (`system_key`).
@@ -161,9 +172,47 @@ impl Session {
         object.table.as_ref().map_or(&[], |t| &t.removed_keys)
     }
 
-    /// What `RecordRef.CurrentKeyIndex()` reads while the hidden SystemId key is current: its Key table `No.`
-    /// (assumption removed-key-current-key-index).
-    pub(crate) fn current_system_key_number(&self, bt: &TableDef) -> i32 {
+    /// `RecordRef.CurrentKeyIndex([i])`: corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
+    /// declaration order and the hidden SystemId key is last; an index outside them raises
+    /// DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
+    pub(crate) fn recordref_current_key_index(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
+        let bt = self.base_table(t);
+        let base = bt.keys.len();
+        if let Some(v) = args.first() {
+            let i = int_arg(std::slice::from_ref(v), 0)?;
+            self.mark_no_system_key(&bt, i);
+            let count = self.key_count(&bt) as i64;
+            if i < 1 || i > count || self.current_key_disabled(&bt, rec, (i - 1) as usize) {
+                return Err(self.current_key_index_error(&bt, &t.name, i, count));
+            }
+            let mut r = rec.borrow_mut();
+            if (i as usize) <= base {
+                r.key = i as usize - 1;
+                r.adhoc = None;
+            } else {
+                let fields = self.system_key(&bt).expect("a counted key");
+                r.key = base;
+                r.adhoc = Some((base, fields));
+            }
+            return Ok(Value::Integer(i as i32));
+        }
+        let r = rec.borrow();
+        Ok(Value::Integer(match &r.adhoc {
+            _ if r.key < base => self.current_key_number(&bt, rec, r.key),
+            Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
+                self.current_system_key_number(&bt)
+            }
+            _ => -1,
+        }))
+    }
+
+    /// What `RecordRef.CurrentKeyIndex()` reads while the SystemId fields are the current key: the SystemId key's Key table
+    /// `No.` (assumption removed-key-current-key-index), -1 on a table that has no such key (`system_key`).
+    fn current_system_key_number(&self, bt: &TableDef) -> i32 {
+        if self.system_key(bt).is_none() {
+            self.mark_no_system_key(bt, bt.keys.len() as i64 + 1);
+            return -1;
+        }
         let number = self.key_table_number(bt, bt.keys.len());
         if number != bt.keys.len() as i64 + 1 {
             assume(Assumption::RemovedKeyCurrentKeyIndex);

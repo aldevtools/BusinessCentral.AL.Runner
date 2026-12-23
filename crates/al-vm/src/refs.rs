@@ -89,7 +89,7 @@ fn al_error(message: String) -> Signal {
     }))
 }
 
-fn int_arg(args: &[Value], i: usize) -> Result<i64, Signal> {
+pub(crate) fn int_arg(args: &[Value], i: usize) -> Result<i64, Signal> {
     match args.get(i) {
         Some(Value::Integer(n)) => Ok(i64::from(*n)),
         Some(Value::BigInteger(n)) => Ok(*n),
@@ -239,7 +239,7 @@ impl Session {
         }
     }
 
-    fn base_table(&self, t: &TableDef) -> std::sync::Arc<TableDef> {
+    pub(crate) fn base_table(&self, t: &TableDef) -> std::sync::Arc<TableDef> {
         self.engine.tables[t.object as usize]
             .clone()
             .expect("a record's table has a schema")
@@ -1591,49 +1591,21 @@ impl Session {
                     }
                 }
             }
-            "KeyCount" => Ok(Value::Integer(self.key_count(&self.base_table(&t)) as i32)),
-            "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
-            // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
-            // declaration order and the hidden SystemId key is last; an index outside them raises
-            // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
-            "CurrentKeyIndex" => {
+            "KeyCount" => {
                 let bt = self.base_table(&t);
-                let base = bt.keys.len();
-                if let Some(v) = args.first() {
-                    let i = int_arg(std::slice::from_ref(v), 0)?;
-                    let count = self.key_count(&bt) as i64;
-                    if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
-                        return Err(self.current_key_index_error(&bt, &t.name, i, count));
-                    }
-                    let mut r = rec.borrow_mut();
-                    if (i as usize) <= base {
-                        r.key = i as usize - 1;
-                        r.adhoc = None;
-                    } else {
-                        let fields = self.system_key(&bt).expect("a counted key");
-                        r.key = base;
-                        r.adhoc = Some((base, fields));
-                    }
-                    return Ok(Value::Integer(i as i32));
-                }
-                let r = rec.borrow();
-                Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
-                    Some((_, f)) if r.key == base && self.system_key(&bt).as_ref() == Some(f) => {
-                        self.current_system_key_number(&bt)
-                    }
-                    _ => -1,
-                }))
+                self.mark_no_system_key(&bt, bt.keys.len() as i64 + 1);
+                Ok(Value::Integer(self.key_count(&bt) as i32))
             }
+            "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
+            "CurrentKeyIndex" => self.recordref_current_key_index(&rec, &t, args),
             "KeyIndex" => {
                 let i = int_arg(args, 0)?;
                 if self.key_order_assumed(&self.base_table(&t)) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableExtensionKeyOrder);
                 }
-                match usize::try_from(i - 1)
-                    .ok()
-                    .filter(|k| *k < self.key_count(&self.base_table(&t)))
-                {
+                let bt = self.base_table(&t);
+                self.mark_no_system_key(&bt, i);
+                match usize::try_from(i - 1).ok().filter(|k| *k < self.key_count(&bt)) {
                     Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
                     // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
                     // assumption `last-error-flag-runtime-errors`. A table with a `Removed` key (its own or an

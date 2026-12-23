@@ -867,8 +867,13 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 false => row,
             });
         }
-        // A table with `TableType = Temporary` has no SystemId key (`Session::system_key`).
+        // A table with `TableType = Temporary` has no SystemId key (`Session::system_key`). The last declared key's row
+        // carries the mark, and so does a scan of the table's rows that asks for a column the missing row would answer.
         if engine.object_facts[i].temporary() {
+            if let Some(last) = out.last_mut().filter(|row| row.assumed.is_none()) {
+                last.assumed = Some(Assumption::TemporaryTableNoSystemidKey);
+                last.assumed_cols = [2, 4, 7, 13].map(|n| pos(t, n)).to_vec();
+            }
             continue;
         }
         // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
