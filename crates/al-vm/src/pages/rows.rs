@@ -990,8 +990,8 @@ impl Session {
     /// (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
     /// above; corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart). A step back that reaches a window of rows
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
-    /// `open` ends `N:-1=-1;R:R1010`), not for a part (assumption list-open-full-window-rows-before, corpus PR 1823
-    /// WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows). Moves on the rows it then holds: `held_above.rs`.
+    /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
+    /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
     fn read_rows_before_the_first(
         &mut self,
         st: &St,
@@ -1030,11 +1030,6 @@ impl Session {
             // The refill's step back stops there after a short first window too (PartRefillFromHostVariable.al
             // RunModal_LengthTwoOnDayHundredOf120_FewRowsAfterFullWindowBefore: 10 rows, then 20 back, `...;R61;`).
             if (full || refill) && is_a_load(before.len()) {
-                if st.borrow().host.is_some() && !refill {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore,
-                    );
-                }
                 stopped = true;
                 break;
             }

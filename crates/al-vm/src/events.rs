@@ -1057,6 +1057,19 @@ impl Registry {
             || self.missing.keys().any(|(o, _)| *o == object)
     }
 
+    /// Whether every subscriber of object `object` listens to one of the events in `names` (lower case) and satisfies `ok`,
+    /// and none is missing.
+    pub fn only_subscribed_to(&self, object: usize, names: &[&str], ok: impl Fn(&Subscriber) -> bool) -> bool {
+        !self.missing.keys().any(|(o, _)| *o == object)
+            && self
+                .subscribers
+                .iter()
+                .filter(|((o, _), _)| *o == object)
+                .all(|((_, e), v)| {
+                    v.is_empty() || (names.contains(&e.to_ascii_lowercase().as_str()) && v.iter().all(&ok))
+                })
+    }
+
     /// The subscriber codeunits (object indexes) of the events of object `object` when every subscriber is a compiled one
     /// that declares `EventSubscriberInstance = Manual`; `None` when any other subscriber listens.
     pub fn manual_subscribers_of(&self, object: usize) -> Option<Vec<usize>> {
