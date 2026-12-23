@@ -1,5 +1,5 @@
 //! The compile errors of interface lists and implementations (`alcodes/interface_extends.rs`). Each shape is a
-//! neighbor row of `tests/neighbors/interface-multi-extends*`; the refused ones cannot sit in a neighbor app, because
+//! neighbor row of `interface-multi-extends*` of runner PR 9874; the refused ones cannot sit in a neighbor app, because
 //! a compile error fails the whole app. The corpus cases are on corpus pull request 1786, for the shapes of
 //! interface lists (and 0050, 0322, 0323 and 1768 for AL0582).
 

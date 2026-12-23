@@ -614,9 +614,24 @@ fn field_ref_calc_field_calculates_a_flow_field() {
 }
 
 #[test]
-fn field_ref_calc_field_of_a_stored_field_is_refused() {
+fn field_ref_calc_field_of_a_normal_field_raises_the_calc_fields_error() {
+    // corpus-pr2462:"LT EXS Raise Sites" CalcFieldsNormal_AssertError `fieldref_calcfield` (a Decimal field): the CalcFields
+    // error with code DB:Ok, through assumption `last-error-flag-runtime-errors`.
     let r = run(
         "procedure F(): Text var RR: RecordRef; begin RR.Open(50900); RR.Field(2).CalcField(); exit(''); end;",
+        "F",
+    );
+    assert!(
+        matches!(&r, Err(Signal::Error(e)) if e.code == "DB:Ok"
+            && e.message == "The The Amount field in the The Table table must be a FlowField."),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn field_ref_calc_field_of_an_unmeasured_field_type_is_refused() {
+    let r = run(
+        "procedure F(): Text var RR: RecordRef; begin RR.Open(50900); RR.Field(7).CalcField(); exit(''); end;",
         "F",
     );
     assert!(

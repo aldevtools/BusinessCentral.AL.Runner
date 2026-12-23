@@ -47,6 +47,15 @@ impl NsScopes {
         })
     }
 
+    /// The pairs of a manager that never opened a scope and removed nothing: every declaration lives in the base scope.
+    /// `None` for any other state, so a caller that measured only base-scope bindings does not serve a scoped one.
+    pub(super) fn base_scope_pairs(&self) -> Option<Vec<(String, String)>> {
+        if self.scope != 0 || self.decls.iter().any(|d| d.uri.is_none()) {
+            return None;
+        }
+        self.pairs().ok()
+    }
+
     /// The (prefix, namespace) pairs in force, oldest first (an XPath takes the last pair of a prefix).
     pub(super) fn pairs(&self) -> Result<Vec<(String, String)>, Signal> {
         let mut out = Vec::new();

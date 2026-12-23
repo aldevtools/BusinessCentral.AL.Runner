@@ -12,7 +12,7 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The facts the measured cells have (corpus PR 2319 `handler-error-query-close/LTQCPReports.Report.al` and the neighbor
-    /// cells of `tests/neighbors/8194-reqpage-queryclose`, each read by equality): a processing-only report started by the
+    /// cells of `8194-reqpage-queryclose` of runner PR 10885, each read by equality): a processing-only report started by the
     /// static `Report.Run(Id)`, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
     /// data items (a dataset of one Integer data item), at least one field, no extension and no SaveValues, on a report no event subscriber listens to; the page is not
     /// the one of a RunRequestPage; the session language is 1033 (the veto text is measured in 1033 and 1031 only); and
