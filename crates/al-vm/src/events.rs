@@ -1117,10 +1117,15 @@ impl Registry {
     }
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
+        self.is_heard(object, event, |_| true)
+    }
+
+    /// [`Registry::is_subscribed`], counting a `Manual` subscriber only while `bound` says an instance of its codeunit is.
+    pub fn is_heard(&self, object: usize, event: &str, bound: impl Fn(usize) -> bool) -> bool {
         self.note_assumed_event(object, event);
         self.subscribers
             .get(&(object, event.to_string()))
-            .is_some_and(|v| !v.is_empty())
+            .is_some_and(|v| v.iter().any(|s| !s.manual || bound(s.object)))
             || self.missing.contains_key(&(object, event.to_string()))
     }
 

@@ -553,14 +553,23 @@ impl crate::Session {
                 "an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure (assumption var-option-heard-publisher)",
             ));
         };
-        assume(Assumption::VarOptionHeardPublisher);
+        let of_memberless = memberless(d);
+        let members = match option_members(&self.place_type(p, f)) {
+            Some(has) if of_memberless => has.len(),
+            _ => d.len(),
+        };
+        assume(if of_memberless {
+            Assumption::VarOptionHeardMemberlessPublisher
+        } else {
+            Assumption::VarOptionHeardPublisher
+        });
         if page {
             assume(Assumption::VarOptionHeardPagePublisher);
         }
         Ok(HeardArg {
             i,
             handed: *handed,
-            members: d.len(),
+            members,
             any_number,
         })
     }
@@ -581,8 +590,11 @@ impl crate::Session {
         let options = (0..r.params)
             .filter(|&j| r.by_var.get(j) == Some(&true) && option_members(&r.locals[j].ty).is_some())
             .count();
+        let memberless_publisher = matches!(&slot.ty, RtType::Option(d) if memberless(d));
+        // A publisher without members is also raised from a table procedure (OVMD `Direct_RecField_BothPublishers`).
+        let table = program.objects[f.object].kind == al_ir::ObjKind::Table;
         let codeunit_place = codeunit(object)
-            && codeunit(f.object)
+            && (codeunit(f.object) || (memberless_publisher && table))
             && !running.is_trigger
             && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"));
         let place = if codeunit_place {
@@ -593,16 +605,18 @@ impl crate::Session {
         // Manual subscribers bound by BindSubscription: measured on a Card's triggers (OVHP:421, the Manual Card cells
         // :859-944) and on the ListPlus page (:984-1051), there only ones that do not take the Option.
         let manual_measured = matches!(place, HeardPlace::CardTrigger | HeardPlace::ListPlusOpen);
+        // A `Manual` subscriber that is not bound hears nothing (`publisher_heard`).
         let subscribers_measured = events
             .subscribers
             .get(&(publisher.object, publisher.event.clone()))
             .is_some_and(|subs| {
-                !subs.is_empty()
-                    && subs.iter().all(|s| {
+                let mut live = subs.iter().filter(|s| !s.manual || self.is_bound_object(s.object)).peekable();
+                live.peek().is_some()
+                    && live.all(|s| {
                         let sr = &program.objects[s.object].routines[s.routine];
                         let params = &sr.locals[..sr.params.min(sr.locals.len())];
                         let takes = params.iter().any(|l| l.name.eq_ignore_ascii_case(&slot.name));
-                        (!s.manual || manual_measured)
+                        (!s.manual || manual_measured || memberless_publisher)
                             && (place != HeardPlace::ListPlusOpen || (s.manual && !takes))
                             && s.element.is_empty()
                             && codeunit(s.object)
@@ -617,7 +631,8 @@ impl crate::Session {
             && !publisher.global_var_access
             && !publisher.isolated
             && options == 1
-            && subscribers_measured)
+            && subscribers_measured
+            && (!memberless_publisher || place == HeardPlace::Codeunit))
             .then_some(place)
     }
 
@@ -737,8 +752,11 @@ impl crate::Session {
         else {
             return None;
         };
-        if memberless(d) || *held != has {
+        if *held != has {
             return None;
+        }
+        if memberless(d) {
+            return self.memberless_publisher_place(p, *o, &has, f);
         }
         // OVH:493: a variable of the `var` section holding a number outside the publisher's list, -1 only without members.
         if let Local(s) = p
@@ -772,14 +790,55 @@ impl crate::Session {
         measured.then_some(false)
     }
 
-    /// Whether event publisher `routine` of `object` has a subscriber, bound or not, or one the run cannot raise
-    /// (`Registry::is_subscribed`).
+    /// [`Session::heard_place`] for a publisher parameter without members, which shows its subscribers the caller's own
+    /// members: the subscriber reads and writes the variable as a procedure's `var` parameter without members would, and a
+    /// by-value parameter of the caller keeps what it was passed. `p` holds ordinal `o` of its declared `members`, which
+    /// is one of them. Pinned with a static subscriber that writes a member (tests/al-language/types/enum-option/
+    /// OptionVarMemberlessDirectCallers.al (OVMD):160-534) for every place below; a manual subscriber bound once or twice,
+    /// alone or beside a static one, and a number outside the members left by a subscriber: assumption
+    /// var-option-heard-memberless-publisher. `Some(true)`: the place takes back any number (a local or parameter of the
+    /// running routine, its named return value, a global, a field without captions of a record of its `var` section, an
+    /// element of an array of its `var` section); `Some(false)`: a member only.
+    fn memberless_publisher_place(
+        &mut self,
+        p: &al_ir::Place,
+        o: i32,
+        members: &[String],
+        f: &mut crate::Frame,
+    ) -> Option<bool> {
+        use al_ir::Place::{Field, Global, Index, Local};
+        let engine = self.engine.clone();
+        let r = &engine.program.objects[f.object].routines[f.routine];
+        let declared = |s: usize| s >= r.params && Some(s) != r.ret_local;
+        if memberless(members) || usize::try_from(o).map_or(true, |o| o >= members.len()) {
+            return None;
+        }
+        match p {
+            Local(_) | Global(_) => Some(true),
+            Field(base, pos) => {
+                let any_number = matches!(base.as_ref(), Local(s) if declared(*s))
+                    && self.field_without_captions(base, *pos, f);
+                matches!(self.read(base, f), Ok(Value::Record(rec)) if !rec.borrow().temporary).then_some(any_number)
+            }
+            Index(base, _) => match base.as_ref() {
+                Local(s) if declared(*s) => Some(true),
+                Local(_) | Global(_) => Some(false),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Whether event publisher `routine` of `object` has a subscriber that can run (a static one, or a `Manual` one while
+    /// an instance of its codeunit is bound: one never bound, or bound and unbound again, hears nothing, so the call is one
+    /// no subscriber hears; al-runner issue 11408, `ByValueManualNeverBound` of the 11408 neighbor app), or one the run
+    /// cannot raise (`Registry::is_heard`).
     fn publisher_heard(&self, object: usize, routine: usize) -> bool {
         let events = &self.engine.events;
         events
             .publishers
             .get(&(object, routine))
-            .is_some_and(|p| events.is_subscribed(p.object, &p.event))
+            .is_some_and(|p| events.is_heard(p.object, &p.event, |o| self.is_bound_object(o)))
     }
 
     /// Whether a subscriber of event publisher `routine` of `object` declares its parameter `name` an Option without members.
@@ -793,7 +852,7 @@ impl crate::Session {
             .subscribers
             .get(&(p.object, p.event.clone()))
             .is_some_and(|subs| {
-                subs.iter().any(|s| {
+                subs.iter().filter(|s| !s.manual || self.is_bound_object(s.object)).any(|s| {
                     let r = &program.objects[s.object].routines[s.routine];
                     r.locals[..r.params.min(r.locals.len())].iter().any(|l| {
                         l.name.eq_ignore_ascii_case(name) && matches!(&l.ty, RtType::Option(m) if memberless(m))

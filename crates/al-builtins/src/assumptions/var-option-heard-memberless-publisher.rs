@@ -1,0 +1,11 @@
+VarOptionHeardMemberlessPublisher => {
+    id: "var-option-heard-memberless-publisher",
+    assumed: "An `IntegrationEvent(false, false)` of a codeunit, not isolated, whose one `var` Option parameter has no members, called directly from a procedure of a codeunit or a table (no trigger, no attribute but `Test`) and heard by subscribers of codeunits that take the parameter by `var` without members or do not take it, static or `Manual` and bound (once, twice, or beside a static one), handed a variable with members holding one of them: the subscriber reads the caller's member, and the variable takes back the ordinal the subscribers left with its own members, a by-value parameter of the caller keeping what it was passed. Callers: a local, a parameter by value or by `var`, a named return value, a global, a record field (temporary records excluded), an array element. A number outside the members is taken back by a local, parameter, named return value, global, a field without captions of a record of the `var` section or an element of an array of the `var` section. A `Manual` subscriber that is not bound hears nothing. Refused: a publisher that is a page; a handed number outside the caller's members; a number outside them left in another place; a subscriber that declares the parameter with members or takes it by value; another event contract; a call that ends in an error.",
+    tests: "Local BC of the middle of the three supported majors, standalone app of 48 tests (each 7 subscriber behaviors): static and bound manual subscribers answer alike for a local, a by-value parameter (also handed twice), a global, a `var` parameter, a named return value, a local record field and a local array element, writes of a member, past the members and below 0 included; a manual subscriber never bound, or unbound again, does not run.",
+    probe: "Corpus probe to be published (al-runner issue 11408). Pinned already for a static subscriber that writes a member: tests/al-language/types/enum-option/OptionVarMemberlessDirectCallers.al:160-534.",
+    awaiting: Awaiting {
+        issues: &[11408],
+        cases: &[r#"corpus-pr0:"OVM Direct Callers Tests""#],
+        since: "2026-12-23",
+    },
+}
