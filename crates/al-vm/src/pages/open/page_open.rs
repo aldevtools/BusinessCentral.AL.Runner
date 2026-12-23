@@ -341,6 +341,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
+        let none_before = self.no_filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
@@ -348,6 +349,9 @@ impl Session {
             st.borrow_mut().caption_set.changed_by_on_open_page();
         }
         self.pages.run_page_link_opening -= u32::from(linked);
+        if self.has_source(st) {
+            self.note_open_page_filters(st, none_before);
+        }
         self.note_handed_rec_moved(st, before)?;
         opened
     }
@@ -1764,6 +1768,8 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;
+    s.host_write_served = false;
+    s.part_pass = Default::default();
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
     s.trapped_empty_part_skipped = false;

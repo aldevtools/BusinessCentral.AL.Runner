@@ -179,7 +179,7 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
-                // TestIsolation = Codeunit, and the Find method whose load runs (`records/blob_saves.rs`).
+                // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,
                 // The login replay key holds the codeunit only when the login read it (`StartKey::codeunit`, ADR-073
                 // amendment 2026-12-19), not in the state lines; `Key::test_codeunit` is a detail the lookup reads.

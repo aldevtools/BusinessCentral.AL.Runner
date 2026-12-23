@@ -317,7 +317,7 @@ impl Session {
                             // takes the exact relation only, as 1901 measures it (LT NT9); another count there keeps
                             // main's way (the neighbor
                             // NewLine_SortedLiteralRelationLaterRelationOfTwoKeyLinksWithoutAConst_KeepsMainsWay,
-                            // tests/neighbors/10024-sorted-literal/src/FactNeighbors.al:12045).
+                            // crates/al-test-cli/tests/fixtures/10024-sorted-literal/FactNeighbors.al:12045).
                             || (Self::later_relation_exact(&engine, c, &table).is_some_and(|r| {
                                 r == LaterRelation::KeyLinks || !(wide || has_view) || sorted_with_page_props
                             })
@@ -452,7 +452,7 @@ impl Session {
         // 497b2294a, not pinned yet) are the exception, each by equality with one shape of each fact (`coded_joined_beside`,
         // :602-:2275 and :3090-:3245), and the pages of its corpus follow-up (corpus pull request 1935, merged at e577c0578, not pinned yet), one fact moved on an `and` page and on an `or` page each
         // (ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al :38-:2711); another shape of
-        // those facts keeps this refusal (the neighbors of tests/neighbors/10169-joined-beside).
+        // those facts keeps this refusal (the neighbors of 10169-joined-beside of runner PR 10337).
         let joined_alone = !(joined_page && (related_page || beside_unmeasured)) || joined_beside.is_some();
         drop(engine);
         Ok(split
@@ -676,7 +676,7 @@ impl Session {
     /// Editable = false, a plain control bound to an Integer field or to a field with its own OnValidate in the table,
     /// a bounded Text variable), and an action group or a promoted actionref, which no cell has, keep main's way: not
     /// measured this round; BC 29.1 shows and saves the row in each, 3 runs of 3
-    /// (tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    /// (crates/al-test-cli/tests/fixtures/10024-sorted-literal/FactNeighbors.al).
     fn sorted_bare_extras_measured(
         &self,
         st: &St,
@@ -764,7 +764,7 @@ impl Session {
     /// :1092-1098), not the Editable variable alone of 1846, which the gate takes elsewhere, or another Editable form; and
     /// FactBoxes whose pages carry no other property (`PropertyKinds::Plain`). Anything else keeps main's way: not measured
     /// this round; BC 29.1 shows and saves the row, 3 runs of 3 (the tests of LT QM0 Tests and LT QN0 Tests in
-    /// tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    /// crates/al-test-cli/tests/fixtures/10024-sorted-literal/FactNeighbors.al).
     fn sorted_wide_literal_extras_measured(
         &self,
         st: &St,
@@ -1142,7 +1142,7 @@ impl Session {
     /// ...LaterLandingControlOnACodeField_KeepsMainsWay, ...LandingControlWithoutApplicationArea_KeepsMainsWay,
     /// ...ValueControlWithoutApplicationArea_KeepsMainsWay, ...LandingRelationBesideAValidatedValueField_KeepsMainsWay,
     /// ...PairAfterTheValueControl_KeepsMainsWay and ...PairAfterTheLastControl_KeepsMainsWay in
-    /// tests/neighbors/10024-sorted-literal/src/FactNeighbors.al).
+    /// crates/al-test-cli/tests/fixtures/10024-sorted-literal/FactNeighbors.al).
     fn sorted_literal_slot_measured(
         engine: &crate::Engine,
         object: usize,
@@ -1739,7 +1739,7 @@ impl Session {
         };
         // The target is the third and last field of a three-field related key, as in every cell (1722 and 1681: "Group
         // Code", "Line Entry No.", Value); a target alone in its key is the neighbor NewLine_TableRelationOnValue_LaterSetValue_Refuses
-        // (tests/neighbors/8848-later-setvalue-field-code-rec-modify).
+        // (8848-later-setvalue-field-code-rec-modify of runner PR 8850).
         let target_ok = matches!(related.fields[target].ty, RtType::Text(_))
             && related.keys[0].len() == 3
             && related.keys[0][2] == target;
@@ -2576,7 +2576,7 @@ impl Session {
     /// one (:5619-:5827, :8236-:8444 and the LT NV7 cells :15056-:68032); or the whole set with every kind of
     /// `EVERY_KIND` (:5827, :8444). Two kinds without the set, or a kind beside a part of it, keep main's way (the
     /// neighbor NewLine_SortedViewPagePropertiesLaterRelationWithACaptionAndAVisibleVariable,
-    /// tests/neighbors/10023-sorted-relation-editable/src/Neighbors.al:446; review of al-runner PR 10253).
+    /// crates/al-test-cli/tests/fixtures/10023-sorted-relation-editable/Neighbors.al:446; review of al-runner PR 10253).
     fn later_props_measured(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
         let page_variable = |v: &ir::PropVal| Self::page_variable_prop(engine, object, v);
         let compared = |v: &ir::PropVal| {
