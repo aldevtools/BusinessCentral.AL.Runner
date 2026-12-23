@@ -1521,7 +1521,7 @@ impl Session {
     /// `Proc`, `TableProc`, `ProcCuNoSub`, `ProcCuSub`, XRecRecMethodsSTests.al header "No act on Rec changes the fields of
     /// xRec, in the same trigger, in later triggers or in procedures called on Rec"), or from the subscriber chain of an
     /// insert or delete ([`Self::subscriber_of_call_at`]), or from the subscriber of an integration event a trigger of an
-    /// insert raised ([`Self::integration_subscriber_of_call_at`]). From a procedure of an extension that the extension's trigger of an
+    /// insert or delete raised ([`Self::integration_subscriber_of_call_at`]). From a procedure of an extension that the extension's trigger of an
     /// insert or delete called, the copy is read under main's `xrec-insert-delete-call` ([`CopyPlace::ExtProcedure`]). A
     /// call from other code keeps main's answer, and so does one after code wrote Rec's view in a row of a `DeleteAll`
     /// outside the act and the views of the TV cells ([`Self::row_view_serves`]: the chain of those cells and the
