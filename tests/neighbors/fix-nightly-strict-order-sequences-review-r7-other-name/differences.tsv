@@ -1,5 +1,0 @@
-# key	entry
-# The control of the r7 cells: the entry point takes a number of another sequence, named by a constant, so the inserted
-# sequence stays followed. BC 27 has no TestRunnerHub: nothing differs there.
-NR7E Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	28
-NR7E Reads After Refused::TakesAfterRefusedWriter	ASSUMED disabled-test-sequence-next-codeunit (corpus PR 2492)	29
