@@ -1,6 +1,6 @@
 # Head passes and fails here are flagged: corpus draft pull request 2515 is the probe for every cell.
 # `ran-after-refused-step` names tests refused earlier in the run. It is listed because the check wants every id the head result carries.
-# Failing cells: runner issue 11177. The two StoredBlankLine cells fail the same way; only that mark's text differs.
+# Failing cells: runner issue 11177. The BothExtFB new-host cells keep the insert at the part call (see factbox-part-call-no-insert).
 OBJ PLP Provider Tests::Provider_Empty_Base_OpenEdit_ShowsNoRow	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_Empty_Base_OpenView_ShowsNoRow	ASSUMED ran-after-refused-step (failing cell, runner issue 11177)
 OBJ PLP Provider Tests::Provider_Empty_BothExtFB_OpenEdit_ShowsNoRow	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
@@ -19,9 +19,9 @@ OBJ PLP Provider Tests::Provider_Empty_FactBoxChain_NewSetValue_StoresNothing	RE
 OBJ PLP Provider Tests::Provider_Empty_FactBoxChain_SetValue_Errors	REFUSED a part linked through a Provider part that shows no row
 OBJ PLP Provider Tests::Provider_Empty_Filt_OpenEdit_ShowsNoRow	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_Empty_Mixed_OpenEdit_ShowsNoRow	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2515)
-OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_DetailRead_InsertsByArea	ASSUMED factbox-part-call-no-insert,provider-empty-shows-no-row (corpus PR 2515)
-OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_DetailRead_StoredBlankLine	REFUSED TestField.SetValue on a new, unsaved host
-OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_LinesRead_InsertsByArea	ASSUMED factbox-part-call-no-insert,provider-empty-shows-no-row (corpus PR 2515)
+OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_DetailRead_InsertsByArea	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (failing cell, runner issue 11177)
+OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_DetailRead_StoredBlankLine	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (failing cell, runner issue 11177)
+OBJ PLP Provider Tests::Provider_NewHost_BothExtFB_LinesRead_InsertsByArea	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (failing cell, runner issue 11177)
 OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailFirst_InsertsByArea	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailRead_InsertsByArea	ASSUMED provider-empty-shows-no-row (corpus PR 2515)
 OBJ PLP Provider Tests::Provider_NewHost_ContentBase_DetailRead_StoredBlankLine	ASSUMED ran-after-refused-step (failing cell, runner issue 11177)

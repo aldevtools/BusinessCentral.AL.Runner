@@ -157,6 +157,15 @@ impl Session {
         }
     }
 
+    /// Whether control `i` of host `st` is a part of a Provider chain that a page extension added.
+    pub(super) fn extension_chain_part(&self, st: &St, i: usize) -> bool {
+        let object = st.borrow().object as usize;
+        let added = page_of(&self.engine(), st).controls[i]
+            .owner
+            .is_some_and(|o| o != object);
+        added && self.part_in_provider_chain(st, i)
+    }
+
     /// Whether host `st` has a Provider chain of the shapes corpus:"LT PX Provider Outside FB" measures beyond
     /// corpus:"LT PV Provider Matrix": a Provider part declared in the FactBoxes area of the host page itself (host `LT PX Host Base
     /// FB`), or a chain part a page extension added outside FactBoxes (hosts `LT PX Host Ext Content`, `LT PX Host Both Ext`).
