@@ -542,13 +542,15 @@ impl Providers {
                 let blob = al_builtins::stream::new_blob();
                 al_builtins::stream::write_bytes(&blob, &o.bytes);
                 if let Some(mark) = placeholder {
-                    blob.borrow_mut().render_pending = Some(mark.clone());
+                    blob.borrow_mut().put_mark(mark.clone());
                 } else if al_builtins::media::jpg_holding_png(o) {
-                    blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_JPG_HOLDING_PNG.into());
+                    blob.borrow_mut()
+                        .put_mark(al_builtins::stream::MEDIA_JPG_HOLDING_PNG.into());
                 } else if al_builtins::media::png_size(&o.bytes).is_some() {
                     // BC stores an imported PNG re-encoded (onprem the file header of corpus:"LT US App Logo", the Icon of an app's logo; corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture):
                     // a look at the bytes is refused.
-                    blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_PNG_STORED_REENCODED.into());
+                    blob.borrow_mut()
+                        .put_mark(al_builtins::stream::MEDIA_PNG_STORED_REENCODED.into());
                 }
                 row[pos(t, 3)] = Value::Blob(blob);
                 row[pos(t, 4)] = Value::Text(mime.into());

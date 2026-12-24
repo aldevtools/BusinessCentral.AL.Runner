@@ -235,7 +235,7 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             crate::stream::mark_carried(&blob, mark);
             blob.borrow_mut().written = false;
         } else if let Some(mark) = placeholder {
-            blob.borrow_mut().render_pending = Some(mark);
+            blob.borrow_mut().put_mark(mark);
         }
         s.name.clone_from(&name);
         s.blob = blob;
