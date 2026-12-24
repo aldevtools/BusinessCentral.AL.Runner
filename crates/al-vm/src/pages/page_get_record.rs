@@ -24,7 +24,10 @@ impl Session {
         }
         let (released, kept, instance) = {
             let s = st.borrow();
-            let released = matches!(s.variable_form, VariableForm::Released { .. } | VariableForm::Renewed);
+            let released = matches!(
+                s.variable_form,
+                VariableForm::Released { .. } | VariableForm::Renewed { .. }
+            );
             (released, s.released_rec.clone(), s.instance.clone())
         };
         if released && kept.is_none() {

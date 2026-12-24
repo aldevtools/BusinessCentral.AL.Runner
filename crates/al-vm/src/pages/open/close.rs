@@ -98,11 +98,11 @@ impl Session {
             // Modal_HandlerOkThenClose_VetoAlways).
             let vetoed_in_handler = {
                 let s = st.borrow();
-                s.close.vetoed() && s.modal && self.ui_state.page_handler_depth > 0
+                s.close.refused() && s.modal && self.ui_state.page_handler_depth > 0
             };
             if vetoed_in_handler {
                 st.borrow_mut().close.test_close_vetoed_in_handler();
-            } else if st.borrow().modal && self.ui_state.page_handler_depth > 0 && !st.borrow().close.vetoed() {
+            } else if st.borrow().modal && self.ui_state.page_handler_depth > 0 {
                 st.borrow_mut().close.test_close_closed_in_handler();
             } else if st.borrow().close.vetoed()
                 || self.ui_state.page_handler_depth > 0 && st.borrow().close.vetoed_by_subscriber()

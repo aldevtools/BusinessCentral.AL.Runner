@@ -2629,7 +2629,7 @@ impl Session {
                 }
             }
             let r = self.answer_typed_page(&st, handler);
-            self.release_page_variable(&st);
+            self.release_page_variable(&st, false);
             {
                 let mut s = st.borrow_mut();
                 // Pinned clean ("LT Y17 PH Tests"): no mark for the next use.
@@ -2644,11 +2644,11 @@ impl Session {
         // corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable `IOIO`); a second RunModal does not
         // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
-        let released = self.run_after_release(&st);
+        let (released, after_refusal) = self.run_after_release(&st);
         let last = st.borrow_mut().last_run_modal.replace(modal);
         if let (false, Some(last)) = (trapped, last) {
             if last != modal {
-                if !released {
+                if !after_refusal {
                     return unsupported(
                         "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
                     );

@@ -63,6 +63,11 @@ impl CloseOutcome {
         self.vetoed_by_subscriber
     }
 
+    /// The last close was refused by a false answer: of the page's or an extension's trigger, or of a subscriber.
+    pub fn refused(&self) -> bool {
+        self.vetoed || self.vetoed_by_subscriber
+    }
+
     /// A `TestPage.Close()` starts: an earlier error of OnQueryClosePage no longer counts.
     pub fn test_close_started(&mut self) {
         self.error = false;
