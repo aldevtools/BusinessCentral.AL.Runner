@@ -39,6 +39,9 @@ NB OVH Tests::Served_Modal_LookupCancel	ASSUMED overlong-entry-held-for-save (co
 NB OVH Tests::Served_Modal_Conf_No	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Modal_Part_OK	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Refused_TwoParts_Close	REFUSED Close of a page whose save failed on an entry longer than its field while a later part holds another one
+NB OVH Tests::Refused_PartOfFailedHost	REFUSED SetValue on a part of a page whose save failed on an entry longer than its field
+NB OVH Tests::Refused_ValidSet_AfterFailedClose	REFUSED SetValue on a validated control of a page whose Close failed
+NB OVH Tests::Refused_Lookup_AfterFailedStep	REFUSED Lookup on a page whose save failed on an entry longer than its field
 NB OVD Tests::Served_Conf_Prev	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVD Tests::Served_Conf_First	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVD Tests::Served_Conf_GoToSame	ASSUMED overlong-entry-held-for-save (corpus PR 2633)

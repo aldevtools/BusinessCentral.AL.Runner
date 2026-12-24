@@ -555,6 +555,42 @@ codeunit 78625 "NB OVH Tests"
         Is(T, '');
     end;
 
+    [Test]
+    procedure Refused_PartOfFailedHost()
+    var
+        P: TestPage "NB OVH Host";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        P.Note.SetValue('abcdefghijkl');
+        P.Next();
+        P.Lines.Plain.SetValue('x');
+    end;
+
+    [Test]
+    procedure Refused_ValidSet_AfterFailedClose()
+    var
+        P: TestPage "NB OVH Card";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('K2');
+        P.Plain.SetValue('abcdefghijkl');
+        asserterror P.Close();
+        P.Trig.SetValue('x');
+    end;
+
+    [Test]
+    procedure Refused_Lookup_AfterFailedStep()
+    var
+        P: TestPage "NB OVH Card";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('K2');
+        P.Plain.SetValue('abcdefghijkl');
+        P.Next();
+        P.Look.Lookup();
+    end;
+
     // G_Card_OK
     [Test]
     [HandlerFunctions('H_Modal_OK')]
