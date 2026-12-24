@@ -440,12 +440,16 @@ fn held_marked(isolation: TestIsolation, row: bool, kept: &str, fresh: &str) -> 
         s
     };
     let mut wrote = CompanyOpenWrites::default();
-    let (mut session, again) = (after(kept), Some((after(fresh), CompanyOpenWrites::default())));
-    let against = against_fresh(&mut session, &held, &wrote, again, (true, isolation));
+    let (mut session, mut again) = (after(kept), (after(fresh), CompanyOpenWrites::default()));
+    let against = against_fresh(&mut session, &held, &wrote, Some(&mut again), (true, isolation));
     let hits = held_hits(later_runner(true, isolation), HitBits::EMPTY, &against);
     let hits = later_runner_marks(true, true, isolation, hits);
     let every = held_marks(Some(&held), false, hits, &mut wrote, against);
-    (every, wrote.held_marks.map(|m| (m.marks, m.tables, m.singles)))
+    let marks = wrote.held_marks.map(|m| {
+        assert!(m.marks.is_lasting(), "a direct read is handed on");
+        (m.marks.passing(), m.tables, m.singles)
+    });
+    (every, marks)
 }
 
 const STATE_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
@@ -618,7 +622,7 @@ const HANDS_ON_SRC: &str = "table 50100 Row { fields { field(1; No; Integer) { }
 fn a_test_hands_its_held_mark_on_only_where_it_can_keep_a_value() {
     let (l, engine) = super::tests::engine_for(HANDS_ON_SRC);
     let t = object(&l, "T");
-    let held = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let held = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce).lasting();
     let wrote = CompanyOpenWrites {
         held_marks: Some(crate::install::HeldMarks {
             tables: Default::default(),
@@ -630,10 +634,15 @@ fn a_test_hands_its_held_mark_on_only_where_it_can_keep_a_value() {
         }),
         ..Default::default()
     };
-    let marks = [Assumption::TestCodeunitOnRunRows, Assumption::HubDisabledLoginOnce];
+    let read = |marks: HitBits, r: usize| {
+        al_builtins::assumptions::clear_hits();
+        al_builtins::assumptions::add_hit_bits(marks.with(Assumption::TestCodeunitOnRunRows));
+        super::held_login::handed_on(&wrote, &l, &engine, (t, r))
+    };
     let hands_on: Vec<&str> = (l.program.objects[t].routines.iter().enumerate())
         .filter(|(r, _)| {
-            let on = super::held_login::handed_on(&wrote, &marks, &l, &engine, (t, *r));
+            assert_eq!(read(held.passing(), *r), HitBits::EMPTY);
+            let on = read(held, *r);
             assert!(on == HitBits::EMPTY || on == held);
             on == held
         })
@@ -708,8 +717,15 @@ fn marked_after_asks<'a>(first: &[&str], then: &[&'a str]) -> Vec<&'a str> {
     };
     let (mut session, mut wrote) = (on(), CompanyOpenWrites::default());
     let held = session.login_held().expect("the login the holder left");
-    let fresh = Some((on(), CompanyOpenWrites::default()));
-    let against = against_fresh(&mut session, &held, &wrote, fresh, (true, TestIsolation::Disabled));
+    let mut fresh = (on(), CompanyOpenWrites::default());
+    let against = against_fresh(
+        &mut session,
+        &held,
+        &wrote,
+        Some(&mut fresh),
+        (true, TestIsolation::Disabled),
+    );
+    session.compare_asks_with(fresh.0);
     let hits = held_hits(false, HitBits::EMPTY, &against);
     let hits = held_marks(Some(&held), false, hits, &mut wrote, against);
     let (_, every) = carried_marks(&mut session, wrote, hits);
@@ -764,4 +780,127 @@ fn a_setup_no_earlier_codeunit_asked_marks_nothing() {
     let all = ["WritesA", "WritesLogged", "WritesByWorkDate", "ReadsCount"];
     assert!(marked_after_asks(&[], &all).is_empty());
     assert!(marked_after_asks(&["WritesB"], &["WritesA", "ReadsCount"]).is_empty());
+}
+
+const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50101 Counted { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50102 \"By Flag\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50103 \"By Kept\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50104 \"By Setup\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50105 Setup { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    codeunit 50106 Flag { SingleInstance = true; var On: Boolean; Asks: Integer; Kept: Boolean;
+        procedure SetOn() begin On := true; end; procedure IsOn(): Boolean begin exit(On); end;
+        procedure Count() begin Asks += 1; end;
+        procedure Keep() begin Kept := true; end; procedure IsKept(): Boolean begin exit(Kept); end; }
+    codeunit 50107 Subs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+        local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+        var F: Codeunit Flag; S: Record Setup;
+        begin
+            case TableId of
+                Database::Counted: F.Count();
+                Database::\"By Flag\": OnDatabaseInsert := F.IsOn();
+                Database::\"By Kept\": begin F.Count(); OnDatabaseInsert := F.IsKept(); end;
+                Database::\"By Setup\": begin F.Count(); OnDatabaseInsert := F.IsOn() or S.IsEmpty(); end;
+            end;
+        end; }
+    codeunit 50108 Calls { var N: Integer;
+        procedure LoginAsks() var F: Codeunit Flag; begin F.Count(); end;
+        procedure LoginSetsOn() var F: Codeunit Flag; begin F.SetOn(); end;
+        procedure KeepsTheLoginRows() var R: Record \"Login Row\"; begin N := R.Count(); end;
+        procedure UsesWhatItKept() begin if N = 7 then Error('x'); end;
+        procedure WritesCounted() var R: Record Counted; begin R.No += 1; if R.Insert() then; end;
+        procedure WritesByFlag() var R: Record \"By Flag\"; begin R.No := 7; if R.Insert() then; end;
+        procedure KeepsAndWrites() var F: Codeunit Flag; R: Record \"By Kept\"; begin F.Keep(); if R.Insert() then; end;
+        procedure SetsUpAndWrites() var S: Record Setup; R: Record \"By Setup\"; begin if S.Insert() then; if R.Insert() then; end; }";
+
+/// The tests of `tests` (procedures of `Calls`, in this order in one codeunit) that carry the mark of the run's one login in
+/// a codeunit that took its session state, which the calls `held` filled, where a login of its own makes the calls `own`.
+/// The table `Login Row` holds a row more than such a login leaves.
+fn flagged<'a>(held: &[&str], own: &[&str], tests: &[&'a str]) -> Vec<&'a str> {
+    use super::held_login::{against_fresh, carried_marks, handed_on, held_marks};
+    let (l, engine) = super::tests::engine_for(HAND_ON_SRC);
+    let (calls, login) = (object(&l, "Calls"), login_opened(&l));
+    let at = |name: &str| {
+        (l.program.objects[calls].routines.iter())
+            .position(|r| r.name == name)
+            .expect(name)
+    };
+    let call = |s: &mut Session, name: &str| {
+        let inst = s.instance(calls);
+        assert!(s.call(calls, at(name), inst, Vec::new()).is_ok(), "{name}");
+        s.commit_transaction();
+    };
+    let after = |calls: &[&str], rows: &[&str]| {
+        let mut s = with_rows(&l, &engine, rows);
+        calls.iter().for_each(|name| call(&mut s, name));
+        s
+    };
+    let mut holder = Session::new(engine.clone());
+    holder.hold_login(Err("none".into()), Box::new(login));
+    let (image, mut wrote) = (holder.login_held().expect("the login it holds"), login_wrote(&l));
+    let mut session = after(held, &["Login Row"]);
+    let mut fresh = (after(own, &[]), CompanyOpenWrites::default());
+    let against = against_fresh(
+        &mut session,
+        &image,
+        &wrote,
+        Some(&mut fresh),
+        (true, TestIsolation::Function),
+    );
+    session.compare_asks_with(fresh.0);
+    let hits = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
+    let hits = held_marks(Some(&image), false, hits, &mut wrote, against);
+    let (wrote, mut every) = carried_marks(&mut session, wrote, hits);
+    let tables = wrote.held_marks.as_ref().expect("marks per test").tables.clone();
+    let mut test = |name: &str| {
+        al_builtins::assumptions::clear_hits();
+        al_builtins::assumptions::add_hit_bits(every);
+        session.store_mut().watch(tables.clone());
+        call(&mut session, name);
+        let (hit, again) = (session.store_mut().watch_hits(), session.store_mut().watch_again());
+        wrote.held_hit(&hit, &again);
+        every = every | handed_on(&wrote, &l, &engine, (calls, at(name)));
+        let marks = al_builtins::assumptions::take_hits();
+        marks.contains(&Assumption::HubLoginLaterRunners)
+    };
+    tests.iter().copied().filter(|name| test(name)).collect()
+}
+
+// A row the held login wrote reaches a later test through a global of the codeunit, a read no store watch sees.
+#[test]
+fn a_test_that_keeps_a_row_of_the_held_login_marks_the_later_tests() {
+    let tests = ["UsesWhatItKept", "KeepsTheLoginRows", "UsesWhatItKept"];
+    assert_eq!(flagged(&[], &[], &tests), ["KeepsTheLoginRows", "UsesWhatItKept"]);
+}
+
+// Of an ask of a table's setup only the answer reaches the test. Where a login of the codeunit's own answers alike, a later
+// test reads nothing of the held login, whatever the subscriber counted.
+#[test]
+fn a_setup_that_a_login_of_its_own_answers_alike_marks_only_the_test_that_asks() {
+    let held = ["LoginAsks", "LoginAsks"];
+    let tests = ["WritesCounted", "UsesWhatItKept", "WritesCounted", "UsesWhatItKept"];
+    assert_eq!(
+        flagged(&held, &["LoginAsks"], &tests),
+        ["WritesCounted", "WritesCounted"]
+    );
+}
+
+#[test]
+fn a_setup_that_a_login_of_its_own_answers_otherwise_marks_the_later_tests() {
+    let tests = ["UsesWhatItKept", "WritesByFlag", "UsesWhatItKept"];
+    assert_eq!(
+        flagged(&["LoginSetsOn"], &["LoginAsks"], &tests),
+        ["WritesByFlag", "UsesWhatItKept"]
+    );
+}
+
+// The login of its own is asked in a session where no test ran: where the ask reads a global or a row a test of the
+// codeunit wrote, that session's answer tells nothing.
+#[test]
+fn a_setup_read_from_what_a_test_wrote_marks_the_later_tests() {
+    for writes in ["KeepsAndWrites", "SetsUpAndWrites"] {
+        let marked = flagged(&["LoginAsks", "LoginAsks"], &["LoginAsks"], &[writes, "UsesWhatItKept"]);
+        assert_eq!(marked, [writes, "UsesWhatItKept"]);
+    }
 }

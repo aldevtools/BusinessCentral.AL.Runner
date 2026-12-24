@@ -336,12 +336,16 @@ fn against_fresh_login(
 ) -> held_login::AgainstFresh {
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let data = session.capture_baseline();
-    let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
+    let mut fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
     let route = (scratch.hub_leg, start.steps.isolation);
-    let against = held_login::against_fresh(session, held, wrote, fresh, route);
+    let against = held_login::against_fresh(session, held, wrote, fresh.as_mut(), route);
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
     follows.put_back();
+    // Its setup asks go on to be compared, those the codeunit's own code makes.
+    if let (held_login::AgainstFresh::Differs { .. }, Some((own, _))) = (&against, fresh) {
+        session.compare_asks_with(own);
+    }
     against
 }
 
@@ -1493,8 +1497,8 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
+            on_run_marks = on_run_marks | held_login::handed_on(&company_open, lowered, engine, (object, r));
             let marks = al_builtins::assumptions::take_hits();
-            on_run_marks = on_run_marks | held_login::handed_on(&company_open, &marks, lowered, engine, (object, r));
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
