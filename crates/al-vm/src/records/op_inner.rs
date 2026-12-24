@@ -1865,8 +1865,7 @@ impl Session {
                 // The error of a FlowField that is no Decimal, raised after OnValidate ran (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2).
                 let mut flowfield_error = None;
                 if sum_flowfield {
-                    let value = args.get(1).cloned();
-                    flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
+                    flowfield_error = self.validate_flowfield(rec, &t, pos)?;
                 }
                 // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
                 // (corpus record/TestXRecContracts.al:133): in the measured nest the outer Validate's own xRec handle

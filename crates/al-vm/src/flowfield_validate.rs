@@ -1,0 +1,471 @@
+//! The write side of `Validate` on a FlowField: the errors for a FlowField that is no Decimal sum, and
+//! the source row a Decimal Sum FlowField inserts.
+//!
+//! Entry points: `validate_flowfield` (before OnValidate), `finish_flowfield_validate` (after it).
+//! The read side is `flowfields.rs`.
+//!
+//! A shape BC was not measured on is refused. A pass through a shape measured only by the open corpus
+//! pull requests 2715 and 2687 is marked [`Assumption::FlowfieldSumValidateRules`].
+
+use crate::Session;
+use crate::transactions::al_error_code;
+use crate::translations::CaptionReader;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::describe::Describe;
+use al_builtins::filter::FilterExpr;
+use al_builtins::native::{AlError, Signal, unsupported};
+use al_builtins::ops;
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{RecordState, RtType, Value};
+use al_data::{Scan, Store, TableDef};
+use al_ir as ir;
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::rc::Rc;
+
+type Rec = Rc<RefCell<RecordState>>;
+
+/// What a condition of a formula gives the new source row.
+struct Sets {
+    /// (source field position, value), in field number order.
+    values: Vec<(usize, Value)>,
+    /// A condition that is no `field()`.
+    fixed: bool,
+}
+
+/// The value of a filter on the new source row (corpus PR 2715).
+enum Permitted {
+    Value(Value),
+    /// The lowest interval of the permitted values has no inclusive bound: BC raises.
+    Error,
+    Unmeasured,
+}
+
+impl Session {
+    /// `Validate` on the FlowField at `pos` (corpus:"LT DI FW Write Tests"). A Count, Exist or Lookup FlowField
+    /// that is no Decimal, and a Sum FlowField of a whole number or a Duration, raise FlowFieldValidation (corpus:"LT DI FW Write Tests"/DI_ValidateFlowField, corpus:"LT DI FW Write Tests"/DI_FieldRefWrite, corpus:"LT DI FW Write Tests"/DI_ExistAndLook
+    /// new value: the error comes back as `Some` for the caller to raise then (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 CntF,
+    /// `CntF.log` is `CntF=7;`; ExF and LkF alike). A Decimal Sum FlowField inserts the difference between `value` and the
+    /// current sum into the source table, then holds `value` (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow, corpus:"LT DI FW Write Tests"/DI_ValidateFlowField), a negated sum with t
+    /// turned (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1). A Decimal FlowField with another formula raises the "must start with 'Sum(...'"
+    /// error. Every other shape is refused: it is not pinned.
+    pub(crate) fn validate_flowfield(&mut self, rec: &Rec, t: &TableDef, pos: usize) -> Result<Option<Signal>, Signal> {
+        let engine = self.engine.clone();
+        let table = t.object as usize;
+        let schema = engine.program.objects[table].table.as_ref().expect("table");
+        let f = &schema.fields[pos];
+        let Some(calc) = f.calc.as_ref() else {
+            return unsupported(format!(
+                "Validate on the FlowField {} without a formula the runtime calculates",
+                f.name
+            ));
+        };
+        use ir::CalcMethod as M;
+        let decimal_sum = calc.method == M::Sum && f.ty == RtType::Decimal;
+        let typed_error = matches!(
+            (calc.method, &f.ty),
+            (M::Count, RtType::Integer) | (M::Exist, RtType::Boolean) | (M::Lookup, RtType::Text(_) | RtType::Code(_))
+        );
+        // A Decimal FlowField whose formula is no sum raises and keeps its value: an average, a min, a max and a lookup,
+        // negated or not (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 AvgF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 MinF and MaxF, corpus:"FFM Ops Tests"/F
+        // with a value and without). The text is pinned, the code is not, so GetLastErrorCode is refused. None of the pinned
+        // fields has an OnValidate trigger, so whether one runs first is not pinned.
+        let not_a_sum = f.ty == RtType::Decimal && matches!(calc.method, M::Average | M::Min | M::Max | M::Lookup);
+        if not_a_sum {
+            if f.name != self.field_caption(t, pos) || t.name != self.caption(t) {
+                return unsupported("the FlowField formula error of a field or table with a caption (not pinned)");
+            }
+            if self.validate_is_hooked(t, f)? {
+                return unsupported(format!(
+                    "Validate on the FlowField {}, which is no sum and has an OnValidate trigger or subscriber (whether it runs before the error is not pinned)",
+                    f.name
+                ));
+            }
+            return Err(Signal::Error(Box::new(AlError {
+                message: format!(
+                    "The Calculation formula for the {} FlowField in the {} table must start with 'Sum(...'.",
+                    f.name, t.name
+                ),
+                code: al_builtins::native::UNPINNED_ERROR.into(),
+                call_stack: String::new(),
+                ..Default::default()
+            })));
+        }
+        // A sum into a whole number or a Duration raises the same error (corpus PR 2687). Whether its OnValidate runs first
+        // was not measured.
+        let whole_sum = calc.method == M::Sum
+            && matches!(f.ty, RtType::Integer | RtType::BigInteger | RtType::Duration)
+            && !self.validate_is_hooked(t, f)?;
+        if whole_sum {
+            assume(Assumption::FlowfieldSumValidateRules);
+        }
+        if !decimal_sum && !typed_error && !whole_sum {
+            return unsupported(format!(
+                "Validate on the FlowField {} of type {} with this CalcFormula method (not pinned)",
+                f.name,
+                f.ty.describe()
+            ));
+        }
+        if typed_error || whole_sum {
+            // The text names the field and the table; whether by name or caption is not pinned where they differ.
+            let (field, caption) = (f.name.clone(), self.field_caption(t, pos));
+            let table_caption = self.caption(t);
+            if field != caption || t.name != table_caption {
+                return unsupported("the FlowFieldValidation error of a field or table with a caption (not pinned)");
+            }
+            return Ok(Some(al_error_code(
+                &format!(
+                    "The type of the {field} FlowField in the {} table must be Decimal.",
+                    t.name
+                ),
+                "FlowFieldValidation",
+            )));
+        }
+        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
+        if rec.borrow().company.is_some() {
+            return refuse("another company");
+        }
+        if f.relation {
+            return refuse("a FlowField with a relation");
+        }
+        Ok(None)
+    }
+
+    /// The end of a Validate on a FlowField, after its OnValidate ran: raises `error`, the one [`Session::validate_flowfield`]
+    /// held back, with the variable holding the value from before the call again (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 `CntF.value` is 4 after
+    /// Validate with 7; corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate, corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate#'count value' `count value` 0 fo
+    /// difference of a Decimal Sum FlowField. An error of that difference leaves the old value too (corpus PR 2715).
+    pub(crate) fn finish_flowfield_validate(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        pos: usize,
+        error: Option<Signal>,
+        value: Option<Value>,
+        old_value: Value,
+    ) -> Result<(), Signal> {
+        if let Some(e) = error {
+            rec.borrow_mut().fields[pos] = old_value;
+            return Err(e);
+        }
+        // The one-argument Validate takes the value the variable holds: 0 without CalcFields, the sum after it, or an assigned
+        // value (DiFwWriteTests.al:860-926, QB_ValidateOneArgFlowFieldWithOnValidate).
+        let target = ops::convert(value.unwrap_or_else(|| old_value.clone()), &t.fields[pos].ty)?;
+        if ops::compare(&rec.borrow().fields[pos], &target).ok() != Some(Ordering::Equal) {
+            return unsupported("an OnValidate that changes the value of the Sum FlowField it validates (not pinned)");
+        }
+        let written = self.write_sum_difference(rec, t, pos, target);
+        if matches!(written, Err(Signal::Error(_))) {
+            assume(Assumption::FlowfieldSumValidateRules);
+            rec.borrow_mut().fields[pos] = old_value;
+        }
+        written
+    }
+
+    /// Whether a Validate of `f` runs code: an OnValidate trigger of the table or a table extension, or a subscriber to its
+    /// validate events.
+    fn validate_is_hooked(&mut self, t: &TableDef, f: &ir::Field) -> Result<bool, Signal> {
+        let (before, after) = self.ext_validate_order(t, f)?;
+        Ok(f.on_validate.is_some()
+            || !before.is_empty()
+            || !after.is_empty()
+            || self.listened(t, "onbeforevalidateevent", Some(&f.name))?
+            || self.listened(t, "onaftervalidateevent", Some(&f.name))?)
+    }
+
+    /// After the OnValidate of a Decimal Sum FlowField: inserts the difference between `target` and the current sum into the
+    /// source table, with Insert(true): the source table's OnInsert runs after the FlowField's OnValidate
+    /// (corpus:"LT CF Page Leads"/EditableFlowField_SetValue, `Amount.OnValidate:50/30,Entry.OnInsert`).
+    ///
+    /// The order is BC's (corpus PR 2715): the difference; no row and no further check when it is 0; the condition values
+    /// and their filter error; the key of the source table; the row.
+    fn write_sum_difference(&mut self, rec: &Rec, t: &TableDef, pos: usize, target: Value) -> Result<(), Signal> {
+        let engine = self.engine.clone();
+        let table = t.object as usize;
+        let f = &engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        let calc = f.calc.as_ref().expect("checked by validate_flowfield");
+        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
+        let src_t = self.engine.tables[calc.table].clone().expect("table");
+        let temporary = rec.borrow().temporary;
+        let key_field = match src_t.keys[0].as_slice() {
+            [k] if src_t.fields[*k].ty == RtType::Integer => Some(*k),
+            _ => None,
+        };
+        // Shapes corpus PR 2715 alone measured; the pins below read none of them.
+        if temporary || key_field.is_none() || calc.conds.iter().any(|c| !matches!(c.value, ir::CalcValue::Field(_))) {
+            assume(Assumption::FlowfieldSumValidateRules);
+        }
+        let current = {
+            self.check_calc_field(table, pos)?;
+            self.calc_value(rec, pos)?
+        };
+        let (Value::Decimal(cur), Value::Decimal(new)) = (&current, &target) else {
+            return refuse("a sum that is not a Decimal");
+        };
+        // A negated sum holds the value too: the new row takes the difference with the sign turned, so `-sum` is the value
+        // afterwards (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 NSumF: Validate with 5.5, CalcFields gives 5.5;
+        // al-runner issue 7422). A value and a sum that are both not 0: corpus PR 2715.
+        if calc.negate && !cur.is_zero() && !new.is_zero() {
+            assume(Assumption::FlowfieldSumValidateRules);
+        }
+        let diff = if calc.negate { *cur - *new } else { *new - *cur };
+        // No row when the value is the sum already (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow `p1 same src`).
+        if !diff.is_zero() {
+            let Some(at) = calc.field else {
+                return refuse("a sum without a field");
+            };
+            let sets = self.condition_values(rec, t, pos)?;
+            let Some(key) = key_field else {
+                return Err(self.source_key_error(&src_t)?);
+            };
+            let row = self.new_source_row(&src_t, key, temporary)?;
+            let fields = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
+            let validated = || sets.values.iter().map(|(p, _)| *p).chain([at]);
+            // A row main built differently: an InitValue, or code and relations on a field it assigned.
+            let mut departs = sets.fixed || fields.iter().any(|f| f.init.is_some());
+            for p in validated() {
+                departs |= fields[p].relation || self.validate_is_hooked(&src_t, &fields[p])?;
+            }
+            if departs {
+                assume(Assumption::FlowfieldSumValidateRules);
+            }
+            let diff = ops::convert(Value::Decimal(diff), &src_t.fields[at].ty)?;
+            for (p, v) in sets.values.into_iter().chain([(at, diff)]) {
+                self.record_op(RecordOp::Validate, &row, &mut [Value::Integer(p as i32), v])?;
+            }
+            self.record_op(RecordOp::Insert, &row, &mut [Value::Boolean(true)])?;
+        }
+        rec.borrow_mut().fields[pos] = target;
+        Ok(())
+    }
+
+    /// The values the where-conditions of the Sum FlowField at `pos` give the new source row: a `field()` of a normal field
+    /// its value, a `const()` the constant, a `filter()` and a FlowFilter the lower end of what it permits, or BC's error
+    /// (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow; corpus PR 2715).
+    fn condition_values(&mut self, rec: &Rec, t: &TableDef, pos: usize) -> Result<Sets, Signal> {
+        let engine = self.engine.clone();
+        let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
+        let f = &schema.fields[pos];
+        let calc = f.calc.as_ref().expect("checked by validate_flowfield");
+        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
+        let src = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
+        let is_field = |c: &ir::CalcCond| matches!(c.value, ir::CalcValue::Field(_));
+        let twice = |c: &ir::CalcCond| calc.conds.iter().filter(|d| d.field == c.field).count() > 1;
+        for c in &calc.conds {
+            match c.value {
+                ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => {
+                    return refuse("a field(upperlimit()) or field(filter()) condition");
+                }
+                ir::CalcValue::Field(q) if !schema.fields[q].flow_filter && !schema.fields[q].stored => {
+                    return refuse("a where-condition on a FlowField");
+                }
+                _ => {}
+            }
+            if !is_field(c) && twice(c) {
+                return refuse("two conditions on one field");
+            }
+        }
+        // `const()` and `filter()` are read as CalcFields reads them.
+        let filters = match calc.conds.iter().all(is_field) {
+            true => Vec::new(),
+            false => self.calc_filters(rec, calc, &mut Vec::new())?,
+        };
+        let mut sets = Sets {
+            values: Vec::new(),
+            fixed: !calc.conds.iter().all(is_field),
+        };
+        let mut errors = Vec::new();
+        for c in &calc.conds {
+            let sty = &src[c.field].ty;
+            let parsed = || filters.iter().find(|x| x.field == c.field).map(|x| x.expr.clone());
+            let (expr, from_flow_filter) = match &c.value {
+                ir::CalcValue::Const(_) => match parsed() {
+                    Some(FilterExpr::Eq(v)) if matches!(sty, RtType::Code(_) | RtType::Boolean) => {
+                        sets.values.push((c.field, v));
+                        continue;
+                    }
+                    _ => return refuse("a const() condition on a field that is no Code or Boolean"),
+                },
+                ir::CalcValue::Filter(_) => match parsed() {
+                    Some(e) => (e, false),
+                    None => return refuse("a filter() condition that keeps every row"),
+                },
+                ir::CalcValue::Field(q) if schema.fields[*q].flow_filter => {
+                    let set: Vec<FilterExpr> = rec
+                        .borrow()
+                        .filters
+                        .iter()
+                        .filter(|x| x.field == *q)
+                        .map(|x| x.expr.clone())
+                        .collect();
+                    match set.as_slice() {
+                        [] => continue,
+                        [e] => (e.clone(), true),
+                        _ => return refuse("a FlowFilter with filters in two filter groups"),
+                    }
+                }
+                ir::CalcValue::Field(q) => {
+                    let v = rec.borrow().fields[*q].clone();
+                    sets.values.push((c.field, ops::convert(v, sty)?));
+                    continue;
+                }
+                ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => unreachable!("refused above"),
+            };
+            let code_or_integer = matches!(sty, RtType::Code(_) | RtType::Integer);
+            let closed = matches!(&expr, FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_)));
+            // One value or a closed range: any type through a FlowFilter (main's answer), also Date through filter().
+            let permitted = match &expr {
+                FilterExpr::Eq(v) | FilterExpr::Range(Some(v), Some(_))
+                    if from_flow_filter || code_or_integer || *sty == RtType::Date =>
+                {
+                    Permitted::Value(v.clone())
+                }
+                _ if code_or_integer => permitted(&expr),
+                _ => Permitted::Unmeasured,
+            };
+            if !closed || !from_flow_filter {
+                assume(Assumption::FlowfieldSumValidateRules);
+            }
+            match permitted {
+                Permitted::Value(v) => sets.values.push((c.field, ops::convert(v, sty)?)),
+                Permitted::Error => errors.push(expr),
+                Permitted::Unmeasured => return refuse("a filter whose value for the new row is not measured"),
+            }
+        }
+        match errors.as_slice() {
+            [] => {
+                sets.values.sort_by_key(|(p, _)| src[*p].id);
+                Ok(sets)
+            }
+            [e] => Err(al_error_code(
+                &format!(
+                    "Cannot validate FlowField. The expression '{}' must be a single value or an inclusive range of \
+                     permitted values such as A..Z.",
+                    self.filter_text(e)?
+                ),
+                "DB:Ok",
+            )),
+            _ => refuse("two conditions that each raise"),
+        }
+    }
+
+    /// The error for a source table whose primary key is not one Integer field (corpus PR 2715 and 2687), or the refusal
+    /// for a key type neither measured.
+    fn source_key_error(&mut self, src_t: &TableDef) -> Result<Signal, Signal> {
+        let measured = match src_t.keys[0].as_slice() {
+            [k] => matches!(
+                src_t.fields[*k].ty,
+                RtType::Code(_) | RtType::Guid | RtType::Option(_) | RtType::BigInteger
+            ),
+            key => !key.is_empty(),
+        };
+        if !measured {
+            return unsupported("Validate on a Sum FlowField over a source table with a key of this type (not pinned)");
+        }
+        let caption = self.caption_checked(src_t, CaptionReader::Other)?;
+        Ok(al_error_code(
+            &format!(
+                "The primary key in the {caption} table can contain only one field, and its type must be Integer."
+            ),
+            "FlowFieldValidation",
+        ))
+    }
+
+    /// A fresh source record with its InitValues and the next entry number (corpus PR 2715): 1 in an empty table and for a
+    /// temporary record, whose row goes into a temporary source record of its own.
+    fn new_source_row(&mut self, src_t: &TableDef, key: usize, temporary: bool) -> Result<Rec, Signal> {
+        let table = src_t.object;
+        let Value::Record(row) = self.default_value(&RtType::Record(table, temporary)) else {
+            return unsupported("Validate on a Sum FlowField without a source record");
+        };
+        let entry = if temporary {
+            1
+        } else {
+            let cx = self.cx_for(&row, src_t)?;
+            let scan = Scan {
+                key: 0,
+                filters: &[],
+                ascending: false,
+                after: None,
+            };
+            let last = self
+                .store
+                .next(&cx, src_t, &scan)
+                .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
+            match last.map(|r| r[key].clone()) {
+                // corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow `101` after `100`.
+                Some(Value::Integer(n)) => match n.checked_add(1) {
+                    Some(next) => next,
+                    None => return unsupported("Validate on a Sum FlowField past the last entry number (not pinned)"),
+                },
+                None => {
+                    assume(Assumption::FlowfieldSumValidateRules);
+                    1
+                }
+                _ => return unsupported("Validate on a Sum FlowField over an unreadable key"),
+            }
+        };
+        let initial = self.initial_fields(table as usize);
+        let mut r = row.borrow_mut();
+        r.fields = initial;
+        r.fields[key] = Value::Integer(entry);
+        drop(r);
+        Ok(row)
+    }
+}
+
+/// The value BC gives the new row for a `filter()` or a FlowFilter on a Code or Integer field: the lower bound of the
+/// lowest interval the filter permits, else its upper bound, else an error (corpus PR 2715). Only the measured shapes of
+/// an expression answer.
+fn permitted(e: &FilterExpr) -> Permitted {
+    use FilterExpr as F;
+    let order = |a: &Value, b: &Value| ops::compare(a, b).ok();
+    match e {
+        F::Eq(v) | F::Range(Some(v), _) | F::Ge(v) | F::Le(v) | F::Range(None, Some(v)) => Permitted::Value(v.clone()),
+        F::Ne(_) | F::Gt(_) | F::Lt(_) | F::Like(..) | F::NotLike(..) => Permitted::Error,
+        F::Or(parts) => match parts.as_slice() {
+            // `B|<>X`, `<>X|B`.
+            [F::Eq(v), F::Ne(x)] | [F::Ne(x), F::Eq(v)] if order(v, x).is_some_and(Ordering::is_ne) => Permitted::Error,
+            _ => lowest_of_union(parts),
+        },
+        // `A..C&<>B`, `A..C&<>A`, `<>A&A..C`.
+        F::And(parts) => match parts.as_slice() {
+            [F::Range(Some(a), Some(b)), F::Ne(x)] | [F::Ne(x), F::Range(Some(a), Some(b))] => {
+                match (order(a, x), order(x, b)) {
+                    (Some(Ordering::Equal), Some(Ordering::Less)) => Permitted::Value(b.clone()),
+                    (Some(Ordering::Less), Some(Ordering::Less)) => Permitted::Value(a.clone()),
+                    _ => Permitted::Unmeasured,
+                }
+            }
+            _ => Permitted::Unmeasured,
+        },
+        _ => Permitted::Unmeasured,
+    }
+}
+
+/// [`permitted`] of values, closed ranges and `..B` joined by `|`.
+fn lowest_of_union(parts: &[FilterExpr]) -> Permitted {
+    use FilterExpr as F;
+    let less = |a: &Value, b: &Value| ops::compare(a, b).ok() == Some(Ordering::Less);
+    // (lower bound, upper bound)
+    let mut bounded: Vec<(&Value, &Value)> = Vec::new();
+    let mut open_below: Vec<&Value> = Vec::new();
+    for part in parts {
+        match part {
+            F::Eq(v) => bounded.push((v, v)),
+            F::Range(Some(a), Some(b)) => bounded.push((a, b)),
+            F::Range(None, Some(b)) => open_below.push(b),
+            _ => return Permitted::Unmeasured,
+        }
+    }
+    match open_below.as_slice() {
+        [] => bounded
+            .into_iter()
+            .map(|(a, _)| a)
+            .reduce(|low, a| if less(a, low) { a } else { low })
+            .map_or(Permitted::Unmeasured, |v| Permitted::Value(v.clone())),
+        // `D..E|..C`: the other parts lie above; one that touches `..C` is not measured.
+        [upper] if bounded.iter().all(|(a, _)| less(upper, a)) => Permitted::Value((*upper).clone()),
+        _ => Permitted::Unmeasured,
+    }
+}
