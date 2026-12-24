@@ -242,8 +242,9 @@ const HIGHEST_PROBED_ID: u32 = 99_999;
 /// al-runtime-rs-staging-ur 1ac158e1; inside one block corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart, corpus PR
 /// 807). Both are in the pinned corpus. Ids above 99999 could not be published there: the same integer comparison is an
 /// assumption. The routines of one codeunit run by the character codes of their names, the install trigger at the place of
-/// its own name (amendment 10; assumption `install-order-in-one-codeunit`, corpus PR 2614). Equal names, and a trigger
-/// not spelled `OnInstallAppPerCompany` or `OnInstallAppPerDatabase`, are not measured. The earlier contradiction,
+/// its own name (amendment 10; assumption `install-order-in-one-codeunit`, corpus PR 2614). A trigger not spelled
+/// `OnInstallAppPerCompany` or `OnInstallAppPerDatabase` is not measured. Equal names do not compile in AL (AL0155; AL1073
+/// for a trigger and a procedure), so the name test below only keeps them unordered. The earlier contradiction,
 /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, is SystemRowVersion of buffered plain Inserts (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts),
 /// not the run order.
 fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {

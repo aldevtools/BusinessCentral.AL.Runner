@@ -12,7 +12,6 @@
 use super::mat::Entry;
 use super::{Blank, Providers, ids, option, pos};
 use crate::Engine;
-use al_builtins::assumptions::Assumption;
 use al_builtins::value::Value;
 use al_data::{Row, TableDef};
 use al_ir::{Object, ObjectHead, ObjectInfo};
@@ -493,9 +492,6 @@ fn subtype_text(o: &ObjectHead) -> Result<String, String> {
     Ok(match kind {
         al_ir::ObjKind::Table => match prop(o, "TableType") {
             None => "Normal".into(),
-            // Assumption `cds-table-object-subtype` (marked by [`all_obj_with_caption_rows`], [`cds_subtype_load`] and
-            // the FlowField lookup; a query column refuses it, [`cds_subtype_read`]).
-            Some(v) if is_cds(v) => "CRM".into(),
             Some(v) => member(TABLE_TYPES, v).ok_or_else(|| unknown("TableType", v))?.into(),
         },
         al_ir::ObjKind::Page => match prop(o, "PageType") {
@@ -680,54 +676,11 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
             .flatten()
     };
     out.extend(entries(&c, t, tables, |o, r| caption_row(&c, t, o, r)));
-    let subtype = pos(t, OBJECT_SUBTYPE);
-    // A scan that filters or orders on the column rests on the entry too; counting the row does not.
-    let marked = |e: Entry| match cds_row(&c, t, &e.row) {
-        true => e.assuming_only_in(Assumption::CdsTableObjectSubtype, vec![subtype]),
-        false => e,
-    };
-    out.into_iter().map(marked).collect()
-}
-
-fn is_all_obj_with_caption(t: &TableDef) -> bool {
-    t.name.eq_ignore_ascii_case("AllObjWithCaption")
-}
-
-fn is_cds(table_type: &str) -> bool {
-    member(&["CDS"], table_type).is_some()
-}
-
-/// Whether `row` of AllObjWithCaption (`t`) is a row of a table with TableType CDS.
-fn cds_row(c: &Catalog, t: &TableDef, row: &[Value]) -> bool {
-    matches!(&row[pos(t, OBJECT_SUBTYPE)], Value::Text(s) if &**s == "CRM")
-        && matches!(&row[pos(t, 3)], Value::Integer(id) if u32::try_from(*id)
-            .ok()
-            .and_then(|id| c.table_by_id(id))
-            .and_then(|o| prop(o, "TableType"))
-            .is_some_and(is_cds))
-}
-
-/// A record takes `row` of table `t` from the database: the Object Subtype of a CDS table is the entry's answer, so a
-/// test that reads its AllObjWithCaption row is a flagged pass (the loaded value carries no mark of its own).
-pub(super) fn cds_subtype_load(engine: &crate::Engine, t: &TableDef, row: &[Value]) {
-    if is_all_obj_with_caption(t) && cds_row(&Catalog::new(engine), t, row) {
-        al_builtins::assumptions::assume(Assumption::CdsTableObjectSubtype);
-    }
-}
-
-/// Some when column `col` of `row` is the Object Subtype of a CDS table's AllObjWithCaption row, holding the refusal
-/// for a reader the entry does not cover. A FlowField lookup of the column marks the entry instead: a lookup over
-/// this table is measured (al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:561). No query over
-/// it, and no min or max, is.
-pub(crate) fn cds_subtype_read(engine: &crate::Engine, t: &TableDef, col: usize, row: &[Value]) -> Option<String> {
-    let cds = is_all_obj_with_caption(t) && col == pos(t, OBJECT_SUBTYPE) && cds_row(&Catalog::new(engine), t, row);
-    cds.then(|| "AllObjWithCaption: Object Subtype of a TableType `CDS` table is not pinned here".into())
+    out
 }
 
 const ALL_OBJ: u32 = 2_000_000_038;
 const ALL_OBJ_WITH_CAPTION: u32 = 2_000_000_058;
-/// "Object Subtype" of AllObjWithCaption.
-const OBJECT_SUBTYPE: u32 = 30;
 /// Object Type and Object ID: the key of both tables.
 const OBJECT_KEY: [u32; 2] = [1, 3];
 
@@ -764,7 +717,7 @@ fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Va
 fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
     Some(match col {
         20 => caption_value(o, 249),
-        // A subtype the runtime has no text for leaves only that column unknown: the other
+        // A subtype the runtime has no pinned text for (a CDS table) leaves only that column unknown: the other
         // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
         30 => match subtype_text(o) {
             Ok(s) => Value::Text(s.into()),

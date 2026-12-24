@@ -1430,6 +1430,7 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
 2. The install trigger has the place of its own name, `OnInstallAppPerCompany` or `OnInstallAppPerDatabase`.
 3. Refusals a, b and c no longer apply to such a pair. A test that touches a table they make order-dependent is a
    flagged pass. Refusal d stays (amendment 3 decision 5).
-4. Refusals a, b and c stay for two routines of the same name, and for a trigger spelled another way: not measured.
+4. Refusals a, b and c stay for a trigger spelled another way: not measured. Two routines of the same name do not compile
+   (AL0155; AL1073 for a trigger and a procedure); the runner keeps refusing them.
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).

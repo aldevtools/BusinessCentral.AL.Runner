@@ -1880,10 +1880,6 @@ impl Session {
                 if let Some(why) = row[field].unknown() {
                     return unsupported(why.to_string());
                 }
-                let t = engine.tables[item.table].as_ref().expect("table");
-                if let Some(why) = crate::platform::objects::cds_subtype_read(&engine, t, field, row) {
-                    return unsupported(why);
-                }
                 row[field].clone()
             } else if joined[c.item].is_empty() {
                 // A FlowField of a left-outer-joined dataitem with no matching row is the field's default: 0 for a Sum and a

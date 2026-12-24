@@ -2285,27 +2285,23 @@ fn published_application_description_is_the_manifest_text() {
     passes(&o, "OtherName");
 }
 
-/// AllObjWithCaption: the Object Subtype of a CDS table is `CRM` (assumption `cds-table-object-subtype`, corpus PR 1932).
-/// A read of its row or a filter on the column is flagged; a count of the rows is not
-/// (corpus:"LT CM Install"/CountOwnObjects counts the app's objects,
-/// record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table).
+/// AllObjWithCaption: a table whose TableType the runtime has no pinned Object Subtype for (CDS) still lists its
+/// other columns, so a count over them is answered (corpus:"LT CM Install"/CountOwnObjects counts
+/// the app's objects, record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table); a read of the
+/// Object Subtype itself is refused. The name matches the Table row and its TableData row
+/// (corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind).
 #[test]
-fn a_cds_tables_object_subtype_is_crm_and_reading_its_row_is_flagged() {
-    let o = hits_as(
+fn an_object_subtype_nothing_pins_is_refused_and_the_other_columns_of_the_row_read() {
+    let o = outcomes(
         r#"table 50001 "Cds Thing" { TableType = CDS; ExternalName = 'cdsthing'; fields { field(1; Id; Guid) { ExternalName = 'cdsthingid'; } }
   keys { key(PK; Id) { Clustered = true; } } }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure CountByName() var A: Record AllObjWithCaption; begin A.SetRange("Object ID", 50001); A.SetRange("Object Name", 'Cds Thing'); if A.Count() <> 2 then Error('count %1', A.Count()); end;
-  [Test] procedure ReadSubtype() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); if A."Object Subtype" <> 'CRM' then Error('%1', A."Object Subtype"); end;
-  [Test] procedure FilterSubtype() var A: Record AllObjWithCaption; begin A.SetRange("Object ID", 50001); A.SetRange("Object Subtype", 'CRM'); if A.Count() <> 2 then Error('count %1', A.Count()); end; }"#,
-        None,
-        "27.5.0.0",
+  [Test] procedure ReadSubtype() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Table, 50001); if A."Object Subtype" = '' then; end; }"#,
     );
-    for (name, outcome, hits) in &o {
-        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
-        let flagged = hits.contains(&"cds-table-object-subtype");
-        assert_eq!(flagged, name != "CountByName", "{name}: {hits:?}");
-    }
+    passes(&o, "CountByName");
+    let why = not_run(&o, "ReadSubtype");
+    assert!(why.contains("TableType `CDS`"), "{why}");
 }
 
 /// An install codeunit that cannot run (here: Confirm, which raises CallbackNotAllowed in install code) is a refused step
