@@ -114,11 +114,15 @@ impl Session {
             return Vec::new();
         }
         let walked = st.borrow().last_walk.as_ref().map(|w| w.columns.clone());
-        match walked {
+        let columns = match walked {
             Some(columns) => columns,
             None if self.holds_view(st) => self.columns_to_walk(st),
             None => Vec::new(),
+        };
+        if !columns.is_empty() {
+            assume(Assumption::LastLongListCode);
         }
+        columns
     }
 
     /// The function columns `Last` and the steps after it run themselves: every one but those the page runs after each of its row
@@ -227,22 +231,37 @@ impl Session {
         self.torn_down_on_error(st, r)
     }
 
-    /// Flags the run when the step's reads are not those a plain move onto a held row makes anyway.
+    /// Flags the run, unless the merged corpus pins the reads of the step: a page without OnAfterGetCurrRecord reads nothing,
+    /// and one with it reads the row it goes onto. Function columns flag where they run (`walk_columns`, `blank_line_visit`),
+    /// a search that found nothing in `assume_miss`.
     fn assume_held_step(&mut self, st: &St, step: HeldStep, pos: HeldPosition) {
+        let reads_rows = self.declares(st, "onaftergetrecord");
+        let finds = self.declares(st, "onfindrecord");
+        let loaded = st.borrow().window.holds_a_load();
         let on_end = pos.at.is_none_or(|i| i + 1 == pos.rows);
-        let plain = pos.at.is_some()
-            && match step {
-                HeldStep::Previous => !(pos.at == Some(0) && self.declares(st, "onfindrecord")),
-                HeldStep::Next | HeldStep::First => true,
-                HeldStep::Last => !(on_end && pos.blank_line),
-                HeldStep::GoTo(_) => {
-                    self.declares(st, "onaftergetrecord")
-                        && self.declares(st, "onaftergetcurrrecord")
-                        && (pos.at == Some(0) || !self.declares(st, "onfindrecord"))
-                }
-                HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious => false,
-            };
-        if !plain {
+        let pinned = match step {
+            _ if !self.declares(st, "onaftergetcurrrecord") => reads_rows || !finds,
+            _ if finds && !reads_rows => false,
+            HeldStep::Next | HeldStep::First => true,
+            HeldStep::Previous => !finds || pos.at != Some(0),
+            HeldStep::GoTo(_) if finds => pos.at == Some(0),
+            HeldStep::GoTo(_) => pos.at.is_some() || !reads_rows,
+            HeldStep::Last if on_end && pos.blank_line => pos.at.is_some() && !pos.by_last,
+            HeldStep::Last if on_end => reads_rows && !finds && !loaded,
+            HeldStep::Last => !reads_rows || !loaded,
+            HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious => pos.at.is_some(),
+        };
+        if !pinned {
+            assume(Assumption::LastLongListCode);
+        }
+    }
+
+    /// Flags the run for the way back of a search that found nothing, unless it goes back to the first row as a move does.
+    fn assume_miss(&mut self, st: &St, pos: HeldPosition) {
+        let reads_rows = self.declares(st, "onaftergetrecord");
+        let finds = self.declares(st, "onfindrecord");
+        let as_a_move = pos.at == Some(0) && !finds && (!pos.blank_line || !reads_rows);
+        if !as_a_move && (self.declares(st, "onaftergetcurrrecord") || (finds && !reads_rows)) {
             assume(Assumption::LastLongListCode);
         }
     }
@@ -262,8 +281,8 @@ impl Session {
             // Next on the last row of a list with the blank line walks onto it (`walk_onto_new_line`).
             (PageMethod::Next, Some(i)) if i + 1 < pos.rows || !pos.blank_line => HeldStep::Next,
             (PageMethod::Previous, Some(_)) => HeldStep::Previous,
-            // First on the first row keeps the older answers.
-            (PageMethod::First, at) if at != Some(0) => HeldStep::First,
+            // First on the first row or on the blank line keeps the older answers.
+            (PageMethod::First, Some(i)) if i > 0 => HeldStep::First,
             (PageMethod::Last, _) => HeldStep::Last,
             _ => return Ok(None),
         };
@@ -348,6 +367,7 @@ impl Session {
                 }
             }
         }
+        self.assume_miss(st, pos);
         for visit in back {
             match visit {
                 // The way back onto the blank line stays on it.
@@ -356,6 +376,27 @@ impl Session {
             }
         }
         Ok(Some((false, searched)))
+    }
+
+    /// The way back to `origin` of a search whose walk, one move per row, ended the view: one visit of that row, as on a view
+    /// held from the start (`held_visits`). False: the client still does not hold the view.
+    pub(super) fn held_way_back(&mut self, st: &St, origin: &[Value]) -> Result<bool, Signal> {
+        let Some(pos) = self.held_position(st)? else {
+            return Ok(false);
+        };
+        let Some(row) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, origin)) else {
+            return Ok(false);
+        };
+        let back = Visit::Row(row);
+        if !self.visited_rows_alive(st, &[back])? {
+            return Ok(false);
+        }
+        if pos.at != Some(row) {
+            self.assume_miss(st, HeldPosition { at: Some(row), ..pos });
+            st.borrow_mut().window.by_last = false;
+            self.run_visit(st, back)?;
+        }
+        Ok(true)
     }
 
     fn blank_line_shows(&mut self, st: &St, idx: usize, wanted: &Value) -> Result<bool, Signal> {
@@ -389,6 +430,9 @@ impl Session {
         let held = rec.borrow().fields.clone();
         rec.borrow_mut().fields = self.initial_fields(table);
         let columns = self.expression_columns(st, true);
+        if !columns.is_empty() {
+            assume(Assumption::LastLongListCode);
+        }
         self.run_row_exprs(st, &columns);
         if !self.declares(st, "onaftergetcurrrecord") {
             rec.borrow_mut().fields = held;
@@ -407,8 +451,11 @@ impl Session {
         if !self.holds_view(st) {
             return Vec::new();
         }
-        assume(Assumption::LastLongListCode);
-        self.expression_columns(st, true)
+        let columns = self.expression_columns(st, true);
+        if !columns.is_empty() {
+            assume(Assumption::LastLongListCode);
+        }
+        columns
     }
 
     /// The parts of a host read at every row a GoToKey or GoToRecord passes (`R1;R1;C1;P1;Q1;R2;...`); at the row it finds
