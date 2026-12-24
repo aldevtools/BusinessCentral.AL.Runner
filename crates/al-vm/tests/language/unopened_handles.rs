@@ -22,16 +22,9 @@ fn refused(body: &str) {
 
 #[test]
 fn members_measured_only_on_a_recordref_never_opened_refuse_once_it_was_closed() {
-    for call in [
-        "B := RR.FindLast();",
-        "B := RR.Next() = 0;",
-        "T := RR.GetFilters();",
-        "KR := RR.KeyIndex(1);",
-        "RR.SetRecFilter();",
-        "RR.SetLoadFields(1);",
-    ] {
+    for call in ["B := RR.FindLast();", "B := RR.Next() = 0;", "T := RR.GetFilters();"] {
         refused(&format!(
-            "procedure F(): Text var RR: RecordRef; KR: KeyRef; B: Boolean; T: Text; begin RR.Open(50100); RR.Close(); {call} end;"
+            "procedure F(): Text var RR: RecordRef; B: Boolean; T: Text; begin RR.Open(50100); RR.Close(); {call} end;"
         ));
     }
 }
@@ -121,23 +114,75 @@ fn stream_shapes_the_probe_did_not_use_refuse() {
     }
 }
 
+/// What left a RecordRef not open decides which members run: each state runs the members the corpus measured in it
+/// (corpus:"LT RUO Not Open Tests", corpus:"LT RUO Closed KeyIndex Tests", corpus:"LT UH RecordRef After Calls"/AfterFailedOpen_Members)
+/// and refuses the ones it measured in another state only.
 #[test]
-fn a_recordref_whose_open_or_get_failed_is_not_one_never_opened() {
-    // A failed Open and a Get(RecordId) that missed leave a RecordRef not open; the probe measured a new variable only.
-    for setup in [
-        "asserterror RR.Open(99999999);",
-        "R.Id := 7; Id := R.RecordId(); B := RR.Get(Id);",
+fn a_member_runs_only_in_the_not_open_states_it_was_measured_in() {
+    let closed = "RR.Open(50100); RR.Close();";
+    let failed_open = "asserterror RR.Open(99999999);";
+    let blank_get = "B := RR.Get(Id);";
+    let missed_get = "R.Id := 7; Id := R.RecordId(); B := RR.Get(Id);";
+    let f = |setup: &str, call: &str| {
+        run(&format!(
+            "procedure F(): Text var RR: RecordRef; R2: RecordRef; KR: KeyRef; R: Record Row; Id: RecordId; B: Boolean;
+            begin {setup} asserterror begin {call} end; exit(Format(RR.Number()) + '|' + GetLastErrorText() + '|' + GetLastErrorCode()); end;"
+        ))
+    };
+    let (duplicate, key_index, find_last) = ("R2 := RR.Duplicate();", "KR := RR.KeyIndex(1);", "B := RR.FindLast();");
+    for (setup, call) in [
+        ("", duplicate),
+        ("RR.Open(0);", duplicate),
+        (closed, duplicate),
+        (blank_get, duplicate),
+        (missed_get, duplicate),
+        (closed, key_index),
+        ("RR.Close();", key_index),
+        ("RR.Close(); RR.Open(0);", key_index),
+        (failed_open, key_index),
+        (missed_get, key_index),
+        (failed_open, find_last),
+        (missed_get, find_last),
+        // Another form of Open(0) keeps the members main answered, and so does every closed state.
+        ("RR.Open(0, true);", find_last),
+        ("RR.Open(0, false);", key_index),
+        ("RR.Open(0, false, CompanyName());", "B := RR.FieldCount() = 0;"),
+        (failed_open, "B := RR.FindFirst();"),
+        ("RR.Open(50100, true); RR.Close();", "B := RR.FindFirst();"),
     ] {
-        for call in ["B := RR.FindLast();", "T := RR.GetFilters();", "RR.SetRecFilter();"] {
-            refused(&format!(
-                "procedure F(): Text var RR: RecordRef; R: Record Row; Id: RecordId; B: Boolean; T: Text; begin {setup} {call} end;"
-            ));
-        }
-        // It keeps the answers of a RecordRef not open (a closed one).
-        let r = run(&format!(
-            "procedure F(): Text var RR: RecordRef; R: Record Row; Id: RecordId; B: Boolean; begin {setup} asserterror B := RR.FindFirst(); exit(Format(RR.Number()) + '|' + GetLastErrorCode()); end;"
-        ));
-        assert_eq!(al_testkit::text(r), "0|RecordNotOpened", "{setup}");
+        take_hits();
+        let r = f(setup, call);
+        assert_eq!(
+            al_testkit::text(r),
+            "0|The record is not open.|RecordNotOpened",
+            "{setup} {call}"
+        );
+        // The caller an `Open` of a missing table names is an assumption of its own; the member adds none.
+        assert!(setup == failed_open || take_hits().is_empty(), "{setup} {call}");
+    }
+    for (setup, call) in [
+        (failed_open, duplicate),
+        ("RR.Open(0, true);", duplicate),
+        ("RR.Open(0, false);", duplicate),
+        ("RR.Open(0, false, CompanyName());", duplicate),
+        ("RR.Open(0, true);", "B := RR.FindFirst();"),
+        ("RR.Close(); RR.Open(0, true);", key_index),
+        ("asserterror RR.Open(50100, false, 'No such company');", key_index),
+        ("RR.Close();", duplicate),
+        ("RR.Close(); RR.Open(0);", duplicate),
+        ("RR.Open(50100); Clear(RR);", duplicate),
+        ("RR.Open(50100, true); RR.Close();", duplicate),
+        ("RR.Open(50100); RR.Close(); RR.Close();", duplicate),
+        ("RR.Open(50100); RR.Close(); RR.Open(0);", key_index),
+        (blank_get, key_index),
+        (blank_get, find_last),
+        (closed, "RR.FilterGroup(0);"),
+        (closed, "RR.AddLoadFields(1, 2);"),
+        (closed, "RR.Mark(true);"),
+        (closed, "RR.MarkedOnly(true);"),
+    ] {
+        let r = f(setup, call);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{setup} {call}: {r:?}");
     }
 }
 
@@ -308,7 +353,8 @@ fn the_states_after_open_zero_and_clear_answer_as_measured() {
     }
 }
 
-/// Members UhUntouchedStreamsAfter.al does not measure after Clear and after Open(0), and the sequences around them it did not use, keep their
+/// Members no probe measures after Clear and after Open(0) (FindFirst and ReadPermission are measured after Open(0),
+/// corpus:"LT RUO Not Open Tests"/State_OpenZero), and the sequences around them it did not use, keep their
 /// answer before the probe (a refusal): the members corpus:"LT UH Unopened RecordRef" measured on a RecordRef never opened and closed, FieldCount
 /// after Clear, Clear of a RecordRef never opened, Open(0) after Clear, and a failed Open after Clear.
 #[test]
@@ -316,9 +362,7 @@ fn recordref_members_not_measured_after_clear_or_open_zero_refuse() {
     for setup in ["RR.Open(0);", "RR.Open(50100); Clear(RR);"] {
         for call in [
             "B := RR.FindSet();",
-            "B := RR.ReadPermission();",
             "B := RR.WritePermission();",
-            "B := RR.FindFirst();",
             "RR.CopyLinks(R);",
             "RR.CopyLinks(Src);",
         ] {
@@ -329,6 +373,8 @@ fn recordref_members_not_measured_after_clear_or_open_zero_refuse() {
     }
     for (setup, call) in [
         ("RR.Open(50100); Clear(RR);", "N := RR.FieldCount();"),
+        ("RR.Open(50100); Clear(RR);", "B := RR.ReadPermission();"),
+        ("RR.Open(50100); Clear(RR);", "B := RR.FindFirst();"),
         ("Clear(RR);", "B := RR.FindLast();"),
         ("Clear(RR);", "B := RR.FindSet();"),
         ("RR.Open(50100); Clear(RR); RR.Open(0);", "B := RR.FindLast();"),
