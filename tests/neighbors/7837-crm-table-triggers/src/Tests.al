@@ -45,7 +45,6 @@ codeunit 50910 "NCT Tests"
     [Test] procedure Insert_True_EmptyKey() begin Stored('Insert empty', '', 'insert trigger'); end;
     [Test] procedure Modify_True() begin Stored('Modify', '', 'modify trigger'); end;
     [Test] procedure Rename_InTryFunction() begin Stored('Try rename', '', 'rename trigger'); end;
-    [Test] procedure Rename_Statement() begin Stored('Rename', '', 'rename trigger'); end;
     [Test] procedure Insert_ReadsName() begin Stored('Insert', 'read name', '<a>'); end;
     [Test] procedure Insert_ReadsPresetKey() begin Stored('Insert', 'read key', 'No'); end;
     [Test] procedure Modify_ReadsKey() begin Stored('Modify', 'read key', 'No'); end;
@@ -66,21 +65,24 @@ codeunit 50910 "NCT Tests"
     [Test] procedure Insert_ReturnValueUsed() begin Stored('Insert guarded', '', 'insert trigger'); end;
     [Test] procedure Insert_WithSystemId() begin Stored('Insert with id', '', 'insert trigger'); end;
     [Test] procedure Insert_Duplicate() begin Stored('Insert twice', '', 'insert trigger'); end;
+    [Test] procedure Rename_Statement() begin Stored('Rename', '', 'rename trigger'); end;
+    [Test] procedure Rename_TryResultUnused() begin Stored('Rename unused try', '', 'rename trigger'); end;
+    [Test] procedure Insert_InTryFunction() begin Stored('Insert in try', '', 'insert trigger'); end;
     [Test] procedure Rename_ToTheSameKey() begin Stored('Rename to itself', '', 'rename trigger'); end;
     [Test] procedure Modify_MissingRow() begin Stored('Modify missing', '', 'modify trigger'); end;
     [Test] procedure Insert_ByRecordRef() begin Stored('Insert by ref', '', 'insert trigger'); end;
     [Test] procedure DeleteAll_True() begin Stored('DeleteAll', '', '<none>'); end;
     [Test] procedure Insert_OtherDefault() begin Stored('Insert other default', '', 'insert trigger'); end;
     [Test] procedure InsertEmpty_ReadsKey() begin Stored('Insert empty', 'read key', 'Yes'); end;
-    [Test] procedure Rename_ReadsKey() begin Stored('Rename', 'read key', 'No'); end;
-    [Test] procedure Rename_KeyByRecordId() begin Stored('Rename', 'key by RecordId', ''); end;
-    [Test] procedure Rename_KeyByRecordRef() begin Stored('Rename', 'key by RecordRef', ''); end;
+    [Test] procedure Rename_ReadsKey() begin Stored('Try rename', 'read key', 'No'); end;
+    [Test] procedure Rename_KeyByRecordId() begin Stored('Try rename', 'key by RecordId', ''); end;
+    [Test] procedure Rename_KeyByRecordRef() begin Stored('Try rename', 'key by RecordRef', ''); end;
     [Test] procedure Insert_WritesKey() begin Stored('Insert', 'write key', ''); end;
     [Test] procedure Modify_WritesKey() begin Stored('Modify', 'write key', ''); end;
     [Test] procedure Insert_ReadsXRec() begin Stored('Insert', 'read xRec', ''); end;
     [Test] procedure Modify_ReadsXRec() begin Stored('Modify', 'read xRec', 'b'); end;
     [Test] procedure Modify_ReadsXRecInProcedure() begin Stored('Modify', 'read xRec in procedure', ''); end;
-    [Test] procedure Rename_ReadsXRec() begin Stored('Rename', 'read xRec', 'a'); end;
+    [Test] procedure Rename_ReadsXRec() begin Stored('Try rename', 'read xRec', 'a'); end;
     [Test] procedure Insert_ReadsSystemId() begin Stored('Insert', 'read SystemId', 'No'); end;
     [Test] procedure Insert_CountsRows() begin Stored('Insert', 'count rows', '0'); end;
     [Test] procedure Insert_WritesOtherCrmTable() begin Stored('Insert', 'other CRM table', '1'); end;
@@ -120,6 +122,7 @@ codeunit 50910 "NCT Tests"
             'Insert empty': begin Clear(R.K); R.Insert(true); if IsNullGuid(R.K) then Error('no key'); end;
             'Insert guarded': Ok := R.Insert(true);
             'Insert with id': R.Insert(true, true);
+            'Insert in try': if not TryInsert(R) then Error(GetLastErrorText());
             'Insert twice': begin R.Insert(true); R.Insert(true); end;
             'Insert by ref': begin Ref.GetTable(R); Ref.Insert(true); Ref.SetTable(R); end;
             'Insert other default': begin Use('NCT2'); R.Insert(true); end;
@@ -127,8 +130,9 @@ codeunit 50910 "NCT Tests"
             'Modify false': begin R.Name := 'b'; R.Modify(false); end;
             'Modify missing': R.Modify(true);
             'Rename': R.Rename(CreateGuid());
-            'Rename to itself': R.Rename(R.K);
-            'Try rename': if not TryRename(R) then Error(GetLastErrorText());
+            'Rename unused try': TryRename(R, CreateGuid());
+            'Rename to itself': if not TryRename(R, R.K) then Error(GetLastErrorText());
+            'Try rename': if not TryRename(R, CreateGuid()) then Error(GetLastErrorText());
             'DeleteAll': R.DeleteAll(true);
         end;
         Same(R.Note, Expected);
@@ -137,7 +141,9 @@ codeunit 50910 "NCT Tests"
         Disconnect();
     end;
 
-    [TryFunction] local procedure TryRename(var R: Record "NCT Row") begin R.Rename(CreateGuid()); end;
+    [TryFunction] local procedure TryRename(var R: Record "NCT Row"; NewKey: Guid) begin R.Rename(NewKey); end;
+
+    [TryFunction] local procedure TryInsert(var R: Record "NCT Row") begin R.Insert(true); end;
 
     local procedure NewRow(var R: Record "NCT Row") begin R.K := CreateGuid(); R.Name := 'a'; end;
 

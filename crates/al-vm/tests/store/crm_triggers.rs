@@ -41,12 +41,16 @@ codeunit 50100 C {
         RegisterTableConnection(TableConnectionType::CRM, Name, '@@test@@');
         SetDefaultTableConnection(TableConnectionType::CRM, Name);
     end;
+    [TryFunction] local procedure TryRename(var R: Record Row; NewKey: Guid) begin R.Rename(NewKey); end;
+    [TryFunction] local procedure TryBelow(var R: Record Row) begin PlainRename(R); end;
+    [TryFunction] local procedure TryInsert(var R: Record Row) begin R.Insert(true); end;
+    local procedure PlainRename(var R: Record Row) begin R.Rename(CreateGuid()); end;
     procedure Go(How: Text; Act: Text): Text
     var R: Record Row; E: Record Extended; Ref: RecordRef; Ok: Boolean;
     begin
         Connect('A');
         R.K := CreateGuid(); R.Name := 'a';
-        if How in ['modify', 'rename', 'rename to itself', 'delete all', 'duplicate'] then R.Insert(false);
+        if How in ['modify', 'rename', 'rename to itself', 'plain rename', 'unused try', 'below a try', 'delete all', 'duplicate'] then R.Insert(false);
         R.SetAct(Act);
         case How of
             'insert', 'duplicate': R.Insert(true);
@@ -56,8 +60,12 @@ codeunit 50100 C {
             'ref': begin Ref.GetTable(R); Ref.Insert(true); end;
             'other default': begin Connect('B'); R.Insert(true); end;
             'modify', 'missing': R.Modify(true);
-            'rename': R.Rename(CreateGuid());
-            'rename to itself': R.Rename(R.K);
+            'rename': if not TryRename(R, CreateGuid()) then Error(GetLastErrorText());
+            'rename to itself': if not TryRename(R, R.K) then Error(GetLastErrorText());
+            'plain rename': R.Rename(CreateGuid());
+            'unused try': TryRename(R, CreateGuid());
+            'below a try': if not TryBelow(R) then Error(GetLastErrorText());
+            'insert in a try': if not TryInsert(R) then Error(GetLastErrorText());
             'delete all': R.DeleteAll(true);
             'extension': begin E.K := CreateGuid(); E.Insert(true); end;
         end;
@@ -99,6 +107,10 @@ fn a_statement_outside_the_pinned_shape_is_refused() {
         ("duplicate", "for a key that is stored already"),
         ("rename to itself", "for a key that is stored already"),
         ("missing", "before a missing row fails"),
+        ("plain rename", "only for Rename in a TryFunction"),
+        ("unused try", "only for Rename in a TryFunction"),
+        ("below a try", "only for Rename in a TryFunction"),
+        ("insert in a try", "only for Rename in a TryFunction"),
         ("extension", "a table extension's triggers"),
     ] {
         refused(how, "", why);

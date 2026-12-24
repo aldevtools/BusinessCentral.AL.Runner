@@ -5,8 +5,8 @@
 //! run none. `Insert(true)` with an empty Guid key also assigns one.
 //!
 //! The write runs only in that shape ([`Session::crm_trigger_unpinned`]): the statement form with one argument, on a Record variable that
-//! belongs to the default connection, of a new key (Insert, Rename) and a stored row (Modify, Delete, Rename). The cells read no more than that, so while the
-//! trigger runs these refuse:
+//! belongs to the default connection, of a new key (Insert, Rename) and a stored row (Modify, Delete, Rename), a Rename in a TryFunction
+//! whose result is used and the others outside of one. The cells read no more than that, so while the trigger runs these refuse:
 //!
 //! - xRec ([`XREC_OF_CRM_TRIGGER`]);
 //! - the key when BC assigns it (Insert with an empty Guid) or changes it (Rename), and the SystemId an Insert gives;
@@ -64,6 +64,16 @@ impl Session {
         if args.len() != 1 || self.ret_used {
             return Ok(Some(
                 "whether the table's triggers run is pinned only for the statement form with one argument",
+            ));
+        }
+        // Crm_Rename_OnRename renames in a TryFunction whose result is used; the other cells write outside of one.
+        let measured_caller = match method {
+            RecordOp::Rename => self.in_own_used_try(),
+            _ => !self.used_try_in_this_world(),
+        };
+        if !measured_caller {
+            return Ok(Some(
+                "whether the table's triggers run is pinned only for Rename in a TryFunction whose result is used and for the other writes outside of one",
             ));
         }
         if self.crm_registration_of(rec) != self.crm_default_id() {
