@@ -52,10 +52,15 @@ impl Session {
             .is_some_and(|&f| objects[f].app == objects[object].app)
     }
 
-    /// How many page extensions extend the page of `st`. Each gate takes the number its cell's page has; another number is not
-    /// measured.
-    fn extension_count(&self, st: &St) -> usize {
-        page_of(&self.engine(), st).extensions.len()
+    /// Whether no page extension extends the page of `st`, as in the RoleCenter cells.
+    fn unextended(&self, st: &St) -> bool {
+        page_of(&self.engine(), st).extensions.is_empty()
+    }
+
+    /// Whether exactly one page extension extends the page of `st` and it belongs to the app of the code that runs, as in the
+    /// other cells. Another number, or an extension of another app, is not measured.
+    fn one_own_extension(&self, st: &St) -> bool {
+        matches!(page_of(&self.engine(), st).extensions[..], [ext] if self.in_calling_app(ext))
     }
 
     /// What `GetField(id)` on `st` gives where the owner of the id is pinned:
@@ -75,7 +80,7 @@ impl Session {
             None if kind == "worksheet" && edited_on_row(st) => self.worksheet_action_cell(st, id),
             None if kind == "rolecenter" && st.borrow().test_open_view() && st.borrow().still_as_opened() => {
                 if !self.in_calling_app(st.borrow().object as usize)
-                    || self.extension_count(st) != 0
+                    || !self.unextended(st)
                     || self.page_source_table(st).is_some()
                 {
                     return Ok(None);
@@ -96,7 +101,7 @@ impl Session {
                     && self.page_type_name(&host) == "card"
                     && edited_on_row(&host)
                     && self.in_calling_app(st.borrow().object as usize)
-                    && self.extension_count(st) == 1
+                    && self.one_own_extension(st)
                     && self.own_plain_part(&host, idx, true)
                     && self.adds_field_with_id(&host, id)? =>
             {
@@ -131,7 +136,7 @@ impl Session {
     /// Whether `id` is the id, by the extension or by the page, of a field with `ApplicationArea = All` that a page extension
     /// adds to page `st` as the cells do: bound to a field of Rec, directly in a plain group, nothing else stated.
     fn adds_field_with_id(&self, st: &St, id: i32) -> Result<bool, Signal> {
-        if self.extension_count(st) != 1 {
+        if !self.one_own_extension(st) {
             return Ok(false);
         }
         let engine = self.engine();
@@ -168,7 +173,7 @@ impl Session {
     /// The Worksheet cells of [`Self::owner_cell`]. Their actions have an empty OnAction and state `ApplicationArea = All`; their
     /// actionrefs stand directly in `area(Promoted)`, state nothing, and name an action of the object that declares them.
     fn worksheet_action_cell(&self, st: &St, id: i32) -> Result<Option<OwnerCell>, Signal> {
-        if self.extension_count(st) != 1 {
+        if !self.one_own_extension(st) {
             return Ok(None);
         }
         let engine = self.engine();
@@ -225,7 +230,7 @@ impl Session {
     pub(super) fn role_center_cue_cell(&self, st: &St, idx: usize) -> Result<bool, Signal> {
         if !viewed_on_row(st)
             || self.page_type_name(st) != "rolecenter"
-            || self.extension_count(st) != 0
+            || !self.unextended(st)
             || !self.in_cue_group(st, idx)
         {
             return Ok(false);
@@ -266,7 +271,7 @@ impl Session {
     /// page itself declares in the content area that states no property, whose page is a ListPart without a caption of its own. `None` for every other
     /// shape and call.
     pub(super) fn part_id_read(&self, st: &St, idx: usize, m: PageMethod) -> Option<Value> {
-        if !viewed_on_row(st) || self.page_type_name(st) != "card" || self.extension_count(st) != 1 {
+        if !viewed_on_row(st) || self.page_type_name(st) != "card" || !self.one_own_extension(st) {
             return None;
         }
         let engine = self.engine();

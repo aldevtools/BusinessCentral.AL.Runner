@@ -379,7 +379,12 @@ page 70409 "NB GF Host"
             part(UnlinkedPart; "NB GF Card Part") { ApplicationArea = All; }
             part(ConstPart; "NB GF Card Part") { ApplicationArea = All; SubPageLink = "No." = const('R1'); }
             part(NoAreaPart; "NB GF Card Part") { SubPageLink = "No." = field("No."); }
+            part(TwoLinksPart; "NB GF Card Part") { ApplicationArea = All; SubPageLink = "No." = field("No."), Name = field(Name); }
             part(PlainPart; "NB GF Plain Card Part") { ApplicationArea = All; SubPageLink = "No." = field("No."); }
+        }
+        area(FactBoxes)
+        {
+            part(FactPart; "NB GF Card Part") { ApplicationArea = All; SubPageLink = "No." = field("No."); }
         }
     }
 }
@@ -612,6 +617,39 @@ page 70428 "NB GF Base Part Role"
         area(RoleCenter)
         {
             part(Part; "NB GF Base Card Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 70429 "NB GF Base Sheet Ext" extends "NB GF Base Sheet"
+{
+    layout
+    {
+        addlast(Lines)
+        {
+            field(Foreign; Rec.Qty) { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 70430 "NB GF Base Card Ext" extends "NB GF Base Card"
+{
+    layout
+    {
+        addlast(General)
+        {
+            field(Foreign; Rec.Qty) { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 70431 "NB GF Base Own Part Ext" extends "NB GF Base Own Part"
+{
+    layout
+    {
+        addlast(Inner)
+        {
+            field(Foreign; Rec.Qty) { ApplicationArea = All; }
         }
     }
 }
@@ -1542,6 +1580,50 @@ codeunit 70420 "NB GF Tests"
     end;
 
     [Test]
+    procedure Host_TwoLinksPart_ExtFieldByExtId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.TwoLinksPart.GetField(1563914358).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_TwoLinksPart_ExtFieldByHostId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.TwoLinksPart.GetField(1915419242).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_FactPart_ExtFieldByExtId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.FactPart.GetField(1563914358).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_FactPart_ExtFieldByHostId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.FactPart.GetField(1915419242).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
     procedure Card_ExtPartCaptionByExtId()
     var
         Pg: TestPage "NB GF Card";
@@ -1582,6 +1664,56 @@ codeunit 70420 "NB GF Tests"
         Initialize();
         Pg.OpenView();
         asserterror Shown := Format(Pg.GetField(985088414).Visible());
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure ForeignExtension_OwnActionRef()
+    var
+        Reads: Codeunit "NB GF Base Reads";
+    begin
+        Initialize();
+        Shown := Reads.OwnActionRef();
+        Expect('');
+    end;
+
+    [Test]
+    procedure ForeignExtension_PartCaption()
+    var
+        Reads: Codeunit "NB GF Base Reads";
+    begin
+        Initialize();
+        Shown := Reads.PartCaption();
+        Expect('NB GF Base Lines Part');
+    end;
+
+    [Test]
+    procedure ForeignExtension_PartVisible()
+    var
+        Reads: Codeunit "NB GF Base Reads";
+    begin
+        Initialize();
+        Shown := Reads.PartVisible();
+        Expect('Yes');
+    end;
+
+    [Test]
+    procedure ForeignExtension_HostExtFieldByExtId()
+    var
+        Reads: Codeunit "NB GF Base Reads";
+    begin
+        Initialize();
+        asserterror Shown := Reads.HostExtFieldByExtId();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure ForeignExtension_HostExtFieldByHostId()
+    var
+        Reads: Codeunit "NB GF Base Reads";
+    begin
+        Initialize();
+        asserterror Shown := Reads.HostExtFieldByHostId();
         ExpectNotFound();
     end;
 
