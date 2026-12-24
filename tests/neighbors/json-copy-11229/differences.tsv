@@ -41,10 +41,10 @@ JQ JA Tests::ByValArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpu
 JQ JA Tests::ByValArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JA Tests::ByValArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JA Tests::ByValArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
-JQ JA Tests::ByValArr_Fresh_ReplD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JA Tests::ByValArr_Fresh_ReplDMutS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JA Tests::ByValArr_Fresh_ReplS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JA Tests::ByValArr_Fresh_ReplSMutD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
+JQ JA Tests::ByValArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::ByValArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::ByValArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::ByValArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
 JQ JA Tests::ByValArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JA Tests::ByValArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JA Tests::ByValArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
@@ -70,10 +70,10 @@ JQ JA Tests::CopyArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus
 JQ JA Tests::CopyArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JA Tests::CopyArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JA Tests::CopyArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
-JQ JA Tests::CopyArr_Fresh_ReplD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JA Tests::CopyArr_Fresh_ReplDMutS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JA Tests::CopyArr_Fresh_ReplS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JA Tests::CopyArr_Fresh_ReplSMutD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
+JQ JA Tests::CopyArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::CopyArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::CopyArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::CopyArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
 JQ JA Tests::CopyArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JA Tests::CopyArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JA Tests::CopyArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
@@ -149,10 +149,10 @@ JQ JO Tests::ByValArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpu
 JQ JO Tests::ByValArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JO Tests::ByValArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JO Tests::ByValArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
-JQ JO Tests::ByValArr_Fresh_ReplD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JO Tests::ByValArr_Fresh_ReplDMutS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JO Tests::ByValArr_Fresh_ReplS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JO Tests::ByValArr_Fresh_ReplSMutD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
+JQ JO Tests::ByValArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::ByValArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::ByValArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::ByValArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
 JQ JO Tests::ByValArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JO Tests::ByValArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JO Tests::ByValArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
@@ -177,10 +177,10 @@ JQ JO Tests::CopyArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus
 JQ JO Tests::CopyArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JO Tests::CopyArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JO Tests::CopyArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
-JQ JO Tests::CopyArr_Fresh_ReplD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JO Tests::CopyArr_Fresh_ReplDMutS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JO Tests::CopyArr_Fresh_ReplS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JO Tests::CopyArr_Fresh_ReplSMutD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
+JQ JO Tests::CopyArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::CopyArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::CopyArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::CopyArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
 JQ JO Tests::CopyArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JO Tests::CopyArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JO Tests::CopyArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
@@ -250,10 +250,10 @@ JQ JT Tests::ByValArr_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR
 JQ JT Tests::ByValArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JT Tests::ByValArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JT Tests::ByValArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
-JQ JT Tests::ByValArr_Fresh_ReplD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JT Tests::ByValArr_Fresh_ReplDMutS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JT Tests::ByValArr_Fresh_ReplS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JT Tests::ByValArr_Fresh_ReplSMutD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
+JQ JT Tests::ByValArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::ByValArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::ByValArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::ByValArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
 JQ JT Tests::ByValArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JT Tests::ByValArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JT Tests::ByValArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
@@ -277,10 +277,10 @@ JQ JT Tests::CopyArr_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 
 JQ JT Tests::CopyArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JT Tests::CopyArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
 JQ JT Tests::CopyArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
-JQ JT Tests::CopyArr_Fresh_ReplD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JT Tests::CopyArr_Fresh_ReplDMutS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JT Tests::CopyArr_Fresh_ReplS	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
-JQ JT Tests::CopyArr_Fresh_ReplSMutD	corpus PR 2578: a never-used array element; main fails, head passes without an id (OPEN, see hand-off)
+JQ JT Tests::CopyArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::CopyArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::CopyArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::CopyArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
 JQ JT Tests::CopyArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JT Tests::CopyArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ JT Tests::CopyArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
@@ -506,10 +506,10 @@ JQ Json Variable Tests::GetAsg_O_obj_ReplB	ASSUMED json-variable-object-and-node
 JQ Json Variable Tests::GetEach_A_val_ReplC	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ Json Variable Tests::GetTyp_O_val_ReplC	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ Json Variable Tests::Get_OfAdded	ASSUMED json-variable-object-and-node (corpus PR 2578)
-JQ Json Variable Tests::Idx_Added_AfterNumber	ASSUMED json-variable-object-and-node (corpus PR 2578)
-JQ Json Variable Tests::Idx_Added_First	ASSUMED json-variable-object-and-node (corpus PR 2578)
-JQ Json Variable Tests::Idx_Added_Inserted	ASSUMED json-variable-object-and-node (corpus PR 2578)
-JQ Json Variable Tests::Idx_Added_Twice	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Idx_Added_AfterNumber	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
+JQ Json Variable Tests::Idx_Added_First	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
+JQ Json Variable Tests::Idx_Added_Inserted	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
+JQ Json Variable Tests::Idx_Added_Twice	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
 JQ Json Variable Tests::Insert_Array	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ Json Variable Tests::Insert_Array_Later	ASSUMED json-variable-object-and-node (corpus PR 2578)
 JQ Json Variable Tests::List_JO_MemA_ReplB	ASSUMED json-variable-object-and-node (corpus PR 2578)
