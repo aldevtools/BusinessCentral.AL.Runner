@@ -373,7 +373,6 @@ macro_rules! session_fields {
                 truncate_undo => |s: &Session| s.truncate_undo.is_empty(),
                 validating => |s: &Session| s.validating.is_empty(),
                 stamp_validating => |s: &Session| s.stamp_validating.is_empty(),
-                validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
                 shared_views => |s: &Session| s.shared_views.at_rest(),

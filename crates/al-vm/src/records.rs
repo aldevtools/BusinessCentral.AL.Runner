@@ -876,7 +876,7 @@ impl Session {
             }
             e
         };
-        if let Err(e) = self.validate_event(t, "onbeforevalidateevent", rec, xrec, field) {
+        if let Err(e) = self.table_event(t, "onbeforevalidateevent", rec, Some(xrec), false, Some(&field.name)) {
             return Err(restore(rec, e, snapshot));
         }
         // The triggers table extensions attach to the field bracket its own OnValidate
@@ -910,7 +910,7 @@ impl Session {
                 return Err(restore(rec, e, snapshot));
             }
         }
-        self.validate_event(t, "onaftervalidateevent", rec, xrec, field)
+        self.table_event(t, "onaftervalidateevent", rec, Some(xrec), false, Some(&field.name))
             .map_err(|e| restore(rec, e, snapshot))
     }
 

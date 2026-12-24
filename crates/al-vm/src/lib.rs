@@ -1109,8 +1109,6 @@ pub struct Session {
     pub(crate) validating: Vec<(usize, crate::records::BeforeImage)>,
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     pub(crate) stamp_validating: Vec<usize>,
-    /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
-    pub(crate) validate_events: Vec<crate::records::validate_event_xrec::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
@@ -1641,7 +1639,6 @@ impl Session {
             truncate_undo: Default::default(),
             validating: Vec::new(),
             stamp_validating: Vec::new(),
-            validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
             shared_views: Default::default(),

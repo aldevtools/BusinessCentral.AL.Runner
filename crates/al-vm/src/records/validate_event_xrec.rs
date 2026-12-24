@@ -1,110 +1,12 @@
-//! The xRec of a procedure of a table or of one of its table extensions that a subscriber of the OnBeforeValidateEvent or
-//! OnAfterValidateEvent of a Validate calls on its Rec (al-runner issue 8306): the xRec the Validate hands the event, shared
-//! with the subscriber's xRec parameter. No trigger of the record runs at that moment, so `running_call_xrec` finds no call
-//! whose xRec it could share. `validate_events` notes the event while its subscribers run (`validate_event`, by
-//! `validate_hooks` in `records.rs`); `validate_event_xrec` takes it (by `table_proc_xrec` in `nested_validate.rs`).
-//!
-//! The xRec of a procedure of a table or of its table extensions that a subscriber of the
-//! OnBeforeValidateEvent or OnAfterValidateEvent of a Validate calls on its Rec: the xRec the
-//! Validate hands the event, shared in the facts the pinned cells share (the subscriber, the field,
-//! the Validate's caller, the record untouched since the Validate started: `ValidateRun::touched`,
-//! noted by `record_op`) (al-runner issue 8306, corpus:"XRS Tests");
-//! any other procedure called on the record while the event is raised refuses a read of xRec. Entry
-//! points: `validate_event` (by `validate_hooks` in `records.rs`, notes `Session::validate_events`),
-//! `validate_event_xrec` (by `table_proc_xrec`), `raised_validate_event_xrec` (by
-//! `running_call_xrec`).
+//! Which facts of a Validate a pinned test of a table procedure's xRec has (`Session::pinned_site` in `innermost_operation.rs`):
+//! the record as the Validate found it (`untouched_since`) and the code that called the Validate (`measured_validate_caller`)
+//! (al-runner issue 8306, corpus:"XRS Tests").
 
+use crate::Session;
 use crate::records::{Rec, ValidateRun, ValidateSite};
-use crate::{Frame, Session};
-use al_builtins::assumptions::{self, Assumption};
-use al_builtins::native::Signal;
-use al_builtins::value::{RtType, Value};
-use al_data::TableDef;
 use al_ir::ObjKind;
-use std::rc::Rc;
-
-/// An OnBeforeValidateEvent or OnAfterValidateEvent being raised (`Session::validate_events`).
-pub(crate) struct ValidateEvent {
-    /// The record's handle.
-    handle: usize,
-    /// The xRec the Validate hands the event.
-    xrec: Rec,
-    /// The `call_stack` index of its subscribers' frames; the code that called the Validate runs right below.
-    depth: usize,
-    /// The field is one of the base table with its own OnValidate trigger and no OnBeforeValidate or OnAfterValidate of a
-    /// table extension, as the probe's Mode field.
-    field_measured: bool,
-    /// The event is the OnAfterValidateEvent.
-    after: bool,
-    /// The event has one subscriber for the field, as the probe's OnAfterValidateEvent of Mode (assumption
-    /// `xrec-table-proc-routes`; review of PR 9063, 2026-11-25: a second subscriber is a writer no cell measures).
-    sole_subscriber: bool,
-}
 
 impl Session {
-    /// Raises the OnBeforeValidateEvent or OnAfterValidateEvent (`event`) of a Validate of `rec` that hands `xrec` as xRec,
-    /// with the event noted in `validate_events` while its subscribers run.
-    pub(super) fn validate_event(
-        &mut self,
-        t: &TableDef,
-        event: &str,
-        rec: &Rec,
-        xrec: &Rec,
-        field: &al_ir::Field,
-    ) -> Result<(), Signal> {
-        let before = event == "onbeforevalidateevent";
-        let handle = Rc::as_ptr(rec) as usize;
-        // The probe's validated fields have no table extension OnBeforeValidate or OnAfterValidate, writers no cell measures
-        // (review of PR 9063, 2026-11-25).
-        let no_ext_validate = field.ext_before_validate.is_empty() && field.ext_after_validate.is_empty();
-        if !self.listened(t, event, Some(&field.name))? {
-            if before {
-                self.note_kept_by_before_event(handle, no_ext_validate);
-            }
-            return self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
-        }
-        let field_measured = field.on_validate.is_some_and(|(o, _)| o == t.object as usize) && no_ext_validate;
-        let sole_subscriber = self
-            .engine
-            .events
-            .subscribers_at(t.object as usize, event)
-            .is_some_and(|subs| {
-                subs.iter()
-                    .filter(|s| s.element.eq_ignore_ascii_case(&field.name))
-                    .count()
-                    == 1
-            });
-        self.validate_events.push(ValidateEvent {
-            handle,
-            xrec: xrec.clone(),
-            depth: self.call_stack.len(),
-            field_measured,
-            after: !before,
-            sole_subscriber,
-        });
-        let r = self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
-        self.validate_events.pop();
-        if before && r.is_ok() {
-            // The innermost Validate of the record: a nested one too (`cell_facts` in `running_call_xrec.rs` reads it).
-            let kept = no_ext_validate
-                && self
-                    .validate_sites
-                    .iter()
-                    .rev()
-                    .find(|v| v.handle == handle)
-                    .is_some_and(|run| Self::same_values(&rec.borrow().fields, &run.entered));
-            self.note_kept_by_before_event(handle, kept);
-        }
-        r
-    }
-
-    /// Notes on the innermost Validate of the record at `handle` whether its OnBeforeValidateEvent returned with the fields
-    /// the Validate started with and the field has no table extension validate trigger (`ValidateRun::kept_by_before_event`).
-    fn note_kept_by_before_event(&mut self, handle: usize, kept: bool) {
-        if let Some(run) = self.validate_sites.iter_mut().rev().find(|v| v.handle == handle) {
-            run.kept_by_before_event = kept;
-        }
-    }
 
     /// Whether the record `rc` is as the Validate `run` found it: no record method ran on it since, its fields are those it had
     /// when the Validate's triggers started, and its buffer came from no TransferFields. Also read by `cell_facts` in

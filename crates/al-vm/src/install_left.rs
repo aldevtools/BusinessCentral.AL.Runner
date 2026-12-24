@@ -190,7 +190,6 @@ impl Session {
             truncate_undo: _,
             validating: _,
             stamp_validating: _,
-            validate_events: _,
             validate_site: _,
             validate_sites: _,
             shared_views: _,

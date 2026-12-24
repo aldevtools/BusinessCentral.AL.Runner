@@ -81,7 +81,6 @@ impl Session {
             failed_insert_source_version: None,
             bulk_shape,
             by,
-            changed,
             writer_ref: None,
         });
     }

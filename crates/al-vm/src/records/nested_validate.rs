@@ -60,10 +60,6 @@ pub(crate) enum ProcXrec {
     /// The xRec of a plain call filled with the copy of a running call of `write_call_xrec.rs` (`WriteCall::fill`), by where
     /// the caller stands in the call.
     OfWriteCall(Rc<super::write_call_xrec::WriteCall>, super::write_call_xrec::CopyPlace),
-    /// The xRec of a plain call holding a copy of these values under this `RecordState::unpinned_buffer` mark, a read of it
-    /// flagging the test under this assumption (`RecordState::buffer_assumption`): the xRec of the extension trigger a
-    /// card's insert runs (`write_call_xrec/ext_trigger_chain.rs`).
-    PlainMarked(Fields, &'static str, al_builtins::assumptions::Assumption),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),
@@ -121,9 +117,6 @@ pub(crate) struct ValidateRun {
     /// and the builtins that wrote into a field of it (`Session::note_builtin_field_write`, `Session::note_by_ref_write`,
     /// `Session::note_blob_load_under_validate`), in order, the first [`TOUCHES_KEPT`] of them (`ValidateRun::touched`).
     pub(crate) touches: Vec<Touch>,
-    /// The OnBeforeValidateEvent returned with the fields in `entered`, the field having no table extension validate trigger
-    /// (`Session::validate_event`).
-    pub(crate) kept_by_before_event: bool,
     /// Whether another record's fields replaced the record's own since the Validate started
     /// (`Session::note_fields_from_other_record`: an assignment or a write-back, `RecordRef.SetTable`, `Page.GetRecord`,
     /// `Page.SetSelectionFilter`, `TransferFields`); no cell of assumption `xrec-table-proc-routes` measures those writers.
@@ -269,7 +262,6 @@ impl Session {
             rec: Rc::downgrade(rec),
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
-            kept_by_before_event: false,
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),
