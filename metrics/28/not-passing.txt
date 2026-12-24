@@ -1978,8 +1978,6 @@
 73850 Preview_Invoke_RunsReport
 73850 Print_Invoke_RunsReport
 73850 Schedule_Invoke
-73874 PW_GoToKey_Ascending_25Rows
-73874 PW_GoToKey_Ascending_45Rows_AfterFarJump
 73874 PW_GoToKey_Descending_25Rows
 73874 PW_OpenOnHandedLastRow_3Rows
 73874 PW_OpenOnLastRow_NoCurrRecord_25Rows
@@ -6924,8 +6922,6 @@
 93857 CardFind_StoredHanded_OtherRecordMiss
 93857 CardFind_TempHanded_Miss_ThenAction
 93857 CardFind_TempHanded_OtherRecordMiss
-93857 FindList_GoToKey_Exactly20
-93857 FindList_GoToKey_Exactly40
 93859 PageAction_ActionRef_Rows
 93859 PageAction_ActionRef_RunObjectColumns
 93859 PageAction_FilterByName_ActionRef
