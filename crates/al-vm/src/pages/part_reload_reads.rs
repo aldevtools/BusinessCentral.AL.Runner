@@ -256,8 +256,16 @@ impl Session {
             c.window.eof = false;
             c.pending = None;
             c.stale = false;
+            c.draft = false;
+            c.placeholder_line = false;
         }
         let rec = self.page_rec(child);
+        // A view in another key than the primary key reads the standing row before `=>` and the found row before `=` once more
+        // (TwoParts_LinesShown_n_U; of link field, SaveValues, sorting and filter only the sorting does it).
+        let other_key = rec.borrow().key != 0;
+        if other_key && which == "=>" {
+            self.populate_current(child)?;
+        }
         let mut found = self.nav_find(child, which)?;
         let blank = self.initial_fields(rec.borrow().table as usize);
         if !found && which == "=>" {
@@ -301,6 +309,9 @@ impl Session {
             self.populate_current(child)?;
         }
         rec.borrow_mut().fields = found.into();
+        if other_key {
+            self.populate_current(child)?;
+        }
         if self.declares(child, "onfindrecord") {
             self.nav_find(child, "=")?;
         }

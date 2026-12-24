@@ -679,7 +679,13 @@ impl Session {
         };
         let part_ok = {
             let c = part.borrow();
-            c.open && !c.draft && !c.dirty && c.parts.is_empty() && !(c.new_line && host.borrow().modal)
+            // The new line an empty editable part shows since its open is no edit (Editable_0RowsHidden_V).
+            let new_line_untouched = c.draft && c.placeholder_line && c.new_line;
+            c.open
+                && (!c.draft || new_line_untouched)
+                && !c.dirty
+                && c.parts.is_empty()
+                && !(c.new_line && host.borrow().modal)
         };
         let link = page_of(&engine, host).controls[control].part_link.as_ref();
         Ok(host_ok
@@ -691,6 +697,7 @@ impl Session {
                 .is_some_and(|t| t.lower() == "listpart")
             && self.has_source(part)
             && !self.page_rec(part).borrow().temporary
+            && (self.page_rec(part).borrow().key == 0 || self.declares(part, "onfindrecord"))
             && page.extensions.is_empty()
             && !engine.events.any_subscriber_of(object)
             && self.declares(part, "onaftergetrecord")
