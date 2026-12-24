@@ -36,6 +36,12 @@ pub struct HeldEntries {
     host_row: Option<Vec<Value>>,
 }
 
+/// How [`overlong_set_value`] raises a length message: `bound` for the control's own entry, `held` for one the page holds.
+pub(super) struct Refusals<'a> {
+    pub bound: &'a dyn Fn(String) -> Signal,
+    pub held: &'a dyn Fn(String) -> Signal,
+}
+
 impl HeldEntries {
     fn put(&mut self, idx: usize, text: String, message: String) {
         self.entries.insert(idx, HeldEntry { text, message });
@@ -578,8 +584,7 @@ impl Session {
         ty: &RtType,
         parsed: &Value,
         from_text: bool,
-        refuse: &dyn Fn(String) -> Signal,
-        refuse_held: &dyn Fn(String) -> Signal,
+        refusals: &Refusals<'_>,
     ) -> Option<Result<Value, Signal>> {
         let validated = self.entry_is_validated(st, idx);
         if validated {
@@ -587,7 +592,7 @@ impl Session {
             let held = st.borrow().held_entries.unsaved();
             if let Some(message) = held.filter(|_| self.is_confirmation_dialog(st)) {
                 assume(Assumption::OverlongEntryHeldForSave);
-                return Some(Err(refuse_held(message)));
+                return Some(Err((refusals.held)(message)));
             }
             let mut s = st.borrow_mut();
             if let Some(message) = s.held_entries.first_message().map(str::to_string) {
@@ -595,7 +600,7 @@ impl Session {
                 s.held_entries.fail(FailedBy::Validation);
                 s.dirty = false;
                 drop(s);
-                return Some(Err(refuse_held(message)));
+                return Some(Err((refusals.held)(message)));
             }
         }
         // A FlowFilter field takes the entry as its filter (corpus-pr2633:"LT OVH Shape Tests"/E_FlowFilter_Range): not served, a Code one
@@ -606,7 +611,7 @@ impl Session {
         }
         let (message, text) = self.overlong_entry(st, idx, ty, parsed)?;
         if validated || flow_filter || (from_text && self.is_request_page(st)) {
-            return Some(Err(refuse(message)));
+            return Some(Err((refusals.bound)(message)));
         }
         let key = self.key_field_control(st, idx);
         if from_text || key {
@@ -661,6 +666,36 @@ impl Session {
                 .all(|c| c.is_ascii_digit() || c == ' ')
                 .then(|| text.trim_end_matches(' ').to_string())
         })
+    }
+
+    /// The check of a text on a Numeric page field: `Some` is the entry to go on with in place of `text`. A Numeric page field
+    /// takes digits only (corpus:"LT P119 PgProps Tests"/P119_PageNumericSetValue: letters are refused with a TestValidation
+    /// error). Other non-digits are not pinned.
+    pub(super) fn numeric_entry(
+        &self,
+        st: &St,
+        idx: usize,
+        ty: &RtType,
+        text: &str,
+        caption: &str,
+        refusals: &Refusals<'_>,
+    ) -> Result<Option<String>, Signal> {
+        if matches!(ty, RtType::Text(_) | RtType::Code(_))
+            && matches!(page_of(&self.engine(), st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
+            && !text.chars().all(|c| c.is_ascii_digit())
+        {
+            if !text.chars().any(|c| c.is_ascii_alphabetic()) {
+                return unsupported(
+                    "SetValue on a Numeric field with a character that is neither a digit nor a letter (not pinned)",
+                );
+            }
+            return Err((refusals.bound)(not_numeric_message(text, caption)));
+        }
+        match self.overlong_numeric_entry(st, idx, ty, text) {
+            Some(None) => Err((refusals.held)(not_numeric_message(text, caption))),
+            Some(cut) => Ok(cut),
+            None => Ok(None),
+        }
     }
 
     /// The parts' save of a close, after a modal page's built-in action: an entry the page holds is not saved and raises nothing

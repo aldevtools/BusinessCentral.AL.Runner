@@ -1,6 +1,7 @@
 //! Writing a control and the `TestField` methods. Entry points: `control_set_value`,
 //! `test_control_op`.
 use super::ext_validate_part_reads::PartProbe;
+use super::overlong_entry::Refusals;
 use super::part_reads_again::ValidateStart;
 use super::pinned_shape::TestCall;
 use super::*;
@@ -666,24 +667,12 @@ impl Session {
             }
             return Err(refuse_bound(format!("{caption} must be filled in. Enter a value.")));
         }
-        // A Numeric page field takes digits only (corpus:"LT P119 PgProps Tests"/P119_PageNumericSetValue:
-        // letters are refused with a TestValidation error). Other non-digits are not pinned.
-        if matches!(ty, RtType::Text(_) | RtType::Code(_))
-            && matches!(page_of(&engine, st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
-            && !text.chars().all(|c| c.is_ascii_digit())
-        {
-            if !text.chars().any(|c| c.is_ascii_alphabetic()) {
-                return unsupported(
-                    "SetValue on a Numeric field with a character that is neither a digit nor a letter (not pinned)",
-                );
-            }
-            return Err(refuse_bound(super::overlong_entry::not_numeric_message(
-                &text, &caption,
-            )));
-        }
-        let text = match self.overlong_numeric_entry(st, idx, &ty, &text) {
-            Some(None) => return Err(refuse_held(super::overlong_entry::not_numeric_message(&text, &caption))),
-            Some(Some(cut)) => cut.into(),
+        let refusals = Refusals {
+            bound: &refuse_bound,
+            held: &refuse_held,
+        };
+        let text = match self.numeric_entry(st, idx, &ty, &text, &caption, &refusals)? {
+            Some(cut) => cut.into(),
             None => text,
         };
         // CharAllowed on a page field or on the table field it shows: a Text or Code entry may hold only the characters from the first to
@@ -855,7 +844,17 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(row_not_found());
         }
-        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, &refuse_bound, &refuse_held) {
+        if let Some(answer) = self.overlong_set_value(
+            st,
+            idx,
+            &ty,
+            &parsed,
+            from_text,
+            &Refusals {
+                bound: &refuse_bound,
+                held: &refuse_held,
+            },
+        ) {
             return answer;
         }
         let parsed = ops::convert(parsed, &ty)?;
