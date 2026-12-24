@@ -1,20 +1,21 @@
-//! al-runner issue 11264: AL0404 for the properties a key or a field that a table extension adds does not take
-//! (must-not-compile 1415, 1491 and 1498). The cases pin which shapes are refused; these tests pin where the diagnostic
-//! is and the shapes the check leaves alone.
+//! al-runner issue 11264: the diagnostics for the properties a table extension does not take (AL0404: must-not-compile 1415,
+//! 1491 and 1498; AL0246 and AL0124: 5418 to 5428 of corpus pull request 2640). The cases pin which shapes are refused; these
+//! tests pin where the diagnostic is and what the check leaves alone.
 
 use super::*;
 
 const TABLE: &str =
     "table 50000 T { fields { field(1; No; Integer) { } } keys { key(PK; No) { Clustered = true; Unique = true; } } }";
 
-/// `(the message, the source text from the diagnostic on)` of each AL0404 of `body` in a table extension of [`TABLE`].
-fn al0404(body: &str) -> Vec<(String, String)> {
+/// `(code, message, the source text from the diagnostic on)` of each diagnostic of this check for `body` in a table extension
+/// of [`TABLE`].
+fn found(body: &str) -> Vec<(String, String, String)> {
     let src = format!("tableextension 50001 E extends T {{ {body} }}");
     let ws = load(&[TABLE, &src]);
     check_workspace(&ws)
         .into_iter()
-        .filter(|d| d.code == "AL0404")
-        .map(|d| (d.message, src[d.offset..].to_string()))
+        .filter(|d| ["AL0124", "AL0246", "AL0404"].contains(&d.code))
+        .map(|d| (d.code.to_string(), d.message, src[d.offset..].to_string()))
         .collect()
 }
 
@@ -26,48 +27,91 @@ fn field(properties: &str) -> String {
     format!("fields {{ field(50001; A; BigInteger) {{ {properties} }} }}")
 }
 
-#[test]
-fn al0404_is_at_each_property_with_its_name_as_written() {
-    for (body, names) in [
-        (
-            key("MaintainSqlIndex = false; Clustered = true; unique = FALSE;"),
-            ["Clustered", "unique"],
-        ),
-        (
-            field("Caption = 'x'; AutoIncrement = false; SQLTIMESTAMP = true;"),
-            ["AutoIncrement", "SQLTIMESTAMP"],
-        ),
-    ] {
-        let got = al0404(&body);
-        assert_eq!(got.len(), 2, "{body}: {got:?}");
-        for ((message, at), name) in got.iter().zip(names) {
-            assert_eq!(
-                *message,
-                format!("Property '{name}' is not allowed on a table extension.")
-            );
-            assert!(at.starts_with(name), "{at}");
-        }
+fn modify(properties: &str) -> String {
+    format!("fields {{ modify(No) {{ {properties} }} }}")
+}
+
+/// Asserts one diagnostic `code` at each of `names` in `body`, with `message` of the name.
+fn at_each(code: &str, body: &str, names: &[&str], message: impl Fn(&str) -> String) {
+    let got = found(body);
+    assert_eq!(got.len(), names.len(), "{body}: {got:?}");
+    for ((c, m, at), name) in got.iter().zip(names) {
+        assert_eq!((c.as_str(), m), (code, &message(name)));
+        assert!(at.starts_with(name), "{at}");
     }
 }
 
 #[test]
-fn al0404_is_not_reported_for_other_properties_and_places() {
+fn al0404_is_at_each_property_with_its_name_as_written() {
+    let message = |name: &str| format!("Property '{name}' is not allowed on a table extension.");
+    let body = key("MaintainSqlIndex = false; Clustered = true; unique = FALSE;");
+    at_each("AL0404", &body, &["Clustered", "unique"], message);
+    let body = field("Caption = 'x'; AutoIncrement = false; SQLTIMESTAMP = true;");
+    at_each("AL0404", &body, &["AutoIncrement", "SQLTIMESTAMP"], message);
+}
+
+#[test]
+fn al0246_is_at_each_property_of_a_modify_with_its_own_letter_case() {
+    let body = modify("Caption = 'x'; autoincrement = false; SQLTIMESTAMP = true;");
+    at_each("AL0246", &body, &["autoincrement", "SQLTIMESTAMP"], |name| {
+        let own = if name.starts_with('a') {
+            "AutoIncrement"
+        } else {
+            "SqlTimestamp"
+        };
+        format!("The property '{own}' cannot be customized.")
+    });
+}
+
+#[test]
+fn al0246_is_checked_only_for_the_two_properties_of_a_modify() {
+    let text = |p: &str| {
+        format!("The property '{p}' cannot be customized. This property is read-only in the current context.")
+    };
+    assert_eq!(not_checked_reason_for("AL0246", &text("SqlTimestamp")), None);
+    assert!(not_checked_reason_for("AL0246", &text("DataPerCompany")).is_some());
+}
+
+#[test]
+fn a_name_in_quotes_is_al0124_and_the_only_diagnostic() {
+    let message = |name: &str| property_not_in_context(name);
+    let body = key("Clustered = true; \"Unique\" = 1;");
+    at_each("AL0124", &body, &["\"Unique\""], message);
+    let body = modify("\"autoincrement\" = true; SqlTimestamp = true;");
+    at_each("AL0124", &body, &["\"autoincrement\""], message);
+}
+
+#[test]
+fn other_properties_and_places_have_no_diagnostic() {
     for body in [
-        // Properties a key of a table extension takes, and the names on the other element kind.
+        // Properties a key of a table extension takes.
         key("Enabled = false; MaintainSqlIndex = false; MaintainSiftIndex = false; Description = 'x';"),
+        // The names on the other element kind (alc: AL0124, not decided).
         key("AutoIncrement = true; SqlTimestamp = true;"),
         field("Clustered = true; Unique = true;"),
-        // No case measures a field the extension modifies or a quoted name.
-        "fields { modify(No) { AutoIncrement = true; } }".to_string(),
-        key("\"Unique\" = true;"),
-        // alc gives AL0220 for a value that is no boolean literal, and no AL0404.
+        // alc gives AL0220 for a value that is no boolean literal, and none of these.
         key("Unique = 1;"),
         key("Unique = 'true';"),
-        // Next to an error of member order alc gives no AL0404.
+        modify("AutoIncrement = 1;"),
+        // Next to an error of member order alc gives none of these.
         format!("{} Description = 'x';", key("Unique = true;")),
+        format!("{} Description = 'x';", modify("AutoIncrement = true;")),
         "keys { key(K; No) { Unique = true; } } fields { field(50001; A; Integer) { } }".to_string(),
+        // alc's error is the one of the field.
+        "fields { modify(Nope) { AutoIncrement = true; } }".to_string(),
+        "fields { modify(No) { AutoIncrement = true; } modify(No) { AutoIncrement = true; } }".to_string(),
     ] {
-        assert_eq!(al0404(&body), vec![], "{body}");
+        assert_eq!(found(&body), vec![], "{body}");
     }
     assert!(!codes(&[TABLE]).contains(&"AL0404".to_string()));
+}
+
+/// The workspace may lack a table that exists (must-not-compile 1415 extends Customer, which the checker does not load).
+#[test]
+fn without_the_base_table_only_the_added_field_is_judged() {
+    let modified = "tableextension 50001 E extends Customer { fields { modify(No) { AutoIncrement = true; } } }";
+    let added =
+        "tableextension 50001 E extends Customer { fields { field(50001; A; Integer) { AutoIncrement = true; } } }";
+    assert_eq!(codes(&[added]), vec!["AL0404"]);
+    assert_eq!(codes(&[modified]), Vec::<String>::new());
 }

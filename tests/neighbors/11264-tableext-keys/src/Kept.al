@@ -1,5 +1,5 @@
 // Shapes next to issue 11264 that BC compiles: the app must run as on main. Clustered, Unique, AutoIncrement and
-// SqlTimestamp stand in a table; a table extension's key and field carry the properties they do take.
+// SqlTimestamp stand in a table; a table extension's key, field and modify carry the properties they do take.
 table 50100 "N11264 Base"
 {
     fields
@@ -21,6 +21,8 @@ tableextension 50100 "N11264 Ext" extends "N11264 Base"
     {
         field(50100; Extra; Integer) { Caption = 'Extra'; }
         field(50101; Other; Integer) { }
+        modify(Id) { Caption = 'Modified'; }
+        modify(Stamp) { Caption = 'Stamped'; }
     }
     keys
     {
@@ -57,5 +59,14 @@ codeunit 50100 "N11264 Kept"
         Ref.Open(Database::"N11264 Base");
         if Ref.KeyCount() <> 4 then
             Error('keys: %1', Ref.KeyCount());
+    end;
+
+    [Test]
+    procedure ModifyWithAllowedProperties()
+    var
+        Row: Record "N11264 Base";
+    begin
+        if Row.FieldCaption(Id) + Row.FieldCaption(Stamp) <> 'ModifiedStamped' then
+            Error('captions: %1 %2', Row.FieldCaption(Id), Row.FieldCaption(Stamp));
     end;
 }
