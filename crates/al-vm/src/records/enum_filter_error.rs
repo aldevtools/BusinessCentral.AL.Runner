@@ -2,16 +2,16 @@
 //!
 //! | Caller | Language | Filter text |
 //! |---|---|---|
-//! | Record.SetFilter | 1033 | words alone, also the start of a member; `X*` and `*X` alone; a word after `Member\|` and after `<>` |
+//! | Record.SetFilter | 1033 | words alone, also the start of a shown member; `X*` and `*X` alone, X a part of a shown member; a word after `Member\|` and after `<>` |
 //! | Record.SetFilter | 1030 | a word alone, after `Member\|` and after `<>` |
-//! | Record.SetFilter | 2067 | words alone; `X*` and `*X` alone |
+//! | Record.SetFilter | 2067 | words alone; `X*` and `*X` alone, X a part of a shown member |
 //! | FieldRef.SetFilter | 1033, 2067 | words alone |
 //! | Record.SetFilter on a FlowFilter field | 1033 | words alone |
 //!
 //! The wildcard and `@` texts of FieldRef.SetFilter are in `non_member_filter.rs` (`pattern_error`). Entry points:
 //! `measured_enum_members`, `enum_non_member_error` (by `non_member_filter.rs`).
 
-use super::non_member_filter::{Form, NonMemberCall, starts_a_member};
+use super::non_member_filter::{Form, NonMemberCall, plain, starts_a_member};
 use super::*;
 
 impl Session {
@@ -54,11 +54,10 @@ impl Session {
                 .map_or(name, |(_, c)| c);
             // A value with a unit in a translation file of the app: which caption the list shows is not measured. The app of the
             // measured enums ships a da-DK and an nl-NL file without a unit for them.
-            if !matches!(self.enum_caption_translated(id, *ordinal), Ok(None)) {
+            if self.has_enum_value_translation(id, name) {
                 return None;
             }
-            // A comma in a caption: how the list shows it is not measured.
-            if *ordinal != i as i32 || name.trim().is_empty() || caption.trim().is_empty() || caption.contains(',') {
+            if *ordinal != i as i32 || !plain(name) || !plain(caption) {
                 return None;
             }
             names.push(name.clone());
@@ -87,17 +86,32 @@ impl Session {
         value: &str,
     ) -> Option<Signal> {
         let (names, shown) = &self.measured_enum_members(t, pos, id)?;
-        let form = Form::of(call.text, value, &|x| names.iter().any(|n| n == x))?;
         let language = self.global_language();
+        // Under 1030 the member before `|` is one that shows its name (`Red|Purple`); under 1033 also one with a caption
+        // (`Alpha|Gamma`, corpus:"LT Variant Time Enum"/SetFilter_EnumField_UnknownText).
+        let member = |x: &str| {
+            let mut pairs = names.iter().zip(shown);
+            pairs.any(|(n, s)| n == x && (language == 1033 || n == s))
+        };
+        let form = Form::of(call.text, value, &member)?;
         let letters = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_alphabetic());
         let words = al_builtins::filter::words_of_letters(value);
         let starts = starts_a_member(value, names, shown);
         let other_word = words && !starts;
-        let one_star = value.strip_suffix('*').or(value.strip_prefix('*')).is_some_and(letters);
+        // The measured starts are written as the member is: `Primary` of `Primary Item`, `Bet` of `Beta Caption`.
+        let start = words && shown.iter().any(|m| m.starts_with(value));
+        // The measured stars are a part of a shown text, not a whole name: `Clo*`, `Bet*`, `*cap`.
+        let part = |x: &str| letters(x) && !names.iter().chain(shown).any(|m| m == x);
+        let one_star = value
+            .strip_suffix('*')
+            .is_some_and(|x| part(x) && shown.iter().any(|m| m.starts_with(x)))
+            || value
+                .strip_prefix('*')
+                .is_some_and(|x| part(x) && shown.iter().any(|m| m.ends_with(x)));
         let stored = t.fields[pos].stored;
         let measured = if call.record && stored {
             match (language, form) {
-                (1033, Form::Alone) => words || one_star,
+                (1033, Form::Alone) => other_word || start || one_star,
                 (2067, Form::Alone) => other_word || one_star,
                 (1030, Form::Alone) => letters(value) && !starts,
                 (1033 | 1030, Form::NotEqual | Form::AfterMember) => letters(value) && !starts,

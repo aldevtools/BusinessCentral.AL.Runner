@@ -73,6 +73,15 @@ impl Form {
     }
 }
 
+/// Whether `text` is letters, digits and single blanks inside, as every name and caption a measured error prints. How BC prints
+/// an apostrophe, a quote or another character of a caption in the error is not measured.
+pub(super) fn plain(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .split(' ')
+            .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
 /// Whether `word` is the start of a member's name or of its shown text, in any case.
 pub(super) fn starts_a_member(word: &str, names: &[String], shown: &[String]) -> bool {
     let word = word.to_lowercase();
@@ -142,7 +151,7 @@ impl Session {
         }
         let names = match &t.fields[pos].ty {
             RtType::Option(members)
-                if members.iter().all(|m| !m.trim().is_empty())
+                if members.iter().all(|m| plain(m))
                     && self.option_without_captions(t, pos)
                     && self.measured_field(t, pos) =>
             {
@@ -158,10 +167,11 @@ impl Session {
         self.not_an_option_error(t, pos, call.text, value, &names)
     }
 
-    /// Whether field `pos` is of the kind the measured cells use: the table itself declares it, no tableextension sets the
-    /// `Caption` of the field or of the table, and the captions the error names both by are measured. Under 1033: a `Caption`
-    /// or none (corpus:"LT RfT Field Filters"/SetFilter_Errors shows a table's Caption). Under another language: none, the
-    /// names (every 1030 and 2067 cell). A `CaptionML` and a `CaptionClass` are not measured.
+    /// Whether field `pos` is of the kind the measured cells use. The table is an ordinary table of an app and declares the
+    /// field itself; no tableextension sets the `Caption` of the field or of the table; neither has a `CaptionML`, a
+    /// `CaptionClass` or a unit in a translation file of the language in force. The error names the field by its name (every
+    /// cell) and the table by its name or, under 1033, by its `Caption` (corpus:"LT RfT Field Filters"/SetFilter_Errors). Both
+    /// are [`plain`] texts.
     pub(super) fn measured_field(&self, t: &TableDef, pos: usize) -> bool {
         let program = &self.engine.program;
         let object = &program.objects[t.object as usize];
@@ -181,11 +191,18 @@ impl Session {
         let declares = |name: &str| {
             self.field_property(t, pos, name).is_some() || table.iter().any(|(k, _)| k.eq_ignore_ascii_case(name))
         };
+        let (field, caption) = (&t.fields[pos].name, self.source_caption(t));
         own_field
             && !extension_caption
             && !declares("CaptionML")
             && !declares("CaptionClass")
-            && (self.global_language() == 1033 || !declares("Caption") && self.source_caption(t) == t.name)
+            && !declares("TableType")
+            && object.id.is_some_and(|id| id < 2_000_000_000)
+            && plain(field)
+            && plain(&caption)
+            && self.field_caption(t, pos) == *field
+            && (self.global_language() == 1033 || !declares("Caption") && caption == t.name)
+            && !self.has_name_translation(t, pos)
     }
 }
 

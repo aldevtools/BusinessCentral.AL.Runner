@@ -56,6 +56,23 @@ enum 70347 "NM Plain"
     value(1; Beta) { }
 }
 
+enum 70348 "NM Odd"
+{
+    Extensible = true;
+
+    value(0; Red) { Caption = 'Painter''s Red'; }
+    value(1; Blue) { }
+}
+
+// Translations/*.da-DK.xlf holds a unit for its value Red, for the field UnitField and for the table "NM Unit Table".
+enum 70349 "NM Unit"
+{
+    Extensible = true;
+
+    value(0; Red) { }
+    value(1; Blue) { }
+}
+
 table 70340 "NM Row"
 {
     DataClassification = SystemMetadata;
@@ -85,6 +102,15 @@ table 70340 "NM Row"
         field(17; ModKind; Enum "NM Kind") { }
         field(18; ModOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
         field(19; ModNumbered; Option) { OptionMembers = M0,M1,M2; }
+        field(20; Gapped; Option) { OptionMembers = M0,M2,M3; }
+        field(21; Reordered; Option) { OptionMembers = M2,M0,M1; }
+        field(22; FromOne; Option) { OptionMembers = M1,M2,M3; }
+        field(23; SameCaption; Enum "NM Kind") { Caption = 'SameCaption'; }
+        field(24; "Dot. Kind"; Enum "NM Kind") { }
+        field(25; OddOpt; Option) { OptionMembers = Alpha,"Be-ta"; }
+        field(26; OddKind; Enum "NM Odd") { }
+        field(27; UnitField; Enum "NM Kind") { }
+        field(28; UnitKind; Enum "NM Unit") { }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
@@ -144,6 +170,53 @@ tableextension 70343 "NM Own Caption Ext" extends "NM Own Caption"
     Caption = 'Extension Caption';
 }
 
+table 70344 "NM Apostrophe"
+{
+    DataClassification = SystemMetadata;
+    Caption = 'Customer''s Row';
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Kind; Enum "NM Kind") { }
+        field(3; Opt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(4; Numbered; Option) { OptionMembers = M0,M1,M2; }
+    }
+
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 70345 "NM Captioned"
+{
+    DataClassification = SystemMetadata;
+    Caption = 'Shown Table';
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Kind; Enum "NM Kind") { }
+        field(3; Opt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(4; Numbered; Option) { OptionMembers = M0,M1,M2; }
+    }
+
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 70346 "NM Unit Table"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Kind; Enum "NM Kind") { }
+        field(3; Opt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(4; Numbered; Option) { OptionMembers = M0,M1,M2; }
+    }
+
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 codeunit 70340 "NM Tests"
 {
     Subtype = Test;
@@ -190,8 +263,8 @@ codeunit 70340 "NM Tests"
     var
         Row: Record "NM Row";
     begin
-        asserterror Row.SetFilter(Kind, 'Gre');
-        Verify(English('Gre', 'Kind', 'Gre', 'Red,Verde,Blue'));
+        asserterror Row.SetFilter(Kind, 'Ver');
+        Verify(English('Ver', 'Kind', 'Ver', 'Red,Verde,Blue'));
     end;
 
     [Test]
@@ -199,8 +272,8 @@ codeunit 70340 "NM Tests"
     var
         Row: Record "NM Row";
     begin
-        asserterror Row.SetFilter(Kind, 'Gre*');
-        Verify(English('Gre*', 'Kind', 'Gre*', 'Red,Verde,Blue'));
+        asserterror Row.SetFilter(Kind, 'Ver*');
+        Verify(English('Ver*', 'Kind', 'Ver*', 'Red,Verde,Blue'));
     end;
 
     [Test]
@@ -238,15 +311,6 @@ codeunit 70340 "NM Tests"
     begin
         asserterror Row.SetFilter(FlowKind, 'Purple');
         Verify(English('Purple', 'FlowKind', 'Purple', 'Red,Verde,Blue'));
-    end;
-
-    [Test]
-    procedure Record_FieldWithCaption()
-    var
-        Row: Record "NM Row";
-    begin
-        asserterror Row.SetFilter(CaptionField, 'Purple');
-        Verify(English('Purple', 'Shown Kind', 'Purple', 'Red,Verde,Blue'));
     end;
 
     [Test]
@@ -336,6 +400,63 @@ codeunit 70340 "NM Tests"
         Ref := RecRef.Field(9);
         asserterror Ref.SetFilter('Alpha*');
         Verify(English('Alpha*', 'Opt', 'Alpha*', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Record_TableWithCaption()
+    var
+        Row: Record "NM Captioned";
+    begin
+        asserterror Row.SetFilter(Kind, 'Purple');
+        Verify(English('Purple', 'Kind', 'Purple', 'Red,Verde,Blue').Replace('NM Row', 'Shown Table'));
+    end;
+
+    [Test]
+    procedure FieldRef_TableWithCaption()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Captioned");
+        Ref := RecRef.Field(3);
+        asserterror Ref.SetFilter('*');
+        Verify(English('*', 'Opt', '*', 'Alpha,Beta,Gamma').Replace('NM Row', 'Shown Table'));
+    end;
+
+    [Test]
+    procedure Record_FieldCaptionIsTheName()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(SameCaption, 'Purple');
+        Verify(English('Purple', 'SameCaption', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Record_OrCaptionedMember()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Kind, 'Green|Purple');
+        Verify(English('Green|Purple', 'Kind', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Option_NextNumber()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Numbered, 'M3');
+        Verify(English('M3', 'Numbered', 'M3', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Kept_FieldWithCaption()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(CaptionField, 'Purple');
+        Verify(English('Purple', 'Shown Kind', 'Purple', 'Red,Verde,Blue'));
     end;
 
     [Test]
@@ -817,6 +938,266 @@ codeunit 70340 "NM Tests"
     begin
         asserterror Row.SetFilter(Opt, 'Delta');
         Verify(English('Delta', 'Opt', 'Delta', 'Alpha,Beta,Gamma').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Kept_ApostropheEnum()
+    var
+        Row: Record "NM Apostrophe";
+    begin
+        asserterror Row.SetFilter(Kind, 'Purple');
+        Verify(English('Purple', 'Kind', 'Purple', 'Red,Verde,Blue').Replace('NM Row', 'Customer''s Row'));
+    end;
+
+    [Test]
+    procedure Kept_ApostropheLettersThenDigit()
+    var
+        Row: Record "NM Apostrophe";
+    begin
+        asserterror Row.SetFilter(Numbered, 'M9');
+        Verify(English('M9', 'Numbered', 'M9', 'M0,M1,M2').Replace('NM Row', 'Customer''s Row'));
+    end;
+
+    [Test]
+    procedure Kept_ApostropheFieldRefStar()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Apostrophe");
+        Ref := RecRef.Field(3);
+        asserterror Ref.SetFilter('*');
+        Verify(English('*', 'Opt', '*', 'Alpha,Beta,Gamma').Replace('NM Row', 'Customer''s Row'));
+    end;
+
+    [Test]
+    procedure Same_ApostropheFieldRefAtMember()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Apostrophe");
+        Ref := RecRef.Field(3);
+        Ref.SetFilter('@Alpha');
+        Shown(Ref.GetFilter(), 'Alpha');
+    end;
+
+    [Test]
+    procedure Kept_GappedInside()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Gapped, 'M1');
+        Verify(English('M1', 'Gapped', 'M1', 'M0,M2,M3'));
+    end;
+
+    [Test]
+    procedure Kept_GappedBeyond()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Gapped, 'M9');
+        Verify(English('M9', 'Gapped', 'M9', 'M0,M2,M3'));
+    end;
+
+    [Test]
+    procedure Kept_ReorderedBeyond()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Reordered, 'M9');
+        Verify(English('M9', 'Reordered', 'M9', 'M2,M0,M1'));
+    end;
+
+    [Test]
+    procedure Kept_ReorderedNext()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Reordered, 'M3');
+        Verify(English('M3', 'Reordered', 'M3', 'M2,M0,M1'));
+    end;
+
+    [Test]
+    procedure Kept_FromOneInside()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(FromOne, 'M0');
+        Verify(English('M0', 'FromOne', 'M0', 'M1,M2,M3'));
+    end;
+
+    [Test]
+    procedure Kept_FromOneBeyond()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(FromOne, 'M9');
+        Verify(English('M9', 'FromOne', 'M9', 'M1,M2,M3'));
+    end;
+
+    [Test]
+    procedure Kept_NumberedLeadingZero()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Numbered, 'M09');
+        Verify(English('M09', 'Numbered', 'M09', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Kept_StartInOtherCase()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Kind, 'ver');
+        Verify(English('ver', 'Kind', 'ver', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_StartOfNameOnly()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Kind, 'Gre');
+        Verify(English('Gre', 'Kind', 'Gre', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_StarOfNameOnly()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Kind, 'Gre*');
+        Verify(English('Gre*', 'Kind', 'Gre*', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_StarOfWholeCaption()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Kind, 'Verde*');
+        Verify(English('Verde*', 'Kind', 'Verde*', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_StarOfOtherWord()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Kind, 'Pur*');
+        Verify(English('Pur*', 'Kind', 'Pur*', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_FieldNameWithDot()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter("Dot. Kind", 'Purple');
+        Verify(English('Purple', 'Dot. Kind', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_EnumCaptionWithApostrophe()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(OddKind, 'Purple');
+        Verify(English('Purple', 'OddKind', 'Purple', 'Painter''s Red,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_FieldRefOptionMemberWithHyphen()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Row");
+        Ref := RecRef.Field(25);
+        asserterror Ref.SetFilter('*');
+        Verify(English('*', 'OddOpt', '*', 'Alpha,Be-ta'));
+    end;
+
+    [Test]
+    procedure Kept_OptionDanishMemberWithHyphen()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(OddOpt, 'Delta');
+        Verify(Danish('Delta', 'OddOpt', 'Delta', 'Alpha,Be-ta'));
+    end;
+
+    [Test]
+    procedure Kept_OptionDanishOrOtherCase()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(Opt, 'alpha|Delta');
+        Verify(Danish('alpha|Delta', 'Opt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_EnumDanishOrCaptionedMember()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(Kind, 'Green|Purple');
+        Verify(Danish('Green|Purple', 'Kind', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitOfField()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(UnitField, 'Purple');
+        Verify(Danish('Purple', 'UnitField', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitOfValue()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(UnitKind, 'Purple');
+        Verify(Danish('Purple', 'UnitKind', 'Purple', 'Red,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitOfTable()
+    var
+        Row: Record "NM Unit Table";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(Kind, 'Purple');
+        Verify(Danish('Purple', 'Kind', 'Purple', 'Red,Verde,Blue').Replace('NM Row', 'NM Unit Table'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitOfTableOption()
+    var
+        Row: Record "NM Unit Table";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(Opt, '-1');
+        Verify(Danish('-1', 'Opt', '-1', 'Alpha,Beta,Gamma').Replace('NM Row', 'NM Unit Table'));
+    end;
+
+    [Test]
+    procedure Kept_PlatformTable()
+    var
+        Fields: Record Field;
+    begin
+        GlobalLanguage(1030);
+        asserterror Fields.SetFilter(Class, 'Delta');
+        Verify(Danish('Delta', 'Class', 'Delta', 'Normal,FlowField,FlowFilter').Replace('NM Row', 'Field'));
     end;
 
     [Test]

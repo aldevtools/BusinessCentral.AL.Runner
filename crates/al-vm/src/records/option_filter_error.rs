@@ -5,7 +5,7 @@
 //! corpus:"LT GL Filter NonMember"/Option_NonMember_Danish1030, entry `option_negative_error`). Every other shape gives `None`.
 //! Both are called by `non_member_filter.rs`, which refuses then.
 
-use super::non_member_filter::{Form, NonMemberCall};
+use super::non_member_filter::{Form, NonMemberCall, plain};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -54,10 +54,19 @@ impl Session {
                 .any(|m| !m.trim().is_empty() && m.trim().eq_ignore_ascii_case(x.trim()))
         };
         let form = Form::of(call.text, word, &member)?;
+        // The 1030 cells write the member as it is declared (`Alpha|Delta`, `Delta..Gamma`).
+        let exact = || Form::of(call.text, word, &|x| members.iter().any(|m| m == x)).is_some();
         let form_measured = match self.global_language() {
             // The assumed shapes measure the word alone (OptionEnumTextConversion.al:958, :984, :1010).
             1033 => form == Form::Alone || !assumed,
-            1030 => !assumed && no_caption && t.fields[pos].stored && self.measured_field(t, pos),
+            1030 => {
+                !assumed
+                    && no_caption
+                    && t.fields[pos].stored
+                    && exact()
+                    && members.iter().all(|m| plain(m))
+                    && self.measured_field(t, pos)
+            }
             _ => false,
         };
         let letters = word.bytes().all(|b| b.is_ascii_alphabetic());
@@ -96,7 +105,7 @@ impl Session {
             && self.option_without_captions(t, pos)
             && match self.global_language() {
                 1033 => true,
-                1030 => t.fields[pos].stored && self.measured_field(t, pos),
+                1030 => t.fields[pos].stored && members.iter().all(|m| plain(m)) && self.measured_field(t, pos),
                 _ => false,
             };
         measured
@@ -105,13 +114,16 @@ impl Session {
     }
 }
 
-/// Whether `word` and every member are the same letters and then digits, as `M9` on `M0,M1,M2,M3,M4,M5`
-/// (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_AssignStoreAndFilter). `M9` on `Alpha,Beta` is not measured.
+/// Whether the members are the same letters and the numbers 0, 1, 2, ... in this order, and `word` the letters and a number
+/// after the last, as `M9` on `M0,M1,M2,M3,M4,M5`
+/// (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_AssignStoreAndFilter). `M1` on `M0,M2,M3`, where the number
+/// is a valid ordinal, and `M9` on `Alpha,Beta` are not measured.
 fn numbered_as_the_members(word: &str, members: &[String]) -> bool {
-    let letters = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
-    std::iter::once(word)
-        .chain(members.iter().map(String::as_str))
-        .all(|x| al_builtins::filter::letters_then_digits(x) && letters(x) == letters(word))
+    let letters = word.trim_end_matches(|c: char| c.is_ascii_digit());
+    let after_the_last = |n: usize| n >= members.len() && word == format!("{letters}{n}");
+    al_builtins::filter::letters_then_digits(word)
+        && members.iter().enumerate().all(|(i, m)| *m == format!("{letters}{i}"))
+        && word[letters.len()..].parse().is_ok_and(after_the_last)
 }
 
 /// Whether `members` is a blank first member and members that are not blank.

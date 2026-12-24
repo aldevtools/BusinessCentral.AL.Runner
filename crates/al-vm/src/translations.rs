@@ -587,6 +587,37 @@ impl Session {
         })
     }
 
+    /// Whether the file of the language in force of the app of table `t`, or of an app that extends it, may give a unit for the
+    /// caption of field `pos` or of the table, with or without a declared `Caption`. A file that cannot be read counts.
+    pub(crate) fn has_name_translation(&self, t: &al_data::TableDef, pos: usize) -> bool {
+        let p = &self.engine.program;
+        let Some(o) = p.objects.get(t.object as usize) else {
+            return false;
+        };
+        let units = [
+            field_caption_unit(o, t, pos),
+            format!(
+                "{} - {}",
+                al_ir::xliff_part("Table", &o.name),
+                al_ir::xliff_part("Property", "Caption")
+            ),
+        ];
+        std::iter::once(o)
+            .chain(extensions_of(p, o))
+            .any(|x| units.iter().any(|u| self.has_unit(x.app as usize, u)))
+    }
+
+    /// Whether the file of the language in force of enum `id`'s app may give a unit for the caption of its value `name`, with or
+    /// without a declared `Caption`.
+    pub(crate) fn has_enum_value_translation(&self, id: u32, name: &str) -> bool {
+        let o = &self.engine.program.objects[id as usize];
+        self.has_unit(o.app as usize, &enum_value_unit("Enum", &o.name, name))
+    }
+
+    fn has_unit(&self, app: usize, unit: &str) -> bool {
+        !matches!(self.app_translation(app, unit, &String::new), Ok(None))
+    }
+
     /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the field and enum caption paths
     /// below serve.
     fn under_probe_language(&self) -> bool {
