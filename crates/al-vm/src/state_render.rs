@@ -107,7 +107,16 @@ impl<'a> Render<'a> {
             }),
             Value::Query(q) => self.shared(Rc::as_ptr(q) as usize, Rc::strong_count(q), |s| s.query(q, depth)),
             Value::TextConst(..) | Value::CaptionedOption(_) => Ok(content(v)),
-            Value::TestPage(_) => Err("TestPage (a page the test client drives: it lives in its own session)".into()),
+            // The closed page a declared variable holds is alike in every session, as the login image keeps it
+            // (login_image/freeze.rs): the SingleInstance codeunit a login's inserts make holds one (corpus
+            // FailedInsertDatabaseHookEffects.al:89, :98). A page a call opened, trapped or changed has no form.
+            Value::TestPage(h) => match crate::pages::state::never_opened(h) {
+                Some(page) => {
+                    let id = self.session.engine.program.objects[page as usize].id.unwrap_or(0);
+                    Ok(format!("closed page {id}"))
+                }
+                None => Err("TestPage (a page the test client drives: it lives in its own session)".into()),
+            },
             Value::TestControl(_) => Err("TestControl (a control of a page the test client drives)".into()),
             Value::SqlCount(_) => Err("SQL counter value (its number counts the reads of its own session)".into()),
             Value::PlaceholderSize(..) => {
