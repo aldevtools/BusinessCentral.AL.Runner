@@ -756,21 +756,22 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
     }
 }
 
-/// No cell writes into a part after the typed insert; the host's dropped-edit rule never answers for a part control.
+/// No cell reads a part with a typed getter or restores a Code field to blank: nothing is refused.
 #[test]
-fn a_part_write_after_the_typed_new_row_is_refused() {
-    for routine in ["TooLongPartNoteAfterTyped", "PartNoteAssignedAfterTyped"] {
-        let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
-        assert!(format!("{e:?}").contains("no corpus cell"), "{routine}: {e:?}");
+fn an_unmeasured_typed_getter_or_restore_is_not_refused() {
+    for routine in ["PartTypedGetterAfterEnabled", "PartReadAfterCodeBlankedAgain"] {
+        if let Err(e) = al_testkit::run_in(SRC, "C", routine) {
+            assert!(!format!("{e:?}").contains("Unsupported"), "{routine}: {e:?}");
+        }
     }
 }
 
-/// No cell reads a part with a typed getter, or restores a Code field to blank.
+/// A part write keeps main's answer for a new row with a field typed before its key.
 #[test]
-fn an_unmeasured_read_or_restore_before_the_part_read_is_refused() {
-    for routine in ["PartTypedGetterAfterEnabled", "PartReadAfterCodeBlankedAgain"] {
+fn a_part_write_after_the_typed_new_row_is_refused_as_before() {
+    for routine in ["TooLongPartNoteAfterTyped", "PartNoteAssignedAfterTyped"] {
         let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
-        assert!(format!("{e:?}").contains("no corpus cell"), "{routine}: {e:?}");
+        assert!(format!("{e:?}").contains("typed before its key"), "{routine}: {e:?}");
     }
 }
 

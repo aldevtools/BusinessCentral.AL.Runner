@@ -1566,7 +1566,7 @@ codeunit 51613 "NB NSI Tests"
     end;
 
     [Test]
-    procedure Refused_Card_PartTooLongNoteAfterTyped()
+    procedure Kept_Card_PartTooLongNoteAfterTyped()
     var
         P: TestPage "NB NSI Card Linked";
     begin
@@ -1582,7 +1582,7 @@ codeunit 51613 "NB NSI Tests"
     end;
 
     [Test]
-    procedure Refused_Card_PartTypedGetterAfterEnabled()
+    procedure Kept_Card_PartTypedGetterAfterEnabled()
     var
         P: TestPage "NB NSI Card Linked";
     begin
@@ -1599,7 +1599,7 @@ codeunit 51613 "NB NSI Tests"
     end;
 
     [Test]
-    procedure Refused_Card_PartNoteAssignedAfterTyped()
+    procedure Kept_Card_PartNoteAssignedAfterTyped()
     var
         P: TestPage "NB NSI Card Linked";
     begin

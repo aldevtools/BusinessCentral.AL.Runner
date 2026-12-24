@@ -71,6 +71,9 @@ pub(crate) enum TypedRow {
     Typed,
     /// Also the calls the cells put before the part read since that SetValue (corpus PRs 2584 and 2610).
     Measured,
+    /// A part write, a blank to the typed Code control or a zero to the typed Integer control followed: in no cell, and
+    /// the part read keeps main's answer, saving and refusing nothing (issue for the cells: see the PR).
+    AsMain,
     /// The part read is saving the row.
     Saving,
     /// A write dropped the pending edit (corpus PR 2610): the cells then read a part and close, and nothing else.
@@ -127,8 +130,13 @@ impl Session {
                 }
                 _ => false,
             });
+            let restores = control.is_some_and(|(i, args)| {
+                m == PageMethod::SetValue && typed == Some(i) && self.restores_blank(&host, i, args)
+            });
             host.borrow_mut().typed_new_row = if measured {
                 TypedRow::Measured
+            } else if restores {
+                TypedRow::AsMain
             } else {
                 TypedRow::Unmeasured
             };
@@ -198,6 +206,27 @@ impl Session {
                     (RtType::Integer, Value::Integer(n)) => *n == 0 && typed != Some(i),
                     _ => false,
                 }
+    }
+
+    /// Whether `args` blanks a Code control or zeroes an Integer control.
+    fn restores_blank(&mut self, host: &St, i: usize, args: &[Value]) -> bool {
+        let ir::Binding::Field(f) = page_of(&self.engine(), host).controls[i].binding else {
+            return false;
+        };
+        let rec = self.page_rec(host);
+        self.table(&rec).is_ok_and(|t| match (&t.fields[f].ty, args) {
+            (RtType::Code(_), [Value::Text(s) | Value::Code(s)]) => s.is_empty(),
+            (RtType::Integer, [Value::Integer(n)]) => *n == 0,
+            _ => false,
+        })
+    }
+
+    /// A write into a part: the part read keeps main's answer from then on.
+    pub(super) fn note_new_row_part_write(st: &St) {
+        let mut s = st.borrow_mut();
+        if !matches!(s.typed_new_row, TypedRow::None | TypedRow::Dropped) {
+            s.typed_new_row = TypedRow::AsMain;
+        }
     }
 
     /// Before a control call, after `before_call_after_new`; `was` is the typed row before the call. After the typed

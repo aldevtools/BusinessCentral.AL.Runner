@@ -931,9 +931,16 @@ impl Session {
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
-        let unsaved = {
+        // The row the SetValue after New() inserted (`new_row_focus.rs`) is main's unsaved row with a field typed before
+        // its key: a write keeps main's answer for it, the refusal below.
+        let (unsaved, typed_new_row) = {
             let h = host.borrow();
-            h.open && h.host.is_none() && h.draft && !h.draft_stored && h.dirty && h.cursor != Cursor::None
+            let draft = h.draft && !h.draft_stored && h.dirty;
+            let typed_new_row = h.typed_new_row != TypedRow::None;
+            (
+                h.open && h.host.is_none() && (draft || typed_new_row) && h.cursor != Cursor::None,
+                typed_new_row,
+            )
         };
         if !unsaved || !self.has_source(&host) {
             return Ok(());
@@ -941,7 +948,7 @@ impl Session {
         // A new host whose fields were typed before its key: what BC stores then is not known (pages/
         // corpus:"LT New Line Stamps Filters"/PartB_OpenNewHeader_TypeThenNo stores the line with a
         // blank link though the key was typed; the rule is not found).
-        if host.borrow().typed_before_key {
+        if typed_new_row || host.borrow().typed_before_key {
             return unsupported(
                 "a part written into while its new host row had a field typed before its key (what is stored is not pinned)",
             );
@@ -2232,16 +2239,9 @@ impl Session {
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
         // The cells read a part field with Value() and write no part field: any other reader is in none.
         let reads_field = target.is_some() && args.is_empty() && Self::field_read(m);
-        // `.Value :=` arrives as Value with an argument. A save since the insert leaves nothing pending.
-        let writes = m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty());
-        let pending = {
-            let h = host.borrow();
-            h.typed_new_row == TypedRow::Dropped || (h.typed_new_row != TypedRow::None && h.dirty)
-        };
-        if writes && pending {
-            return unsupported(
-                "a write into a part after the SetValue that inserted the new row (no corpus cell has one)",
-            );
+        // A part write keeps main's answer (`.Value :=` arrives as Value with an argument).
+        if m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty()) {
+            Self::note_new_row_part_write(&host);
         }
         if self.new_host_on_part_access(&host, child, m, target, field_read, reached_before)? {
             return Ok(());
@@ -2250,7 +2250,7 @@ impl Session {
         if reached_before {
             // A part reached by a call no cell makes after the typed insert: its read has no measured answer either.
             let h = host.borrow();
-            if reads_field && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
+            if field_read && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
                 return unsupported(TYPED_UNMEASURED);
             }
             return Ok(());
@@ -2276,8 +2276,12 @@ impl Session {
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
         // After the typed insert after New(), a read that follows a call no cell takes (`new_row_focus.rs`), or that is not
         // the Value() of one part the cells read, has no measured answer: whether the client saves the edit first.
-        if typed == TypedRow::Unmeasured || (typed != TypedRow::None && reads_field && !field_read) {
-            return if reads_field {
+        // The cells read with Value(): a typed getter keeps main's answer, as a read after a part write does.
+        if typed == TypedRow::AsMain || (typed != TypedRow::None && reads_field && !field_read) {
+            return Ok(());
+        }
+        if typed == TypedRow::Unmeasured {
+            return if field_read {
                 unsupported(TYPED_UNMEASURED)
             } else {
                 Ok(())
