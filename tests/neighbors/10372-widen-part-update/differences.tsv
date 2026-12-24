@@ -1,0 +1,3 @@
+# key	entry
+# Main refused the Update; head serves it under the assumption (the Sib_* cells of corpus PR 2658).
+NSP Sib Triggers::HostAndPartRowTriggers_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10372; corpus PR 2658, NoSrcPartOwnUpdate)

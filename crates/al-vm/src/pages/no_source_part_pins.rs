@@ -11,12 +11,13 @@
 //!   Tests") with its pages in NoSrcPartOwnUpdatePages.al, and the reporter's repro of issue 10340, whose evidence is the
 //!   reporter's run on a Business Central container (the issue's bc-container.txt). Name slots of the reporter's cell:
 //!   `«T»` the host's table, `«P»` the part page. A control's OnValidate is served only this way;
-//! - an action's ask on other pages, in the shape the cells of corpus PRs 1980, 2427 and 2512 agree on
+//! - an action's ask on other pages, in the shape the cells of corpus PRs 1980, 2427, 2512 and 2658 agree on
 //!   (`measured_shape`).
 //!
 //! The probe's hidden part (cell 13) never reaches this gate: `keep_part_view` returns before it. Entry point:
 //! `Session::no_source_part_own_update` (by `keep_part_view`).
 
+use super::code_close_veto::TriggerKind;
 use super::page_run_close::PageRunCall::{self, StaticWithRecord, StaticWithoutRecord, VariableRunOnly};
 use super::pinned_body::{
     Callees, Names, callees_with_calls_are, object_code_reads_as, page_reads_as, subscribers_are, table_is,
@@ -521,7 +522,19 @@ fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
     }
 }
 
-/// The row and find triggers no page shown as a part, at any depth below the host, may declare in `measured_shape`.
+/// The routes on which `measured_shape` serves a host of page type `page_type` with row triggers of its own or of other
+/// parts (the Sib_* cells): the Document's OpenEdit and OpenView, the Card's OpenEdit. Not a trapped Page.Run: after the
+/// action this runner reruns the host's OnAfterGetRecord fewer times than BC (Sib_All_AGCR_UpdFalse_Trap).
+fn triggered_routes(page_type: &str) -> &'static [Route] {
+    use Route::{Edit, View};
+    match page_type {
+        "document" => &[View, Edit],
+        "card" => &[Edit],
+        _ => &[],
+    }
+}
+
+/// The row and find triggers of a part that `measured_shape` reads.
 const ROW_TRIGGERS: [&str; 4] = [
     "onaftergetcurrrecord",
     "onaftergetrecord",
@@ -570,16 +583,21 @@ impl Session {
 
     /// Whether an action's ask of `part` on `host`, opened on `route`, is in the shape the cells agree on, whatever the
     /// pages' code is:
-    /// - a CardPart with no parts of its own;
-    /// - no part below the host, at any depth and this one included, with a row or find trigger or an event subscriber
-    ///   (such a part is served only as a measured cell's pages);
-    /// - the part shown when the host opened, or, on a Document after OpenEdit, shown later (NST_ExtDoc_AGCR_UpdFalse_
-    ///   GoTo_PartFollowsRow);
+    /// - a CardPart with no parts of its own and no row or find trigger or subscriber (such a part is served only as a
+    ///   measured cell's pages);
+    /// - the other parts below the host as `other_parts` reads them;
+    /// - the part shown when the host opened, or shown later on a Document after OpenEdit
+    ///   (NST_ExtDoc_AGCR_UpdFalse_GoTo_PartFollowsRow) or with row triggers as below (the Sib_* cells add the part with
+    ///   `Visible` bound to an extension global);
     /// - a host page type, source and route of `routes`;
-    /// - a host with no OnAfterGetRecord (BC shows a part that trigger updates later than this runner does,
-    ///   NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow), no OnFindRecord or OnNextRecord (BC reruns them after the action), no
-    ///   event subscriber, and no OnAfterGetCurrRecord from a page extension but on a Document (this runner reruns a List
-    ///   host's on First(), ExtAGCRListHost_ActionPartUpdateFalse_ExtAGCROnceAfterAction).
+    /// - a host with no OnFindRecord or OnNextRecord (BC reruns them after the action) and no event subscriber, no
+    ///   OnAfterGetCurrRecord from a page extension but on a Document or a Card (this runner reruns a List host's on
+    ///   First(), ExtAGCRListHost_ActionPartUpdateFalse_ExtAGCROnceAfterAction), and no OnAfterGetRecord from a page
+    ///   extension;
+    /// - an ask that does not come from within the host's own OnAfterGetRecord (BC shows a part that trigger updates
+    ///   later than this runner does, NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow);
+    /// - a host with an OnAfterGetRecord, an extension's OnAfterGetCurrRecord on a Card, or another part with a row
+    ///   trigger: a route of `triggered_routes` (the Sib_* cells: the part's Update adds nothing to any trigger's log).
     fn measured_shape(&mut self, part: &St, host: &St, route: Route) -> bool {
         let (shown, hidden) = {
             let h = host.borrow();
@@ -596,34 +614,96 @@ impl Session {
         if part_type != "cardpart" || page_of(&engine, part).controls.iter().any(|c| c.part_page.is_some()) {
             return false;
         }
-        if hidden && (host_type, route) != ("document", Route::Edit) {
-            return false;
-        }
         if !routes(host_type, self.has_source(host)).contains(&route) {
             return false;
         }
-        let ext_curr_rec = page_of(&engine, host)
-            .ext_triggers
+        let host_page = page_of(&engine, host);
+        let ext_declares = |name: &str| host_page.ext_triggers.iter().any(|(n, _, _)| n == name);
+        let ext_curr_rec = ext_declares("onaftergetcurrrecord");
+        let asked_in_host_agr = self
+            .pages
+            .trigger_kinds
             .iter()
-            .any(|(n, _, _)| n == "onaftergetcurrrecord");
-        if (ext_curr_rec && host_type != "document")
+            .any(|t| t.kind == TriggerKind::AfterGetRecord && std::ptr::eq(t.page, Rc::as_ptr(host)));
+        if (ext_curr_rec && !matches!(host_type, "document" | "card"))
+            || ext_declares("onaftergetrecord")
+            || asked_in_host_agr
             || engine.events.any_subscriber_of(host_object)
-            || ["onaftergetrecord", "onfindrecord", "onnextrecord"]
+            || ["onfindrecord", "onnextrecord"]
                 .iter()
                 .any(|t| self.declares_or_ext_declares(host, t))
         {
             return false;
         }
-        let mut below = parts_of(host);
+        let Some(others_triggered) = self.other_parts(part, host) else {
+            return false;
+        };
+        let triggered = others_triggered || self.declares_or_ext_declares(host, "onaftergetrecord");
+        // A Card's extension OnAfterGetCurrRecord is measured beside row triggers only (Sib_Card_AGCR_UpdFalse_GoTo).
+        if ext_curr_rec && host_type == "card" && !triggered {
+            return false;
+        }
+        if triggered && !triggered_routes(host_type).contains(&route) {
+            return false;
+        }
+        if hidden && !triggered && (host_type, route) != ("document", Route::Edit) {
+            return false;
+        }
+        !ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(part, t))
+            && !engine.events.any_subscriber_of(part.borrow().object as usize)
+    }
+
+    /// Whether a part below `host` other than `part` has a row trigger, in a measured shape: `None` when one is not
+    /// measured. Measured: a shown ListPart of the host, linked by SubPageLink, whose own page declares OnAfterGetRecord
+    /// or OnAfterGetCurrRecord and not both (Sib_Sub_AGCR_UpdFalse_GoTo, Sib_Box_AGCR_UpdFalse_GoTo). No find trigger,
+    /// subscriber or triggered part further down is.
+    fn other_parts(&mut self, part: &St, host: &St) -> Option<bool> {
+        let engine = self.engine();
+        let (shown, hidden) = {
+            let h = host.borrow();
+            (h.parts.clone(), h.hidden_parts.clone())
+        };
+        let mut triggered = false;
+        let mut below = Vec::new();
+        for (at, (idx, p)) in shown.iter().chain(&hidden).enumerate() {
+            if Rc::ptr_eq(p, part) {
+                continue;
+            }
+            below.extend(parts_of(p));
+            if engine.events.any_subscriber_of(p.borrow().object as usize) {
+                return None;
+            }
+            let declared: Vec<&str> = ROW_TRIGGERS
+                .into_iter()
+                .filter(|t| self.declares_or_ext_declares(p, t))
+                .collect();
+            let measured = match declared[..] {
+                [] => continue,
+                [t @ ("onaftergetrecord" | "onaftergetcurrrecord")] => {
+                    at < shown.len()
+                        && engine.object_facts[p.borrow().object as usize].page_type_lower() == "listpart"
+                        && page_of(&engine, host).controls[*idx]
+                            .part_link
+                            .as_ref()
+                            .is_some_and(|link| !link.entries.is_empty())
+                        && !page_of(&engine, p).ext_triggers.iter().any(|(n, _, _)| n == t)
+                }
+                _ => false,
+            };
+            if !measured {
+                return None;
+            }
+            triggered = true;
+        }
         while let Some(p) = below.pop() {
             if engine.events.any_subscriber_of(p.borrow().object as usize)
                 || ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(&p, t))
             {
-                return false;
+                return None;
             }
             below.extend(parts_of(&p));
         }
-        true
+        Some(triggered)
     }
 
     /// The routes and asks of the cell whose pages `host` and its parts are, `part` one of its direct parts; `None` when they

@@ -306,6 +306,60 @@ fn a_part_shown_after_the_open_by_the_hosts_row_trigger_is_served() {
     assert_served(PAGES, SHOWN_LATER, "NSP Shown Later");
 }
 
+const SIBLINGS: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/SiblingTriggers.al");
+const SIB: &str = "NSP Sib Triggers";
+
+/// A Document host with its own OnAfterGetRecord, linked parts with row triggers and a sourceless part a page extension
+/// adds (the Sib_* cells: Posted Sales Shipment with such a FactBox).
+#[test]
+fn a_host_and_parts_with_row_triggers_are_served() {
+    assert_served(PAGES, SIBLINGS, SIB);
+    assert_served(
+        PAGES,
+        &changed_in(SIBLINGS, "PageType = Document;", "PageType = Card;"),
+        SIB,
+    );
+}
+
+/// One fact changed away from the Sib_* cells each.
+#[test]
+fn unmeasured_row_trigger_neighbors_are_refused() {
+    // The linked part's page, up to its trigger.
+    let lines_trigger = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npage 79941";
+    for (from, to) in [
+        // Another host page type than a Document or a Card.
+        ("PageType = Document;", "PageType = ListPlus;"),
+        // A triggered sibling that is no ListPart.
+        ("PageType = ListPart;", "PageType = CardPart;"),
+        // A triggered sibling without a link.
+        ("                SubPageLink = \"No.\" = field(\"No.\");\n", ""),
+        // A sibling with both row triggers.
+        (
+            lines_trigger,
+            "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79941",
+        ),
+        // A sibling with a find trigger.
+        (
+            lines_trigger,
+            "    trigger OnFindRecord(Which: Text): Boolean\n    begin\n        exit(Rec.Find(Which));\n    end;\n}\n\npage 79941",
+        ),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed_in(SIBLINGS, from, to), SIB);
+        assert_refused_by_the_gate(&format!("{from} -> {to}"), &outcome, &marks);
+    }
+}
+
+/// The host's own OnAfterGetRecord hands the part the row: BC shows that part later than this runner does.
+#[test]
+fn an_update_asked_in_the_hosts_after_get_record_is_refused() {
+    let asking = changed_in(
+        SIBLINGS,
+        "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npageextension",
+        "    trigger OnAfterGetRecord()\n    begin\n        CurrPage.Added.Page.SetMessage(Rec.Message);\n    end;\n}\n\npageextension",
+    );
+    assert_refused_in(PAGES, &asking, SIB);
+}
+
 /// A stand-in for the corpus fixture table "ALT Universal" with the code it has in a corpus run: no code of its own, one
 /// table extension whose field has an OnValidate (corpus:tableextension:"ALT Universal Validated Ext"), and a manual
 /// OnAfterInsertEvent subscriber no test binds (corpus:"ALT Manual Table Event Sub"), when `subscriber`.
