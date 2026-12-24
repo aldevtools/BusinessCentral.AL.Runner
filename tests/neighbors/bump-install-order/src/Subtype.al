@@ -166,6 +166,26 @@ codeunit 50920 "NIO Subtype Tests"
     end;
 
     [Test]
+    procedure Cds_ReportDataItemReadsSubtype()
+    begin
+        Report.Run(Report::"NIO Subtype Report");
+    end;
+
+    [Test]
+    procedure Cds_TestPageReadsSubtype()
+    var
+        Obj: Record AllObjWithCaption;
+        SubtypePage: TestPage "NIO Subtype Page";
+    begin
+        SubtypePage.OpenView();
+        SubtypePage.Filter.SetFilter("Object Type", Format(Obj."Object Type"::Table));
+        SubtypePage.Filter.SetFilter("Object ID", Format(Database::"NIO Cds Thing", 0, 9));
+        SubtypePage.First();
+        if SubtypePage.Subtype.Value() <> 'CRM' then
+            Error('subtype %1', SubtypePage.Subtype.Value());
+    end;
+
+    [Test]
     procedure Cds_LookupFlowFieldReadsSubtype()
     var
         Row: Record "NIO Cds Lookup";
@@ -222,25 +242,5 @@ codeunit 50920 "NIO Subtype Tests"
         Subtype.Read();
         if Subtype.Subtype <> 'CRM' then
             Error('subtype %1', Subtype.Subtype);
-    end;
-
-    [Test]
-    procedure Cds_ReportDataItemReadsSubtype()
-    begin
-        Report.Run(Report::"NIO Subtype Report");
-    end;
-
-    [Test]
-    procedure Cds_TestPageReadsSubtype()
-    var
-        Obj: Record AllObjWithCaption;
-        SubtypePage: TestPage "NIO Subtype Page";
-    begin
-        SubtypePage.OpenView();
-        SubtypePage.Filter.SetFilter("Object Type", Format(Obj."Object Type"::Table));
-        SubtypePage.Filter.SetFilter("Object ID", Format(Database::"NIO Cds Thing", 0, 9));
-        SubtypePage.First();
-        if SubtypePage.Subtype.Value() <> 'CRM' then
-            Error('subtype %1', SubtypePage.Subtype.Value());
     end;
 }
