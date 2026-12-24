@@ -3420,7 +3420,7 @@ impl Session {
         };
         // A column that itself states AutoFormatType 1, 2, 4, 5, 10 or 11 with an AutoFormatExpression that calls a procedure:
         // BC calls it once per Decimal value, right after the source, and its error is the column's; no call for no type, 0,
-        // a type only the table field states, an Integer or a Text value (corpus:"RX AFP Tests", corpus pull request 2670,
+        // a type only the table field states, an Integer or a Text value (corpus-pr2670:"RX AFP Tests",
         // open: the assumption). A procedure the runner refuses leaves the column as it is without the call.
         if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
             assume(Assumption::ReportColumnFormatProcedure);
