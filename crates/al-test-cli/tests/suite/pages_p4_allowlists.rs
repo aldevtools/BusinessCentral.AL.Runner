@@ -38,6 +38,8 @@ use std::collections::BTreeMap;
 
 const SRC: &str = include_str!("pages_p4_allowlists.al");
 const MAIN: &str = include_str!("pages_p4_main.txt");
+// View20_T: `Last` over 20 rows reads nothing more (`last=Yes on 20 []`), measured on BC 28.5: cell GPl_View_20R_Open_LastR1
+// (`Last Yes @20 0:`, corpus PR 2632).
 const PINNED: &str = include_str!("pages_p4_pinned.txt");
 const CODEUNITS: [&str; 4] = ["RV Tests", "RV Tests 2", "RV Tests 3", "RV Tests 4"];
 
