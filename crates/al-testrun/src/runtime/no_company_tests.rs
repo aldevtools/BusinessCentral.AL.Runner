@@ -115,9 +115,8 @@ fn per_database_install_code_reads_the_rows_of_the_company_a_record_names() {
             local procedure Check(K: Code[20]; Expected: Text) var R: Record Db; begin
                 R.Get(K); if R.Info <> Expected then Error('%1: %2, expected %3', K, R.Info, Expected); end; }}"
     );
-    let o = super::tests::after_refused_of(&src, "T");
+    let o = outcomes(&src);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
-    assert!(o[0].2.contains(&Assumption::InstallNamedCompanyReads), "{o:?}");
 }
 
 // The operations no cell of the probe covers refuse, and a record on a named company says so with its own reason, not with
@@ -131,8 +130,8 @@ fn an_unmeasured_operation_on_a_named_company_refuses_with_its_own_reason() {
         ("P.Insert()", "Insert"),
     ] {
         for (company, reason) in [
-            ("P.ChangeCompany('My Company');", format!("{named} on a named company's rows of the per-company table Plain")),
-            ("", format!("{named} on the per-company table Plain with no company chosen")),
+            ("P.ChangeCompany('My Company');", format!("could not run: {named} on a named company's rows of the p")),
+            ("", format!("could not run: {named} on the per-company table Plain with no")),
         ] {
             let src = format!(
                 "{TABLES}
@@ -141,8 +140,8 @@ fn an_unmeasured_operation_on_a_named_company_refuses_with_its_own_reason() {
                     trigger OnInstallAppPerDatabase() var D: Record Db; P: Record Plain; begin {company} P.K := 'N'; {op}; D.Insert(); end; }}
                 codeunit 60102 T {{ Subtype = Test; [Test] procedure Reads() var D: Record Db; begin if D.IsEmpty() then; end; }}"
             );
-            let o = outcomes(&src);
-            assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains(&reason)), "{op} {company} {o:?}");
+            let o = super::tests::after_refused_of(&src, "T");
+            assert!(o[0].3.as_ref().is_some_and(|line| line.contains(&reason)), "{op} {company} {o:?}");
         }
     }
 }

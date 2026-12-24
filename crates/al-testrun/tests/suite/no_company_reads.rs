@@ -10,6 +10,9 @@ use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 use al_testrun::{CaseId, Outcome};
 
 const BASE: &str = r#"
+table 2000000006 Company { DataPerCompany = false;
+    fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { } field(8000; Id; Guid) { } }
+    keys { key(PK; Name) { } } }
 table 50 "Accounting Period" { fields { field(1; "Starting Date"; Date) { } } keys { key(PK; "Starting Date") { } } }
 table 308 "No. Series" { fields { field(1; "Code"; Code[20]) { } } keys { key(PK; "Code") { } } }
 "#;
@@ -31,7 +34,8 @@ table 50303 "Dep Log" { DataPerCompany = false; fields { field(1; K; Integer) { 
 codeunit 50310 "Company Install"
 {
     Subtype = Install;
-    trigger OnInstallAppPerCompany() var S: Record "Session Company"; begin S.Name := CopyStr(CompanyName(), 1, 30); S.Insert(); end;
+    trigger OnInstallAppPerCompany() var S: Record "Session Company"; C: Record Company; begin
+        S.Name := CopyStr(CompanyName(), 1, 30); S.Insert(); if not C.Get(S.Name) then begin C.Name := S.Name; C.Insert(); end; end;
 }
 codeunit 50311 "Periods Install"
 {
@@ -88,11 +92,13 @@ fn a_named_company_is_read_in_a_partner_table_and_refused_in_a_microsoft_table()
     )
     .expect("runs");
     let outcome = |name: &str| rt.first_outcome(&CaseId { codeunit: 50320, name: name.into() });
-    for (name, table) in [("AccountingPeriods", "Accounting Period"), ("NoSeries", "No. Series")] {
+    // The refused install routine wrote no log row; the test names the routine and why it stopped.
+    for (name, read) in [("AccountingPeriods", "Count"), ("NoSeries", "FindFirst")] {
         let o = outcome(name);
-        let why = format!("on a named company's rows of the Microsoft table {table}");
-        assert!(matches!(&o, Outcome::NotRun(reason) if reason.contains(&why)), "{name}: {o:?}");
+        let why = format!("could not run: {read} on a named company's rows of the M");
+        assert!(matches!(&o, Outcome::Fail(text) if text.contains(&why)), "{name}: {o:?}");
     }
     let o = outcome("DependencyRows");
     assert!(matches!(o, Outcome::Pass), "{o:?}");
+    assert!(rt.phases.baseline_assumptions.iter().any(|a| a == "install-named-company-reads"));
 }
