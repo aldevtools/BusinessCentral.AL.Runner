@@ -70,29 +70,62 @@ impl Session {
     /// `None` for every other id and page.
     pub(super) fn owner_cell(&self, st: &St, id: i32) -> Result<Option<OwnerCell>, Signal> {
         let kind = self.page_type_name(st);
-        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let host = (st.borrow().host.as_ref()).and_then(|(h, idx)| Some((h.upgrade()?, *idx)));
         match host {
             None if kind == "worksheet" && edited_on_row(st) => self.worksheet_action_cell(st, id),
             None if kind == "rolecenter" && st.borrow().test_open_view() && st.borrow().still_as_opened() => {
-                let parts: Vec<St> = st.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
-                for part in &parts {
-                    if self.page_type_name(part) == "cardpart" && self.adds_field_with_id(part, id)? {
+                if !self.in_calling_app(st.borrow().object as usize)
+                    || self.extension_count(st) != 0
+                    || self.page_source_table(st).is_some()
+                {
+                    return Ok(None);
+                }
+                let parts: Vec<(usize, St)> = st.borrow().parts.iter().map(|(i, p)| (*i, p.clone())).collect();
+                for (idx, part) in &parts {
+                    if self.page_type_name(part) == "cardpart"
+                        && self.own_plain_part(st, *idx, false)
+                        && self.adds_field_with_id(part, id)?
+                    {
                         return Ok(Some(OwnerCell::NotFound));
                     }
                 }
                 Ok(None)
             }
-            Some(host)
+            Some((host, idx))
                 if kind == "cardpart"
                     && self.page_type_name(&host) == "card"
                     && edited_on_row(&host)
                     && self.in_calling_app(st.borrow().object as usize)
+                    && self.extension_count(st) == 1
+                    && self.own_plain_part(&host, idx, true)
                     && self.adds_field_with_id(&host, id)? =>
             {
                 Ok(Some(OwnerCell::NotFound))
             }
             _ => Ok(None),
         }
+    }
+
+    /// Whether part control `idx` of `page` is as in the cells of [`Self::owner_cell`]: declared by the page itself (not by a
+    /// page extension), directly in the content area, `ApplicationArea = All` and nothing else stated but, when `linked`, a
+    /// SubPageLink of one `field(..)`.
+    fn own_plain_part(&self, page: &St, idx: usize, linked: bool) -> bool {
+        let engine = self.engine();
+        let c = &page_of(&engine, page).controls[idx];
+        let link = match &c.part_link {
+            Some(l) if linked => {
+                matches!(l.entries[..], [ir::LinkEntry::Field(..)]) && l.view.is_none() && l.provider.is_none()
+            }
+            _ => !linked && c.part_unlinked(),
+        };
+        let stated = (c.props.iter()).all(|(k, _)| k == "applicationarea" || (linked && k == "subpagelink"));
+        c.owner.is_none()
+            && c.parent.is_none()
+            && !c.factbox
+            && area_all(c)
+            && stated
+            && c.ext_modifies.is_empty()
+            && link
     }
 
     /// Whether `id` is the id, by the extension or by the page, of a field with `ApplicationArea = All` that a page extension
@@ -229,8 +262,8 @@ impl Session {
     }
 
     /// `Caption` and `Visible` of what GetField gives for the id of part control `idx` of `st`: the part page's name and Yes
-    /// (corpus:"LT GFI Tests"/Card_PartIdCaptionAndVisible), on a Card with one page extension, opened with OpenView, that stands on a row, for a part in
-    /// the content area that states no property, whose page is a ListPart without a caption of its own. `None` for every other
+    /// (corpus:"LT GFI Tests"/Card_PartIdCaptionAndVisible), on a Card with one page extension, opened with OpenView, that stands on a row, for a part the
+    /// page itself declares in the content area that states no property, whose page is a ListPart without a caption of its own. `None` for every other
     /// shape and call.
     pub(super) fn part_id_read(&self, st: &St, idx: usize, m: PageMethod) -> Option<Value> {
         if !viewed_on_row(st) || self.page_type_name(st) != "card" || self.extension_count(st) != 1 {
@@ -239,6 +272,7 @@ impl Session {
         let engine = self.engine();
         let c = &page_of(&engine, st).controls[idx];
         let bare = c.kind == ir::ControlKind::Part
+            && c.owner.is_none()
             && c.parent.is_none()
             && !c.factbox
             && c.props.is_empty()
