@@ -1067,6 +1067,674 @@ codeunit 50101 "XNT Served"
     end;
 
     [Test]
+    procedure XmlSpace_InvalidValueInDocument()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        Doc := XmlDocument.Create();
+        Doc.Add(E);
+        Txt := 'before';
+        asserterror Doc.WriteTo(Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueNested()
+    var
+        E: XmlElement;
+        P: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        P := XmlElement.Create('p');
+        P.Add(E);
+        Txt := 'before';
+        asserterror P.WriteTo(Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueWithOptions()
+    var
+        E: XmlElement;
+        Opt: XmlWriteOptions;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        Opt.PreserveWhitespace(true);
+        Txt := 'before';
+        asserterror E.WriteTo(Opt, Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueWithChild()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        E.Add(XmlElement.Create('c'));
+        Txt := 'before';
+        asserterror E.WriteTo(Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueThroughNode()
+    var
+        E: XmlElement;
+        N: XmlNode;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        N := E.AsXmlNode();
+        Txt := 'before';
+        asserterror N.WriteTo(Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueSetLater()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'default');
+        A.Value('v');
+        E.Add(A);
+        Txt := 'before';
+        asserterror E.WriteTo(Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueSetAttribute()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.SetAttribute('space', 'http://www.w3.org/XML/1998/namespace', 'v');
+        Txt := 'before';
+        asserterror E.WriteTo(Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueCollectionSet()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Attributes().Set('space', 'http://www.w3.org/XML/1998/namespace', 'v');
+        Txt := 'before';
+        asserterror E.WriteTo(Txt);
+        Got := GetLastErrorCode() + '|' + Txt;
+        if Got <> 'Argument|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_ResultUsed_Letter()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        Txt := 'before';
+        Got := Format(E.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'No|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_ResultUsed_Empty()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', ''));
+        Txt := 'before';
+        Got := Format(E.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'No|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_ResultUsed_Upper()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'Default'));
+        Txt := 'before';
+        Got := Format(E.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'No|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_ResultUsed_TwoWords()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'preserve default'));
+        Txt := 'before';
+        Got := Format(E.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'No|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_ResultUsed_Document()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        Doc := XmlDocument.Create();
+        Doc.Add(E);
+        Txt := 'before';
+        Got := Format(Doc.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'No|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_ResultUsed_Attribute()
+    var
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v');
+        Txt := 'before';
+        Got := Format(A.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'No|before' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_Trimmed_Leading()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', ' preserve'));
+        Got := Format(E.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'Yes|<e xml:space="preserve" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_Trimmed_Trailing()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'preserve '));
+        Got := Format(E.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'Yes|<e xml:space="preserve" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_Trimmed_Both()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', ' default '));
+        Got := Format(E.WriteTo(Txt)) + '|' + Txt;
+        if Got <> 'Yes|<e xml:space="default" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_Trimmed_Read()
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        E: XmlElement;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<e xml:space=" preserve "/>', Doc);
+        Doc.GetRoot(E);
+        E.WriteTo(Txt);
+        Got := Txt;
+        if Got <> '<e xml:space="preserve" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InnerXmlKeepsSpaces()
+    var
+        E: XmlElement;
+        P: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', ' preserve '));
+        P := XmlElement.Create('p');
+        P.Add(E);
+        Got := P.InnerXml();
+        if Got <> '<e xml:space=" preserve " />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueAttachedName()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v');
+        E.Add(A);
+        Got := A.Name() + '|' + A.Value();
+        if Got <> 'xml:space|v' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_CreateDefault()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        asserterror A := XmlAttribute.Create('xmlns', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_SetAttributeDefault()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        asserterror E.SetAttribute('xmlns', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_CreateEmptyValue()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        asserterror A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', '');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_SetAttributeEmptyValue()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        asserterror E.SetAttribute('n', 'http://www.w3.org/2000/xmlns/', '');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_CreateXmlNamespaceValue()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        asserterror A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'http://www.w3.org/XML/1998/namespace');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_SetAttributeXmlNamespaceValue()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        asserterror E.SetAttribute('n', 'http://www.w3.org/2000/xmlns/', 'http://www.w3.org/XML/1998/namespace');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_CreateXmlnsNamespaceValue()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        asserterror A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'http://www.w3.org/2000/xmlns/');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_SetAttributeXmlnsNamespaceValue()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        asserterror E.SetAttribute('n', 'http://www.w3.org/2000/xmlns/', 'http://www.w3.org/2000/xmlns/');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_CreateXmlOther()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        asserterror A := XmlAttribute.Create('xml', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_SetAttributeXmlOther()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        asserterror E.SetAttribute('xml', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        Got := GetLastErrorCode();
+        if Got <> 'Argument' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure SetAttribute_XmlNamespace_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        E.Attributes().Get('lang', 'http://www.w3.org/XML/1998/namespace', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'xml:lang|xml|<e xml:lang="en" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure SetAttribute_XmlNamespace_Replaces()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('lang', 'http://www.w3.org/XML/1998/namespace', 'de'));
+        E.SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        E.Attributes().Get('lang', 'http://www.w3.org/XML/1998/namespace', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'xml:lang|xml|<e xml:lang="en" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure SetAttribute_XmlnsNamespace_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.SetAttribute('n', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        E.Attributes().Get('n', 'http://www.w3.org/2000/xmlns/', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'xmlns:n|xmlns|<e xmlns:n="urn:x" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure SetAttribute_Undeclared_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.SetAttribute('k', 'urn:x', 'v');
+        E.Attributes().Get('k', 'urn:x', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> ':k||<e p1:k="v" xmlns:p1="urn:x" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure SetAttribute_Declared_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.SetAttribute('k', 'urn:x', 'v');
+        E.Attributes().Get('k', 'urn:x', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'n:k|n|<e xmlns:n="urn:x" n:k="v" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectionSet_XmlNamespace_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Attributes().Set('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        E.Attributes().Get('lang', 'http://www.w3.org/XML/1998/namespace', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'xml:lang|xml|<e xml:lang="en" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectionSet_XmlNamespace_Replaces()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('lang', 'http://www.w3.org/XML/1998/namespace', 'de'));
+        E.Attributes().Set('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        E.Attributes().Get('lang', 'http://www.w3.org/XML/1998/namespace', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'xml:lang|xml|<e xml:lang="en" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectionSet_XmlnsNamespace_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Attributes().Set('n', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        E.Attributes().Get('n', 'http://www.w3.org/2000/xmlns/', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'xmlns:n|xmlns|<e xmlns:n="urn:x" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectionSet_Undeclared_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Attributes().Set('k', 'urn:x', 'v');
+        E.Attributes().Get('k', 'urn:x', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> ':k||<e p1:k="v" xmlns:p1="urn:x" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectionSet_Declared_Names()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.Attributes().Set('k', 'urn:x', 'v');
+        E.Attributes().Get('k', 'urn:x', A);
+        E.WriteTo(Txt);
+        Got := A.Name() + '|' + A.NamespacePrefix() + '|' + Txt;
+        if Got <> 'n:k|n|<e xmlns:n="urn:x" n:k="v" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_ElementInTheNamespace()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e', 'urn:x');
+        E.Add(A);
+        Got := A.Name() + '|' + A.NamespacePrefix();
+        if Got <> ':k|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure AttributeWritten_XmlNamespace()
+    var
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        A.WriteTo(Txt);
+        Got := Txt;
+        if Got <> 'xml:lang="en"' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure AttributeWritten_AttachedUndeclared()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        E.Add(A);
+        A.WriteTo(Txt);
+        Got := Txt;
+        if Got <> 'p0:k="v"' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
     procedure Held_1_Make()
     var
         Held: Codeunit "XNT Held";
@@ -1172,67 +1840,14 @@ codeunit 50102 "XNT Refused"
     Subtype = Test;
 
     [Test]
-    procedure XmlSpace_InvalidValueInDocument()
+    procedure DocumentTable_OfDocumentWithContent()
     var
         Doc: XmlDocument;
-        E: XmlElement;
         Txt: Text;
         Got: Text;
     begin
-        E := XmlElement.Create('e');
-        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
-        Doc := XmlDocument.Create();
-        Doc.Add(E);
-        Doc.WriteTo(Txt);
-        Got := Txt;
-        Error('no measured answer, got [%1]', Got);
-    end;
-
-    [Test]
-    procedure XmlSpace_InvalidValueNested()
-    var
-        E: XmlElement;
-        P: XmlElement;
-        Txt: Text;
-        Got: Text;
-    begin
-        E := XmlElement.Create('e');
-        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
-        P := XmlElement.Create('p');
-        P.Add(E);
-        P.WriteTo(Txt);
-        Got := Txt;
-        Error('no measured answer, got [%1]', Got);
-    end;
-
-    [Test]
-    procedure XmlSpace_InvalidValueInnerXml()
-    var
-        E: XmlElement;
-        P: XmlElement;
-        Got: Text;
-    begin
-        E := XmlElement.Create('e');
-        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
-        P := XmlElement.Create('p');
-        P.Add(E);
-        Got := P.InnerXml();
-        Error('no measured answer, got [%1]', Got);
-    end;
-
-    [Test]
-    procedure XmlSpace_InvalidValueWithOptions()
-    var
-        E: XmlElement;
-        Opt: XmlWriteOptions;
-        Txt: Text;
-        Got: Text;
-    begin
-        E := XmlElement.Create('e');
-        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
-        Opt.PreserveWhitespace(true);
-        E.WriteTo(Opt, Txt);
-        Got := Txt;
+        XmlDocument.ReadFrom('<a><b/></a>', Doc);
+        Got := Format(Doc.NameTable().Get('urn:x', Txt)) + '|' + Txt;
         Error('no measured answer, got [%1]', Got);
     end;
 
@@ -1252,127 +1867,169 @@ codeunit 50102 "XNT Refused"
     end;
 
     [Test]
-    procedure XmlSpace_InvalidValueWithChild()
+    procedure XmlSpace_InvalidValueToStream_ResultUsed()
     var
         E: XmlElement;
-        Txt: Text;
+        Rec: Record "XNT Blob" temporary;
+        OutS: OutStream;
         Got: Text;
     begin
         E := XmlElement.Create('e');
         E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
-        E.Add(XmlElement.Create('c'));
-        E.WriteTo(Txt);
-        Got := Txt;
+        Rec.Data.CreateOutStream(OutS);
+        if not E.WriteTo(OutS) then
+            Got := 'No';
         Error('no measured answer, got [%1]', Got);
     end;
 
     [Test]
-    procedure XmlSpace_InvalidValueSetLater()
+    procedure XmlSpace_InvalidValueAttributeToStream()
     var
-        E: XmlElement;
         A: XmlAttribute;
-        Txt: Text;
+        Rec: Record "XNT Blob" temporary;
+        OutS: OutStream;
         Got: Text;
     begin
-        E := XmlElement.Create('e');
-        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'default');
-        A.Value('v');
-        E.Add(A);
-        E.WriteTo(Txt);
-        Got := Txt;
+        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v');
+        Rec.Data.CreateOutStream(OutS);
+        A.WriteTo(OutS);
         Error('no measured answer, got [%1]', Got);
     end;
 
     [Test]
-    procedure XmlSpace_InvalidValueThroughNode()
+    procedure XmlSpace_InvalidValueInnerXml()
     var
         E: XmlElement;
-        N: XmlNode;
-        Txt: Text;
+        P: XmlElement;
         Got: Text;
     begin
         E := XmlElement.Create('e');
         E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
-        N := E.AsXmlNode();
-        N.WriteTo(Txt);
-        Got := Txt;
+        P := XmlElement.Create('p');
+        P.Add(E);
+        Got := P.InnerXml();
         Error('no measured answer, got [%1]', Got);
     end;
 
     [Test]
-    procedure XmlnsNamespace_ValueEmptiedAttributeWritten()
-    var
-        A: XmlAttribute;
-        Txt: Text;
-        Got: Text;
-    begin
-        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'urn:x');
-        A.Value('');
-        A.WriteTo(Txt);
-        Got := Txt;
-        Error('no measured answer, got [%1]', Got);
-    end;
-
-    [Test]
-    procedure XmlnsNamespace_EmptyValue()
+    procedure XmlSpace_InvalidValueDetachedName()
     var
         A: XmlAttribute;
         Got: Text;
     begin
-        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', '');
+        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v');
         Got := A.Name();
         Error('no measured answer, got [%1]', Got);
     end;
 
     [Test]
-    procedure XmlnsNamespace_XmlNamespaceValue()
+    procedure XmlSpace_InvalidValueDetachedPrefix()
     var
         A: XmlAttribute;
         Got: Text;
     begin
-        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'http://www.w3.org/XML/1998/namespace');
-        Got := A.Name();
+        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v');
+        Got := A.NamespacePrefix();
         Error('no measured answer, got [%1]', Got);
     end;
 
     [Test]
     procedure XmlnsNamespace_ValueEmptiedLater()
     var
-        E: XmlElement;
         A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        A.Value('');
+        Got := A.Name();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_CollectionSetDefault()
+    var
+        E: XmlElement;
         Txt: Text;
         Got: Text;
     begin
         E := XmlElement.Create('e');
-        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'urn:x');
-        A.Value('');
-        E.Add(A);
+        E.Attributes().Set('xmlns', 'http://www.w3.org/2000/xmlns/', 'urn:x');
         E.WriteTo(Txt);
         Got := Txt;
         Error('no measured answer, got [%1]', Got);
     end;
 
     [Test]
-    procedure DocumentTable_OfDocumentWithContent()
-    var
-        Doc: XmlDocument;
-        Txt: Text;
-        Got: Text;
-    begin
-        XmlDocument.ReadFrom('<a><b/></a>', Doc);
-        Got := Format(Doc.NameTable().Get('urn:x', Txt)) + '|' + Txt;
-        Error('no measured answer, got [%1]', Got);
-    end;
-
-    [Test]
-    procedure XmlSpace_InvalidValueSetAttribute()
+    procedure XmlnsNamespace_CollectionSetEmpty()
     var
         E: XmlElement;
         Txt: Text;
         Got: Text;
     begin
         E := XmlElement.Create('e');
-        E.SetAttribute('space', 'http://www.w3.org/XML/1998/namespace', 'v');
+        E.Attributes().Set('n', 'http://www.w3.org/2000/xmlns/', '');
+        E.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_SetAttribute_DeclaredAfter()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.SetAttribute('k', 'urn:x', 'v');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.Attributes().Get('k', 'urn:x', A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Prefix_ElementInAnotherNamespace()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e', 'urn:y');
+        E.Add(A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure AttributeWritten_AttachedDeclared()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.CreateNamespaceDeclaration('n', 'urn:x'));
+        E.Add(A);
+        A.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlNamespace_SetAttributeReplacesOneOfTwo()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<e xml:lang="de" k="w"/>', Doc);
+        Doc.GetRoot(E);
+        E.SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
         E.WriteTo(Txt);
         Got := Txt;
         Error('no measured answer, got [%1]', Got);
@@ -1876,34 +2533,6 @@ codeunit 50102 "XNT Refused"
     begin
         asserterror Got := Format(T);
         Got := GetLastErrorCode();
-        Error('no measured answer, got [%1]', Got);
-    end;
-
-    [Test]
-    procedure Prefix_SetAttribute()
-    var
-        E: XmlElement;
-        A: XmlAttribute;
-        Got: Text;
-    begin
-        E := XmlElement.Create('e');
-        E.SetAttribute('k', 'urn:x', 'v');
-        E.Attributes().Get('k', 'urn:x', A);
-        Got := A.NamespacePrefix();
-        Error('no measured answer, got [%1]', Got);
-    end;
-
-    [Test]
-    procedure Prefix_ElementInTheNamespace()
-    var
-        E: XmlElement;
-        A: XmlAttribute;
-        Got: Text;
-    begin
-        A := XmlAttribute.Create('k', 'urn:x', 'v');
-        E := XmlElement.Create('e', 'urn:x');
-        E.Add(A);
-        Got := A.NamespacePrefix();
         Error('no measured answer, got [%1]', Got);
     end;
 

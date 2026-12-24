@@ -230,12 +230,26 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     // On the element itself other attributes and declarations are fine: the writer resolves them as it does for `Create` and
     // `Add` (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering `setattribute_ns`). The same name again replaces the value
     // and is not pinned. An element with a namespace, or an ancestor with a namespace or declaration, is not pinned either.
-    if attrs_of(&owner).iter().any(|x| {
+    let attrs = attrs_of(&owner);
+    let existing = attrs.iter().find(|x| {
         with(
             x,
             |d| matches!(d, XData::Attribute { local, ns: n, .. } if *local == name && *n == ns),
         )
-    }) {
+    });
+    if let Some(only) = existing.filter(|_| ns == XML_URI && attrs.len() == 1) {
+        // The value is replaced, of a created and of a read one (corpus PR 2676, XmlElement_SetAttribute_Namespace_NamesTheAttribute
+        // `xml_ns_replaces_created_element_xml`, `xml_ns_replaces_read_element_xml`, and the same through the collection).
+        assume(Assumption::XmlCreatedAttributePrefix);
+        set_origin(only, Origin::Reserved);
+        with(only, |d| {
+            if let XData::Attribute { value: v, .. } = d {
+                *v = value;
+            }
+        });
+        return Ok(Value::Null);
+    }
+    if existing.is_some() {
         return unsupported("XmlElement.SetAttribute with a namespace for an attribute that exists (not pinned)");
     }
     let mut at = Some(owner.clone());
@@ -254,20 +268,29 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         first = false;
         at = parent_of(&h);
     }
-    let (mut prefix, mut origin) = ("", Origin::SetAttribute);
-    if by_set_attribute && ns == XML_URI {
+    let prefix = reserved_prefix(&ns);
+    if prefix.is_some() {
         assume(Assumption::XmlCreatedAttributePrefix);
-        (prefix, origin) = (reserved_prefix(&ns, &name), Origin::Reserved);
+        if ns == XMLNS_URI && !is_declarable(&name, &value) {
+            if by_set_attribute {
+                return Err(nav_argument());
+            }
+            // BC stops the test (corpus PR 2676, the comment on these calls in XmlAttributes.al).
+            return unsupported("XmlAttributeCollection.Set of a declaration XML does not allow");
+        }
     }
+    let origin = match (prefix, by_set_attribute) {
+        (Some(_), _) => Origin::Reserved,
+        (None, true) => Origin::SetAttribute,
+        (None, false) => Origin::CollectionSet,
+    };
     let attr = new_node(XData::Attribute {
-        prefix: prefix.into(),
+        prefix: prefix.unwrap_or_default().into(),
         local: name,
         ns,
         value,
     });
-    if by_set_attribute {
-        set_origin(&attr, origin);
-    }
+    set_origin(&attr, origin);
     insert(&owner, None, vec![attr])?;
     Ok(Value::Null)
 }

@@ -257,18 +257,17 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         return unsupported("XmlAttribute.Create with a namespace and a colon in the name (not pinned)");
     }
     check_name(&local)?;
-    let prefix = reserved_prefix(&ns, &local);
-    let origin = if prefix.is_empty() {
-        Origin::Create
-    } else {
-        if ns == XMLNS_URI && !is_declarable(&value) {
-            return unsupported(
-                "XmlAttribute.Create in the xmlns namespace of an empty or the XML namespace (not pinned)",
-            );
-        }
-        assume(Assumption::XmlCreatedAttributePrefix);
-        Origin::ReservedCreate
+    let origin = match reserved_prefix(&ns) {
+        Some(_) => Origin::Reserved,
+        None => Origin::Create,
     };
+    if origin == Origin::Reserved {
+        assume(Assumption::XmlCreatedAttributePrefix);
+        if ns == XMLNS_URI && !is_declarable(&local, &value) {
+            return Err(nav_argument());
+        }
+    }
+    let prefix = reserved_prefix(&ns).unwrap_or_default();
     let attr = new_node(XData::Attribute {
         prefix: prefix.into(),
         local,
@@ -536,14 +535,20 @@ pub(super) fn value_prop(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
     let h = recv_or_uninit(r, &own)?;
     if let Some(v) = a.first() {
         let t = crate::native::text_of(v).ok_or_else(|| Signal::Unsupported("non-text XML value".into()))?;
+        let undeclarable = origin_of(&h) == Origin::Reserved
+            && with(
+                &h,
+                |d| matches!(d, XData::Attribute { local, ns, .. } if ns == XMLNS_URI && !is_declarable(local, &t)),
+            );
+        if undeclarable {
+            // BC stops the test (corpus PR 2676, the comment on these calls in XmlAttributes.al).
+            return unsupported("a declaration given the value of a namespace its prefix cannot stand for");
+        }
         with(&h, |d| match d {
             XData::Attribute { value, .. } => *value = t.to_string(),
             XData::Text(s) | XData::CData(s) | XData::Comment(s) => *s = t.to_string(),
             _ => {}
         });
-        if origin_of(&h) == Origin::ReservedCreate {
-            set_origin(&h, Origin::Reserved);
-        }
         return Ok(Value::Null);
     }
     Ok(Value::Text(

@@ -9,11 +9,9 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     if unassigned(&r, "XmlElement") {
         return Err(uninitialized("XmlNode"));
     }
-    // An XmlNode variable that holds the element is not measured: the writer refuses.
-    let is_element = matches!(r.as_deref(), Some(Value::Library(name, _)) if name.as_str() == "XmlElement");
     let h = recv_write_to(r)?;
-    if is_element {
-        check_xml_space(&h)?;
+    if let Some(failed) = space::failed_write(&h, c.ret_used()) {
+        return failed;
     }
     // A character XML 1.0 does not allow raises and leaves the Text as it was (XmlWriteToErrors.al:672 State_Text_Variable).
     let written = serialize_checked(&h, true)?.map_err(|bad| unwritable(&h, &bad))?;
@@ -64,7 +62,7 @@ fn is_pinned_document(doc: &Handle) -> bool {
 /// - A document or element with `PreserveWhitespace(true)` is written unindented, as by `WriteTo(XmlWriteOptions, OutStream)`
 ///   (xml/XmlDocReadWrite.al:392 WriteTo_Options, :418 WriteTo_Options_Whitespace; corpus:"LT P104 Write Node" `v2_m2`).
 /// - An attribute is not pinned (corpus:"LT P97 Attr WriteTo"/WriteTo_TextOptions asserts nothing).
-pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_write_to(r)?;
     let indent = match &a[0] {
         Value::Library(_, cell) => match &*cell.borrow() {
@@ -75,6 +73,7 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
         _ => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
     let untouched = matches!(&a[0], Value::Library(_, cell) if matches!(&*cell.borrow(), LibraryValue::Empty));
+    let failed = space::failed_write(&h, c.ret_used());
     let text = match kind(&h) {
         "XmlAttribute" => return unsupported("XmlAttribute.WriteTo(XmlWriteOptions, Text) (not pinned)"),
         "XmlDocument" | "XmlElement" if untouched => {
@@ -82,7 +81,10 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
                 "WriteTo(XmlWriteOptions, Text) of a document or element with options never set (not pinned)",
             );
         }
-        "XmlDocument" | "XmlElement" => serialize_with(&h, indent)?,
+        "XmlDocument" | "XmlElement" => match failed {
+            Some(failed) => return failed,
+            None => serialize_with(&h, indent)?,
+        },
         _ => serialize(&h)?,
     };
     a[1] = Value::Text(text.into());

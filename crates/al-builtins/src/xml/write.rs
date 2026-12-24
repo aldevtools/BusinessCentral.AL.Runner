@@ -406,20 +406,30 @@ impl Writer {
         children: &[Handle],
         open: bool,
     ) -> Result<(), Signal> {
-        attrs.iter().try_for_each(check_reserved)?;
+        let mut spaces = Vec::with_capacity(attrs.len());
+        for a in attrs {
+            note_reserved(a);
+            spaces.push(space::written_value(a, self.crlf)?);
+        }
         let mark = self.scope.len();
         // A generated prefix is only pinned for the outermost element (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
         let outermost = self.level == 0;
         let items: Vec<(String, String, String, String)> = attrs // prefix, local, ns, value
             .iter()
-            .map(|a| {
+            .zip(spaces)
+            .map(|(a, space)| {
                 with(a, |d| match d {
                     XData::Attribute {
                         prefix,
                         local,
                         ns,
                         value,
-                    } => (prefix.clone(), local.clone(), ns.clone(), value.clone()),
+                    } => (
+                        prefix.clone(),
+                        local.clone(),
+                        ns.clone(),
+                        space.unwrap_or_else(|| value.clone()),
+                    ),
                     _ => unreachable!("attributes hold attributes"),
                 })
             })
@@ -620,16 +630,20 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
         } => Some((prefix.clone(), local.clone(), ns.clone(), value.clone())),
         _ => None,
     })?;
-    if let Err(refused) = check_reserved(h) {
-        return Some(Err(refused));
-    }
+    note_reserved(h);
+    let value = match space::written_value(h, true) {
+        Ok(trimmed) => trimmed.unwrap_or(value),
+        Err(refused) => return Some(Err(refused)),
+    };
     let mut v = String::new();
     escape_attr(&value, &mut v);
     let name = if ns.is_empty() && prefix.is_empty() {
         local
     } else if ns == XMLNS_URI && prefix == "xmlns" {
         format!("xmlns:{local}")
-    } else if !ns.is_empty() && prefix.is_empty() && parent_of(h).is_none() {
+    } else if ns == XML_URI && prefix == "xml" && origin_of(h) == Origin::Reserved {
+        format!("xml:{local}")
+    } else if !ns.is_empty() && prefix.is_empty() && (parent_of(h).is_none() || is_attached_undeclared(h)) {
         format!("p0:{local}")
     } else {
         return Some(unsupported(

@@ -59,6 +59,49 @@ XNT Served::DocumentTable_IntoManager_DeclaredAgain_SelectNodes	ASSUMED xml-mana
 XNT Served::VariableTable_GetEmptyNameAfterAdd	ASSUMED xml-name-table-names (corpus PR 2676)
 XNT Served::DocumentTable_IntoManagerWithDefaultNamespace_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
 XNT Served::DocumentTable_IntoManagerTwice_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueInDocument	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueNested	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueWithOptions	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueWithChild	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueThroughNode	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueSetLater	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueSetAttribute	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueCollectionSet	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Letter	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Empty	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Upper	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_TwoWords	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Document	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Attribute	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Leading	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Trailing	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Both	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Read	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InnerXmlKeepsSpaces	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueAttachedName	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateDefault	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeDefault	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateEmptyValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeEmptyValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateXmlNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeXmlNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateXmlnsNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeXmlnsNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateXmlOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeXmlOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::SetAttribute_XmlNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::SetAttribute_XmlNamespace_Replaces	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::SetAttribute_XmlnsNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::SetAttribute_Undeclared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::SetAttribute_Declared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::CollectionSet_XmlNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::CollectionSet_XmlNamespace_Replaces	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::CollectionSet_XmlnsNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::CollectionSet_Undeclared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::CollectionSet_Declared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Prefix_ElementInTheNamespace	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::AttributeWritten_XmlNamespace	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::AttributeWritten_AttachedUndeclared	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::Held_1_Make	ASSUMED xml-created-attribute-prefix,xml-manager-takes-table,xml-name-table-names (corpus PR 2676)
 XNT Served::Held_2_ClearedVariable	ASSUMED xml-name-table-names (corpus PR 2676)
 XNT Served::Held_3_DocumentTableAfterAdd	ASSUMED xml-name-table-names (corpus PR 2676)
@@ -69,16 +112,12 @@ XNT Served::Held_7_ElementWritten	ASSUMED xml-created-attribute-prefix (corpus P
 XNT Served::Held_8_ScopeAfterPinnedLoss	ASSUMED xml-manager-takes-table (corpus PR 2676)
 XNT Served::Held_9_LookupAfterScope	ASSUMED xml-manager-takes-table (corpus PR 2676)
 XNT Served::DocumentTable_IntoManager_SelectNodes	PINNED corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_AfterAddNamespace#'call_select'
-XNT Refused::XmlSpace_InvalidValueSetAttribute	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueInDocument	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueNested	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueInnerXml	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueWithOptions	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueToStream	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueWithChild	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueSetLater	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlSpace_InvalidValueThroughNode	REFUSED writing an xml:space attribute with a value other than default and preserve
-XNT Refused::XmlnsNamespace_EmptyValue	REFUSED XmlAttribute.Create in the xmlns namespace of an empty or the XML namespace
-XNT Refused::XmlnsNamespace_XmlNamespaceValue	REFUSED XmlAttribute.Create in the xmlns namespace of an empty or the XML namespace
-XNT Refused::XmlnsNamespace_ValueEmptiedLater	REFUSED writing a declaration of an empty or the XML namespace
-XNT Refused::XmlnsNamespace_ValueEmptiedAttributeWritten	REFUSED writing a declaration of an empty or the XML namespace
+XNT Refused::XmlSpace_InvalidValueToStream	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueToStream_ResultUsed	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueAttributeToStream	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueInnerXml	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueDetachedName	REFUSED the name of a detached xml:space attribute
+XNT Refused::XmlSpace_InvalidValueDetachedPrefix	REFUSED the name of a detached xml:space attribute
+XNT Refused::XmlnsNamespace_ValueEmptiedLater	REFUSED a declaration given the value of a namespace its prefix cannot stand for
+XNT Refused::XmlnsNamespace_CollectionSetDefault	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow
+XNT Refused::XmlnsNamespace_CollectionSetEmpty	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow

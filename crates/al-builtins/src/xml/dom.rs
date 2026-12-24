@@ -26,11 +26,10 @@ pub enum Origin {
     Create,
     /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)` (`attrs::set_by_set_attribute`).
     SetAttribute,
-    /// `XmlAttribute.Create` with the XML or the xmlns namespace, value unchanged since: its prefix is a reserved one
-    /// (`prefixes::reserved_prefix`).
-    ReservedCreate,
-    /// Any other attribute whose reserved prefix only the open probe measures: made by SetAttribute or
-    /// CreateNamespaceDeclaration, copied, or given another value.
+    /// `XmlAttributeCollection.Set(Name, NamespaceUri, Value)` (`prefixes::attached_prefix`).
+    CollectionSet,
+    /// Made by any of these three with the XML or the xmlns namespace, or by CreateNamespaceDeclaration with the XML
+    /// namespace: its prefix is a reserved one, which only the open probe measures (`prefixes::reserved_prefix`).
     Reserved,
     /// `XmlDocument.ReadFrom(Text, var Document)` of a document that is one bare element, and that element, until a node is
     /// added to it (`format_node::lone_root`).
@@ -411,7 +410,7 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
         },
     });
     let copy = new_node(data);
-    if matches!(origin_of(h), Origin::ReservedCreate | Origin::Reserved) {
+    if origin_of(h) == Origin::Reserved {
         set_origin(&copy, Origin::Reserved);
     }
     copy
