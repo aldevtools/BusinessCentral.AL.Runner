@@ -1011,6 +1011,9 @@ impl Session {
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
         self.refuse_delayed_blank_not_blank_key(st)?;
         let rec = self.page_rec(st);
+        // The new row holds no row version, also after the page stood on a stored row: a `Modify` in its `OnInsert` finds no
+        // row, also with another row's SystemId assigned (corpus PR 2555, not yet pinned, `SidTriggerActs_Page*`).
+        rec.borrow_mut().row_id = None;
         // A part line whose host is a new, unsaved record with a blank link key: BC saves the host first (its OnInsert numbers it)
         // and links the line to it. Which order the triggers run in, and what the line's key holds, are not pinned: refused.
         let host_unsaved = st
