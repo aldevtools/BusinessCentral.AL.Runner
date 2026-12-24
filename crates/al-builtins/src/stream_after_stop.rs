@@ -115,7 +115,9 @@ pub(crate) fn write_text(
 
 /// A copy with nothing left to write cut `buf` at the position after a stop (`stream_copy_cut`): the Blob is one like any other.
 pub(crate) fn forget(buf: &mut BlobBuf) {
-    buf.line_breaks.after_stop = None;
+    if take(buf).is_some() {
+        assume(Assumption::XmlWriteToAfterStop);
+    }
 }
 
 /// Before a writer that is not [`measured`] looks at the position: main's state.
