@@ -295,6 +295,128 @@ pageextension 50100 "PN WsExt" extends "PN WsExtended"
     }
 }
 
+page 50108 "PN WsCurr"
+{
+    PageType = Worksheet;
+    SourceTable = "PN Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+page 50109 "PN WsCurrExt"
+{
+    PageType = Worksheet;
+    SourceTable = "PN Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+page 50110 "PN WsCurrSub"
+{
+    PageType = Worksheet;
+    SourceTable = "PN Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+page 50111 "PN ListCurr"
+{
+    PageType = List;
+    SourceTable = "PN Line";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+pageextension 50101 "PN WsCurrX" extends "PN WsCurrExt"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+
+codeunit 50101 "PN Subs"
+{
+    [EventSubscriber(ObjectType::Page, Page::"PN WsCurrSub", 'OnAfterGetCurrRecordEvent', '', false, false)]
+    local procedure OnCurr(var Rec: Record "PN Line")
+    begin
+    end;
+}
+
 codeunit 50100 "PN Tests"
 {
     Subtype = Test;
@@ -1026,5 +1148,186 @@ codeunit 50100 "PN Tests"
         Line.DeleteAll();
         if Page.RunModal(Page::"PN WsDb", Line) <> Action::LookupCancel then
             Error('not cancel');
+    end;
+
+    [ModalPageHandler]
+    procedure HWsCurrOk(var P: TestPage "PN WsCurr")
+    begin
+        Note('first', Format(P.First()));
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('HWsCurrOk')]
+    procedure Ref_WsCurr_OK()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsCurr";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure HWsCurrLeave(var P: TestPage "PN WsCurr")
+    begin
+    end;
+
+    [Test]
+    [HandlerFunctions('HWsCurrLeave')]
+    procedure Ref_WsCurr_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsCurr";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure HWsCurrExtOk(var P: TestPage "PN WsCurrExt")
+    begin
+        Note('first', Format(P.First()));
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('HWsCurrExtOk')]
+    procedure Ref_WsCurrExt_OK()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsCurrExt";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure HWsCurrExtLeave(var P: TestPage "PN WsCurrExt")
+    begin
+    end;
+
+    [Test]
+    [HandlerFunctions('HWsCurrExtLeave')]
+    procedure Ref_WsCurrExt_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsCurrExt";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure HWsCurrSubOk(var P: TestPage "PN WsCurrSub")
+    begin
+        Note('first', Format(P.First()));
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('HWsCurrSubOk')]
+    procedure Ref_WsCurrSub_OK()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsCurrSub";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure HWsCurrSubLeave(var P: TestPage "PN WsCurrSub")
+    begin
+    end;
+
+    [Test]
+    [HandlerFunctions('HWsCurrSubLeave')]
+    procedure Ref_WsCurrSub_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsCurrSub";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure HListCurrOk(var P: TestPage "PN ListCurr")
+    begin
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('HListCurrOk')]
+    procedure Ref_ListCurr_OK()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN ListCurr";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure HListCurrLeave(var P: TestPage "PN ListCurr")
+    begin
+    end;
+
+    [Test]
+    [HandlerFunctions('HListCurrLeave')]
+    procedure Ref_ListCurr_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN ListCurr";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
     end;
 }
