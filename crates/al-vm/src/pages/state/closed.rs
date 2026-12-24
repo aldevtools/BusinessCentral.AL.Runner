@@ -218,7 +218,7 @@ closed_check! {
     left_view_test_filter: untouched(left_view_test_filter),
     left_view_asked_by: untouched(left_view_asked_by),
     saving_update_asked: !*saving_update_asked,
-    sourceless_filter_served: !*sourceless_filter_served,
+    sourceless_filter_served: sourceless_filter_served.is_none(),
     test_writes: test_writes.is_empty(),
     factbox_blank_landing: !*factbox_blank_landing,
     first_since_open: !*first_since_open,

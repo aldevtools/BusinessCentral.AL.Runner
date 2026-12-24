@@ -277,10 +277,9 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
-        if part.is_some() && st.borrow().sourceless_filter_served {
-            if let Some(call) = call {
-                self.refuse_after_sourceless_host_filter(st, call)?;
-            }
+        let served = root.borrow().sourceless_filter_served;
+        if let (Some(two_rows), Some(call)) = (served, call) {
+            self.refuse_after_sourceless_host_filter(st, call, two_rows)?;
         }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());

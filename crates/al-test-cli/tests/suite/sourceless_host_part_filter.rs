@@ -222,7 +222,139 @@ codeunit 79790 "NB SL Filter At Open"
         Host.Close();
     end;
 }
+
+codeunit 79780 "NB SL Action After"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Build.Invoke();
+        Host.Close();
+    end;
+}
+
+codeunit 79781 "NB SL First Twice"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79782 "NB SL Get Filter"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.Filter.GetFilter("Component No.");
+        Host.Close();
+    end;
+}
+
+codeunit 79783 "NB SL Other Key"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Host.Lines.Filter.SetCurrentKey("Line No.");
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79784 "NB SL Key Value Filter"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
+codeunit 79785 "NB SL Two Actions"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
 "#;
+
+/// The codeunits refused after a served filter.
+const AFTER_SERVED: [&str; 6] = [
+    "NB SL Previous After",
+    "NB SL Action After",
+    "NB SL First Twice",
+    "NB SL Get Filter",
+    "NB SL Other Key",
+    "NB SL Key Value Filter",
+];
 
 fn assert_refused(codeunit: &str) {
     let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
@@ -235,7 +367,7 @@ fn assert_refused(codeunit: &str) {
     );
     // A refusal after a served filter leaves that filter's mark.
     assert!(
-        marks.is_empty() || codeunit == "NB SL Previous After",
+        marks.is_empty() || AFTER_SERVED.contains(&codeunit),
         "{codeunit}: {marks:?}"
     );
 }
@@ -273,4 +405,34 @@ fn a_filter_after_the_hosts_own_update_is_refused() {
 #[test]
 fn a_filter_after_a_saving_update_of_the_part_is_refused() {
     assert_refused("NB SL Saved Update");
+}
+
+#[test]
+fn a_host_action_after_a_served_filter_is_refused() {
+    assert_refused("NB SL Action After");
+}
+
+#[test]
+fn a_second_first_after_a_served_filter_is_refused() {
+    assert_refused("NB SL First Twice");
+}
+
+#[test]
+fn a_filter_read_the_probe_did_not_make_is_refused() {
+    assert_refused("NB SL Get Filter");
+}
+
+#[test]
+fn a_key_the_probe_did_not_set_is_refused() {
+    assert_refused("NB SL Other Key");
+}
+
+#[test]
+fn a_key_over_a_value_filter_is_refused() {
+    assert_refused("NB SL Key Value Filter");
+}
+
+#[test]
+fn a_second_action_more_than_the_probe_made_is_refused() {
+    assert_refused("NB SL Two Actions");
 }
