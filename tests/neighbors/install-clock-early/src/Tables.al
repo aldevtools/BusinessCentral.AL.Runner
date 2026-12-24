@@ -1,6 +1,8 @@
 // One table per shape of an install row; every install codeunit of this app writes some of them.
 table 50300 "IC Checked"
 {
+    DataCaptionFields = SystemCreatedAt;
+
     fields
     {
         field(1; Id; Integer) { }

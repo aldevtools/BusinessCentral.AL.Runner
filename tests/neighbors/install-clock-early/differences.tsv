@@ -47,3 +47,6 @@ IC Route Tests::Report_LinkToTheParentsStamp	ASSUMED install-logs-in-before-test
 IC Route Tests::TableRelation_ConditionOnTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
 IC Route Tests::TestField_OfTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
 IC Route Tests::XmlPort_ExportsTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::DataCaptionFields_OfTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::RunPageLink_ToTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::XmlPort_LinkFieldsToTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement

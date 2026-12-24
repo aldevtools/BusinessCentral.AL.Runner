@@ -149,6 +149,86 @@ report 50349 "IC Checked Report"
     }
 }
 
+page 50350 "IC Checked Captioned"
+{
+    PageType = Card;
+    SourceTable = "IC Checked";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50351 "IC At Rows List"
+{
+    PageType = List;
+    SourceTable = "IC At Rows";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field(At; Rec.At) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50352 "IC Checked Opener"
+{
+    PageType = Card;
+    SourceTable = "IC Checked";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(OpenRows)
+            {
+                ApplicationArea = All;
+                RunObject = page "IC At Rows List";
+                RunPageLink = At = field(SystemCreatedAt);
+            }
+        }
+    }
+}
+
+xmlport 50353 "IC Checked Linked Export"
+{
+    Direction = Export;
+    Format = Xml;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Checked; "IC Checked")
+            {
+                fieldelement(Id; Checked.Id) { }
+                tableelement(Rows; "IC At Rows")
+                {
+                    LinkTable = Checked;
+                    LinkFields = At = field(SystemCreatedAt);
+                    fieldelement(At; Rows.At) { }
+                }
+            }
+        }
+    }
+}
+
 codeunit 50332 "IC Route Tests"
 {
     Subtype = Test;
@@ -325,5 +405,44 @@ codeunit 50332 "IC Route Tests"
         Second.Get(2);
         if First.SystemCreatedAt > Second.SystemCreatedAt then
             Error('first %1, second %2', First.SystemCreatedAt, Second.SystemCreatedAt);
+    end;
+
+    [Test]
+    procedure DataCaptionFields_OfTheStamp()
+    var
+        Card: TestPage "IC Checked Captioned";
+    begin
+        Card.OpenView();
+        if Card.Caption() = '' then
+            Error('blank');
+    end;
+
+    [Test]
+    [HandlerFunctions('AtRowsHandler')]
+    procedure RunPageLink_ToTheStamp()
+    var
+        Card: TestPage "IC Checked Opener";
+    begin
+        Card.OpenView();
+        Card.OpenRows.Invoke();
+    end;
+
+    [Test]
+    procedure XmlPort_LinkFieldsToTheStamp()
+    var
+        Store: Codeunit "Temp Blob";
+        Out: OutStream;
+    begin
+        Store.CreateOutStream(Out);
+        Xmlport.Export(Xmlport::"IC Checked Linked Export", Out);
+        if not Store.HasValue() then
+            Error('empty');
+    end;
+
+    [PageHandler]
+    procedure AtRowsHandler(var Rows: TestPage "IC At Rows List")
+    begin
+        if Rows.First() then
+            Error('a row');
     end;
 }
