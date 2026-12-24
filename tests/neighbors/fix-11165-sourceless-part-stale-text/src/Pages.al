@@ -264,3 +264,38 @@ page 79937 "NSS Document Upd"
         CurrPage.Msg.Page.SetShownAndUpdate(Rec.Note);
     end;
 }
+
+page 79938 "NSS Document AGR"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Nothing)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Msg.Page.SetShownAndUpdate(Rec.Note);
+    end;
+}

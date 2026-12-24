@@ -266,4 +266,47 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R3');
     end;
+
+    [Test]
+    procedure Served_Document_UpdateFromAfterGetRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document AGR";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Main_Card_Trapped()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Card";
+    begin
+        Initialize();
+        Host.Trap();
+        Row.Get(1);
+        Page.Run(Page::"NSS Card", Row);
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Card_WriteThenAction()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Card";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Host.Nothing.Invoke();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
 }

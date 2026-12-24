@@ -63,7 +63,8 @@ impl Session {
                     && method.recv() == PageRecv::TestAction
                     && matches!(control, Some(ControlTarget::Control(_))) =>
             {
-                Self::forget_shown_vars(&host, false)
+                let unmeasured = host.borrow().shown_vars.unmeasured;
+                Self::forget_shown_vars(&host, unmeasured)
             }
             TestCall::Write(i) if part.is_none() && self.plain_document_write(&host, i) => {}
             _ => Self::forget_shown_vars(&host, true),
@@ -79,9 +80,12 @@ impl Session {
         h.shown_vars.unmeasured = unmeasured;
     }
 
-    /// Part `st` asked for `CurrPage.Update`: it shows its variables as they are.
-    pub(super) fn drop_shown_vars(st: &St) {
-        st.borrow_mut().shown_vars.kept.clear();
+    /// Part `st` asked for `CurrPage.Update`: it shows its variables as they are. Asked from a host's OnAfterGetRecord it
+    /// refreshes nothing (`NST_List_AGR_UpdFalse_View_PartLagsRow`, `NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow`).
+    pub(super) fn drop_shown_vars(&self, st: &St) {
+        if !self.in_after_get_record() {
+            st.borrow_mut().shown_vars.kept.clear();
+        }
     }
 
     /// A move the cells make on a host of this page type in this mode.
@@ -96,7 +100,12 @@ impl Session {
             PageMode::New => return false,
         };
         let engine = self.engine();
-        match engine.object_facts[host.borrow().object as usize].page_type_lower() {
+        let page_type = engine.object_facts[host.borrow().object as usize].page_type_lower();
+        // A trapped or modal open is measured on a Document only.
+        if page_type != "document" && !(host.borrow().test_open_edit() || host.borrow().test_open_view()) {
+            return false;
+        }
+        match page_type {
             "document" if view => matches!(m, Next | Previous | First | Last),
             "document" => matches!(m, GoToRecord | GoToKey),
             "card" if view => matches!(m, Next | Previous | First | Last),
@@ -126,10 +135,26 @@ impl Session {
                 return;
             }
         }
+        eprintln!(
+            "DBG keep unmeasured={} filters={}",
+            host.borrow().shown_vars.unmeasured,
+            !self.page_rec(host).borrow().filters.is_empty()
+        );
         let engine = self.engine();
         let document = engine.object_facts[host.borrow().object as usize].page_type_lower() == "document";
-        let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
+        // A part the page shows only after its open is measured on a Document after OpenEdit
+        // (`NST_ExtDoc_AGCR_Quiet_GoTo_PartLagsRow`).
+        let parts: Vec<St> = if document && host.borrow().mode == PageMode::Edit {
+            parts_of(host)
+        } else {
+            host.borrow().parts.iter().map(|(_, p)| p.clone()).collect()
+        };
         for part in parts {
+            eprintln!(
+                "DBG part {} qualifies={}",
+                part.borrow().object,
+                self.keeps_shown_vars(&part, document)
+            );
             if !part.borrow().shown_vars.kept.is_empty() || !self.keeps_shown_vars(&part, document) {
                 continue;
             }
