@@ -23,6 +23,28 @@ const PINNED_END: PinnedEnd = PinnedEnd {
         "a call on a tree over a page variable that read a long view, which no cell of the shape makes (not pinned)",
     )
 };
+/// The shape whose StyleExpr column makes BC read on (`var_tree_is_styled`): its cells also walk every row.
+const STYLED_END: PinnedEnd = PinnedEnd {
+    part_reads: true,
+    calls: &[
+        TestCall::Page(PageMethod::Filter),
+        TestCall::Other(PageMethod::SetFilter),
+        TestCall::Page(PageMethod::GoToRecord),
+        TestCall::Page(PageMethod::Expand),
+        TestCall::Page(PageMethod::First),
+        TestCall::Page(PageMethod::Next),
+    ],
+    ..PINNED_END
+};
+
+/// Which measured shape reads a long view to its end.
+#[derive(Clone, Copy, PartialEq)]
+enum LongShape {
+    Pinned,
+    Linked,
+    Styled,
+}
+
 const ASSUMED_END: PinnedEnd = PinnedEnd {
     part_reads: true,
     calls: &[
@@ -84,7 +106,7 @@ impl Session {
     ///   SubPageLink, filters of the test on primary key fields (corpus PR 2627, 49 to 200 rows).
     ///
     /// The number of rows is no part of either shape: the same one read on at 25, 45, 49, 50, 51, 60, 70 and 200 rows.
-    fn var_tree_reads_on(&mut self, st: &St) -> Result<Option<(usize, bool)>, Signal> {
+    fn var_tree_reads_on(&mut self, st: &St) -> Result<Option<(usize, LongShape)>, Signal> {
         const PINNED: PinnedCode = PinnedCode {
             triggers: &["onopenpage", "onaftergetrecord", "onclosepage"],
             control_triggers: &[],
@@ -127,41 +149,91 @@ impl Session {
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only
         };
-        const CARD: PinnedCode = PinnedCode {
-            triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
-            properties: &["editable", "insertallowed", "modifyallowed", "deleteallowed", "sourcetableview"],
-            part_props: Some(&["applicationarea"]),
-            ..PINNED
-        };
         let state = self.tree_initial_state(st);
         let pinned = state.is_none()
             && self.rec_view_is(st, 0)
             && super::flag_denied(&self.engine(), object, "Editable")?
             && self.page_code_is(st, &PINNED)?;
         let assumed = !pinned
-            && state.is_some_and(|s| s.eq_ignore_ascii_case("collapseall"))
+            && state.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("collapseall"))
             && plain_view
             && self.has_one_part(st, true)
             && self.filters_on_primary_key(&rec)?
             && self.page_code_is(st, &ASSUMED)?;
-        let card = !pinned
-            && !assumed
-            && state.is_some_and(|s| s.eq_ignore_ascii_case("collapseall"))
-            && self.rec_view_is(st, 0)
-            && ["Editable", "InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
-                .iter()
-                .try_fold(true, |all, p| Ok::<_, Signal>(all && super::flag_denied(&self.engine(), object, p)?))?
-            && self.has_one_part(st, false)
-            && self.page_code_is(st, &CARD)?;
+        let styled = !pinned
+            && state.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("collapseall"))
+            && plain_view
+            && self.filters_on_primary_key(&rec)?
+            && self.var_tree_is_styled(st)?;
         let first_window = {
             let s = st.borrow();
             measured_levels(s.window.iter().map(|w| s.tree_levels.get(&w.key).copied()))
         };
-        if !(card || (pinned || assumed) && first_window) || !self.window_is_start_of_unread_view(st)? {
+        let shape = if styled {
+            LongShape::Styled
+        } else if pinned && first_window {
+            LongShape::Pinned
+        } else if assumed && first_window && !self.has_control_property(st, "styleexpr") {
+            LongShape::Linked
+        } else {
+            return Ok(None);
+        };
+        if !self.window_is_start_of_unread_view(st)? {
             return Ok(None);
         }
         let held = st.borrow().window.len();
-        Ok(Some((self.view_row_count(st)? as usize - held, assumed || card)))
+        Ok(Some((self.view_row_count(st)? as usize - held, shape)))
+    }
+
+    /// A tree page on which a column's StyleExpr makes BC read the whole view (corpus PR 2627 LongOpenTreePageFacts.al
+    /// CellE2_1_Open, CellE2_2_FilterEnum, CellA_, CellB_): the triggers OnAfterGetRecord and OnAfterGetCurrRecord, one
+    /// part without SubPageLink, and a StyleExpr that names a page variable. Free beside them (CellE1_, CellE3_, CellE4_):
+    /// Editable, InsertAllowed, ModifyAllowed, DeleteAllowed not true, a SourceTableView that only sorts, AccessByPermission
+    /// and more columns. Without the StyleExpr BC stops after the first rows (CellD1_) and without OnAfterGetCurrRecord a
+    /// StyleExpr has no cell.
+    fn var_tree_is_styled(&mut self, st: &St) -> Result<bool, Signal> {
+        const CODE: PinnedCode = PinnedCode {
+            triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
+            control_triggers: &[],
+            properties: &[
+                "editable",
+                "insertallowed",
+                "modifyallowed",
+                "deleteallowed",
+                "sourcetableview",
+            ],
+            action_props: None,
+            part_props: Some(&["applicationarea"]),
+            table_triggers: &[],
+            action_groups: false,
+        };
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let only_sorts = engine.program.objects[object].properties.iter().all(|(k, v)| {
+            let v = v.to_ascii_lowercase();
+            !k.eq_ignore_ascii_case("sourcetableview")
+                || (v.trim_start().starts_with("sorting") && !v.contains("where"))
+        });
+        let styled_by_variable = page_of(&engine, st).controls.iter().any(|c| {
+            matches!(c.prop("styleexpr"), Some(ir::PropVal::Lit(name)) if {
+                let name = name.trim().trim_matches('"');
+                engine.program.objects[object].globals.iter().any(|g| g.name.eq_ignore_ascii_case(name))
+            })
+        });
+        Ok(only_sorts
+            && styled_by_variable
+            && !["Editable", "InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
+                .iter()
+                .any(|p| self.page_property_true(st, p))
+            && self.has_one_part(st, false)
+            && self.page_code_is(st, &CODE)?)
+    }
+
+    fn has_control_property(&self, st: &St, name: &str) -> bool {
+        page_of(&self.engine(), st)
+            .controls
+            .iter()
+            .any(|c| c.prop(name).is_some())
     }
 
     /// Whether every call the test made since the open is one of `calls` on the page, or a value read of a part.
@@ -200,25 +272,34 @@ impl Session {
     /// Reads a long view of a tree over a page variable to its end where the shape is measured (`tree_open_reads_on`), and
     /// from then on lets through only the calls the shape's cells make.
     pub(in crate::pages) fn read_long_var_tree(&mut self, st: &St) -> Result<(), Signal> {
-        let Some((rows, assumed)) = self.var_tree_reads_on(st)? else {
+        let Some((rows, shape)) = self.var_tree_reads_on(st)? else {
             return Ok(());
         };
-        if assumed {
+        // A StyleExpr page reads on only after OnAfterGetCurrRecord (`var_tree_read_after_current`).
+        if shape == LongShape::Styled {
+            st.borrow_mut().tree_read_pending = true;
+            return Ok(());
+        }
+        if shape != LongShape::Pinned {
             assume(Assumption::TreePageVariableLongView);
         }
         self.read_long_tree_to_end(st, rows)?;
         let rec = self.page_rec(st);
         let levels = self.tree_rows_of(st, &rec, None)?;
-        if !measured_levels(levels.iter().map(|(_, l)| Some(*l))) {
+        if shape != LongShape::Styled && !measured_levels(levels.iter().map(|(_, l)| Some(*l))) {
             return unsupported(LONG_VIEW);
         }
-        st.borrow_mut().pinned_end = Some(if assumed { ASSUMED_END } else { PINNED_END });
+        st.borrow_mut().pinned_end = Some(match shape {
+            LongShape::Pinned => PINNED_END,
+            LongShape::Linked => ASSUMED_END,
+            LongShape::Styled => STYLED_END,
+        });
         Ok(())
     }
 
     /// Whether `st` read a long tree of the assumed shape.
     fn read_assumed_long_tree(st: &St) -> bool {
-        st.borrow().pinned_end == Some(ASSUMED_END)
+        matches!(st.borrow().pinned_end, Some(e) if e == ASSUMED_END || e == STYLED_END)
     }
 
     /// The key of the row a page that read a long tree stands on, taken before a test filter reads its view again; `None` on
@@ -234,14 +315,20 @@ impl Session {
     /// A test filter left fewer rows than a window of a long tree: the rows are read once, the first not again, where the new
     /// view does not hold the row the page stood on (corpus PR 2627 TwoGroups_FilterShorterThenLonger_Reads
     /// `H[10: 1001..1010]`). A view that keeps it is not measured.
-    pub(in crate::pages) fn var_tree_short_view(stood_on: &[Value], new: &[WindowRow]) -> Result<(), Signal> {
+    /// Answers whether the first row is not read again: so on the linked-part shape; the StyleExpr page reads it as any
+    /// filtered list does (CellA_3_FilterCode `r73..74,r73,r73,c73,p73`).
+    pub(in crate::pages) fn var_tree_short_view(
+        st: &St,
+        stood_on: &[Value],
+        new: &[WindowRow],
+    ) -> Result<bool, Signal> {
         if new.iter().any(|w| Self::same_key(stood_on, &w.key)) {
             return unsupported(
                 "a tree over a page variable: a filter after a long view that leaves fewer rows than a window and keeps the row the page stood on (not pinned)",
             );
         }
         assume(Assumption::TreePageVariableLongView);
-        Ok(())
+        Ok(st.borrow().pinned_end != Some(STYLED_END))
     }
 
     /// A GoToRecord that finds no row on a long tree leaves the page on its row and the parts on the last row the walk passed,
@@ -357,6 +444,9 @@ impl Session {
         let long = |st: &St| !st.borrow().window.eof && st.borrow().window.holds_a_load();
         if long(st) {
             self.tree_open_reads_on(st)?;
+            if st.borrow().tree_read_pending {
+                return Ok(());
+            }
         }
         if long(st) {
             return unsupported(LONG_VIEW);
@@ -374,6 +464,31 @@ impl Session {
         st.borrow_mut().tree_shown = shown;
         self.split_tree_window(st, None);
         Ok(())
+    }
+
+    /// The read past the window that `var_tree_cut_after_read` left for after OnAfterGetCurrRecord and what it runs
+    /// (corpus PR 2627 CellA_1_Open `r1..20,r1,r1,c1,p1,r20..103`), with the tree's cut after it.
+    pub(in crate::pages) fn var_tree_read_after_current(&mut self, st: &St) -> Result<(), Signal> {
+        if !std::mem::take(&mut st.borrow_mut().tree_read_pending) {
+            return Ok(());
+        }
+        // A filter left a cut on Rec, which the read leaves out as at the open.
+        let read = |this: &mut Self| {
+            let Some((rows, _)) = this.var_tree_reads_on(st)? else {
+                return unsupported(LONG_VIEW);
+            };
+            assume(Assumption::TreePageVariableLongView);
+            this.read_long_tree_to_end(st, rows)?;
+            st.borrow_mut().pinned_end = Some(STYLED_END);
+            Ok(())
+        };
+        // The page stands on its row still: xRec stays that row, not the last one the read gave.
+        let xrec = self.page_xrec_fields(st);
+        if !self.read_tree_rows_whole(st, read)? {
+            read(self)?;
+        }
+        self.set_xrec_fields(st, xrec);
+        self.var_tree_cut_after_read(st)
     }
 
     /// First on the first row a tree shows, on a tree page whose only row trigger is OnAfterGetCurrRecord, reads nothing

@@ -607,10 +607,7 @@ impl Session {
             return self.read_rows_up_from_the_landed_last_row(st, keys, start);
         }
         let long_tree_short = match &tree_stood_on {
-            Some(row) if end_reached => {
-                Self::var_tree_short_view(row, &keys)?;
-                true
-            }
+            Some(row) if end_reached => Self::var_tree_short_view(st, row, &keys)?,
             _ => false,
         };
         // Back on the row the cursor is on. A page that serves its rows from triggers steps back
@@ -1221,7 +1218,7 @@ impl Session {
         self.set_xrec(st);
         r?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-        Ok(())
+        self.var_tree_read_after_current(st)
     }
 
     /// Moves the cursor; the Boolean the move methods return.

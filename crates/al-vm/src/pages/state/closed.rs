@@ -29,6 +29,7 @@ macro_rules! closed_check {
 closed_check! {
     ran: !*ran,
     new_denied_by_rule: !*new_denied_by_rule,
+    tree_read_pending: !*tree_read_pending,
     open_id: *open_id == 0,
     open: !*open,
     mode: untouched(mode),
