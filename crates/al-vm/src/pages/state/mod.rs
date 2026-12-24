@@ -530,6 +530,8 @@ pub struct PageState {
     /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
     /// OpenNew's row (`new_host_part_access.rs`).
     pub draft_from_new: bool,
+    /// The page has stood on a new row since it opened, stored or not (`stored_key_write.rs`).
+    pub left_opened_shape: bool,
     /// The test made a call on a new line that the caption cells of a standalone ListPart do not make there
     /// (`listpart_own_caption.rs` `note_new_line_call`); an open clears it.
     pub unmeasured_new_line_call: bool,
@@ -749,6 +751,10 @@ pub struct PageState {
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
+    /// The key of a row that the validation wrote before its `Error('')` ended a `SetValue` quietly: the page still holds
+    /// the row as before, so its next save of that row is refused (`empty_table_error.rs` `note_row_written_under_page`)
+    /// until the page reads a row again (`empty_table_error.rs` `drop_row_written_under_page`).
+    pub row_written_under_page: Option<Vec<Value>>,
     /// A new line of this part was inserted before a host action: the part's refresh after the action stays on it
     /// (pages/actions/Y45SaveBeforeAction.al:1748 Doc_Existing_NewLine_Action `...;C H1;lC 30000`).
     pub inserted_before_host_action: bool,
@@ -1026,9 +1032,6 @@ pub struct PageState {
     /// The action's refresh just ran the new-row line of a list that lost its only row three times (`settle_after_action`); read
     /// by `post_left_other_key_settled` and cleared when the action ends (al-runner issue 7821).
     pub gone_new_line_settled: bool,
-    /// A Card landed on a header whose Provider part shows no row, in the shape `provider_no_row.rs` admits; its parts then
-    /// sync again under the `PinnedEnd` that landing set (al-runner issue 7392).
-    pub provider_no_row_landed: bool,
     /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
     /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     pub pinned_end: Option<crate::pages::pinned_shape::PinnedEnd>,
@@ -1176,6 +1179,8 @@ pub struct PageState {
     /// A sibling part saved a row before a host SetValue and this unlinked part over the same table read it and shows it
     /// (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue `U.AGR(D1/30000 ...);U.AGCR(D1/30000 x=/0)`): the fields of the row it stands on.
     pub shows_sibling_save: Option<Vec<Value>>,
+    /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
+    pub provider_loaded_no_row: bool,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
     /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
@@ -1513,6 +1518,18 @@ impl PageState {
         self.mode_switched_since_open = true;
     }
 
+    /// The test's `OpenEdit` of this page, then the built-in View action: the one switch a read-only host's cells make.
+    pub(crate) fn switched_from_edit_to_view(&self) -> bool {
+        self.open
+            && self.opened_by_test
+            && !self.modal
+            && self.host.is_none()
+            && !self.lookup
+            && self.mode_switched_since_open
+            && self.mode_before_switch == PageMode::Edit
+            && self.mode == PageMode::View
+    }
+
     /// The mode the page opened in, whatever the Edit or View action switched it to since.
     pub(crate) fn opened_in(&self) -> PageMode {
         if self.mode_switched_since_open {
@@ -1756,7 +1773,6 @@ impl PageState {
         self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
-        self.provider_no_row_landed = false;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;
