@@ -990,7 +990,10 @@ impl Session {
                         // What it was set to, else the page's own `Editable` property (corpus
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
-                        None => Ok(self.page_var_editable(st)),
+                        None => {
+                            self.build_released_for_read(st)?;
+                            Ok(self.page_var_editable(st))
+                        }
                     };
                 }
                 match args.first() {

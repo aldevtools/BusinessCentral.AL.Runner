@@ -168,6 +168,7 @@ impl Session {
             return Ok(None);
         }
         let Some(assigned) = args.first() else {
+            self.build_released_for_read(st)?;
             self.note_cleared_read(st);
             return Ok(Some(Value::Text(self.page_caption(st).into())));
         };

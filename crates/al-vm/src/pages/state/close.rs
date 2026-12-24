@@ -59,10 +59,6 @@ impl CloseOutcome {
         self.vetoed_by_subscriber = true;
     }
 
-    pub fn vetoed_by_subscriber(&self) -> bool {
-        self.vetoed_by_subscriber
-    }
-
     /// The last close was refused by a false answer: of the page's or an extension's trigger, or of a subscriber.
     pub fn refused(&self) -> bool {
         self.vetoed || self.vetoed_by_subscriber

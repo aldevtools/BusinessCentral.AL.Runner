@@ -35,7 +35,7 @@ pub enum VariableForm {
     /// A RunModal whose close OnQueryClosePage refused: the form stays registered, its variables keep their values.
     Registered,
     /// The form is gone, the variable is as a declared one; the next use of any kind makes a new form. `dropped`: the old one held
-    /// a variable, a record, a view or lookup mode.
+    /// a variable, a record, a view, lookup mode, a Caption or an Editable.
     Released { dropped: bool },
 }
 
@@ -110,11 +110,14 @@ impl Session {
     }
 
     /// The form of `st` is gone: the variable starts again as a declared one, without the record, the view and the lookup mode
-    /// it was given (R3_row_*_vr_*, R3_next_*_vk_*).
+    /// it was given (R3_row_*_vr_*, R3_next_*_vk_*), and without its Caption and Editable (R3_prop_*).
     fn release_page_variable(&mut self, st: &St) {
         let given = {
             let s = st.borrow();
-            s.lookup || !self.temporary_source(st) && (s.set_record.is_some() || s.set_view)
+            s.lookup
+                || s.caption.is_some()
+                || s.editable_preset.is_some()
+                || !self.temporary_source(st) && (s.set_record.is_some() || s.set_view)
         };
         let dropped = given || self.holds_state(st);
         let mut fresh = PageState::closed(st.borrow().object);
@@ -205,6 +208,17 @@ impl Session {
         }
     }
 
+    /// Reading Caption or Editable after a run whose form is gone makes the next form, so OnInit runs first (R3_prop_*).
+    pub(super) fn build_released_for_read(&mut self, st: &St) -> Result<(), Signal> {
+        if matches!(st.borrow().variable_form, VariableForm::Released { .. }) {
+            if self.declares_or_ext_declares(st, "oninit") {
+                assume(Assumption::DialogCloseRefused);
+            }
+            self.construct_page(st)?;
+        }
+        Ok(())
+    }
+
     /// A RunModal that closed leaves the variable its form: a Run then shows the same one, without OnInit (R3_next_*_{vm,vl}_none_a_vr).
     pub(super) fn run_of_kept_form_measured(&self, st: &St) -> bool {
         self.ended_run(st, false).measured()
@@ -249,6 +263,7 @@ impl Session {
             }
             let action = match self.page_type(st) {
                 Some(ConfirmationDialog) => "No",
+                Some(StandardDialog) if st.borrow().lookup => "LookupCancel",
                 _ => self.unattended_action(st),
             };
             if self.query_close_answer(st, vec![action_value(action)])? != Some(false) {
@@ -262,7 +277,17 @@ impl Session {
         if !st.borrow().open {
             return Ok(());
         }
-        let a = self.unattended_action(st);
+        // A ConfirmationDialog whose Yes or No was refused in the handler is asked with No (R3_one_F_*_{yes,no}_r); one the
+        // handler left alone with Cancel.
+        let refused_answer = st.borrow().close.refused()
+            && self.page_type(st) == Some(&ConfirmationDialog)
+            && self.ended_run(st, false).measured();
+        let a = if refused_answer {
+            assume(Assumption::DialogCloseRefused);
+            "No"
+        } else {
+            self.unattended_action(st)
+        };
         self.close_modal_left_open(st, a)?;
         if !st.borrow().open {
             return Ok(());
