@@ -114,7 +114,7 @@ impl Session {
 
     fn init_one_part(&mut self, child: &St) -> Result<(), Signal> {
         if !std::mem::replace(&mut child.borrow_mut().inited, true) {
-            self.page_trigger(child, "oninit", vec![])?;
+            self.page_oninit(child)?;
         }
         Ok(())
     }
@@ -124,7 +124,7 @@ impl Session {
         let parts = st.borrow().parts.clone();
         for (_, child) in parts {
             if !std::mem::replace(&mut child.borrow_mut().inited, true) {
-                self.page_trigger(&child, "oninit", vec![])?;
+                self.page_oninit(&child)?;
             }
         }
         Ok(())

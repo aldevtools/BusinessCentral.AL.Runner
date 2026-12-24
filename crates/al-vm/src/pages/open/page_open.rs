@@ -184,10 +184,8 @@ impl Session {
             })
         };
         let before = generation();
-        let none_before = self.has_source(st) && self.page_rec(st).borrow().filters.is_empty();
-        let r = self.page_trigger(st, "oninit", vec![]);
+        let r = self.page_oninit(st);
         st.borrow_mut().init_wrote_filters = generation() != before;
-        self.note_oninit_filter(st, none_before);
         r.map(drop)
     }
 
@@ -344,7 +342,6 @@ impl Session {
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
     /// `PagesState::run_page_link_opening` while the trigger runs.
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
-        self.drop_oninit_filter(st)?;
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
         let filters_before = self.filters_before_open(st);
