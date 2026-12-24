@@ -722,9 +722,10 @@ codeunit 64710 "NB Rows"
         P.OK().Invoke();
     end;
 
-    // SetValue on a field of the record with an OnValidate after a GoToKey, on a list without marked rows (`h5_none_Show_Val`).
+    // SetValue on a field of the record with an OnValidate after a GoToKey, on a list without marked rows: main's answer,
+    // one read fewer than BC (`h5_none_Show_Val`), because no pinned case measures the read.
     [Test]
-    procedure Rec_field_set_value_after_goto_reads_the_row()
+    procedure Rec_field_set_value_after_goto_keeps_main()
     var
         P: TestPage "NB Rec Field";
     begin

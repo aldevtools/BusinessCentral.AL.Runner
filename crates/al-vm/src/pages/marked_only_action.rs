@@ -399,8 +399,10 @@ impl Session {
 
     /// SetValue on control `idx`, a field `field_with_on_validate` takes, on a List with OnAfterGetRecord and no
     /// OnAfterGetCurrRecord: the server first reads the row the client shows when it read another row last, after a GoToKey
-    /// (`B_ctl_agr_m3` `agr2 val21`; a field of Rec: `h5_none_Show_Val`, corpus pull request 2675) and on marked rows. The action after it then reads the row once. A field bound to the source table
-    /// without an OnValidate reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenSetValue_ThenAction).
+    /// (`B_ctl_agr_m3` `agr2 val21`) and on marked rows. The action after it then reads the row once. A field of Rec is served
+    /// on marked rows only: BC reads on a plain list too (`h5_none_Show_Val`, corpus pull request 2675), but no pinned case
+    /// measures it, so the plain list keeps one read fewer. A field bound to the source table without an OnValidate reads
+    /// nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenSetValue_ThenAction).
     pub(super) fn sync_row_at_set_value(
         &mut self,
         st: &St,
@@ -420,9 +422,11 @@ impl Session {
         };
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[idx];
-        let variable = control.owner.is_none() && Self::field_with_on_validate(control);
+        let measured = control.owner.is_none()
+            && Self::field_with_on_validate(control)
+            && (matches!(control.binding, ir::Binding::Var(_)) || Self::shows_marked_view(st));
         if doubt
-            || !variable
+            || !measured
             || !self.is_list_page(st)
             || !self.is_list(st)
             || !self.declares(st, "onaftergetrecord")
