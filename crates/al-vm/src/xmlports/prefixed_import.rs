@@ -812,7 +812,7 @@ pub(super) fn fields_only_rows(xp: &ir::XmlPort, root: Elem) -> Elem {
 /// that binds the port's uri to another prefix is measured by `H_fo_x_row` (first field in that prefix, second in the port's),
 /// a field that does by `H_fo_x_field` (the first, no declaration elsewhere), a default namespace on a field by `H_fo_dflt_field`
 /// (the first, unprefixed) and on a row by `H_fo_dflt_row` (every field unprefixed). A row that binds the port's prefix to another
-/// uri, with every field in that prefix, is pinned by corpus:"LT XpW Import"/FieldsOnly_ChildNaming_Positions `p bound to urn:other
+/// uri, with all fields of the port in their order in that prefix, is pinned by corpus:"LT XpW Import"/FieldsOnly_ChildNaming_Positions `p bound to urn:other
 /// on the row`. Any other declaration: main's answer.
 fn declarations_measured(xp: &ir::XmlPort, root: &Elem, uri: &str) -> bool {
     let Some((port, _)) = xp.namespaces.iter().find(|(_, u)| u == uri) else {
@@ -851,7 +851,10 @@ fn declarations_measured(xp: &ir::XmlPort, root: &Elem, uri: &str) -> bool {
         let rebinds_port =
             matches!(&row_decls[..], [(n, v)] if v != uri && !v.is_empty() && n.strip_prefix("xmlns:") == Some(port));
         if rebinds_port {
-            return field_decls.iter().all(none) && fields.iter().all(|f| prefixed_with(f, port));
+            let nodes = xp.nodes.iter().filter(|n| n.kind == ir::XmlNodeKind::Field);
+            let names: Vec<&str> = nodes.map(|n| n.xml_name.as_str()).collect();
+            let written: Vec<&str> = fields.iter().filter_map(|f| f.name.split(':').nth(1)).collect();
+            return field_decls.iter().all(none) && fields.iter().all(|f| prefixed_with(f, port)) && written == names;
         }
         field_decls.iter().all(none)
             && match bound(&row_decls) {
@@ -869,6 +872,10 @@ fn declarations_measured(xp: &ir::XmlPort, root: &Elem, uri: &str) -> bool {
 /// The one default namespace of an unprefixed root that the probe measured outside the port's own (`G_*_R5_*`): the port's
 /// root is not found in it. An unprefixed root in another uri is not measured: main's answer.
 const FOREIGN: &str = "urn:z";
+
+/// Main refuses a document with a row that binds the port's prefix to another uri when no pinned cell covers it.
+const ENDED_BEFORE_REBOUND_ROW: &str =
+    "XmlPort import that ended before a row that binds the port's prefix to another namespace (not pinned)";
 
 impl Session {
     /// An import into a port of a measured `layout` that this module answers, `None` to keep the rules of `import_xml.rs`.
@@ -931,11 +938,19 @@ impl Session {
                 // the layout (XpPrefixedImport.al:447 `doc 8`). The assumption is passed where the namespace an element is in
                 // decides: at a declaration below the root here, at another spelling or a schema error in
                 // `Sequence::accept_resolved`.
+                let rebinds = root.elements().any(|row| binds_other_uri(row, [uri].into_iter()));
+                if rebinds && self.xp_may_end_early(inst, schema, &tree) {
+                    return None;
+                }
                 if root.elements().any(declares_below) {
                     assume(Assumption::XmlportPrefixedImport);
                 }
                 schema.walked.set(true);
-                return Some(self.xp_import_container(inst, schema, top, &tree));
+                let result = self.xp_import_container(inst, schema, top, &tree);
+                return Some(match rebinds {
+                    true => self.xp_early_end(result, Signal::unsupported(ENDED_BEFORE_REBOUND_ROW)),
+                    false => result,
+                });
             }
             _ => return None,
         }
@@ -952,9 +967,18 @@ impl Session {
                 Some(Err(e))
             }
             Decision::Walk(tree) => {
+                let bad_field = (tree.elements().flat_map(Elem::elements))
+                    .any(|f| !f.attrs.is_empty() || f.elements().next().is_some());
+                if bad_field && self.xp_may_end_early(inst, schema, &tree) {
+                    return None;
+                }
                 assume(Assumption::XmlportPrefixedImport);
                 schema.walked.set(true);
-                Some(self.xp_import_container(inst, schema, top, &tree))
+                let result = self.xp_import_container(inst, schema, top, &tree);
+                Some(match bad_field {
+                    true => self.xp_early_end(result, empty_prefix_error()),
+                    false => result,
+                })
             }
         }
     }

@@ -6,7 +6,6 @@ NB XP Tests::Broken_EndOfFile_InRow_AfterFirstField	ASSUMED xmlport-prefixed-imp
 NB XP Tests::Broken_RootEndTag_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_UndeclaredPrefix_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_EarlierRowBadValue	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-NB XP Tests::Broken_EarlierRowDuplicateKey	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_WithXmlDeclaration	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Field_Attribute_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Field_Element_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
@@ -16,3 +15,4 @@ NB XP Tests::FieldsOnly_RootInPortPrefix	ASSUMED xmlport-prefixed-import (corpus
 NB XP Tests::Empty_StrictPort	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_NameCut_InRow_AfterFirstField	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::FieldsOnly_RowRebindsPrefix_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
+NB XP Tests::Broken_PlainTable_NewKeys	ASSUMED xmlport-prefixed-import (corpus PR 2281)

@@ -1,0 +1,90 @@
+//! What may end an import into a prefixed port, or leave a second error behind, before the import reaches an error further on in
+//! the document. The pinned cells reach that error with a port whose code never ends the import and with rows of different new
+//! keys (corpus:"LT XpW Import", xmlports 74157 and 74166). Any other import keeps main's answer for the document. Entry:
+//! `Session::xp_may_end_early` before the rows, `Session::xp_early_end` after them.
+
+use super::*;
+
+/// Whether a routine of the port calls Break, BreakUnbound, Quit or Skip. Another object cannot call them on the port
+/// (AL0161, must-not-compile 2642), only a procedure of the port that does.
+fn steers_the_run(schema: &Schema) -> bool {
+    let routines = &schema.engine.program.objects[schema.object].routines;
+    routines.iter().any(|routine| {
+        routine.body.read(|stmts| {
+            let mut calls = false;
+            ir::types::for_each_expr_post(stmts, &mut |e| {
+                calls |= matches!(e, ir::Expr::Builtin { id, .. } if matches!(
+                    *id,
+                    ids::XMLPORT_BREAK_1 | ids::XMLPORT_BREAKUNBOUND_1 | ids::XMLPORT_QUIT_1 | ids::XMLPORT_SKIP_1
+                ));
+            });
+            calls
+        })
+    })
+}
+
+impl Session {
+    /// Whether an import of the rows of `root` may end, or fail, before the import reaches an error further on: by code of the
+    /// port (`steers_the_run`), or by an insert whose error BC raises later, such as a key that a row repeats
+    /// (corpus:"LT XpW Import"/Error_After_GoodRecords `duplicate key after 1 good`: OnPostXmlPort still runs). Which of the two
+    /// errors BC raises then is not measured.
+    pub(super) fn xp_may_end_early(&mut self, inst: &Inst, schema: &Schema, root: &Elem) -> bool {
+        self.tx.open.deferred_insert.is_some()
+            || steers_the_run(schema)
+            || !self.xp_keys_are_new(inst, schema, root).unwrap_or(false)
+    }
+
+    /// Whether the rows of `root` have different keys and the table holds none of them. Known for a primary key of one Code or
+    /// Text field (the measured key) that the port imports, `false` for every other key.
+    fn xp_keys_are_new(&mut self, inst: &Inst, schema: &Schema, root: &Elem) -> Result<bool, Signal> {
+        let nodes = &schema.xp().nodes;
+        let Some(table) = nodes.iter().position(|n| n.kind == ir::XmlNodeKind::Table) else {
+            return Ok(false);
+        };
+        let rec = self.xp_record(inst, &nodes[table])?;
+        let t = self.table(&rec)?;
+        let [key] = t.keys[0][..] else {
+            return Ok(false);
+        };
+        let ty = &t.fields[key].ty;
+        let element = nodes
+            .iter()
+            .position(|n| n.kind == ir::XmlNodeKind::Field && n.field == Some(key));
+        let (Some(element), RtType::Code(_) | RtType::Text(_)) = (element, ty) else {
+            return Ok(false);
+        };
+        let mut seen: Vec<Value> = Vec::new();
+        for row in root.elements() {
+            let Some(field) = row
+                .elements()
+                .find(|f| f.name.rsplit(':').next() == Some(nodes[element].xml_name.as_str()))
+            else {
+                continue;
+            };
+            // A text the field cannot hold fails at once when the import reaches it.
+            let Ok(value) = al_builtins::ops::convert(Value::Text(field.text().into()), ty) else {
+                continue;
+            };
+            let cx = self.cx.clone();
+            let stored = self.store_for(&rec)?.get(&cx, &t, std::slice::from_ref(&value));
+            let repeated = seen
+                .iter()
+                .any(|v| al_builtins::ops::compare_key_value(v, &value).is_ok_and(|o| o.is_eq()));
+            if repeated || !matches!(stored, Ok(None)) {
+                return Ok(false);
+            }
+            seen.push(value);
+        }
+        Ok(true)
+    }
+
+    /// The result of an import whose document holds an error the import must reach. One that ended without it, or
+    /// with an insert error still pending (a trigger changed a key), is not measured: `main`, main's answer.
+    pub(super) fn xp_early_end(&self, result: Result<(), Signal>, main: Signal) -> Result<(), Signal> {
+        match result {
+            Ok(()) | Err(Signal::Exit(None)) => Err(main),
+            Err(_) if self.tx.open.deferred_insert.is_some() => Err(main),
+            reached => reached,
+        }
+    }
+}

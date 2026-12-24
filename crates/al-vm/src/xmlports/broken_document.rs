@@ -19,23 +19,6 @@ pub(super) fn broken_end(elem: &Elem) -> Result<(), Signal> {
     }
 }
 
-/// Whether a routine of the port calls Break, BreakUnbound, Quit or Skip on the port.
-fn controls_the_run(schema: &Schema) -> bool {
-    let routines = &schema.engine.program.objects[schema.object].routines;
-    routines.iter().any(|routine| {
-        routine.body.read(|stmts| {
-            let mut found = false;
-            ir::types::for_each_expr_post(stmts, &mut |e| {
-                found |= matches!(e, ir::Expr::Builtin { id, .. } if matches!(
-                    *id,
-                    ids::XMLPORT_BREAK_1 | ids::XMLPORT_BREAKUNBOUND_1 | ids::XMLPORT_QUIT_1 | ids::XMLPORT_SKIP_1
-                ));
-            });
-            found
-        })
-    })
-}
-
 /// Whether `text` holds nothing but elements and text after its XML declaration: no comment, processing instruction, CDATA
 /// section or DOCTYPE, which the element tree does not show and no pinned cell has in a broken document.
 fn only_elements_and_text(text: &str) -> bool {
@@ -116,8 +99,8 @@ impl Session {
         empty
     }
 
-    /// The import of a document that is not well-formed, `None` when it is not `measured`. A port that calls Break, Quit or Skip
-    /// keeps main's answer: no cell shows whether BC reads on to the broken place.
+    /// The import of a document that is not well-formed, `None` (main's answer) when it is not `measured` or may end
+    /// before the broken place (`xp_may_end_early`).
     pub(super) fn xp_import_broken(
         &mut self,
         inst: &Inst,
@@ -127,19 +110,20 @@ impl Session {
         (prefix, uri): (&str, &str),
     ) -> Option<Result<(), Signal>> {
         let xp = schema.xp();
-        if !only_elements_and_text(text) || controls_the_run(schema) {
+        if !only_elements_and_text(text) {
             return None;
         }
         let mut tree = al_builtins::xmlport::parse_broken(text, prefix, uri).filter(|t| measured(xp, t))?;
+        if self.xp_may_end_early(inst, schema, &tree.root) {
+            return None;
+        }
         // The rows go the way of a well-formed document (`xp_import_prefixed`), whose shapes the assumption still covers.
         assume(Assumption::XmlportPrefixedImport);
         // The one attribute is the declaration of the port's prefix.
         tree.root.attrs.clear();
-        let error = tree.message.clone();
+        let error = import_xml::read_failure(ReadFailure::Malformed(Some(tree.message.clone())));
         schema.walked.set(true);
-        Some(match self.xp_import_container(inst, schema, top, &tree.root) {
-            Ok(()) | Err(Signal::Exit(None)) => Err(import_xml::read_failure(ReadFailure::Malformed(Some(error)))),
-            failed => failed,
-        })
+        let result = self.xp_import_container(inst, schema, top, &tree.root);
+        Some(self.xp_early_end(result, error))
     }
 }

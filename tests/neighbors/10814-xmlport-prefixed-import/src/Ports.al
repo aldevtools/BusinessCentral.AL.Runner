@@ -562,3 +562,279 @@ xmlport 50119 "NB XP Skip"
         Log.Add('Post');
     end;
 }
+
+codeunit 50104 "NB XP Stopper"
+{
+    procedure Stop(var Port: XmlPort "NB XP Hands On")
+    begin
+        Port.StopHere();
+    end;
+}
+
+// No Blob field: the error of a duplicate key comes at a later statement.
+table 50105 "NB XP Plain"
+{
+    fields
+    {
+        field(1; Code; Code[20]) { }
+        field(2; Name; Text[50]) { }
+        field(3; Qty; Integer) { }
+    }
+    keys
+    {
+        key(PK; Code) { Clustered = true; }
+    }
+}
+
+xmlport 50120 "NB XP Break Init"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p'; 
+            tableelement(Item; "NB XP Item")
+            {
+                NamespacePrefix = 'p'; 
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+                trigger OnAfterInitRecord()
+                begin
+                    Log.Add('Init');
+                    currXMLport.Break();
+                end;
+
+                trigger OnBeforeInsertRecord()
+                begin
+                    Log.Add('Before ' + Item.Code);
+                end;
+
+                trigger OnAfterInsertRecord()
+                begin
+                    Log.Add('After ' + Item.Code);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB XP Log";
+
+    trigger OnPreXmlPort()
+    begin
+        Log.Add('Pre');
+    end;
+
+    trigger OnPostXmlPort()
+    begin
+        Log.Add('Post');
+    end;
+}
+
+xmlport 50121 "NB XP Quit After"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p'; 
+            tableelement(Item; "NB XP Item")
+            {
+                NamespacePrefix = 'p'; 
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+                trigger OnAfterInitRecord()
+                begin
+                    Log.Add('Init');
+                end;
+
+                trigger OnBeforeInsertRecord()
+                begin
+                    Log.Add('Before ' + Item.Code);
+                end;
+
+                trigger OnAfterInsertRecord()
+                begin
+                    Log.Add('After ' + Item.Code);
+                    currXMLport.Quit();
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB XP Log";
+
+    trigger OnPreXmlPort()
+    begin
+        Log.Add('Pre');
+    end;
+
+    trigger OnPostXmlPort()
+    begin
+        Log.Add('Post');
+    end;
+}
+
+xmlport 50122 "NB XP Fields Only Break"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            tableelement(Item; "NB XP Item")
+            {
+                    fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                trigger OnBeforeInsertRecord()
+                begin
+                    Log.Add('Before ' + Item.Code);
+                    currXMLport.Break();
+                end;
+
+                trigger OnAfterInsertRecord()
+                begin
+                    Log.Add('After ' + Item.Code);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB XP Log";
+
+    trigger OnPreXmlPort()
+    begin
+        Log.Add('Pre');
+    end;
+
+    trigger OnPostXmlPort()
+    begin
+        Log.Add('Post');
+    end;
+}
+
+xmlport 50123 "NB XP Hands On"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p'; 
+            tableelement(Item; "NB XP Item")
+            {
+                NamespacePrefix = 'p'; 
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+                trigger OnAfterInitRecord()
+                begin
+                    Log.Add('Init');
+                end;
+
+                trigger OnBeforeInsertRecord()
+                begin
+                    Log.Add('Before ' + Item.Code);
+                    if Item.Code = 'R2' then
+                        Stopper.Stop(currXMLport);
+                end;
+
+                trigger OnAfterInsertRecord()
+                begin
+                    Log.Add('After ' + Item.Code);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB XP Log";
+        Stopper: Codeunit "NB XP Stopper";
+
+    trigger OnPreXmlPort()
+    begin
+        Log.Add('Pre');
+    end;
+
+    trigger OnPostXmlPort()
+    begin
+        Log.Add('Post');
+    end;
+
+    procedure StopHere()
+    begin
+        currXMLport.Quit();
+    end;
+}
+
+xmlport 50124 "NB XP Plain Table"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p'; 
+            tableelement(Item; "NB XP Plain")
+            {
+                NamespacePrefix = 'p'; 
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+                trigger OnAfterInitRecord()
+                begin
+                    Log.Add('Init');
+                end;
+
+                trigger OnBeforeInsertRecord()
+                begin
+                    Log.Add('Before ' + Item.Code);
+                end;
+
+                trigger OnAfterInsertRecord()
+                begin
+                    Log.Add('After ' + Item.Code);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB XP Log";
+
+    trigger OnPreXmlPort()
+    begin
+        Log.Add('Pre');
+    end;
+
+    trigger OnPostXmlPort()
+    begin
+        Log.Add('Post');
+    end;
+}

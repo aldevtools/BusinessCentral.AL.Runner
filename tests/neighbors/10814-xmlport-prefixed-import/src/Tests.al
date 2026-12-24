@@ -72,7 +72,7 @@ codeunit 50103 "NB XP Tests"
     procedure Broken_EarlierRowDuplicateKey()
     begin
         Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>2</p:Qty></p:Item>',
-            'The record in table NB XP Item already exists. Identification fields and values: Code=''R1''|DB:RecordExists ## S0=:0 ## Pre,Init,Before R1,After R1,Init,Before R1,');
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
     end;
 
     [Test]
@@ -447,6 +447,111 @@ codeunit 50103 "NB XP Tests"
     end;
 
     [Test]
+    procedure Broken_PortHandedToCodeunit()
+    begin
+        Verify(50123, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_DuplicateKey_LastRow()
+    begin
+        Verify(50124, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_DuplicateKey_OtherCase_LastRow()
+    begin
+        Verify(50124, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>r1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_DuplicateKey_ThenGoodRow()
+    begin
+        Verify(50124, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_KeyAlreadyStored()
+    begin
+        Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>S0</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 97.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_PlainTable_NewKeys()
+    begin
+        Verify(50124, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.|XmlPortImport:Xml ## S0=:0 ## Pre,Init,Before R1,After R1,Init,Before R2,After R2,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_BreakInInitTrigger()
+    begin
+        Verify(50120, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Element_BreakInInitTrigger()
+    begin
+        Verify(50120, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code><p:Foo/></p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_AfterBreakInBeforeInsert()
+    begin
+        Verify(50114, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_LaterRowAfterBreak()
+    begin
+        Verify(50114, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_AfterQuitInAfterInsert()
+    begin
+        Verify(50121, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_AfterQuitInBeforeInsert()
+    begin
+        Verify(50115, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_AfterSkip()
+    begin
+        Verify(50119, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_AfterDuplicateKey()
+    begin
+        Verify(50124, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure FieldsOnly_Rebind_AfterBreak()
+    begin
+        Verify(50122, '<Items xmlns:p=''urn:xp''><Item><p:Code>R1</p:Code><p:Name>n</p:Name></Item><Item xmlns:p=''urn:other''><p:Code>X</p:Code><p:Name>n</p:Name></Item></Items>',
+            'ok ## S0=:0 ## Pre,Before R1,Post,');
+    end;
+
+    [Test]
     procedure Broken_NameCut_InRow_AfterFirstField()
     begin
         Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>X</p:Code><p:Na',
@@ -458,6 +563,41 @@ codeunit 50103 "NB XP Tests"
     begin
         Verify(50117, '<Items xmlns:p=''urn:xp''><Item><p:Code>R1</p:Code><p:Name>n</p:Name></Item><Item xmlns:p=''urn:other''><p:Code>X</p:Code><p:Name>n</p:Name></Item></Items>',
             'Imported XML cannot validate with the schema: The element ''Item'' has invalid child element ''Code'' in namespace ''urn:other''. List of possible elements expected: ''Code'' in namespace ''urn:xp''.|XmlPortInvalidXml ## S0=:0 ## Pre,Before R1,After R1,');
+    end;
+
+    [Test]
+    procedure FieldsOnly_Rebind_NoField_SelfClosed()
+    begin
+        Verify(50117, '<Items xmlns:p=''urn:xp''><Item xmlns:p=''urn:other''/></Items>',
+            'refused: XmlPort import of an attribute xmlns:p the schema does not have (error not pinned)');
+    end;
+
+    [Test]
+    procedure FieldsOnly_Rebind_NoField_EndTag()
+    begin
+        Verify(50117, '<Items xmlns:p=''urn:xp''><Item xmlns:p=''urn:other''></Item></Items>',
+            'refused: XmlPort import of an attribute xmlns:p the schema does not have (error not pinned)');
+    end;
+
+    [Test]
+    procedure FieldsOnly_Rebind_NoField_AfterRow()
+    begin
+        Verify(50117, '<Items xmlns:p=''urn:xp''><Item><p:Code>R1</p:Code><p:Name>n</p:Name></Item><Item xmlns:p=''urn:other''/></Items>',
+            'refused: XmlPort import of an attribute xmlns:p the schema does not have (error not pinned)');
+    end;
+
+    [Test]
+    procedure FieldsOnly_Rebind_OnlyText()
+    begin
+        Verify(50117, '<Items xmlns:p=''urn:xp''><Item xmlns:p=''urn:other''>x</Item></Items>',
+            'refused: XmlPort import of an attribute xmlns:p the schema does not have (error not pinned)');
+    end;
+
+    [Test]
+    procedure FieldsOnly_Rebind_OneField()
+    begin
+        Verify(50117, '<Items xmlns:p=''urn:xp''><Item xmlns:p=''urn:other''><p:Code>X</p:Code></Item></Items>',
+            'refused: XmlPort import of an attribute xmlns:p the schema does not have (error not pinned)');
     end;
 
     [Test]
