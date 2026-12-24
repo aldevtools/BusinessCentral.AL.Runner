@@ -718,6 +718,11 @@ pub trait Ctx: FormatCtx {
     fn ret_used(&self) -> bool {
         true
     }
+    /// The handles of the receiver's cell that belong to the call itself: the place it was read from and the copy the
+    /// native gets, or the copy only for a return value (`List.Get(1).ReadFrom(..)`). A holder beyond them is another name.
+    fn receiver_holders(&self) -> usize {
+        2
+    }
     /// `Message(text)` after argument substitution. The runner decides what a
     /// message does (a test handler, an "Unhandled UI" refusal); a context
     /// with no UI refuses explicitly.

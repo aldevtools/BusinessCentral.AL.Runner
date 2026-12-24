@@ -428,7 +428,7 @@ mod tests {
                 _ => unreachable!(),
             });
             let mut u = super::super::object_on(K::JsonToken, kid);
-            let read = read_text_into(used, Some(&mut u), text, want, Reader::ReadFromText);
+            let read = read_text_into(used, Some(&mut u), text, want, Reader::ReadFromText, 2);
             assert!(matches!(read, Ok(Value::Boolean(false)) | Err(_)), "{used} {text}");
             assert_eq!(self_eq(&u), None, "{used} {text}");
             assert_eq!(self_eq(&as_kind(&u, K::JsonValue)), None, "{used} {text}");
@@ -445,7 +445,7 @@ mod tests {
         for (s, read) in [(one(), "1"), (Scalar::Null, "null"), (Scalar::Undefined, "null")] {
             let t = super::super::object_on(K::JsonToken, touched_token());
             let mut v = as_kind(&t, K::JsonValue);
-            set_own_scalar(Some(&mut v), s.clone()).unwrap();
+            set_own_scalar(Some(&mut v), s.clone(), 2).unwrap();
             assert_eq!(self_eq(&v), None, "{s:?}");
             assert_eq!(self_eq(&t), None, "{s:?}");
             assert_eq!(
@@ -457,12 +457,12 @@ mod tests {
         // `V := T.AsValue(); V.ReadFrom('1')`, then a search of `T`.
         let t = super::super::object_on(K::JsonToken, touched_token());
         let mut v = as_kind(&t, K::JsonValue);
-        read_text_into(true, Some(&mut v), "1", Some("value"), Reader::ReadFromText).unwrap();
+        read_text_into(true, Some(&mut v), "1", Some("value"), Reader::ReadFromText, 2).unwrap();
         assert_eq!(list_search_equal(&child("1", K::JsonToken), &t).unwrap(), None);
         // `T2 := T; T.ReadFrom('1')`, then a search of `T2` and of `T`.
         let mut t = super::super::object_on(K::JsonToken, touched_token());
         let t2 = t.clone();
-        read_text_into(true, Some(&mut t), "1", None, Reader::ReadFromText).unwrap();
+        read_text_into(true, Some(&mut t), "1", None, Reader::ReadFromText, 2).unwrap();
         assert_eq!(list_search_equal(&child("1", K::JsonToken), &t2).unwrap(), None);
         assert_eq!(self_eq(&t2), None);
         assert_eq!(self_eq(&t), None);
@@ -475,17 +475,17 @@ mod tests {
         use super::super::{set_own_scalar, set_value_from};
         let t = super::super::object_on(K::JsonToken, touched_token());
         let mut v = Value::Library(K::JsonValue, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
-        set_own_scalar(Some(&mut v), Scalar::Val(Value::BigInteger(5))).unwrap();
+        set_own_scalar(Some(&mut v), Scalar::Val(Value::BigInteger(5)), 2).unwrap();
         assert_eq!(self_eq(&v), Some(true));
-        set_value_from(Some(&mut v), &as_kind(&t, K::JsonValue)).unwrap();
+        set_value_from(Some(&mut v), &as_kind(&t, K::JsonValue), 2).unwrap();
         assert_eq!(self_eq(&v), None);
         assert_eq!(list_search_equal(&child("null", K::JsonValue), &v).unwrap(), None);
         let mut attached = child("1", K::JsonValue);
-        set_value_from(Some(&mut attached), &as_kind(&t, K::JsonValue)).unwrap();
+        set_value_from(Some(&mut attached), &as_kind(&t, K::JsonValue), 2).unwrap();
         assert_eq!(self_eq(&attached), None);
         // An unmarked source leaves an unmarked receiver served.
         let mut w = Value::Library(K::JsonValue, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
-        set_value_from(Some(&mut w), &child("2", K::JsonValue)).unwrap();
+        set_value_from(Some(&mut w), &child("2", K::JsonValue), 2).unwrap();
         assert_eq!(self_eq(&w), Some(true));
     }
 }

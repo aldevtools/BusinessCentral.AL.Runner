@@ -7,6 +7,28 @@ use al_testkit::{run_in, text};
 
 const SRC: &str = r#"
 codeunit 50100 Marks {
+    var GlobalToken: JsonToken;
+    procedure WriteThroughAReturnedGlobal(): Text
+    var R: JsonObject;
+    begin
+        R.ReadFrom('{"g":"b"}'); R.Get('g', GlobalToken); ReturnGlobal().ReadFrom('"m"');
+        exit(TextOf(GlobalToken) + Format(R));
+    end;
+    local procedure ReturnGlobal(): JsonToken
+    begin
+        exit(GlobalToken);
+    end;
+    procedure WriteThroughAListElement(): Text
+    var L: List of [JsonToken]; R: JsonObject;
+    begin
+        R.ReadFrom('{"g":"b"}'); AddMember(L, R); L.Get(1).ReadFrom('"m"');
+        exit(TextOf(L.Get(1)) + Format(R));
+    end;
+    local procedure AddMember(L: List of [JsonToken]; R: JsonObject)
+    var T: JsonToken;
+    begin
+        R.Get('g', T); L.Add(T);
+    end;
     procedure WriteWithTokenTakenBefore(): Text
     var V: JsonValue; T: JsonToken; R: JsonObject;
     begin
@@ -103,6 +125,13 @@ fn a_write_to_an_added_value_with_another_object_on_its_node_is_flagged() {
 #[test]
 fn a_write_to_a_member_that_two_names_share_is_flagged() {
     assert_eq!(run("WriteAMemberWithTwoNames"), (r#""m""m"{"g":"b"}"#.into(), true));
+}
+
+/// A call on a return value holds no place, so the one other name of the object is counted.
+#[test]
+fn a_write_through_a_return_value_to_a_shared_member_is_flagged() {
+    assert_eq!(run("WriteThroughAReturnedGlobal"), (r#""m"{"g":"b"}"#.into(), true));
+    assert_eq!(run("WriteThroughAListElement"), (r#""m"{"g":"b"}"#.into(), true));
 }
 
 #[test]

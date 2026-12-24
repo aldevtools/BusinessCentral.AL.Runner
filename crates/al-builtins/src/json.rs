@@ -959,7 +959,8 @@ fn array_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
 /// `IndexOf(Value)`: the index of the first element that is the value, -1 when there is none. A typed value compares by value
 /// (corpus:"LT P101 Array IndexOf"/P101_IndexOf_Boolean `dup_first`, `empty`); a JsonObject or JsonArray is found only when the array holds that
 /// very object, never an equal copy (:P101_IndexOf_JsonObject, :P101_IndexOf_JsonArray). A typed value against an element of
-/// another type is refused, and so is a JsonToken or JsonValue that holds a scalar outside `scalar_token_found_alone`.
+/// another type is refused. A JsonToken or JsonValue that holds a scalar is found by its own place, and refused when it is
+/// no element of the array.
 fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let kids: Vec<Handle> = with_node(&h, |n| match n {
@@ -979,13 +980,21 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
     }
     let found = if matches!(needle, Value::Library(..)) {
         let target = handle_of(needle)?;
-        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) && !scalar_token_found_alone(&kids, &target) {
-            return unsupported(
-                "JsonArray.IndexOf of a JsonToken or JsonValue holding a scalar (which element it names is not modelled)",
-            );
+        let at = kids.iter().position(|k| Rc::ptr_eq(k, &target));
+        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) {
+            // An element of this array is found at its own place (corpus PR 2578, the IndexOf cells). A scalar that is
+            // no element of it is not measured.
+            let Some(at) = at else {
+                return unsupported(
+                    "JsonArray.IndexOf of a JsonToken or JsonValue holding a scalar (which element it names is not modelled)",
+                );
+            };
+            if !pinned_token_place(&kids, at, &target) {
+                crate::assumptions::assume(crate::assumptions::Assumption::JsonVariableObjectAndNode);
+            }
         }
         var::place_read(&target);
-        kids.iter().position(|k| Rc::ptr_eq(k, &target))
+        at
     } else {
         let mut at = None;
         for (i, k) in kids.iter().enumerate() {
@@ -1058,14 +1067,10 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
     Ok(Value::Integer(found.map_or(-1, |i| i as i32)))
 }
 
-/// Whether `IndexOf` of a token holding a scalar is the token's own place in the array: the token is an element of this
-/// array (taken with `Get`, or a copy of such a token), and every element before it is a number while the token holds a
-/// text, or it is the first element (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_two' `indexof_two` 1 after the number 1, corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_alias' `indexof_alias`
-/// 0). Whether BC compares such a token by value or by place is not pinned, so every other array refuses.
-fn scalar_token_found_alone(kids: &[Handle], target: &Handle) -> bool {
-    let Some(at) = kids.iter().position(|k| Rc::ptr_eq(k, target)) else {
-        return false;
-    };
+/// Whether the pinned corpus has `IndexOf` answering `at` for the element `target`: it is the first element, or it holds a
+/// text and every element before it is a number (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_two' `indexof_two` 1
+/// after the number 1, corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_alias' `indexof_alias` 0).
+fn pinned_token_place(kids: &[Handle], at: usize, target: &Handle) -> bool {
     let number = |h: &Handle| {
         with_node(h, |n| {
             matches!(
@@ -1146,7 +1151,7 @@ fn read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value], want: Opti
     } else {
         Reader::ReadFromText
     };
-    let answer = read_text_into(used, r, &text, want, reader)?;
+    let answer = read_text_into(used, r, &text, want, reader, c.receiver_holders())?;
     // A text that is no JSON at all, with the result used: false, and the statement's error "The data does not represent a
     // valid JSON token." (InvalidJsonData) is left as the last error without raising it (corpus:"JSON Object Used Return"/ObjectReadFrom_InvalidText_UsedForms;
     // corpus:"JSON Array Used Return"/ArrayReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/TokenReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/ValueReadFrom_InvalidText_UsedForms for a JsonArray, JsonToken
@@ -1210,7 +1215,14 @@ fn marks_only_in_string_values(text: &str, want: Option<&str>) -> bool {
 /// corpus:"LT UF Evaluate Json Rfc"/JsonArray_UsedAfterEvaluate the array is usable afterwards; al-runner issue 6175).
 pub fn evaluate_array(c: &mut dyn Ctx, slot: &mut Value, text: &str) -> Result<Value, Signal> {
     // Pinned by corpus:"LT UF Evaluate Json Rfc" JsonArray_Texts, JsonArray_UsedAfterEvaluate (was assumption `evaluate-json-array`).
-    match read_text_into(false, Some(slot), text, Some("array"), Reader::Other) {
+    match read_text_into(
+        false,
+        Some(slot),
+        text,
+        Some("array"),
+        Reader::Other,
+        c.receiver_holders(),
+    ) {
         Err(Signal::Error(e)) if c.ret_used() => {
             c.set_last_error(*e);
             Ok(Value::Boolean(false))
@@ -1227,13 +1239,14 @@ fn read_text_into(
     text: &str,
     want: Option<&str>,
     reader: Reader,
+    own: usize,
 ) -> Result<Value, Signal> {
     let Some(var) = r else {
         return unsupported("JSON method without a receiver");
     };
     // A variable never used takes the node that was read as its first content; a text that does not read leaves it with
     // the empty content of a first use, as any other method does.
-    let before = var::before_read(var)?;
+    let before = var::before_read(var, own)?;
     let syntax = match parse_by(text, reader, Some(ReadInto::of(want))) {
         Ok(syntax) => syntax,
         Err(e) => {
@@ -1436,11 +1449,11 @@ fn set_scalar(h: &Handle, s: Scalar) -> Result<Value, Signal> {
 /// `SetValue`: the object takes a new node with the scalar `s`, so a tree that holds the old node stays as it is
 /// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`) and so does another object on it
 /// (`var.rs`). Answers the node written. A node that nothing else holds is written in place: no one can tell.
-fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
+fn set_own_scalar(r: Option<&mut Value>, s: Scalar, own: usize) -> Result<Handle, Signal> {
     let Some(v) = r else {
         return unsupported("JSON method without a receiver");
     };
-    let before = var::before_repoint(v)?;
+    let before = var::before_repoint(v, own)?;
     if !with_node(&before.old, |n| matches!(n, JsonNode::Scalar(_))) {
         return unsupported("SetValue on a JSON node that is not a value");
     }
@@ -1456,23 +1469,23 @@ fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
     Ok(fresh)
 }
 
-fn value_set(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    set_value_from(r, &a[0])
+fn value_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    set_value_from(r, &a[0], c.receiver_holders())
 }
 
 /// `SetValue(JsonValue)`: the receiver takes the source's scalar.
-fn set_value_from(r: Option<&mut Value>, src: &Value) -> Result<Value, Signal> {
+fn set_value_from(r: Option<&mut Value>, src: &Value, own: usize) -> Result<Value, Signal> {
     let src = node_for(src)?;
     let s = scalar_of(&src)?;
-    let dst = set_own_scalar(r, s)?;
+    let dst = set_own_scalar(r, s, own)?;
     unassigned_null::assigned_from(&src, &dst);
     Ok(Value::Null)
 }
-fn value_set_null(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Null).map(|_| Value::Null)
+fn value_set_null(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
+    set_own_scalar(r, Scalar::Null, c.receiver_holders()).map(|_| Value::Null)
 }
-fn value_set_undefined(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Undefined).map(|_| Value::Null)
+fn value_set_undefined(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
+    set_own_scalar(r, Scalar::Undefined, c.receiver_holders()).map(|_| Value::Null)
 }
 
 // ------------------------------------------------------------ SelectToken
@@ -2227,10 +2240,10 @@ mod tests {
         let source = object_on("JsonObject", new_handle(JsonNode::Object(Vec::new())));
         let mut copy = array_element_copy(&source);
         let shared = node_handle(cell_of(&source));
-        let read = read_text_into(true, Some(&mut copy), "{", Some("object"), Reader::ReadFromText);
+        let read = read_text_into(true, Some(&mut copy), "{", Some("object"), Reader::ReadFromText, 2);
         assert!(matches!(read, Ok(Value::Boolean(false))), "{read:?}");
         assert!(Rc::ptr_eq(&node_handle(cell_of(&copy)), &shared));
-        read_text_into(true, Some(&mut copy), "{}", Some("object"), Reader::ReadFromText).unwrap();
+        read_text_into(true, Some(&mut copy), "{}", Some("object"), Reader::ReadFromText, 2).unwrap();
         assert!(!Rc::ptr_eq(&node_handle(cell_of(&copy)), &shared));
         assert!(Rc::ptr_eq(&node_handle(cell_of(&source)), &shared));
     }

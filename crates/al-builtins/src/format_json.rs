@@ -86,8 +86,8 @@ fn standard_1_2_or_9(name: &str, l: &Handle, standard: i32, container: bool) -> 
         (LibraryValue::Json(c), "JsonObject") => matches!(&c.node, JsonNode::Object(k) if k.is_empty()),
         (LibraryValue::Json(c), "JsonToken") => match c.node {
             JsonNode::Scalar(Scalar::Val(Value::Integer(_))) => true,
-            // Nobody assigned it, and a read gave it its null: as the never-used one below.
-            JsonNode::Scalar(Scalar::Null) => standard == 9 && c.unassigned_null,
+            // A null raises however it came (read, `ReadFrom`, a member, `Clone`): corpus PR 2578, the Format cells.
+            JsonNode::Scalar(Scalar::Null) => standard == 9,
             _ => false,
         },
         (LibraryValue::Empty, "JsonObject") => true,

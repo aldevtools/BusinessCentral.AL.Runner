@@ -146,10 +146,6 @@ pub(super) fn place_read(node: &Handle) {
     }
 }
 
-/// The names of a variable object during a call on it: the variable, and the copy of the receiver the VM gives the native
-/// (al-vm `exec/run.rs` `take`). A call on a return value has the copy only, so there one other name is not seen.
-const RECEIVER_HOLDERS: usize = 2;
-
 /// What a write that gives the object of `v` another node ([`repoint`]) finds: the node the object is on, and whether
 /// the result is one only the model measures.
 pub(super) struct Repoint {
@@ -169,7 +165,10 @@ pub(super) struct Repoint {
 /// sees. Another name of the object on a node inside a container follows, and the write passes the assumption. Another
 /// object on a node outside a container, or on a scalar a variable added, keeps the old node: the assumption is passed
 /// when one reads it ([`repoint`]).
-pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
+///
+/// `own` is [`Ctx::receiver_holders`](crate::native::Ctx::receiver_holders): the handles of the object that are the call's
+/// receiver itself. A holder beyond them is another name.
+pub(super) fn before_repoint(v: &Value, own: usize) -> Result<Repoint, Signal> {
     let old = handle_of(v)?;
     let Value::Library(_, cell) = v else {
         unreachable!("checked by handle_of")
@@ -177,7 +176,7 @@ pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
     let in_container = in_container(&old);
     // The object's cell holds one strong reference to the node, `old` here is a second, a container holds a third.
     let other_objects = Rc::strong_count(&old) > 2 + usize::from(in_container);
-    if in_container && Rc::strong_count(cell) > RECEIVER_HOLDERS {
+    if in_container && Rc::strong_count(cell) > own {
         assume(Assumption::JsonVariableObjectAndNode);
     }
     Ok(Repoint {
@@ -191,9 +190,9 @@ pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
 /// [`before_repoint`] for a `ReadFrom`, which a variable never used takes as its first content: `None` for such a
 /// variable. `CopyArray` or an array passed by value put a second object on its node ([`array_element_copy`]), which keeps
 /// that node, so the assumption is passed.
-pub(super) fn before_read(v: &Value) -> Result<Option<Repoint>, Signal> {
+pub(super) fn before_read(v: &Value, own: usize) -> Result<Option<Repoint>, Signal> {
     if !never_used(v) {
-        return before_repoint(v).map(Some);
+        return before_repoint(v, own).map(Some);
     }
     if let Value::Library(_, cell) = v
         && let LibraryValue::JsonVar(node) = &*cell.borrow()

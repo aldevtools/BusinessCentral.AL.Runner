@@ -687,6 +687,10 @@ impl<'a> Compiler<'a> {
                     class: id.class(),
                     receiver: receiver_reg,
                     receiver_arg,
+                    receiver_place: matches!(
+                        receiver.as_deref(),
+                        Some(ir::Arg::Ref(_) | ir::Arg::Value(ir::Expr::Load(_)))
+                    ),
                     single_write,
                     arg_regs: regs,
                     args: kept,

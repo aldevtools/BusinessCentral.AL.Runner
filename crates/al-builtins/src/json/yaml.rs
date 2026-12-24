@@ -298,7 +298,14 @@ pub(super) fn read_from_yaml(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut
     }
     // A document that is no mapping: ReadFrom's error, read into a new object so that the receiver stays as it was.
     let mut scratch = super::object_on("JsonObject", new_handle(JsonNode::Object(Vec::new())));
-    match read_text_into(false, Some(&mut scratch), &json, Some("object"), Reader::ReadFromText) {
+    match read_text_into(
+        false,
+        Some(&mut scratch),
+        &json,
+        Some("object"),
+        Reader::ReadFromText,
+        2,
+    ) {
         Err(e @ Signal::Error(_)) => failed(c, r, e, true),
         _ => unsupported("ReadFromYaml of a document that is no mapping and reads (not measured)"),
     }
