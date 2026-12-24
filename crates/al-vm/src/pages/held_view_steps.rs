@@ -241,14 +241,15 @@ impl Session {
         let loaded = st.borrow().window.holds_a_load();
         let on_end = pos.at.is_none_or(|i| i + 1 == pos.rows);
         let pinned = match step {
-            HeldStep::GoTo(_) if !current => true,
+            // That nothing asks a find page for the row before the first one is measured by the probe only.
+            HeldStep::Previous if finds && pos.at == Some(0) => false,
+            HeldStep::GoTo(_) if !current => reads_rows || !finds || !loaded,
             HeldStep::FindPrevious if !current && (pos.at.is_none() || (finds && loaded)) => false,
             HeldStep::Previous if !current && finds && loaded => false,
             _ if !current => reads_rows || !finds,
             _ if finds && !reads_rows => false,
             HeldStep::Next => !finds || !st.borrow().window.holds_one_load(),
-            HeldStep::First => true,
-            HeldStep::Previous => !finds || pos.at != Some(0),
+            HeldStep::First | HeldStep::Previous => true,
             HeldStep::GoTo(row) if finds => pos.at == Some(0) && row > 0,
             HeldStep::GoTo(_) => pos.at.is_some() || !reads_rows,
             HeldStep::Last if on_end && pos.blank_line => pos.at.is_some() && !pos.by_last,
@@ -261,14 +262,20 @@ impl Session {
         }
     }
 
-    /// Flags the run for the way back of a search that found nothing, unless it goes back to the first row as a move does or
-    /// looked before the first row, where nothing runs.
+    /// Flags the run for the way back of a search that found nothing. The merged corpus pins it where it reads what the moves of
+    /// the search back read: to the first row, or one row down from it. That a search backwards does not ask a find page for the
+    /// row before the first one is measured by the probe only.
     fn assume_miss(&mut self, st: &St, step: HeldStep, pos: HeldPosition) {
         let reads_rows = self.declares(st, "onaftergetrecord");
         let finds = self.declares(st, "onfindrecord");
-        let as_a_move =
-            pos.at == Some(0) && !finds && (!pos.blank_line || !reads_rows || step == HeldStep::FindPrevious);
-        if !as_a_move && (self.declares(st, "onaftergetcurrrecord") || (finds && !reads_rows)) {
+        let backwards = step == HeldStep::FindPrevious;
+        let as_a_move = !finds
+            && match pos.at {
+                Some(0) => !pos.blank_line || !reads_rows || backwards,
+                Some(1) => backwards,
+                _ => false,
+            };
+        if !as_a_move && (self.declares(st, "onaftergetcurrrecord") || (finds && (!reads_rows || backwards))) {
             assume(Assumption::LastLongListCode);
         }
     }
