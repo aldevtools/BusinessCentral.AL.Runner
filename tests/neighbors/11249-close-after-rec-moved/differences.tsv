@@ -9,3 +9,4 @@ NB CIA QueryCloseError::QueryCloseError	ASSUMED close-in-action-restores-row (co
 NB CIA ErrorThenAllow::ErrorThenAllow	ASSUMED close-in-action-restores-row (corpus PR 2679 Page_CloseInAction_OnceTrue_Walk)
 NB CIA PageRunError::PageRunError	REFUSED CurrPage.Close() in an action that left another row in Rec
 NB CIA PageRunDrop::PageRunDrop	ASSUMED close-in-action-restores-row (corpus PR 2643, Page.Run restore; the row deleted after it reads nothing more)
+NB CIA ErrorThenAllowEdit::ErrorThenAllowEdit	REFUSED a second OnQueryClosePage that raises no error after the first one did, on this page

@@ -14,9 +14,13 @@
 //! from any other trigger or outside a TestPage call, on another page type or a part, with an extension's OnQueryClosePage,
 //! a subscriber to OnQueryClosePageEvent or a part that declares OnQueryClosePage are not pinned and are refused.
 //!
+//! A `CurrPage.Close()` the page's OnQueryClosePage refused is asked again when the TestPage call returns (a Card, from an
+//! action or from OnAfterGetCurrRecord at OpenView; corpus:"LT Y37 PC Tests"); other shapes are refused.
+//!
 //! An error instead of a refusal, for a close in an action of a list on a measured route (`close_error_measured`), is asked
 //! again too, under assumption `close-in-action-restores-row` (`note_close_error_in_action`, corpus PRs 2643 and 2679): the
-//! second answer `true` closes the page. The other routes keep the single query.
+//! second answer `true` or `false` is served on `second_answer_measured` pages and refused elsewhere. The other routes keep the
+//! single query.
 //!
 //! Entry points: `in_page_trigger` (by
 //! `page_trigger` and an action's OnAction), `code_close_client_call` (by `page_op_inner`),
@@ -58,6 +62,13 @@ pub(crate) struct CodeCloseVeto {
     depth: u32,
     /// OnQueryClosePage raised an error rather than answering false.
     error: bool,
+}
+
+impl CodeCloseVeto {
+    /// The queued second query of an error raised by `st`'s close.
+    pub(super) fn of_error(&self, st: &St) -> bool {
+        self.error && Rc::ptr_eq(&self.page, st)
+    }
 }
 
 impl Session {
@@ -212,6 +223,11 @@ impl Session {
                         )?;
                         self.ui_message(e.message)?;
                     }
+                    Ok(_) if !self.second_answer_measured(page) => {
+                        return unsupported(
+                            "a second OnQueryClosePage that raises no error after the first one did, on this page (not pinned)",
+                        );
+                    }
                     Ok(Some(false)) => {}
                     Ok(_) => {
                         self.finish_close(page, &veto.action, true, false)?;
@@ -276,9 +292,7 @@ impl Session {
     /// pin are refused here.
     pub(super) fn note_code_close_veto(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         // Another close in the same action is not measured: the error of the first one is not asked again.
-        self.pages
-            .code_close_vetoes
-            .retain(|v| !(v.error && Rc::ptr_eq(&v.page, st)));
+        self.pages.code_close_vetoes.retain(|v| !v.of_error(st));
         {
             let s = st.borrow();
             if !(s.open && s.close.vetoed() && !s.close.error()) {

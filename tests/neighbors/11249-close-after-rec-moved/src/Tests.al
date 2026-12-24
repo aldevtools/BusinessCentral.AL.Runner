@@ -956,3 +956,106 @@ codeunit 77192 "NB CIA PageRunDrop"
     var
         Log: Codeunit "NB CIA Log";
 }
+
+codeunit 77193 "NB CIA ErrorThenAllowEdit"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('CloseMessage')]
+    procedure ErrorThenAllowEdit()
+    var
+        Page1: TestPage "NB CIA ErrorOnce";
+    begin
+        Initialize();
+        Page1.OpenEdit();
+        Log.Take();
+        Page1.Walk.Invoke();
+        Error('OBS %1 stored=%2', Log.Take(), Stored());
+    end;
+
+    [MessageHandler]
+    procedure CloseMessage(Message: Text[1024])
+    begin
+        Log.Add('M ' + Message);
+    end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
+
+codeunit 77194 "NB CIA SortedDrop"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure SortedDrop()
+    var
+        Page1: TestPage "NB CIA Gone";
+    begin
+        Initialize();
+        Page1.OpenView();
+        Page1.Filter.SetCurrentKey(Name);
+        Page1.Filter.Ascending(false);
+        Log.Take();
+        Page1.Drop.Invoke();
+        Error('OBS %1 stored=%2', Log.Take(), Stored());
+    end;
+
+    [MessageHandler]
+    procedure CloseMessage(Message: Text[1024])
+    begin
+        Log.Add('M ' + Message);
+    end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}
