@@ -230,10 +230,26 @@ impl Session {
     }
 
     /// A GoToRecord that finds no row on a long tree leaves the page on its row and the parts on the last row the walk passed
-    /// (corpus PR 2627 Rows51_Rows `hidden=No/46/N51`, Rows53_Rows).
-    pub(in crate::pages) fn var_tree_parts_after_miss(&mut self, st: &St) -> Result<(), Signal> {
+    /// (corpus PR 2627 Rows51_Rows `hidden=No/46/N51`, Rows53_Rows). "The last shown row" and "the shown row after the
+    /// parent" both fit its cells, so a miss is served only where they are one row: the missed row is hidden under one of
+    /// the last two shown rows.
+    pub(in crate::pages) fn var_tree_parts_after_miss(&mut self, st: &St, missed: &[Value]) -> Result<(), Signal> {
         if !Self::read_assumed_long_tree(st) {
             return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let rows = self.tree_rows_of(st, &rec, None)?;
+        let shown = Self::tree_visible(&rows, &st.borrow().expanded);
+        let is_shown = |k: &[Value]| shown.iter().any(|s| Self::same_key(s, k));
+        let under = rows
+            .iter()
+            .position(|(k, _)| Self::same_key(k, missed))
+            .filter(|_| !is_shown(missed))
+            .map(|i| rows[..i].iter().filter(|(k, _)| is_shown(k)).count());
+        if under.is_none_or(|passed| passed + 1 < shown.len()) {
+            return unsupported(
+                "a tree over a page variable that read a long view: a GoToRecord that answers false, other than of a row hidden under one of the last two rows shown (not pinned)",
+            );
         }
         assume(Assumption::TreePageVariableLongView);
         self.sync_parts(st)

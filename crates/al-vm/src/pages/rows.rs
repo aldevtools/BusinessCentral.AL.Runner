@@ -2351,7 +2351,7 @@ impl Session {
                     at = self.nav_next(st, 1)?;
                 }
             }
-            self.var_tree_parts_after_miss(st)?;
+            self.var_tree_parts_after_miss(st, key)?;
             rec.borrow_mut().fields = before_fields.into();
             let mut s = st.borrow_mut();
             s.cursor = before_cursor;
