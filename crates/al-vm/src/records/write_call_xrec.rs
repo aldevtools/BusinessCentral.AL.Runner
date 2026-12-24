@@ -59,7 +59,7 @@ use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, 
 use crate::records::initial::declared_view;
 use crate::records::{Rec, same_filters, same_key};
 use crate::{Frame, Session};
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{HeldVersion, LoadState, RecordState, Value, VersionHow, VersionVia};
