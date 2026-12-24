@@ -10,7 +10,7 @@
 //!
 //! Which shapes the rule serves is `enum_text_rule`; the reads after the filter are those of every text (`filter_changed`).
 
-use super::filter_eq_text::PROBE_MEMBER_COUNT;
+use super::filter_eq_text::EqCell;
 use super::*;
 use al_builtins::native::Ctx;
 use al_builtins::value::RtType;
@@ -83,7 +83,7 @@ impl Members<'_> {
             return Atom::Kept;
         }
         if let Some(rest) = atom.strip_prefix('=') {
-            // Every `=` atom of corpus:"FFC Tests" is `=Order` (FilterFactsTests.al:2821, t34-t36): another member keeps main's
+            // Every `=` atom of corpus-pr2406:"FFC Tests" is `=Order` (FilterFactsTests.al:2821, t34-t36): another member keeps main's
             // answer.
             return match rest == "Order" && self.caption(rest) {
                 true => Atom::Eq,
@@ -126,7 +126,7 @@ impl Session {
     /// - no filter on the field, and a control of the page bound to it;
     /// - for a text that starts with `=`, reads after the filter that nothing observes (`rereads_unseen`).
     ///
-    /// The `=` texts the corpus pins on an Enum without captions are decided first (`weq_pinned`).
+    /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there).
     pub(super) fn enum_text_rule(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, text: &str) -> EnumText {
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return EnumText::Unchanged;
@@ -139,8 +139,12 @@ impl Session {
         if !matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet)) || !(open_view || open_edit) {
             return EnumText::Unchanged;
         }
-        if self.weq_pinned(st, rec, table, pos, text) {
-            return EnumText::Dropped;
+        let list = page_type == Some(al_ir::PageType::List);
+        let pinned = text
+            .strip_prefix('=')
+            .is_some_and(|rest| self.eq_text_measured(st, rec, table, pos, rest, list) == EqCell::Pinned);
+        if pinned {
+            return EnumText::Unchanged;
         }
         let object = &self.engine.program.objects[*id as usize];
         let unfiltered = rec.borrow().filters.iter().all(|f| f.field != pos);
@@ -201,62 +205,5 @@ impl Session {
             .controls
             .iter()
             .any(|c| c.kind == ir::ControlKind::Field && matches!(c.binding, ir::Binding::Field(f) if f == pos))
-    }
-
-    /// The `=` text that the corpus pins on an Enum without captions (corpus:"WEQ Tests", WorksheetEnumEqFilter.al:25-46: `Quote,
-    /// Order, Invoice`, no enumextension, ordinals equal to the places), on a page the test opened with OpenView, with or without
-    /// a control:
-    /// - a List over a temporary table, the member's name, no filter on the field (corpus:"WEQ Tests"/TempList_Enum_Texts);
-    /// - a Worksheet over a temporary table, the name or the ordinal 0 or 1, no filter on the field
-    ///   (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts, corpus:"WEQ Tests"/TempWorksheet_EnumWithoutControl_Texts),
-    ///   or the name after the test's own filter that is a member's name
-    ///   (corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter);
-    /// - a Worksheet over a database table, the name of the member at place 0 or 1, no filter on the field
-    ///   (corpus:"WEQ Tests"/PhysWorksheet_Texts).
-    fn weq_pinned(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, text: &str) -> bool {
-        let (Some(rest), RtType::Enum(id)) = (text.strip_prefix('='), &table.fields[pos].ty) else {
-            return false;
-        };
-        let s = st.borrow();
-        if !s.test_open_view() {
-            return false;
-        }
-        let object = &self.engine.program.objects[*id as usize];
-        let positional = object.enum_captions.is_empty()
-            && object.enum_captions_ml.is_empty()
-            && !self.engine.program.objects.enum_extended(*id as usize)
-            && object.enum_values.len() == PROBE_MEMBER_COUNT
-            && object
-                .enum_values
-                .iter()
-                .enumerate()
-                .all(|(i, (o, _))| usize::try_from(*o) == Ok(i));
-        let place = |t: &str| {
-            let one_word = !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric());
-            object
-                .enum_values
-                .iter()
-                .position(|(_, n)| n.as_str() == t)
-                .filter(|_| one_word)
-        };
-        let (name, ordinal) = (place(rest), ["0", "1"].contains(&rest));
-        if !positional || (name.is_none() && !ordinal) {
-            return false;
-        }
-        let page_type = &self.engine.object_facts[s.object as usize].page_type;
-        let worksheet = *page_type == Some(al_ir::PageType::Worksheet);
-        let r = rec.borrow();
-        if r.filters.iter().any(|f| f.field == pos && f.group == 0) {
-            return worksheet
-                && r.temporary
-                && name.is_some()
-                && s.test_typed_filter(&r, pos).is_some_and(|t| place(t).is_some());
-        }
-        match (worksheet, r.temporary) {
-            (false, true) => name.is_some(),
-            (true, true) => true,
-            (true, false) => name.is_some_and(|i| i <= 1),
-            (false, false) => false,
-        }
     }
 }
