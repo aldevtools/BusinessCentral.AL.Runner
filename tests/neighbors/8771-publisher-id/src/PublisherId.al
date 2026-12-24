@@ -16,6 +16,11 @@ codeunit 78620 "NPI Publisher"
     end;
 
     [IntegrationEvent(false, false)]
+    procedure OnQuotedType(var Hits: Text)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
     procedure OnQuotedWord(var Hits: Text)
     begin
     end;
@@ -112,7 +117,7 @@ codeunit 78625 "NPI Subscribers"
         Hits += 'publisher';
     end;
 
-    [EventSubscriber(ObjectType::"Codeunit", Codeunit::78620, 'OnQuotedWord', '', false, false)]
+    [EventSubscriber(ObjectType::"Codeunit", Codeunit::78620, 'OnQuotedType', '', false, false)]
     local procedure QuotedObjectType(var Hits: Text)
     begin
         Hits += 'type';
@@ -201,14 +206,13 @@ codeunit 78626 "NPI Tests"
     end;
 
     [Test]
-    procedure CodeunitQuotedWords()
+    procedure CodeunitQuotedObjectType()
     var
         Publisher: Codeunit "NPI Publisher";
         Hits: Text;
     begin
-        Publisher.OnQuotedWord(Hits);
-        if (Hits <> 'publishertype') and (Hits <> 'typepublisher') then
-            Error('got %1', Hits);
+        Publisher.OnQuotedType(Hits);
+        Expect('type', Hits);
     end;
 
     [Test]
@@ -266,6 +270,17 @@ codeunit 78626 "NPI Tests"
     begin
         TableId := Database::78621;
         Expect('78621', Format(TableId));
+    end;
+
+    // Last: main refuses this shape, and the tests after a refused one are flagged.
+    [Test]
+    procedure CodeunitQuotedPublisherWord()
+    var
+        Publisher: Codeunit "NPI Publisher";
+        Hits: Text;
+    begin
+        Publisher.OnQuotedWord(Hits);
+        Expect('publisher', Hits);
     end;
 
     local procedure Expect(Expected: Text; Actual: Text)
