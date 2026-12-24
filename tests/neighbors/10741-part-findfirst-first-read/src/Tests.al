@@ -375,4 +375,33 @@ codeunit 70430 "NB PF Tests"
         Host.Close();
         Error('%1 || %2', Log, Walker.Take());
     end;
+
+    [Test]
+    procedure After_HostOk()
+    var
+        Host: TestPage "NB PF First Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.OK().Invoke();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure After_PartNextThenHostClose_Control()
+    var
+        Host: TestPage "NB PF First Card";
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Lines.Next();
+        if Host.Lines."Day No.".Value() <> '31' then
+            Error('part on %1', Host.Lines."Day No.".Value());
+        Host.Close();
+    end;
 }

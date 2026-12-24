@@ -10,7 +10,7 @@
 //! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
 //! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
-//! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`Cell::first_forward`).
+//! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`OpenRead::ForwardSecond`).
 //!
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
 //! (by `open/first_row_which.rs`, before the part's open read).
@@ -28,6 +28,9 @@ pub(super) enum OpenRead {
     SecondHostMoves,
     /// Again as it opened, from its first row (`sync_part`).
     Plain,
+    /// As `Second`, after an open read that asked OnFindRecord `=>` where a page is asked `=><` (`open/first_row_which.rs`).
+    /// Only the open and the close with no call of the test between were measured: after any call the part keeps main's path.
+    ForwardSecond,
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).
     HostOwn,
@@ -55,8 +58,6 @@ struct Cell {
     callees: &'static [&'static str],
     opens: &'static [Open],
     read: OpenRead,
-    /// BC's first OnFindRecord of the part's open read asks `=>` there, where a page is asked `=><` (`open/first_row_which.rs`).
-    first_forward: bool,
 }
 
 const OPEN_EDIT: Open = Open {
@@ -86,7 +87,6 @@ const CELLS: &[Cell] = &[
         callees: RH_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::Second,
-        first_forward: false,
     },
     Cell {
         host: LIST_PLUS_HOST,
@@ -106,7 +106,6 @@ const CELLS: &[Cell] = &[
             },
         ],
         read: OpenRead::SecondHostMoves,
-        first_forward: false,
     },
     Cell {
         host: LIST_PLUS_HOST,
@@ -126,7 +125,6 @@ const CELLS: &[Cell] = &[
             },
         ],
         read: OpenRead::Second,
-        first_forward: false,
     },
     Cell {
         host: CARD_HOST,
@@ -134,7 +132,6 @@ const CELLS: &[Cell] = &[
         callees: FIND_CALLEES,
         opens: &[OPEN_EDIT, OPEN_VIEW],
         read: OpenRead::Second,
-        first_forward: false,
     },
     Cell {
         host: PLAIN_HOST,
@@ -142,7 +139,6 @@ const CELLS: &[Cell] = &[
         callees: PLAIN_CALLEES,
         opens: &[OPEN_EDIT, OPEN_VIEW],
         read: OpenRead::Plain,
-        first_forward: false,
     },
     Cell {
         host: LIST_PLUS_HOST,
@@ -150,7 +146,6 @@ const CELLS: &[Cell] = &[
         callees: EMPTY_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::Second,
-        first_forward: false,
     },
     Cell {
         host: OWN_AFTER_HOST,
@@ -158,7 +153,6 @@ const CELLS: &[Cell] = &[
         callees: OWN_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
-        first_forward: false,
     },
     Cell {
         host: OWN_BEFORE_HOST,
@@ -166,31 +160,27 @@ const CELLS: &[Cell] = &[
         callees: OWN_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
-        first_forward: false,
     },
     Cell {
         host: CARD_HOST,
         part: FIRST_PART,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_VIEW],
-        read: OpenRead::Second,
-        first_forward: true,
+        read: OpenRead::ForwardSecond,
     },
     Cell {
         host: LIST_PLUS_HOST,
         part: FIRST_PART,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_EDIT],
-        read: OpenRead::Second,
-        first_forward: true,
+        read: OpenRead::ForwardSecond,
     },
     Cell {
         host: CARD_HOST,
         part: GET_PART,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_VIEW],
-        read: OpenRead::Second,
-        first_forward: true,
+        read: OpenRead::ForwardSecond,
     },
 ];
 
@@ -237,7 +227,7 @@ impl Session {
         };
         let forward = self
             .cell_opened(&host, part, &asks, false)?
-            .is_some_and(|c| c.first_forward);
+            .is_some_and(|c| c.read == OpenRead::ForwardSecond);
         if forward {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditPartSecondRead);
         }

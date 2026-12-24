@@ -35,7 +35,8 @@
 //! cell probe PR 2118 measured the moves of, the host's read of a move refills the part, only after the calls the cells made
 //! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
 //! or Get asks `=>` at its open read too (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
-//! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`).
+//! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`); its close reads only with no call before it, and
+//! after any call the part keeps main's path (`RefillFrom::OpenCloseOnly`).
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner
 //! issue 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any
@@ -52,7 +53,7 @@ use super::moved_rec_parts::ask_flags;
 use super::part_open_pins::OpenRead;
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::TestCall;
-use super::state::AfterOpenCall;
+use super::state::{AfterOpenCall, Moves};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -181,6 +182,8 @@ impl Session {
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
             // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
+            // The cells' `close` `R30;`, with no call before it (probe PR 2071 `OpenView_CardHost_PartFindFirst`).
+            OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenCloseOnly),
             OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
             // A part without OnFindRecord reads again as it opened, from its first row
             // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
@@ -604,6 +607,7 @@ impl Session {
         match from {
             RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => moves.without_no_writes_or_ok(),
             RefillFrom::Open => moves.host == 0 && moves.part_keys == 0 && moves.without_no_writes_or_ok(),
+            RefillFrom::OpenCloseOnly => moves == Moves::default(),
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,
         }
