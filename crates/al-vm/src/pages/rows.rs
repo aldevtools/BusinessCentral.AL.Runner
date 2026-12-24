@@ -2721,9 +2721,13 @@ impl Session {
         }
         self.hand_back_selection(&st, &handed, &answer);
         // After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it
-        // (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode). `reopen_kept_form` owns the page types measured for
-        // every answer.
-        if modal && !self.kept_row_measured(&st) && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK")) {
+        // (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode). Where the variable was given a record or a view,
+        // `reopen_kept_form` owns the row and the view stays.
+        let row_kept = st.borrow().set_record.is_some() && self.kept_row_measured(&st);
+        if modal
+            && !row_kept
+            && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK"))
+        {
             let instance = st.borrow().instance.clone();
             let slot = self.engine.program.objects[object as usize].rec_slot;
             if let (Some(inst), Some(slot)) = (instance, slot) {
