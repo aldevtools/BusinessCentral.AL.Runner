@@ -23,7 +23,19 @@ NB XI Inside::AttributeOfGrandchildBelowNamespace	ASSUMED xml-innerxml-char-refs
 NB XI Inside::AttributeBesideCData	ASSUMED xml-innerxml-char-refs
 NB XI Inside::AttributeBesideComment	ASSUMED xml-innerxml-char-refs
 NB XI Inside::AttributeBesideProcessingInstruction	ASSUMED xml-innerxml-char-refs
-# Same value as main; the error of the first write carries the entry of every WriteTo without options.
-NB XI AfterStop::Namespace_Element_WriteText	ASSUMED xml-invalid-chars
-NB XI AfterStop::Namespace_ValidDocumentWithoutOptions	ASSUMED xml-invalid-chars
-NB XI AfterStop::Namespace_CopyStreamSameBlob	ASSUMED xml-invalid-chars
+# The stream after a WriteTo that raised (corpus PR 2704).
+NB XI AfterStop::CallsThatWriteNothing	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::CopyOfAnotherBlob	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::CopyOfTheSameBlob	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::SameStopAgain	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::SecondOutStream	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::TextThenValidDocument	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::TextWriters	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::ValidDocument	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::ValidDocumentWithoutOptions	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::ValidElement	ASSUMED xml-write-to-after-stop
+# The next write is main's; what the first one kept and raised is new.
+NB XI AfterStop::Kept_CopyWithCount	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI AfterStop::Kept_ElementAsNode	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI AfterStop::Kept_Utf8OutStream	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI AfterStop::Kept_WriteOfByte	ASSUMED xml-invalid-chars

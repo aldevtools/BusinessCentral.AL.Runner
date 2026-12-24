@@ -140,38 +140,14 @@ pub struct LineBreakHistory {
     /// The bytes main's write would have left after the last of them, when it stopped and main's write gives other bytes
     /// (al-builtins `xml/write_to_position.rs` `main_after_stop`).
     pub xml_main_after_stop: Option<Vec<u8>>,
-    /// What main's write would have left after a `WriteTo` that stopped where nothing is measured on the stream after it: every byte, the
-    /// position at their end, and [`BlobBuf::content_edits`] right after the stop ([`put_main_back`]).
-    pub xml_main_whole: Option<(Vec<u8>, u32)>,
-}
-
-/// Before the next use of an OutStream on `buf` after a `WriteTo` that stopped at a character, with
-/// XmlWriteOptions or at the namespace of the element written: the buffer
-/// holds what main's write left, so whatever is written next keeps main's answer. The corpus reads the stream after such a
-/// stop (corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths, observation `DocOptStream`) and writes nothing more into it.
-pub(crate) fn put_main_back(buf: &mut BlobBuf) {
-    if let Some((bytes, edits)) = buf.line_breaks.xml_main_whole.take()
-        && edits == buf.content_edits
-    {
-        buf.write_pos = bytes.len();
-        crate::stream_self_copy::put_bytes(buf, bytes);
-    }
-}
-
-/// Where a write at `at` goes: at the stream's position, after [`put_main_back`] for a writer that did not come through
-/// `stream::out_buf`, such as an XmlPort export.
-pub(crate) fn write_start(buf: &mut BlobBuf, at: usize) -> usize {
-    if at != buf.write_pos {
-        return at;
-    }
-    put_main_back(buf);
-    buf.write_pos
+    /// A `WriteTo` stopped where the next write is main's or measured on its own (`stream_after_stop`).
+    pub after_stop: Option<crate::stream_after_stop::AfterStop>,
 }
 
 /// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
 /// it was handed (al-runner issue 8360). It counts as a write from position 0, then the buffer is cut to the new length.
 pub fn replace_bytes(b: &BlobRef, bytes: &[u8]) {
-    b.borrow_mut().line_breaks.xml_main_whole = None;
+    b.borrow_mut().line_breaks.after_stop = None;
     b.borrow_mut().write_pos = 0;
     crate::stream::write_bytes(b, bytes);
     b.borrow_mut().bytes.truncate(bytes.len());
@@ -261,7 +237,7 @@ impl LineBreakHistory {
             xml_differs_from_main,
             xml_last,
             xml_main_after_stop,
-            xml_main_whole,
+            after_stop,
         } = self;
         for n in [
             base_edits,
@@ -296,10 +272,7 @@ impl LineBreakHistory {
         }
         crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
         crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
-        let (bytes, edits) = xml_main_whole.clone().unwrap_or_default();
-        crate::value_codec::put_u8(out, u8::from(xml_main_whole.is_some()));
-        crate::value_codec::put_bytes(out, &bytes);
-        crate::value_codec::put_u32(out, edits);
+        crate::stream_after_stop::put(after_stop.as_ref(), out);
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -332,12 +305,7 @@ impl LineBreakHistory {
                 let bytes = r.bytes()?.to_vec();
                 on.then_some(bytes)
             },
-            xml_main_whole: {
-                let on = r.u8()? == 1;
-                let bytes = r.bytes()?.to_vec();
-                let edits = r.u32()?;
-                on.then_some((bytes, edits))
-            },
+            after_stop: crate::stream_after_stop::read(r)?,
         })
     }
 

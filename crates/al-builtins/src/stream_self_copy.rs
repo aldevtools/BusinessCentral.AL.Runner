@@ -191,10 +191,11 @@ pub(crate) fn carry<T>(
     Ok(done)
 }
 
-/// Puts `bytes` in the place of what `buf` holds, the shared position staying where it is
-/// ([`crate::stream_line_breaks::put_main_back`]).
-pub(crate) fn put_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
-    let shared = valid(buf);
+/// Puts `bytes` in the place of what `buf` holds; the position its streams share stays where it is, or is gone without
+/// `shares` (`stream_after_stop`).
+pub(crate) fn put_bytes(buf: &mut BlobBuf, bytes: Vec<u8>, shares: bool) {
+    let shared = valid(buf).filter(|_| shares);
+    buf.shared_pos = None;
     buf.bytes = bytes;
     if let Some(p) = shared {
         set(buf, p.at, p.phase);

@@ -744,8 +744,9 @@ codeunit 78623 "NB XI Kept"
     end;
 }
 
-// The next write after a WriteTo with options that raised, or without options at a namespace. No corpus case measures it, so it goes on from what main's write
-// left, the whole document: main's answer, not a statement about Business Central.
+// The stream after a WriteTo that raised, with options at a text and without options at a namespace: the Blob keeps the bytes up
+// to the value and the next write starts at byte 0 (corpus PR 2704, assumption xml-write-to-after-stop). The last tests hold
+// writers it did not measure: they go on from the whole document main wrote, which is not a statement about Business Central.
 codeunit 78624 "NB XI AfterStop"
 {
     Subtype = Test;
@@ -753,160 +754,265 @@ codeunit 78624 "NB XI AfterStop"
 
     var
         L: Codeunit "NB XI Lib";
+        Row: Record "NB XI Row" temporary;
+        SourceRow: Record "NB XI Row" temporary;
+        OutS: OutStream;
         Head8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>', Locked = true;
-        PlainHead8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>#13;#10;', Locked = true;
+        AfterMark: Label '<?xml version="1.0" encoding="utf-8"?>', Locked = true;
+        Line: Label '#13;#10;', Locked = true;
 
-    local procedure Stop(OutS: OutStream)
+    // OptionsStop: a document with options and U+0001 in the text; otherwise without options and U+0001 in the namespace.
+    local procedure Stop(OptionsStop: Boolean)
     begin
-        if L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS) then;
+        Clear(Row);
+        Row.Body.CreateOutStream(OutS);
+        StopAgain(OptionsStop);
+        L.Same(Held(OptionsStop), L.Bytes(Row));
     end;
 
-    [Test]
-    procedure ValidDocument()
+    local procedure StopAgain(OptionsStop: Boolean)
     var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
         Ok: Boolean;
     begin
-        Row.Body.CreateOutStream(OutS);
-        Stop(OutS);
-        Ok := L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
-        L.Same('ok ' + Head8 + '<a>x#1;y</a>' + Head8 + '<b />', L.Answer(Ok, Row));
+        if OptionsStop then
+            Ok := L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS)
+        else
+            Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1))), OutS);
+        if Ok then
+            Error('raised nothing');
+        L.Same('Argument', GetLastErrorCode());
+    end;
+
+    local procedure Tail(OptionsStop: Boolean): Text
+    begin
+        if OptionsStop then
+            exit(AfterMark + '<a>');
+        exit(AfterMark + Line + '<a xmlns="');
+    end;
+
+    local procedure Held(OptionsStop: Boolean): Text
+    begin
+        exit('#239;#187;#191;' + Tail(OptionsStop));
+    end;
+
+    local procedure Source(Value: Text; var InS: InStream)
+    var
+        SourceOut: OutStream;
+    begin
+        Clear(SourceRow);
+        SourceRow.Body.CreateOutStream(SourceOut);
+        if Value <> '' then
+            SourceOut.WriteText(Value);
+        SourceRow.Body.CreateInStream(InS);
+    end;
+
+    [TryFunction]
+    local procedure TryUnassigned()
+    var
+        Node: XmlNode;
+    begin
+        Node.WriteTo(OutS);
+    end;
+
+    // Nothing is written: the Blob keeps its bytes, and the write after it still starts at byte 0.
+    [Test]
+    procedure CallsThatWriteNothing()
+    var
+        InS: InStream;
+        OptionsStop: Boolean;
+    begin
+        foreach OptionsStop in Both() do begin
+            Stop(OptionsStop);
+            Source('copy', InS);
+            if not CopyStream(OutS, InS, 0) then
+                Error('CopyStream answered false');
+            L.Same(Held(OptionsStop), L.Bytes(Row));
+            if TryUnassigned() then
+                Error('raised nothing');
+            L.Same(Held(OptionsStop), L.Bytes(Row));
+            OutS.WriteText('');
+            L.Same(Held(OptionsStop), L.Bytes(Row));
+            OutS.WriteText('t');
+            L.Same('t#187;#191;' + Tail(OptionsStop), L.Bytes(Row));
+        end;
+    end;
+
+    local procedure Both() Result: List of [Boolean]
+    begin
+        Result.Add(true);
+        Result.Add(false);
     end;
 
     [Test]
-    procedure ValidDocumentWithoutOptions()
+    procedure TextWriters()
     var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
-        Ok: Boolean;
+        J: JsonObject;
+        OptionsStop: Boolean;
     begin
-        Row.Body.CreateOutStream(OutS);
-        Stop(OutS);
-        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('b')), OutS);
-        L.Same('ok ' + Head8 + '<a>x#1;y</a>' + PlainHead8 + '<b />', L.Answer(Ok, Row));
-    end;
-
-    [Test]
-    procedure WriteText()
-    var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
-    begin
-        Row.Body.CreateOutStream(OutS);
-        Stop(OutS);
-        OutS.WriteText('t');
-        L.Same(Head8 + '<a>x#1;y</a>t', L.Bytes(Row));
-    end;
-
-    [Test]
-    procedure WriteTextThenValidDocument()
-    var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
-        Ok: Boolean;
-    begin
-        Row.Body.CreateOutStream(OutS);
-        Stop(OutS);
-        OutS.WriteText('t');
-        Ok := L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
-        L.Same('ok ' + Head8 + '<a>x#1;y</a>t' + Head8 + '<b />', L.Answer(Ok, Row));
+        foreach OptionsStop in Both() do begin
+            Stop(OptionsStop);
+            OutS.WriteText('t');
+            OutS.WriteText('u');
+            L.Same('tu#191;' + Tail(OptionsStop), L.Bytes(Row));
+            Stop(OptionsStop);
+            OutS.WriteText();
+            L.Same('#13;#10;#191;' + Tail(OptionsStop), L.Bytes(Row));
+            Stop(OptionsStop);
+            OutS.Write('t');
+            L.Same('t#0;#191;' + Tail(OptionsStop), L.Bytes(Row));
+            Stop(OptionsStop);
+            J.WriteTo(OutS);
+            L.Same('{}#191;' + Tail(OptionsStop), L.Bytes(Row));
+        end;
     end;
 
     [Test]
     procedure SecondOutStream()
     var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
+        Again: OutStream;
+        OptionsStop: Boolean;
+    begin
+        foreach OptionsStop in Both() do begin
+            Stop(OptionsStop);
+            Row.Body.CreateOutStream(Again);
+            L.Same(Held(OptionsStop), L.Bytes(Row));
+            Again.WriteText('t');
+            L.Same('t#187;#191;' + Tail(OptionsStop), L.Bytes(Row));
+        end;
+    end;
+
+    [Test]
+    procedure ValidDocument()
+    begin
+        Stop(true);
+        L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same(Head8 + '<b />', L.Bytes(Row));
+        Stop(false);
+        L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same(Head8 + '<b />xmlns="', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure ValidDocumentWithoutOptions()
+    begin
+        Stop(true);
+        L.TryPlainStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same(Head8 + Line + '<b />', L.Bytes(Row));
+        Stop(false);
+        L.TryPlainStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same(Head8 + Line + '<b />lns="', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure ValidElement()
+    begin
+        Stop(true);
+        XmlElement.Create('b').WriteTo(OutS);
+        L.Same('#239;#187;#191;<b /> version="1.0" encoding="utf-8"?><a>', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure TextThenValidDocument()
+    begin
+        Stop(true);
+        OutS.WriteText('t');
+        L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same('t' + AfterMark + '<b />', L.Bytes(Row));
+        Stop(false);
+        OutS.WriteText('t');
+        L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same('t' + AfterMark + '<b />a xmlns="', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure SameStopAgain()
+    var
+        OptionsStop: Boolean;
+    begin
+        foreach OptionsStop in Both() do begin
+            Stop(OptionsStop);
+            StopAgain(OptionsStop);
+            L.Same(Held(OptionsStop), L.Bytes(Row));
+        end;
+    end;
+
+    [Test]
+    procedure CopyOfAnotherBlob()
+    var
+        InS: InStream;
+        OptionsStop: Boolean;
+    begin
+        foreach OptionsStop in Both() do begin
+            Stop(OptionsStop);
+            Source('copy', InS);
+            CopyStream(OutS, InS);
+            L.Same('copy', L.Bytes(Row));
+            Stop(OptionsStop);
+            Source('', InS);
+            CopyStream(OutS, InS);
+            L.Same('', L.Bytes(Row));
+        end;
+    end;
+
+    [Test]
+    procedure CopyOfTheSameBlob()
+    var
+        InS: InStream;
+        Start: Text;
+        OptionsStop: Boolean;
+    begin
+        foreach OptionsStop in Both() do begin
+            Stop(OptionsStop);
+            Row.Body.CreateInStream(InS);
+            InS.ReadText(Start, 5);
+            CopyStream(OutS, InS);
+            L.Same(Held(OptionsStop) + Held(OptionsStop), L.Bytes(Row));
+        end;
+    end;
+
+    // Not measured, main's result: another binary value, a copy with a count, an OutStream of another encoding, an XmlNode.
+    [Test]
+    procedure Kept_WriteOfByte()
+    var
+        B: Byte;
+    begin
+        B := 116;
+        Stop(true);
+        OutS.Write(B);
+        L.Same(Head8 + '<a>x#1;y</a>t', L.Bytes(Row));
+        Stop(false);
+        OutS.Write(B);
+        L.Same(Head8 + Line + '<a xmlns="x#1;y" />t', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure Kept_CopyWithCount()
+    var
+        InS: InStream;
+    begin
+        Stop(true);
+        Source('copy', InS);
+        CopyStream(OutS, InS, 2);
+        L.Same(Head8 + '<a>x#1;y</a>co', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure Kept_Utf8OutStream()
+    var
         Again: OutStream;
     begin
-        Row.Body.CreateOutStream(OutS);
-        Stop(OutS);
-        Row.Body.CreateOutStream(Again);
+        Stop(true);
+        Row.Body.CreateOutStream(Again, TextEncoding::UTF8);
+        L.Same(Held(true), L.Bytes(Row));
         Again.WriteText('t');
-        L.Same('t#187;#191;<?xml version="1.0" encoding="utf-8"?><a>x#1;y</a>', L.Bytes(Row));
+        L.Same('t#187;#191;' + AfterMark + '<a>x#1;y</a>', L.Bytes(Row));
     end;
 
     [Test]
-    procedure Namespace_ValidDocumentWithoutOptions()
-    var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
-        Ok: Boolean;
+    procedure Kept_ElementAsNode()
     begin
-        Row.Body.CreateOutStream(OutS);
-        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1))), OutS);
-        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('b')), OutS);
-        L.Same('ok ' + PlainHead8 + '<a xmlns="x#1;y" />' + PlainHead8 + '<b />', L.Answer(Ok, Row));
-    end;
-
-    // The two streams are of one Blob. After a WriteTo without options main copies from the position they share, after one with
-    // options from where InS stands.
-    [Test]
-    procedure Namespace_CopyStreamSameBlob()
-    var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
-        InS: InStream;
-        Start: Text;
-    begin
-        Row.Body.CreateOutStream(OutS);
-        if L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1))), OutS) then;
-        Row.Body.CreateInStream(InS);
-        InS.ReadText(Start, 5);
-        CopyStream(OutS, InS);
-        L.Same(PlainHead8 + '<a xmlns="x#1;y" />' + PlainHead8 + '<a xmlns="x#1;y" />', L.Bytes(Row));
-    end;
-
-    [Test]
-    procedure Options_CopyStreamSameBlob()
-    var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
-        InS: InStream;
-        Start: Text;
-    begin
-        Row.Body.CreateOutStream(OutS);
-        Stop(OutS);
-        Row.Body.CreateInStream(InS);
-        InS.ReadText(Start, 5);
-        CopyStream(OutS, InS);
-        L.Same(Head8 + '<a>x#1;y</a>xml version="1.0" encoding="utf-8"?><a>x#1;y</a>', L.Bytes(Row));
-    end;
-
-    [Test]
-    procedure Namespace_Element_WriteText()
-    var
-        Row: Record "NB XI Row" temporary;
-        OutS: OutStream;
-    begin
-        Row.Body.CreateOutStream(OutS);
-        if TryElement(XmlElement.Create('a', L.Bad(1)), OutS) then;
-        OutS.WriteText('t');
-        L.Same('#239;#187;#191;<a xmlns="x#1;y" />t', L.Bytes(Row));
-    end;
-
-    [TryFunction]
-    local procedure TryElement(E: XmlElement; OutS: OutStream)
-    begin
-        E.WriteTo(OutS);
-    end;
-
-    [Test]
-    procedure CopyStreamInto()
-    var
-        Row: Record "NB XI Row" temporary;
-        Source: Record "NB XI Row" temporary;
-        OutS: OutStream;
-        SourceOut: OutStream;
-        InS: InStream;
-    begin
-        Source.Body.CreateOutStream(SourceOut);
-        SourceOut.WriteText('copy');
-        Source.Body.CreateInStream(InS);
-        Row.Body.CreateOutStream(OutS);
-        Stop(OutS);
-        CopyStream(OutS, InS);
-        L.Same(Head8 + '<a>x#1;y</a>copy', L.Bytes(Row));
+        Stop(true);
+        XmlElement.Create('b').AsXmlNode().WriteTo(OutS);
+        L.Same(Head8 + '<a>x#1;y</a>#239;#187;#191;<b />', L.Bytes(Row));
     end;
 }

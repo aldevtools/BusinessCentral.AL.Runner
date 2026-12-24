@@ -20,6 +20,7 @@ pub mod read_isolation;
 pub mod recordref_closed;
 pub mod signature;
 pub mod stream;
+pub mod stream_after_stop;
 mod stream_call_stack;
 pub mod stream_cleared;
 mod stream_copy;

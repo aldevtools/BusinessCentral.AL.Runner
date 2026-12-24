@@ -1773,6 +1773,7 @@ impl Session {
                     // A Blob whose handed-back bytes .NET wrote over holds bytes that are not known (al-runner issue 7947),
                     // and BC hands .NET that Blob's own stream: refused. So is one whose bytes a served .NET rewrite made:
                     // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`).
+                    al_builtins::stream_after_stop::before_other_writer(blob);
                     let buf = blob.borrow();
                     if buf.render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN)
                         || buf.dotnet_rewritten

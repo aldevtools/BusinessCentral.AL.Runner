@@ -16,6 +16,7 @@
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
+use crate::stream_after_stop::Next;
 pub use crate::stream_call_stack::write_over;
 use crate::value::{LibraryValue, Value};
 
@@ -593,7 +594,7 @@ pub(crate) fn write_bytes_at_pos(b: &BlobRef, at: usize, bytes: &[u8]) -> (bool,
 /// [`write_bytes_at_pos`], with the Text the bytes were encoded from, if any (`stream_call_stack::write_over`).
 fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> (bool, usize) {
     let mut buf = b.borrow_mut();
-    at = crate::stream_line_breaks::write_start(&mut buf, at);
+    at = crate::stream_after_stop::write_start(&mut buf, at, bytes.len());
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
     buf.assigned_write = AssignedWrite::No;
@@ -1283,11 +1284,11 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
     let edits = {
         // The content stays (:BlobField_CreateOutStream_DoesNotEmptyExistingData).
         let mut buf = b.borrow_mut();
-        crate::stream_line_breaks::put_main_back(&mut buf);
         buf.dotnet_view = 0;
         // An InStream created before reads a buffer a new OutStream may write over (`stream_line_breaks`).
         buf.content_edits = buf.content_edits.wrapping_add(1);
         let empty = buf.bytes.is_empty();
+        crate::stream_after_stop::reopened(&mut buf);
         let edits = buf.content_edits;
         buf.line_breaks.note_out_open(enc, empty);
         if !buf.loaded && buf.db_row {
@@ -2465,7 +2466,6 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
-                crate::stream_line_breaks::put_main_back(&mut b.borrow_mut());
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
@@ -2480,7 +2480,8 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
 /// (corpus:"Probe Json Stream Bytes"/WriteTo_OutStream_Utf16_AsciiAndNonAscii, corpus:"Probe Json Stream Bytes"/WriteTo_OutStream_Windows_AsciiAndNonAscii,
 /// :WriteTo_OutStream_MsDos_AsciiAndNonAscii).
 pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<(), Signal> {
-    let (b, _) = out_buf(Some(stream))?;
+    let (b, enc) = out_buf(Some(stream))?;
+    crate::stream_after_stop::before_write(&mut b.borrow_mut(), Next::through(enc));
     // The stream does not move: a second `WriteTo` on the same stream writes over the first one's bytes, and the
     // blob is not emptied (corpus:"LT PnC Json Streams"/WriteTo_DefaultStream_And_Appending,
     // `[1,2]1}`). Pinned only for a stream nothing was written to; after other writes it is refused.
@@ -2683,6 +2684,9 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     } else {
         enc.encode(&text)
     };
+    if a.len() < 2 && !bytes.is_empty() {
+        crate::stream_after_stop::before_write(&mut b.borrow_mut(), Next::through(enc));
+    }
     if a.len() == 1 {
         // `WriteText(Text)` carries the position the Blob's streams share (`stream_self_copy`, OutWritten_ThenCopy).
         crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
@@ -2901,7 +2905,10 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         b.borrow_mut().utf16_binary = true;
     }
     match &a[0] {
-        Value::Text(t) | Value::Code(t) => write_text_bytes(&b, &bytes, t.as_str()),
+        Value::Text(t) | Value::Code(t) => {
+            crate::stream_after_stop::before_write(&mut b.borrow_mut(), Next::through(enc));
+            write_text_bytes(&b, &bytes, t.as_str());
+        }
         _ => write_bytes(&b, &bytes),
     }
     Ok(Value::Integer(bytes.len() as i32))

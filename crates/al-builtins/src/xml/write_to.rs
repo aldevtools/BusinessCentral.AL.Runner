@@ -186,10 +186,10 @@ pub(super) fn node_write_to_outstream(c: &mut dyn Ctx, r: Option<&mut Value>, a:
 /// [`write_to_outstream`] called on the AL type `recv`; the stream records the call
 /// ([`super::write_to_position::note_write_to`]).
 fn write_to_outstream_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let (mut placed, mut main_text) = (None, None);
-    let result = write_node_to_outstream(recv, used, r, a, &mut placed, &mut main_text);
+    let (mut placed, mut whole) = (None, None);
+    let result = write_node_to_outstream(recv, used, r, a, &mut placed, &mut whole);
     if let Some(stream) = a.last() {
-        super::write_to_position::note_write_to(stream, placed, main_text);
+        super::write_to_position::note_write_to(stream, placed, whole);
     }
     result
 }
@@ -200,7 +200,7 @@ fn write_node_to_outstream(
     r: Option<&mut Value>,
     a: &mut [Value],
     placed: &mut Option<Placed>,
-    main_text: &mut Option<String>,
+    whole: &mut Option<(String, bool)>,
 ) -> NResult {
     let h = recv_write_to(r)?;
     let (options, stream) = match a.len() {
@@ -220,10 +220,14 @@ fn write_node_to_outstream(
     let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
     // `clean`: the check found no character XML does not allow; only such a text is written at the position.
     let mut clean = false;
+    let resets_shared = resets_shared_position(&h, options.is_none());
     let with_options = options.is_some();
     let (mut text, mut bad, mut keep) = match options {
         Some(options) => match serialize_checked(&h, indent)? {
-            Ok(text) => (text, None, Keep::Whole),
+            Ok(text) => {
+                clean = true;
+                (text, None, Keep::Whole)
+            }
             Err(bad) => {
                 let kept = if !used && raises_with_options(recv, &h, options, &bad) {
                     super::write_to_position::kept_with_options(&a[stream], &bad)?
@@ -232,7 +236,10 @@ fn write_node_to_outstream(
                 };
                 match kept {
                     Some(kept) => {
-                        *main_text = Some(main_text_of(&h, indent)?);
+                        *whole = Some((
+                            super::write_to_position::says_utf8(&serialize_with(&h, indent)?),
+                            resets_shared,
+                        ));
                         (kept, Some(bad), Keep::BeforeValue)
                     }
                     None => (serialize_with(&h, indent)?, None, Keep::Whole),
@@ -250,9 +257,11 @@ fn write_node_to_outstream(
                 (serialize_with(&h, indent)?, None, Keep::Whole)
             }
             Err(bad) => match super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)? {
-                // Nothing is measured on the stream after a stop at a bad namespace: main's state comes back.
                 Some((kept, _)) if matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
-                    *main_text = Some(main_text_of(&h, indent)?);
+                    *whole = Some((
+                        super::write_to_position::says_utf8(&serialize_with(&h, indent)?),
+                        resets_shared,
+                    ));
                     (kept, Some(bad), Keep::BeforeValue)
                 }
                 Some((kept, p)) => {
@@ -264,17 +273,12 @@ fn write_node_to_outstream(
         },
     };
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
-    let resets_shared = resets_shared_position(&h, options.is_none());
     let (mut utf16, mut latin1, mut pi_first) = (false, false, false);
     text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {
         let decl = outstream_declaration(&h, options);
         pi_first = matches!(decl, Some(OutDecl::PiFirst));
         match decl {
-            Some(OutDecl::AddUtf8 | OutDecl::PiFirst) => text.replacen(
-                "<?xml version=\"1.0\" encoding=\"utf-16\"?>",
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
-                1,
-            ),
+            Some(OutDecl::AddUtf8 | OutDecl::PiFirst) => super::write_to_position::says_utf8(&text),
             Some(OutDecl::Keep) => text,
             Some(OutDecl::Latin1) => {
                 latin1 = true;
@@ -295,8 +299,8 @@ fn write_node_to_outstream(
     };
     if let (Keep::BeforeValue, Some(bad)) = (keep, &bad) {
         // A document here has no declaration of its own: its declaration now says `utf-8` (77583 `document`).
-        if main_text.is_some() && resets_shared {
-            // Main's write puts the position the streams of the Blob share back to 0, and main's state comes back.
+        if whole.is_some() {
+            // The position the streams of the Blob share is 0 after it (assumed `xml-write-to-after-stop`, 2704 `ReadThenCopy`).
             let (b, _) = crate::stream::out_buf(Some(&mut a[stream]))?;
             crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
                 super::write_to_position::write_kept(&h, &mut a[stream], &text)
@@ -321,7 +325,12 @@ fn write_node_to_outstream(
     if appends || keep == Keep::Partial {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
     }
-    if (clean, utf16) == (true, false) {
+    if (clean, utf16) == (true, false)
+        && super::write_to_position::write_after_stop(recv, &h, with_options, &mut a[stream], &text)?
+    {
+        return Ok(Value::Boolean(true));
+    }
+    if (clean, utf16, with_options) == (true, false, false) {
         *placed = super::write_to_position::write_at_position(recv, &h, &mut a[stream], &text, latin1)?;
         if placed.is_some() {
             return Ok(Value::Boolean(true));
@@ -402,16 +411,6 @@ fn resets_shared_position(h: &Handle, no_options: bool) -> bool {
     let no_decl = with(h, |d| matches!(d, XData::Document { decl: None, .. }));
     let shape: Vec<&str> = children_of(h).iter().map(kind).collect();
     (no_decl, shape.as_slice(), no_options) == (true, &["XmlElement"][..], true)
-}
-
-/// What main writes, without an error, for an element or a document without a declaration that stops at a character.
-fn main_text_of(h: &Handle, indent: bool) -> Result<String, Signal> {
-    let text = serialize_with(h, indent)?;
-    Ok(if kind(h) == "XmlDocument" {
-        text.replacen("encoding=\"utf-16\"", "encoding=\"utf-8\"", 1)
-    } else {
-        text
-    })
 }
 
 /// How much of the text `WriteTo(OutStream)` writes before it raises.
