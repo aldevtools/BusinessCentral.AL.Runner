@@ -1453,9 +1453,7 @@ impl Session {
                 // Yes on a ConfirmationDialog whose control still holds a refused entry closes it as Cancel; the values it took stay
                 // (corpus:"LT Y37 VA Tests"/DialogHandler, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField; without a refused entry Yes reports Yes,
                 // corpus:"LT PnG Action Ordinals"/ModalResultsOfAConfirmationDialog). With an OnQueryClosePage what it sees is not pinned.
-                let dialog =
-                    self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "confirmationdialog";
-                if name == "Yes" && dialog && !st.borrow().errors.is_empty() {
+                if name == "Yes" && self.is_confirmation_dialog(st) && !st.borrow().errors.is_empty() {
                     if self.declares(st, "onqueryclosepage") {
                         return unsupported(
                             "Yes on a ConfirmationDialog with OnQueryClosePage that holds a refused entry (not pinned)",

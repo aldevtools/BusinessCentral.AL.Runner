@@ -84,9 +84,4 @@ impl Session {
         let converted = ops::convert(Value::Text(text.into()), ty)?;
         Ok(TextConv::Text(self.control_text(st, idx, &converted)?.to_string()))
     }
-
-    /// The text a control shows after a SetValue whose text is longer than the field (`PageState::held_entries`).
-    pub(super) fn deferred_value_read(st: &St, idx: usize) -> Option<Value> {
-        st.borrow().held_entries.text(idx).map(|t| Value::Text(t.into()))
-    }
 }

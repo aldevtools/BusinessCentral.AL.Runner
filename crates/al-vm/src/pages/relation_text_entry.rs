@@ -639,11 +639,7 @@ impl Session {
 
 /// The length error of `value` written into a control of `length` characters (Edges :641, :658).
 fn too_long(value: &str, length: Option<u32>) -> String {
-    format!(
-        "The length of the string is {}, but it must be less than or equal to {} characters. Value: {value}",
-        Value::text_len(value),
-        length.unwrap_or_default()
-    )
+    super::overlong_entry::length_message(value, length.unwrap_or_default() as usize)
 }
 
 /// The `CaptionML` that `properties` declare.

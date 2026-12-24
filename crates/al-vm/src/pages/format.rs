@@ -29,8 +29,8 @@ impl Session {
 
     /// [`Session::control_value`] for a read of kind `read`.
     pub(super) fn control_value_read(&mut self, st: &St, idx: usize, read: rfn::ControlRead) -> Result<Value, Signal> {
-        if let Some(held) = Self::deferred_value_read(st, idx) {
-            return Ok(held);
+        if let Some(held) = st.borrow().held_entries.text(idx) {
+            return Ok(Value::Text(held.into()));
         }
         let engine = self.engine();
         // A page variable, or an element of a page array variable (`Control::array_element`), which shows as a plain page

@@ -264,9 +264,8 @@ impl Session {
         action: &str,
         e: &al_builtins::native::AlError,
     ) -> bool {
-        let object = st.borrow().object as usize;
         let measured = action == "No"
-            && self.engine.object_facts[object].page_type_lower() == "confirmationdialog"
+            && self.is_confirmation_dialog(st)
             && e.code == "Dialog"
             && !e.message.is_empty()
             && self.top_level(st)
