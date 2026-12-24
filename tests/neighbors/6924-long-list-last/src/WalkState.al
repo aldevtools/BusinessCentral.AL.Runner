@@ -388,7 +388,8 @@ codeunit 63545 "NB LL Walk"
         Moved := P.Last();
         Log.Take();
         Moved := P.Previous();
-        Check('log of Previous', '3:', Count());
+        // R18;R18;F18;C18;F18 (measured on this page shape: a move onto a held row runs the function columns, at any row count).
+        Check('log of Previous', '5:', Count());
         Check('shown', '18', P.Id.Value());
     end;
 

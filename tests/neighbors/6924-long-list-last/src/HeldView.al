@@ -263,7 +263,53 @@ page 63552 "NB LL H GFn"
         Held: Codeunit "NB LL Held Log";
 }
 
-codeunit 63553 "NB LL Held"
+page 63553 "NB LL H GPlF"
+{
+    PageType = List;
+    SourceTable = "NB LL Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Found: Boolean;
+    begin
+        Found := Rec.Find(Which);
+        Held.Add('F(' + Which + ')=' + Format(Found));
+        exit(Found);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Moved: Integer;
+    begin
+        Moved := Rec.Next(Steps);
+        Held.Add('N(' + Format(Steps) + ')=' + Format(Moved));
+        exit(Moved);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Held.Add('R' + Format(Rec.Id));
+    end;
+
+    var
+        Held: Codeunit "NB LL Held Log";
+}
+
+codeunit 63554 "NB LL Held"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -415,16 +461,16 @@ codeunit 63553 "NB LL Held"
     end;
 
     [Test]
-    procedure GCPl_Edit_40R_Gk_MissFn()
+    procedure GCPl_Edit_61R_Gk_MissFn()
     var
         P: TestPage "NB LL H GCPl";
     begin
-        Held.Fill(40);
+        Held.Fill(61);
         P.OpenEdit();
-        Moved := P.GoToKey(39);
+        Moved := P.GoToKey(60);
         Held.Take();
         Moved := P.FindNextField(P.Name, 'zzz');
-        Check('R40;R40;R40;C40;C0;R39;R39;C39;');
+        Check('R61;R61;C61;C0;R60;R60;C60;');
     end;
 
     [Test]
@@ -547,20 +593,6 @@ codeunit 63553 "NB LL Held"
     end;
 
     [Test]
-    procedure GCPl_Find_3R_Gk_GkUp()
-    var
-        P: TestPage "NB LL H GCPlF";
-    begin
-        Held.Fill(3);
-        P.OpenView();
-        Moved := P.GoToKey(2);
-        Moved := P.GoToKey(2);
-        Held.Take();
-        Moved := P.GoToKey(1);
-        Check('R1;F(=)=Yes;R1;C1;');
-    end;
-
-    [Test]
     procedure GCPl_Find_3R_Lst_Last2()
     var
         P: TestPage "NB LL H GCPlF";
@@ -584,19 +616,6 @@ codeunit 63553 "NB LL Held"
         Moved := P.First();
         Held.Take();
         Moved := P.Previous();
-        Check('');
-    end;
-
-    [Test]
-    procedure GCPl_Find_3R_Nxt_MissFn()
-    var
-        P: TestPage "NB LL H GCPlF";
-    begin
-        Held.Fill(3);
-        P.OpenView();
-        while P.Next() do;
-        Held.Take();
-        Moved := P.FindNextField(P.Name, 'zzz');
         Check('');
     end;
 
@@ -653,6 +672,58 @@ codeunit 63553 "NB LL Held"
     end;
 
     [Test]
+    procedure GCPl_View_2R_Lst_MissFp()
+    var
+        P: TestPage "NB LL H GCPl";
+    begin
+        Held.Fill(2);
+        P.OpenView();
+        Moved := P.Last();
+        Held.Take();
+        Moved := P.FindPreviousField(P.Name, 'zzz');
+        Check('R1;R1;C1;R2;R2;C2;');
+    end;
+
+    [Test]
+    procedure GPl_Find_2R_Open_Prev1()
+    var
+        P: TestPage "NB LL H GPlF";
+    begin
+        Held.Fill(2);
+        P.OpenView();
+        Held.Take();
+        Moved := P.Previous();
+        Check('');
+    end;
+
+    [Test]
+    procedure GPl_Find_2R_Lst_MissFp()
+    var
+        P: TestPage "NB LL H GPlF";
+    begin
+        Held.Fill(2);
+        P.OpenView();
+        Moved := P.Last();
+        Held.Take();
+        Moved := P.FindPreviousField(P.Name, 'zzz');
+        Check('');
+    end;
+
+    [Test]
+    procedure NTPl_Find_30R_Gk_GkUp()
+    var
+        P: TestPage "NB LL H NTPlF";
+    begin
+        Held.Fill(30);
+        P.OpenView();
+        Moved := P.GoToKey(29);
+        Moved := P.GoToKey(15);
+        Held.Take();
+        Moved := P.GoToKey(7);
+        Check('');
+    end;
+
+    [Test]
     procedure Unmeasured_Filtered_3Rows_Last_Last()
     var
         P: TestPage "NB LL H GCPl";
@@ -663,6 +734,33 @@ codeunit 63553 "NB LL Held"
         Moved := P.Last();
         Held.Take();
         Moved := P.Last();
+        Check('');
+    end;
+
+    [Test]
+    procedure GCPl_Find_3R_Gk_GkUp()
+    var
+        P: TestPage "NB LL H GCPlF";
+    begin
+        Held.Fill(3);
+        P.OpenView();
+        Moved := P.GoToKey(2);
+        Moved := P.GoToKey(2);
+        Held.Take();
+        Moved := P.GoToKey(1);
+        Check('R1;F(=)=Yes;R1;C1;');
+    end;
+
+    [Test]
+    procedure GCPl_Find_3R_Nxt_MissFn()
+    var
+        P: TestPage "NB LL H GCPlF";
+    begin
+        Held.Fill(3);
+        P.OpenView();
+        while P.Next() do;
+        Held.Take();
+        Moved := P.FindNextField(P.Name, 'zzz');
         Check('');
     end;
 
@@ -679,7 +777,7 @@ codeunit 63553 "NB LL Held"
         Row.Delete();
         Held.Take();
         Moved := P.FindFirstField(P.Name, 'zzz');
-        Check('?2');
+        Check('not measured, the step is refused');
     end;
 
 }
