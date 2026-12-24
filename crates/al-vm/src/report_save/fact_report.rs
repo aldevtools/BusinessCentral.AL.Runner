@@ -90,10 +90,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     let page = program.objects[schema.object].page.as_ref();
     let request_page_code =
         page.is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty());
-    // The only request page code the trees of `stated_tree` are measured with (corpus pull request 2616).
-    let open_page_at_most = page.is_none_or(|p| {
-        p.triggers.iter().all(|(name, _)| name == "onopenpage") && p.ext_triggers.is_empty() && p.extensions.is_empty()
-    });
+    let request_triggers_measured = page.is_none_or(measured_request_triggers);
     let init_triggers = report.on_init.is_some() || request_page_code;
     ReportFacts {
         kind,
@@ -125,10 +122,25 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         own_layout,
         sole_layout,
         init_triggers,
-        stated_tree: open_page_at_most && stated_tree(program, report),
+        stated_tree: request_triggers_measured && stated_tree(program, report),
         layouts_only_extension: matches!(report.extensions.as_slice(), [e] if adds_nothing_to_the_run(program, *e)),
         empty_tree,
     }
+}
+
+/// The request page triggers the trees of `stated_tree` are measured with: the page trigger `OnOpenPage` (corpus pull request
+/// 2616, "RX Rvw Stated Tests"), and on its controls and actions `OnValidate`, `OnLookup`, `OnAssistEdit`, `OnDrillDown` and
+/// `OnAction` (corpus pull request 2616, "RX Rvw Request Tests", reports 97263-97267). A save shows no request page, and BC
+/// replaces the body of each. A trigger a report extension adds, and an extension of the request page, are not measured.
+fn measured_request_triggers(page: &al_ir::Page) -> bool {
+    const CONTROL: &[&str] = &["onvalidate", "onlookup", "onassistedit", "ondrilldown", "onaction"];
+    page.ext_triggers.is_empty()
+        && page.extensions.is_empty()
+        && page.triggers.iter().all(|(name, _)| name == "onopenpage")
+        && page
+            .controls
+            .iter()
+            .all(|c| c.ext_triggers.is_empty() && c.triggers.iter().all(|(name, _)| CONTROL.contains(&name.as_str())))
 }
 
 /// `DataItemTableView` of the items on Integer below the top-level item of the reports of corpus pull request 1952
@@ -198,7 +210,7 @@ fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
 ///   and 11) and `AutoFormatExpression`, blank (80383-80386) or filled by a constant, a field or a function (97250-97252);
 /// - the report may declare OnInitReport (84866) and, as corpus pull request 2616 measures, OnPreReport; no other report
 ///   trigger. An OnInitReport or an OnPreReport that inserts a row is measured there too;
-/// - the request page may declare `OnOpenPage` (corpus pull request 2616), and no other code.
+/// - the request page declares no other trigger than `measured_request_triggers` names; `SourceTable` is not read (reports 97268, 97269).
 ///
 /// Not read, because the reports differ in it and BC replaces the body of each: the text of a view (the run applies it, and the dataset
 /// is read after the run), labels (84861, 84862), `UseRequestPage` and a request page (84856-84859), `Caption`, `PreviewMode`,
