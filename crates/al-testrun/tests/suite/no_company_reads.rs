@@ -95,7 +95,7 @@ fn a_named_company_is_read_in_a_partner_table_and_refused_in_a_microsoft_table()
     // The refused install routine wrote no log row; the test names the routine and why it stopped.
     for (name, read) in [("AccountingPeriods", "Count"), ("NoSeries", "FindFirst")] {
         let o = outcome(name);
-        let why = format!("could not run: {read} on a named company's rows of the M");
+        let why = format!("could not run: {read} on the Microsoft table");
         assert!(matches!(&o, Outcome::Fail(text) if text.contains(&why)), "{name}: {o:?}");
     }
     let o = outcome("DependencyRows");

@@ -77,7 +77,7 @@ impl Session {
         let user_login = self.table_id(t) == Some(USER_LOGIN);
         if !user_login && self.of_microsoft_app(self.engine.program.objects[t.object as usize].app) {
             return unsupported(format!(
-                "{method} on a named company's rows of the Microsoft table {}, in a session with no company chosen: BC's company can hold rows there that the runtime does not have (ADR-047 rejected)",
+                "{method} on the Microsoft table {} of a named company, in a session with no company chosen: BC's company can hold rows there that the runtime does not have (ADR-047 rejected)",
                 t.name
             ));
         }
