@@ -202,3 +202,129 @@ fn the_old_al_profile_variable_still_writes_its_text_and_a_profile() {
     assert!(t.starts_with("samples "), "{t}");
     assert_loadable(&read(&d.path().join("profile.txt.alcpuprofile")));
 }
+
+/// Al-runner issue 10781: `alRunner.recordOperations` names the statement of each record operation, beside a call
+/// tree that keeps its shape.
+#[test]
+fn profile_lists_the_record_operations_with_the_statement_that_made_them() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = app(d.path());
+    let out = d.path().join("out");
+    let o = run(&dir, &["--profile", out.to_str().unwrap()], &[]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    let v = read(&out.join("50691-Prof Tests.alcpuprofile"));
+    assert_loadable(&v);
+    let ops = v["alRunner"]["recordOperations"].as_array().unwrap();
+    assert_eq!(ops.len(), 1, "{ops:?}");
+    let o = &ops[0];
+    let (line, text_) = SRC
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("r.Insert();"))
+        .unwrap();
+    assert_eq!(o["line"], line);
+    assert_eq!(o["column"], text_.find("r.Insert").unwrap());
+    let file = o["file"].as_str().unwrap();
+    assert!(
+        Path::new(file).is_absolute() && file.ends_with("/prof/src/Tests.al") && !file.contains('\\'),
+        "{file}"
+    );
+    assert_eq!(o["routine"], "Work");
+    assert_eq!(o["objectType"], "CodeUnit");
+    assert_eq!(o["objectId"], 50691);
+    assert_eq!(
+        o["declaringApplication"],
+        node(&v, "Work")["declaringApplication"],
+        "the app as the tree names it"
+    );
+    assert_eq!(o["test"], "Work", "the name of `alRunner.codeunits[].tests`");
+    assert_eq!(o["testCodeunit"], 50691);
+    assert_eq!(o["operation"], "Insert");
+    assert_eq!(o["tableId"], 50690);
+    assert_eq!(o["tableName"], "Prof Row");
+    assert_eq!(o["temporary"], false);
+    assert_eq!(o["count"], 200);
+    assert_eq!(o["rows"], 200);
+    assert_eq!(o["runTrigger"], false);
+    assert_eq!(o["key"][0]["name"], "Id");
+    assert!(o["loadFields"].is_null(), "no SetLoadFields: all fields");
+    assert_eq!(o["readIsolation"], "Default");
+    assert_eq!(
+        node(&v, "Database (in memory)")["callFrame"]["url"],
+        "",
+        "the tree keeps its shape"
+    );
+}
+
+const DATA_SRC: &str = "table 50690 \"Prof Row\"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+
+interface ITestContext
+{
+}
+
+interface ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text];
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext;
+}
+
+codeunit 50692 \"Prof Case\" implements ITestContext
+{
+}
+
+codeunit 50693 \"Prof Source\" implements ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var
+        Cases: List of [Text];
+    begin
+        Cases.Add('one');
+        Cases.Add('two');
+        exit(Cases);
+    end;
+
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var
+        TestCase: Codeunit \"Prof Case\";
+    begin
+        exit(TestCase);
+    end;
+}
+
+codeunit 50691 \"Prof Tests\"
+{
+    Subtype = Test;
+
+    [TestDataSource(50693, 'Set')]
+    procedure Rows(Context: Interface ITestContext)
+    var
+        r: Record \"Prof Row\";
+    begin
+        if r.Get(1) then;
+    end;
+}
+";
+
+/// Al-runner issue 10781: `test` is the name in `alRunner.codeunits[].tests`, also for the cases of a
+/// `[TestDataSource]` procedure, so two cases at one statement are two entries.
+#[test]
+fn the_record_operations_name_each_case_of_a_data_driven_test() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = app(d.path());
+    write(&dir, "src/Tests.al", DATA_SRC);
+    let out = d.path().join("out");
+    let o = run(&dir, &["--profile", out.to_str().unwrap()], &[]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    let v = read(&out.join("50691-Prof Tests.alcpuprofile"));
+    let names: Vec<_> = v["alRunner"]["recordOperations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["test"].clone())
+        .collect();
+    assert_eq!(names, ["Rows[one]", "Rows[two]"], "{}", text(&o));
+}
