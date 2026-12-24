@@ -2188,8 +2188,6 @@
 75114 Enqueued_1_KeyTheTestWroteAndCommitted
 75114 Enqueued_2_KeyNobodyWrote_AfterTheEarlierTestWrote
 75114 Enqueued_3_AfterCommittedDelete
-75153 PCV_BareVarField_Read
-75153 PCV_BareVarField_Write
 75155 OBC_More_ABOrdinals
 75155 OBC_More_EnumFieldSpaceMid
 75155 OBC_More_EnumFieldTwoBlank
