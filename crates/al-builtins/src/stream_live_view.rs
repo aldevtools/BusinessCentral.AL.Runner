@@ -126,6 +126,15 @@ impl View {
         }
     }
 
+    /// The live record whose field the stream was made on, when that field holds `buf` now.
+    pub(crate) fn holder_of(&self, buf: &BlobRef) -> Option<Rc<RefCell<RecordState>>> {
+        let held = self.held()?;
+        if !Arc::ptr_eq(&held, buf) {
+            return None;
+        }
+        self.holder.as_ref()?.0.upgrade()
+    }
+
     /// The buffer that replaced `buf` for this stream, if one did: the buffer its field holds now when `buf` leads there
     /// through assignments, else the buffer a `Clear` of the Temp Blob left.
     fn replacement(&self, buf: &BlobRef) -> Option<Replacement> {
