@@ -116,7 +116,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
-- `media_image_mime.rs`: ImportStream picture check. Entry: `check`.
+- `media_image_mime.rs`: MIME check. Entry: `check`.
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
@@ -149,7 +149,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_copy_cut.rs`: The end a whole CopyStream gives the Blob. Entry: `cut`.
-- `stream_position.rs`: InStream position, media-import flag. Entry: `Position`.
+- `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
@@ -161,6 +161,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
+- `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
 - `value.rs`: Runtime values (ADR-010).
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
@@ -486,7 +487,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (62 files): `changed_system_id.rs`: SystemId error of a Modify or Rename whose SystemId is not the held row's. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
+- `records/` (64 files): `changed_system_id.rs`: SystemId error of Modify and Rename. `non_member_filter.rs`: SetFilter non-member values. `caption.rs`: caption, `Get(RecordId)` error. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -503,7 +504,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (7 files): Report objects. Files: `dataset_limit.rs` (the `MaximumDatasetSize` row count), `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
+- `reports/` (7 files): Report objects. Files: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.

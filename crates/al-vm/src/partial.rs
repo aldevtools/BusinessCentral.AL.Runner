@@ -25,9 +25,10 @@ use crate::Session;
 use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
+use al_builtins::load_write_mark::WriteMark;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value, WriteMark};
+use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
 use al_data::{Store, TableDef};
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {

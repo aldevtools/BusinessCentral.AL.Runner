@@ -1,1 +1,0 @@
-Only the nightly login replay check counts differently (ALRUNNER_LOGIN_REPLAY_CHECK=1): no new condition, refusal or mark that AL code can see. The pass counts of BC 27 are identical before and after.

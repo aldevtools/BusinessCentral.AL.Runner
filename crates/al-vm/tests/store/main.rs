@@ -42,6 +42,7 @@ mod duplicate_insert_buffer;
 mod failed_insert_database_hooks;
 mod fieldref_blob_unloaded;
 mod fieldref_filter_empty_text;
+mod fieldref_filter_enum_non_member;
 mod fieldref_from_fieldref;
 mod fieldref_validate_variant_cells;
 mod fieldref_variant_into_text;
