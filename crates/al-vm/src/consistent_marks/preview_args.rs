@@ -12,6 +12,7 @@ use super::posting_entry::PostingEntry;
 use super::set_site::{MarkerUse, Setters};
 use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, MarkerUses, OtherUse, RunArg, RunEnd, RunStart};
 use crate::Session;
+use crate::reports::item_view::item_view_apart;
 use crate::transactions::CommitBehavior;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -92,6 +93,9 @@ impl PreviewArg {
 
     /// The shape of `r`, whose table has the field facts `fields`; `None` for any other record.
     fn of(r: &RecordState, fields: &ArgFields) -> Option<PreviewArg> {
+        // The cells hold a filter that code or a page set in group 2, not one of a DataItemTableView.
+        let apart = item_view_apart(r);
+        let r = apart.as_ref().unwrap_or(r);
         let plain = !r.temporary && r.filter_group == 0 && !r.marked_only && r.marks.is_empty();
         if !plain {
             return None;

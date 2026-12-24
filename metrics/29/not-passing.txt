@@ -4848,8 +4848,6 @@
 81351 BG_TestPage_BusinessManagerRoleCenter_Opens
 81353 BG_DownloadFromStream_Cloud_ReturnAndToFile
 81353 BG_UploadIntoStream_Cloud_Return
-81512 Report_RunModal_Handler
-81512 Report_Run_Plain
 81666 PX_RequestPage_DrillDownFalse
 81758 DeleteAll_True_ThreeExt_MarkedOnly
 81758 DeleteAll_True_ThreeExt_SetFilter_Filters

@@ -68,11 +68,6 @@ pub(crate) enum TrigKind {
 /// child's triggers and after the parent). Group 4 is where a part's `SubPageLink` lives.
 const LINK_GROUP: i32 = 4;
 
-/// The group of the filters a `DataItemTableView` gives its item. They stay in force next to the link filter (group `LINK_GROUP`),
-/// on the link field too: the child shows the rows that satisfy both (corpus:"LT F3 Report Probes"/LinkFilter_InItemView `LinkFilter_InItemView`
-/// and corpus:"LT F3 Report Probes"/LinkFilter_CallerViewOverItemView `LinkFilter_CallerViewOverItemView`). Not pinned: which group number BC gives them (nothing reads it).
-pub(crate) const ITEM_VIEW_GROUP: i32 = 5;
-
 /// Which method started the run: they differ in whether the request page can open.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Entry {
@@ -1275,7 +1270,7 @@ impl Session {
             .iter()
             .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
             .collect::<Result<_, Signal>>()?;
-        self.report.set_view_filters_of(&target, origin);
+        self.report.set_view_filters_of(&target, origin, v.filters.clone());
         t.filters = v.filters.clone();
         t.filter_group = v.filter_group;
         t.key = v.key;
@@ -1495,14 +1490,16 @@ impl Session {
             let mut dropped = false;
             let mut kept = Vec::new();
             let filters = rec.borrow().filters.clone();
-            for f in filters {
+            for f in &filters {
                 let keep = f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?));
                 dropped |= !keep;
                 if keep {
-                    kept.push(f);
+                    kept.push(f.clone());
                 }
             }
-            rec.borrow_mut().filters = kept.into();
+            let mut r = rec.borrow_mut();
+            r.filters = kept.into();
+            r.filters.note_item_view(|f| filters.is_item_view(f));
             any |= dropped;
         }
         Ok(any)

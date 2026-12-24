@@ -2310,7 +2310,7 @@ impl Session {
                 .borrow()
                 .filters
                 .iter()
-                .all(|f| f.group == crate::reports::ITEM_VIEW_GROUP)
+                .all(|f| f.group == crate::xmlports::XP_VIEW_GROUP)
         {
             return Ok(Value::Text("".into()));
         }

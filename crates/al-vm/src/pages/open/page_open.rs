@@ -553,10 +553,10 @@ impl Session {
             // FiltersAreInFilterGroup2WhenOnOpenPageRuns).
             // The filters the handed record carries in group 2 (Bank Acc. Reconciliation.OpenWorksheet sets the statement there) stay: the view
             // adds its own to the group instead of replacing it (corpus:"LT P145 Page Run View"/P145_A_RecFilterInGroup2).
-            let kept: Vec<_> = if record.is_some() {
-                rec.borrow().filters.iter().filter(|f| f.group == 2).cloned().collect()
+            let kept = if record.is_some() {
+                rec.borrow().filters.clone()
             } else {
-                Vec::new()
+                Default::default()
             };
             let crate::views::PageSourceView {
                 view,
@@ -587,7 +587,7 @@ impl Session {
                 st.borrow_mut().view_number_fields = number_fields;
             }
             self.set_view_in(&rec, &table, &view, Some(2), sub_view.is_some(), false, false)?;
-            merge_view_filters(&mut rec.borrow_mut(), &enum_consts, kept);
+            merge_view_filters(&mut rec.borrow_mut(), &enum_consts, &kept);
             self.mark_page_view(st, (test_open, record.is_some(), sub_view.is_some()), &rec);
         }
         // A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
@@ -1753,14 +1753,14 @@ impl Session {
 }
 
 /// The flags a list's earlier run left about its rows and its new-row line.
-/// The filters of a page's SourceTableView (group 2) after `set_view_in`, with the filters the caller kept for group 2 merged in.
+/// The filters of a page's SourceTableView (group 2) after `set_view_in`, with those of group 2 the caller's `kept` holds merged in.
 /// An Enum const is held as a typed value, as SetRange holds one (see `page_source_view`). A field the view filters itself keeps
 /// the view's filter alone (two equal filters of one field read as a doubled value when a new line takes it: Purchase Price List's
 /// "Price Type").
 fn merge_view_filters(
     r: &mut al_builtins::value::RecordState,
     enum_consts: &[usize],
-    kept: Vec<al_builtins::filter::FieldFilter>,
+    kept: &al_builtins::filter_set::FilterSet,
 ) {
     for f in r
         .filters
@@ -1772,8 +1772,8 @@ fn merge_view_filters(
         }
     }
     let viewed: Vec<usize> = r.filters.iter().filter(|f| f.group == 2).map(|f| f.field).collect();
-    r.filters
-        .extend(kept.into_iter().filter(|f| !viewed.contains(&f.field)));
+    // A filter of a report's DataItemTableView stays noted as one (`FilterSet::put_back`).
+    r.filters.put_back(kept, |f| f.group == 2 && !viewed.contains(&f.field));
 }
 
 fn reset_row_line_flags(s: &mut crate::pages::PageState) {

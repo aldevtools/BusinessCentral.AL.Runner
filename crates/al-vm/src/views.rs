@@ -406,7 +406,8 @@ impl Session {
     pub(crate) fn put_copied_filters(dst: &Rec, to: usize, to_group: i32, copied: Vec<FieldFilter>) {
         let mut d = dst.borrow_mut();
         d.position = None;
-        d.filters.retain(|f| !(f.field == to && f.group == to_group));
+        // `remove_key` ends the notes on the filters it replaces: the new ones are filters that code set.
+        d.filters.remove_key(to, to_group);
         for mut f in copied {
             f.field = to;
             f.group = to_group;

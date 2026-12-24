@@ -28,6 +28,7 @@ mod report_generated_layout;
 mod report_header_address;
 mod report_html_no_row;
 mod report_html_render;
+mod report_item_view_group;
 mod report_layout_ext_export;
 mod report_layout_list_columns;
 mod report_layout_list_export;

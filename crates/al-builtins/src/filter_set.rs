@@ -25,6 +25,9 @@ pub struct FilterSet {
     /// The (field, group) of the filters a writer without a reading cell put there ([`FilterSet::note_unread_writer`]). A
     /// copy of the set carries it.
     unread_writer: Vec<(usize, i32)>,
+    /// The (field, group) of the filters a report's `DataItemTableView` put there ([`FilterSet::note_item_view`]). A copy of
+    /// the set carries it.
+    item_view: Vec<(usize, i32)>,
 }
 
 impl FilterSet {
@@ -39,6 +42,7 @@ impl FilterSet {
     /// Removes the filters of `field` in `group` and keeps the order of the others: `retain` with that predicate.
     pub fn remove_key(&mut self, field: usize, group: i32) {
         self.unread_writer.retain(|k| *k != (field, group));
+        self.item_view.retain(|k| *k != (field, group));
         if self.items.len() > INDEX_FROM {
             let items = &self.items;
             let keys = self
@@ -53,11 +57,22 @@ impl FilterSet {
         self.items.retain(|f| !(f.field == field && f.group == group));
     }
 
+    /// `Vec::retain`, and ends the item view note of a filter it removes: a filter put in its place, by SetView or SetRecFilter,
+    /// is one that code set, also when it says the same.
+    pub fn retain(&mut self, keep: impl FnMut(&FieldFilter) -> bool) {
+        self.keys = None;
+        self.items.retain(keep);
+        let items = &self.items;
+        self.item_view
+            .retain(|&(field, group)| items.iter().any(|f| f.field == field && f.group == group));
+    }
+
     /// Takes every filter off, and the notes on them.
     pub fn clear(&mut self) {
         self.items.clear();
         self.keys = None;
         self.unread_writer.clear();
+        self.item_view.clear();
     }
 
     /// Notes that a writer whose filters no cell reads back through a TestPage wrote the filters `which` names (al-vm
@@ -80,6 +95,28 @@ impl FilterSet {
     pub fn has_unread_writer(&self, filter: &FieldFilter) -> bool {
         self.unread_writer.contains(&(filter.field, filter.group))
     }
+
+    /// Notes that a report's `DataItemTableView` gave the filters `which` names (al-vm `reports/item_view.rs`). Whatever takes
+    /// the filter off ends the note ([`FilterSet::remove_key`], [`FilterSet::retain`], [`FilterSet::clear`]). Runtime bookkeeping AL cannot see.
+    pub fn note_item_view(&mut self, which: impl Fn(&FieldFilter) -> bool) {
+        for f in self.items.iter().filter(|f| which(f)) {
+            if !self.item_view.contains(&(f.field, f.group)) {
+                self.item_view.push((f.field, f.group));
+            }
+        }
+    }
+
+    /// Puts the filters of `from` that `which` names at the end, each with its item view note: for a caller that takes filters
+    /// off a record and gives the same ones back.
+    pub fn put_back(&mut self, from: &FilterSet, which: impl Fn(&FieldFilter) -> bool) {
+        self.extend(from.iter().filter(|f| which(f)).cloned());
+        self.note_item_view(|f| from.is_item_view(f) && which(f));
+    }
+
+    /// Whether `filter`, one of this set, is under a note of [`FilterSet::note_item_view`].
+    pub fn is_item_view(&self, filter: &FieldFilter) -> bool {
+        self.item_view.contains(&(filter.field, filter.group))
+    }
 }
 
 #[cfg(test)]
@@ -100,6 +137,7 @@ impl Clone for FilterSet {
             items: self.items.clone(),
             keys: None,
             unread_writer: self.unread_writer.clone(),
+            item_view: self.item_view.clone(),
         }
     }
 }
@@ -110,6 +148,7 @@ impl From<Vec<FieldFilter>> for FilterSet {
             items,
             keys: None,
             unread_writer: Vec::new(),
+            item_view: Vec::new(),
         }
     }
 }
@@ -235,5 +274,40 @@ mod tests {
         set.clear();
         set.push(filter(1, 0));
         assert!(!set.has_unread_writer(&filter(1, 0)));
+    }
+
+    #[test]
+    fn an_item_view_filter_is_noted_in_copies_until_it_is_replaced() {
+        let mut set = FilterSet::default();
+        set.push(filter(1, 2));
+        set.push(filter(2, 2));
+        set.note_item_view(|_| true);
+        let mut copy = set.clone();
+        copy.remove_key(1, 2);
+        copy.push(filter(1, 2));
+        assert_eq!(
+            copy.iter().map(|f| copy.is_item_view(f)).collect::<Vec<_>>(),
+            [true, false]
+        );
+        assert!(set.iter().all(|f| set.is_item_view(f)));
+        // A filter that `retain` takes off is no view filter when it is put back, and the others stay noted.
+        let mut rewritten = set.clone();
+        rewritten.retain(|f| f.field != 1);
+        rewritten.push(filter(1, 2));
+        assert_eq!(
+            rewritten.iter().map(|f| rewritten.is_item_view(f)).collect::<Vec<_>>(),
+            [true, false]
+        );
+        // `put_back` gives the same filters back with their notes, and only the named ones.
+        let mut back = FilterSet::default();
+        back.put_back(&rewritten, |f| f.group == 2);
+        back.put_back(&rewritten, |f| f.field == 9);
+        assert_eq!(
+            back.iter().map(|f| (f.field, back.is_item_view(f))).collect::<Vec<_>>(),
+            [(2, true), (1, false)]
+        );
+        set.clear();
+        set.push(filter(1, 2));
+        assert!(!set.is_item_view(&set[0]));
     }
 }

@@ -45,6 +45,7 @@ mod page_view;
 mod posting_entry;
 mod preview_args;
 mod set_site;
+use crate::reports::item_view::item_view_apart;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use nested_drop::DropCells;
 pub(crate) use page_view::{
@@ -179,6 +180,9 @@ impl ArgFilter {
     /// The filters of `r`, whose table has the field facts `fields`.
     fn of(r: &RecordState, fields: &page_args::ArgFields) -> ArgFilter {
         use al_builtins::filter::FilterExpr::{Eq, Like, Or};
+        // The cells hold a filter that code or a page set in group 2, not one of a DataItemTableView.
+        let apart = item_view_apart(r);
+        let r = apart.as_ref().unwrap_or(r);
         let one_filter = match r.filters.as_slice() {
             [f] if f.group == 0 && !r.marked_only && r.marks.is_empty() && fields.normal(f) => Some(f),
             _ => None,

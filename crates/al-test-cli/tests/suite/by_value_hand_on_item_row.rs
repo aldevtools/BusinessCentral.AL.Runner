@@ -193,8 +193,7 @@ codeunit 50173 "HR Test"
     end;
 
     // The values of cells Report_RunModal_Handler and Report_Run_Plain (corpus PR 1790 :777-783, :799-805). The cells' `item`
-    // slot (:776, :798) is not compared: the group number of a DataItemTableView filter is not this module's (the runner keeps it in
-    // `ITEM_VIEW_GROUP` 5, the cell reads it in group 2; runner issue 9960).
+    // slot (:776, :798) is not compared here: the corpus cells do.
     local procedure ExpectCells()
     begin
         Expect('hand on', 'temp=No grp=0 n=4 key=Attribute ID,ID asc=Yes attr=1 id=1 value=alpha view=VERSION(1) SORTING(Attribute ID,ID)');
@@ -344,7 +343,8 @@ fn by_value_hand_on_serves_the_item_row_of_the_cells_only() {
         ("B_RunModal_Flagged", PASS, true),
         ("B_Run_Flagged", PASS, true),
         ("B_LoadFields_Refused", VIEW_REFUSED, false),
-        ("B_Temporary_Refused", VIEW_REFUSED, false),
+        // Flagged: the view of a temporary data item runs through assumption `report-item-view-filters`.
+        ("B_Temporary_Refused", VIEW_REFUSED, true),
         ("B_PrimaryKey_Refused", VIEW_REFUSED, false),
         ("B_Descending_Refused", VIEW_REFUSED, false),
     ];
