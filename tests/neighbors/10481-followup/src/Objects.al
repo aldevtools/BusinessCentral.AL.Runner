@@ -3495,6 +3495,201 @@ page 79749 "NB FOA Card Part Host"
         Rec.Insert();
     end;
 }
+page 79754 "NB FOA Stored Flow Control"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79755 "NB FOA Stored Expr Control"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Format(Rec.Name)) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79756 "NB FOA SysId Flow Control"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79757 "NB FOA Stored Flow True"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
 codeunit 79790 "NB FOA Tests"
 {
     Subtype = Test;
@@ -4314,6 +4509,50 @@ codeunit 79790 "NB FOA Tests"
         Initialize();
         P.OpenView();
         CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure StoredFlowControl_False_KeepsMain()
+    var
+        P: TestPage "NB FOA Stored Flow Control";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure StoredExpressionControl_False_KeepsMain()
+    var
+        P: TestPage "NB FOA Stored Expr Control";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SysIdOtherFlowControl_False_KeepsMain()
+    var
+        P: TestPage "NB FOA SysId Flow Control";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure StoredFlowControl_True_MainAsksForward()
+    var
+        P: TestPage "NB FOA Stored Flow True";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=>;', 'R1', P.NoCtl.Value());
         P.Close();
     end;
 }

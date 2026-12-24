@@ -336,6 +336,14 @@ impl Session {
         };
         // What this PR's answers ask `=>` that main does not: more than the plain ones, and any changed buffer on a part.
         let new_here = uses_other || (lone_part && held != Held::Exactly);
+        // No cell of these answers has a control that may show a FlowField other than the changed count.
+        let changed_field = match held {
+            Held::Field(i, _) => Some(i),
+            Held::Exactly => None,
+        };
+        if new_here && self.a_control_may_show_another_flow_field(st, changed_field) {
+            return Ok(None);
+        }
         if new_here && control != CountControl::None {
             // With a control on the changed field, only its cells (corpus PR 2666): a calculated count, the only ListPart
             // with a plain find, or a temporary List with true and no find.
@@ -622,6 +630,23 @@ impl Session {
             };
         }
         found
+    }
+
+    /// Whether a control of `st` may show a FlowField of its table other than the changed field: one bound to it, or, with
+    /// no changed field, any expression control, which may read one (over a changed field `count_control` judges those).
+    fn a_control_may_show_another_flow_field(&self, st: &St, changed: Option<usize>) -> bool {
+        let object = st.borrow().object as usize;
+        let table = self.object_source_table(object);
+        let engine = self.engine();
+        let Some(table) = table.and_then(|t| engine.program.objects[t].table.as_ref()) else {
+            return true;
+        };
+        let has_one = table.fields.iter().any(|f| f.calc.is_some());
+        page_of(&engine, st).controls.iter().any(|c| match c.binding {
+            al_ir::Binding::Field(f) => Some(f) != changed && table.fields.get(f).is_some_and(|f| f.calc.is_some()),
+            al_ir::Binding::Expr(_) => changed.is_none() && has_one,
+            _ => false,
+        })
     }
 
     /// Whether OnNextRecord of `st` reads as the cells' (`NEXT_DIRECT`, or `NEXT_LOGGED` with its two procedures, which

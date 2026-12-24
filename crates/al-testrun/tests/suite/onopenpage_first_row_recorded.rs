@@ -431,6 +431,172 @@ codeunit 72910 "FR Control Tests"
             Error('log %1', Log.Dump());
     end;
 }
+page 72912 "FR Stored Flow Control"
+{
+    PageType = List;
+    SourceTable = "FR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(LinesCtl; Rec.Lines) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'R1';
+        Rec.Insert();
+        Rec."No." := 'R2';
+        Rec.Insert();
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 72913 "FR Stored Expression"
+{
+    PageType = List;
+    SourceTable = "FR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NameCtl; Format(Rec.Name)) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'R1';
+        Rec.Insert();
+        Rec."No." := 'R2';
+        Rec.Insert();
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 72915 "FR Stored No Flow"
+{
+    PageType = List;
+    SourceTable = "FR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NameCtl; Rec.Name) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'R1';
+        Rec.Insert();
+        Rec."No." := 'R2';
+        Rec.Insert();
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+codeunit 72914 "FR Stored Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure StoredFlowControl()
+    var
+        P: TestPage "FR Stored Flow Control";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+
+    [Test]
+    procedure StoredExpressionControl()
+    var
+        P: TestPage "FR Stored Expression";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+
+    [Test]
+    procedure StoredStoredControl()
+    var
+        P: TestPage "FR Stored No Flow";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+}
 "#;
 
 /// Whether each test of `SOURCE` passed, and recorded the first-row rule's and the other answers' assumption.
@@ -493,5 +659,15 @@ fn a_count_a_control_shows_records_the_other_answers() {
     assert_eq!(
         recorded(&["ControlShowsTheCount", "ExpressionShowsTheCount"]),
         [(true, true, true), (true, true, true)]
+    );
+}
+
+/// Over an exact row, a control that may show a FlowField OnOpenPage did not calculate has no cell with the other answers:
+/// such a page keeps `=><`. A control on a stored field does not.
+#[test]
+fn a_control_that_may_show_a_flow_field_keeps_the_old_ask() {
+    assert_eq!(
+        recorded(&["StoredFlowControl", "StoredExpressionControl", "StoredStoredControl"]),
+        [(true, false, false), (true, false, false), (true, true, true)]
     );
 }
