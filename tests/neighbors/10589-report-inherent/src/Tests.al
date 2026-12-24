@@ -71,9 +71,13 @@ codeunit 77244 "NB RI Tests"
     procedure InherentRestrictiveMethod()
     var
         Rep: Report "NB RI Both";
+        Side: Record "NB RI Side";
     begin
+        Seed();
         Rep.UseRequestPage(false);
         Rep.Run();
+        if not Side.Get(1) then
+            Error('the report did not run');
     end;
 
     [Test]
@@ -81,9 +85,13 @@ codeunit 77244 "NB RI Tests"
     procedure InherentNonRestrictiveMethod()
     var
         Rep: Report "NB RI Both";
+        Side: Record "NB RI Side";
     begin
+        Seed();
         Rep.UseRequestPage(false);
         Rep.Run();
+        if not Side.Get(1) then
+            Error('the report did not run');
     end;
 
     [Test]
