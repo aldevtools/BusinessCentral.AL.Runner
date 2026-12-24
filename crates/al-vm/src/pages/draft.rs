@@ -1292,6 +1292,7 @@ impl Session {
                 .saves_nothing_at_close(st, super::close_save_failed::Route::TestClose)
                 .is_none()
             && !self.insert_waits_for_close(st)
+            && !self.dialog_on_opened_line(st)
         {
             self.insert_at_second_control(st, setting_value)?;
             self.inserted_outside_view(st, idx)?;

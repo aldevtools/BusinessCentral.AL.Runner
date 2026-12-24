@@ -363,6 +363,10 @@ impl Session {
             )
         };
         let top = pending && self.top_level(st);
+        if top && matches!(route, Route::TestClose) && self.dialog_on_opened_line(st) {
+            assume(Assumption::OverlongEntryHeldForSave);
+            return Some("Cancel");
+        }
         let action = match (self.engine.object_facts[object].page_type_lower(), route) {
             ("confirmationdialog", Route::TestClose) if top && (by_edit || by_view) => "Cancel",
             ("api", Route::TestClose | Route::Builtin)

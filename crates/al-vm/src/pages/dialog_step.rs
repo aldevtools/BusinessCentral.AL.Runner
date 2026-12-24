@@ -55,28 +55,57 @@ impl Session {
             && (writes || !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st)))
     }
 
+    /// Whether page `st` is a ConfirmationDialog on the line the test's OpenNew() opened: neither the move to another control nor
+    /// Close stores what the test types there (corpus-pr2633:"LT OVN Dialog Tests"/T3_OpenNew1_V_Next, T3_OpenNew1_K_Next).
+    pub(super) fn dialog_on_opened_line(&self, st: &St) -> bool {
+        let opened_line = {
+            let s = st.borrow();
+            s.open && s.opened_by_test && !s.modal && s.host.is_none() && s.draft && s.draft_from_open
+        };
+        opened_line && self.has_source(st) && self.is_confirmation_dialog(st)
+    }
+
+    /// The number of rows the view of page `st` holds, counted up to `limit`.
+    fn rows_shown(&mut self, st: &St, limit: usize) -> Result<usize, Signal> {
+        let rec = self.page_rec(st);
+        Ok(self.gate_read(|s| s.view_rows(&rec, limit))?.len())
+    }
+
+    /// Whether a SetValue on field control `idx` finds no row on that line: the view holds none
+    /// (corpus-pr2633:"LT OVN Dialog Tests"/T3_OpenNew0_V_Next, T3_OpenNew0_K_Next).
+    pub(super) fn opened_line_has_no_row(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        if !self.dialog_on_opened_line(st) || self.control_field(st, idx).is_none() || self.rows_shown(st, 1)? > 0 {
+            return Ok(false);
+        }
+        assume(Assumption::OverlongEntryHeldForSave);
+        Ok(true)
+    }
+
     /// Next and Previous on the new line of a ConfirmationDialog; `None` elsewhere. On the line New() started below a row, Next
     /// goes to the first row and Previous stays. On the untouched line OpenNew() opened, Next goes to the second row and Previous
     /// shows the first. Previous answers No (corpus-pr2633:"LT OVH Conf New Tests"/V_K5_Next, K_K2_Prev, V_U_B1_Prev,
-    /// V_U_Open_Next, V_U_Open_Prev, BC 28.5). An edited line of OpenNew() is not served: SetValue there has stored the row.
+    /// V_U_Open_Next, V_U_Open_Prev, BC 28.5). The edited line OpenNew() opened keeps its edit at Previous, and at Next when the
+    /// view has no second row (corpus-pr2633:"LT OVN Dialog Tests"/T3_OpenNew2_V_Prev, T3_OpenNew1_K_Next, T3_OpenNew2_K_Next).
     pub(super) fn dialog_new_line_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         if !matches!(how, PageMethod::Next | PageMethod::Previous) || !self.is_confirmation_dialog(st) {
             return Ok(None);
         }
-        let (from_row, from_open) = {
+        let (from_row, edited) = {
             let s = st.borrow();
-            let new_line = s.draft && s.host.is_none();
-            let from_open = new_line && s.draft_from_open && !s.dirty;
-            (new_line && s.after_new.is_some(), from_open)
+            (s.draft && s.host.is_none() && s.after_new.is_some(), s.dirty)
         };
+        let from_open = self.dialog_on_opened_line(st);
         if !(from_row || from_open) || self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
             return Ok(None);
         }
         assume(Assumption::OverlongEntryHeldForSave);
         if how == PageMethod::Previous {
-            if from_open {
+            if from_open && !edited {
                 self.page_move(st, PageMethod::First)?;
             }
+            return Ok(Some(false));
+        }
+        if from_open && edited && self.rows_shown(st, 2)? < 2 {
             return Ok(Some(false));
         }
         // Without a row to go to the line stays (corpus-pr2633:"LT OVN Dialog Tests"/T3_OpenNew0_U_Next).

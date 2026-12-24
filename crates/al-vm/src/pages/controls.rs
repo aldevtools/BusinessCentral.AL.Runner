@@ -843,7 +843,10 @@ impl Session {
         };
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
         // a page without a row is TestRowNotFound (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_CaptionAndNames).
-        if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
+        if self.shows_no_row(st, idx)
+            || self.failed_step_refuses_set_value(st, idx)
+            || self.opened_line_has_no_row(st, idx)?
+        {
             return Err(row_not_found());
         }
         if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, &refusals) {
