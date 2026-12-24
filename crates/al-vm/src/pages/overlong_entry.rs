@@ -1,7 +1,7 @@
 //! A TestPage SetValue of a text longer than the control's Text or Code field (al-runner issue 11383). Entry points:
 //! `overlong_entry` (the length message), `entry_is_validated` (who checks it at SetValue) and `keep_pending_entry` (the
 //! entry nothing validates, which fails at the page's save).
-//! Pinned by corpus:"LT OVL Tests" (corpus PR 2633, BC 28.5).
+//! Measured, not yet pinned: corpus-pr2633:"LT OVL Tests" (corpus PR 2633, BC 28.5).
 
 use super::part_reads_again::ValidateStart;
 use super::*;
@@ -28,7 +28,7 @@ impl Session {
     /// The validation message of an entry longer than the control's Text or Code field allows, with the entry as the field
     /// would hold it, if it is one: a Text variable given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError),
     /// a table field's overlong text (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code entry is
-    /// upper-cased and trimmed before the check (corpus:"LT OVL Tests"). A Code control of a key field or of a request page
+    /// upper-cased and trimmed before the check (corpus-pr2633:"LT OVL Tests"). A Code control of a key field or of a request page
     /// is not measured and is checked by the conversion that follows.
     pub(super) fn overlong_entry(&self, st: &St, idx: usize, ty: &RtType, parsed: &Value) -> Option<(String, String)> {
         let (max, t) = match (ty, parsed) {
@@ -63,7 +63,7 @@ impl Session {
         matches!(ty, RtType::Code(_)) && self.global_record_control(st, idx)
     }
 
-    /// A shape corpus:"LT OVL Tests" does not measure: a request page, or a field of the primary key.
+    /// A shape corpus-pr2633:"LT OVL Tests" does not measure: a request page, or a field of the primary key.
     pub(super) fn overlong_unmeasured(&self, st: &St, idx: usize) -> bool {
         if self.is_request_page(st) {
             return true;
@@ -82,7 +82,7 @@ impl Session {
             .is_some_and(|t| t.keys.first().is_some_and(|k| k.contains(&pos)))
     }
 
-    /// Whether something validates an entry of control `idx`, so that BC raises its length at SetValue (corpus:"LT OVL Tests"):
+    /// Whether something validates an entry of control `idx`, so that BC raises its length at SetValue (corpus-pr2633:"LT OVL Tests"):
     /// a variable or global-record control; an OnValidate of the control or the table field; an OnBeforeValidate or
     /// OnAfterValidate of `modify` in a table or page extension; a subscriber to a validate event of the table's or the page's
     /// field, a manual one that is not bound too; a TableRelation of the field or the control.
@@ -130,7 +130,7 @@ impl Session {
     }
 
     /// Keeps the entry `text` of control `idx`, which nothing validates: the SetValue succeeds, the control shows the text, the
-    /// row does not get it, and the page's next save fails with `message` (corpus:"LT OVL Tests"). `false`, the entry is not
+    /// row does not get it, and the page's next save fails with `message` (corpus-pr2633:"LT OVL Tests"). `false`, the entry is not
     /// kept: another control already holds one, which is not measured.
     pub(super) fn keep_pending_entry(&mut self, st: &St, idx: usize, text: String, message: String) -> bool {
         let mut s = st.borrow_mut();
@@ -149,7 +149,7 @@ impl Session {
     }
 
     /// What a Close does before it raises the error of a pending entry: a new row of a page without DelayedInsert is stored
-    /// without the entry (corpus:"LT OVL Tests"), and the row is then saved as far as it can be, so a second Close succeeds.
+    /// without the entry (corpus-pr2633:"LT OVL Tests"), and the row is then saved as far as it can be, so a second Close succeeds.
     pub(super) fn before_pending_entry_close(&mut self, st: &St) -> Result<(), Signal> {
         let delayed = self.page_property_true(st, "DelayedInsert");
         let draft = st.borrow().draft;
@@ -165,7 +165,7 @@ impl Session {
     }
 
     /// A save of a page that holds a typed entry nothing validates fails with its length error, before anything is stored
-    /// and before the OnModify triggers (corpus:"LT OVL Tests").
+    /// and before the OnModify triggers (corpus-pr2633:"LT OVL Tests").
     pub(super) fn fail_save_of_pending_entry(&mut self, st: &St) -> Result<(), Signal> {
         let Some(message) = Self::typed_pending_message(st) else {
             return Ok(());
@@ -184,7 +184,7 @@ impl Session {
     }
 
     /// A move or `New()` while the page holds a typed entry nothing validates: its save fails and is held, the page stays on
-    /// its row (corpus:"LT OVL Tests"). `New()` returns nothing, `First()` of a page that is no list and `Last()` answer true,
+    /// its row (corpus-pr2633:"LT OVL Tests"). `New()` returns nothing, `First()` of a page that is no list and `Last()` answer true,
     /// the other moves false.
     pub(super) fn pending_entry_step(&mut self, st: &St, name: PageMethod) -> Option<Result<Value, Signal>> {
         let answer = match name {
@@ -210,7 +210,7 @@ impl Session {
     }
 
     /// The typed entry another control of page `st` holds, dropped because control `idx` is validated: its message is what
-    /// the SetValue of `idx` raises (corpus:"LT OVL Tests").
+    /// the SetValue of `idx` raises (corpus-pr2633:"LT OVL Tests").
     pub(super) fn drop_pending_entry_at_validation(&self, st: &St, idx: usize) -> Option<String> {
         let held = st
             .borrow()
@@ -227,7 +227,7 @@ impl Session {
     }
 
     /// An entry longer than the field on a control whose table field is Numeric: its characters are checked at SetValue, as
-    /// on a Numeric control (corpus:"LT OVL Tests").
+    /// on a Numeric control (corpus-pr2633:"LT OVL Tests").
     pub(super) fn overlong_numeric_field(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> bool {
         let max = match ty {
             RtType::Text(Some(n)) => *n as usize,
@@ -247,7 +247,7 @@ impl Session {
     }
 
     /// A SetValue on a host while one of its parts holds a typed entry nothing validates: the entry is dropped and the
-    /// SetValue fails with its message, naming no field (corpus:"LT OVL Tests").
+    /// SetValue fails with its message, naming no field (corpus-pr2633:"LT OVL Tests").
     pub(super) fn drop_part_pending_entry(&self, st: &St) -> Option<Signal> {
         let part = Self::part_with_pending_entry(st)?;
         let mut p = part.borrow_mut();
@@ -268,7 +268,7 @@ impl Session {
         })
     }
 
-    /// The error a Close of page `st` raises for the entry it or one of its parts holds (corpus:"LT OVL Tests",
+    /// The error a Close of page `st` raises for the entry it or one of its parts holds (corpus-pr2633:"LT OVL Tests",
     /// corpus:"LT Y80 ST Tests"): the page stays open, and a second Close succeeds.
     pub(super) fn close_pending_entry(&mut self, st: &St) -> Result<(), Signal> {
         let holder = if st.borrow().deferred_overlong.is_some() {
@@ -289,7 +289,7 @@ impl Session {
     }
 
     /// A modal page's handler closes it with a built-in action while it holds a typed entry nothing validates: the entry is
-    /// dropped, not saved and no error is raised (corpus:"LT OVL Tests").
+    /// dropped, not saved and no error is raised (corpus-pr2633:"LT OVL Tests").
     pub(super) fn drop_pending_entry_at_modal_action(st: &St) {
         if !st.borrow().modal || Self::typed_pending_message(st).is_none() {
             return;
@@ -301,7 +301,7 @@ impl Session {
 
     /// What a SetValue of `parsed` on control `idx` does about an overlong entry, `None` when it goes on: an entry another
     /// control holds fails here if something validates this one; an overlong one fails here if something validates it, else
-    /// it is kept for the page's save (corpus:"LT OVL Tests").
+    /// it is kept for the page's save (corpus-pr2633:"LT OVL Tests").
     pub(super) fn overlong_set_value(
         &mut self,
         st: &St,

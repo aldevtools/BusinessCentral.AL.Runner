@@ -339,7 +339,7 @@ impl Session {
         if top.borrow().save_failed && top.borrow().open {
             // Next answers No, Close closes and runs nothing (:1228 Card_ModifyError_Next `next` No, `close` empty).
             return match name {
-                // Previous after Next on a page that holds a typed overlong entry (corpus:"LT OVL Tests").
+                // Previous after Next on a page that holds a typed overlong entry (corpus-pr2633:"LT OVL Tests").
                 PageMethod::Previous if Rc::ptr_eq(&top, st) && Self::typed_pending_message(st).is_some() => {
                     Ok(Value::Boolean(false))
                 }
@@ -470,7 +470,7 @@ impl Session {
                         return unsupported("SetValue on a page whose save before a step failed (not pinned)");
                     };
                     // After a held overlong entry a control nothing validates takes a SetValue and stores nothing
-                    // (corpus:"LT OVL Tests").
+                    // (corpus-pr2633:"LT OVL Tests").
                     if Self::typed_pending_message(st).is_some() && !self.entry_is_validated(st, idx) {
                         return Ok(Value::Null);
                     }
