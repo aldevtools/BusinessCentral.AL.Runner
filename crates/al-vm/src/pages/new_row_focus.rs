@@ -349,9 +349,10 @@ impl Session {
                 TypedRow::Typed => TypedRow::Measured,
                 other => other,
             },
-            PageMethod::GetField | PageMethod::IsExpanded if !matches!(after, TypedRow::None | TypedRow::AsMain) => {
-                TypedRow::Unmeasured
-            }
+            PageMethod::GetField | PageMethod::IsExpanded => match after {
+                TypedRow::None | TypedRow::AsMain => after,
+                _ => TypedRow::Unmeasured,
+            },
             // Another page call leaves the row the SetValue after New() inserted.
             _ => TypedRow::None,
         };
