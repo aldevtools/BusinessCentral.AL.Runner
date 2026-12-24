@@ -2,9 +2,9 @@
 //! (the `TestPart` handle is that child's `Value::TestPage`). The child opens right after the
 //! host's OnOpenPage, and its rows follow the host's current row through `SubPageLink`.
 
-use super::part_new_row_update::{NewLineStart, NewRowUpdate};
 use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
+use super::part_new_row_update::{NewLineStart, NewRowUpdate};
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
 use super::*;
@@ -1787,7 +1787,14 @@ impl Session {
     ///
     /// Card and ListPlus hosts behave as the Document host on a stored part row (QjPartPropagation.al:2128
     /// QN_Card_PartUpdate_HostRowUnchanged, :2156 QN_CardBoth_, :2184 QN_ListPlus_, :2212 QN_ListPlusBoth_). A new part row: `part_new_row_update.rs`.
-    fn part_update_host_unchanged(&mut self, st: &St, host: &St, c: usize, both: bool, part_stored: bool) -> Result<bool, Signal> {
+    fn part_update_host_unchanged(
+        &mut self,
+        st: &St,
+        host: &St,
+        c: usize,
+        both: bool,
+        part_stored: bool,
+    ) -> Result<bool, Signal> {
         let o = host.borrow().object as usize;
         let page_type = self.engine.object_facts[o].page_type.clone();
         let host_type_pinned = matches!(
@@ -1971,9 +1978,7 @@ impl Session {
                 .host
                 .as_ref()
                 .and_then(|(h, _)| h.upgrade())
-                .is_some_and(|h| {
-                    engine.object_facts[h.borrow().object as usize].page_type.as_ref() == Some(host_type)
-                })
+                .is_some_and(|h| engine.object_facts[h.borrow().object as usize].page_type.as_ref() == Some(host_type))
     }
 
     /// A part control is about to take a value while its Document/card host holds an unsaved edit of a stored row: the host saves

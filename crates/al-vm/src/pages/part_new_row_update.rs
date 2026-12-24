@@ -70,8 +70,13 @@ impl Session {
         if u.stored && !u.saves {
             return Ok(None);
         }
-        let page_type = self.engine.object_facts[host.borrow().object as usize].page_type.clone();
-        let host_ok = matches!(page_type, Some(PageType::Card | PageType::Document | PageType::ListPlus)) && !self.is_list(host);
+        let page_type = self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone();
+        let host_ok = matches!(
+            page_type,
+            Some(PageType::Card | PageType::Document | PageType::ListPlus)
+        ) && !self.is_list(host);
         if u.both && !u.stored {
             if !host_ok && !u.host_changed {
                 return Ok(None);
@@ -107,7 +112,8 @@ impl Session {
             );
         };
         let object = st.borrow().object as usize;
-        let observes_new = self.declares(st, "onnewrecord") || self.engine().events.is_subscribed(object, "onnewrecordevent");
+        let observes_new =
+            self.declares(st, "onnewrecord") || self.engine().events.is_subscribed(object, "onnewrecordevent");
         // What the pinned corpus answers, and what the walk of a stored first row answered before (one row, no host read).
         let pinned = if u.stored {
             at == 0 && rows.len() == 1 && (u.both || !u.host_changed)
