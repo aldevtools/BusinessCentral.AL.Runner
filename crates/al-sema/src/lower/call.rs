@@ -452,21 +452,12 @@ impl Lowerer<'_> {
         receiver: Option<&SyntaxNode>,
         value: Option<&SyntaxNode>,
     ) -> Option<&'static str> {
-        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
-        let param = |n: &String, by_var: bool| {
-            self.locals
-                .get(n)
-                .is_some_and(|&l| self.var_params.get(l) == Some(&by_var))
-        };
-        let named = |n: &SyntaxNode| n.kind() == SyntaxKind::NameRef;
         let fieldref = receiver.is_some_and(|r| {
-            named(r)
-                && matches!(self.ty_of(r), Ty::Builtin(ref b) if b.eq_ignore_ascii_case("FieldRef"))
-                && matches!(self.res(r), Some(Res::Local(n)) if declared(n) || param(n, true))
+            matches!(self.ty_of(r), Ty::Builtin(ref b) if b.eq_ignore_ascii_case("FieldRef"))
+                && self.is_local_named_alone(r, true)
         });
         let value = value?;
-        let local = named(value) && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || param(n, false));
-        if !(fieldref && local) {
+        if !(fieldref && self.is_local_named_alone(value, false)) {
             return None;
         }
         match (self.ty_of(value), setter) {
@@ -475,6 +466,17 @@ impl Lowerer<'_> {
             (Ty::Boolean, false) => Some("FieldRef.ValidateBoolean#1"),
             _ => None,
         }
+    }
+
+    /// Whether `node` is a name alone, of a local variable or of a parameter that is by `var` (`by_var`) or by value.
+    pub(super) fn is_local_named_alone(&self, node: &SyntaxNode, by_var: bool) -> bool {
+        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
+        let param = |n: &String| {
+            self.locals
+                .get(n)
+                .is_some_and(|&l| self.var_params.get(l) == Some(&by_var))
+        };
+        node.kind() == SyntaxKind::NameRef && matches!(self.res(node), Some(Res::Local(n)) if declared(n) || param(n))
     }
 
     pub(crate) fn call(&mut self, node: &SyntaxNode, callee: &SyntaxNode, args: &[SyntaxNode]) -> L<ir::Expr> {

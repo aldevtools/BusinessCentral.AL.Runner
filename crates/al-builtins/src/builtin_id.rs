@@ -110,10 +110,12 @@ impl BuiltinId {
     pub fn written_base(self) -> BuiltinId {
         match self {
             ids::FIELDREF_SETRANGETYPED_1
+            | ids::FIELDREF_SETRANGEBOOLEAN_1
             | ids::FIELDREF_SETRANGEVARIANT_1
             | ids::FIELDREF_SETRANGEMIXED_1
             | ids::FIELDREF_SETRANGEFIELDREFVALUE_1 => ids::FIELDREF_SETRANGE_1,
             ids::FIELDREF_SETFILTERTYPED_1
+            | ids::FIELDREF_SETFILTERBOOLEAN_1
             | ids::FIELDREF_SETFILTERVARIANT_1
             | ids::FIELDREF_SETFILTERLABEL_1
             | ids::FIELDREF_SETFILTERFIELDREFVALUE_1 => ids::FIELDREF_SETFILTER_1,

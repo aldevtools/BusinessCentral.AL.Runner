@@ -638,6 +638,174 @@ codeunit 50105 "FRB Shape Tests"
             Error('no error');
         Lib.Want(FR.GetFilter(), Format(EarlierGuid()));
     end;
+
+    [Test]
+    procedure Assign_False_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := false;
+        FR.Value := X;
+        Lib.Want(Format(FR.Value(), 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Validate_False_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := false;
+        FR.Validate(X);
+        Lib.Want(Format(FR.Value(), 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Range_False_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := false;
+        FR.SetRange(X);
+        Lib.Want(FR.GetFilter(), 'First Member');
+    end;
+
+    [Test]
+    procedure Filter_False_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := false;
+        FR.SetFilter('%1', X);
+        Lib.Want(FR.GetFilter(), 'First Member');
+    end;
+
+    [Test]
+    procedure Assign_True_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := true;
+        FR.Value := X;
+        Lib.Want(Format(FR.Value(), 0, 9), '1');
+    end;
+
+    [Test]
+    procedure Validate_True_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := true;
+        FR.Validate(X);
+        Lib.Want(Format(FR.Value(), 0, 9), '1');
+    end;
+
+    [Test]
+    procedure Range_True_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := true;
+        FR.SetRange(X);
+        Lib.Want(FR.GetFilter(), 'Yes');
+    end;
+
+    [Test]
+    procedure Filter_True_NamedYesNo()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(24);
+        X := true;
+        FR.SetFilter('%1', X);
+        Lib.Want(FR.GetFilter(), 'Yes');
+    end;
+
+    [Test]
+    procedure Assign_NamedCompany()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row", false, CompanyName());
+        FR := RR.Field(3);
+        X := true;
+        FR.Value := X;
+        Lib.Want(Format(FR.Value(), 0, 9), '1');
+    end;
+
+    [Test]
+    procedure Validate_NamedCompany()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row", false, CompanyName());
+        FR := RR.Field(3);
+        X := true;
+        FR.Validate(X);
+        Lib.Want(Format(FR.Value(), 0, 9), '1');
+    end;
+
+    [Test]
+    procedure Range_NamedCompany()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row", false, CompanyName());
+        FR := RR.Field(3);
+        X := true;
+        FR.SetRange(X);
+        Lib.Want(FR.GetFilter(), '1');
+    end;
+
+    [Test]
+    procedure Filter_NamedCompany()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row", false, CompanyName());
+        FR := RR.Field(3);
+        X := true;
+        FR.SetFilter('%1', X);
+        Lib.Want(FR.GetFilter(), '1');
+    end;
 }
 
 // Measured in corpus PR 2718 too, but main's result stays: the member of the ordinal is blank or missing.

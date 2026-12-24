@@ -18,7 +18,9 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::fieldref_variant_cells::{guid_value_error, nav_of, temporal_value_error, text_evaluate_error};
+use al_builtins::fieldref_variant_cells::{
+    WrittenArg, guid_value_error, nav_of, temporal_value_error, text_evaluate_error,
+};
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
 use rust_decimal::Decimal;
@@ -480,9 +482,8 @@ fn guid_text_row(at: CellAt) -> Option<&'static GuidTextRow> {
 /// `FieldRef.SetRange(X)` and `FieldRef.SetFilter('%1', X)` with one typed value, the routes r and f of
 /// corpus:"LT FRC Probe"/TryBool. A literal takes the same id as a variable; that BC converts both alike is measured on a Code
 /// field (corpus:"SBT Bool Into Text Tests"/LiteralFalse_Cod, corpus:"SBT Bool Into Text Tests"/LiteralTrue_Cod). What no pinned
-/// cell measures of the field, the frame and the earlier filter runs through an assumption
-/// (`Session::assume_typed_boolean`). The company is no fact, as for the other pairs here: the filter depends on the field's type
-/// alone.
+/// cell measures of the written form, the field, the frame and the earlier filter runs through an assumption
+/// (`Session::assume_typed_boolean`). The field, the table, the company and the language: `Session::typed_boolean_scope`.
 fn typed_boolean_call(at: CellAt) -> bool {
     matches!(at.call, Call::FieldRefSetRange | Call::FieldRefSetFilter)
         && at.written == Some(Written::Typed)
@@ -617,8 +618,11 @@ impl Session {
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
+                && self.typed_boolean_scope(rec, &t, pos)
             {
-                self.assume_typed_boolean(rec, &t, pos, converted.is_err());
+                // Lowering marks the forms the cells write (`FieldRef.SetRangeBoolean#1`); `fieldref_op` takes the mark later.
+                let pinned_form = self.written_arg == Some(WrittenArg::FieldRefBoolean);
+                self.assume_typed_boolean(rec, &t, pos, converted.is_err(), pinned_form);
                 *v = converted?;
                 continue;
             }

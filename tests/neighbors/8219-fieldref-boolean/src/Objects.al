@@ -26,6 +26,8 @@ table 50100 "FRB Row"
         field(21; SixMembers; Option) { OptionMembers = A,B,C,D,E,F; }
         field(22; BlankSecond; Option) { OptionMembers = A," ",C; }
         field(23; BlankLast; Option) { OptionMembers = A,B," "; }
+        field(24; YesNo; Option) { OptionMembers = "First Member",Yes,No; }
+        field(25; Digits; Option) { OptionMembers = "1","0","2"; }
         field(15; Total; Integer) { FieldClass = FlowField; CalcFormula = count("FRB Row"); }
         field(16; Flag; Boolean) { }
         field(17; SecondKey; Integer) { }
@@ -42,6 +44,23 @@ table 50100 "FRB Row"
     {
         key(PK; Id) { Clustered = true; }
         key(Second; SecondKey) { }
+    }
+}
+
+tableextension 50100 "FRB Row Ext" extends "FRB Row"
+{
+    fields
+    {
+        field(50190; ExtInt; Integer) { }
+        field(50191; ExtGuid; Guid) { }
+    }
+}
+
+tableextension 50101 "FRB Dep Row Ext" extends "FRB Dep Row"
+{
+    fields
+    {
+        field(50190; ExtInt; Integer) { }
     }
 }
 

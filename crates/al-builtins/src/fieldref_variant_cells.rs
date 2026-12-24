@@ -205,7 +205,8 @@ pub enum WrittenArg {
     /// (`FieldRef.ValueInteger#1`).
     FieldRefValueInteger,
     /// `FieldRef.Value(X)`, `FieldRef.Value := X` or `FieldRef.Validate(X)`, `X` a local variable or by-value parameter of
-    /// static type Boolean (`FieldRef.ValueBoolean#1`, `FieldRef.ValidateBoolean#1`).
+    /// static type Boolean (`FieldRef.ValueBoolean#1`, `FieldRef.ValidateBoolean#1`); `FieldRef.SetRange(X)` or
+    /// `FieldRef.SetFilter(Text, X)` of the same or of a literal (`FieldRef.SetRangeBoolean#1`, `FieldRef.SetFilterBoolean#1`).
     FieldRefBoolean,
     /// `FieldRef.Value` or `FieldRef.Validate` of a value of static type Text, Code or Label.
     FieldRefText,

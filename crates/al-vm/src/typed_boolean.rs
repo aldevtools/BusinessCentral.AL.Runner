@@ -12,8 +12,8 @@ use al_data::TableDef;
 
 impl Session {
     /// What `FieldRef.Value := X` and `FieldRef.Validate(X)` write for a Boolean `X` that lowering saw as a typed local
-    /// (`written`), into a field of another type (`typed_boolean_into_field`, which names the pins): a Normal field outside the
-    /// primary key, of a non-temporary record of the session's company, in an en-US session, as in every cell
+    /// (`written`), into a field of another type (`typed_boolean_into_field`, which names the pins): a field
+    /// outside the primary key of a non-temporary record, in the scope of [`Self::typed_boolean_scope`], as in every cell
     /// (corpus:"LT FRC Probe"/CellBool). `FieldRef.Value(X)` is the same call as the assignment
     /// (corpus:"LT VRO Option Tests"/Write_RecordMember_TryFunction_Value), and so is `Validate := X`
     /// (corpus:"Probe Property Assign Forms"/Y36_RecordRef_Other_AssignForms). `None` for every other write: converted as
@@ -29,26 +29,42 @@ impl Session {
         if !matches!(written, Some(WrittenArg::FieldRefBoolean)) {
             return None;
         }
-        let f = &t.fields[pos];
-        let record = {
-            let r = rec.borrow();
-            !r.temporary && r.company.is_none()
-        };
-        let measured =
-            record && f.stored && f.id < 2_000_000_000 && !t.keys[0].contains(&pos) && self.global_language() == 1033;
+        let measured = !rec.borrow().temporary && !t.keys[0].contains(&pos) && self.typed_boolean_scope(rec, t, pos);
         let converted = measured.then(|| self.typed_boolean_cell(v, t, pos))??;
-        self.assume_typed_boolean(rec, t, pos, converted.is_err());
+        self.assume_typed_boolean(rec, t, pos, converted.is_err(), true);
         Some(converted)
     }
 
+    /// The field and session the cells have (corpus:"LT FRC Probe"/CellBool), for writes and filters alike: an en-US session, a
+    /// record of the session's company, and a Normal field that an ordinary table declares itself. No cell measures a field of a
+    /// table extension, a system field, a table of the platform, or a record opened for or changed to a named company.
+    pub(crate) fn typed_boolean_scope(&self, rec: &crate::records::Rec, t: &TableDef, pos: usize) -> bool {
+        let f = &t.fields[pos];
+        let table = &self.engine.program.objects[t.object as usize];
+        let own_field = || {
+            let schema = table.table.as_ref();
+            schema
+                .and_then(|s| s.fields.get(pos))
+                .is_some_and(|s| s.id == f.id && s.declared_in == Some(t.object))
+        };
+        self.global_language() == 1033
+            && rec.borrow().company.is_none()
+            && f.stored
+            && f.id < 2_000_000_000
+            && table.id.is_some_and(|id| id < 2_000_000_000)
+            && own_field()
+    }
+
     /// What the Boolean `v`, written as such, gives in the field at `pos` of `t`; `None` for another value or field type, and for
-    /// an Option field with captions, or whose member of the ordinal of `v` is missing or blank.
+    /// an Option field with captions, whose member of the ordinal of `v` is missing or blank, or with a member that is a number
+    /// (no cell has one).
     pub(crate) fn typed_boolean_cell(&self, v: &Value, t: &TableDef, pos: usize) -> Option<Result<Value, Signal>> {
         let Value::Boolean(b) = v else { return None };
         let ty = &t.fields[pos].ty;
         if let RtType::Option(members) = ty {
             let named = members.get(usize::from(*b)).is_some_and(|m| !m.trim().is_empty());
-            if !named || !self.option_without_captions(t, pos) {
+            let number = members.iter().any(|m| m.trim().parse::<i64>().is_ok());
+            if !named || number || !self.option_without_captions(t, pos) {
                 return None;
             }
         }
@@ -58,12 +74,20 @@ impl Session {
 
     /// Marks the assumption for a served call that differs from the pinned cells (corpus:"LT FRC Probe"/CellBool) in a fact:
     /// - the field is in a key;
-    /// - an Option field has other than three members, or a blank one (the cells have A,B,C);
+    /// - an Option field has other members than A,B,C;
+    /// - the value is not written as a local variable, a by-value parameter or a literal (`pinned_form` false; filters only);
     /// - the call raises (`raises`) outside the body of a TryFunction whose result is used, or while the field holds an earlier
     ///   filter or value, which a later statement can read.
-    pub(crate) fn assume_typed_boolean(&self, rec: &crate::records::Rec, t: &TableDef, pos: usize, raises: bool) {
+    pub(crate) fn assume_typed_boolean(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        pos: usize,
+        raises: bool,
+        pinned_form: bool,
+    ) {
         let option = match &t.fields[pos].ty {
-            RtType::Option(members) => members.len() != 3 || members.iter().any(|m| m.trim().is_empty()),
+            RtType::Option(members) => !members.iter().map(|m| m.as_str()).eq(["A", "B", "C"]),
             _ => false,
         };
         let earlier = || {
@@ -75,7 +99,8 @@ impl Session {
             };
             !blank || r.filters.iter().any(|f| f.field == pos)
         };
-        if option || t.keys.iter().any(|k| k.contains(&pos)) || (raises && (!self.own_used_try_alone() || earlier())) {
+        let key = t.keys.iter().any(|k| k.contains(&pos));
+        if option || !pinned_form || key || (raises && (!self.own_used_try_alone() || earlier())) {
             assume(Assumption::FieldRefTypedBooleanShapes);
         }
     }

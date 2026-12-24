@@ -5,6 +5,7 @@ codeunit 50101 "FRB Filter Tests"
 
     var
         Lib: Codeunit "FRB Lib";
+        GlobalFlag: Boolean;
 
     [Test]
     procedure Range_LiteralFalse_Big()
@@ -240,5 +241,156 @@ codeunit 50101 "FRB Filter Tests"
         FR := RR.Field(7);
         asserterror FR.SetRange(X);
         Lib.Show(Lib.LastError());
+    end;
+
+    [Test]
+    procedure Range_Global()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetRange(GlobalFlag);
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Filter_Global()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetFilter('%1', GlobalFlag);
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Range_FunctionResult()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetRange(Flag());
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Filter_FunctionResult()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetFilter('%1', Flag());
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Range_ArrayElement()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+        Flags: array[2] of Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetRange(Flags[1]);
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Filter_ArrayElement()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+        Flags: array[2] of Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetFilter('%1', Flags[1]);
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Range_Expression()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetRange(not X);
+        Lib.Want(FR.GetFilter(), '1');
+    end;
+
+    [Test]
+    procedure Filter_Expression()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetFilter('%1', not X);
+        Lib.Want(FR.GetFilter(), '1');
+    end;
+
+    [Test]
+    procedure Range_Parentheses()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetRange((X));
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Filter_Parentheses()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetFilter('%1', (X));
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    [Test]
+    procedure Filter_RecordFieldValue()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+        R: Record "FRB Row";
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.Field(3);
+        FR.SetFilter('%1', R.Flag);
+        Lib.Want(FR.GetFilter(), '0');
+    end;
+
+    local procedure Flag(): Boolean
+    begin
+        exit(false);
     end;
 }

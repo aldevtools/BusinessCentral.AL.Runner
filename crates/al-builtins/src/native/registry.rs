@@ -81,6 +81,25 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             a,
         )
     }),
+    // The same for a filter on one typed Boolean (al-vm `Session::assume_typed_boolean`).
+    ("FieldRef.SetRangeBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.SetRangeTyped#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.SetFilterBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.SetFilterTyped#1",
+            r,
+            a,
+        )
+    }),
     ("FieldRef.ValidateBoolean#1", |c, r, a| {
         with_written_arg(
             c,
