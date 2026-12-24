@@ -509,4 +509,65 @@ pageextension 77343 "NB BF Other Ext Proc Ext" extends "NB BF Other Ext Proc"
         exit(1);
     end;
 }
+
+page 77346 "NB BF Page Ext Var"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(AmountCtl; Amount) { }
+        }
+    }
+
+    var
+        Amount: Decimal;
+}
+
+page 77347 "NB BF Other Ext Var"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(G) { }
+        }
+    }
+}
+
+pageextension 77348 "NB BF Page Ext Var Ext" extends "NB BF Page Ext Var"
+{
+    var
+        Amount: Decimal;
+}
+
+pageextension 77349 "NB BF Other Ext Var Ctl" extends "NB BF Other Ext Var"
+{
+    layout
+    {
+        addlast(G)
+        {
+            field(UnitCtl; "Unit Code") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        "Unit Code": Code[10];
+}
+
+pageextension 77316 "NB BF Other Ext Var Ext" extends "NB BF Other Ext Var"
+{
+    var
+        "Unit Code": Code[10];
+}
 #pragma warning restore AL0604

@@ -44,6 +44,15 @@ impl Lowerer<'_> {
             || !self.members[t].procedures_named(name).is_empty()
     }
 
+    /// Whether a page extension of page `oi` other than `owner`, the object that declares the control, has a variable named `name`:
+    /// not measured.
+    fn other_extension_declares(&self, oi: usize, owner: usize, name: &str) -> bool {
+        let extensions = self.page_extensions.get(&oi).into_iter().flatten();
+        extensions
+            .filter(|e| **e != owner)
+            .any(|e| crate::pages::global_names(&self.ws.object_ast(*e)).contains(&name.to_lowercase()))
+    }
+
     /// Whether control `raw` of page `oi` is bound to field `p` of the source table `t` although a variable has the field's
     /// name: `Some(None)` where the pinned corpus measured it, `Some(Some(_))` where the open probe did
     /// (`page-control-bare-name-binds-field`), `None` where nothing did. `owner` is the object that declares the control.
@@ -60,6 +69,7 @@ impl Lowerer<'_> {
             || app(owner) != app(oi)
             || !self.table_types(t).is_empty()
             || self.routine_beside_field(oi, t, &field.name)
+            || self.other_extension_declares(oi, owner, &field.name)
         {
             return None;
         }
