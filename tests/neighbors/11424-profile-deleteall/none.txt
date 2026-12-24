@@ -1,1 +1,0 @@
-No runtime behavior changes: only the runTrigger field of the --profile report for DeleteAll (crates/al-vm/tests/language/profiler_ops.rs covers it).
