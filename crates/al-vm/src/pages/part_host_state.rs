@@ -384,8 +384,8 @@ impl Session {
             && binds_record
             && st.borrow().cursor != Cursor::None;
         let on_row = st.borrow().cursor != Cursor::None;
-        let part_control = literal_true_card_part || pc.reads_as_edit_whatever_its_row(binds_record, on_row)
-            || pc.fixed_link_cells();
+        let part_control =
+            literal_true_card_part || pc.reads_as_edit_whatever_its_row(binds_record, on_row) || pc.fixed_link_cells();
         let applies = part_control
             && !pc.host_has_source
             && pc.host.borrow().test_open_view()
