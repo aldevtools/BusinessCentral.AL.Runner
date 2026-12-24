@@ -432,4 +432,24 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R1');
     end;
+
+    [Test]
+    procedure Main_Document_WriteWithExtensionTrigger()
+    var
+        Row: Record "NSS Ext Row";
+        Host: TestPage "NSS Doc Ext Writes";
+        Number: Integer;
+    begin
+        Row.DeleteAll();
+        for Number := 1 to 3 do begin
+            Row."No." := Number;
+            Row.Note := 'R' + Format(Number);
+            Row.Insert();
+        end;
+        Host.OpenEdit();
+        Host.Note.SetValue('W');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
 }

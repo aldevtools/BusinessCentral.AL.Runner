@@ -499,3 +499,41 @@ page 79946 "NSS Doc Finds"
         exit(Rec.Find(Which));
     end;
 }
+
+table 79947 "NSS Ext Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Note; Text[100]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+tableextension 79948 "NSS Ext Row Ext" extends "NSS Ext Row"
+{
+    trigger OnAfterModify()
+    begin
+    end;
+}
+
+page 79949 "NSS Doc Ext Writes"
+{
+    PageType = Document;
+    SourceTable = "NSS Ext Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}

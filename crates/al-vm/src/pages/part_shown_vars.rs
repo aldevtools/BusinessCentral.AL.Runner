@@ -43,12 +43,10 @@ impl ShownVars {
 impl Session {
     /// The test client is about to make `call` on `st`.
     pub(super) fn note_shown_vars(&self, st: &St, method: PageOp, call: TestCall, control: Option<&ControlTarget>) {
-        let (mut host, part) = Self::tree_root(st);
+        let (root, part) = Self::tree_root(st);
         // A call on a part of a part is measured by no cell.
-        let nested = host.borrow().host.is_some();
-        while host.borrow().host.is_some() {
-            host = Self::tree_root(&host).0;
-        }
+        let nested = root.borrow().host.is_some();
+        let host = Self::top_host(st);
         let m = method.method();
         match call {
             _ if nested => Self::forget_shown_vars(&host, true),
@@ -115,22 +113,19 @@ impl Session {
         }
     }
 
-    /// The test client's call ended with an error: nothing shows what a part held at its last refresh.
-    pub(super) fn shown_vars_after_error(&self, st: &St) {
-        let mut host = Self::tree_root(st).0;
-        while host.borrow().host.is_some() {
-            host = Self::tree_root(&host).0;
-        }
-        Self::forget_shown_vars(&host, true);
+    /// The test client's call ended with an error, or page `st` ran `CurrPage.SaveRecord`: no cell shows what a part held
+    /// at its last refresh after either.
+    pub(super) fn shown_vars_unmeasured(&self, st: &St) {
+        Self::forget_shown_vars(&Self::top_host(st), true);
     }
 
-    /// Page `st` ran `CurrPage.SaveRecord`, which no cell measures.
-    pub(super) fn shown_vars_after_save_record(&self, st: &St) {
+    /// The page the test client holds, above the parts `st` sits in.
+    fn top_host(st: &St) -> St {
         let mut host = Self::tree_root(st).0;
         while host.borrow().host.is_some() {
             host = Self::tree_root(&host).0;
         }
-        Self::forget_shown_vars(&host, true);
+        host
     }
 
     /// A move the cells make on a host of this page type in this mode.
@@ -189,10 +184,12 @@ impl Session {
         let plain_table = page_table(&engine.program, object).is_some_and(|t| {
             let table = &engine.program.objects[t];
             !table.routines.iter().any(|r| r.is_trigger)
+                && (table.table.iter().flat_map(|d| &d.extensions))
+                    .all(|&e| !engine.program.objects[e].routines.iter().any(|r| r.is_trigger))
                 && !engine.events.any_subscriber_of(t)
-                && (table.table.as_ref())
-                    .and_then(|d| d.fields.get(pos))
-                    .is_some_and(|f| f.on_validate.is_none() && f.ext_before_validate.is_empty())
+                && (table.table.as_ref()).and_then(|d| d.fields.get(pos)).is_some_and(|f| {
+                    f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
+                })
         });
         engine.object_facts[object].page_type_lower() == "document"
             && c.trigger("onvalidate").is_none()

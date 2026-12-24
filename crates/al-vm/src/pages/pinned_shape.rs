@@ -563,7 +563,7 @@ impl Session {
         drop(r);
         match result {
             Ok(_) => self.shown_vars_refreshed(st, method),
-            Err(_) => self.shown_vars_after_error(st),
+            Err(_) => self.shown_vars_unmeasured(st),
         }
     }
 
