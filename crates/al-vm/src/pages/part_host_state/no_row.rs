@@ -299,11 +299,13 @@ impl Session {
         Ok(!table.keys[0].contains(&pos) && !Self::same_key(&blank, &self.row_key(&rec)?))
     }
 
-    /// Whether a value typed after the key on part `st` leaves the line unsaved: its insert failed (`EL_0KnQ_X`). Any other new line
-    /// is stored at that second control, also the one `New()` started (`RL_03Q6_E`).
+    /// Whether a value typed after the key on part `st` leaves the line unsaved: its insert failed (`EL_0KnQ_X`), or
+    /// `held_lines.rs` says the line waits for a step.
     pub(in crate::pages) fn new_line_without_link_waits(&self, st: &St) -> bool {
         let s = st.borrow();
-        s.draft && s.refused && self.link_not_applied(st)
+        s.draft
+            && (s.refused || s.held_lines.as_ref().is_some_and(HeldLines::waits_for_a_step))
+            && self.link_not_applied(st)
     }
 
     /// Whether the client reads a typed line of part `st` again: OnAfterGetCurrRecord runs on the page, its own (also an empty

@@ -33,8 +33,10 @@ enum Reached {
     Read,
     /// The client read it: a blank line below the first one.
     Below,
-    /// `New()` started it, or `Last()` read it after CurrPage.Update (see `last`).
+    /// `New()` started it.
     Started,
+    /// `Last()` read it as a blank line after CurrPage.Update (see `last`).
+    LastAfterUpdate,
     /// GoToKey found no line and read it in the place of the typed line the test stood on, which is gone.
     Replaces,
 }
@@ -99,6 +101,13 @@ impl<R> HeldLines<R> {
         self.reached == Reached::Read && !self.updated
     }
 
+    /// Whether a line that has its key waits for the next step also when the test types a field outside the key on it
+    /// (`KL_UpdKyLastKzSet`, `T_KL_KyKeyM1KzSet`). Any other line, also the one `New()` started, is stored at that second
+    /// control (`RL_03Q6_E`).
+    pub(in crate::pages) fn waits_for_a_step(&self) -> bool {
+        matches!(self.reached, Reached::Replaces | Reached::LastAfterUpdate)
+    }
+
     /// Whether the test stands on the first line.
     pub(in crate::pages) fn on_first_line(&self) -> bool {
         self.at == 0
@@ -149,7 +158,7 @@ impl<R> HeldLines<R> {
             self.lines.retain(|line| !line.is_typed());
         }
         // After CurrPage.Update such a line is not stored at once (`KL_UpdKyLastKzSet`).
-        let reached = if self.updated { Reached::Started } else { Reached::Read };
+        let reached = if self.updated { Reached::LastAfterUpdate } else { Reached::Read };
         self.land(shown.unwrap_or(0), reached);
         Moved::new(shown.is_some(), runs)
     }
