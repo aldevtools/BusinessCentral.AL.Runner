@@ -188,7 +188,10 @@ fn evaluate_into_a_contained_array_with_one_name_stays_clean() {
 
 #[test]
 fn evaluate_into_a_contained_array_with_two_names_is_flagged() {
-    assert_eq!(run("EvaluateIntoAContainedArrayWithTwoNames"), (r#"[1][1]{"a":[]}"#.into(), true));
+    assert_eq!(
+        run("EvaluateIntoAContainedArrayWithTwoNames"),
+        (r#"[1][1]{"a":[]}"#.into(), true)
+    );
 }
 
 /// corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime; corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken.

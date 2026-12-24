@@ -690,9 +690,9 @@ impl<'a> Compiler<'a> {
                     receiver_arg,
                     // Without a receiver (`Evaluate`), the object a native changes is a `var`
                     // argument, which is always a place.
-                    receiver_place: receiver.as_deref().is_none_or(|a| {
-                        matches!(a, ir::Arg::Ref(_) | ir::Arg::Value(ir::Expr::Load(_)))
-                    }),
+                    receiver_place: receiver
+                        .as_deref()
+                        .is_none_or(|a| matches!(a, ir::Arg::Ref(_) | ir::Arg::Value(ir::Expr::Load(_)))),
                     single_write,
                     arg_regs: regs,
                     args: kept,
