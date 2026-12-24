@@ -2471,6 +2471,1030 @@ page 79773 "NB FOA Key Control"
     end;
 }
 
+page 79774 "NB FOA 79774 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(Rec.FindSet());
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79775 "NB FOA 79774 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79774 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79776 "NB FOA 79776 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(true);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79777 "NB FOA 79776 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79776 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79778 "NB FOA 79778 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        if Which = '=>' then begin
+            Rec.Find(Which);
+            exit(false);
+        end;
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79779 "NB FOA 79778 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79778 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79780 "NB FOA 79780 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        if Which = '=>' then begin
+            if Flag then
+                exit(true);
+            if Flag then
+                exit(false);
+            exit(Rec.FindSet());
+        end;
+        exit(Rec.FindLast());
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79781 "NB FOA 79780 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79780 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79782 "NB FOA 79782 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
+page 79783 "NB FOA 79782 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79782 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79784 "NB FOA 79784 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Format(Rec.KeyLines)) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
+page 79785 "NB FOA 79784 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79784 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79786 "NB FOA 79786 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Format(Rec.Name)) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79787 "NB FOA 79786 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79786 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79788 "NB FOA 79788 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.KeyLines := 7;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
+page 79789 "NB FOA 79788 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79788 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79791 "NB FOA 79791 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; Visible = true; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
+page 79792 "NB FOA 79791 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79791 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79793 "NB FOA 79793 Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(Rec.FindSet());
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
+page 79794 "NB FOA 79793 Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA 79793 Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79795 "NB FOA 79795 List"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Format(Rec.KeyLines)) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
+page 79796 "NB FOA 79796 List"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Rec.FindFirst();
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+        Flag: Boolean;
+    begin
+        Log.Add(Which);
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
+page 79797 "NB FOA Stored SetFalse"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then begin
+            Rec.FindSet();
+            exit(false);
+        end;
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79798 "NB FOA SysId Control"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(IdCtl; Rec.SystemId) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(true);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79799 "NB FOA Other Next True"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        if Steps = 0 then
+            exit(0);
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79748 "NB FOA Later Card"
+{
+    PageType = CardPart;
+    SourceTable = "NB FOA Later Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(NoCtl; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+    end;
+}
+page 79749 "NB FOA Card Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA Last Part") { ApplicationArea = All; }
+            part(Later; "NB FOA Later Card") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
 codeunit 79790 "NB FOA Tests"
 {
     Subtype = Test;
@@ -2719,13 +3743,13 @@ codeunit 79790 "NB FOA Tests"
     end;
 
     [Test]
-    procedure SystemIdPart_False_KeepsMain()
+    procedure SystemIdPart_False_Served()
     var
         P: TestPage "NB FOA Host";
     begin
         Initialize();
         P.OpenView();
-        Check('=><;R:R1;R:R2;R:R3;R:R1;', 'R1', P.Lines.NoCtl.Value());
+        Check('=>;=><;R:R1;R:R2;R:R3;R:R1;', 'R1', P.Lines.NoCtl.Value());
         P.Close();
     end;
 
@@ -3086,16 +4110,210 @@ codeunit 79790 "NB FOA Tests"
     end;
 
     [Test]
-    procedure KeyCountControl_True_KeepsMain()
+    procedure KeyCountControl_True_Served()
     var
         P: TestPage "NB FOA Key Control";
     begin
         Initialize();
         CountFirstRow();
         P.OpenView();
-        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        CheckFirst('=>;', 'R1', P.NoCtl.Value());
         if StrPos(Log.Dump(), 'R:R1=0') <> 0 then
             Error('log %1', Log.Dump());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SysIdPart_FindSet_Served()
+    var
+        P: TestPage "NB FOA 79774 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=>;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SysIdPart_TrueNoFind_KeepsMain()
+    var
+        P: TestPage "NB FOA 79776 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SysIdPart_FindThenFalse_KeepsMain()
+    var
+        P: TestPage "NB FOA 79778 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SysIdPart_UnmeasuredPathAndMove_KeepsMain()
+    var
+        P: TestPage "NB FOA 79780 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyPartFieldControl_Plain_Served()
+    var
+        P: TestPage "NB FOA 79782 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=>;', 'R1', P.Lines.NoCtl.Value());
+        if StrPos(Log.Dump(), 'R:R1=0') <> 0 then
+            Error('log %1', Log.Dump());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyPartFormatControl_Plain_Served()
+    var
+        P: TestPage "NB FOA 79784 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=>;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyPartOtherExpression_Plain_KeepsMain()
+    var
+        P: TestPage "NB FOA 79786 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyPartFieldControl_Assigned_KeepsMain()
+    var
+        P: TestPage "NB FOA 79788 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyPartVisibleControl_Plain_KeepsMain()
+    var
+        P: TestPage "NB FOA 79791 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyPartFieldControl_FindSet_KeepsMain()
+    var
+        P: TestPage "NB FOA 79793 Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyListFormatControl_True_Served()
+    var
+        P: TestPage "NB FOA 79795 List";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=>;', 'R1', P.NoCtl.Value());
+        if StrPos(Log.Dump(), 'R:R1=0') = 0 then
+            Error('log %1', Log.Dump());
+        P.Close();
+    end;
+
+    [Test]
+    procedure DbKeyListFieldControl_True_KeepsMain()
+    var
+        P: TestPage "NB FOA 79796 List";
+        Row: Record "NB FOA Row";
+    begin
+        Initialize();
+        Log.InsertRows(Row);
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure StoredList_FindSetThenFalse_KeepsMain()
+    var
+        P: TestPage "NB FOA Stored SetFalse";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SysIdControl_True_KeepsMain()
+    var
+        P: TestPage "NB FOA SysId Control";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure OtherNextBody_True_KeepsMain()
+    var
+        P: TestPage "NB FOA Other Next True";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure LastPart_LaterCardPart_KeepsMain()
+    var
+        P: TestPage "NB FOA Card Part Host";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.Lines.NoCtl.Value());
         P.Close();
     end;
 }

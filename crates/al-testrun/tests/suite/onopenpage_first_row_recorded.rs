@@ -427,7 +427,7 @@ codeunit 72910 "FR Control Tests"
         Log.Clear();
         P.OpenView();
         P.Close();
-        if StrPos(Log.Dump(), 'R1=0') <> 0 then
+        if StrPos(Log.Dump(), 'R1=0') = 0 then
             Error('log %1', Log.Dump());
     end;
 }
@@ -487,11 +487,11 @@ fn a_changed_count_records_what_measured_it() {
     );
 }
 
-/// No cell of 2630 binds a control to the changed count: a body that answers true with no find keeps `=><` there.
+/// A count a control shows with true and no find at `=>`: only corpus PR 2666 measures it.
 #[test]
-fn a_count_a_control_shows_keeps_the_old_ask() {
+fn a_count_a_control_shows_records_the_other_answers() {
     assert_eq!(
         recorded(&["ControlShowsTheCount", "ExpressionShowsTheCount"]),
-        [(true, false, false), (true, false, false)]
+        [(true, true, true), (true, true, true)]
     );
 }

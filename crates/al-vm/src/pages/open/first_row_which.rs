@@ -11,9 +11,10 @@
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
 //! `first_find_body.rs`); every other code keeps `=><`. When that `=>` answers false, OnFindRecord is asked again with `=><`
-//! with Rec as before the first ask (`find_at_open`; corpus PRs 2249, 2505, 2567 and 2630, al-runner issue 11156,
+//! with Rec as before the first ask (`find_at_open`; corpus PRs 2249, 2505, 2567, 2630 and 2666, al-runner issue 11156,
 //! `onopenpage-first-row-other-answers`). Entry points: `Session::onopenpage_row_asks_forward`, `Session::find_at_open`.
 
+use super::first_find_body::{Answer, Reads};
 use super::*;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::RtType;
@@ -29,7 +30,8 @@ pub(crate) struct FirstRowLanding {
     pub(crate) off_first: bool,
     /// The count FlowField Rec held calculated or assigned as the page opened: the client's read of the first row again
     /// shows it blank (corpus PR 2630 OpenFirstRowSecondAsk.al:2110 List_CalcKey_True_OneAskShowsFirstRow, :2398
-    /// List_SetAlt_FalseThenGetNone_AsksAgainShowsFirstRow; SystemId and the Date Filter stay).
+    /// List_SetAlt_FalseThenGetNone_AsksAgainShowsFirstRow; SystemId and the Date Filter stay). None where a repeater field
+    /// control shows the count (`CountControl::Field`).
     pub(crate) blank_on_read_again: Option<usize>,
 }
 
@@ -44,8 +46,31 @@ pub(in crate::pages) enum Forward {
         lands_last: bool,
         second_moves: bool,
         changed_count: Option<usize>,
+        /// A count a repeater field control holds: a find of the open's OnFindRecord reads the row with it calculated.
+        find_calculates: Option<usize>,
     },
 }
+
+/// Every outcome of `=>` and of `=><`, in the reading's order, of the OnFindRecord that corpus PR 2630
+/// OpenFirstRowSecondAsk.al runs on a lone ListPart (:273 `Answer`, all its modes in one body; the `Part_*` cells).
+const CELLS_BODY_FIRST: [(Answer, Reads); 9] = [
+    (Answer::Unknown, Reads::NONE),
+    (Answer::False, Reads::NONE),
+    (Answer::False, Reads::WHICH),
+    (Answer::False, Reads::FIND_LAST),
+    (Answer::Found, Reads::WHICH),
+    (Answer::Found, Reads::FIND_LAST),
+    (Answer::Found, Reads::FIND_PLUS),
+    (Answer::Found, Reads::FIND_SET),
+    (Answer::True, Reads::NONE),
+];
+const CELLS_BODY_SECOND: [(Answer, Reads); 5] = [
+    (Answer::False, Reads::NONE),
+    (Answer::Found, Reads::WHICH),
+    (Answer::Found, Reads::FIND_LAST),
+    (Answer::True, Reads::NONE),
+    (Answer::True, Reads::GET),
+];
 
 /// Rec's buffer against its stored row, in a measured shape (`rec_holds_its_stored_row`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,6 +89,26 @@ struct Served {
     lands_last: bool,
     /// The second ask may move Rec off the first row (`Forward::OnTheFirstRow`).
     second_moves: bool,
+    /// Every path of `=>` answers the result of a find with the Which.
+    plain_find: bool,
+    /// Every path of `=>` answers true with no find.
+    true_without_find: bool,
+    /// Every path of both asks is one of the answers measured on a lone ListPart over a changed buffer
+    /// (`first_find_measured`).
+    measured_on_a_changed_part: bool,
+}
+
+/// The controls of a page that may show a changed count (corpus PR 2666 OpenFirstRowSingleAnswer.al, the `*_FieldCtl_*`
+/// and `*_ExprCtl_*` cells).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CountControl {
+    None,
+    /// `field(..; Rec.<count>)` in the repeater: the row read again holds the count (:1304; no blank).
+    Field,
+    /// `field(..; Format(Rec.<count>))` in the repeater: blank as without a control (:1381).
+    Format,
+    /// Any other expression control, or one written another way: no cell.
+    Other,
 }
 
 /// OnNextRecord as the cells write it (2505 OpenFirstRowAnswers.al:297-:302, 2567 OpenFirstRowCombos.al:293-:298), directly
@@ -134,6 +179,7 @@ impl Session {
             lands_last,
             second_moves,
             changed_count,
+            find_calculates,
         } = forward
         else {
             return Ok(self.nav_find(st, which)?.then(FirstRowLanding::default));
@@ -144,7 +190,16 @@ impl Session {
         };
         let rec = self.page_rec(st);
         let before = rec.borrow().clone();
-        if self.nav_find(st, which)? {
+        // Corpus PR 2666 OpenFirstRowSingleAnswer.al:1304 `Part_*_FieldCtl_Plain`: `Rec.Find(Which)` leaves the row's own
+        // count on Rec. Only for this ask.
+        if let Some(field) = find_calculates {
+            rec.borrow_mut().auto_calc.push(field);
+        }
+        let found = self.nav_find(st, which);
+        if find_calculates.is_some() {
+            rec.borrow_mut().auto_calc.clone_from(&before.auto_calc);
+        }
+        if found? {
             return Ok(Some(landing(lands_last)));
         }
         *rec.borrow_mut() = before;
@@ -259,53 +314,73 @@ impl Session {
             mut uses_other,
             lands_last,
             second_moves,
+            plain_find,
+            true_without_find,
+            measured_on_a_changed_part,
         }) = self.first_find_measured(st, held, other)
         else {
             return Ok(None);
         };
-        // On a part, a changed field other than the count over the key is measured only for a body that can answer false to
-        // `=>` and move Rec off the first row then (2630 :2446-:2530 and :2578-:2614, `Part_SysId_*`, `Part_SetAlt_*`,
-        // `Part_CalcAlt_*`, `Part_DateFilter_*`); a count over the key also for the other answers (:2170-:2242,
-        // `Part_CalcKey_*`).
-        if lone_part && matches!(held, Held::Field(_, kind) if kind != Changed::CountOverKey) && !second_moves {
-            return Ok(None);
-        }
-        // No cell binds a control to a changed count. A body that answers without a plain find keeps main's ask there; a
-        // plain find is served and reads the row again with the value.
         let changed_count = match held {
             Held::Field(i, Changed::CountOverKey | Changed::AssignedCountOverKey | Changed::CountOutsideKey) => Some(i),
             _ => None,
         };
-        let count_is_bound = changed_count.is_some_and(|i| {
-            page_of(&self.engine(), st).controls.iter().any(|c| match c.binding {
-                al_ir::Binding::Field(f) => f == i,
-                // An expression may read the count.
-                al_ir::Binding::Expr(_) => true,
-                _ => false,
-            })
-        });
-        if count_is_bound && uses_other {
+        // Next to other parts, the cells of the other answers have one kind of later part.
+        if uses_other && !self.later_parts_as_the_other_answers_cells(st) {
             return Ok(None);
+        }
+        // A control that may show the changed field, whatever its kind: cells have one only over a calculated count.
+        let control = match held {
+            Held::Field(i, _) => self.count_control(st, i),
+            Held::Exactly => CountControl::None,
+        };
+        // What this PR's answers ask `=>` that main does not: more than the plain ones, and any changed buffer on a part.
+        let new_here = uses_other || (lone_part && held != Held::Exactly);
+        if new_here && control != CountControl::None {
+            // With a control on the changed field, only its cells (corpus PR 2666): a calculated count, the only ListPart
+            // with a plain find, or a temporary List with true and no find.
+            let calculated = match held {
+                Held::Field(_, Changed::CountOverKey) => true,
+                Held::Field(i, Changed::CountOutsideKey) => !self.count_is_assigned(&rec, i),
+                _ => false,
+            };
+            let a_cell = (lone_part && plain_find) || (list_open_view && rec.borrow().temporary && true_without_find);
+            if !(matches!(control, CountControl::Field | CountControl::Format) && calculated && a_cell) {
+                return Ok(None);
+            }
+        } else if lone_part {
+            // On a part, a changed field other than the count over the key is measured only for some answers.
+            let measured = match held {
+                Held::Exactly | Held::Field(_, Changed::CountOverKey) => true,
+                Held::Field(_, Changed::SystemId | Changed::CountOutsideKey | Changed::DateFilter) => {
+                    measured_on_a_changed_part
+                }
+                Held::Field(_, Changed::AssignedCountOverKey | Changed::Blob) => false,
+            };
+            if !measured {
+                return Ok(None);
+            }
         }
         // No pin of the first-row rule has a part with a changed field: the recorded evidence is the other-answers cells.
         uses_other |= lone_part && held != Held::Exactly;
-        // A true answer off the first row steps back over the view as it opens, through OnNextRecord: only the cells' body
-        // there, and a view the runner's read serves so; else main's `=><` (no new refusal).
-        if (lands_last || second_moves)
-            && !(self.next_record_as_the_cells(st) && self.open_read_from_the_last_row_served(&rec)?)
+        // Every cell of the other answers has OnNextRecord written as below. A true answer off the first row steps back over
+        // the view as it opens: only a view the runner's read serves so. Else main's `=><` (no new refusal).
+        if (uses_other && !self.next_record_as_the_cells(st))
+            || ((lands_last || second_moves) && !self.open_read_from_the_last_row_served(&rec)?)
         {
             return Ok(None);
         }
         // Not pinned yet: corpus PRs 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
         if uses_other {
-            // Not pinned yet: corpus PRs 2249, 2505, 2567 and 2630 (`onopenpage-first-row-other-answers`).
+            // Not pinned yet: corpus PRs 2249, 2505, 2567, 2630 and 2666 (`onopenpage-first-row-other-answers`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
         }
         Ok(Some(Forward::OnTheFirstRow {
             lands_last,
             second_moves,
-            changed_count: changed_count.filter(|_| !count_is_bound),
+            changed_count: changed_count.filter(|_| matches!(control, CountControl::None | CountControl::Format)),
+            find_calculates: changed_count.filter(|_| new_here && control == CountControl::Field),
         }))
     }
 
@@ -350,6 +425,38 @@ impl Session {
             .is_some_and(|p| p.controls.iter().filter(|c| c.kind == al_ir::ControlKind::Part).count() == 1)
     }
 
+    /// Whether every other part of the host of `st` is the later part the other answers' cells have: a temporary ListPart
+    /// with a repeater whose OnOpenPage inserts its own row (corpus PR 2567 OpenFirstRowCombos.al:1838-:1862 and corpus PR
+    /// 2630 OpenFirstRowSecondAsk.al:1762-:1858, the `TwoParts_*` cells). True for a page that is no part.
+    fn later_parts_as_the_other_answers_cells(&self, st: &St) -> bool {
+        let Some((host, control)) = st.borrow().host.clone() else {
+            return true;
+        };
+        let (Some(host), Some(table)) = (host.upgrade(), self.object_source_table(st.borrow().object as usize)) else {
+            return false;
+        };
+        let object = host.borrow().object as usize;
+        let others: Vec<Option<usize>> = {
+            let engine = self.engine();
+            let Some(page) = engine.program.objects[object].page.as_ref() else {
+                return false;
+            };
+            page.controls
+                .iter()
+                .enumerate()
+                .filter(|(i, c)| *i != control && c.kind == al_ir::ControlKind::Part)
+                .map(|(_, c)| c.part_page)
+                .collect()
+        };
+        let first = FirstPart {
+            temporary: self.page_rec(st).borrow().temporary,
+            table,
+        };
+        others
+            .into_iter()
+            .all(|p| p.and_then(|p| self.later_part(p, first)) == Some(LaterPart::List(Body::Plain)))
+    }
+
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
     /// with Rec's buffer `held`; `uses_other` when that takes more than the plain ones. Plain, measured by every cell of the
     /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,
@@ -368,16 +475,21 @@ impl Session {
     /// the only part (`*_SysId_*`, `*_SetAlt_*`, `*_CalcAlt_*`, `*_DateFilter_*`, `*_CalcKey_*`, also a Get of no row). A
     /// database List's changed state has no such cell: there the second ask is a find with the Which.
     ///
-    /// An assigned count over the key has no 2630 cell (its header), so it keeps to 2249's answers, as a database List's
-    /// changed buffer does.
+    /// An assigned count over the key has no 2630 or 2666 cell (their headers), so it keeps to 2249's answers, as a
+    /// database List's changed buffer does.
     ///
-    /// Next to a later part every mode is measured (2567 :1838-:1862; 2630 :1762-:1858). A changed buffer on a database
+    /// On a lone ListPart the other changed states are measured for single answers (2666 OpenFirstRowSingleAnswer.al
+    /// :894-:1262, `Part_*_SetTrue`, `_LastTrue`, `_FalseFind`, `_NoneTrue`) and for 2630's one body with every mode
+    /// (`CELLS_BODY_FIRST`).
+    ///
+    /// Next to the one kind of later part (`later_parts_as_the_other_answers_cells`) every mode is measured (2567
+    /// :1838-:1862; 2630 :1762-:1858). A changed buffer on a database
     /// List is measured for fewer answers: false, `FindLast`, then a find with the Which (2249; one answer alone, 2630
     /// :1914-:1936).
     ///
     /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
     fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
-        use super::first_find_body::{Answer, Outcome, Reads, first_find_outcomes};
+        use super::first_find_body::{Outcome, first_find_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
         let routine = page_of(&engine, st)
@@ -395,8 +507,23 @@ impl Session {
         let found_which = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::WHICH);
         let no_find_false = |o: &Outcome| (o.answer, o.reads) == (Answer::False, Reads::NONE);
         let found_last = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::FIND_LAST);
+        let true_no_find = |o: &Outcome| (o.answer, o.reads) == (Answer::True, Reads::NONE);
+        let answers = |r: &[Outcome]| r.iter().map(|o| (o.answer, o.reads)).collect::<Vec<_>>();
         let read = |ask| first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok();
         let mut reading = read("=>")?;
+        // A lone ListPart over an assigned SystemId, a count outside the key or a Date Filter is measured for these single
+        // answers: `=>` a `FindSet` or `FindLast` that answers (corpus PR 2666 `Part_*_SetTrue`, `Part_*_LastTrue`), or
+        // false with no find and then a find with the Which, true with no find (`Part_*_FalseFind`, `Part_*_NoneTrue`), a
+        // `FindLast` or a `Get` (corpus PR 2630 `Part_*_FalseThen*`); and for the whole body of 2630's cells, whose every
+        // mode is a path of its two readings.
+        let cells_body_first = answers(&reading.outcomes) == CELLS_BODY_FIRST;
+        let mut of_the_cells_body = false;
+        let mut measured_on_a_changed_part = reading.outcomes.iter().all(|o| {
+            matches!(
+                (o.answer, o.reads),
+                (Answer::Found, Reads::FIND_SET | Reads::FIND_LAST) | (Answer::False, Reads::NONE)
+            )
+        });
         let mut second_moves = false;
         if reading
             .outcomes
@@ -405,13 +532,19 @@ impl Session {
         {
             let second = read("=><")?;
             let moves = |o: &Outcome| found_last(o) || (o.answer, o.reads) == (Answer::True, Reads::GET);
-            let measured = second.outcomes.iter().all(|o| {
-                which(o) || no_find_false(o) || moves(o) || (o.answer, o.reads) == (Answer::True, Reads::NONE)
-            });
+            let measured = second
+                .outcomes
+                .iter()
+                .all(|o| which(o) || no_find_false(o) || moves(o) || true_no_find(o));
             if !measured || (of_2249_only && !second.outcomes.iter().all(found_which)) {
                 return None;
             }
             second_moves = second.outcomes.iter().any(moves);
+            of_the_cells_body = cells_body_first && answers(&second.outcomes) == CELLS_BODY_SECOND;
+            measured_on_a_changed_part &= second
+                .outcomes
+                .iter()
+                .all(|o| found_which(o) || moves(o) || true_no_find(o));
             reading.then(second);
         }
         // A write in one ask can reach an `Error` in the next.
@@ -431,6 +564,14 @@ impl Session {
             }
         }
         let outcomes = &reading.outcomes;
+        // False after a `FindSet` or a `Find('+')` is measured only over a count over the key (corpus PR 2666
+        // `*_KeyCount_SetFalse`, `*_KeyCount_PlusFalse`); an answer the reading does not know may be false.
+        let false_after_a_set_or_plus = |o: &Outcome| {
+            matches!(o.answer, Answer::False | Answer::Unknown) && matches!(o.reads, Reads::FIND_SET | Reads::FIND_PLUS)
+        };
+        if !matches!(held, Held::Field(_, Changed::CountOverKey)) && outcomes.iter().any(false_after_a_set_or_plus) {
+            return None;
+        }
         let of_2249 = |o: &Outcome| which(o) || no_find_false(o) || found_last(o);
         if uses_other && of_2249_only && !outcomes.iter().all(of_2249) {
             return None;
@@ -442,7 +583,45 @@ impl Session {
             uses_other: uses_other || second_moves,
             lands_last,
             second_moves,
+            plain_find: outcomes.iter().all(found_which),
+            true_without_find: outcomes.iter().all(true_no_find),
+            measured_on_a_changed_part: measured_on_a_changed_part || of_the_cells_body,
         })
+    }
+
+    /// The controls of `st` that may show the changed field `field`: every one bound to it, and every expression control,
+    /// which may read it.
+    fn count_control(&self, st: &St, field: usize) -> CountControl {
+        use crate::pages::pinned_body::routine_text;
+        let object = st.borrow().object as usize;
+        let table = self.object_source_table(object);
+        let engine = self.engine();
+        let program = &engine.program;
+        let page = page_of(&engine, st);
+        let format = table
+            .and_then(|t| program.objects[t].table.as_ref())
+            .and_then(|t| t.fields.get(field))
+            .map(|f| format!("begin exit(Format(Rec.\"{}\")); end", f.name));
+        let mut found = CountControl::None;
+        for c in &page.controls {
+            let kind = match c.binding {
+                al_ir::Binding::Field(f) if f == field => CountControl::Field,
+                al_ir::Binding::Expr(r) if routine_text(program, object, r, &mut Vec::new()) == format => {
+                    CountControl::Format
+                }
+                al_ir::Binding::Expr(_) => CountControl::Other,
+                _ => continue,
+            };
+            let in_repeater = c
+                .parent
+                .is_some_and(|p| page.controls[p].kind == al_ir::ControlKind::Repeater);
+            found = if plain_control(c) && in_repeater && (found == CountControl::None || found == kind) {
+                kind
+            } else {
+                CountControl::Other
+            };
+        }
+        found
     }
 
     /// Whether OnNextRecord of `st` reads as the cells' (`NEXT_DIRECT`, or `NEXT_LOGGED` with its two procedures, which

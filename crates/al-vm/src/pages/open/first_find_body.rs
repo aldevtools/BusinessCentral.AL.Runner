@@ -335,11 +335,7 @@ impl Reader<'_> {
     }
 
     /// The outcomes of the routine of `f`, entered on `path`.
-    fn routine(&mut self, f: &Frame, mut path: Path) -> Read<Vec<Outcome>> {
-        // A Boolean parameter holds what the caller handed: not known.
-        for l in (0..f.routine.params).filter(|&l| f.boolean(l)) {
-            path.set(l, Answer::Unknown);
-        }
+    fn routine(&mut self, f: &Frame, path: Path) -> Read<Vec<Outcome>> {
         let mut done = Vec::new();
         let left = self.stmts(f, f.routine.body.stmts(), vec![path], &mut done)?;
         for p in left {
@@ -708,7 +704,9 @@ impl Reader<'_> {
     }
 
     /// A call of a procedure: no event, no try call, not on Rec; Rec only by `var`, the Which only by value. The callee is
-    /// read with what it was handed; a local the caller handed by `var` no longer holds a find.
+    /// read with what it was handed, a Boolean by value too (the cells' `Answered(Rec, Which, false)`, corpus PR 2666
+    /// OpenFirstRowSingleAnswer.al); a local the caller handed by `var` no longer holds a find, and a Boolean `var`
+    /// parameter is not known.
     fn call(
         &mut self,
         f: &Frame,
@@ -739,6 +737,15 @@ impl Reader<'_> {
             }
             paths = self.effects(f, i, paths)?;
         }
+        // Each path with what it hands the callee's Boolean parameters by value.
+        let mut entries: Vec<(Path, Vec<(usize, Answer)>)> = paths.into_iter().map(|p| (p, Vec::new())).collect();
+        let by_value = |i: usize| {
+            callee
+                .locals
+                .get(i)
+                .is_some_and(|s| s.ty == al_builtins::value::RtType::Boolean)
+                && callee.by_var.get(i) != Some(&true)
+        };
         let mut rec_locals = Vec::new();
         let mut which_locals = Vec::new();
         for (i, a) in args.iter().enumerate() {
@@ -748,7 +755,22 @@ impl Reader<'_> {
                 ir::Arg::Value(e) if matches!(bare(e), ir::Expr::Load(place) if f.is_which(place)) => {
                     which_locals.push(i);
                 }
-                _ => paths = self.operand(f, a, paths)?,
+                _ => {
+                    let mut next = Vec::new();
+                    for (p, handed) in entries {
+                        match a {
+                            ir::Arg::Value(e) if by_value(i) => {
+                                for (answer, p) in self.value(f, e, p)? {
+                                    let mut handed = handed.clone();
+                                    handed.push((i, answer));
+                                    next.push((p, handed));
+                                }
+                            }
+                            _ => next.extend(self.operand(f, a, vec![p])?.into_iter().map(|p| (p, handed.clone()))),
+                        }
+                    }
+                    entries = next;
+                }
             }
         }
         let frame = Frame {
@@ -759,8 +781,15 @@ impl Reader<'_> {
         };
         self.stack.push((object, routine));
         let mut out = Vec::new();
-        for p in paths {
-            let outcomes = self.routine(&frame, p.entering());
+        for (p, handed) in entries {
+            let mut entering = p.entering();
+            for l in (0..frame.routine.params).filter(|&l| frame.boolean(l)) {
+                entering.set(l, Answer::Unknown);
+            }
+            for (l, answer) in handed {
+                entering.set(l, answer);
+            }
+            let outcomes = self.routine(&frame, entering);
             let outcomes = match outcomes {
                 Ok(o) => o,
                 Err(e) => {
