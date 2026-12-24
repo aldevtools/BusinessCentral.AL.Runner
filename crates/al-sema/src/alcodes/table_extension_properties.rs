@@ -133,7 +133,8 @@ pub(super) fn is_decided_al0246(text: &str) -> bool {
 /// Whether the `modify` of table extension `oi` around property `p` names a field that it can change: no other `modify` of
 /// `oi` names it, and the table `base` or an extension of `base` declares it, neither Removed nor Moved, where `oi` sees it: in
 /// an app that BC lets its app see ([`Workspace::sees_on_bc`]; 5422, 5429, 5442 and 5444, not 5430 and 5443), in its own app by
-/// an extension with an id not above its own. A live declaration beside a Moved one is the field (5445). Whether an app is seen
+/// an extension with an id not above its own. A live declaration beside a Moved one is the field (5445). Beside a
+/// Removed one the compilers give AL0155 for the second name, so that pair is in no app that compiles. Whether an app is seen
 /// is asked last, of a declaration that decides the answer: the question may record a use of an implied dependency.
 fn modifies_a_field(ws: &Workspace, oi: usize, base: usize, p: &ast::Property) -> bool {
     let modify = p.syntax().ancestors().find_map(ast::Section::cast);
