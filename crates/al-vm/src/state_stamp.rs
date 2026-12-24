@@ -479,6 +479,11 @@ impl Session {
                 let empty = |l: &LibraryValue| matches!(l, LibraryValue::Empty);
                 !made && empty(&x) && empty(&y) && Rc::strong_count(a) == 2
             }
+            // A TestPage never opened that no other variable holds: what a declared one is (corpus:CrmTableTriggers.al:126-139).
+            // Two holders: the global and the clone read here. It has no fingerprint.
+            (Value::TestPage(page), Value::TestPage(_)) => {
+                !made && crate::pages::state::never_opened_with(page, 2).is_some()
+            }
             // An array without a fingerprint compares element by element; never one of codeunits, whose
             // declared form is the codeunit global's alone (`left_stamp`).
             (Value::Array(a), Value::Array(b))
@@ -842,6 +847,10 @@ report 50103 Rep
     end;
 }
 
+page 50105 Pg
+{
+}
+
 codeunit 50102 Memo
 {
     SingleInstance = true;
@@ -852,6 +861,8 @@ codeunit 50102 Memo
         Alias: Codeunit Store;
         Ref: RecordRef;
         RefAlias: RecordRef;
+        Tp: TestPage Pg;
+        TpAlias: TestPage Pg;
 
     procedure Touch()
     begin
@@ -887,6 +898,17 @@ codeunit 50102 Memo
     begin
         RefAlias := Ref;
     end;
+
+    procedure OpenPage()
+    begin
+        Tp.OpenView();
+        Tp.Close();
+    end;
+
+    procedure SharePage()
+    begin
+        TpAlias := Tp;
+    end;
 }
 
 codeunit 50104 Driver
@@ -898,6 +920,8 @@ codeunit 50104 Driver
     procedure ReadReport() var M: Codeunit Memo; begin M.ReadReport(); end;
     procedure ShareRead() var M: Codeunit Memo; begin M.ShareRead(); end;
     procedure ShareRef() var M: Codeunit Memo; begin M.ShareRef(); end;
+    procedure OpenPage() var M: Codeunit Memo; begin M.OpenPage(); end;
+    procedure SharePage() var M: Codeunit Memo; begin M.SharePage(); end;
 }
 "#;
 
@@ -974,6 +998,17 @@ codeunit 50104 Driver
                 "made before: {made}"
             );
             assert!(memo_change("ShareRef", made).contains(&3), "made before: {made}");
+        }
+    }
+
+    // A TestPage the SingleInstance codeunit holds and never opened is what the variable was declared as: no change
+    // (corpus:CrmTableTriggers.al:126-139). One that was opened, or that a second variable holds, is a change.
+    #[test]
+    fn a_never_opened_test_page_global_is_no_change_unless_opened_or_shared() {
+        for made in [true, false] {
+            assert!(memo_change("Touch", made).is_empty(), "made before: {made}");
+            assert!(memo_change("OpenPage", made).contains(&5), "made before: {made}");
+            assert!(memo_change("SharePage", made).contains(&6), "made before: {made}");
         }
     }
 
