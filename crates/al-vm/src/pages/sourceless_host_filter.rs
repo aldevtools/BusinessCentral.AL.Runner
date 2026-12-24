@@ -59,7 +59,9 @@ impl Session {
             matches!(
                 calls,
                 ProbeCalls::Looking(Round::Second) | ProbeCalls::Empty | ProbeCalls::Looked(Round::Second)
-            ) && self.reads_measured_column(st, control)?
+            ) && matches!(control, Some(ControlTarget::Control(read))
+                if matches!(page_of(&self.engine(), st).controls[*read].binding,
+                    ir::Binding::Field(f) if Some(f) == self.shown_column(st)))
         } else if matches!(call, TestCall::Other(PageMethod::GetFilter | PageMethod::CurrentKey)) {
             // No cell reads the filter back.
             false
@@ -75,12 +77,13 @@ impl Session {
                 (_, ProbeCalls::Ordered(_)) => self.page_rec(st).borrow().filters.is_empty(),
                 // The cells' key is one Code field outside the primary key; their order is the primary key descending.
                 (ProbeCalls::Ordered(by), _) if call != TestCall::Page(PageMethod::Filter) => {
+                    let shown = self.shown_column(st);
                     let rec = self.page_rec(st);
                     let table = self.table(&rec)?;
                     let r = rec.borrow();
                     match by {
                         PageMethod::SetCurrentKey => {
-                            r.ascending && matches!(table.keys[r.key][..], [f] if measured_column(&table, f))
+                            r.ascending && matches!(table.keys[r.key][..], [f] if Some(f) == shown)
                         }
                         _ => r.key == 0 && !r.ascending,
                     }
@@ -94,30 +97,30 @@ impl Session {
         refuse_sourceless_host_filter()
     }
 
-    /// The first filter of the cells: one value on a `measured_column` of part `st` (NoSrcHostPartFilter.al:166).
-    pub(super) fn filtered_a_measured_column(&self, st: &St) -> bool {
+    /// The column the cells filter, sort and read: the part's one field control, on a stored Code field outside the
+    /// primary key (NoSrcHostPartFilter.al:166).
+    fn shown_column(&self, st: &St) -> Option<usize> {
         let rec = self.page_rec(st);
-        let Ok(table) = self.table(&rec) else {
-            return false;
-        };
-        matches!(st.borrow().test_filters.as_slice(),
-            [t] if matches!(t.expr, FilterExpr::Eq(_)) && measured_column(&table, t.field))
-    }
-
-    /// Whether `control` of part `st` shows the column the cells read: the part's only control of a `measured_column`.
-    fn reads_measured_column(&self, st: &St, control: Option<&ControlTarget>) -> Result<bool, Signal> {
-        let Some(ControlTarget::Control(read)) = control else {
-            return Ok(false);
-        };
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
+        let table = self.table(&rec).ok()?;
         let engine = self.engine();
-        let mut columns = page_of(&engine, st)
+        let mut fields = page_of(&engine, st)
             .controls
             .iter()
-            .enumerate()
-            .filter(|(_, c)| matches!(c.binding, ir::Binding::Field(f) if measured_column(&table, f)));
-        Ok(columns.next().is_some_and(|(i, _)| i == *read) && columns.next().is_none())
+            .filter(|c| c.kind == ir::ControlKind::Field);
+        match (fields.next().map(|c| &c.binding), fields.next()) {
+            (Some(&ir::Binding::Field(f)), None) if measured_column(&table, f) => Some(f),
+            _ => None,
+        }
+    }
+
+    /// The first round of the cells: the action refilled part `st` and asked its Update, and the test filtered the shown
+    /// column to one value (NoSrcHostPartFilter.al:166).
+    pub(super) fn filtered_the_shown_column(&self, st: &St) -> bool {
+        let shown = self.shown_column(st);
+        let s = st.borrow();
+        s.updates_asked > 0
+            && matches!(s.test_filters.as_slice(),
+                [t] if Some(t.field) == shown && one_value(&t.expr))
     }
 
     fn sourceless_host_filter_measured(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
@@ -128,6 +131,11 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
+        let shown = self.shown_column(st);
+        // The running call names that column, to set or to clear it.
+        if shown.is_none() || st.borrow().test_filter_named != shown {
+            return Ok(false);
+        }
         let filtered = {
             let r = rec.borrow();
             r.temporary
@@ -142,9 +150,9 @@ impl Session {
                 // The filter is the one the test typed, on a stored Code field, not one the part's code wrote.
                 && r.filters.iter().all(|f| {
                     f.group == 0
-                        && matches!(f.expr, FilterExpr::Eq(_))
+                        && one_value(&f.expr)
                         && st.borrow().test_typed_filter(&r, f.field).is_some()
-                        && measured_column(&table, f.field)
+                        && Some(f.field) == shown
                 })
         };
         // Any number of rows, in the part and passing the filter: every count the probes measured (0, 1, 2 and 5 matches, a
@@ -201,6 +209,10 @@ impl Session {
             && self.page_declares_within(host, &[], &[])
             && self.page_declares_within(st, &[], &["sourcetabletemporary"])
             && quiet(host)
+            && page_of(&engine, host)
+                .controls
+                .iter()
+                .all(|c| c.kind != ir::ControlKind::Field)
             && quiet(st)
             && page_of(&engine, st).controls.iter().all(|c| {
                 c.kind != ir::ControlKind::Field || matches!(c.binding, ir::Binding::Field(_))
@@ -211,6 +223,11 @@ impl Session {
 /// A column as the cells filter, sort and read it: a stored Code field outside the primary key.
 fn measured_column(table: &TableDef, f: usize) -> bool {
     table.fields[f].stored && matches!(table.fields[f].ty, RtType::Code(_)) && !table.keys[0].contains(&f)
+}
+
+/// One value the cells filter to: not blank, which no cell filters on.
+fn one_value(expr: &FilterExpr) -> bool {
+    matches!(expr, FilterExpr::Eq(v) if !matches!(v, Value::Code(t) | Value::Text(t) if t.is_empty()))
 }
 
 /// Which of the probes' two looks at the part the calls are in.

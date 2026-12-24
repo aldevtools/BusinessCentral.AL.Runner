@@ -655,6 +655,8 @@ pub struct PageState {
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
+    /// The field the test's last `TestFilter.SetFilter` named, also when it took the filter off.
+    pub test_filter_named: Option<usize>,
     /// How the TestPage reads the filters of Boolean, Option and Enum fields (`filter_reading.rs`). Reset at the open and
     /// the close.
     pub filter_reading: crate::pages::filter_reading::FilterReading,
@@ -1698,6 +1700,7 @@ impl PageState {
 
     /// The test's `TestFilter.SetFilter` set `expr` on field `field` with `text` (`None`: it took the field's filter off).
     pub(crate) fn note_test_filter(&mut self, field: usize, typed: Option<(String, al_builtins::filter::FilterExpr)>) {
+        self.test_filter_named = Some(field);
         self.test_filters.retain(|t| t.field != field);
         if let Some((text, expr)) = typed {
             self.test_filters.push(TestTypedFilter { field, text, expr });
@@ -1750,6 +1753,7 @@ impl PageState {
         self.hand_on_invokes = 0;
         self.stay_answered = false;
         self.next_answered_no = false;
+        self.test_filter_named = None;
         self.sourceless_filter_served = false;
         self.probe_calls = Default::default();
         self.probe_call = None;

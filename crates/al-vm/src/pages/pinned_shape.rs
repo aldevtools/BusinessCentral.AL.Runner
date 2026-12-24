@@ -546,6 +546,14 @@ impl Session {
         if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
             r.calls_after_open.leave_steps();
         }
+        // The cells' second refill starts with `Rec.Reset()`: no filter is left on the part's Rec when the test filters.
+        if part.is_some()
+            && call == TestCall::Other(PageMethod::SetFilter)
+            && r.probe_calls == ProbeCalls::Acted(Round::Second)
+            && !self.page_rec(st).borrow().filters.is_empty()
+        {
+            r.probe_calls = ProbeCalls::Broken;
+        }
         r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
@@ -575,7 +583,7 @@ impl Session {
             let next = root.borrow().probe_calls.after(on_part, call, no);
             match next {
                 _ if result.is_err() => ProbeCalls::Broken,
-                ProbeCalls::Filtered(Round::First) if !self.filtered_a_measured_column(st) => ProbeCalls::Broken,
+                ProbeCalls::Filtered(Round::First) if !self.filtered_the_shown_column(st) => ProbeCalls::Broken,
                 next => next,
             }
         });

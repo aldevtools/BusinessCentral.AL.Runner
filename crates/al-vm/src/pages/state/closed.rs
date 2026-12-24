@@ -104,6 +104,7 @@ closed_check! {
     open_editable: untouched(open_editable),
     editable_set_after_open: !*editable_set_after_open,
     test_filters: test_filters.is_empty(),
+    test_filter_named: test_filter_named.is_none(),
     filter_reading: matches!(filter_reading, crate::pages::filter_reading::FilterReading::Main),
     data_caption_at_open: !*data_caption_at_open,
     data_caption_open_kept: data_caption_open_kept.is_none(),

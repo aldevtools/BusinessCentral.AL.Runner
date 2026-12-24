@@ -606,6 +606,232 @@ codeunit 79807 "NB SL Reopened"
     end;
 }
 
+table 79810 "NB SL Two Col"
+{
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; "Component No."; Code[20]) { }
+        field(3; Other; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(Component; "Component No.") { }
+        key(Other; Other) { }
+    }
+}
+
+page 79811 "NB SL Two Col Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Two Col";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Add(1, 'WHEEL', 'C');
+        Add(2, 'SADDLE', 'A');
+        CurrPage.Update(false);
+    end;
+
+    procedure Quiet()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Add(1, 'WHEEL', 'C');
+        Add(2, 'SADDLE', 'A');
+    end;
+
+    procedure More()
+    begin
+        Add(1 + 10, 'WHEEL', 'C');
+        Add(2 + 10, 'SADDLE', 'A');
+        CurrPage.Update(false);
+    end;
+
+    local procedure Add(LineNo: Integer; ComponentNo: Code[20]; OtherValue: Code[20])
+    begin
+        Rec.Init();
+        Rec."Line No." := LineNo;
+        Rec."Component No." := ComponentNo;
+        Rec.Other := OtherValue;
+        Rec.Insert();
+    end;
+}
+
+page 79812 "NB SL Two Col Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Two Col Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+            action(Quiet) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Quiet(); end; }
+            action(More) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.More(); end; }
+        }
+    }
+}
+
+codeunit 79813 "NB SL Unshown Filter"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Two Col Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter(Other, 'C');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter(Other, 'A');
+        Host.Close();
+    end;
+}
+
+codeunit 79814 "NB SL Unshown Key"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Two Col Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Host.Lines.Filter.SetCurrentKey(Other);
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79815 "NB SL Unshown Clear"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Two Col Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.More.Invoke();
+        Host.Lines.Filter.SetFilter(Other, '');
+        Host.Close();
+    end;
+}
+
+codeunit 79816 "NB SL No Reset"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Two Col Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.More.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79817 "NB SL Quiet First"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Two Col Host";
+    begin
+        Host.OpenEdit();
+        Host.Quiet.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79818 "NB SL Blank Value"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Two Col Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '''''');
+        Host.Close();
+    end;
+}
+
+codeunit 79819 "NB SL Same Value"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Two Col Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
 codeunit 79803 "NB SL Assert Equals"
 {
     Subtype = Test;
@@ -629,7 +855,8 @@ codeunit 79803 "NB SL Assert Equals"
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 10] = [
+const AFTER_SERVED: [&str; 11] = [
+    "NB SL Unshown Key",
     "NB SL Ascending Read",
     "NB SL Read Unmoved",
     "NB SL Read Other Column",
@@ -766,6 +993,47 @@ fn a_first_filter_that_is_no_one_value_is_refused() {
 #[test]
 fn an_order_read_after_a_served_filter_is_refused() {
     assert_refused("NB SL Ascending Read");
+}
+
+#[test]
+fn a_filter_on_a_column_the_part_does_not_show_is_refused() {
+    assert_refused("NB SL Unshown Filter");
+}
+
+#[test]
+fn a_key_on_a_column_the_part_does_not_show_is_refused() {
+    assert_refused("NB SL Unshown Key");
+}
+
+#[test]
+fn a_clear_that_names_another_column_is_refused() {
+    assert_refused("NB SL Unshown Clear");
+}
+
+#[test]
+fn a_filter_over_the_earlier_one_still_on_rec_is_refused() {
+    assert_refused("NB SL No Reset");
+}
+
+#[test]
+fn a_first_refill_without_an_update_is_refused() {
+    assert_refused("NB SL Quiet First");
+}
+
+#[test]
+fn a_filter_on_a_blank_value_is_refused() {
+    assert_refused("NB SL Blank Value");
+}
+
+/// The new rows have the keys of the held ones: `part_update_left_view.rs` refuses `First`.
+#[test]
+fn a_second_filter_on_the_rows_already_held_is_refused() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Same Value");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("First() on a part whose view")),
+        "{outcomes:?}"
+    );
 }
 
 /// The progress starts over with the page (`PageState::forget_pinned_scenario`).
