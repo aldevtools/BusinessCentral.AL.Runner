@@ -14,6 +14,9 @@ const FIXTURE: &str = include_str!("../fixtures/own-area-literal-open.al");
 /// What the pinned Card gives it (corpus:"CCA Own Area Tests"/OwnArea_Issue7410_Card_LiteralCaptionReadTwice).
 const PINNED_LITERAL: &str = "open=(TSTL|2,1)(TSTM|2,1) r1=[R[2,1]] ev=none r2=[R[2,1]] ev=none";
 
+/// Main's moment for a literal: the event of a field is raised at its first caption read.
+const AT_FIRST_READ: &str = "open=none r1=[R[2,1]] ev=(TSTL|2,1) r2=[R[2,1]] ev=none";
+
 const BEFORE_LITERAL_OPEN: &str = "        Log.Take();\n        Card.OpenEdit();\n        Got := 'open='";
 const AFTER_LITERAL_OPEN: &str = "        Card.OpenEdit();\n        Got := 'open=' + Log.Take();\n";
 const LITERAL_FIRST_READ: &str = "        Got += ' r1=[' + Card.\"Dimension 1\".Caption() + '] ev=' + Log.Take();\n";
@@ -117,12 +120,11 @@ fn own_area_literal_classes_resolve_at_the_open_of_the_pinned_card() {
     );
 }
 
-/// The open resolves the literal texts on every Card, not only on the pinned one: with a page or table property, a field that is
-/// not a normal enabled field, a table with another row, an empty table and another language at the open. BC 28.5 answered each
-/// shape like the pinned Card (local probe of runner PR 11326, cells Lit_*). The subscriber logs into a global, so a test can
-/// tell the event of the open: the assumption carries it.
+/// A Card that is not the pinned one keeps main's moment, with no assumption id: with a page or table property, a field that is
+/// not a normal enabled field, a table with another row, an empty table and another language at the open. BC 28.5 raises these
+/// events at the open (local probe of runner PR 11326, cells Lit_*); issue 11452 serves that once a corpus case pins it.
 #[test]
-fn own_area_literal_classes_resolve_at_the_open_of_every_measured_card() {
+fn own_area_literal_classes_outside_the_pinned_card_keep_main_moment() {
     let usage = "    UsageCategory = None;\n    layout\n    {\n        area(Content)\n        {\n            field(Id; Rec.Id) { ApplicationArea = All; }\n            field(\"Dimension 1\"";
     let field = |props: &str| {
         changed(
@@ -180,8 +182,8 @@ fn own_area_literal_classes_resolve_at_the_open_of_every_measured_card() {
         assert_measured(
             &source,
             "LiteralReads",
-            Outcome::Fail(PINNED_LITERAL.into()),
-            true,
+            Outcome::Fail(AT_FIRST_READ.into()),
+            false,
             shape,
         );
     }
@@ -219,9 +221,10 @@ fn own_area_literal_classes_resolve_at_a_first_open_view_of_the_pinned_card() {
     assert_eq!(outcome(&source, "LiteralReads"), Outcome::Fail(PINNED_LITERAL.into()));
 }
 
-/// The open translates a text the session holds under another language again (local probe of runner PR 11326 on BC 28.5, r5 cell
-/// Open_OtherLanguageHeld). A subscriber of UI Helper Triggers' CaptionClassTranslate keeps main's open, which translates nothing;
-/// BC translates both texts there (r4 cell Open_UiHelperSub). The test reads no caption.
+/// On a page that is not the pinned Card a text the session holds under another language keeps main's open, which translates
+/// nothing; BC translates both texts there (local probe of runner PR 11326 on BC 28.5, r5 cell Open_OtherLanguageHeld, issue
+/// 11452). So does a subscriber of UI Helper Triggers' CaptionClassTranslate (r4 cell Open_UiHelperSub, issue 11433). The test
+/// reads no caption.
 #[test]
 fn own_area_literal_open_with_a_held_text_or_a_ui_helper_subscriber() {
     let id_only = changed(
@@ -238,8 +241,8 @@ fn own_area_literal_open_with_a_held_text_or_a_ui_helper_subscriber() {
     assert_measured(
         &other_language,
         "LiteralReads",
-        Outcome::Fail("fc=[R[2,1]] ev=(TSTL|2,1) open=(TSTL|2,1)(TSTM|2,1) id=1".into()),
-        true,
+        Outcome::Fail("fc=[R[2,1]] ev=(TSTL|2,1) open=none id=1".into()),
+        false,
         "a text held under another language",
     );
     let ui_helper = format!(
