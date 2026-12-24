@@ -2792,3 +2792,54 @@ fn al0118_shows_a_quoted_name_as_written() {
         ]
     );
 }
+
+#[test]
+fn al0132_member_of_a_decimal_field_in_a_report_column_source() {
+    // Corpus must-not-compile 3840-report-column-dotted-qualifier-three-part.al:1, then one fact changed at a time: every
+    // neighbor keeps compiling, as before (no case measures it).
+    let table = |field: &str| format!("table 50000 T {{ fields {{ field(1; Id; Integer) {{ }} {field} }} }}");
+    let report =
+        |item: &str, column: &str| format!("report 50001 R {{ dataset {{ dataitem({item}; T) {{ {column} }} }} }}");
+    let qty = "field(2; Qty; Decimal) { }";
+    let column = "column(X; \"Dq. Row\".Qty.Foo) { }";
+    let t = table(qty);
+    let found = |t: &str, r: &str| codes(&[t, r]);
+    assert_eq!(found(&t, &report("\"Dq. Row\"", column)), vec!["AL0132"]);
+    for other in [
+        "column(X; \"Dq. Row\".Qty) { }",
+        "column(X; \"Dq. Row\".Qty.ToText()) { }",
+        "column(X; \"Dq. Row\".Qty.ToText) { }",
+        "column(X; \"Dq. Row\".Qty.Foo()) { }",
+        "column(X; \"Dq. Row\".Qty.\"Foo\") { }",
+        "column(X; \"Dq. Row\".\"Qty\".Foo) { }",
+        "column(X; \"Dq. Row\".qty.Foo) { }",
+        "column(X; \"dq. row\".Qty.Foo) { }",
+        "column(X; \"Dq. Row\" . Qty . Foo) { }",
+        "column(X; \"Dq. Row\".Qty.Foo.Bar) { }",
+        "column(X; \"Dq. Row\".Qty.Foo) { Caption = 'C'; }",
+    ] {
+        assert!(found(&t, &report("\"Dq. Row\"", other)).is_empty(), "{other}");
+    }
+    for (item, source) in [
+        ("DqRow", "DqRow"),
+        ("\"Dq.Row\"", "\"Dq.Row\""),
+        ("\"Dq Row\"", "\"Dq Row\""),
+    ] {
+        let c = format!("column(X; {source}.Qty.Foo) {{ }}");
+        assert!(found(&t, &report(item, &c)).is_empty(), "{item}");
+    }
+    // A column of a nested data item that names its parent.
+    let nested = report("\"Dq. Row\"", &format!("dataitem(Child; T) {{ {column} }}"));
+    assert!(found(&t, &nested).is_empty());
+    for field in [
+        "field(2; Qty; Integer) { }",
+        "field(2; Qty; Text[30]) { }",
+        "field(2; Qty; Decimal) { Caption = 'Q'; }",
+        "field(2; \"Qty\"; Decimal) { }",
+    ] {
+        assert!(
+            found(&table(field), &report("\"Dq. Row\"", column)).is_empty(),
+            "{field}"
+        );
+    }
+}

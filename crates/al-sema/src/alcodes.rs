@@ -126,7 +126,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0132",
-        "ExecutionMode::Install, Uninstall, Upgrade, Report, Profile; a field or method of a record that the table and the catalog lack; a method the catalog lacks on Text, Code, Boolean, List, Dictionary, JsonObject, JsonToken, HttpClient, RecordRef or TextBuilder; a method that a codeunit of an app under test does not declare, called on a Codeunit variable; a value an enum of the workspace lacks, also as a SubPageLink const(\"Enum\"::Value) (case 2276); a page field Rec.X the source table lacks; a member the type Version lacks, on the type name, in a codeunit (issue 7974)",
+        "ExecutionMode::Install, Uninstall, Upgrade, Report, Profile; a field or method of a record that the table and the catalog lack; a method the catalog lacks on Text, Code, Boolean, List, Dictionary, JsonObject, JsonToken, HttpClient, RecordRef or TextBuilder; a method that a codeunit of an app under test does not declare, called on a Codeunit variable; a value an enum of the workspace lacks, also as a SubPageLink const(\"Enum\"::Value) (case 2276); a page field Rec.X the source table lacks; a member the type Version lacks, on the type name, in a codeunit (issue 7974); a member a Decimal field lacks in a report column source `\"Dq. Row\".Qty.Foo` (case 3840)",
     ),
     (
         "AL0383",
@@ -715,7 +715,12 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             }
             ObjKind::Report => {
                 let globals = report_variable_columns(ws, o.file, &obj);
-                report_columns(ws, o.file, obj.sections(), &globals, &mut out)
+                report_columns(ws, o.file, obj.sections(), &globals, &mut out);
+                for (column, member) in crate::reports::column_source_members(ws, o.file, &obj) {
+                    let at = offset_of(column.syntax());
+                    let message = format!("'Decimal' does not contain a definition for '{member}'");
+                    push(&mut out, ws, o.file, at, "AL0132", message);
+                }
             }
             _ => {}
         }

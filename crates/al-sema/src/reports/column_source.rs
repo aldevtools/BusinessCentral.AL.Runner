@@ -260,6 +260,77 @@ fn dotted_text_measured(f: &FieldInfo, t: usize, column: &ast::Section, shape: C
         && column_shape(column) == Some(shape)
 }
 
+/// The columns of report `obj` (file `file`) whose source is a member a Decimal does not have, `"Dq. Row".Qty.Foo`, as
+/// (column, member): AL0132 (corpus must-not-compile 3840-report-column-dotted-qualifier-three-part.al:1). Only that shape:
+/// a column without property, its source written `"<item>".<Field>.<Member>` without blanks around the dots, where the item
+/// is the column's own data item, its name holds a dot and a blank, the field is a Decimal of the item's table (not of a
+/// tableextension, no property), both written as declared and unquoted, and the catalog has no Decimal method `<Member>`
+/// in any version. No case measures another shape; each keeps compiling.
+pub(super) fn unknown_decimal_members(ws: &Workspace, file: usize, obj: &ast::Object) -> Vec<(ast::Section, String)> {
+    let mut out = Vec::new();
+    let mut sections: Vec<ast::Section> = obj.sections().collect();
+    while let Some(item) = sections.pop() {
+        sections.extend(item.sections());
+        if !item.name().eq_ignore_ascii_case("dataitem") {
+            continue;
+        }
+        let (Some(name), Some(table)) = (item.args().first().cloned(), item.args().get(1).cloned()) else {
+            continue;
+        };
+        let name = ast::unquote_ident(&name);
+        if !(name.contains('.') && name.contains(' ')) {
+            continue;
+        }
+        let qualifier = format!("\"{name}\"");
+        for column in item.sections().filter(|c| c.name().eq_ignore_ascii_case("column")) {
+            let args = column.args_raw();
+            if args.len() != 2 || column.properties().next().is_some() {
+                continue;
+            }
+            let parts = crate::scan::split_names(args[1].trim(), '.');
+            let [q, field, member] = parts.as_slice() else {
+                continue;
+            };
+            if **q != *qualifier || !plain_name(field) || !plain_name(member) {
+                continue;
+            }
+            let Some(t) = table_object(ws, file, &table).filter(|&t| !ws.is_dependency(t)) else {
+                continue;
+            };
+            if decimal_field(&ws.object_ast(t), field) && !decimal_method(member) {
+                out.push((column, member.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// An unquoted identifier.
+fn plain_name(p: &str) -> bool {
+    !p.starts_with('"') && is_name(p)
+}
+
+/// Whether table `table` declares the field `name`, so written, as a Decimal without any property.
+fn decimal_field(table: &ast::Object, name: &str) -> bool {
+    table
+        .sections()
+        .filter(|s| s.name().eq_ignore_ascii_case("fields"))
+        .flat_map(|s| s.sections().collect::<Vec<_>>())
+        .any(|f| {
+            let args = f.args_raw();
+            f.name().eq_ignore_ascii_case("field")
+                && f.properties().next().is_none()
+                && args.get(1).is_some_and(|a| a.trim() == name)
+                && args.get(2).is_some_and(|a| a.trim().eq_ignore_ascii_case("Decimal"))
+        })
+}
+
+/// Whether the catalog has a method `name` of a Decimal, in any version.
+fn decimal_method(name: &str) -> bool {
+    let catalog = al_builtins::catalog::Catalog::load();
+    !catalog.overloads("Decimal", name).is_empty() || !catalog.hidden("Decimal", name).is_empty()
+}
+
 /// The columns declared directly in data item `item`.
 fn column_sections(item: &RawItem) -> impl Iterator<Item = ast::Section> {
     item.section
