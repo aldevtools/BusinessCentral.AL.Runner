@@ -18,7 +18,6 @@ NB OVH Tests::Served_Row_Close_Read	ASSUMED overlong-entry-held-for-save (corpus
 NB OVH Tests::Served_Two_Close	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Two_ShortFirst	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Int_Next	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
-NB OVH Tests::Served_Key_Stored	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Key_New	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Key_New_Other	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Numeric_Dash	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
