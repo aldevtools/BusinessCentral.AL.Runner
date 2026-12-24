@@ -127,7 +127,7 @@ struct LoadNode {
     list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
-    write_mark: al_builtins::value::WriteMark,
+    write_mark: al_builtins::load_write_mark::WriteMark,
 }
 
 #[derive(Debug)]
