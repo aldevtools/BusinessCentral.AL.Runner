@@ -21,12 +21,15 @@
 //!
 //! The served set. `Report.SaveAs` static or on a variable, to a stream or a file, with or without a parameters text or a
 //! RecordRef. Never: a processing-only report, the company build, an allow-listed report. "Standalone app only": no corpus
-//! cell yet, wanted in corpus pull request 2670.
+//! cell yet, wanted in corpus pull request 2670. The default layout decides, not how many layouts the report declares or in
+//! which order.
 //!
 //! | Report | Format | Selection | Evidence |
 //! |---|---|---|---|
 //! | no extension, any layouts | Xml | any (an Xml save reads none) | corpus-pr2460; with a selection: standalone app only |
 //! | no extension, an RDLC layout file | Pdf, Excel, Word | none | corpus-pr2460:"RPT ColErr Fmt Tests" |
+//! | no extension, an RDLC and a Word layout (properties or a rendering section) and a default that names the RDLC one | Pdf, Excel, Word | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
+//! | no extension, the same with a default that names the Word one, or `WordLayout` alone with `DefaultLayout = Word` | Pdf, Word, Html | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
 //! | no extension, any other RDLC, Word or Excel default layout | Pdf, Word, Excel, Html where the save table runs the report | none, company row, tenant row | standalone app only |
 //! | no extension, a Custom default layout | Pdf, Word, Excel, Html | none, a tenant row of a Custom layout | standalone app only |
 //! | one extension that adds columns, a trigger or an RDLC layout ([`Session::extended_column_cell_served`]) | Xml, Pdf, Excel, Word | none | corpus-pr2460:"RPT ColErr Fmt Tests" |
@@ -38,7 +41,8 @@
 //! - any other extension, `Report.Run` and `Report.Execute` (their runs do not evaluate the dataset here).
 //!
 //! A format that BC refuses before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly) is the save
-//! table's answer, not this file's. A request page save serves the same rows for a failing format expression only
+//! table's answer, not this file's. So is a report with an RDLC and a Word layout and no default: BC takes the RDLC one
+//! (corpus-pr2752, `BothNoDefault_*`), the save table refuses every format but Xml. A request page save serves the same rows for a failing format expression only
 //! ([`Session::request_page_save_error`]); a failing source is refused there (issue 11594).
 
 use super::save_trigger_error::FailedSave;

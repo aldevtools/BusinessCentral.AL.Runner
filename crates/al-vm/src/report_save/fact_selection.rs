@@ -306,7 +306,7 @@ impl Session {
 
     /// The codeunit "Design-time Report Selection" (9654) while its SingleInstance instance holds a selection (a text global
     /// that is not empty).
-    fn design_time_selection(&self) -> Option<usize> {
+    pub(crate) fn design_time_selection(&self) -> Option<usize> {
         let program = &self.engine.program;
         let design_time = program.objects.heads().iter().position(|o| {
             o.is_kind(al_ir::ObjKind::Codeunit)
