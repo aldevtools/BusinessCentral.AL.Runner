@@ -148,10 +148,7 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.refresh.cancel();
-            s.after_goto.take();
-            s.rec_moved_other = false;
-            s.marked_action.refreshed = true;
+            s.take_over_marked_refresh();
             s.marked_action.view = None;
             s.cursor = Cursor::Row;
             s.empty_after_action = false;
@@ -206,10 +203,7 @@ impl Session {
         self.show_no_row(st, rec);
         {
             let mut s = st.borrow_mut();
-            s.refresh.cancel();
-            s.after_goto.take();
-            s.rec_moved_other = false;
-            s.marked_action.refreshed = true;
+            s.take_over_marked_refresh();
             s.marked_action.unbuilt = false;
             s.marked_action.view = Some(MarkedView {
                 start_known: true,
@@ -490,5 +484,15 @@ impl Session {
             view.start_known = true;
         }
         Ok(())
+    }
+}
+
+impl PageState {
+    /// This module's refresh replaces the refresh the page had pending.
+    fn take_over_marked_refresh(&mut self) {
+        self.refresh.cancel();
+        self.after_goto.take();
+        self.rec_moved_other = false;
+        self.marked_action.refreshed = true;
     }
 }
