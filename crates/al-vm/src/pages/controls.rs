@@ -44,13 +44,15 @@ impl Session {
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
+        st.borrow_mut().write_caption_refusal = None;
         let r = match (
             self.control_set_value_now(st, idx, args),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (r, _) => r,
-        };
+        }
+        .map_err(|e| Self::failed_write(st, e));
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -432,7 +434,7 @@ impl Session {
         // E1.Name.After`; corpus writer TT's branch al-runtime-rs-staging-tt, corpus:"MCV Validate Trigger Tests"
         // TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents; former assumption `page-ext-validate-table-onvalidate` (pinned on corpus master since bump 1030)).
         // Pinned by corpus:"MCV Validate Trigger Tests" TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
-        let caption = self.control_caption(st, idx)?;
+        let caption = self.write_caption(st, idx)?;
         let fmt = al_builtins::pagefmt::ControlFormat {
             work_date: self.work_date_day(),
             today: Some(self.today_day_number()),
@@ -822,7 +824,7 @@ impl Session {
                         "a refused entry of {n} characters (how the message shortens it is not pinned)"
                     ));
                 };
-                let mut msg = format!("Your entry of '{named}' is not an acceptable value for '{caption}'.");
+                let mut msg = self.unacceptable_value(st, idx, &ty, &named, &caption);
                 // A Date adds how the client reads one (corpus:"W2 Value Tests"/Date_IsoSpellings and
                 // corpus:"W5 WorkDate Tests", BC 27.5 and 29.0); the text holds a CR, a backslash, a CR and
                 // a backslash where one would expect line breaks.

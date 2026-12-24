@@ -1,8 +1,6 @@
 //! The caption a CaptionClass text stands for (moved out of rows.rs).
 
-use super::pinned_shape::TestCall;
 use super::*;
-use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The value a CaptionClass expression gave (a page control's, `populate_expressions`, `control_caption`,
@@ -20,92 +18,6 @@ impl Session {
             }
             _ => Ok(()),
         }
-    }
-
-    /// `Caption()` of control `index` whose field CaptionClass `class` raises OnResolveCaptionClass. The first read resolves it
-    /// (corpus:"LT X Table Props Tests"/TableExt_ModifyCaptionClass_ResolvedCaption). A second read gives the same caption without raising the event again only in the
-    /// measured sequences (corpus:"REC LiteralFieldCapti Tests"/LiteralFieldCaptionReadsUseOneResolution): two reads in a row, or a read after
-    /// a SetValue on another control of the page bound to a page variable with no OnValidate (`field(EditValue; EditValue)`
-    /// of TestLiteralFieldCaptionResolution1Fixture*.al; no page extension or subscriber), with the same class text, the same language and the same bound
-    /// subscriptions. Every other call between the reads keeps the refusal.
-    pub(super) fn read_literal_field_caption(
-        &mut self,
-        st: &St,
-        index: usize,
-        class: String,
-    ) -> Result<String, Signal> {
-        let revision = self.events.caption_context_revision;
-        let subscriptions = self.bound_subscriptions();
-        let calls = Self::tree_root(st).0.borrow().tree_calls.len();
-        let prior = st
-            .borrow()
-            .control_captions
-            .iter()
-            .find(|(i, _, _)| *i == index)
-            .cloned();
-        if let Some((_, prior_class, caption)) = prior {
-            let context = st
-                .borrow()
-                .literal_field_caption_contexts
-                .iter()
-                .find(|(i, _, _, _)| *i == index)
-                .cloned();
-            let reused = prior_class == class
-                && self.unextended_unsubscribed(st)
-                && context.is_some_and(|(_, saved_revision, saved_subscriptions, saved_calls)| {
-                    saved_revision == revision
-                        && saved_subscriptions == subscriptions
-                        && self.only_caption_reads_or_other_writes(st, index, saved_calls)
-                });
-            if !reused {
-                return unsupported(
-                    "a second Caption() of a field CaptionClass that raises OnResolveCaptionClass (whether BC raises it again is not pinned)",
-                );
-            }
-            if let Some(c) = st
-                .borrow_mut()
-                .literal_field_caption_contexts
-                .iter_mut()
-                .find(|c| c.0 == index)
-            {
-                c.3 = calls;
-            }
-            return Ok(caption);
-        }
-        let caption = self.caption_class_text(st, &class)?;
-        let mut state = st.borrow_mut();
-        state.control_captions.push((index, class, caption.clone()));
-        state
-            .literal_field_caption_contexts
-            .push((index, revision, subscriptions, calls));
-        Ok(caption)
-    }
-
-    /// Whether every test call on the page tree of `st` from position `from` of its call log is a `Caption()` or a value
-    /// typed into a control of `st` other than `index`, and none of them failed. False when the log does not tell
-    /// (`PageState::tree_calls_unknown`).
-    fn only_caption_reads_or_other_writes(&self, st: &St, index: usize, from: usize) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let plain_var_control = |j: usize| {
-            page.controls.get(j).is_some_and(|c| {
-                matches!(c.binding, ir::Binding::Var(_)) && c.triggers.is_empty() && c.ext_triggers.is_empty()
-            })
-        };
-        let (root, part) = Self::tree_root(st);
-        let r = root.borrow();
-        !r.tree_calls_unknown
-            && r.tree_calls.get(from..).is_some_and(|calls| {
-                calls.iter().all(|c| {
-                    c.part == part
-                        && !c.failed
-                        && match c.call {
-                            TestCall::Other(PageMethod::Caption) => true,
-                            TestCall::Write(j) => j != index && plain_var_control(j),
-                            _ => false,
-                        }
-                })
-            })
     }
 
     /// The caption a CaptionClass text stands for. Area 3 is the literal text. Other numeric areas
@@ -137,6 +49,13 @@ impl Session {
                 i != idx && page.controls[i].binding == me.binding && page.controls[i].var_field == me.var_field
             })
             .collect();
+        // `3,` over a control whose source field has a class of its own beside a Caption: which one BC reads is not measured.
+        let both = |i: usize| page.controls[i].prop("caption").is_some() && self.source_class(st, i).is_some();
+        if both(idx) || others.last().is_some_and(|&i| both(i)) {
+            return unsupported(
+                "a control Caption over its source field's CaptionClass (which one BC shows is not pinned)",
+            );
+        }
         let me_bound = matches!(me.binding, al_ir::Binding::Field(_)) || me.var_field.is_some();
         let Some(&last) = others.last().filter(|_| me_bound) else {
             return self.control_caption_plain(st, idx);
@@ -215,25 +134,12 @@ impl Session {
     /// session language, and comes back unchanged when no subscriber resolves it (corpus the file header of corpus:"PS Caption Probe",
     /// CaptionClassTranslate_Expressions).
     /// The session keeps what it translated: the same text a second time comes back as before and raises no event, claimed or
-    /// not, until `SelectLatestVersion` (types/PSCaptionClass.al:94-115). Whether the kept caption holds after GlobalLanguage
-    /// changed is not pinned: refused.
+    /// not, until `SelectLatestVersion` (types/PSCaptionClass.al:94-115), per language (`kept_translation`).
     pub(crate) fn caption_class_translate(&mut self, text: &str) -> Result<String, Signal> {
         match self.caption_class_translate_deferring(text)? {
             (caption, None) => Ok(caption),
             (_, Some(why)) => unsupported(why),
         }
-    }
-
-    /// Whether `caption_class_translate` of `text`, a text `format::raises_resolve` holds for, would refuse before it raises an
-    /// event: a subscriber of UI Helper Triggers' CaptionClassTranslate (`caption_class_translate_refusal`), or a translation of
-    /// `text` the session made under another language (`caption_class_translate_unrefused`). Its other refusal is for a numeric
-    /// area (`setup_caption_refusal`).
-    pub(super) fn caption_class_translate_refuses_now(&self, text: &str) -> bool {
-        self.caption_class_translate_refusal().is_err()
-            || self
-                .caption_translations
-                .iter()
-                .any(|(t, language, _)| t == text && *language != self.global_language())
     }
 
     /// `caption_class_translate` with the refusal of `setup_caption_refusal` returned beside the caption.
@@ -245,52 +151,115 @@ impl Session {
     /// `caption_class_translate_deferring` without the refusal for a `UI Helper Triggers` subscriber: for the callers that
     /// pin what that event does (`ui_caption_translate.rs`).
     pub(super) fn caption_class_translate_unrefused(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
+        self.note_translation_read(text);
+        self.translated_class(text)
+    }
+
+    /// The session's translation of `text`, for a reader (`caption_class_translate_unrefused`) or a page open (`translate_at_open`).
+    pub(super) fn translated_class(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
         let after = self.after_resolve_subscribed();
         let Some((area, expr)) = text.split_once(',') else {
-            if after {
-                return self.raise_unclaimed_after_resolve(text);
-            }
-            return Ok((text.to_string(), None));
+            // The empty text comes back unchanged (the file header of corpus:"PS Caption Probe"); that it raises no event is an
+            // assumption (docs/probes-needed.md).
+            return match after && !text.is_empty() {
+                true => self.raise_unclaimed_after_resolve(text).map(|caption| (caption, None)),
+                false => Ok((text.to_string(), None)),
+            };
         };
-        if area == "3" && !after {
-            return Ok((expr.to_string(), None));
-        }
-        // An area 3 text is kept per language: a language that has not translated it yet raises the event again
-        // (corpus:"LT Y71 Caption Class Events" CaptionClass_LanguageChangedBetweenOpens: `lang_1036_second|log`, `lang_1031_third|log` empty).
         if area == "3" {
-            let language = self.global_language();
-            if let Some((_, _, caption)) = self
-                .caption_translations
-                .iter()
-                .find(|(t, l, _)| t == text && *l == language)
-            {
-                return Ok((caption.clone(), None));
-            }
-            let caption = self.raise_after_caption_class_resolve(text, expr.to_string())?;
-            self.caption_translations
-                .push((text.to_string(), language, caption.clone()));
+            // Area 3 raises only OnAfterCaptionClassResolve, with the text after the comma (corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange
+            // `area3_x3|log`, kept for the session: `area3_x3_again|log` empty).
+            let caption = match after {
+                true => self.kept_translation(text, |s| s.raise_after_caption_class_resolve(text, expr.to_string()))?,
+                false => expr.to_string(),
+            };
             return Ok((caption, None));
         }
-        if let Some((_, language, caption)) = self.caption_translations.iter().find(|(t, _, _)| t == text) {
-            if *language != self.global_language() {
-                return unsupported(
-                    "CaptionClassTranslate of a text translated before GlobalLanguage changed (whether BC translates it again is not pinned)",
-                );
+        let caption = self.kept_translation(text, |s| {
+            if matches!(area.trim(), "1" | "101") && !s.gl_setup_written {
+                s.setup_caption_read_early = true;
             }
-            let caption = caption.clone();
-            let why = self.setup_caption_refusal(area, text, &caption);
-            return Ok((caption, why));
-        }
-        if matches!(area.trim(), "1" | "101") && !self.gl_setup_written {
-            self.setup_caption_read_early = true;
-        }
-        // Area 3 raises only OnAfterCaptionClassResolve, with the text after the comma (corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange
-        // `area3_x3|log`, kept for the session: `area3_x3_again|log` empty).
-        let caption = self.raise_resolve_caption_class(area, expr, text)?;
-        self.caption_translations
-            .push((text.to_string(), self.global_language(), caption.clone()));
+            s.raise_resolve_caption_class(area, expr, text)
+        })?;
         let why = self.setup_caption_refusal(area, text, &caption);
         Ok((caption, why))
+    }
+
+    /// The session's translation of `text` in the session language, else the one `translate` gives, which the session keeps: per
+    /// text and language, so another language raises the event again and the first one's caption stays
+    /// (corpus:"LT Y71 Caption Class Events" CaptionClass_LanguageChangedBetweenOpens for area 3: `lang_1036_second|log`,
+    /// `lang_1031_third|log` empty; every other area: assumption `caption-class-field-language`).
+    fn kept_translation(
+        &mut self,
+        text: &str,
+        translate: impl FnOnce(&mut Self) -> Result<String, Signal>,
+    ) -> Result<String, Signal> {
+        if let Some(caption) = self.kept_caption(text) {
+            return Ok(caption);
+        }
+        let caption = translate(self)?;
+        let language = self.global_language();
+        self.caption_translations
+            .push((text.to_string(), language, caption.clone()));
+        Ok(caption)
+    }
+
+    /// The caption the session keeps for `text` in the session language.
+    pub(super) fn kept_caption(&self, text: &str) -> Option<String> {
+        let language = self.global_language();
+        let mut kept = self.caption_translations.iter();
+        (kept.find(|(t, l, _)| t == text && *l == language)).map(|(_, _, caption)| caption.clone())
+    }
+
+    /// A reader takes the translation of `text`, with the assumption `caption-class-field-language` for a text first read under
+    /// another language and for one an open kept without asking an OnAfterCaptionClassResolve subscriber that listens now. The
+    /// translations only a page open made (`Pages::open_translations`) count from their first reader on: a test that
+    /// reads no caption depends on them only through what a subscriber leaves behind (`translate_at_open`).
+    pub(super) fn note_translation_read(&mut self, text: &str) {
+        let language = self.global_language();
+        let by_open = |s: &Self, l: i32| (s.pages.open_translations.iter()).any(|(t, o)| t == text && *o == l);
+        let first_read = (self.caption_translations.iter())
+            .find(|(t, l, _)| t == text && !by_open(self, *l))
+            .map(|(_, l, _)| *l);
+        let own_by_open = by_open(self, language);
+        let unasked = own_by_open && !super::format::raises_resolve(text) && self.after_resolve_subscribed();
+        if unasked || !text.starts_with("3,") && first_read.is_some_and(|l| l != language) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        }
+        if own_by_open {
+            let this = |t: &String, l: i32| t == text && l == language;
+            self.pages.open_translations.retain(|(t, l)| !this(t, *l));
+            // In the order of the first reads.
+            if let Some(at) = self.caption_translations.iter().position(|(t, l, _)| this(t, *l)) {
+                let kept = self.caption_translations.remove(at);
+                self.caption_translations.push(kept);
+            }
+        }
+    }
+
+    /// SelectLatestVersion drops every kept translation, of every language (corpus:"PS Caption Probe"/CY_CaptionClassTranslate_Cache_And_SelectLatestVersion).
+    pub(crate) fn drop_caption_translations(&mut self) {
+        self.caption_translations.clear();
+        self.pages.open_translations.clear();
+    }
+
+    /// A page open keeps a text of area 3 or with no comma like any other translation, so an OnAfterCaptionClassResolve
+    /// subscriber bound after the open is not asked for it (assumption `caption-class-field-language`). While one listens at the
+    /// open, whether the event is raised there is not measured: nothing is kept.
+    pub(super) fn keep_unraised_translation(&mut self, text: &str) {
+        let caption = match text.split_once(',') {
+            Some(("3", caption)) => caption,
+            None => text,
+            Some(_) => return,
+        };
+        let declared = (self.engine.events).is_subscribed(crate::events::CAPTION_CLASS, "onaftercaptionclassresolve");
+        let language = self.global_language();
+        if caption.is_empty() || !declared || self.after_resolve_subscribed() || self.kept_caption(text).is_some() {
+            return;
+        }
+        let caption = caption.to_string();
+        self.caption_translations.push((text.to_string(), language, caption));
+        self.pages.open_translations.push((text.to_string(), language));
     }
 
     /// A table field's CaptionClass with no comma while a subscriber listens to OnAfterCaptionClassResolve: the first read raises
@@ -299,24 +268,8 @@ impl Session {
     /// OnResolveCaptionClass is not raised for it (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms `CCAOCA` ev=none, with the static
     /// OnAfterCaptionClassResolve subscriber of corpus:"LT WC Ext Caption Resolve" in the same run). An empty area raises both events
     /// (`caption_class_translate_unrefused`).
-    fn raise_unclaimed_after_resolve(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
-        if text.is_empty() {
-            // The empty text comes back unchanged (the file header of corpus:"PS Caption Probe"); that it raises no event is an assumption
-            // (docs/probes-needed.md).
-            return Ok((String::new(), None));
-        }
-        if let Some((_, language, caption)) = self.caption_translations.iter().find(|(t, _, _)| t == text) {
-            if *language != self.global_language() {
-                return unsupported(
-                    "CaptionClassTranslate of a text translated before GlobalLanguage changed (whether BC translates it again is not pinned)",
-                );
-            }
-            return Ok((caption.clone(), None));
-        }
-        let caption = self.raise_after_caption_class_resolve(text, text.to_string())?;
-        self.caption_translations
-            .push((text.to_string(), self.global_language(), caption.clone()));
-        Ok((caption, None))
+    fn raise_unclaimed_after_resolve(&mut self, text: &str) -> Result<String, Signal> {
+        self.kept_translation(text, |s| s.raise_after_caption_class_resolve(text, text.to_string()))
     }
 
     /// Base Application resolves areas 1 (dimensions) and 101 (currencies) from General Ledger Setup. The corpus database
@@ -430,9 +383,12 @@ impl Session {
     }
 
     /// The caption a page control over field `field` shows for the text `class` its CaptionClass expression gave: an empty
-    /// text and `3,` read as the empty text (corpus:"LT QD CaptionClass Areas" Page_ControlCaptions `exprEmpty`, `expr3`), the rest as on a
-    /// table read (`recmeta::ExprCaption`). The flag: the caption is a subscriber's for an own area, shown only on the pages
-    /// `own_area_control_caption_pinned` names, and `Caption()` reads it only while that still holds.
+    /// text and `3,` read as the empty text (corpus:"LT QD CaptionClass Areas" Page_ControlCaptions `exprEmpty`, `expr3`), the rest as a
+    /// literal of the same text. A text with no comma, or with an area that is not a number, is the text as it is
+    /// (record/captions/CaptionExpressionPlainText.al:296-344, al-runner issue 7382) or a subscriber's answer: on the pages
+    /// `own_area_control_caption_pinned` names (corpus:"CCA Own Area Tests"), on any other one with the assumption. A text with no
+    /// comma that a subscriber changed is refused.
+    /// Beside the caption: whether it is a subscriber's for an own area (`PageState::field_captions`).
     pub(super) fn control_expression_caption(
         &mut self,
         st: &St,
@@ -445,42 +401,19 @@ impl Session {
             ExprCaption::Text(c) => Ok((self.expression_text_caption(class, c)?, false)),
             ExprCaption::Translate => Ok((self.caption_class_translate(class)?, false)),
             ExprCaption::Plain => {
-                let caption =
-                    self.expression_plain_caption(field, class, |this| this.own_area_control_caption_pinned(st))?;
+                let caption = self.caption_class_translate(class)?;
+                if caption != class && !class.contains(',') {
+                    return unsupported(format!(
+                        "the caption of field {field} whose CaptionClass expression gives `{class}`, a text with no comma, which a subscriber changes (not pinned for a page control, al-runner issue 7431)"
+                    ));
+                }
                 let own_area = caption != class;
+                if own_area {
+                    self.note_own_area_expression(st)?;
+                }
                 Ok((caption, own_area))
             }
         }
-    }
-
-    /// The caption of field `field` whose CaptionClass expression gave `class`, a text with no comma or with an area that is
-    /// not a number: the text as it is, on a table read and on a Card or List control, also over a Caption property (corpus
-    /// record/captions/CaptionExpressionPlainText.al:238-262 FieldCaption and FieldRef.Caption `asint=All|plainformat=Item|
-    /// plainlabel=Plain label text|...|nonnumeric=Zed,some text|withcaption=Item`, :280 inside the Error of OnInsert `Already
-    /// there. Resource = .`, :296-344 the Card and List controls; BC 27.5, 28.5 and 29.0; al-runner issue 7382).
-    /// The text goes to the translation as a literal of the same shape does: a text with no comma raises no event
-    /// (the file header of corpus:"PS Caption Probe"), or OnAfterCaptionClassResolve once per session while a subscriber listens
-    /// (corpus:"LT WC Ext Caption Resolve" WcExtField_NoComma_FieldCaption; the corpus run that pins the captions above
-    /// has that static subscriber, corpus:"LT WC Cap Subs"/OnCaptionClassTranslate); an area that is not a number raises OnResolveCaptionClass
-    /// once per session and text (corpus:"R6985 FieldCaption Area", with the static subscriber at corpus:"R6985 CC Log"/OnResolve).
-    /// For a text with an area before a comma, the caption the translation gives (a subscriber's) is the caption when
-    /// `pinned_reader` holds: a table read (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms, corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_SecondReadOfTheSameText, corpus:"CCA Own Area Tests"/OwnArea_FieldRefCaption_TextForms FieldCaption and FieldRef.Caption of 14
-    /// text forms, corpus:"CCA Own Area Tests"/OwnArea_Issue7431_FieldCaption_StrSubstNoOverLabel, corpus:"CCA Own Area Tests"/OwnArea_Issue7431_Card_StrSubstNoOverLabel al-runner issue 7431's StrSubstNo over a label) or a control of the pages
-    /// `own_area_control_caption_pinned` names: the expression's text is translated as the literal (the same events, corpus:"CCA Own Area Tests").
-    /// Elsewhere, and for a text with no comma that a subscriber changed, it is refused.
-    pub(crate) fn expression_plain_caption(
-        &mut self,
-        field: &str,
-        class: &str,
-        pinned_reader: impl FnOnce(&mut Self) -> Result<bool, Signal>,
-    ) -> Result<String, Signal> {
-        let caption = self.caption_class_translate(class)?;
-        if caption != class && !(class.contains(',') && pinned_reader(self)?) {
-            return unsupported(format!(
-                "the caption of field {field} whose CaptionClass expression gives `{class}`, a text with no comma or with an area that is not a number, which a subscriber resolves (not pinned for an expression on this page, al-runner issue 7431)"
-            ));
-        }
-        Ok(caption)
     }
 
     /// A text other than the one the control resolved before, at a fill other than the one after SetValue

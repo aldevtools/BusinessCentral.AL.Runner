@@ -126,21 +126,24 @@ fn run(proc_name: &str) -> String {
 }
 
 /// corpus:"LT Y61 CaptionClass Count"/G615_List_4DifferentFields G615_List_4DifferentFields: 10 empty runs and one row run per field; GoToRecord and Close run none.
+/// The page here has no Id control, the corpus page has one: BC 28.5 gives 9 for this page.
 #[test]
 fn a_list_with_four_expression_fields() {
-    assert_eq!(run("FourList"), "1:10 2:10 3:10 4:10 rows=4|rows=0|rows=0");
+    assert_eq!(run("FourList"), "1:9 2:9 3:9 4:9 rows=4|rows=0|rows=0");
 }
 
 /// corpus:"LT Y61 CaptionClass Count"/G615_List_3Fields_SameText G615_List_3Fields_SameText: 9 empty runs per field.
+/// The page here has no Id control: BC 28.5 gives 24 runs in all for this page.
 #[test]
 fn a_list_with_three_fields_of_one_expression() {
-    assert_eq!(run("ThreeList"), "0:27 rows=3");
+    assert_eq!(run("ThreeList"), "0:24 rows=3");
 }
 
 /// corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_1Field G615_Worksheet_1Field: as a List.
+/// The page here has no Id control: BC 28.5 gives 6 for this page.
 #[test]
 fn a_worksheet_with_one_expression_field() {
-    assert_eq!(run("OneWorksheet"), "1:7 rows=1|rows=0");
+    assert_eq!(run("OneWorksheet"), "1:6 rows=1|rows=0");
 }
 
 /// corpus:"LT Y61 CaptionClass Count"/G615_ListPlus_1Field G615_ListPlus_1Field pins 8 runs on the open and one on GoToRecord; the moves of a ListPlus are not

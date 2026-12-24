@@ -267,78 +267,15 @@ impl Session {
         Ok(parts.join("\t"))
     }
 
-    /// `FieldCaption` / `FieldRef.Caption`: refused for a system field whose caption the corpus does not pin. `rec` is the
-    /// record whose caption is read; without one (a query column) a CaptionClass expression is refused.
-    pub(crate) fn field_caption_checked(
-        &mut self,
-        t: &TableDef,
-        pos: usize,
-        rec: Option<&Rc<RefCell<RecordState>>>,
-    ) -> Result<String, Signal> {
-        let written = self.field_caption_written(t, pos, true)?;
-        // With an OnAfterCaptionClassResolve subscriber an area 3 CaptionClass is translated as well, which raises the event
-        // (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030; FieldCaption: corpus:"LT WC Ext Caption Resolve"
-        // WcExtField_Area3_FieldCaption). `3,` alone raises nothing and gives the Caption (WcExtField_ThreeAlone_FieldCaption).
-        if matches!(written, WrittenCaption::Text(_)) && self.after_resolve_subscribed() {
-            if let Some(class) = self
-                .field_property(t, pos, "CaptionClass")
-                .and_then(|v| string_literal(&v))
-            {
-                if class.len() > 2 && class.starts_with("3,") {
-                    // FieldCaption raises no CaptionClassTranslate of UI Helper Triggers (events/platform-triggers/
-                    // corpus:"LT W Pt Observe"/Captions `Captions`, `fieldcap` log=[]).
-                    return self.caption_class_translate_silent(&class);
-                }
-            }
-        }
-        match written {
-            WrittenCaption::Text(caption) => Ok(caption),
-            WrittenCaption::Class(class) => {
-                if !class.contains(',') && !self.after_resolve_subscribed() {
-                    return unsupported(format!(
-                        "FieldCaption of a field whose CaptionClass `{class}` has no comma (not pinned)"
-                    ));
-                }
-                self.caption_class_translate(&class)
-            }
-            // A CaptionClass that is an expression runs once per read, with the record that reads it (record/lt-qd-captionclass-
-            // areas/QdCaptionClassAreas.al:323-347 Expression_PerRead_CallCount, :350-372 Expression_ChangesRec), and its
-            // result goes through the same resolvers as a literal (:262-296 Expressions_FieldCaption, :376-418
-            // Expressions_FieldRefCaption).
-            WrittenCaption::Expr(expr) => {
-                let class = self.field_caption_class_value(t, pos, rec, &expr)?;
-                match expression_class(&class) {
-                    ExprCaption::FieldCaption => Ok(self.field_caption(t, pos)),
-                    ExprCaption::Text(c) => self.expression_text_caption(&class, c),
-                    ExprCaption::Translate => self.caption_class_translate(&class),
-                    // A subscriber that resolves the text to the empty caption leaves the field's Caption on a table read
-                    // (corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms FieldCaption, corpus:"CCA Own Area Tests"/OwnArea_FieldRefCaption_TextForms FieldRef.Caption, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `fc` after the Card;
-                    // a control shows the empty text, corpus:"CCA Own Area Tests"/OwnArea_CardControl_TextForms6To10 `cap1`).
-                    ExprCaption::Plain => {
-                        match self.expression_plain_caption(&t.fields[pos].name, &class, |_| Ok(true))? {
-                            caption if caption.is_empty() && class.contains(',') => Ok(self.field_caption(t, pos)),
-                            caption => Ok(caption),
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// The caption of field `pos` that its declaration gives, a literal CaptionClass the platform translates, or the
     /// CaptionClass expression.
-    /// `caption_read`: the read is `FieldCaption` or `FieldRef.Caption` (`field_caption_translation`).
-    pub(crate) fn field_caption_written(
-        &self,
-        t: &TableDef,
-        pos: usize,
-        caption_read: bool,
-    ) -> Result<WrittenCaption, Signal> {
+    /// For the readers other than `FieldCaption` and `FieldRef.Caption` (`Session::field_caption_checked`).
+    pub(crate) fn field_caption_written(&self, t: &TableDef, pos: usize) -> Result<WrittenCaption, Signal> {
         if let Some(why) = self.field_caption_class_refusal(t, pos) {
             return unsupported(why);
         }
         // A translation file of the table's app gives the caption in another language (ADR-053 step 2).
-        match self.field_caption_translation(t, pos, caption_read) {
+        match self.field_caption_translation(t, pos, false) {
             Err(why) => return unsupported(why),
             Ok(Some(text)) => return Ok(WrittenCaption::Text(text)),
             Ok(None) => {}
@@ -357,7 +294,7 @@ impl Session {
         // CaptionClassTranslate (corpus branch al-runtime-rs-staging-r6985, corpus:"R6985 FieldCaption Area":
         // FieldCaption_ClaimedArea, _SecondRead, _UnclaimedArea, FieldRefCaption_ClaimedArea, FieldCaption_ThenCaptionClassTranslate,
         // FieldCaption_InOnValidate; on master corpus:"LT AN TestPage Tests"/An19_TableFieldCaptionClass_NonNumericArea,
-        // 'X,Y' unclaimed). A text with no comma is pinned only with an OnAfterCaptionClassResolve subscriber: refused otherwise.
+        // 'X,Y' unclaimed). A text with no comma is pinned only with an OnAfterCaptionClassResolve subscriber: else an assumption.
         let declared = self.field_property(t, pos, "CaptionClass");
         if let Some(v) = declared.as_ref().filter(|v| string_literal(v).is_none()) {
             return Ok(WrittenCaption::Expr(v.clone()));
@@ -368,7 +305,7 @@ impl Session {
                 Some(("3", rest)) => Ok(WrittenCaption::Text(rest.to_string())),
                 Some(_) => Ok(WrittenCaption::Class(class)),
                 // With an OnAfterCaptionClassResolve subscriber the read raises the event (`FieldCaption`'s Class arm;
-                // WcExtField_NoComma_FieldCaption); without one the shape stays refused.
+                // WcExtField_NoComma_FieldCaption); without one the caption is the assumption's.
                 None => Ok(WrittenCaption::Class(class)),
             };
         }
@@ -1321,7 +1258,9 @@ impl Session {
                     }
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
-                    return Err(empty_field_error(&self.error_field_name(t, pos), &table, &key));
+                    let name = self.error_field_name(t, pos);
+                    let name = self.error_text_name(t, pos, rec, name)?;
+                    return Err(empty_field_error(&name, &table, &key));
                 }
             }
             Some(want) => {
@@ -1469,6 +1408,7 @@ impl Session {
                     // wanted and the current value are quoted, and two spaces precede "in".
                     // The flag hides the key and both values: corpus:"LT P86 Last Error"/TestField_Exclude, corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
                     let caption = self.error_field_name(t, pos);
+                    let caption = self.error_text_name(t, pos, rec, caption)?;
                     return Err(error_redacted(
                         format!(
                             "{caption} must be equal to '{}'  in {table}: {key}. Current value is '{}'.",
@@ -2717,6 +2657,7 @@ impl Session {
                 Value::Text(_) | Value::Code(_) | Value::Date(..) | Value::DateTime(_)
             );
         let name = self.error_field_name(t, pos);
+        let name = self.error_text_name(t, pos, rec, name)?;
         let full = match what.take() {
             Some(w) => format!("{name} {w} in {} {key}.", self.caption(t)),
             None if blank_value => format!("You must specify {name} in {} {key}.", self.caption(t)),
@@ -2801,7 +2742,7 @@ pub(crate) enum ExprCaption {
     /// '101,0,..', '1,1,1', QdCaptionClassAreas.al:262-296).
     Translate,
     /// A text with no comma, or with an area that is not a number: the caption is the text as it is
-    /// (`Session::expression_plain_caption`).
+    /// (`Session::control_expression_caption`).
     Plain,
 }
 

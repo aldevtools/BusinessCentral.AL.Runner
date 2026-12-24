@@ -25,7 +25,7 @@ pub struct FieldInfo {
     /// A `modify` block of a table extension names the field, for any property.
     pub modified: bool,
     /// A `modify` block of a table extension sets `Caption` or `CaptionML` of the field.
-    pub caption_modified: bool,
+    pub caption_modifies: Vec<(usize, String)>,
     /// A `modify` block of a table extension sets `OptionCaption` or `OptionCaptionML` of the field.
     pub option_caption_modified: bool,
     /// The `InitValue` property as written.
@@ -247,8 +247,10 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                 };
                 field.modified = true;
                 for (k, v) in props {
-                    if k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML") {
-                        field.caption_modified = true;
+                    if (k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
+                        && !field.caption_modifies.iter().any(|(by, _)| *by == e)
+                    {
+                        field.caption_modifies.push((e, name.clone()));
                     }
                     if k.eq_ignore_ascii_case("OptionCaption") || k.eq_ignore_ascii_case("OptionCaptionML") {
                         field.option_caption_modified = true;
@@ -481,7 +483,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     on_lookup,
                     properties: f.properties().map(|p| (p.name(), p.value_text())).collect(),
                     relations: prop("TableRelation").map(|v| vec![(v, None)]).unwrap_or_default(),
-                    caption_modified: false,
+                    caption_modifies: Vec::new(),
                     option_caption_modified: false,
                     modified: false,
                 });
@@ -548,7 +550,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     _ => Vec::new(),
                 },
                 relations: Vec::new(),
-                caption_modified: false,
+                caption_modifies: Vec::new(),
                 option_caption_modified: false,
                 modified: false,
             });
@@ -574,7 +576,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                         ("FieldClass".into(), "FlowField".into()),
                     ],
                     relations: Vec::new(),
-                    caption_modified: false,
+                    caption_modifies: Vec::new(),
                     option_caption_modified: false,
                     modified: false,
                 });

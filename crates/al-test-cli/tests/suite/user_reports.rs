@@ -3680,8 +3680,12 @@ fn measured_literal_field_caption_reuses_the_resolution_on_repeated_reads() {
     all_pass(run_with_deps(&[], include_str!("../fixtures/literal-field-caption.al")));
 }
 
+/// The test of `literal-field-caption.al`; it passes when the open resolves the text and no read raises the event again.
+const LITERAL_CAPTION_TEST: &str = "LiteralFieldCaptionReadsUseOneResolution";
+
+/// BC 28.5 keeps the text of the open (local probe of runner PR 11326, cells Cap_Lang1031 and Cap_UnbindBind).
 #[test]
-fn issue_7884_caption_after_language_or_binding_change_stays_refused() {
+fn issue_7884_caption_after_language_or_binding_change_keeps_the_text_of_the_open() {
     let source = include_str!("../fixtures/literal-field-caption.al");
     let needle = "        SecondCaption := Pg.Payload.Caption();";
     for operation in [
@@ -3690,31 +3694,22 @@ fn issue_7884_caption_after_language_or_binding_change_stays_refused() {
     ] {
         let changed = source.replace(needle, &format!("        {operation}\n{needle}"));
         assert_ne!(source, changed);
-        let results = run_with_deps(&[], &changed);
-        assert!(
-            matches!(results.as_slice(), [(_, Outcome::NotRun(reason))]
-            if reason.contains("a second Caption()")),
-            "{results:?}"
-        );
+        crate::own_area_caption_open::assert_measured(&changed, LITERAL_CAPTION_TEST, Outcome::Pass, true, operation);
     }
 }
 
 /// The pin writes a page-variable control without OnValidate between the reads
-/// (TestLiteralFieldCaptionResolution1Fixture*.al: `field(EditValue; EditValue)`); a write that runs an OnValidate is not
-/// measured and keeps the refusal.
+/// (TestLiteralFieldCaptionResolution1Fixture*.al: `field(EditValue; EditValue)`); a write that runs an OnValidate
+/// keeps the text too (local probe of runner PR 11326 on BC 28.5, cell Cap_ValidatedWrite).
 #[test]
-fn literal_field_caption_after_a_validated_write_stays_refused() {
+fn literal_field_caption_after_a_validated_write_keeps_the_text_of_the_open() {
     let source = include_str!("../fixtures/literal-field-caption.al");
     let changed = source.replace(
         "field(EditValue; EditValue) { ApplicationArea = All; }",
         "field(EditValue; EditValue) { ApplicationArea = All; trigger OnValidate() begin end; }",
     );
     assert_ne!(source, changed);
-    let results = run_with_deps(&[], &changed);
-    assert!(
-        matches!(results.as_slice(), [(_, Outcome::NotRun(reason))] if reason.contains("a second Caption()")),
-        "{results:?}"
-    );
+    crate::own_area_caption_open::assert_measured(&changed, LITERAL_CAPTION_TEST, Outcome::Pass, true, "OnValidate");
 }
 
 #[test]
@@ -3905,10 +3900,10 @@ fn issue_7886_part_calls_after_the_drilldown_keep_main_result() {
     }
 }
 
-/// Issue 7884: only two reads in a row and a read after a SetValue on another control were measured. A SetValue on the
-/// caption's own control, a value read of another control, or Next() between the reads keeps main's refusal.
+/// Issue 7884: a SetValue on the caption's own control, a value read of another control and Next() between the reads keep the text
+/// of the open (local probe of runner PR 11326 on BC 28.5, cells Cap_SetValueOwn, Cap_ValueOther and Cap_Next).
 #[test]
-fn issue_7884_other_calls_between_the_reads_keep_the_refusal() {
+fn issue_7884_other_calls_between_the_reads_keep_the_text_of_the_open() {
     let source = include_str!("../fixtures/literal-field-caption.al");
     let needle = "        SecondCaption := Pg.Payload.Caption();";
     assert!(source.contains(needle));
@@ -3917,11 +3912,8 @@ fn issue_7884_other_calls_between_the_reads_keep_the_refusal() {
         "if Pg.EditValue.Value() = '' then;",
         "Pg.Next();",
     ] {
-        let outcomes = run_with_deps(&[], &source.replace(needle, &format!("        {call}\n{needle}")));
-        assert!(
-            matches!(outcomes.as_slice(), [(_, Outcome::NotRun(reason))] if reason.contains("a second Caption()")),
-            "{call}: {outcomes:?}"
-        );
+        let changed = source.replace(needle, &format!("        {call}\n{needle}"));
+        crate::own_area_caption_open::assert_measured(&changed, LITERAL_CAPTION_TEST, Outcome::Pass, true, call);
     }
 }
 

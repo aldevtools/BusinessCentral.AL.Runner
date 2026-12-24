@@ -264,6 +264,31 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
             ));
         }
     };
+    let find = ml_entries(ml)?;
+    Ok((find(code).or_else(|| find("ENU")), code))
+}
+
+/// The text a `CaptionML` list gives in session language `language`: the entry of its language code, de-CH and de-AT then the
+/// DEU entry, then the ENU entry; `None` is a list with none of them (the caption is then the name). Probe of runner PR 11326:
+/// field and page control captions under each language listed here. `Err`: another language, or a list this cannot read.
+pub fn caption_ml_text(ml: &str, language: i32) -> Result<Option<String>, String> {
+    let codes: &[&str] = match language {
+        1030 => &["DAN"],
+        1031 => &["DEU"],
+        1033 => &["ENU"],
+        1036 => &["FRA"],
+        1043 => &["NLD"],
+        2055 => &["DES", "DEU"],
+        2057 => &["ENG"],
+        3079 => &["DEA", "DEU"],
+        n => return Err(format!("`{ml}` in language {n} (the caption is not measured)")),
+    };
+    let find = ml_entries(ml)?;
+    Ok(codes.iter().chain(&["ENU"]).find_map(|code| find(code)))
+}
+
+/// The lookup of a language code in the entries of a multi-language property.
+fn ml_entries(ml: &str) -> Result<impl Fn(&str) -> Option<String>, String> {
     let mut entries = Vec::new();
     let (mut start, mut quoted) = (0, false);
     let mut parts = Vec::new();
@@ -288,13 +313,11 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
         };
         entries.push((k.trim().to_string(), text.replace("''", "'")));
     }
-    let find = |c: &str| {
-        entries
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(c))
+    Ok(move |c: &str| {
+        (entries.iter())
+            .find(|(k, _): &&(String, String)| k.eq_ignore_ascii_case(c))
             .map(|(_, t)| t.clone())
-    };
-    Ok((find(code).or_else(|| find("ENU")), code))
+    })
 }
 
 /// Why a format did not produce a text.

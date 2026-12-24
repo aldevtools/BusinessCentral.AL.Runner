@@ -114,14 +114,14 @@ fn caption_class_translate_keeps_its_translations_until_select_latest_version() 
     );
 }
 
-/// Whether the kept translation holds after GlobalLanguage changes is not pinned: refused.
+/// After GlobalLanguage(1031) the text is translated for the new language; BC 28.5 gives this value for exactly this source.
 #[test]
-fn caption_class_translate_after_a_language_change_is_refused() {
+fn caption_class_translate_after_a_language_change_answers() {
     let src = format!(
         "{CAPTION_SUBSCRIBER} codeunit 50100 C {{ procedure F(): Text var R: Text; begin R := CaptionClassTranslate('PS,one'); \
         GlobalLanguage(1031); exit(CaptionClassTranslate('PS,one')); end; }}"
     );
-    refused(al_testkit::run_in(&src, "C", "F"), "GlobalLanguage");
+    assert_eq!(text(al_testkit::run_in(&src, "C", "F")), "resolved:one");
 }
 
 /// A table field whose CaptionClass is an expression (a procedure call) is evaluated in the record's context, and its

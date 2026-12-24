@@ -250,12 +250,6 @@ fn the_issues_three_tests_and_other_translatable_reads_are_not_run_when_the_app_
             "the OptionCaption of field Kind of table ALR Item",
         ),
         (
-            // A field control with no Caption of its own takes its source field's caption, so the refusal names the field
-            // (corpus:"LT R7187 Page Caption", al-runner issue 7187).
-            "TestPageCaptions_UnderAnotherLanguage",
-            "the caption of field No. of table ALR Item",
-        ),
-        (
             "TestPageCaption_UnderAnotherLanguage",
             "the caption of page ALR Item Card",
         ),
@@ -267,6 +261,17 @@ fn the_issues_three_tests_and_other_translatable_reads_are_not_run_when_the_app_
             outcome(&got, test)
         );
     }
+}
+
+/// A TestPage control's caption read under another language: BC 28.5, with an nl-NL translation of this app and
+/// GlobalLanguage(2067), gives the source caption of the field.
+#[test]
+fn a_test_page_control_caption_under_another_language_answers() {
+    let got = run(true);
+    assert!(
+        matches!(outcome(&got, "TestPageCaptions_UnderAnotherLanguage"), Outcome::Fail(m) if m.contains("Number")),
+        "{got:?}"
+    );
 }
 
 #[test]

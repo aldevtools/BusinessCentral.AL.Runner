@@ -699,6 +699,8 @@ pub(crate) struct PageClients {
     /// The CaptionClass expression whose own call runs now, on a page whose open ran its empty-record runs without a pinned
     /// number (`Session::caption_write_refusal`).
     pub(crate) caption_write_guard: Option<crate::pages::CaptionWriteGuard>,
+    /// The kept translations (text, language) only a page open made so far: no reader took them (`Session::note_translation_read`).
+    pub(crate) open_translations: Vec<(String, i32)>,
     /// The page whose enqueued background tasks run once the `EnqueueBackgroundTask` call that queued them has
     /// written its by-reference task id back (see `Session::bg_enqueue`).
     pub(crate) bg_drain_after_call: Option<Rc<RefCell<crate::pages::PageState>>>,

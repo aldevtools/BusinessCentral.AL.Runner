@@ -470,12 +470,16 @@ pub struct PageState {
     /// The caption each control's CaptionClass resolved to when the page filled: (control index, class text, caption).
     /// `Caption()` reads it without raising OnResolveCaptionClass again (corpus:"W2 Caption Tests"/ClaimedArea_CaptionReadTwice).
     pub control_captions: Vec<(usize, String, String)>,
-    /// The context of each field caption `read_literal_field_caption` resolved or reused: (control index, the session's caption
-    /// context revision, the bound subscriptions, the length of the page tree's call log at that read).
+    /// What each control over a literal CaptionClass that raises OnResolveCaptionClass had at its first `Caption()` since the
+    /// open: (control index, the session's caption context revision, the bound subscriptions, the length of the page tree's
+    /// call log), for `Session::note_literal_read`.
     pub literal_field_caption_contexts: Vec<(usize, u64, Vec<usize>, usize)>,
-    /// Whether the open resolved the literal CaptionClass texts of the source table's fields (`own_area_caption.rs`):
-    /// set by the first row fill since the open, cleared by the next open.
+    /// Whether this open looked for literal CaptionClass texts of the source table's fields to translate
+    /// (`own_area_caption.rs`); they may still wait in `open_pass_literals`. Cleared by the next open.
     pub literal_classes_at_open: LiteralClassesAtOpen,
+    /// The literal CaptionClass texts, with their field positions, that wait for the open's passes over the CaptionClass
+    /// expressions (`Session::caption_open_pass`). `None`: the open translated them, or translates none.
+    pub open_pass_literals: Option<Rc<[(usize, String)]>>,
     /// Why the caption in `control_captions` of a control is not known: (control index, refusal). `Caption()` refuses with it.
     /// Only read together with a `control_captions` entry of the same control, which an open clears.
     pub caption_refusals: Vec<(usize, String)>,
@@ -1045,6 +1049,8 @@ pub struct PageState {
     pub empty_selection_given: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
+    /// Why a translation file refuses the caption the SetValue in progress read (`Session::write_caption`).
+    pub write_caption_refusal: Option<String>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
     /// issue 7820; `host_moved_part_rec.rs`, issue 10668); taken by `page_first_row`.
     pub part_refind_forward: bool,
@@ -1810,6 +1816,7 @@ impl PageState {
         self.control_captions = Vec::new();
         self.literal_field_caption_contexts.clear();
         self.literal_classes_at_open = LiteralClassesAtOpen::Unchecked;
+        self.open_pass_literals = None;
         self.forget_field_captions();
     }
 
@@ -2037,18 +2044,18 @@ mod tests {
     }
 }
 
-/// What the first row fill since the open did with the literal CaptionClass texts of the source table's fields
+/// What the first row fill since the open found for the literal CaptionClass texts of the source table's fields
 /// (`Session::resolve_literal_field_classes_at_open`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LiteralClassesAtOpen {
     /// No row fill since the open yet.
     #[default]
     Unchecked,
-    /// The page is not the pinned shape: `Caption()` takes main's path (`read_literal_field_caption`).
-    Main,
-    /// The open resolved them in field order through the session's translations; `Caption()` reads those while the session's
-    /// caption context (`caption_context_revision`: language, bindings) is still this one.
-    Resolved { revision: u64 },
+    /// The page is not the pinned Card (`Session::literal_card_pinned`), whether the open translated the texts or not.
+    Elsewhere,
+    /// The open of the pinned Card translated them; `revision` is the session's caption context then
+    /// (`caption_context_revision`: language, bindings).
+    PinnedCard { revision: u64 },
 }
 
 /// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`),

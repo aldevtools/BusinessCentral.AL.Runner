@@ -59,7 +59,7 @@ pub(crate) fn field(s: &Session, t: &TableDef, pos: usize) -> (Result<WrittenCap
     if let Some(c) = deu.then(|| entry(s, &s.field_property(t, pos, "CaptionML")?)).flatten() {
         return (Ok(WrittenCaption::Text(c)), Some(Assumption::TablefilterNameForms));
     }
-    let written = s.field_caption_written(t, pos, false);
+    let written = s.field_caption_written(t, pos);
     if declares("CaptionClass") && !declares("CaptionML") && matches!(written, Ok(WrittenCaption::Text(_))) {
         return (
             Ok(WrittenCaption::Text(s.field_caption(t, pos))),

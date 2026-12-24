@@ -1,0 +1,129 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="LT11286N Base">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 1472451988 - Field 196459741 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Cc3 cap</source>
+          <target state="translated">Cc3 cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field Cc3 - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 950829039 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>CcEmpty cap</source>
+          <target state="translated">CcEmpty cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field CcEmpty - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 1697207546 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>CcEmpty3 cap</source>
+          <target state="translated">CcEmpty3 cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field CcEmpty3 - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 2882592404 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Kind cap</source>
+          <target state="translated">Kind cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field Kind - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 2882592404 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Aa,Bb</source>
+          <target state="translated">Aa [DE],Bb [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field Kind - Property OptionCaption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 4200184881 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Row No</source>
+          <target state="translated">Row No [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field No. - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 3091428494 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>OneMod cap</source>
+          <target state="translated">OneMod cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field OneMod - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 1962274414 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Plain cap</source>
+          <target state="translated">Plain cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field Plain - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 2530859608 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SameMod cap</source>
+          <target state="translated">SameMod cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field SameMod - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 3622351984 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SameModCc cap</source>
+          <target state="translated">SameModCc cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field SameModCc - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 401378670 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TwoMod cap</source>
+          <target state="translated">TwoMod cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT11286N Row - Field TwoMod - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3189430855 - Method 1457054730 - NamedType 2955544161" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Base label</source>
+          <target state="translated">Base label [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit LT11286N Base Lbl - Method Label - NamedType BaseLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3189430855 - Method 1355372704 - NamedType 461926420" maxwidth="7" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Short</source>
+          <target state="translated">Short [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit LT11286N Base Lbl - Method ShortLabel - NamedType ShortLbl</note>
+        </trans-unit>
+        <trans-unit id="Page 953248946 - Control 2523546036 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Control own</source>
+          <target state="translated">Control own [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page LT11286N Card - Control OwnCaption - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - NamedType 998039061" size-unit="char" translate="yes" xml:space="preserve" al-object-target="TableExtension 142460755">
+          <source>Same global</source>
+          <target state="translated">Same global [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Same Ext - NamedType SameGlobalLbl</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Method 1699583888 - NamedType 3962046788" size-unit="char" translate="yes" xml:space="preserve" al-object-target="TableExtension 142460755">
+          <source>Same local</source>
+          <target state="translated">Same local [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Same Ext - Method SameLabel - NamedType SameLbl</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Field 228429763 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 1472451988">
+          <source>SPlain cap</source>
+          <target state="translated">SPlain cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Same Ext - Field SPlain - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Change 2530859608 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 1472451988">
+          <source>SameMod modcap</source>
+          <target state="translated">SameMod modcap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Same Ext - Change SameMod - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Change 3622351984 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 1472451988">
+          <source>SameModCc modcap</source>
+          <target state="translated">SameModCc modcap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Same Ext - Change SameModCc - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 1472451988 - Change 401378670 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 1472451988">
+          <source>TwoMod modcap one</source>
+          <target state="translated">TwoMod modcap one [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension LT11286N Same Ext - Change TwoMod - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

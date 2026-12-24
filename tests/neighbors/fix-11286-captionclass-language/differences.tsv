@@ -1,0 +1,31 @@
+# key	entry
+LT11286N T01::Label_Codeunit_2055	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT11286N T02::Label_Codeunit_3079	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT11286N T03::Label_MaxLength_2055	ASSUMED caption-class-field-language,xliff-label-cut-to-maxlength,xliff-unit-state corpus probe of issue 11286
+LT11286N T04::Label_SameAppTableExt_2055	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT11286N T06::Label_OtherAppTableExt_1031	ASSUMED xliff-label-other-app-extension,xliff-unit-state corpus PR 2635 (Label unit of another app's extension), translation state of the app file
+LT11286N T07::Label_OtherAppTableExt_2067	ASSUMED xliff-label-other-app-extension,xliff-unit-state corpus PR 2635 (Label unit of another app's extension), translation state of the app file
+LT11286N T08::Label_OtherAppTableExt_2055	ASSUMED caption-class-field-language,xliff-label-other-app-extension,xliff-unit-state corpus PR 2635 and the corpus probe of issue 11286
+LT11286N T10::Label_OtherAppPageExt_1031	ASSUMED xliff-label-other-app-extension,xliff-unit-state corpus PR 2635 (Label unit of another app's extension), translation state of the app file
+LT11286N T11::Label_OtherAppReportExt_1031	ASSUMED xliff-label-other-app-extension,xliff-unit-state corpus PR 2635 (Label unit of another app's extension), translation state of the app file
+LT11286N T13::FieldCaption_OneForeignModify_1031	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT11286N T14::FieldCaption_OtherAppExtField_2055	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT11286N T15::FieldRef_Cc3_2067	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T16::FieldCaption_Cc3_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T17::PageCaption_Cc3_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T18::PageCaption_CcEmpty3_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T19::PageCaption_CcEmpty_1031	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT11286N T22::TestFieldBlank_Cc3_1033	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T24::TestFieldMismatch_Cc3_1033	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T25::FieldError_Cc3_1033	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T26::TestFieldBlank_Cc3_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T28::TestFieldMismatch_Cc3_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T29::FieldError_Cc3_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T31::TestFieldBlank_RecordRef_1033	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T37::FieldCaption_SameAppExtField_2055	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT11286N T30::TestFieldBlank_CcMl_1033	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T33::FieldCaption_CcMl_1031_Kept	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T35::FieldCaption_SameModifyClass_1031	REFUSED translations are not supported: the caption of field
+LT11286N T36::FieldCaption_TwoModifies_1031	REFUSED translations are not supported: the caption of field
+LT11286N T38::PageCaption_CcMl_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT11286N T40::PageCaption_OwnCaption_1031	ASSUMED caption-class-field-language corpus probe of issue 11286

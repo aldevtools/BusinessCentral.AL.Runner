@@ -849,7 +849,7 @@ impl Session {
     /// The caption a column takes from field `field` of table `table`.
     fn source_field_caption(&self, c: &ir::QueryColumn, table: usize, field: usize) -> Result<String, Signal> {
         let t = self.engine.tables[table].clone().expect("table");
-        match self.field_caption_written(&t, field, false)? {
+        match self.field_caption_written(&t, field)? {
             crate::recmeta::WrittenCaption::Text(caption) => Ok(caption),
             crate::recmeta::WrittenCaption::Class(class) => unsupported(format!(
                 "the caption of query column {} whose field's CaptionClass `{class}` the platform translates (not pinned for a query column)",

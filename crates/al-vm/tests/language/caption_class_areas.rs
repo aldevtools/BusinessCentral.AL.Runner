@@ -184,7 +184,7 @@ fn a_card_open_runs_the_expressions_and_caption_reads_what_it_filled() {
     end;"#);
     assert_eq!(
         got,
-        "100|20@3;21@3;24@3;|Inv. Discount Amount Excl. VAT|Amount Excl. VAT||Id 3 call 103|Id 3 call 103|"
+        "55|20@3;21@3;24@3;|Inv. Discount Amount Excl. VAT|Amount Excl. VAT||Id 3 call 58|Id 3 call 58|"
     );
     assert_eq!(
         al_builtins::assumptions::take_hits(),

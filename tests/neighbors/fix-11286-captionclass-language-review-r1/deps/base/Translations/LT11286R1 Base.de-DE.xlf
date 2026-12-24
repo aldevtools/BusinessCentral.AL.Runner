@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="LT11286R1 Base">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 3393808504 - Field 4200184881 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>No.</source>
+          <target state="translated">No. [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT R1 Base Row - Field No. - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3393808504 - Field 3091428494 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>OneMod cap</source>
+          <target state="translated">OneMod cap [DE]</target>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table LT R1 Base Row - Field OneMod - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

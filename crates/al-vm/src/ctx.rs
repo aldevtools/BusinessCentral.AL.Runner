@@ -825,7 +825,7 @@ impl al_builtins::native::Ctx for Session {
                     caption,
                     class_caption,
                     declares_caption_class,
-                    class_text: match self.field_caption_written(&def, pos, false) {
+                    class_text: match self.field_caption_written(&def, pos) {
                         Ok(crate::recmeta::WrittenCaption::Text(c)) if declares_caption_class => Some(c),
                         _ => None,
                     },

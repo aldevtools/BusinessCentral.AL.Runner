@@ -1,0 +1,15 @@
+# key	entry
+LT R1 Tests::CardWithPart_Order	ASSUMED page-open-caption-class-empty-record-count corpus probe of issue 11286
+LT R1 Tests::ControlCaptionML_OverLiteralClass_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT R1 Tests::ExprControl_LanguageChangedAfterOpen	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT R1 Tests::FieldCaption_AThenBThenA	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT R1 Tests::FieldCaption_EmptyAnswer_1033	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT R1 Tests::FieldCaption_ForeignModifyPlain_1031	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT R1 Tests::FieldCaption_MlFr_1036	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT R1 Tests::FieldCaption_Text3_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT R1 Tests::ImplicitCaption_2055	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT R1 Tests::ListOpen_Count	ASSUMED page-open-caption-class-empty-record-count corpus probe of issue 11286
+LT R1 Tests::ListOpen_Translates_1031	ASSUMED caption-class-field-language corpus probe of issue 11286
+LT R1 Tests::OwnCaption_OverEmptyClass_1031	ASSUMED caption-class-field-language,xliff-unit-state corpus probe of issue 11286
+LT R1 Tests::SetValueError_BeforeCaptionRead_1031	ASSUMED caption-class-field-language,page-open-caption-class-expressions,xliff-unit-state corpus probe of issue 11286
+LT R1 Tests::TestFieldBlank_ExprClass_1033	ASSUMED caption-class-field-language corpus probe of issue 11286

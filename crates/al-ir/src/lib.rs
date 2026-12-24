@@ -2011,7 +2011,7 @@ pub struct Field {
     pub declared_in: Option<u32>,
     /// A `modify` block of a table extension sets the field's `Caption` or `CaptionML`.
     #[serde(default)]
-    pub caption_modified: bool,
+    pub caption_modifies: Vec<(usize, String)>,
 }
 
 impl Field {

@@ -168,7 +168,7 @@ struct Walk<'a> {
 
 /// The instance code runs on, for what its writes to the instance's variables do.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Inst {
+pub(crate) enum Inst {
     /// Dies with the call: the empty record of the page open, a record or codeunit held in a local or in a variable of a
     /// transient instance, a fresh instance of a subscriber codeunit.
     Transient,
@@ -225,6 +225,26 @@ impl Engine {
         self.walked(object, routine, false).effect
     }
 
+    /// [`Engine::lasting_effect`] of subscriber `s` when its event runs it, on the instance the event picks.
+    pub(crate) fn subscriber_lasting_effect(&self, s: &crate::events::Subscriber) -> Option<Effect> {
+        self.walked_on(s.object, s.routine, false, self.subscriber_instance(s))
+            .effect
+    }
+
+    fn single_instance(&self, object: usize) -> bool {
+        self.program.objects[object].kind == ObjKind::Codeunit && self.object_facts[object].single_instance
+    }
+
+    /// The instance an event runs subscriber `s` on: the session's one instance of a SingleInstance codeunit, the bound one of
+    /// a manual subscriber, else a fresh one.
+    fn subscriber_instance(&self, s: &crate::events::Subscriber) -> Inst {
+        match (self.single_instance(s.object), s.manual) {
+            (true, _) => Inst::Single,
+            (false, true) => Inst::Lasting,
+            (false, false) => Inst::Transient,
+        }
+    }
+
     /// The one collection-reading walk of the routine: effect, checked write and dialog from the same walk, so a read of a
     /// collection before a dialog hides none of them (`delete_all_media.rs` `on_delete_measured`).
     pub(crate) fn walk_reading_collections(&self, object: usize, routine: usize) -> Walked {
@@ -248,11 +268,15 @@ impl Engine {
     }
 
     fn walked(&self, object: usize, routine: usize, reads_collections: bool) -> Walked {
+        self.walked_on(object, routine, reads_collections, Inst::Transient)
+    }
+
+    fn walked_on(&self, object: usize, routine: usize, reads_collections: bool, inst: Inst) -> Walked {
         if let Some(known) =
             self.lasting_effects
                 .lock()
                 .expect("lasting effects lock")
-                .get(&(object, routine, reads_collections))
+                .get(&(object, routine, reads_collections, inst))
         {
             return known.clone();
         }
@@ -268,7 +292,7 @@ impl Engine {
             checked_write: None,
             dialog: None,
         };
-        let effect = match w.routine(object, routine, Inst::Transient) {
+        let effect = match w.routine(object, routine, inst) {
             Err(why) => Some(Effect::Refused(why)),
             Ok(()) => w.kept.take().map(Effect::Kept),
         };
@@ -280,7 +304,7 @@ impl Engine {
         self.lasting_effects
             .lock()
             .expect("lasting effects lock")
-            .insert((object, routine, reads_collections), found.clone());
+            .insert((object, routine, reads_collections, inst), found.clone());
         found
     }
 }
@@ -316,11 +340,6 @@ impl Walk<'_> {
         &self.engine.program.objects[object].name
     }
 
-    fn single_instance(&self, object: usize) -> bool {
-        self.engine.program.objects[object].kind == ObjKind::Codeunit
-            && self.engine.object_facts[object].single_instance
-    }
-
     fn routine(&mut self, object: usize, routine: usize, inst: Inst) -> Found {
         if !self.strict {
             return self.enter(object, routine, inst);
@@ -352,19 +371,11 @@ impl Walk<'_> {
         let found = self.stmts(r.body.stmts(), at, inst);
         self.rec_guarded = outer_guarded;
         found?;
-        // An event publisher also runs its subscribers, each on its own instance: the session's one instance of a
-        // SingleInstance codeunit, the bound one of a manual subscriber, else a fresh one.
+        // An event publisher also runs its subscribers, each on its own instance.
         if let Some(p) = self.engine.events.publishers.get(&at) {
             if let Some(subs) = self.engine.events.subscribers_at(p.object, &p.event) {
                 for s in subs.clone() {
-                    let on = if self.single_instance(s.object) {
-                        Inst::Single
-                    } else if s.manual {
-                        Inst::Lasting
-                    } else {
-                        Inst::Transient
-                    };
-                    self.routine(s.object, s.routine, on)?;
+                    self.routine(s.object, s.routine, self.engine.subscriber_instance(&s))?;
                 }
             }
         }
@@ -578,7 +589,7 @@ impl Walk<'_> {
                     None => inst,
                     Some(i) => {
                         self.expr(i, at, inst)?;
-                        if self.single_instance(*object) {
+                        if self.engine.single_instance(*object) {
                             Inst::Single
                         } else {
                             self.instance_of(i, inst)

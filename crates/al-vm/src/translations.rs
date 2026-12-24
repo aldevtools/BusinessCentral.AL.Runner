@@ -13,7 +13,8 @@
 //! apps, which ship none (corpus:"LT EFCap Filter", corpus:"LT AA Field Tests").
 
 use super::*;
-use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
+
+mod class_field;
 
 /// Whether app `a` may translate a text in `language`: it ships a translation file of that language (any culture), or one
 /// whose language is not known (a package, whose files are not read; a file that could not be read; a language without a
@@ -42,6 +43,8 @@ fn translates_into(a: &al_ir::AppInfo, language: i32) -> bool {
 /// nl-NL file under nl-BE (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate, corpus:"LT TA Xliff Tests"/TA_Label_Text). Other languages wait for corpus probe
 /// TlTranslationCells.al (fr-FR under fr-BE, fr-CA and fr-CH; en-GB under en-AU) and stay refused.
 const PINNED_FALLBACKS: &[&str] = &["nl-NL"];
+/// The culture whose file serves a field's caption or a Label under de-CH and de-AT (assumption `caption-class-field-language`).
+const GERMAN_FALLBACK: &[&str] = &["de-DE"];
 
 /// The language of culture `c` (`nl` for `nl-BE`), lowercase.
 fn family(c: &str) -> String {
@@ -328,6 +331,34 @@ impl Session {
         xliff: &str,
         what: &dyn Fn() -> String,
     ) -> Result<Option<String>, String> {
+        self.app_translation_from(app, xliff, what, PINNED_FALLBACKS)
+    }
+
+    /// [`Self::app_translation`] of a field's caption or a Label: the de-DE file also serves de-CH and de-AT (assumption
+    /// `caption-class-field-language`).
+    fn german_sibling_unit_text(
+        &self,
+        app: usize,
+        xliff: &str,
+        what: &dyn Fn() -> String,
+    ) -> Result<Option<String>, String> {
+        let main = self.app_translation(app, xliff, what);
+        let language = al_builtins::format::FormatCtx::language(self);
+        if main.is_ok() || !matches!(crate::platform::culture_name(language), Some("de-CH" | "de-AT")) {
+            return main;
+        }
+        let served = self.app_translation_from(app, xliff, what, GERMAN_FALLBACK)?;
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+        Ok(served)
+    }
+
+    fn app_translation_from(
+        &self,
+        app: usize,
+        xliff: &str,
+        what: &dyn Fn() -> String,
+        fallbacks: &[&str],
+    ) -> Result<Option<String>, String> {
         let language = al_builtins::format::FormatCtx::language(self);
         if language == 1033 {
             return Ok(None);
@@ -378,9 +409,7 @@ impl Session {
             }
             if let Some(unit) = f.unit(xliff) {
                 others_with_unit.push(unit);
-                fallback &= PINNED_FALLBACKS
-                    .iter()
-                    .any(|c| c.eq_ignore_ascii_case(&f.target_language));
+                fallback &= fallbacks.iter().any(|c| c.eq_ignore_ascii_case(&f.target_language));
             }
         }
         match (own.as_slice(), others_with_unit.as_slice()) {
@@ -550,9 +579,20 @@ impl Session {
         pos: usize,
         caption_read: bool,
     ) -> Result<Option<String>, String> {
+        self.field_caption_translation_of(t, pos, caption_read, !class_field::UNDER_CLASS)
+    }
+
+    /// `under_class`: the Caption is read as the fallback of the field's CaptionClass.
+    fn field_caption_translation_of(
+        &self,
+        t: &al_data::TableDef,
+        pos: usize,
+        caption_read: bool,
+        under_class: bool,
+    ) -> Result<Option<String>, String> {
         let Some(why) = self.field_caption_translated(t, pos) else {
             return Ok(caption_read
-                .then(|| self.implicit_field_caption_translation(t, pos))
+                .then(|| self.implicit_field_caption_translation(t, pos, under_class))
                 .flatten());
         };
         let object = t.object as usize;
@@ -560,21 +600,42 @@ impl Session {
             return Err(why);
         };
         if let Some(ext) = self.declaring_extension(t, pos) {
-            return self.extension_field_caption_translation(t, pos, ext, why);
+            return self.extension_field_caption_translation(t, pos, ext, why, under_class);
         }
         if o.kind == al_ir::ObjKind::Table && self.only_foreign_translating_extensions(object) {
             return Ok(None);
         }
         // An extension that does not `modify` the caption leaves the table's unit in force
         // (corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch, corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_English: "LT R7144 Row"."No." is read as `Rijnummer`
-        // while an extension of the same app adds a field); one that does is not pinned.
-        let modified = o
+        // while an extension of the same app adds a field). One `modify` of another app gives its own unit (below); any other
+        // `modify` of the caption is not pinned.
+        let modifies = o
             .table
             .as_ref()
             .and_then(|tb| tb.fields.get(pos))
-            .is_some_and(|f| f.caption_modified);
-        if o.kind != al_ir::ObjKind::Table || modified || self.field_property(t, pos, "CaptionClass").is_some() {
+            .map(|f| &f.caption_modifies);
+        if o.kind != al_ir::ObjKind::Table || (!under_class && self.field_property(t, pos, "CaptionClass").is_some()) {
             return Err(why);
+        }
+        let what = || format!("the caption of field {} of table {}", t.fields[pos].name, t.name);
+        // One `modify` of another app gives the unit of that app's file; a missing unit is not measured.
+        match modifies.map(Vec::as_slice) {
+            None | Some([]) => {}
+            Some([(e, written)]) if self.engine.program.objects[*e].app != o.app && *written == t.fields[pos].name => {
+                let ext = &self.engine.program.objects[*e];
+                let xliff = format!(
+                    "{} - {} - {}",
+                    al_ir::xliff_part("TableExtension", &ext.name),
+                    al_ir::xliff_part("Change", written),
+                    al_ir::xliff_part("Property", "Caption")
+                );
+                let Some(text) = self.german_sibling_unit_text(ext.app as usize, &xliff, &what)? else {
+                    return Err(why);
+                };
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+                return Ok(Some(text));
+            }
+            Some(_) => return Err(why),
         }
         if let Some(ml) = self.field_property(t, pos, "CaptionML") {
             return match caption_read {
@@ -582,9 +643,7 @@ impl Session {
                 false => Err(why),
             };
         }
-        self.app_translation(o.app as usize, &field_caption_unit(o, t, pos), &|| {
-            format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
-        })
+        self.german_sibling_unit_text(o.app as usize, &field_caption_unit(o, t, pos), &what)
     }
 
     /// Whether the file of the language in force of the app of table `t`, or of an app that extends it, may give a unit for the
@@ -652,26 +711,40 @@ impl Session {
     /// Field <field> - Property Caption` the app's file gives (assumption `xliff-implicit-field-caption`, corpus PR 1862
     /// TranslatedCaptionsDa.al FieldCaptions: `UdenTekst`, `Valgfelt`, `Opregning`). `None` keeps the field name, main's
     /// answer: no unit, a unit the lookup refuses, any other language and any other shape.
-    fn implicit_field_caption_translation(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+    /// Another language and a field with a CaptionClass that gave no text: assumption `caption-class-field-language`.
+    fn implicit_field_caption_translation(
+        &self,
+        t: &al_data::TableDef,
+        pos: usize,
+        under_class: bool,
+    ) -> Option<String> {
         let object = t.object as usize;
         let o = self.engine.program.objects.get(object)?;
         let declares = |k: &str| self.field_property(t, pos, k).is_some();
-        let shape = self.under_probe_language()
-            && o.kind == al_ir::ObjKind::Table
+        let class = declares("CaptionClass");
+        let shape = o.kind == al_ir::ObjKind::Table
             && t.fields[pos].id < 2_000_000_000
             && !declares("Caption")
             && !declares("CaptionML")
-            && !declares("CaptionClass")
+            && (under_class || !class)
             && self.declaring_extension(t, pos).is_none()
             && !self.extended(object)
             && self.translated_read_refusal(object, String::new).is_some();
         if !shape {
             return None;
         }
+        let culture = crate::platform::culture_name(al_builtins::format::FormatCtx::language(self));
+        let fallbacks = match culture {
+            Some("de-CH" | "de-AT") => GERMAN_FALLBACK,
+            _ => PINNED_FALLBACKS,
+        };
         let text = self
-            .app_translation(o.app as usize, &field_caption_unit(o, t, pos), &String::new)
+            .app_translation_from(o.app as usize, &field_caption_unit(o, t, pos), &String::new, fallbacks)
             .ok()??;
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffImplicitFieldCaption);
+        al_builtins::assumptions::assume(match self.under_probe_language() && !class {
+            true => al_builtins::assumptions::Assumption::XliffImplicitFieldCaption,
+            false => al_builtins::assumptions::Assumption::CaptionClassFieldLanguage,
+        });
         Some(text)
     }
 
@@ -682,10 +755,7 @@ impl Session {
     /// literals, and any other language.
     fn caption_ml_without_unit(&self, t: &al_data::TableDef, pos: usize, ml: &str) -> Option<String> {
         let o = self.engine.program.objects.get(t.object as usize)?;
-        let shape = self.under_probe_language()
-            && self.field_property(t, pos, "Caption").is_none()
-            && !self.extended(t.object as usize);
-        if !shape {
+        if self.field_property(t, pos, "Caption").is_some() || self.extended(t.object as usize) {
             return None;
         }
         if self
@@ -695,9 +765,14 @@ impl Session {
         {
             return None;
         }
-        let (entry, _) = al_builtins::format::ml_entry_in_language(ml, TRANSLATED_CAPTIONS_PROBE_LANGUAGE).ok()?;
+        let language = al_builtins::format::FormatCtx::language(self);
+        let entry = al_builtins::format::caption_ml_text(ml, language).ok()?;
         let text = entry.unwrap_or_else(|| t.fields[pos].name.clone());
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionMlWithoutUnit);
+        let class = self.field_property(t, pos, "CaptionClass").is_some();
+        al_builtins::assumptions::assume(match self.under_probe_language() && !class {
+            true => al_builtins::assumptions::Assumption::XliffCaptionMlWithoutUnit,
+            false => al_builtins::assumptions::Assumption::CaptionClassFieldLanguage,
+        });
         Some(text)
     }
 
@@ -814,8 +889,8 @@ impl Session {
     /// the unit `TableExtension <ext> - Field <field> - Property Caption`, as for a field of the app's own table
     /// (corpus:"LT R7144 Ext Field Caption", corpus PR 1156, al-runner issue 7144: a table extension of
     /// Base Application's Sales Invoice Header, read with FieldCaption and FieldRef.Caption under 1043; the source caption
-    /// under 1031, which has no file, and 1033). An extension of a table of its own app keeps the source caption (below).
-    /// Refused (`why`): a field with `CaptionML` or `CaptionClass`, and a table another extension in an app that translates
+    /// under 1031, which has no file, and 1033). An extension of a table of its own app reads the table's unit (below).
+    /// Refused (`why`): a field with `CaptionML`, or `CaptionClass` outside its fallback read (`under_class`), and a table another extension in an app that translates
     /// into the language extends, when that extension is in the same app or a `modify` sets the field's caption (not pinned).
     fn extension_field_caption_translation(
         &self,
@@ -823,6 +898,7 @@ impl Session {
         pos: usize,
         ext: usize,
         why: String,
+        under_class: bool,
     ) -> Result<Option<String>, String> {
         let p = &self.engine.program;
         let e = &p.objects[ext];
@@ -833,16 +909,14 @@ impl Session {
                 && o.extends_id == e.extends_id
                 && p.apps.get(o.app as usize).is_some_and(|a| translates_into(a, language))
         });
-        if self.field_property(t, pos, "CaptionML").is_some() || self.field_property(t, pos, "CaptionClass").is_some() {
+        if self.field_property(t, pos, "CaptionML").is_some()
+            || (!under_class && self.field_property(t, pos, "CaptionClass").is_some())
+        {
             return Err(why);
         }
-        // An extension of a table of its own app keeps the source caption although its TableExtension unit is in the file
-        // (corpus:"LT R7144 Ext Field Caption"/R7144_FieldCaption_Dutch, corpus:"LT R7144 Ext Field Caption"/R7144_FieldRefCaption_Dutch: 'Extension code' under 1043). A unit under the table's own id for the field
-        // (`Table <table> - Field <field>`, which the compiler does not write for it) is not pinned: refused.
+        // An extension of a table of its own app: a unit under the extension's own id is not read, the source caption
+        // stays (corpus:"LT R7144 Ext Field Caption"/R7144_FieldCaption_Dutch, corpus:"LT R7144 Ext Field Caption"/R7144_FieldRefCaption_Dutch: 'Extension code' under 1043).
         if let Some(base) = p.objects.get(t.object as usize).filter(|b| b.app == e.app) {
-            if other_translating_extension {
-                return Err(why);
-            }
             let table_unit = format!(
                 "{} - {} - {}",
                 al_ir::xliff_part("Table", &base.name),
@@ -850,9 +924,18 @@ impl Session {
                 al_ir::xliff_part("Property", "Caption")
             );
             let what = || format!("the caption of field {} of table {}", t.fields[pos].name, t.name);
-            return match self.app_translation(e.app as usize, &table_unit, &what)? {
-                Some(_) => Err(why),
-                None => Ok(None),
+            // The compiler writes the unit under the table's id (`Table <table> - Field <field>`), and BC shows it, also
+            // beside another app's extension that leaves the field alone (assumption `caption-class-field-language`).
+            let unmodified = (base.table.as_ref())
+                .and_then(|tb| tb.fields.get(pos))
+                .is_none_or(|f| f.caption_modifies.is_empty());
+            return match self.german_sibling_unit_text(e.app as usize, &table_unit, &what)? {
+                Some(text) if unmodified => {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CaptionClassFieldLanguage);
+                    Ok(Some(text))
+                }
+                None if !other_translating_extension => Ok(None),
+                _ => Err(why),
             };
         }
         let xliff = format!(
@@ -861,7 +944,7 @@ impl Session {
             al_ir::xliff_part("Field", &t.fields[pos].name),
             al_ir::xliff_part("Property", "Caption")
         );
-        let unit = self.app_translation(e.app as usize, &xliff, &|| {
+        let unit = self.german_sibling_unit_text(e.app as usize, &xliff, &|| {
             format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
         })?;
         // Another extension of an app that translates into the language could `modify` the caption (not pinned for a
@@ -881,7 +964,7 @@ impl Session {
             .get(t.object as usize)
             .and_then(|b| b.table.as_ref())
             .and_then(|tb| tb.fields.get(pos))
-            .is_some_and(|f| f.caption_modified);
+            .is_some_and(|f| !f.caption_modifies.is_empty());
         if other_translating_extension && (same_app_other || modified) && unit.is_some() {
             return Err(why);
         }
@@ -1107,7 +1190,7 @@ impl Session {
         else {
             return Ok(None);
         };
-        self.app_translation(index, xliff, &|| what.to_string())
+        self.german_sibling_unit_text(index, xliff, &|| what.to_string())
             .map_err(Signal::unsupported)
     }
 }

@@ -405,10 +405,12 @@ impl Session {
         // A related table the baseline could not fill may hold the row in BC.
         self.unseeded_read(&related, false, "the TableRelation check")?;
         let shape = self.relation_shape(t, pos, &related, rel_pos, wheres);
+        let name = self.field_caption(t, pos);
+        let name = self.error_text_name(t, pos, rec, name)?;
         Err(Signal::Error(Box::new(AlError {
             message: format!(
                 "The field {} of table {} contains a value ({}) that cannot be found in the related table ({}).",
-                self.field_caption(t, pos),
+                name,
                 self.caption(t),
                 self.message_value(&value)?,
                 self.relation_error_caption(&related)
