@@ -14,7 +14,8 @@
 //! | Last elsewhere | the blank line, row n-1 | |
 //!
 //! From the blank line: FindFirstField walks every row and the blank line, FindNextField nothing, FindPreviousField every row
-//! and returns to the blank line. Measured by the cells of corpus PR 2632 (pages/long-list-open/LastOnLongListHeldView.al) and
+//! and returns to the blank line. A search stops at the first row that shows the value and compares the blank line like a row
+//! (`search_blank_line`); a function column shows the value the client noted, the search does not run it. Measured by the cells of corpus PR 2632 (pages/long-list-open/LastOnLongListHeldView.al) and
 //! corpus PR 2406, assumption `last-long-list-code`. A view the client does not hold whole keeps the older answers.
 //! Entry points: `held_move`, `held_go_to`, `held_find`, `walk_columns`, `columns_to_walk`, `blank_line_read`,
 //! `blank_line_columns`, `sync_parts_on_scan_step`.
@@ -257,7 +258,8 @@ impl Session {
             // ViewList_FirstNextLastPrevious `walk_log`, `last_log`, `previous_log`, `first_log` empty; the open and GoToKey on an
             // unfiltered one: corpus:"LT ListRows OpenNone"/OpenView_FindNext5Rows_ReadsAtOpen).
             HeldStep::Next | HeldStep::Previous | HeldStep::First | HeldStep::Last if !current && !loaded => true,
-            HeldStep::FindPrevious if !current && (pos.at.is_none() || (finds && loaded)) => false,
+            HeldStep::FindPrevious if !current && pos.at.is_none() => !reads_rows,
+            HeldStep::FindPrevious if !current && finds && loaded => false,
             HeldStep::Previous if !current && finds && loaded => false,
             _ if !current => reads_rows || !finds,
             _ if finds && !reads_rows => false,
@@ -273,7 +275,8 @@ impl Session {
             HeldStep::Last if on_end && pos.blank_line => pos.at.is_some() && !pos.by_last,
             HeldStep::Last if on_end => reads_rows && !finds && !loaded,
             HeldStep::Last => !reads_rows || !loaded,
-            HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious => pos.at.is_some(),
+            HeldStep::FindFirst if finds => false,
+            HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious => pos.at.is_some() || !reads_rows,
         };
         if !pinned {
             assume(Assumption::LastLongListCode);
@@ -293,7 +296,8 @@ impl Session {
                 Some(1) => backwards,
                 _ => false,
             };
-        if !as_a_move && (self.declares(st, "onaftergetcurrrecord") || (finds && (!reads_rows || backwards))) {
+        let moves_back = self.declares(st, "onaftergetcurrrecord") || (backwards && pos.at.is_none());
+        if !as_a_move && (moves_back || (finds && (!reads_rows || backwards))) {
             assume(Assumption::LastLongListCode);
         }
     }
@@ -388,17 +392,17 @@ impl Session {
             return Ok(None);
         }
         if from_here && self.held_row_shows(st, 0, idx, noted, wanted)? {
-            // Main's answer and reads, but for a function column, which main runs, and for a find page, which main asks for the
-            // row again; with OnAfterGetRecord alone it does not.
-            if noted
-                || (self.declares(st, "onfindrecord")
-                    && (self.declares(st, "onaftergetcurrrecord") || !self.declares(st, "onaftergetrecord")))
+            // Main's answer and reads, but for a find page, which main asks for the row again; with OnAfterGetRecord alone it does not.
+            if self.declares(st, "onfindrecord")
+                && (self.declares(st, "onaftergetcurrrecord") || !self.declares(st, "onaftergetrecord"))
             {
                 assume(Assumption::LastLongListCode);
             }
+            self.assume_noted_column(st, noted);
             return Ok(Some((true, true)));
         }
         self.assume_held_step(st, step, pos);
+        self.assume_noted_column(st, noted && !walk.is_empty());
         st.borrow_mut().window.by_last = false;
         let searched = from_here || !walk.is_empty();
         for visit in walk {
@@ -448,6 +452,13 @@ impl Session {
         Ok(true)
     }
 
+    /// Flags a search that compares noted values (`noted`) where a read of the control does not give them (`row_expr_value`).
+    fn assume_noted_column(&self, st: &St, noted: bool) {
+        if noted && !st.borrow().row_exprs_live {
+            assume(Assumption::LastLongListCode);
+        }
+    }
+
     /// Whether the client has a value of function column `idx` for every row the search compares: noted before, or by the visit.
     fn values_noted(&mut self, st: &St, idx: usize, from_here: bool, walk: &[Visit]) -> bool {
         let by_visit = self.columns_of_a_visit(st).contains(&idx);
@@ -464,14 +475,7 @@ impl Session {
 
     /// Whether held row `row`, which the client stands on, shows `wanted`. A function column (`noted`) shows the value the client
     /// noted; the search does not run it.
-    fn held_row_shows(
-        &mut self,
-        st: &St,
-        row: usize,
-        idx: usize,
-        noted: bool,
-        wanted: &Value,
-    ) -> Result<bool, Signal> {
+    fn held_row_shows(&mut self, st: &St, row: usize, idx: usize, noted: bool, wanted: &Value) -> Result<bool, Signal> {
         if !noted {
             return Ok(Self::variant_matches(&self.control_value(st, idx)?, wanted));
         }
@@ -490,11 +494,19 @@ impl Session {
         wanted: &Value,
         from_it: bool,
     ) -> Result<bool, Signal> {
-        if noted {
+        // A function column and a page variable show what OnAfterGetCurrRecord on the blank line left, a field its initial value.
+        if noted || Self::control_var(page_of(&self.engine(), st), idx).is_some() {
             let visit = self.blank_line_visit(st);
             let shown = self.torn_down_on_error(st, visit)?;
-            let value = shown.into_iter().find(|(c, _)| *c == idx).map(|(_, v)| v);
-            let found = self.noted_matches(st, idx, value, wanted)?;
+            let found = if noted {
+                let value = shown.into_iter().find(|(c, _)| *c == idx).map(|(_, v)| v);
+                self.noted_matches(st, idx, value, wanted)?
+            } else {
+                let cursor = std::mem::replace(&mut st.borrow_mut().cursor, Cursor::NewLine);
+                let here = self.control_value(st, idx);
+                st.borrow_mut().cursor = cursor;
+                Self::variant_matches(&here?, wanted)
+            };
             if found || from_it {
                 self.stand_on_new_line(st)?;
             }
