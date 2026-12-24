@@ -4,8 +4,8 @@
 //! Code[20] field of the same number. No cell raised and no result depended on the history of a record, so the rule reads the
 //! types, the call form, the layout, Pending, the two primary keys and whether a partly loaded target keeps its key, never the
 //! method trail, how a row was read or whether a Commit followed (`Rows`, which the cells of corpus PR 2067 needed). The corpus CI
-//! measured the answers of 2309 and of 34 cells of 2629 on BC 27.5, 28.5 and 29.0; the source in another company (2629 :423) and
-//! the keys of :995-:1325 have not run on BC yet, their expected values are derived from the other cells. Entry points: [`measured`], [`keys_measured`].
+//! measured every cell of 2309 and of 2629 (at 471c896743) on BC 27.5, 28.5 and 29.0. Entry points: [`measured`],
+//! [`keys_measured`].
 
 use super::{MoveState, TransferApps, layouts};
 use al_builtins::value::{RecordState, RtType, Value};
