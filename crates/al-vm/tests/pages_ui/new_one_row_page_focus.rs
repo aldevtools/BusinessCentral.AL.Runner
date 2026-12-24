@@ -221,6 +221,16 @@ codeunit 52825 C
         P.Name.SetValue('N2');
         t := P.Lines.Note.Value();
     end;
+    procedure PartReadAfterSecondFieldAndRestore()
+    var P: TestPage "NRF Card Lines"; t: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Code2.SetValue('C1');
+        P.Name.SetValue('N1');
+        P.Code2.SetValue(' ');
+        t := P.Lines.Note.Value();
+    end;
     procedure PartTypedGetterAfterEnabled(): Integer
     var P: TestPage "NRF Card Lines"; b: Boolean;
     begin
@@ -813,6 +823,16 @@ fn an_unmeasured_typed_getter_or_restore_is_not_refused() {
 #[test]
 fn a_part_write_after_a_second_field_is_not_refused() {
     al_testkit::run_in(SRC, "C", "PartNoteAfterSecondField").unwrap();
+}
+
+/// Once main has inserted the row, a restore does not stop main's own path at the part read: a Card refuses it there.
+#[test]
+fn a_restore_after_a_second_field_keeps_mains_refusal_at_the_part_read() {
+    let e = al_testkit::run_in(SRC, "C", "PartReadAfterSecondFieldAndRestore").unwrap_err();
+    assert!(
+        format!("{e:?}").contains("while its host holds an unsaved edit"),
+        "{e:?}"
+    );
 }
 
 /// A part write keeps main's answer for a new row with a field typed before its key.

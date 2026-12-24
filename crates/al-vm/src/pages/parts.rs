@@ -2266,7 +2266,11 @@ impl Session {
         if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
             return Ok(());
         }
-        let typed = host.borrow().typed_new_row;
+        // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.
+        let typed = match host.borrow().typed_new_row {
+            TypedRow::AsMain if host.borrow().typed_row_inserted_on_main => TypedRow::None,
+            typed => typed,
+        };
         let o = host.borrow().object as usize;
         let other_reached = host
             .borrow()

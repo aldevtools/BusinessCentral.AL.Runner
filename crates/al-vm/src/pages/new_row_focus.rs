@@ -72,8 +72,8 @@ pub(crate) enum TypedRow {
     /// Also the calls the cells put before the part read since that SetValue (corpus PRs 2584 and 2610).
     Measured,
     /// A part write, a blank to the typed Code control, a zero to the typed Integer control or the served part read
-    /// followed: in no cell, and a later part read keeps main's answer, saving and refusing nothing. Stays until the row
-    /// is left.
+    /// followed: in no cell, and a later part read keeps main's answer: nothing is saved or refused while main has not
+    /// inserted the row, main's own path afterwards. Stays until the row is left.
     AsMain,
     /// The part read is saving the row.
     Saving,
@@ -229,7 +229,7 @@ impl Session {
         };
         let rec = self.page_rec(host);
         self.table(&rec).is_ok_and(|t| match (&t.fields[f].ty, args) {
-            (RtType::Code(_), [Value::Text(s) | Value::Code(s)]) => s.is_empty(),
+            (RtType::Code(_), [Value::Text(s) | Value::Code(s)]) => s.trim().is_empty(),
             (RtType::Integer, [Value::Integer(n)]) => *n == 0,
             (RtType::Integer, [Value::Text(s)]) => s.trim().parse() == Ok(0),
             _ => false,
