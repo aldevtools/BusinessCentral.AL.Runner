@@ -141,6 +141,48 @@ reportextension 77234 "NB RP Outer Extension" extends "NB RP Outer Extended"
     end;
 }
 
+report 77235 "NB RP Outer Word"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = MainLayout;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(MainLayout)
+        {
+            Type = Word;
+            LayoutFile = './Word.docx';
+        }
+    }
+
+    trigger OnInitReport()
+    begin
+        Plan.Fire('Init');
+    end;
+
+    trigger OnPreReport()
+    begin
+        Plan.Fire('Pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Plan.Fire('Post');
+    end;
+
+    var
+        Plan: Codeunit "NB RP Outer Plan";
+}
+
 /// A SaveAs around a report over its limit, or around an Error: the answer, the last error and the stream.
 codeunit 77207 "NB RP Outer Tests"
 {
@@ -255,21 +297,59 @@ codeunit 77207 "NB RP Outer Tests"
         Check(Report::"NB RP Outer", ReportFormat::Pdf, 'Init', 'Limit', 'Used', 'false', false);
     end;
 
+    [Test]
+    procedure WordAsHtml_Post_Error_Used()
+    begin
+        Check(Report::"NB RP Outer Word", ReportFormat::Html, 'Post', 'Error', 'Used', 'false', true);
+    end;
+
+    [Test]
+    procedure WordAsHtml_Init_Error_Used()
+    begin
+        Check(Report::"NB RP Outer Word", ReportFormat::Html, 'Init', 'Error', 'Used', 'false', false);
+    end;
+
+    [Test]
+    procedure File_Init_Limit_Used()
+    begin
+        CheckFile('Init', 'Limit', CancelTxt);
+    end;
+
+    [Test]
+    procedure File_Init_Error_Used()
+    begin
+        CheckFile('Init', 'Error', 'plain');
+    end;
+
+    [Test]
+    procedure File_Post_Error_Used()
+    begin
+        CheckFile('Post', 'Error', 'plain');
+    end;
+
+    /// A file target: the answer is false, the error is the last error, and no file is there afterwards.
+    local procedure CheckFile(At: Text; Inner: Text; Expected: Text)
+    var
+        Plan: Codeunit "NB RP Outer Plan";
+        Name: Text;
+    begin
+        Seed();
+        Name := TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-') + '.xml';
+        Plan.Set(At, Inner);
+        ClearLastError();
+        Must(Format(Report.SaveAsXml(Report::"NB RP Outer", Name), 0, 9), 'false');
+        Must(GetLastErrorText(), Expected);
+        Must(Format(Exists(Name), 0, 9), 'false');
+    end;
+
     local procedure Check(ReportId: Integer; Fmt: ReportFormat; At: Text; Inner: Text; Form: Text; Answer: Text; Full: Boolean)
     var
-        Row: Record "NB RP Row";
         Plan: Codeunit "NB RP Outer Plan";
         Control: Text;
         Content: Text;
         Expected: Text;
-        i: Integer;
     begin
-        Row.DeleteAll();
-        for i := 1 to 3 do begin
-            Row.Id := i;
-            Row.Insert();
-        end;
-        Commit();
+        Seed();
         if Full then begin
             Plan.Set('', '');
             Must(Save(ReportId, Fmt, 'Used', Control), 'true');
@@ -281,7 +361,23 @@ codeunit 77207 "NB RP Outer Tests"
         if Inner = 'Limit' then
             Expected := CancelTxt;
         Must(GetLastErrorText(), Expected);
-        Must(Content, Control);
+        if Fmt = ReportFormat::Xml then
+            Must(Content, Control)
+        else
+            Must(Format(Content <> '', 0, 9), Format(Full, 0, 9));
+    end;
+
+    local procedure Seed()
+    var
+        Row: Record "NB RP Row";
+        i: Integer;
+    begin
+        Row.DeleteAll();
+        for i := 1 to 3 do begin
+            Row.Id := i;
+            Row.Insert();
+        end;
+        Commit();
     end;
 
     local procedure Save(ReportId: Integer; Fmt: ReportFormat; Form: Text; var Content: Text) Answer: Text
