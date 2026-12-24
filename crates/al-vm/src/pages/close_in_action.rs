@@ -167,16 +167,21 @@ impl Session {
     /// The read that follows an action whose CurrPage.Close() put the shown row back. On the measured path it reads the row
     /// from the table, so it sees what the action stored (corpus-pr2589:"TPG CAM Tests"/Page_CloseInAction_Agr_ModifyShown_ShownRowBack `E(A.a x=A.a f=);R(A.mod)`).
     pub(super) fn read_after_close_in_action(&mut self, st: &St) -> Result<(), Signal> {
-        if std::mem::take(&mut st.borrow_mut().close_rereads_row) {
+        let rereads = std::mem::take(&mut st.borrow_mut().close_rereads_row);
+        let measured = st.borrow().close_measured;
+        if rereads || measured {
             let rec = self.page_rec(st);
-            let mut key = self.row_key(&rec)?;
-            self.ret_used = true;
-            // The row the action deleted after the close: the one that follows it
-            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_AfterDelete).
-            if !matches!(self.record_op(RecordOp::Get, &rec, &mut key)?, Value::Boolean(true))
-                && !self.nav_find(st, "=>")?
-            {
-                self.nav_find(st, "=><")?;
+            // The row the action deleted after the close: the one that follows it, also on the read back path
+            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_AfterDelete, MoreBothCl_AfterDelete).
+            if self.stored_row(&rec)?.is_none() {
+                assume(Assumption::CloseInActionRestoresRow);
+                if !self.nav_find(st, "=>")? {
+                    self.nav_find(st, "=><")?;
+                }
+            } else if rereads {
+                let mut key = self.row_key(&rec)?;
+                self.ret_used = true;
+                self.record_op(RecordOp::Get, &rec, &mut key)?;
             }
         }
         self.populate_current(st)

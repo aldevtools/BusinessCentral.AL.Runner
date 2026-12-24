@@ -188,15 +188,6 @@ impl Session {
                 method.method().name()
             ));
         }
-        if veto.error {
-            self.close_by_page_code(page, &veto.action)?;
-            let s = page.borrow();
-            return if s.open && s.close.error() {
-                Ok(())
-            } else {
-                unsupported("a second OnQueryClosePage that allows the close after it raised an error (not pinned)")
-            };
-        }
         let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
             .iter()
             .map(|m| m.to_string())
@@ -206,6 +197,15 @@ impl Session {
             .position(|m| *m == veto.action)
             .unwrap_or(0) as i32;
         match self.query_close_answer(page, vec![Value::Option(ordinal, members)]) {
+            Err(Signal::Error(e)) if veto.error => {
+                al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+                self.hold_error((*e).clone())?;
+                self.ui_message(e.message)?;
+                Ok(())
+            }
+            Ok(_) if veto.error => {
+                unsupported("a second OnQueryClosePage that allows the close after it raised an error (not pinned)")
+            }
             Ok(Some(false)) => {
                 if veto.kind == TriggerKind::AfterGetCurrRecord {
                     self.pages.open_vetoed.push(Rc::downgrade(page));
