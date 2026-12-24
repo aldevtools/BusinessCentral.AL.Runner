@@ -257,3 +257,50 @@ fn run_request_page_and_word_xml_part_refuse() {
     refused("Page.OK().Invoke();", "Xml := Demand.RunRequestPage();", START);
     refused("", "Xml := Entries.WordXmlPart();", START);
 }
+
+/// A report whose extension in the depended-on app has the higher object id, saved to XML. The consumer modifies the item that
+/// extension adds; `owner` and `consumer` are (dataset part, other part) of the two extensions.
+fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> Outcome {
+    let base = "table 50850 R { fields { field(1; K; Integer) { } field(2; Data; Blob) { } } keys { key(PK; K) { } } }
+        report 50850 Rep { dataset { dataitem(Root; R) { column(K; K) { } dataitem(Nested; R) { column(N; K) { } } } } }";
+    let owner = format!(
+        "reportextension 50862 Own extends Rep {{ dataset {{ addafter(Nested) {{ dataitem(Added; R) {{ }} }} {} }} {} }}",
+        owner.0, owner.1
+    );
+    let consumer = format!(
+        "reportextension 50861 Con extends Rep {{ dataset {{ modify(Added) {{ trigger OnAfterPreDataItem() begin end; }} {} }} {} }}",
+        consumer.0, consumer.1
+    );
+    let test = "codeunit 50899 T { Subtype = Test; TestPermissions = Disabled; [Test] procedure Cell()
+        var Buffer: Record R temporary; Output: OutStream; begin
+            Buffer.Data.CreateOutStream(Output); Report.SaveAs(Report::Rep, '', ReportFormat::Xml, Output);
+        end; }";
+    run_with_deps(&[base, &owner, &consumer], test).remove(0).1
+}
+
+// The extensions of the depended-on app apply first (corpus pull request 2717: 99000858 and 99000965 of Base Application against
+// 68753 to 68755), measured only where the order of the two cannot be seen.
+#[test]
+fn lower_id_in_the_consumer_runs_where_the_order_cannot_be_seen() {
+    let outcome = lower_id_in_the_consumer(("", ""), ("", ""));
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+}
+
+#[test]
+fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
+    let modify = "modify(Nested) { trigger OnAfterPreDataItem() begin end; }";
+    let report_trigger = "trigger OnPreReport() begin end;";
+    let page_trigger = "requestpage { trigger OnOpenPage() begin end; }";
+    for (what, owner, consumer) in [
+        ("one item", (modify, ""), (modify, "")),
+        ("one anchor", ("", ""), ("addafter(Nested) { dataitem(Extra; R) { } }", "")),
+        ("report triggers", ("", report_trigger), ("", report_trigger)),
+        ("request page triggers", ("", page_trigger), ("", page_trigger)),
+    ] {
+        let outcome = lower_id_in_the_consumer(owner, consumer);
+        assert!(
+            matches!(&outcome, Outcome::NotRun(text) if text.contains("their order across apps is not pinned")),
+            "{what}: {outcome:?}"
+        );
+    }
+}

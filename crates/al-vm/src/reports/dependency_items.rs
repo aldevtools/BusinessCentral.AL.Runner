@@ -98,6 +98,41 @@ enum ForeignItems {
 }
 
 impl Session {
+    /// Whether the item another extension adds at `anchor` stands beside a data item of the report. None: no such item.
+    fn beside_base(&self, anchor: ir::ItemAnchor) -> Option<bool> {
+        let ir::ItemAnchor::Foreign(f) = anchor else {
+            return None;
+        };
+        let owner = self.engine.program.objects[f.extension].report_ext.as_ref();
+        let owner = owner.expect("a report names only extensions that were lowered");
+        Some(owner.added[f.item].place.is_beside_base_item())
+    }
+
+    /// What CurrReport.Break and Skip do in `trigger` of a `modify` of the item at `anchor`, when that item stands beside a data
+    /// item of the report. Each serves one call (corpus-pr2717:"RMI Modify Added DataItems", the four cells
+    /// ModifyAddedDataItem_BreakIn* and ModifyAddedDataItem_SkipIn*): Break before or after OnPreDataItem leaves the item
+    /// without rows, Skip before or after OnAfterGetRecord changes nothing. The item's own trigger and every later trigger still
+    /// run, as for an item of the report (corpus:"LT P129 Report Ext Break"/P129_ReportExtension_BreakAndSkip).
+    /// Not measured: a run that writes a dataset, and Skip on an item with items nested in it. None: main's answer.
+    pub(super) fn modify_trigger_kind(
+        &self,
+        run: &Run,
+        r: ItemRef,
+        anchor: ir::ItemAnchor,
+        trigger: ModifyTrigger,
+    ) -> Option<TrigKind> {
+        if self.beside_base(anchor) != Some(true) {
+            return None;
+        }
+        Some(match trigger {
+            ModifyTrigger::BeforePre | ModifyTrigger::AfterPre if !run.dataset => TrigKind::Modify(Flow::Break),
+            ModifyTrigger::BeforeRow | ModifyTrigger::AfterRow if !run.dataset && run.children(r).is_empty() => {
+                TrigKind::Modify(Flow::Skip)
+            }
+            _ => TrigKind::Other,
+        })
+    }
+
     fn foreign_items(&self, object: usize) -> ForeignItems {
         let objects = &self.engine.program.objects;
         let Some(report) = objects[object].report.as_ref().filter(|r| r.dependency_items) else {
@@ -109,12 +144,11 @@ impl Session {
                 .as_ref()
                 .expect("a report names only extensions that were lowered")
         };
-        let beside_base = |anchor: ir::ItemAnchor| match anchor {
-            ir::ItemAnchor::Foreign(f) => Some(ext(f.extension).added[f.item].place.is_beside_base_item()),
-            _ => None,
+        let uses = |anchors: &mut dyn Iterator<Item = ir::ItemAnchor>| {
+            anchors
+                .filter_map(|anchor| self.beside_base(anchor))
+                .collect::<Vec<_>>()
         };
-        let uses =
-            |anchors: &mut dyn Iterator<Item = ir::ItemAnchor>| anchors.filter_map(beside_base).collect::<Vec<_>>();
         let exts = || report.extensions.iter().map(|&e| ext(e));
         let modified = uses(&mut exts().flat_map(|x| x.modifies.iter().map(|m| m.item)));
         let columns = uses(&mut exts().flat_map(|x| x.adds.iter().map(|a| a.item)));

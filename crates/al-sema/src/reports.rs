@@ -1731,7 +1731,7 @@ fn is_nested_base_sibling(item: &RawItem, base_items: &[RawItem]) -> bool {
 }
 
 /// Whether the order of two extensions of one report can be seen: both modify, extend or anchor at one data item, or both have
-/// a report trigger or a label.
+/// a report trigger, a trigger of the request page or a label.
 pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
     let facts = |e: usize| {
         let obj = ws.object_ast(e);
@@ -1748,10 +1748,14 @@ pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
                     .filter_map(|item| item.target.as_ref().map(|t| t.to_lowercase())),
             )
             .collect();
-        (touched, obj.triggers().next().is_some(), !layout.labels.is_empty())
+        let page_trigger = obj
+            .sections()
+            .any(|s| s.name().eq_ignore_ascii_case("requestpage") && s.triggers().next().is_some());
+        let shared = [obj.triggers().next().is_some(), page_trigger, !layout.labels.is_empty()];
+        (touched, shared)
     };
-    let ((items_a, triggers_a, labels_a), (items_b, triggers_b, labels_b)) = (facts(a), facts(b));
-    items_a.iter().any(|name| items_b.contains(name)) || (triggers_a && triggers_b) || (labels_a && labels_b)
+    let ((items_a, shared_a), (items_b, shared_b)) = (facts(a), facts(b));
+    items_a.iter().any(|name| items_b.contains(name)) || shared_a.iter().zip(shared_b).any(|(&x, y)| x && y)
 }
 
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape
@@ -1760,7 +1764,7 @@ pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
 /// (corpus:reportextension:"RPT Dependency Adds Rows"); no owner item is temporary or shares its name with another
 /// item or a variable the consumer sees; the consumer modifies an owner top item as `measured_dependency_modify` says.
 /// Any other shape gives none here.
-fn addlast_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
+pub(crate) fn addlast_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
     let mut changing = ws
         .extensions_of(base)
         .iter()

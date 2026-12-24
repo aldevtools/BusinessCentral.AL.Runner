@@ -11,6 +11,7 @@ codeunit 50800 "NB Trace"
 
     var
         Events: Text;
+        CurrentMode: Text;
 
     procedure Push(Value: Text)
     begin
@@ -27,6 +28,18 @@ codeunit 50800 "NB Trace"
     procedure Restart()
     begin
         Events := '';
+        CurrentMode := '';
+    end;
+
+    /// <summary>The call the consumer's modify triggers make: its name, a blank and the trigger.</summary>
+    procedure SetMode(NewMode: Text)
+    begin
+        CurrentMode := NewMode;
+    end;
+
+    procedure Mode(): Text
+    begin
+        exit(CurrentMode);
     end;
 }
 

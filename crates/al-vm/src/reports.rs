@@ -57,8 +57,21 @@ pub(crate) enum TrigKind {
     PreItem,
     PostItem,
     PostReport,
+    /// A trigger of a `modify` in which this one call is measured (`Session::modify_trigger_kind`).
+    Modify(Flow),
     /// Every other trigger: what the calls do there is not pinned.
     Other,
+}
+
+/// A trigger of an extension's `modify` of a data item, by its place around the item's own triggers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ModifyTrigger {
+    BeforePre,
+    AfterPre,
+    BeforeRow,
+    AfterRow,
+    BeforePost,
+    AfterPost,
 }
 
 /// The filter group a `DataItemLink` filter lives in. `GetFilters` reads group 0 and does not show
@@ -1062,7 +1075,11 @@ impl Session {
         // From the trigger itself or from a procedure it calls (corpus:"W3 Flow Probe":
         // *_InProcedureCalledFromOnAfterGetRecord); every other trigger kind is not pinned.
         let allowed = match self.report.report_trigger {
-            Some((depth, kind)) if on_report && self.depth >= depth => kind != TrigKind::Other,
+            Some((depth, kind)) if on_report && self.depth >= depth => match kind {
+                TrigKind::Modify(measured) => measured == flow,
+                TrigKind::Other => false,
+                _ => true,
+            },
             _ => false,
         };
         if !allowed {
@@ -1835,13 +1852,7 @@ impl Session {
         // `OnPreDataItem` of the base, with the extensions' OnBefore/OnAfterPreDataItem around it,
         // each in object id order (corpus:"Probe Report Ext Base Members":
         // "for every trigger the base runs first, then the extensions").
-        for &(k, m) in &modifies {
-            if let Some(t) = m.before_pre {
-                let (ext_inst, e) = &run.exts[k];
-                self.call(*e, t, ext_inst.clone(), Vec::new())?;
-            }
-        }
-        let mut no_rows = false;
+        let mut no_rows = self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePre)?;
         if let Some(t) = item.on_pre {
             match self.report_trigger_call(object, t, owner.clone(), TrigKind::PreItem)? {
                 Some(Flow::Quit) => return Ok(true),
@@ -1849,12 +1860,7 @@ impl Session {
                 _ => {}
             }
         }
-        for &(k, m) in &modifies {
-            if let Some(t) = m.after_pre {
-                let (ext_inst, e) = &run.exts[k];
-                self.call(*e, t, ext_inst.clone(), Vec::new())?;
-            }
-        }
+        no_rows |= self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterPre)?;
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
@@ -1879,12 +1885,7 @@ impl Session {
             if run.dataset {
                 self.dataset_autocalc(run, r, &rec)?;
             }
-            for &(k, m) in &modifies {
-                if let Some(t) = m.before {
-                    let (ext_inst, e) = &run.exts[k];
-                    self.call(*e, t, ext_inst.clone(), Vec::new())?;
-                }
-            }
+            self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforeRow)?;
             let mut flow = None;
             if let Some(t) = item.on_after_get {
                 flow = self.report_trigger_call(object, t, owner.clone(), TrigKind::Row)?;
@@ -1895,12 +1896,7 @@ impl Session {
                 _ => {}
             }
             if flow.is_none() {
-                for &(k, m) in &modifies {
-                    if let Some(t) = m.after {
-                        let (ext_inst, e) = &run.exts[k];
-                        self.call(*e, t, ext_inst.clone(), Vec::new())?;
-                    }
-                }
+                self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterRow)?;
                 if run.dataset {
                     self.dataset_begin(run, r, &rec)?;
                 }
@@ -1952,24 +1948,45 @@ impl Session {
         if let Some(before) = parent_uncarried {
             self.count_uncarried_row(run, before)?;
         }
-        for &(k, m) in &modifies {
-            if let Some(t) = m.before_post {
-                let (ext_inst, e) = &run.exts[k];
-                self.call(*e, t, ext_inst.clone(), Vec::new())?;
-            }
-        }
+        self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePost)?;
         if let Some(t) = item.on_post {
             if self.report_trigger_call(object, t, owner.clone(), TrigKind::PostItem)? == Some(Flow::Quit) {
                 return Ok(true);
             }
         }
-        for &(k, m) in &modifies {
-            if let Some(t) = m.after_post {
-                let (ext_inst, e) = &run.exts[k];
-                self.call(*e, t, ext_inst.clone(), Vec::new())?;
+        self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterPost)?;
+        Ok(false)
+    }
+
+    /// Runs one trigger of the `modify` blocks of item `r`, through the extensions in their order. Returns whether one of them
+    /// called CurrReport.Break; every extension still gets its trigger.
+    fn modify_triggers(
+        &mut self,
+        run: &Run,
+        r: ItemRef,
+        modifies: &[(usize, &ir::ReportExtModify)],
+        trigger: ModifyTrigger,
+    ) -> Result<bool, Signal> {
+        let mut broke = false;
+        for &(k, m) in modifies {
+            let routine = match trigger {
+                ModifyTrigger::BeforePre => m.before_pre,
+                ModifyTrigger::AfterPre => m.after_pre,
+                ModifyTrigger::BeforeRow => m.before,
+                ModifyTrigger::AfterRow => m.after,
+                ModifyTrigger::BeforePost => m.before_post,
+                ModifyTrigger::AfterPost => m.after_post,
+            };
+            let Some(t) = routine else { continue };
+            let (ext_inst, e) = &run.exts[k];
+            match self.modify_trigger_kind(run, r, m.item, trigger) {
+                Some(kind) => broke |= self.report_trigger_call(*e, t, ext_inst.clone(), kind)? == Some(Flow::Break),
+                None => {
+                    self.call(*e, t, ext_inst.clone(), Vec::new())?;
+                }
             }
         }
-        Ok(false)
+        Ok(broke)
     }
 }
 
