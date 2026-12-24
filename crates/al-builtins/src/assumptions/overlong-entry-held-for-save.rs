@@ -5,7 +5,7 @@ OverlongEntryHeldForSave => {
     probe: "Corpus PR 2633, tests/al-language/testpage/overlong-setvalue/OverlongSetValue.al, codeunits \"LT OVL Tests\" and \"LT OVH ... Tests\".",
     awaiting: Awaiting {
         issues: &[11383],
-        cases: &[r#"corpus-pr2633:"LT OVL Tests""#, r#"corpus-pr2633:"LT OVH Row Tests""#, r#"corpus-pr2633:"LT OVH Part Tests""#, r#"corpus-pr2633:"LT OVH Shape Tests""#, r#"corpus-pr2633:"LT OVH Modal Tests""#, r#"corpus-pr2633:"LT OVH Conf Tests""#],
+        cases: &[r#"corpus-pr2633:"LT OVL Tests""#, r#"corpus-pr2633:"LT OVH Row Tests""#, r#"corpus-pr2633:"LT OVH Part Tests""#, r#"corpus-pr2633:"LT OVH Shape Tests""#, r#"corpus-pr2633:"LT OVH Modal Tests""#, r#"corpus-pr2633:"LT OVH Conf Tests""#, r#"corpus-pr2633:"LT OVH Conf New Tests""#],
         since: "2026-12-23",
     },
 }
