@@ -366,8 +366,8 @@ impl al_builtins::native::Ctx for Session {
     fn media_store(&mut self) -> Option<&mut al_builtins::media::MediaStore> {
         Some(&mut self.media)
     }
-    fn note_media_set_import(&mut self) {
-        self.note_background_unmeasured();
+    fn note_media_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        self.bg_note_set_import(set, member);
     }
 
     fn is_stored_tenant_media_id(&mut self, id: [u8; 16]) -> bool {

@@ -498,7 +498,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
         }
         let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
-        c.note_media_set_import();
+        c.note_media_set_import(current, member);
         store(c)?
             .sets
             .borrow_mut()
@@ -510,8 +510,8 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     // The set's own id is what the call returns and what MediaId answers; the member has another
     // (corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId).
     let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
-    c.note_media_set_import();
     let set = c.new_guid();
+    c.note_media_set_import(set, member);
     store(c)?.sets.borrow_mut().insert(set, vec![member]);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
@@ -823,7 +823,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     let description = text_arg(a, 1)?;
     let member = c.new_guid();
     let set = if held == 0 { c.new_guid() } else { set };
-    c.note_media_set_import();
+    c.note_media_set_import(set, member);
     let media = store(c)?;
     media.objects.borrow_mut().insert(
         member,

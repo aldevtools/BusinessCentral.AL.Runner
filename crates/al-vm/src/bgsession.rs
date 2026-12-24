@@ -124,9 +124,14 @@ pub(crate) struct BgNotes {
     /// The last stopped transaction's error of the session was a guarded `Codeunit.Run`'s (cells N01-N03 and N05 of
     /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
     stopped_by_guarded_run: std::cell::Cell<bool>,
-    /// The media objects as they were at the session's start or at its last Commit.
+    /// The media objects and MediaSet members as they were at the session's start or at its last Commit.
     media_committed: std::collections::HashSet<[u8; 16]>,
+    sets_committed: MediaSets,
+    /// The (set, member) of each `MediaSet` import since then.
+    set_imports: Vec<([u8; 16], [u8; 16])>,
 }
+
+type MediaSets = std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>;
 
 impl Session {
     /// Runs codeunit `codeunit` in a new session to its end and commits what it wrote; the new session's id (see the
@@ -206,6 +211,7 @@ impl Session {
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         self.background_notes = BgNotes {
             media_committed: media_before.clone(),
+            sets_committed: self.media.sets.borrow().clone(),
             starter_step_open: self.sequence_step_open(),
             ..Default::default()
         };
@@ -464,22 +470,48 @@ impl Session {
         self.background_notes.stopped_by_guarded_run.set(false);
     }
 
-    /// The session committed: its media objects stay.
+    /// The session committed: its media objects and set members stay.
     pub(crate) fn bg_note_commit(&mut self) {
         if self.background_session {
             self.background_notes.media_committed = self.media.objects.borrow().keys().copied().collect();
+            self.background_notes.sets_committed = self.media.sets.borrow().clone();
+            self.background_notes.set_imports.clear();
         }
     }
 
-    /// The failed session's imports since its last Commit leave Tenant Media with its rows (cells Q01 and Q02 of
-    /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests"). An import it committed is in no cell, nor is an import into a
-    /// MediaSet ([`Self::note_background_unmeasured`] at the import, whatever the set holds later).
+    pub(crate) fn bg_note_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        if self.background_session {
+            self.background_notes.set_imports.push((set, member));
+        }
+    }
+
+    /// The failed session's imports since its last Commit leave Tenant Media and their MediaSet, whatever the import
+    /// method and whether the record they went into was written, never written or temporary (cells MS?? and MF??, PS??
+    /// and PF?? of BgSessionMedia.al, corpus PR MEDIAPR). Not in a cell: an import it committed, an import into a Media
+    /// Resources row, and a set that changed by anything but the imports (`MediaSet.Insert`, `Remove`).
     fn bg_drop_uncommitted_media(&mut self, before: &std::collections::HashSet<[u8; 16]>) {
-        let committed = std::mem::take(&mut self.background_notes.media_committed);
+        let notes = &mut self.background_notes;
+        let committed = std::mem::take(&mut notes.media_committed);
+        let sets_committed = std::mem::take(&mut notes.sets_committed);
+        let mut imported = sets_committed.clone();
+        for (set, member) in std::mem::take(&mut notes.set_imports) {
+            imported.entry(set).or_default().push(member);
+        }
         let mut objects = self.media.objects.borrow_mut();
         if committed.iter().any(|id| !before.contains(id)) {
-            self.background_notes.unmeasured = true;
+            notes.unmeasured = true;
         }
+        let outside = self.media.outside_tenant.borrow();
+        let new: Vec<_> = objects.keys().filter(|id| !committed.contains(*id)).copied().collect();
+        // With no import, the sets stay as the session left them.
+        if new.is_empty() {
+            return;
+        }
+        let mut sets = self.media.sets.borrow_mut();
+        if new.iter().any(|id| outside.contains(id)) || *sets != imported {
+            notes.unmeasured = true;
+        }
+        *sets = sets_committed;
         objects.retain(|id, _| committed.contains(id));
     }
 
