@@ -911,7 +911,12 @@ impl Session {
     /// that never turns visible (assumption hidden-part-typed-row-saved, corpus PR 2712).
     pub(super) fn parts_to_save(&self, st: &St) -> Vec<(usize, St)> {
         let s = st.borrow();
-        let typed: Vec<_> = s.hidden_parts.iter().filter(|(_, c)| c.borrow().open && c.borrow().dirty).cloned().collect();
+        let typed: Vec<_> = s
+            .hidden_parts
+            .iter()
+            .filter(|(_, c)| c.borrow().open && c.borrow().dirty)
+            .cloned()
+            .collect();
         let mut parts = s.parts.clone();
         if !typed.is_empty() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HiddenPartTypedRowSaved);
