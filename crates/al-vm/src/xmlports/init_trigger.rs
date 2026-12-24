@@ -53,11 +53,13 @@ fn only_stores(object: &ir::Object, init: usize, routine: usize) -> bool {
     let [ir::Stmt::Assign(ir::Place::Global(stored), ir::Expr::Load(ir::Place::Local(0)))] = body(routine) else {
         return false;
     };
-    let [ir::Stmt::Expr(ir::Expr::Call {
-        instance: Some(on),
-        args,
-        ..
-    })] = body(init)
+    let [
+        ir::Stmt::Expr(ir::Expr::Call {
+            instance: Some(on),
+            args,
+            ..
+        }),
+    ] = body(init)
     else {
         return false;
     };
@@ -164,6 +166,18 @@ impl Session {
         Self::xp_clear_flow(inst);
         assigned::note_init_encoding(inst);
         Ok(())
+    }
+
+    /// The first use of the new instance of a static Export or Import. An error in the trigger is raised, or with the result used
+    /// kept as the last error: then the answer of the call.
+    pub(super) fn xp_static_first_use(&mut self, inst: &Inst, ret_used: bool) -> Result<Option<Value>, Signal> {
+        match self.xp_first_use(inst, FirstUse::Static) {
+            Err(Signal::Error(e)) if ret_used => {
+                self.hold_error(*e)?;
+                Ok(Some(Value::Boolean(false)))
+            }
+            other => other.map(|()| None),
+        }
     }
 
     /// `AuxSite::XmlPortFirstUse`: `v` is the receiver of a call, or the right side of an assignment.

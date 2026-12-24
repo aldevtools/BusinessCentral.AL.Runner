@@ -118,7 +118,9 @@ impl Session {
         };
         let object = self.xp_static_object(id, *n, args.len())?;
         let inst = self.instance(object);
-        self.xp_first_use(&inst, init_trigger::FirstUse::Static)?;
+        if let Some(failed) = self.xp_static_first_use(&inst, ret_used)? {
+            return Ok(failed);
+        }
         let schema = self.xp_schema(&inst)?;
         let (slot, want) = match dir {
             Dir::Export => (schema.xp().destination_slot, "OutStream"),
