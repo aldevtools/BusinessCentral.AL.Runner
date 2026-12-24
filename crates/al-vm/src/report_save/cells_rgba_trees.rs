@@ -19,7 +19,7 @@
 use super::Format;
 use super::cell::K::Is;
 use super::cell::*;
-use super::cells::{cell, pin};
+use super::cells::{GRID_WRITES, cell, pin};
 use super::facts::*;
 use al_builtins::assumptions::Assumption;
 
@@ -94,6 +94,9 @@ pub(super) fn tree_rgba_rows(t: &mut Vec<Cell>) {
 /// BC replaces the body of every one). `data_items` and the trigger facts tell only which row main answered with: a tree on
 /// `OneTopTree` or `ParentAndChild` with no trigger and no request page code keeps its row of `tree_rgba_rows`, without the
 /// assumption.
+///
+/// `GRID_WRITES` pins the save itself (a Word layout report to Html with no selection). The rgba column of these rows has no pin:
+/// it rests on the open probes through `rgba_awaits` alone.
 pub(super) fn stated_rgba_rows(t: &mut Vec<Cell>) {
     for data_items in [DataItems::Other, DataItems::OneTopTree, DataItems::ParentAndChild] {
         for (triggers, on_init) in [
@@ -105,10 +108,7 @@ pub(super) fn stated_rgba_rows(t: &mut Vec<Cell>) {
             if data_items != DataItems::Other && (triggers, on_init) == (Triggers::None, false) {
                 continue;
             }
-            for (answer, call, pins) in [
-                (AnswerForm::Used, Call::StaticPlain, LEGACY_PLAIN),
-                (AnswerForm::Statement, Call::StaticRecordRef, LEGACY_SELECTIONS),
-            ] {
+            for (answer, call) in [(AnswerForm::Used, Call::StaticPlain), (AnswerForm::Statement, Call::StaticRecordRef)] {
                 t.push(Cell {
                     rgba: true,
                     rgba_awaits: Some(Assumption::EmailBodyRgbaStatedProperties),
@@ -121,7 +121,7 @@ pub(super) fn stated_rgba_rows(t: &mut Vec<Cell>) {
                         },
                         Answer::Placeholder(Renders::Default),
                         Events::NotRaised(&[]),
-                        Evidence::Pinned(pins),
+                        Evidence::Pinned(GRID_WRITES),
                     )
                 });
             }

@@ -27,7 +27,7 @@ const HT: &str = "reports/layouts-html-text/HtRenderedTextTests.al";
 
 /// The placeholders of the 2026-11-11 grid: a Word layout to Pdf, Word and Html, an Excel layout to Excel; RDLC to Word and
 /// Excel (corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel).
-const GRID_WRITES: &[Pin] = &[
+pub(super) const GRID_WRITES: &[Pin] = &[
     pin(AM, 173),
     pin(AM, 187),
     pin(AM, 205),
