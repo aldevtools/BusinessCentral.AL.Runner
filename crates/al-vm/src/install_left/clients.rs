@@ -220,6 +220,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         marked_uses,
         raise_watch,
         global_setups: _,
+        database_writes,
         failed_asks,
     } = e;
     let crate::platform::EventStats {
@@ -291,6 +292,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
         reads::elsewhere(db_setup_ask.is_none(), "events.db_setup_ask", BOOKKEEPING),
+        reads::elsewhere(database_writes.is_empty(), "events.database_writes", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
     ]
@@ -400,6 +402,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         request_handler,
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
+        // Set and taken inside one request page handler call.
+        page_save_cancel: _,
         report_executed,
         execute_parameters,
         report_run_modal_done,

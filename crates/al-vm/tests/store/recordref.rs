@@ -383,8 +383,11 @@ fn a_ref_that_is_not_open_raises_record_not_opened_where_the_corpus_pins_it() {
         "F",
     ));
     assert_eq!(m, "The record is not open.");
-    // A method the corpus does not pin on a ref never opened is refused.
-    let m = unsupported(run("procedure F() var RR: RecordRef; begin RR.ClearMarks(); end;", "F"));
+    // ClearMarks (corpus:"LT RUO Not Open Tests"/State_Fresh).
+    let m = err(run("procedure F() var RR: RecordRef; begin RR.ClearMarks(); end;", "F"));
+    assert_eq!(m, "The record is not open.");
+    // A form the corpus does not pin on a ref never opened is refused.
+    let m = unsupported(run("procedure F() var RR: RecordRef; begin RR.Mark(true); end;", "F"));
     assert!(m.contains("not open"), "{m}");
 }
 

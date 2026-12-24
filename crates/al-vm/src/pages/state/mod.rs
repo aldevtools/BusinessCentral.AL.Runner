@@ -7,7 +7,7 @@
 //! out of a value this code owns with `into_st`, and build a value with `page_value` (one new reference, as
 //! `Value::TestPage(st.clone())` was).
 //!
-//! The test client's state of one page (`PageState`, 324 fields, `Default`; `PageState::closed` names
+//! The test client's state of one page (`PageState`, 333 fields, `Default`; `PageState::closed` names
 //! only the starting values that are not the default), its helper types (`PageMode`, `LookupKind`
 //! (what put the page into lookup mode), `WindowRow`, `Cursor`, `ReadBackwards`, `ControlRef`,
 //! `ControlTarget`) and the bridge to the handles in a `Value` (ADR-072 decision 3; moved here from
@@ -189,6 +189,23 @@ pub struct WindowRow {
     pub key: Vec<Value>,
     pub stored: Vec<Value>,
     pub shown: Vec<Value>,
+}
+
+/// A part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`), as it stood
+/// then: its second read at the host's open needs the same row, the same view and a store no write changed since
+/// (review of runner PR 10543, round 4, MED 1: read nothing to tell).
+#[derive(Debug, Clone)]
+pub struct MovedRecOpen {
+    /// The primary key of the row.
+    pub key: Vec<Value>,
+    /// The change counter of the part's store then: the part's table has changed since when `tables_changed_since`
+    /// names it.
+    pub changes: u64,
+    /// Rec's view: filters, key, order and MarkedOnly.
+    pub view: RecordState,
+    /// The row is the first of the view: the mark lasts through the calls the cells made on row 1 alone
+    /// (`moved_rec_actions.rs` `moved_rec_unmark_row_one`).
+    pub row_one: bool,
 }
 
 /// The row a List page left its new line for after the table field's OnValidate inserted it (`code_inserted_new_line.rs`).
@@ -511,6 +528,14 @@ pub struct PageState {
     /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
     /// OpenNew's row (`new_host_part_access.rs`).
     pub draft_from_new: bool,
+    /// The page has stood on a new row since it opened, stored or not (`stored_key_write.rs`).
+    pub left_opened_shape: bool,
+    /// The test made a call on a new line that the caption cells of a standalone ListPart do not make there
+    /// (`listpart_own_caption.rs` `note_new_line_call`); an open clears it.
+    pub unmeasured_new_line_call: bool,
+    /// The test moved on this page or called New() since it opened: a filter after that is unmeasured there
+    /// (`listpart_own_caption.rs` `note_new_line_call`).
+    pub moved_since_open: bool,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
@@ -574,6 +599,36 @@ pub struct PageState {
     pub gone_row_settled: bool,
     /// A list part opens on the row the host's code left its Rec on (`part_rec_row.rs`): its open read reads the rows above.
     pub part_on_host_row: bool,
+    /// With `part_on_host_row`: the part opens on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`
+    /// `open_part_on_moved_rec`, `part_refill_at_open.rs` `reread_moved_rec_part`): after the rows above, the client
+    /// does not read that row again; it reads it at the part's next read or its host's close.
+    pub part_row_read_deferred: bool,
+    /// The part's OnOpenPage moved Rec (`open/part_rec_row.rs` `note_part_rec_moved`); taken by its open read.
+    pub part_rec_moved_by_onopenpage: bool,
+    /// Before the part's open applied its SubPageView and SourceTableView, its Rec was in an order other than the
+    /// primary key ascending: the host's code set it (`open/part_rec_row.rs` `note_part_order_before_view`, read by
+    /// `own_order_before`).
+    pub part_order_set_before_view: bool,
+    /// The key and direction the host's code set on the part's Rec (and Rec's order counter at the reset), which the open reset (`open/part_rec_row.rs`
+    /// `note_part_order_before_view`), until the open read gives it back or lets it go (`restore_part_order`).
+    pub part_order_reset: Option<(usize, bool, u32)>,
+    /// The host's read of the move running now asked this moved-Rec part's `Update`: it reads again once the move's
+    /// reads of the host's linked parts ended (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
+    pub moved_reread_pending: bool,
+    /// The row the client shows of a part whose Rec the host's OnValidate moved by code, until the test's next call
+    /// that is no value read or Close: its value reads and the host's Close read it, not Rec (`moved_rec_actions.rs`
+    /// `moved_rec_after_part_call`, `pinned_shape.rs` `note_tree_call`).
+    pub client_row: Option<Vec<Value>>,
+    /// The OnValidate the test's SetValue of a served moved-Rec part or host runs, while it runs
+    /// (`moved_rec_actions.rs`).
+    pub moved_rec_write: Option<super::part_refill_at_open::WriteCode>,
+    /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the page's own order
+    /// before it (`own_order_before`), so the key, order and marks Rec has are the ones the page or its OnOpenPage set
+    /// (`note_part_rec_moved`); taken by its open read.
+    pub part_view_set_by_onopenpage: Option<RecordState>,
+    /// The part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`): the
+    /// state its second read at the host's open is measured from.
+    pub part_opened_on_moved_rec: Option<MovedRecOpen>,
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
@@ -694,6 +749,10 @@ pub struct PageState {
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
+    /// The key of a row that the validation wrote before its `Error('')` ended a `SetValue` quietly: the page still holds
+    /// the row as before, so its next save of that row is refused (`empty_table_error.rs` `note_row_written_under_page`)
+    /// until the page reads a row again (`empty_table_error.rs` `drop_row_written_under_page`).
+    pub row_written_under_page: Option<Vec<Value>>,
     /// A new line of this part was inserted before a host action: the part's refresh after the action stays on it
     /// (pages/actions/Y45SaveBeforeAction.al:1748 Doc_Existing_NewLine_Action `...;C H1;lC 30000`).
     pub inserted_before_host_action: bool,
@@ -973,9 +1032,6 @@ pub struct PageState {
     /// The action's refresh just ran the new-row line of a list that lost its only row three times (`settle_after_action`); read
     /// by `post_left_other_key_settled` and cleared when the action ends (al-runner issue 7821).
     pub gone_new_line_settled: bool,
-    /// A Card landed on a header whose Provider part shows no row, in the shape `provider_no_row.rs` admits; its parts then
-    /// sync again under the `PinnedEnd` that landing set (al-runner issue 7392).
-    pub provider_no_row_landed: bool,
     /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
     /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     pub pinned_end: Option<crate::pages::pinned_shape::PinnedEnd>,
@@ -1123,8 +1179,13 @@ pub struct PageState {
     /// A sibling part saved a row before a host SetValue and this unlinked part over the same table read it and shows it
     /// (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue `U.AGR(D1/30000 ...);U.AGCR(D1/30000 x=/0)`): the fields of the row it stands on.
     pub shows_sibling_save: Option<Vec<Value>>,
+    /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
+    pub provider_loaded_no_row: bool,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
+    /// the host keeps the mark.
+    pub served_unsaved: bool,
     /// A part: its host's field validate was served by the part reload (`part_reads_again.rs`); a first field read on it
     /// saves nothing.
     pub host_write_served: bool,
@@ -1365,6 +1426,16 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// The marks of a part's open on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`), cleared as the page
+    /// opens.
+    pub fn forget_moved_rec_open(&mut self) {
+        self.part_rec_moved_by_onopenpage = false;
+        self.part_view_set_by_onopenpage = None;
+        self.part_order_reset = None;
+        self.moved_reread_pending = false;
+        self.part_opened_on_moved_rec = None;
+    }
+
     /// What the page shows over its view: `Off` whenever the cursor stands on a row or the new-row line, so no reader sees a
     /// blank record behind a row (`blank_record.rs` table of states).
     pub fn no_row(&self) -> NoRow {
@@ -1445,6 +1516,18 @@ impl PageState {
         }
         self.mode = mode;
         self.mode_switched_since_open = true;
+    }
+
+    /// The test's `OpenEdit` of this page, then the built-in View action: the one switch a read-only host's cells make.
+    pub(crate) fn switched_from_edit_to_view(&self) -> bool {
+        self.open
+            && self.opened_by_test
+            && !self.modal
+            && self.host.is_none()
+            && !self.lookup
+            && self.mode_switched_since_open
+            && self.mode_before_switch == PageMode::Edit
+            && self.mode == PageMode::View
     }
 
     /// The mode the page opened in, whatever the Edit or View action switched it to since.
@@ -1654,6 +1737,8 @@ impl PageState {
         self.object_opened_before = false;
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
+        self.unmeasured_new_line_call = false;
+        self.moved_since_open = false;
         self.first_last_stay = false;
         self.hand_on_move = Default::default();
         self.hand_on_invokes = 0;
@@ -1689,7 +1774,6 @@ impl PageState {
         self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
-        self.provider_no_row_landed = false;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;

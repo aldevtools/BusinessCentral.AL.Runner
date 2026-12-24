@@ -155,7 +155,7 @@ impl OpenOwn {
         if let Some(buffer) = self.buffer.upgrade() {
             let mut b = buffer.borrow_mut();
             if b.render_pending.is_none() {
-                b.render_pending = Some(self.mark.clone());
+                b.put_mark(self.mark.clone());
             }
         }
     }

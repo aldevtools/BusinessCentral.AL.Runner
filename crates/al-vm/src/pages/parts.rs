@@ -4,6 +4,7 @@
 
 use super::part_filter_find::FindPartAt;
 use super::part_reload_reads::Reread;
+use super::provider_hidden::ProviderPass;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -1217,6 +1218,8 @@ impl Session {
                                         Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
                                             && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                                     }
+                                    // Both name no row: the Provider still passes none.
+                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
                                     _ => false,
                                 }
                         })
@@ -1230,9 +1233,11 @@ impl Session {
                 .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
             r.filters.extend(fresh);
         }
-        // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened on a
-        // record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2 out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2`
-        // after CurrPage.Update).
+        // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened
+        // on a record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2
+        // out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2` after CurrPage.Update). The part
+        // still holds the rows of the host's row before, which the cell's facts read (`moved_rec_linked_return`).
+        let linked_return = self.moved_rec_linked_return(host, control, child)?;
         let inserted_before = std::mem::take(&mut child.borrow_mut().inserted_before_host_action);
         let from_row = {
             let c = child.borrow();
@@ -1248,6 +1253,9 @@ impl Session {
             s.draft = false;
             s.dirty = false;
             s.window.clear();
+            // The blank line the part stood on goes with its rows: a row the refill lands on is no placeholder line.
+            // (testpage/parts/corpus:"LT PV Provider Matrix"/Provider_BothHidden_OpenEditNextPreviousGoToRecord#'previous' `previous`).
+            s.placeholder_line = false;
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
@@ -1265,12 +1273,21 @@ impl Session {
             c.field_captions_fill_first = true;
             c.part_first_fill = first_fill;
         }
-        let loaded = self.load_first_row(child, mode, from_row);
+        let loaded = match linked_return {
+            Some(rows) => self.load_moved_rec_linked_return(child, rows),
+            None => self.load_first_row(child, mode, from_row),
+        };
+        let no_row =
+            self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
         {
             let mut c = child.borrow_mut();
+            c.provider_loaded_no_row = no_row;
             c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
+        }
+        if no_row && loaded.is_ok() {
+            self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
         loaded
     }
@@ -1304,7 +1321,7 @@ impl Session {
         let table = self.table(&rec)?;
         let mut fresh: Vec<FieldFilter> = Vec::new();
         let mut fields = Vec::new();
-        let mut no_row_chain = false;
+        let mut empty = Vec::new();
         // Pinned by corpus:"LT UJ SubPageLink Tests" (was assumption `subpagelink-const-qualified-enum-value`).
         for (at, entry) in link.entries.iter().enumerate() {
             match entry {
@@ -1324,22 +1341,17 @@ impl Session {
                         let p = src_page.borrow();
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
-                    // A Provider that shows no row: on BC the linked part shows no row, also where a row holds the blank
-                    // link value (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'next-host' `next-host`: `detail=` with a `Line Ref` 0
-                    // row stored at corpus:"LT PX Provider Outside FB"/Seed). The runner links to the blank value instead, so on the chains that probe admits
-                    // beyond the pinned ones the link is refused here, before any value is built, except in the cells
-                    // `provider_no_row.rs` admits (their stored rows are checked once the link is built, below).
-                    if !no_row_chain
-                        && link.provider.is_some()
-                        && src_page.borrow().cursor == Cursor::None
-                        && self.chain_outside_pinned_areas(host)
-                    {
-                        if !self.provider_no_row_shape(host, control, child, src_page)? {
-                            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
-                        }
-                        no_row_chain = true;
+                    self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
+                    // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
+                    // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
+                    // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
+                    let no_provider_row = link
+                        .provider
+                        .is_some_and(|provider| self.provider_passes(host, provider, src_page) == ProviderPass::NoRow);
+                    if no_provider_row {
+                        empty.push(fresh.len());
                     }
-                    let value = if src_page.borrow().cursor == Cursor::None || unsaved_host {
+                    let value = if src_page.borrow().cursor == Cursor::None || unsaved_host || no_provider_row {
                         let host_ty = engine.program.objects[*src_table]
                             .table
                             .as_ref()
@@ -1409,8 +1421,15 @@ impl Session {
                 }
             }
         }
-        if no_row_chain && !self.provider_no_row_rows(host, child, &fresh)? {
-            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
+        if !empty.is_empty() {
+            self.note_editable_factbox_provider_without_row(host, control, link);
+            // The blank value and "no row" differ only while a row is stored under the blank value.
+            if !self.pinned_empty_provider(host, control, link) && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+            }
+            for at in empty {
+                fresh[at].expr = FilterExpr::Or(Vec::new());
+            }
         }
         Ok((fresh, fields))
     }
@@ -1815,7 +1834,13 @@ impl Session {
             if self.part_refresh_find_forward(host, c, st)? {
                 return Ok(true);
             }
-            if !self.part_keeps_later_row(st)? {
+            // A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for
+            // main (main reads it from row 1): it takes main's path, no refusal and no keep (review of runner PR 10543,
+            // round 10; as round 8c for the host's Update, `part_on_later_row`).
+            if !self.moved_rec_validate_update(st)?
+                && !self.moved_rec_part_on_opened_row(st)?
+                && !self.part_keeps_later_row(st)?
+            {
                 self.sync_part(host, c, st)?;
             }
             return Ok(true);
@@ -2227,6 +2252,8 @@ impl Session {
             self.run_deferred_part_pass(host)?;
         }
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        self.note_call_on_part_without_provider_row(child)?;
+        self.forget_provider_loaded_no_row(child);
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }
@@ -2244,6 +2271,14 @@ impl Session {
             let h = host.borrow();
             h.open && h.host.is_none() && h.dirty && !h.draft && h.cursor == Cursor::Row
         };
+        // No cell calls a second part after a served call (PR 2646). The mark stays when the host saves in between, so a later
+        // edit is refused the same way.
+        if edited && !self.has_source(child) && Self::any_part_served_unsaved(&host) {
+            return unsupported(
+                "a first call on a second part without a source table while its host holds a typed, unsaved edit (whether \
+                 the host saves is not measured)",
+            );
+        }
         if !edited || !self.has_source(&host) || m == PageMethod::SetValue {
             return Ok(());
         }
