@@ -399,6 +399,8 @@ pub struct QueryRun {
     /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
     /// marks it.
     pub removal_assumed: bool,
+    /// A save of the open query left no rows: `Read` returns false until `Open` runs the query again.
+    pub ended_by_save: bool,
 }
 
 impl QueryRun {
@@ -414,6 +416,7 @@ impl QueryRun {
             returned: 0,
             stamps: Vec::new(),
             removal_assumed: false,
+            ended_by_save: false,
         }
     }
 }

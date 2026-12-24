@@ -14,6 +14,7 @@ use crate::Session;
 use crate::query_getter_pins;
 use crate::query_opening::SaveRead;
 use crate::query_reopen::ReopenCall;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -788,6 +789,9 @@ impl Session {
         match qs.run.as_ref().and_then(|r| r.current.as_ref()) {
             Some(row) => Ok(row[column].clone()),
             None => {
+                if qs.run.as_ref().is_some_and(|r| r.ended_by_save) {
+                    assume(Assumption::QuerySaveEndsOpenRows);
+                }
                 // Before Open, after Open and before the first Read, and after the last row alike
                 // (corpus:"Probe Query Contracts"/Query_ColumnRead_WithoutARow_ThrowsQueryNoDataSet).
                 Err(Signal::Error(Box::new(AlError {
@@ -993,7 +997,7 @@ impl Session {
         qs.borrow()
             .run
             .as_ref()
-            .is_some_and(|r| r.started && r.current.is_none() && r.next >= r.rows.len())
+            .is_some_and(|r| r.ended_by_save || (r.started && r.current.is_none() && r.next >= r.rows.len()))
     }
 
     fn query_read(&mut self, def: &ir::Query, qs: &Qs) -> Result<Value, Signal> {
@@ -1018,6 +1022,10 @@ impl Session {
                 call_stack: String::new(),
                 ..Default::default()
             })));
+        }
+        if qs.borrow().run.as_ref().is_some_and(|r| r.ended_by_save) {
+            assume(Assumption::QuerySaveEndsOpenRows);
+            return Ok(Value::Boolean(false));
         }
         mark_removal(qs.borrow().run.as_ref());
         if !qs.borrow().run.as_ref().expect("open").started {

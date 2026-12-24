@@ -85,6 +85,13 @@ impl Session {
         }
         let filters = qs.borrow().filters.clone();
         let (rows, _) = self.query_rows(run, def, &filters)?;
+        // Only an open query has rows to lose; a static save reads a variable of its own.
+        if let Some(open) = qs.borrow_mut().run.as_mut() {
+            open.ended_by_save = true;
+            open.current = None;
+            open.rows.clear();
+            open.next = 0;
+        }
         Ok(SaveRead {
             rows,
             top,
