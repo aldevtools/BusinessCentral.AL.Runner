@@ -1,6 +1,0 @@
-# key	entry
-# Every test not listed here stays not run on head, as on main; the text of a refusal may differ (README.md).
-RL Tests::PinnedShape	PINNED corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError
-RL Tests::CaughtFirst	ASSUMED page-handler-caught-error-close (corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_NoError)
-RL Tests::CaughtFirstByTry	ASSUMED page-handler-caught-error-close (the ways of catching of corpus:"CEM Caught RunModal Tests")
-RL Tests::ModalRunAfterRun	PINNED corpus:"Test TxModel RunModal"/Test03_AsserterrorAfterAModalRunStillRollsBackTheWriteMadeBeforeIt
