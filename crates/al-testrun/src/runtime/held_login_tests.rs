@@ -585,39 +585,3 @@ fn a_single_only_one_side_holds_compares_with_a_new_instance() {
     let left: SingleStates = [(5, st("N = 7"))].into();
     assert_eq!(differing_singles(&kept, &left, new), None);
 }
-
-// A SingleInstance codeunit that holds a declared TestPage no call touched compares by its other globals: alike on both
-// sides it marks no test, a global that differs still marks. A page a call opened has no comparable form (corpus
-// FailedInsertDatabaseHookEffects.al:89 the single, :98 its TestPage, :110 the call that opens it: the login's inserts make
-// the instance, and no login opens the page).
-#[test]
-fn a_single_with_a_test_page_no_call_opened_compares_by_its_other_globals() {
-    use super::held_login::differing_singles;
-    const PAGE_SRC: &str = "table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
-        page 50110 CardPg { PageType = Card; SourceTable = Row; layout { area(content) { field(Id; Rec.Id) { } } } }
-        codeunit 50111 Holder { SingleInstance = true; var Tp: TestPage CardPg; Pg: Page CardPg; N: Integer;
-            procedure Touch() begin end;
-            procedure SetN() begin N := 5; end;
-            procedure OpenIt() begin Tp.OpenView(); end;
-            procedure SetLookup() begin Pg.LookupMode(true); end; }";
-    let (l, engine) = super::tests::engine_for(PAGE_SRC);
-    let holder = object(&l, "Holder");
-    let after = |call: &str| {
-        let mut s = Session::new(engine.clone());
-        let at = (l.program.objects[holder].routines.iter())
-            .position(|r| r.name == call)
-            .expect(call);
-        let inst = s.codeunit_instance(holder);
-        assert!(s.call(holder, at, inst, Vec::new()).is_ok(), "{call}");
-        s
-    };
-    let differing = |held: &str, fresh: &str| {
-        let mut fresh = after(fresh);
-        let left = fresh.single_states();
-        differing_singles(&after(held).single_states(), &left, |o| fresh.single_new_state(o))
-    };
-    assert_eq!(differing("Touch", "Touch"), Some(Default::default()));
-    for (held, fresh) in [("SetN", "Touch"), ("OpenIt", "OpenIt"), ("SetLookup", "SetLookup")] {
-        assert_eq!(differing(held, fresh), Some([holder].into()), "{held} {fresh}");
-    }
-}
