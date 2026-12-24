@@ -2082,36 +2082,6 @@ impl Session {
     /// corpus:"AFT Expression Timing Tests", RowFormat_GoToKeyPastTheFailingRow_ReadsAsTheTestPageNotOpen).
     /// A key no row has leaves the page on the row it stood on
     /// (corpus the file header of corpus:"Test GTR NonKeyRefresh Tests").
-    /// `key` as a primary key of the source table of page `st`; `None` for one no row can have.
-    fn wanted_key(&mut self, st: &St, key: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        // A lowercase text is no key of a Code field: the client compares as typed (corpus:"LT P82 TestPage":
-        // Navigation_GoToKey `lowercase` = No for 'n2' against N2). A row that is not found, as for any other missing key.
-        let lowercase_code = table.keys[0].iter().enumerate().any(|(n, &f)| {
-            matches!(&table.fields[f].ty, RtType::Code(_))
-                && matches!(key.get(n), Some(Value::Text(t)) if *t != t.to_uppercase())
-        });
-        if lowercase_code {
-            return Ok(None);
-        }
-        let want: Result<Vec<Value>, Signal> = table.keys[0]
-            .iter()
-            .enumerate()
-            .map(|(n, &f)| match key.get(n) {
-                Some(v) => ops::convert(v.clone(), &table.fields[f].ty),
-                None => Ok(self.default_value(&table.fields[f].ty)),
-            })
-            .collect();
-        // A value that is no value of the key's type is no key of any row (corpus:"LT P82 TestPage"/Navigation_GoToKey
-        // `wrong-type`: GoToKey(1) over a Code key raises the row error).
-        match want {
-            Ok(w) => Ok(Some(w)),
-            Err(Signal::Error(_)) => Ok(None),
-            Err(e) => Err(e),
-        }
-    }
-
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
