@@ -262,7 +262,8 @@ impl Session {
     /// - the calls the test made since the open: those of `CALLS`; with a function column or a part those of `CALLS_FN`;
     /// - the open: a control with StyleExpr, or a first window whose rows a row trigger changed, keeps main's answer (the open of
     ///   those pages differs from BC's);
-    /// - where it stands: on the first row of the view, the window the first 20 rows as stored, nothing typed.
+    /// - where it stands: on a row of the first window (also after a move: corpus LastOnLongListItemListShape.al `Base_Next3_41`,
+    ///   `Base_GoToKey5_41`), that window the first 20 rows as stored, nothing typed.
     ///
     /// The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or main's.
     fn last_walks_to_end(&mut self, st: &St) -> Result<Option<usize>, Signal> {
@@ -318,7 +319,7 @@ impl Session {
                 .window
                 .iter()
                 .all(|w| Self::same_values(&w.shown, &w.stored));
-        if !shape || !columns_measured || !open_measured || !self.stands_on_first_row_of_view(st)? {
+        if !shape || !columns_measured || !open_measured || !self.stands_in_first_window(st)? {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
@@ -341,15 +342,15 @@ impl Session {
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with
     /// nothing typed, with the first window read from the start of the view (`window_is_start_of_unread_view`).
     fn stands_on_first_row_of_unread_view(&mut self, st: &St) -> Result<bool, Signal> {
-        Ok(self.stands_on_first_row(st) && self.window_start_has_more(st, false)? == Some(true))
+        Ok(self.stands_on_a_row_from_start(st) && self.window_start_has_more(st, false)? == Some(true))
     }
 
-    /// `stands_on_first_row_of_unread_view` for a view that may end with the window (`last_walks_to_end`).
-    fn stands_on_first_row_of_view(&mut self, st: &St) -> Result<bool, Signal> {
-        Ok(self.stands_on_first_row(st) && self.window_start_has_more(st, true)?.is_some())
+    /// Whether Rec is any row of a window read from the start of the view, which may end with it (`last_walks_to_end`).
+    fn stands_in_first_window(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.stands_on_a_row_from_start(st) && self.window_start_has_more(st, true)?.is_some())
     }
 
-    fn stands_on_first_row(&self, st: &St) -> bool {
+    fn stands_on_a_row_from_start(&self, st: &St) -> bool {
         let s = st.borrow();
         s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window.from_start
     }
@@ -360,11 +361,11 @@ impl Session {
         Ok(self.window_start_has_more(st, false)? == Some(true))
     }
 
-    /// `None` when the window is not the first 20 rows of the view as stored or Rec is not on the first; else whether rows
-    /// are left after the window.
+    /// `None` when the window is not the first 20 rows of the view as stored or Rec is not on the first of them (with
+    /// `cursor_anywhere`: on none of them); else whether rows are left after the window.
     fn window_start_has_more(&mut self, st: &St, cursor_anywhere: bool) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
-        let on_first = {
+        let in_window = {
             let s = st.borrow();
             !s.window.eof && s.window.holds_one_load() && {
                 let key = self.row_key(&rec)?;
@@ -372,7 +373,7 @@ impl Session {
                 held.iter().any(|w| Self::same_key(&w.key, &key))
             }
         };
-        if !on_first {
+        if !in_window {
             return Ok(None);
         }
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));

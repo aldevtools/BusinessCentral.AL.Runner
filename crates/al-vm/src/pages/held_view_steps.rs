@@ -55,7 +55,7 @@ pub(super) struct HeldPosition {
 }
 
 /// The walk of `step` and the way back after a search that found no row (the table above).
-pub(super) fn held_visits(step: HeldStep, pos: HeldPosition) -> (Vec<Visit>, Vec<Visit>) {
+pub(super) fn held_visits(step: HeldStep, pos: HeldPosition) -> (Vec<Visit>, Option<Visit>) {
     let HeldPosition {
         rows: n,
         at,
@@ -97,7 +97,7 @@ pub(super) fn held_visits(step: HeldStep, pos: HeldPosition) -> (Vec<Visit>, Vec
             (std::iter::repeat_n(Visit::Blank, blanks).chain(last).collect(), None)
         }
     };
-    (walk, back.into_iter().collect())
+    (walk, back)
 }
 
 impl Session {
@@ -182,6 +182,11 @@ impl Session {
             && !(blank && (self.declares_or_ext_declares(st, "onnewrecord") || self.declares(st, "onfindrecord")))
     }
 
+    /// The held row with primary key `key`.
+    fn held_row_at(st: &St, key: &[Value]) -> Option<usize> {
+        st.borrow().window.iter().position(|w| Self::same_key(&w.key, key))
+    }
+
     /// Where the client stands on a view it holds whole; `None` when it holds none, or Rec is not one of its rows.
     fn held_position(&mut self, st: &St) -> Result<Option<HeldPosition>, Signal> {
         if !self.holds_view(st) {
@@ -191,7 +196,7 @@ impl Session {
             None
         } else {
             let key = self.row_key(&self.page_rec(st))?;
-            match st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) {
+            match Self::held_row_at(st, &key) {
                 Some(at) => Some(at),
                 None => return Ok(None),
             }
@@ -361,7 +366,7 @@ impl Session {
         let Some(pos) = self.held_position(st)? else {
             return Ok(false);
         };
-        let Some(row) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want)) else {
+        let Some(row) = Self::held_row_at(st, want) else {
             return Ok(false);
         };
         let step = HeldStep::GoTo(row);
@@ -439,7 +444,7 @@ impl Session {
             }
         }
         self.assume_miss(st, step, pos);
-        for visit in back {
+        if let Some(visit) = back {
             match visit {
                 // The way back onto the blank line stays on it.
                 Visit::Blank => self.land_on_new_line(st)?,
@@ -455,7 +460,7 @@ impl Session {
         let Some(pos) = self.held_position(st)? else {
             return Ok(false);
         };
-        let Some(row) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, origin)) else {
+        let Some(row) = Self::held_row_at(st, origin) else {
             return Ok(false);
         };
         let (step, back) = (Self::held_search(how), Visit::Row(row));
