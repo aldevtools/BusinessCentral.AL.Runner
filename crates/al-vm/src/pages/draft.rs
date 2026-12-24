@@ -471,10 +471,13 @@ impl Session {
     }
 
     pub(crate) fn same_values(a: &[Value], b: &[Value]) -> bool {
-        a.len() == b.len()
-            && a.iter()
-                .zip(b)
-                .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Self::same_value(x, y))
+    }
+
+    /// Whether `x` and `y` hold the same value. A placeholder's size and its copy do (ADR-040, accepted 2026-12-24:
+    /// `unknown_number::same_number`, BC 28.5 cell `PartRowEditedAndLeft`); any other unknown pair has no answer.
+    fn same_value(x: &Value, y: &Value) -> bool {
+        al_builtins::unknown_number::same_number(x, y) || ops::compare(x, y).is_ok_and(|o| o.is_eq())
     }
 
     /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
@@ -487,7 +490,7 @@ impl Session {
         rec.len() == xrec.len()
             && rec.iter().zip(xrec).all(|(x, y)| match (x, y) {
                 (Value::Blob(a), Value::Blob(_)) => !a.borrow().written,
-                _ => ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false),
+                _ => Self::same_value(x, y),
             })
     }
 
