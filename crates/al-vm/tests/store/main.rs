@@ -206,4 +206,5 @@ mod work_date_expression;
 mod write_in_try_allowed;
 mod write_in_try_allowed_recref;
 mod xrec;
+mod xrec_row_copy_pin;
 mod xrec_unloaded_table_method;
