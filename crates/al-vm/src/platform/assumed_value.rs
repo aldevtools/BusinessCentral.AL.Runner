@@ -156,8 +156,8 @@ fn same_key(a: &[Value], b: &[Value]) -> bool {
     al_builtins::filter::key_cmp(a, b) == std::cmp::Ordering::Equal
 }
 
-/// The marks of the stored rows of the temporary Field tables, per table (`TempId::id`) and primary key. Insert and Modify
-/// write the buffer's, Rename moves it, Delete, DeleteAll and a ModifyAll of RelationFieldNo drop it
+/// The marks of the stored rows of the temporary tables with an assumed column, per table (`TempId::id`) and primary key. Insert and Modify
+/// write the buffer's, Rename moves it, Delete, DeleteAll and a ModifyAll of the assumed column drop it
 /// ([`Session::assumed_value_after_op`]); Get, the finds and Next load it with the row
 /// ([`Session::assumed_value_load`]); CalcSums ([`StoredRows`]) and a filtered or ordered scan read it per row.
 #[derive(Default)]
@@ -212,7 +212,7 @@ impl StoredMarks {
     }
 }
 
-/// The marks of the stored rows of one temporary Field table, for a read of many rows (CalcSums, flowfields.rs).
+/// The marks of the stored rows of one temporary table with an assumed column, for a read of many rows (CalcSums, flowfields.rs).
 pub(crate) struct StoredRows(Vec<(Vec<Value>, ValueMark)>);
 
 impl StoredRows {
@@ -228,7 +228,7 @@ impl StoredRows {
     }
 }
 
-/// What a record method does to the marks of the stored rows of a temporary Field table, worked out before it runs.
+/// What a record method does to the marks of the stored rows of such a temporary table, worked out before it runs.
 pub(crate) enum StoredStep {
     /// Insert or Modify: the row takes the buffer's mark.
     Write,
@@ -239,12 +239,12 @@ pub(crate) enum StoredStep {
     Rename(Vec<Value>, Option<ValueMark>),
     /// DeleteAll: the rows that are gone lose theirs.
     DeleteAll,
-    /// ModifyAll of RelationFieldNo: the rows under these keys, the ones the filters kept, lose theirs.
+    /// ModifyAll of the assumed column: the rows under these keys, the ones the filters kept, lose theirs.
     Rewritten(Vec<Vec<Value>>),
 }
 
 impl Session {
-    /// The table id and the position of RelationFieldNo of `rec`, when it is a record of a temporary Field table.
+    /// The table id and the position of the assumed column of `rec`, when it is a temporary record of a table that has one.
     pub(super) fn temporary_assumed_table(&self, rec: &Rec) -> Option<(u64, usize)> {
         let r = rec.borrow();
         if !r.temporary {
@@ -264,7 +264,7 @@ impl Session {
         }
     }
 
-    /// Before Record `method` on `rec`: a read of a temporary Field table that filters or orders on RelationFieldNo reads it in
+    /// Before Record `method` on `rec`: a read of such a temporary table that filters or orders on the assumed column reads it in
     /// every row its other filters keep, and marks what a row was stored with ([`StoredMarks`]): the value itself may be what
     /// leaves the row out, as a scan of the platform table decides it (`Mat::seen_filtered`).
     fn assumed_value_temporary_scan(&mut self, method: RecordOp, rec: &Rec) -> Result<(), Signal> {
@@ -315,6 +315,16 @@ impl Session {
         Ok(())
     }
 
+    /// The value of the field at `pos` of record `rec`, for native code that takes it out of the buffer: a link filter
+    /// (report DataItemLink, SubPageLink, RunPageLink, XmlPort LinkFields) or a lookup's picked value. No interpreter read
+    /// sees such a take, so it marks here: the buffer's mark, and for a row a page put back the row's key.
+    pub(crate) fn assumed_value_field(&self, rec: &Rec, pos: usize) -> Value {
+        self.assumed_value_page_row_read(rec, pos);
+        let r = rec.borrow();
+        assumed_value_read(&r.fields, pos);
+        r.fields[pos].clone()
+    }
+
     /// A page control's read of the field at `at` of page record `rec` marks what the row under the buffer's key rests on
     /// ([`Session::assumed_value_page_row_mark`]).
     pub(super) fn assumed_value_page_row_read(&self, rec: &Rec, at: usize) {
@@ -336,12 +346,13 @@ impl Session {
         }
     }
 
-    /// The mark of the row under the key of page record `rec`, when it holds an unmarked RelationFieldNo 0 of a Field table:
-    /// the page keeps its rows as values alone and puts them back into its records (pages/state `WindowRow`), so the mark
-    /// of a row the page put back is told by its key, as a load tells it ([`Session::assumed_value_load`]). Without it
-    /// a 0 read off a restored row would be a clean answer where main refuses the row (al-test-cli suite
-    /// `field_relation_field_no_without_field`, `page_routine_reads_restored_row`). A 0 AL wrote into the page's record
-    /// under such a key is marked too: a flag more, never a clean answer less.
+    /// The mark of the row under the key of record `rec` (a page's, or a link's parent that
+    /// [`Session::assumed_value_field`] reads), when it holds an unmarked value that may be assumed
+    /// ([`may_be_assumed`]). A page keeps its rows as values alone and puts them back into its records (pages/state
+    /// `WindowRow`), so the mark of a row the page put back is told by its key, as a load tells it
+    /// ([`Session::assumed_value_load`]). Without it a 0 read off a restored row would be a clean answer where main
+    /// refuses the row (al-test-cli suite `field_relation_field_no_without_field`, `page_routine_reads_restored_row`).
+    /// A value AL wrote into the record under such a key is marked too: a flag more, never a clean answer less.
     fn assumed_value_page_row_mark(&self, rec: &Rec) -> Option<ValueMark> {
         let r = rec.borrow();
         let at = self.engine.table_facts[r.table as usize].assumed_column?;
@@ -353,7 +364,7 @@ impl Session {
     }
 
     /// Buffer `r` takes `row` of table `t` (records.rs `load`): with the mark of the row of the database Field table, told by
-    /// its key since the row is the field, or the one a stored row of a temporary Field table was stored with; any other row
+    /// its key since the row is the field, or the one a stored row of a temporary table was stored with; any other row
     /// has none.
     pub(crate) fn assumed_value_load(&self, r: &mut RecordState, t: &TableDef, row: Vec<Value>) {
         let mark = self.assumed_value_row_mark(r, t, &row);
@@ -376,7 +387,7 @@ impl Session {
         Some((at as u32, a))
     }
 
-    /// The marks of the stored rows of `rec`'s table, when it is a temporary Field table (CalcSums, flowfields.rs).
+    /// The marks of the stored rows of `rec`'s table, when it is temporary and has an assumed column (CalcSums, flowfields.rs).
     pub(crate) fn assumed_value_stored_rows(&self, rec: &Rec) -> StoredRows {
         match self.temporary_assumed_table(rec) {
             Some((id, _)) => StoredRows(self.assumed_values_stored.rows(id).to_vec()),
@@ -384,7 +395,7 @@ impl Session {
         }
     }
 
-    /// Before record method `method` with `args` on `rec` (records.rs `record_op`): the scan of a temporary Field table
+    /// Before record method `method` with `args` on `rec` (records.rs `record_op`): the scan of such a temporary table
     /// ([`Session::assumed_value_temporary_scan`]), and what the method will do to the marks of its stored rows.
     pub(crate) fn assumed_value_before_op(
         &mut self,

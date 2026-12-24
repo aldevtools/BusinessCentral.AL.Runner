@@ -1,7 +1,7 @@
 //! Import of table elements: record assignment, text inside a table, linked containers, save.
 
 use super::*;
-use crate::platform::assumed_value::{al_write, assumed_value_read};
+use crate::platform::assumed_value::al_write;
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
@@ -54,8 +54,7 @@ impl Session {
                 parent.borrow_mut().fields = init;
             }
             for &(own, other) in &n.link_fields {
-                let v = parent.borrow().fields[other].clone();
-                assumed_value_read(&parent.borrow().fields, other);
+                let v = self.assumed_value_field(&parent, other);
                 let ty = self.engine.tables[table]
                     .as_ref()
                     .expect("a table element has a schema")

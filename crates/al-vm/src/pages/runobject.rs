@@ -495,7 +495,7 @@ impl Session {
                                 let host_ty = self.table(host_rec)?.fields[*hf].ty.clone();
                                 Value::default_for(&host_ty)
                             } else {
-                                host_rec.borrow().fields[*hf].clone()
+                                self.assumed_value_field(host_rec, *hf)
                             };
                             let value = ops::convert(value, &ty)?;
                             (*pf, FilterExpr::Range(Some(value.clone()), Some(value)))

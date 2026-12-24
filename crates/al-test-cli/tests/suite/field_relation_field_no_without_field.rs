@@ -541,7 +541,7 @@ codeunit 50192 T
 "#;
 
 /// A page routine reads RelationFieldNo off the row its page put back: the 0 is the platform's, so the read is flagged as a
-/// read of the row is (`marks.rs` `assumed_value_page_row_mark`). Without the row's mark it would be a clean pass where
+/// read of the row is (`assumed_value.rs` `assumed_value_page_row_mark`). Without the row's mark it would be a clean pass where
 /// main refuses the row (a shape main measured no cell of).
 #[test]
 fn issue_10396_relation_without_field_page_routine_reads_restored_row() {

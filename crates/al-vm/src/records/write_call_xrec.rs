@@ -1321,7 +1321,7 @@ impl Session {
     }
 
     /// The xRec of a `Rename` of `rec` from `old`, the row before it ([`Self::write_call_xrec`]); it keeps Rec's
-    /// RelationFieldNo mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], marks.rs `xrec_copy`).
+    /// value mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], assumed_value.rs `xrec_copy`).
     pub(crate) fn rename_xrec(&mut self, of_al: bool, rec: &Rec, old: Vec<Value>) -> (Rec, Option<WriteCallGuard>) {
         let (xrec, call) = self.write_call_xrec(CallKind::Rename, of_al, rec, old);
         crate::platform::assumed_value::xrec_copy(rec, &xrec);
@@ -1336,7 +1336,7 @@ impl Session {
         let from_page = page_image.is_some();
         let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
         let (xrec, call) = self.write_call_xrec(CallKind::Modify, of_al, rec, image);
-        // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
+        // The value mark goes with the value (assumed_value.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
         // (`rename_xrec`); the image a page left takes the mark of its row.
         if from_page {
             self.assumed_value_put_back(std::slice::from_ref(&xrec));
