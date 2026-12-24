@@ -103,7 +103,7 @@ fn a_dependency_apps_install_session_ends_its_group1_filter() {
     assert_eq!(o, [(Outcome::Pass, false), (Outcome::Pass, false)]);
 }
 
-/// Asserts B's tests passed: the set ended with its install session, made in a place no pinned test has (corpus PR 2583).
+/// Asserts B's tests passed: the set ended with its install session, made in a place no pinned test has (assumption `group-one-filter-forms-other-variable`, install sets).
 /// The mark of the assumption is on the call that reads the table afterwards (al-vm tests/store/global_filter_group.rs
 /// `the_end_of_an_install_session_ends_only_the_sets_made_in_one`). Here that is B's install code, whose assumptions are
 /// a note of the run (`baseline.rs`), not a mark on a test.
@@ -112,7 +112,7 @@ fn passes(a: &str, b: &str) {
     assert!(o.iter().all(|(_, out)| *out == Outcome::Pass), "{o:?}");
 }
 
-// Ends with the install session (corpus PR 2583): a group 1 filter a Company Triggers subscriber set (not an
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a group 1 filter a Company Triggers subscriber set (not an
 // OnAfterLogin subscriber).
 #[test]
 fn a_filter_of_a_company_triggers_subscriber_ends() {
@@ -123,7 +123,7 @@ fn a_filter_of_a_company_triggers_subscriber_ends() {
     passes(&a, APP_B);
 }
 
-// Ends with the install session (corpus PR 2583): a group 1 filter an "Extension Triggers" install subscriber set (not
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a group 1 filter an "Extension Triggers" install subscriber set (not
 // the install codeunit's trigger).
 #[test]
 fn a_filter_of_an_extension_triggers_subscriber_ends() {
@@ -134,7 +134,7 @@ fn a_filter_of_an_extension_triggers_subscriber_ends() {
     passes(&a, APP_B_READS);
 }
 
-// Ends with the install session (corpus PR 2583): a group 1 filter set in the per-database part of A's install session.
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a group 1 filter set in the per-database part of A's install session.
 #[test]
 fn a_filter_of_the_per_database_part_ends() {
     let a = "table 60950 Item { DataPerCompany = false; fields { field(1; No; Code[20]) { } field(2; Blocked; Boolean) { } } }
@@ -143,7 +143,7 @@ fn a_filter_of_the_per_database_part_ends() {
     passes(a, APP_B_READS);
 }
 
-// Ends with the install session (corpus PR 2583): a group 1 filter an OnAfterLogin subscriber set through a FieldRef.
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a group 1 filter an OnAfterLogin subscriber set through a FieldRef.
 #[test]
 fn a_filter_set_through_a_fieldref_ends() {
     let a = app_a(
@@ -209,19 +209,19 @@ fn a_routine_that_reads_the_ended_table_runs() {
     passes_clean(&app_a_other(SET_IN_TRIGGER, ""), b);
 }
 
-// Ends with the install session (corpus PR 2583): a procedure the install trigger calls sets it.
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a procedure the install trigger calls sets it.
 #[test]
 fn a_filter_of_a_procedure_the_trigger_calls_ends() {
     passes(&app_a_other("H.SetIt();", ""), &app_b_counts(2));
 }
 
-// Ends with the install session (corpus PR 2583): a table's OnInsert trigger that the install trigger runs sets it.
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a table's OnInsert trigger that the install trigger runs sets it.
 #[test]
 fn a_filter_of_a_table_trigger_ends() {
     passes(&app_a_other("L.No := 'X'; L.Insert(true);", ""), &app_b_counts(2));
 }
 
-// Ends with the install session (corpus PR 2583): a subscriber to the app's own event, raised by the install trigger.
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a subscriber to the app's own event, raised by the install trigger.
 #[test]
 fn a_filter_of_an_own_event_subscriber_ends() {
     let sub = format!(
@@ -234,7 +234,7 @@ fn a_filter_of_an_own_event_subscriber_ends() {
 const SET_OTHER_BODY: &str =
     "var G: Record Other; begin G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0); end;";
 
-// Ends with the install session (corpus PR 2583): a procedure the OnAfterLogin subscriber calls sets it (the
+// Ends with the install session (assumption `group-one-filter-forms-other-variable`, install sets): a procedure the OnAfterLogin subscriber calls sets it (the
 // reporter's layout otherwise).
 #[test]
 fn a_filter_of_a_procedure_the_login_subscriber_calls_ends() {
