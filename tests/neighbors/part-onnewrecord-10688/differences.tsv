@@ -1,7 +1,7 @@
 # key	entry
 PNE Tests::CardNoHost_Error	ASSUMED part-new-record-error (corpus PR 2595)
 PNE Tests::CountsAfterOpen_Error	ASSUMED part-new-record-error (corpus PR 2595)
-PNE Tests::ErrorsGoneAfterHostStep	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::ErrorsGoneAfterHostStep	ASSUMED part-new-record-error,first-last-stay-parts (corpus PR 2595, corpus PR 2005)
 PNE Tests::NextPastLast_FailingGet	ASSUMED part-new-record-error (corpus PR 2595)
 PNE Tests::NextToEmptyRow_Error	ASSUMED part-new-record-error (corpus PR 2595)
 PNE Tests::NextToEmptyRow_FieldError	ASSUMED part-new-record-error (corpus PR 2595)
