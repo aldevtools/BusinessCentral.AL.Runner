@@ -121,6 +121,7 @@ impl Session {
             || engine.object_facts[object].page_type != Some(PageType::from_text("listpart"))
             || !plain_properties(engine, object)
             || !part.extensions.is_empty()
+            || part.dropped_parts != 0
             || !part.triggers.iter().all(|(t, _)| PART_TRIGGERS.contains(&t.as_str()))
             || child.borrow().open_editable != OpenEditable::Unset
             || !self.page_rec(child).borrow().temporary
@@ -180,8 +181,14 @@ impl Session {
             true => untouched_view && page.triggers.iter().all(|(t, _)| t.as_str() == "onopenpage"),
             false => page.triggers.is_empty(),
         };
+        // `dropped_parts` counts the system parts and user controls the part lists leave out.
         // A page property such as ModifyAllowed or Editable changes what the ordinary write does; none is measured.
-        if !measured_kind || !triggers_measured || !page.extensions.is_empty() || !plain_properties(&engine, object) {
+        if !measured_kind
+            || !triggers_measured
+            || !page.extensions.is_empty()
+            || page.dropped_parts != 0
+            || !plain_properties(&engine, object)
+        {
             return Ok(false);
         }
         for (control, child) in &parts {
