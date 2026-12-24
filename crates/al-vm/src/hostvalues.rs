@@ -45,8 +45,16 @@ pub(crate) struct LoginTime {
     /// How much later than `start` it logged in: less than 0 while install code runs in it, more than 0 when the install
     /// code it starts from ended after `start`.
     pub offset: i64,
-    /// The end of the install code whose data the session holds (`Baseline::install_end`); `None`: none ran.
-    pub install_end: Option<i64>,
+    /// The install code whose data the session holds (`Baseline::install_run`); `None`: none ran.
+    pub install_run: Option<InstallRun>,
+}
+
+/// When install code ran, on the session clock (milliseconds since the Unix epoch): its login and its end, both included. What it
+/// stamps lies between them, and what a test session stamps is later.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct InstallRun {
+    pub from: i64,
+    pub end: i64,
 }
 
 impl LoginTime {
@@ -94,19 +102,19 @@ impl Session {
             self.set_login_offset(at - login.start);
         } else {
             let end = self.now_millis().max(self.last_stamp);
+            let from = login.install_run.map_or(login.millis(), |run| run.from);
             self.last_stamp = end;
             self.waited_ms = login.offset;
-            self.log_in_after_install(Some(end));
+            self.log_in_after_install(Some(InstallRun { from, end }));
         }
     }
 
-    /// The session logs in after `install_end`, the end of the install code whose data it starts from: where it was made, or
-    /// as many whole [`INSTALL_LEAD_MS`] later as that takes (install code that ran longer than the lead).
-    pub(crate) fn log_in_after_install(&mut self, install_end: Option<i64>) {
+    /// The session logs in after `install_run`, the install code whose data it starts from: where it was made, or as many whole [`INSTALL_LEAD_MS`] later as that takes (install code that ran longer than the lead).
+    pub(crate) fn log_in_after_install(&mut self, install_run: Option<InstallRun>) {
         let stats = self.events.event_stats.clone();
         let login = stats.login.get();
-        stats.login.set(crate::hostvalues::LoginTime { install_end, ..login });
-        let steps = install_end.map_or(0, |end| ((end - login.start).div_euclid(INSTALL_LEAD_MS) + 1).max(0));
+        stats.login.set(crate::hostvalues::LoginTime { install_run, ..login });
+        let steps = install_run.map_or(0, |run| ((run.end - login.start).div_euclid(INSTALL_LEAD_MS) + 1).max(0));
         self.set_login_offset(steps * INSTALL_LEAD_MS);
         (self.engine.tests_start_late_ms).fetch_max(steps * INSTALL_LEAD_MS, std::sync::atomic::Ordering::Relaxed);
     }

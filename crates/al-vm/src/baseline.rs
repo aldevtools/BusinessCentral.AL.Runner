@@ -29,9 +29,9 @@ pub struct Baseline {
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
-    /// The end of the install code whose data this is (`Session::move_install_clock`): a session that starts from it logs in
+    /// When the install code whose data this is ran (`Session::move_install_clock`): a session that starts from it logs in
     /// later. `None`: no install code ran. What a test codeunit left keeps it; `last_stamp` is then the codeunit's.
-    install_end: Option<i64>,
+    install_run: Option<crate::hostvalues::InstallRun>,
     /// The workspace app's own install codeunits ran once, before this capture (the runner does it once per run, as
     /// publishing an app does, not once per test codeunit): those that could not run.
     /// `None`: they did not run here; each test codeunit's session runs them, or starts from what one run of them in a
@@ -106,7 +106,7 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 15: the end of the install code. Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
+/// Layout 15: when the install code ran. Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
 const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
 
@@ -170,7 +170,9 @@ impl Baseline {
         put_i64(&mut out, self.next_row_version);
         put_i64(&mut out, self.committed_row_version);
         put_i64(&mut out, self.last_stamp);
-        put_i64(&mut out, self.install_end.unwrap_or(i64::MIN));
+        let run = self.install_run.map_or((i64::MIN, i64::MIN), |run| (run.from, run.end));
+        put_i64(&mut out, run.0);
+        put_i64(&mut out, run.1);
         fn sorted<K: Ord + Clone, V: Clone>(m: &std::collections::HashMap<K, V>) -> Vec<(K, V)> {
             let mut v: Vec<(K, V)> = m.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -295,7 +297,8 @@ impl Baseline {
         let next_row_version = r.i64()?;
         let committed_row_version = r.i64()?;
         let last_stamp = r.i64()?;
-        let install_end = Some(r.i64()?).filter(|at| *at != i64::MIN);
+        let (from, end) = (r.i64()?, r.i64()?);
+        let install_run = (end != i64::MIN).then_some(crate::hostvalues::InstallRun { from, end });
         let mut autoinc = std::collections::HashMap::new();
         for _ in 0..r.u32()? {
             let company = r.str()?;
@@ -389,7 +392,7 @@ impl Baseline {
             isolated_storage,
             sequences,
             last_stamp,
-            install_end,
+            install_run,
             workspace_installs,
             company_built,
             // Not part of the bytes (see the field).
@@ -508,7 +511,7 @@ impl Session {
             isolated_storage: self.isolated_storage.clone(),
             sequences: self.sequences.clone(),
             last_stamp: self.last_stamp,
-            install_end: self.events.event_stats.login.get().install_end,
+            install_run: self.events.event_stats.login.get().install_run,
             workspace_installs: None,
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
@@ -790,7 +793,7 @@ impl Session {
         // The session logs in after the install code whose data it takes over (ADR-045 amendment 2026-12-24), so no stamp of
         // that code is ahead of its clock: a row inserted by the first test is stamped at CurrentDateTime
         // (corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
-        self.log_in_after_install(b.install_end);
+        self.log_in_after_install(b.install_run);
         // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
         // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
         // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
@@ -887,7 +890,7 @@ mod tests {
             .into_iter()
             .collect(),
             last_stamp: 639_277_389_274_520,
-            install_end: None,
+            install_run: None,
             workspace_installs: Some(vec![SkippedInstall {
                 tables: [50000_u32, 50001].into_iter().collect(),
                 assumed: [50002_u32].into_iter().collect(),

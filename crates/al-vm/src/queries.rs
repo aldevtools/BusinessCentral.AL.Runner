@@ -1108,6 +1108,12 @@ impl Session {
         for (table, _) in &stamps {
             self.note_table_read(*table);
         }
+        for (i, item) in def.items.iter().enumerate() {
+            let columns = def.columns.iter().filter(|c| c.item == i).filter_map(|c| c.field);
+            let conditions = item.table_filter.iter().map(|c| c.field).chain(item.link.iter().map(|l| l.0));
+            let t = self.engine.tables[item.table].as_ref().expect("table");
+            self.note_install_stamps_read(&self.cx, t, columns.chain(conditions));
+        }
         // A page background task's worker does not see the rows the test session's insert queue holds (records/insert_buffer.rs).
         let hidden = self.hide_queued_from_query(def)?;
         let rows = self.query_rows_read(def, runtime);

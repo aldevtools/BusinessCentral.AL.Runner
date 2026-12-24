@@ -162,6 +162,9 @@ impl Session {
         if !rec.borrow().temporary {
             self.install_assumed(t.object);
         }
+        if method != RecordOp::Next {
+            self.note_install_stamps_scanned(&t, rec);
+        }
         // A table declared ObsoleteState = Moved is not in the runtime app: AllObj has no row for it and RecordRef.Open
         // fails (metadata/platform-tables/AwTests.al:413-442). What a record of it does is not pinned.
         if self.engine.object_facts.get(t.object as usize).is_some_and(|f| f.moved) {

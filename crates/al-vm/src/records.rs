@@ -503,7 +503,7 @@ impl Session {
 
     /// The store of `rec`'s table, and whether that table's rows are marked not measured (read with the table's id, so a
     /// record of no temporary table pays nothing for the mark).
-    fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
+    pub(crate) fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         // A CRM table's rows are those of a table connection (crm.rs).
         if let Some(id) = self.crm_registration_of(rec) {
             let store = self.crm_stores.store_mut(id);
@@ -580,12 +580,7 @@ impl Session {
         let Some(facts) = self.engine.install_facts.get() else {
             return;
         };
-        for a in facts.assumed_for(object) {
-            match self.opening_company {
-                true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
-                false => al_builtins::assumptions::assume(a),
-            }
-        }
+        facts.assumed_for(object).for_each(|a| self.assume_of_install(a));
     }
 
     /// The refusal of a read of field `pos` of a row of table `table` (`fields`, the record's values) when that field is
@@ -600,6 +595,7 @@ impl Session {
         pos: usize,
         fields: &[Value],
     ) -> Option<String> {
+        self.note_install_stamp(table, pos, fields);
         if temporary || self.install_scope {
             return None;
         }
@@ -618,10 +614,6 @@ impl Session {
         match fields.get(version) {
             Some(Value::BigInteger(v)) if *v > self.restored_row_version && *v <= self.install_row_version => {}
             _ => return None,
-        }
-        // The stamp is that of the install code's clock.
-        if stamp {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallLogsInBeforeTests);
         }
         let facts = self.engine.install_facts.get()?;
         let order = if stamp { &facts.stamp_order } else { &facts.row_order };

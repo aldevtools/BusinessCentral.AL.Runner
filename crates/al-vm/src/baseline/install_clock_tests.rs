@@ -3,6 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
+use crate::hostvalues::InstallRun;
 use crate::{Engine, INSTALL_LEAD_MS, Session};
 
 const MS_PER_DAY: i64 = 86_400_000;
@@ -54,7 +55,7 @@ fn a_session_restored_from_a_longer_install_starts_whole_leads_later() {
     ] {
         let mut s = session_at(START);
         let mut b = super::tests::sample();
-        b.install_end = Some(install_end);
+        b.install_run = Some(InstallRun { from: START - INSTALL_LEAD_MS, end: install_end });
         s.restore_baseline(&b);
         assert_eq!(late(&s), (expected, expected), "{}", install_end - START);
     }
@@ -65,7 +66,10 @@ fn a_session_that_starts_from_what_a_codeunit_left_is_as_late_as_the_install_bef
     let mut s = session_at(START);
     let mut b = super::tests::sample();
     b.codeunit_left = true;
-    b.install_end = Some(START + 3 * INSTALL_LEAD_MS / 2);
+    b.install_run = Some(InstallRun {
+        from: START - INSTALL_LEAD_MS,
+        end: START + 3 * INSTALL_LEAD_MS / 2,
+    });
     b.last_stamp = START + 8 * INSTALL_LEAD_MS / 5;
     s.restore_baseline(&b);
     assert_eq!(late(&s), (2 * INSTALL_LEAD_MS, 2 * INSTALL_LEAD_MS));

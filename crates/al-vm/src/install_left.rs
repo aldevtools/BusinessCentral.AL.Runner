@@ -404,7 +404,7 @@ impl Session {
     }
 
     /// Starts this new session from what install code left in a session of its own: the data, with the end of the
-    /// install code (`Baseline::install_end`), then [`InstallLeft`]. Like the session in which the install code ran, it has
+    /// install code (`Baseline::install_run`), then [`InstallLeft`]. Like the session in which the install code ran, it has
     /// no baseline origin (`Session::baseline_origin`).
     pub fn restore_install_left(&mut self, data: &crate::Baseline, left: &InstallLeft) {
         self.restore_baseline(data);

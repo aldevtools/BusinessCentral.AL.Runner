@@ -1,7 +1,14 @@
 //! What install code leaves that the runtime cannot know (ADR-046), per table: the facts `al-testrun` `install.rs`
-//! works out once per program and `Engine::install_facts` holds.
+//! works out once per program and `Engine::install_facts` holds. And the mark of a read of a stamp install code wrote
+//! (assumption `install-logs-in-before-tests`: `Session::note_install_stamp`, and two forms for reads of many rows).
 
-use crate::OpenedByOthers;
+use crate::hostvalues::{InstallRun, SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT};
+use crate::{OpenedByOthers, Session};
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::value::{RecordState, Value};
+use al_data::memory::MemStore;
+use al_data::{AccessContext, Scan, Store, TableDef};
 use std::sync::Arc;
 
 /// The tables whose install rows a test may not read (ADR-046), found from the static closures of the install routines.
@@ -40,4 +47,93 @@ pub struct InstallFacts {
     /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
     /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
     pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
+}
+
+/// Whether field `pos` of `t` is SystemCreatedAt or SystemModifiedAt.
+fn is_stamp(t: &TableDef, pos: usize) -> bool {
+    (t.fields.get(pos)).is_some_and(|f| [SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT].contains(&f.id))
+}
+
+/// Whether a row of `t` holds a stamp of the install code `run` in one of `fields`.
+fn holds_install_stamp(store: &MemStore, cx: &AccessContext, t: &TableDef, fields: &[usize], run: InstallRun) -> bool {
+    fields.iter().any(|&field| {
+        let of_install = FieldFilter {
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr: FilterExpr::Range(Some(Value::DateTime(run.from)), Some(Value::DateTime(run.end))),
+            group: 0,
+            typed_equal_ends: false,
+        };
+        let scan = Scan {
+            key: 0,
+            filters: &[of_install],
+            ascending: true,
+            after: None,
+        };
+        !matches!(store.next(cx, t, &scan), Ok(None))
+    })
+}
+
+impl Session {
+    /// Marks `assumption` of what install code left, outside install code. In the code the test session runs when it opens
+    /// the company the marks are kept apart (`company_open_assumed`): what that step wrote carries them to the tests that
+    /// see it, not every test (al-testrun `install::company_open_marks`).
+    pub(crate) fn assume_of_install(&self, assumption: Assumption) {
+        if self.opening_company {
+            let marks = self.company_open_assumed.get().with(assumption);
+            self.company_open_assumed.set(marks);
+        } else {
+            assume(assumption);
+        }
+    }
+
+    /// The install code whose stamps a read of this session marks: none in install code itself.
+    fn install_run_before(&self) -> Option<InstallRun> {
+        (self.events.event_stats.login.get().install_run).filter(|_| !self.install_scope)
+    }
+
+    /// Marks a read of field `pos` of a record of table `table` (`fields`, its values) that hands out a stamp of install
+    /// code. The value decides, not the row: a row the test modified and a temporary copy keep the stamp.
+    pub(crate) fn note_install_stamp(&self, table: u32, pos: usize, fields: &[Value]) {
+        let (Some(run), Some(Value::DateTime(at))) = (self.install_run_before(), fields.get(pos)) else {
+            return;
+        };
+        let t = self.engine.tables.get(table as usize).and_then(|t| t.as_ref());
+        if (run.from..=run.end).contains(at) && t.is_some_and(|t| is_stamp(t, pos)) {
+            self.assume_of_install(Assumption::InstallLogsInBeforeTests);
+        }
+    }
+
+    /// The same for a read of `fields` of the rows of `t` that passes no record: a query, a FlowField.
+    pub(crate) fn note_install_stamps_read(&self, cx: &AccessContext, t: &TableDef, fields: impl Iterator<Item = usize>) {
+        let Some(run) = self.install_run_before() else {
+            return;
+        };
+        let stamps: Vec<usize> = fields.filter(|&pos| is_stamp(t, pos)).collect();
+        if holds_install_stamp(&self.store, cx, t, &stamps, run) {
+            self.assume_of_install(Assumption::InstallLogsInBeforeTests);
+        }
+    }
+
+    /// The same for a record method over the rows of `rec`: its filters and its key decide which rows it finds, and in
+    /// which order.
+    pub(crate) fn note_install_stamps_scanned(&mut self, t: &TableDef, rec: &std::rc::Rc<std::cell::RefCell<RecordState>>) {
+        let Some(run) = self.install_run_before() else {
+            return;
+        };
+        let stamps: Vec<usize> = {
+            let r = rec.borrow();
+            let key = t.keys.get(r.key).into_iter().flatten().copied();
+            let read = r.filters.iter().map(|f| f.field).chain(key);
+            read.filter(|&pos| is_stamp(t, pos)).collect()
+        };
+        if stamps.is_empty() {
+            return;
+        }
+        if let Ok(cx) = self.cx_for(rec, t)
+            && holds_install_stamp(self.store_of(rec).0, &cx, t, &stamps, run)
+        {
+            self.assume_of_install(Assumption::InstallLogsInBeforeTests);
+        }
+    }
 }
