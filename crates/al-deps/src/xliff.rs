@@ -42,7 +42,8 @@ pub fn target_language(start: &[u8]) -> Result<String, String> {
 }
 
 /// Parses an XLIFF 1.2 file. A file with no `<file target-language>`, two `<file>` elements with different languages,
-/// two units with one id, or markup inside a `<target>` is an error: which text BC shows then is not pinned.
+/// or markup inside a `<target>` is an error: which text BC shows then is not pinned. Of two units with one id the first
+/// with a target stands, and the rest of the file applies (corpus PR 2733, BC 28 series: such an app publishes).
 pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     use quick_xml::events::Event;
     let text = std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))
@@ -129,9 +130,7 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     }
     let target_language = language.ok_or("no <file target-language>")?;
     units.sort_by(|a, b| a.0.cmp(&b.0));
-    if let Some(w) = units.windows(2).find(|w| w[0].0 == w[1].0) {
-        return Err(format!("two units with id {}", w[0].0));
-    }
+    units.dedup_by(|later, first| later.0 == first.0);
     let stated = units.iter().any(|u| u.2 != al_ir::UnitState::Absent);
     let mut states = Vec::with_capacity(if stated { units.len() } else { 0 });
     let units = units
@@ -253,6 +252,6 @@ mod tests {
         let markup = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x<g id="1">y</g></target></trans-unit></file></xliff>"#;
         assert!(parse(markup.as_bytes()).unwrap_err().contains("markup"));
         let twice = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x</target></trans-unit><trans-unit id="a"><target>y</target></trans-unit></file></xliff>"#;
-        assert!(parse(twice.as_bytes()).unwrap_err().contains("two units"));
+        assert_eq!(parse(twice.as_bytes()).unwrap().unit("a").map(|u| u.0), Some("x"));
     }
 }

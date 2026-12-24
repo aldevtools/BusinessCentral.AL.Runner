@@ -43,6 +43,11 @@
           <target>Steuerelement mit Einheit</target>
           <note from="Xliff Generator" annotates="general" priority="3">Page TUT Card Unit - Control Own - Property Caption</note>
         </trans-unit>
+        <trans-unit id="PageExtension 1906391588 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Unit ext caption</source>
+          <target>Unit ext caption DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension TUT Unit Cap Ext - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

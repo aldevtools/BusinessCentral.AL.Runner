@@ -33,6 +33,15 @@ table 52132 "TUT Empty Base Row"
     keys { key(PK; "Entry No.") { } }
 }
 
+page 52135 "TUT Cap None Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Base Row";
+    Caption = 'Cap none card caption';
+
+    layout { area(Content) { field(Plain; Rec.Plain) { ApplicationArea = All; } } }
+}
+
 page 52133 "TUT Own Cap Card"
 {
     PageType = Card;
@@ -40,6 +49,13 @@ page 52133 "TUT Own Cap Card"
     Caption = 'Own cap card caption';
 
     layout { area(Content) { field(Plain; Rec.Plain) { ApplicationArea = All; } } }
+}
+
+page 52137 "TUT Unit Cap Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Base Row";
+    Caption = 'Unit cap card caption';
 }
 
 page 52134 "TUT Two Cap Card"

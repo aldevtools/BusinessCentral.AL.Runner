@@ -215,7 +215,7 @@ codeunit 52100 "TUT Tests"
         P.OpenView();
         A := P.Caption();
         P.Close();
-        Same('Two cap card caption', A);
+        Same('Caption of extension B', A);
     end;
 
     [Test]
@@ -228,7 +228,7 @@ codeunit 52100 "TUT Tests"
         P.OpenView();
         A := P.Seen.Value();
         P.Close();
-        Same('Own cap card caption', A);
+        Same('Caption of the page extension', A);
     end;
 
     [Test]
@@ -241,7 +241,109 @@ codeunit 52100 "TUT Tests"
         P.OpenView();
         A := P.OwnCap.Caption();
         P.Close();
-        Same('Own cap card caption', A);
+        Same('Caption of the page extension', A);
+    end;
+
+    [Test]
+    procedure PageCaption_TwoCaptions_1033()
+    var
+        P: TestPage "TUT Two Cap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Caption of extension B', A);
+    end;
+
+    [Test]
+    procedure PageCaption_CaptionAndNoCaptionExtension()
+    var
+        P: TestPage "TUT Cap None Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Cap none ext caption', A);
+    end;
+
+    [Test]
+    procedure PageCaption_OwnAppExtensionOfUncaptionedPage()
+    var
+        P: TestPage "TUT Uncap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Own app ext caption', A);
+    end;
+
+    [Test]
+    procedure PageCaption_ExtensionUnit_1033()
+    var
+        P: TestPage "TUT Unit Cap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Unit ext caption US', A);
+    end;
+
+    [Test]
+    procedure PageCaption_ExtensionUnit_1031()
+    var
+        P: TestPage "TUT Unit Cap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Unit ext caption DE', A);
+    end;
+
+    [Test]
+    procedure PageCaption_PageUnit_ExtensionNoUnit_1031()
+    var
+        P: TestPage "TUT Page Unit Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Page unit caption DE', A);
+    end;
+
+    [Test]
+    procedure PageCaption_PageUnit_ExtensionNoUnit_1033()
+    var
+        P: TestPage "TUT Page Unit Card";
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Ext over page unit', A);
+    end;
+
+    [Test]
+    procedure TableCaption_TwoExtensions_NoUnit()
+    var
+        R: Record "TUT Empty Base Row";
+        Ref: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        Ref.Open(Database::"TUT Empty Base Row");
+        Same('Empty base row caption|Empty base row caption', R.TableCaption() + '|' + Ref.Caption());
     end;
 
     local procedure Same(Expected: Text; Actual: Text)

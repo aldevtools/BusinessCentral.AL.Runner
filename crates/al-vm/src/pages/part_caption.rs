@@ -59,7 +59,9 @@ impl Session {
             return Ok(None);
         }
         let caption = match own {
-            PartCaption::Declared => self.declared_page_caption(object),
+            PartCaption::Declared => {
+                self.extension_page_caption(object).unwrap_or_else(|| self.declared_page_caption(object))
+            }
             PartCaption::Expression(Some(kept)) => kept,
             PartCaption::Expression(None) => {
                 let value = self.data_caption_expression_value(st)?;

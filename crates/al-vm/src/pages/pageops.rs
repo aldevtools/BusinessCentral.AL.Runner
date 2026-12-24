@@ -933,7 +933,7 @@ impl Session {
                     },
                     None => {
                         self.refuse_assumed_open_curr_page_caption(st)?;
-                        Ok(Value::Text(self.page_caption(st).into()))
+                        Ok(Value::Text(self.shown_page_caption(st).into()))
                     }
                 }
             }

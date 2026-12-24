@@ -452,10 +452,20 @@ impl Session {
         xliff: &str,
         what: &dyn Fn() -> String,
     ) -> Result<Option<String>, String> {
-        let language = al_builtins::format::FormatCtx::language(self);
-        if language == 1033 {
+        if al_builtins::format::FormatCtx::language(self) == 1033 {
             return Ok(None);
         }
+        self.app_unit(app, xliff, what)
+    }
+
+    /// [`Self::app_translation`] that reads the file of 1033 too.
+    pub(crate) fn app_unit(
+        &self,
+        app: usize,
+        xliff: &str,
+        what: &dyn Fn() -> String,
+    ) -> Result<Option<String>, String> {
+        let language = al_builtins::format::FormatCtx::language(self);
         let Some(a) = self.engine.program.apps.get(app) else {
             return Ok(None);
         };
@@ -1083,22 +1093,20 @@ impl Session {
     }
 
     /// Assumption `xliff-caption-without-unit`, the table caption: a table of an app without a file of 1031, without a
-    /// namespace, that one extension of another app extends without a caption, and no unit for it
-    /// (corpus-pr2733:"TlCaption Without Unit"/TableCaption_ForeignExtensionOfTableWithoutFile).
+    /// namespace, that extensions of any apps extend without a caption, and no unit for it
+    /// (corpus-pr2733:"TlCaption Without Unit"/TableCaption_ForeignExtensionOfTableWithoutFile,
+    /// corpus-pr2733:"TlExtension Captions").
     fn foreign_extended_caption_without_unit(&self, object: usize) -> bool {
         let p = &self.engine.program;
         let Some(o) = p.objects.get(object) else {
             return false;
         };
-        let mut extensions = extensions_of(p, o);
-        let one_foreign = matches!(
-            (extensions.next(), extensions.next()),
-            (Some(e), None) if e.app != o.app && !extension_declares_caption(e)
-        );
+        let mut extensions = extensions_of(p, o).peekable();
+        let none_sets_one = extensions.peek().is_some() && !extensions.any(extension_declares_caption);
         let part = al_ir::xliff_part("Property", "Caption");
         al_builtins::format::FormatCtx::language(self) == 1031
             && o.namespace.is_none()
-            && one_foreign
+            && none_sets_one
             && !self.text_may_have_unit(object, &part, 1031)
     }
 
@@ -1249,7 +1257,7 @@ impl Session {
 
 /// Whether extension object `e` declares a `Caption` or `CaptionML` (`record_id_caption_shape` and
 /// `extension_decides_table_caption`).
-fn extension_declares_caption(e: &al_ir::Object) -> bool {
+pub(crate) fn extension_declares_caption(e: &al_ir::Object) -> bool {
     e.properties
         .iter()
         .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))

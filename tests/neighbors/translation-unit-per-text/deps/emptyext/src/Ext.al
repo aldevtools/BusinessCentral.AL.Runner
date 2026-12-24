@@ -7,3 +7,15 @@ pageextension 52150 "TUT Two Cap Card Ext A" extends "TUT Two Cap Card"
 {
     Caption = 'Caption of extension A';
 }
+
+pageextension 52151 "TUT Cap None Ext A" extends "TUT Cap None Card"
+{
+    Caption = 'Cap none ext caption';
+}
+
+page 52152 "TUT Page Unit Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Base Row";
+    Caption = 'Page unit caption';
+}

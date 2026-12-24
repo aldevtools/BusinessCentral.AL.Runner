@@ -142,3 +142,34 @@ page 52105 "TUT Host"
 
     layout { area(Content) { part(OwnCap; "TUT Own Cap Card") { ApplicationArea = All; } part(Class; "TUT Card") { ApplicationArea = All; } } }
 }
+
+pageextension 52103 "TUT Cap None Ext B" extends "TUT Cap None Card"
+{
+    layout { addlast(Content) { field(Extra; Rec."Entry No.") { ApplicationArea = All; } } }
+}
+
+tableextension 52101 "TUT Empty Base Row Ext 2" extends "TUT Empty Base Row"
+{
+    fields { field(52101; Note2; Text[30]) { Caption = 'Second ext note'; } }
+}
+
+page 52106 "TUT Uncap Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+}
+
+pageextension 52104 "TUT Uncap Ext" extends "TUT Uncap Card"
+{
+    Caption = 'Own app ext caption';
+}
+
+pageextension 52105 "TUT Unit Cap Ext" extends "TUT Unit Cap Card"
+{
+    Caption = 'Unit ext caption';
+}
+
+pageextension 52106 "TUT Page Unit Ext" extends "TUT Page Unit Card"
+{
+    Caption = 'Ext over page unit';
+}

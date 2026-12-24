@@ -2,7 +2,7 @@
 //! (ADR-053 step 2, al-runner issue 7187).
 
 use super::*;
-use crate::translations::{has_property, literal_caption_only, member_part};
+use crate::translations::{extension_declares_caption, extensions_of, has_property, literal_caption_only, member_part};
 use al_builtins::assumptions::{Assumption, assume};
 
 /// What a control's caption read does under the language in force.
@@ -98,17 +98,111 @@ impl Session {
         None
     }
 
-    /// Assumption `xliff-caption-without-unit`, the page caption: a page with a literal `Caption` that no extension extends,
-    /// or whose caption one foreign extension sets, without a unit for it under 1031
-    /// (corpus-pr2733:"TlCaption Without Unit"/PageCaption_NoUnit,
-    /// corpus-pr2733:"TlCaption Without Unit"/PageCaption_OwnCaptionOfForeignPageExtension).
+    /// Assumption `xliff-caption-without-unit`, the page caption: a page with a literal `Caption` whose extensions set none,
+    /// without a unit for it under 1031 (corpus-pr2733:"TlCaption Without Unit"/PageCaption_NoUnit).
     fn page_caption_without_unit(&self, object: usize) -> bool {
-        let o = &self.engine.program.objects[object];
+        let p = &self.engine.program;
+        let o = &p.objects[object];
         al_builtins::format::FormatCtx::language(self) == 1031
             && o.kind == ir::ObjKind::Page
             && literal_caption_only(o).is_some()
-            && (!self.extended(object) || self.page_extension_caption(object).is_some())
+            && !extensions_of(p, o).any(extension_declares_caption)
             && !self.text_may_have_unit(object, &ir::xliff_part("Property", "Caption"), 1031)
+    }
+
+    /// What `CurrPage.Caption` reads and a TestPage caption starts with: the assigned caption, else the one the extensions
+    /// of the page give it, else the page's own.
+    pub(super) fn shown_page_caption(&self, st: &St) -> String {
+        let (object, assigned) = {
+            let s = st.borrow();
+            (s.object as usize, s.caption.is_some())
+        };
+        if !assigned && let Some(c) = self.extension_page_caption(object) {
+            return c;
+        }
+        self.page_caption(st)
+    }
+
+    /// The caption the extensions of page `object` give it under 1031 and 1033 (assumption `xliff-caption-without-unit`,
+    /// corpus-pr2733:"TlExtension Captions"): the last extension in dependency order that sets a `Caption` and has an entry
+    /// for the language wins, else the page. An entry is the unit in the file of the declaring app; a source `Caption` is
+    /// an entry of 1033. Where no one has an entry of 1031, the source `Caption` of the last extension stands. Two apps
+    /// with no dependency between them: the one whose name and id are both the greater (the measured pair).
+    /// `None`: no extension sets a caption, or a shape without a cell (a `CaptionML`, a file that decides nothing, an
+    /// en-US unit under 1031, name and id in opposite order); the caller keeps its own answer.
+    pub(super) fn extension_page_caption(&self, object: usize) -> Option<String> {
+        let language = al_builtins::format::FormatCtx::language(self);
+        let p = &self.engine.program;
+        let page = &p.objects[object];
+        if !matches!(language, 1031 | 1033) || page.kind != ir::ObjKind::Page || has_property(&page.properties, "CaptionML")
+        {
+            return None;
+        }
+        let setters: Vec<&al_ir::Object> =
+            extensions_of(p, page).filter(|e| extension_declares_caption(e)).collect();
+        if setters.is_empty() || setters.iter().any(|e| literal_caption_only(e).is_none()) {
+            return None;
+        }
+        let unit = |o: &al_ir::Object, kind: &str| {
+            let xliff = format!(
+                "{} - {}",
+                ir::xliff_part(kind, &o.name),
+                ir::xliff_part("Property", "Caption")
+            );
+            self.app_unit(o.app as usize, &xliff, &|| format!("the caption of {}", o.name))
+        };
+        let mut entries = Vec::new();
+        for &e in &setters {
+            let entry = unit(e, "PageExtension").ok()?;
+            let source = (language == 1033).then(|| literal_caption_only(e).map(unquote)).flatten();
+            if let Some(text) = entry.or(source) {
+                entries.push((e, text));
+            }
+        }
+        let text = if entries.is_empty() {
+            // Only under 1031.
+            match unit(page, "Page").ok()? {
+                Some(text) => text,
+                None => {
+                    let last = self.last_in_dependency_order(&setters)?;
+                    let xliff = format!(
+                        "{} - {}",
+                        ir::xliff_part("PageExtension", &last.name),
+                        ir::xliff_part("Property", "Caption")
+                    );
+                    if self.text_may_have_unit(object, &xliff, 1033) {
+                        return None;
+                    }
+                    literal_caption_only(last).map(unquote)?
+                }
+            }
+        } else {
+            let with_entry: Vec<&al_ir::Object> = entries.iter().map(|(e, _)| *e).collect();
+            let last = self.last_in_dependency_order(&with_entry)?;
+            entries.into_iter().find(|(e, _)| std::ptr::eq(*e, last))?.1
+        };
+        assume(Assumption::XliffCaptionWithoutUnit);
+        Some(text)
+    }
+
+    /// The object of `objects` that comes after every other one: its app depends on the other's, or neither depends on the
+    /// other and its app's name and id are both the greater.
+    fn last_in_dependency_order<'a>(&self, objects: &[&'a al_ir::Object]) -> Option<&'a al_ir::Object> {
+        let apps = &self.engine.program.apps;
+        let after = |a: usize, b: usize| {
+            self.engine.events.apps.answer(|g| {
+                if g.depends(a, b) || g.depends(b, a) {
+                    return g.depends(a, b);
+                }
+                let key = |i: usize| apps.get(i).map(|x| (x.name.to_lowercase(), x.id.to_lowercase()));
+                matches!((key(a), key(b)), (Some(a), Some(b)) if a.0 > b.0 && a.1 > b.1)
+            })
+        };
+        objects.iter().copied().find(|o| {
+            objects
+                .iter()
+                .all(|x| std::ptr::eq(*o, *x) || after(o.app as usize, x.app as usize))
+        })
     }
 
     /// Why the caption of control `idx`, a [`ControlCaption::Legacy`] one, is refused: a translation file of the language in

@@ -8,6 +8,11 @@
           <target>US first,US second</target>
           <note from="Xliff Generator" annotates="general" priority="3">Table TUT Row - Field Opt Unit - Property OptionCaption</note>
         </trans-unit>
+        <trans-unit id="PageExtension 1906391588 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Unit ext caption</source>
+          <target>Unit ext caption US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension TUT Unit Cap Ext - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>
