@@ -112,18 +112,23 @@ impl Session {
         }))
     }
 
-    /// The error of a Text filter text `Record.SetFilter` and `FieldRef.SetFilter` reject in an English session
-    /// (`al_builtins::filter::set_filter_text_error`, corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid).
+    /// The error of a filter text that Record.SetFilter and FieldRef.SetFilter reject before the parser reads it, in an English
+    /// session: a Text field's whole texts of `al_builtins::filter::set_filter_text_error`
+    /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), and a lone range (`lone_range_filter.rs`; `from_al`, `args` there) on `rec`.
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,
         pos: usize,
+        rec: &Rec,
         text: &str,
-        ty: &RtType,
+        from_al: bool,
+        args: &[Value],
     ) -> Result<(), Signal> {
-        match al_builtins::filter::set_filter_text_error(text, ty) {
+        match al_builtins::filter::set_filter_text_error(text, &t.fields[pos].ty) {
             Some(reason) if self.global_language() == 1033 => Err(self.filter_error(t, pos, text, reason)),
-            _ => Ok(()),
+            _ => self
+                .lone_range_error(from_al, rec.borrow().filter_group, t, pos, args)
+                .map_or(Ok(()), Err),
         }
     }
 }
