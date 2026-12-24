@@ -341,6 +341,7 @@ mod listpart_own_caption;
 mod long_view;
 mod lookup_editable;
 mod new_document_insert;
+mod part_new_record_error;
 mod rendered_field;
 use lookup_editable::LookupLock;
 mod lookup_next;

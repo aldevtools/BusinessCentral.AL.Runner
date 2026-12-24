@@ -1304,6 +1304,7 @@ impl Session {
             }
             PageMethod::GetValidationError => {
                 self.require_open(st)?;
+                Self::refuse_unread_error_text(st)?;
                 let i = match args.first() {
                     Some(Value::Integer(i)) => *i,
                     // No index: the page's errors joined by CR LF (testpage/F3ValidationAddinFilter.al:GetValidationError_TwoErrors
