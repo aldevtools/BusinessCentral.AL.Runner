@@ -12,6 +12,7 @@
 //! `ExecProgram::chunk`, `captured_chunk`, `debug_chunk`, `compile`, `Session::run_chunk`.
 
 mod compile;
+mod open_branch;
 mod run;
 mod types;
 
@@ -712,6 +713,8 @@ pub(crate) struct Chunk {
     pub builtins: Vec<BuiltinSite>,
     pub fors: Vec<ForSite>,
     pub appends: Vec<AppendSite>,
+    /// The `if` and `case` statements an unknown comparison may leave open, in code order.
+    pub open_branches: Vec<open_branch::OpenBranch>,
     pub dotnets: Vec<DotNetSite>,
     pub aux: Vec<AuxSite>,
     pub foreachs: Vec<ForeachSite>,

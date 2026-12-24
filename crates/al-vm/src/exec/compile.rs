@@ -55,6 +55,7 @@ fn compile_form(
             builtins: Vec::new(),
             fors: Vec::new(),
             appends: Vec::new(),
+            open_branches: Vec::new(),
             dotnets: Vec::new(),
             aux: Vec::new(),
             foreachs: Vec::new(),
@@ -115,12 +116,12 @@ struct LoopCtx {
     cont: Vec<usize>,
 }
 
-struct Compiler<'a> {
+pub(super) struct Compiler<'a> {
     /// The declared type of each local.
     locals_ty: Vec<RtType>,
     /// Where the static types come from; the instruction selection asks only this.
-    tys: DeclaredTypes<'a>,
-    chunk: Chunk,
+    pub(super) tys: DeclaredTypes<'a>,
+    pub(super) chunk: Chunk,
     next: u16,
     max: u16,
     loops: Vec<LoopCtx>,
@@ -1163,11 +1164,14 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::Clear { a: d });
             }
             S::If(c, t, e) => {
+                let test = self.here();
                 let jf = self.cond_jump(c, 0)?;
+                let then_at = self.here();
                 self.block(t)?;
                 if e.is_empty() {
                     let end = self.here();
                     self.patch(jf, end);
+                    self.note_open_if(c, test..then_at, [(t, then_at..end), (e, end..end)]);
                 } else {
                     let jend = self.emit(Op::Jump { t: 0 });
                     let else_at = self.here();
@@ -1175,6 +1179,7 @@ impl<'a> Compiler<'a> {
                     self.block(e)?;
                     let end = self.here();
                     self.patch(jend, end);
+                    self.note_open_if(c, test..then_at, [(t, then_at..jend as u32), (e, else_at..end)]);
                 }
             }
             S::While(c, body) => {
@@ -1334,7 +1339,9 @@ impl<'a> Compiler<'a> {
             } => {
                 let a = self.expr_copy(scrutinee)?;
                 let mut ends = Vec::new();
+                let (mut tests, mut bodies) = (Vec::new(), Vec::new());
                 for (labels, body) in branches {
+                    let test = self.here();
                     let hits = self.label_tests(a, labels)?;
                     let miss = self.emit(Op::Jump { t: 0 });
                     let hit_at = self.here();
@@ -1343,13 +1350,18 @@ impl<'a> Compiler<'a> {
                     }
                     self.emit(Op::Clear { a });
                     self.block(body)?;
+                    tests.push((&labels[..], test..hit_at));
+                    bodies.push((&body[..], hit_at..self.here()));
                     ends.push(self.emit(Op::Jump { t: 0 }));
                     let next = self.here();
                     self.patch(miss, next);
                 }
+                let else_at = self.here();
                 self.emit(Op::Clear { a });
                 self.block(otherwise)?;
                 let end = self.here();
+                bodies.push((&otherwise[..], else_at..end));
+                self.note_open_case(tests, bodies);
                 for j in ends {
                     self.patch(j, end);
                 }
