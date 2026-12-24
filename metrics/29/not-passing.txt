@@ -7730,8 +7730,6 @@
 97764 Value_IntoComp_Get
 97764 Value_IntoComp_Mem
 97764 Value_SameKind_Comp
-97766 SetTableShare_Temp_Get
-97766 TempToNonTempParam_Get
 97767 OnModify_Mode2_Calc
 97767 OnModify_Mode2_Get
 97767 OnModify_Mode2_Ins

@@ -1797,10 +1797,10 @@ impl Session {
                     // newest CreateOutStream handed to a ZipArchive in Update mode (`zip_blob_writes`).
                     let at_end = buf.loaded
                         && !buf.first_write_truncates
-                        && buf.render_pending.is_none()
                         && buf.dotnet_view == 0
                         && !buf.bytes.is_empty()
-                        && buf.write_pos == buf.bytes.len();
+                        && buf.write_pos == buf.bytes.len()
+                        && buf.content_mark().is_none();
                     if at_end {
                         DotNetValue::OutStreamWith(buf.bytes.clone())
                     } else if book.fresh_ok && arg == 0 && zip_blob_writes::fresh_update_seed(&buf, opened_at) {

@@ -70,12 +70,45 @@ codeunit 50771 C {
         Res += Cmp(Temp, Stored, 2);
         exit(Res);
     end;
+    procedure Saved(): Text
+    var Rec: Record BRow; Stored: Record BRow; Res: Text; OutS: OutStream;
+    begin
+        Rec.Id := 1; Rec.Bin.CreateOutStream(OutS); OutS.WriteText('abc'); Rec.Insert();
+        Stored.Get(1); Res := Cmp(Rec, Stored, 2);
+        Rec.Get(1); Rec.Bin.CreateOutStream(OutS); OutS.WriteText('xyz'); Rec.Modify();
+        Stored.Get(1); Res += Cmp(Rec, Stored, 2);
+        Rec.CalcFields(Bin); Res += Cmp(Rec, Stored, 2);
+        Stored.CalcFields(Bin); Res += Cmp(Rec, Stored, 2);
+        exit(Res);
+    end;
     procedure EmptyLoadedAgainstNotLoaded(): Text
     var A: Record BRow; B: Record BRow;
     begin
         Seed();
         B.Get(4);
         exit(Cmp(A, B, 2));
+    end;
+    local procedure Save(var Rec: Record BRow)
+    var OutS: OutStream;
+    begin
+        Rec.Id := 1; Rec.Bin.CreateOutStream(OutS); OutS.WriteText('abc'); Rec.Insert();
+    end;
+    local procedure Unread(var Rec: Record BRow): Text
+    var Other: Record BRow;
+    begin
+        if not Other.Get(9) then begin Add(9, 'wxyz'); Other.Get(9); end;
+        exit(Cmp(Rec, Other, 2));
+    end;
+    procedure Ended(): Text
+    var Rec: Record BRow; Res: Text; F: File; InS: InStream; OutS: OutStream;
+    begin
+        Save(Rec); Rec.Delete(); Res := Unread(Rec);
+        Commit(); Save(Rec); asserterror Error('x'); Res += Unread(Rec);
+        Rec.DeleteAll(); Save(Rec); Rec.Rename(2); Res += Unread(Rec);
+        Rec.DeleteAll(); Save(Rec);
+        F.Create('blob.bin'); F.CreateOutStream(OutS); OutS.WriteText('abc'); F.Close();
+        Rec.Bin.Import('blob.bin'); Res += Unread(Rec);
+        exit(Res);
     end;
 }
 "#;
@@ -105,10 +138,23 @@ fn fresh_records_compare_the_bytes_written() {
     assert_eq!(run("Fresh"), "No|Yes;No|Yes;Yes|No;No|Yes;");
 }
 
+/// corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_Init_AgainstItselfAndLaterStates_BothDirections.
 #[test]
-fn an_empty_loaded_blob_against_an_empty_row_not_loaded_is_refused() {
-    match al_testkit::run_in(SRC, "C", "EmptyLoadedAgainstNotLoaded") {
-        Err(al_builtins::native::Signal::Unsupported(r)) => assert!(r.contains("Blob"), "{r}"),
-        other => panic!("{other:?}"),
-    }
+fn an_empty_loaded_blob_equals_an_empty_row_not_loaded() {
+    assert_eq!(run("EmptyLoadedAgainstNotLoaded"), "No|Yes;");
+}
+
+/// corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_InsertText_AgainstItselfAndLaterStates_BothDirections and
+/// BlobCmp_FieldRef_ModifyText_AgainstItselfAndLaterStates_BothDirections; a CalcFields after the save leaves a loaded value.
+#[test]
+fn a_blob_an_insert_or_modify_stored_equals_the_row_loaded_or_not() {
+    assert_eq!(run("Saved"), "No|Yes;No|Yes;Yes|No;No|Yes;");
+}
+
+/// Delete and a rollback keep the saved state; a Rename and a `Blob.Import` end it
+/// (`blob-compare-record-states`; an import is a write;
+/// corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_RecordMovedDeletedOrRolledBack_KeepsTheState).
+#[test]
+fn a_saved_blob_keeps_its_state_after_delete_and_rollback_and_loses_it_by_rename_and_import() {
+    assert_eq!(run("Ended"), "No|Yes;No|Yes;Yes|No;Yes|No;");
 }

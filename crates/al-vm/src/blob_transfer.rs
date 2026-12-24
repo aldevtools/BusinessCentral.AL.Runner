@@ -1,11 +1,7 @@
 //! The Blob value a record field or a Variant takes when a Blob moves into it: the one owner of "copy, empty or keep the buffer"
 //! for an assignment, a builtin's write-back, `FieldRef.Value :=`, `FieldRef.Validate`, `RecordRef.GetTable` / `SetTable`,
 //! `TransferFields`, a Variant (an assignment, a by-value parameter), `Record.Copy` and a record passed by value.
-//!
-//! The Blob value a record field or a Variant takes when a Blob moves into it (copy, empty, or keep
-//! the buffer): the one owner for an assignment, a builtin's write-back, `FieldRef.Value :=`,
-//! `FieldRef.Validate`, `RecordRef.GetTable` / `SetTable`, `TransferFields`, a Variant (an
-//! assignment, a by-value parameter), `Record.Copy` and a record passed by value. The source facts of
+//! The source facts of
 //! a move: the Blob buffer's own state (`Source`), the record it is a field of (`Holder`, from
 //! `RecordState::probed_source`: a declared variable on which only the measured record methods and
 //! builtins ran, with no Commit since; started by `new_variable` where `measured_local` holds, moved
@@ -22,10 +18,11 @@
 //! `Argument` and `Session::bind_blobs` (record arguments), `Session::blobs_by_value`.
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::{AssignedWrite, copy_blob_db_row_of, copy_for_assignment, new_blob};
+use al_builtins::stream::{AssignedWrite, BlobRef, copy_blob_db_row_of, copy_for_assignment, new_blob, own_content};
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
 use al_ir::{Attribute, Const};
 use std::cell::RefCell;
@@ -50,6 +47,8 @@ pub(crate) enum BlobMove {
         from_own_record: bool,
         target_temporary: bool,
     },
+    /// `Record.Validate(Target.Field, Source)`.
+    Validate,
     /// A builtin's write-back of its by-reference receiver or argument (`Session::write_native_back`: Clear, CreateOutStream).
     WriteBack,
     /// `FieldRef.Value := Source`.
@@ -471,7 +470,21 @@ pub(crate) fn measured_subscriber(event: Option<BlobEvent>, manual: bool) -> boo
 /// `source` is a measured variable and the publisher is one [`measured_publisher`] names (`measured`), so that a by-value
 /// subscriber takes the copy [`Argument::measured_call`] measures (PR 1387 :1792 a codeunit's IntegrationEvent with a by-value
 /// record, :1870 a BusinessEvent, :1922 IncludeSender, :1974 a table's IntegrationEvent).
-pub(crate) fn publisher_copy(measured: bool, source: &Rc<RefCell<RecordState>>, copy: &Value) {
+///
+/// The publisher's Record parameter (not a Variant: `into_variant`) keeps the caller's Blobs, and each subscriber's by-value parameter takes its own content when
+/// the subscriber is called: the second subscriber shows what the first one wrote into the caller's record through a `var`
+/// parameter. main answered so too (it shared the buffer), so nothing is assumed (measured on BC 28.5).
+pub(crate) fn publisher_copy(measured: bool, into_variant: bool, source: &Rc<RefCell<RecordState>>, copy: &Value) {
+    if let Value::Record(c) = copy
+        && !into_variant
+        && !source.borrow().fields.is_shared()
+    {
+        for (own, callers) in (&mut c.borrow_mut().fields).into_iter().zip(&source.borrow().fields) {
+            if matches!(callers, Value::Blob(_)) {
+                *own = callers.clone();
+            }
+        }
+    }
     if let (true, Value::Record(c)) = (measured, copy) {
         let ProbedSource(b, at) = source.borrow().probed_source;
         if matches!(b, FRESH | MEASURED) {
@@ -520,6 +533,9 @@ pub(crate) fn recordref_set_table_ran(r: &Rc<RefCell<RecordState>>) {
 pub(crate) enum Argument {
     /// A record handed by value: whether it is temporary, what it is as a source, what takes it, and by which call.
     Record(bool, Holder, Taker, Call),
+    /// A Blob value another holder has too, handed to a by-value Variant parameter: it moves as [`BlobMove::Variant`]
+    /// (corpus PR 2574, any routine, from a field or `FieldRef.Value`).
+    Blob,
     /// Anything else: bound as before.
     Other,
 }
@@ -533,7 +549,7 @@ pub(crate) struct FieldRead {
     pub(crate) record: u16,
     /// The position of the field.
     pub(crate) pos: u32,
-    /// The read is stored in a global Variant ([`BlobMove::GlobalVariant`]).
+    /// The read is stored in a global Variant ([`BlobMove::ReadIntoVariant`]).
     pub(crate) global: bool,
 }
 
@@ -609,14 +625,15 @@ impl Argument {
 
     /// The argument `a` of a call for its parameter of type `param`, with `commits` the session's commit count. `call` is
     /// [`Argument::measured_call`] for a by-value parameter.
-    pub(crate) fn of(a: &Value, call: Option<Call>, param: &RtType, commits: u64) -> Argument {
+    pub(crate) fn of(a: &Value, call: Option<Call>, by_var: bool, param: &RtType, commits: u64) -> Argument {
         let taker = match param {
             RtType::Record(_, false) => Taker::RecordParam,
             RtType::Record(_, true) => Taker::TemporaryParam,
             RtType::Variant => Taker::VariantParam,
             _ => return Argument::Other,
         };
-        match (a, call) {
+        match (a, call.filter(|_| !by_var)) {
+            (Value::Blob(b), _) if !by_var && std::sync::Arc::strong_count(b) > 1 => Argument::Blob,
             (Value::Record(rc), Some(call)) => {
                 let r = rc.borrow();
                 Argument::Record(r.temporary, Holder::of(&r, commits), taker, call)
@@ -715,7 +732,7 @@ impl FieldKind {
 /// streams/BlobCopyStates.al and streams/BlobCopyNeighbors.al, for the cells
 /// [`measured`] names. `holder` is the record the source Blob is a field of. `kind` says of which kind the fields are the Blob
 /// moves between; it is asked only for a Blob in such a cell or in one [`refused_before`] names. A Blob outside the measured
-/// cells is stored as it comes, as before, or refused where it was refused before. What reaches the target keeps a pinned
+/// cells gets a value of its own too ([`own_content`]), or is refused where it was refused before. What reaches the target keeps a pinned
 /// mark of an assigned copy only through the moves `unmeasured_after_move` names.
 pub(crate) fn moved(
     cur: Option<&Value>,
@@ -724,22 +741,37 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
-    let out = moved_blob(cur, v, how, holder, kind)?;
+    let Value::Blob(b) = &v else { return Ok(v) };
+    let in_place =
+        matches!(how, BlobMove::WriteBack) || matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b));
+    let mut out = match in_place {
+        true => b.clone(),
+        false => measured_copy(cur, b, how, holder, kind)?.unwrap_or_else(|| own_content(b)),
+    };
+    // A write of a value into one field does not hand over the saved state (`BlobRef::saved`), and the source keeps its own;
+    // so does the field's own value written back into it. A move of a whole record keeps the state, as do Delete, a rollback
+    // and a `Validate` without a value, which write no value into the field (`blob-compare-record-states`; corpus PR 2497).
+    if how.writes_a_field() {
+        out.set_saved(false);
+    }
+    let out = Value::Blob(out);
     unmeasured_after_move(how, &out);
     Ok(out)
 }
 
-/// [`moved`] before the mark of an assigned copy is settled.
-fn moved_blob(
+/// The value the target of `how` holds where a pin says more than that the content is its own; `None` for every other move,
+/// which gives the target its own content as it comes ([`own_content`]).
+fn measured_copy(
     cur: Option<&Value>,
-    v: Value,
+    b: &BlobRef,
     how: BlobMove,
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
-) -> Result<Value, Signal> {
-    let Value::Blob(b) = &v else { return Ok(v) };
-    if matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b)) {
-        return Ok(v);
+) -> Result<Option<BlobRef>, Signal> {
+    // What `FieldRef.Value` read of a Blob nobody loaded is an empty Blob in the field it is written to. Only a comparison
+    // tells the two apart, and that is flagged itself (`blob-compare-record-states`, corpus PR 2574).
+    if how.writes_a_field() && b.borrow().unread_content {
+        return Ok(Some(new_blob()));
     }
     let (s, uncompressed) = {
         let buf = b.borrow();
@@ -765,24 +797,30 @@ fn moved_blob(
         (s, buf.uncompressed)
     };
     match how {
-        BlobMove::WriteBack => return Ok(v),
-        BlobMove::Assign { .. } if s.row_copy && !s.loaded => return Ok(Value::Blob(new_blob())),
+        BlobMove::Assign { .. } if s.row_copy && !s.loaded => return Ok(Some(new_blob())),
+        // As an assignment (`blob-compare-record-states`, corpus PR 2574).
+        BlobMove::Validate if s.row_copy && !s.loaded => {
+            if s.content {
+                assume(Assumption::BlobCompareRecordStates);
+            }
+            return Ok(Some(new_blob()));
+        }
         BlobMove::Assign {
             from_own_record,
             target_temporary,
         } if std::sync::Arc::strong_count(b) > 1 => {
             let copy = assigned_copy(cur, b, &s, from_own_record, target_temporary);
             readers_follow(cur, &s, from_own_record, &copy);
-            return Ok(copy);
+            return Ok(Some(copy));
         }
-        BlobMove::Assign { .. } => return Ok(v),
-        BlobMove::TransferFields(_) if !s.loaded && !s.written => return Ok(Value::Blob(new_blob())),
+        BlobMove::Assign { .. } | BlobMove::Validate => return Ok(None),
+        BlobMove::TransferFields(_) if !s.loaded && !s.written => return Ok(Some(new_blob())),
         _ => {}
     }
     let plain = measured(how, &s, holder);
     let refused = refused_before(how, &s);
     if plain.is_none() && !refused {
-        return Ok(v);
+        return Ok(None);
     }
     // A buffer a read of a `Compressed = false` field handed out counts as a field of that kind.
     let kind = match (kind(), uncompressed) {
@@ -806,10 +844,10 @@ fn moved_blob(
         }
         _ => None,
     };
-    let Some(cell) = cell else { return Ok(v) };
-    Ok(Value::Blob(match cell {
+    let Some(cell) = cell else { return Ok(None) };
+    Ok(Some(match cell {
         Cell::Copy => {
-            let copy = copy_for_assignment(b);
+            let copy = cell_copy(b);
             // Record.Copy and a by-value parameter of a temporary row nobody loaded: Insert and Modify do not write that Blob
             // (`records/blob_saves.rs`; BlobInsertUnloadedTempForms.al H_Copy, H_ByValue; BlobModifyUnloadedTemp.al Other_Copy_*).
             if matches!(how, BlobMove::RecordCopy { .. } | BlobMove::RecordByValue { .. }) {
@@ -822,7 +860,27 @@ fn moved_blob(
     }))
 }
 
+/// The copy of a measured cell.
+fn cell_copy(b: &BlobRef) -> BlobRef {
+    let mut copy = copy_for_assignment(b);
+    copy.set_saved(b.saved());
+    copy
+}
+
 impl BlobMove {
+    /// Whether the move writes one field of a record from a value (`FieldRefValue` here is the `FieldRef.Value` setter; a
+    /// read hands out the record's buffer).
+    fn writes_a_field(self) -> bool {
+        matches!(
+            self,
+            BlobMove::Assign { .. }
+                | BlobMove::Validate
+                | BlobMove::FieldRefValue
+                | BlobMove::FieldRefValidate
+                | BlobMove::TransferFields(_)
+        )
+    }
+
     /// The name of the move in the refusal of [`moved`], for the moves [`refused_before`] names.
     fn text(self) -> &'static str {
         match self {
@@ -833,6 +891,7 @@ impl BlobMove {
             BlobMove::TransferFields(_) => "TransferFields",
             BlobMove::Variant | BlobMove::ReadIntoVariant { .. } => "an assignment to a Variant",
             BlobMove::Assign { .. } => "an assignment",
+            BlobMove::Validate => "Record.Validate",
             BlobMove::WriteBack => "a write-back",
             BlobMove::RecordCopy { .. } => "Record.Copy",
             BlobMove::RecordByValue { .. } => "a record passed by value",
@@ -852,7 +911,7 @@ fn assigned_copy(
     s: &Source,
     from_own_record: bool,
     target_temporary: bool,
-) -> Value {
+) -> BlobRef {
     let copy = copy_for_assignment(b);
     let source_in_cell = matches!(
         (b.borrow().temp_inserted, s.loaded, s.content, s.written),
@@ -864,7 +923,7 @@ fn assigned_copy(
         copy.borrow_mut().assigned_unsaved = true;
     }
     copy.borrow_mut().assigned_write = assigned_write(cur, b, s, from_own_record, target_temporary);
-    Value::Blob(copy)
+    copy
 }
 
 /// The streams on the buffer `cur` the field held read the copy `copy` that `Target.Field := Source` stored in its place, from the
@@ -873,10 +932,8 @@ fn assigned_copy(
 /// source a loaded Blob of another record that no row read left unloaded, in no other mark (`Source::plain_buffer`), and the
 /// target a loaded Blob of a row no read left unloaded, in no other mark either. Any other assignment keeps main's answer: a
 /// stream on the old buffer keeps reading it.
-fn readers_follow(cur: Option<&Value>, s: &Source, from_own_record: bool, copy: &Value) {
-    let (Some(Value::Blob(old)), Value::Blob(new)) = (cur, copy) else {
-        return;
-    };
+fn readers_follow(cur: Option<&Value>, s: &Source, from_own_record: bool, new: &BlobRef) {
+    let Some(Value::Blob(old)) = cur else { return };
     let target_plain = {
         let o = old.borrow();
         (
@@ -934,6 +991,7 @@ fn assigned_write(
 fn unmeasured_after_move(how: BlobMove, v: &Value) {
     match how {
         BlobMove::Assign { .. }
+        | BlobMove::Validate
         | BlobMove::WriteBack
         | BlobMove::RecordCopy { .. }
         | BlobMove::RecordByValue { .. } => {}
@@ -1240,12 +1298,13 @@ impl Session {
             Argument::Record(temporary, holder, taker, call) => {
                 self.blobs_by_value(bound, temporary, holder, taker, call)
             }
+            Argument::Blob => moved(None, bound, BlobMove::Variant, Holder::Other, || FieldKind::Plain),
             Argument::Other => Ok(bound),
         }
     }
 
     /// The value a Variant that is not local takes when `v`, the value of field read `read` in the frame with locals
-    /// `locals`, moves into it ([`BlobMove::Variant`], [`BlobMove::GlobalVariant`]): a Blob moves as [`moved`] says, with the
+    /// `locals`, moves into it ([`BlobMove::ReadIntoVariant`]): a Blob moves as [`moved`] says, with the
     /// record and the field kind of the read (corpus PR 1387, corpus:"LT BC4 Field Reads", records `temporary`
     /// or not). Anything else stays as it is.
     pub(crate) fn field_read_into_variant(&self, v: Value, read: FieldRead, locals: &[Value]) -> Result<Value, Signal> {

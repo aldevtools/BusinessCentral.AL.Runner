@@ -190,6 +190,7 @@ pub fn detached(old: &BlobRef) {
 pub fn load_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
     if buf.bytes != bytes {
         buf.live_view.reloads = buf.live_view.reloads.wrapping_add(1);
+        buf.content_written();
     }
     buf.bytes = bytes;
 }

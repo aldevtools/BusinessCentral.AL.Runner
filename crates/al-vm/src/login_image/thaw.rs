@@ -101,6 +101,17 @@ impl Maker<'_> {
                     Value::Null
                 }
             },
+            Frozen::SavedBlob(id, count) => match self.made(*id) {
+                Some(Made::Blob(b)) => {
+                    let mut slot = b.clone();
+                    slot.restore_saved_at(*count);
+                    Value::Blob(slot)
+                }
+                _ => {
+                    self.broke("a saved Blob slot names a node that is not a Blob");
+                    Value::Null
+                }
+            },
         }
     }
 
@@ -324,6 +335,7 @@ impl Thawn {
 
 /// Pass 1: a new empty handle for every node that is filled later, a whole Blob buffer, a new temporary table id.
 fn make_shells(m: &mut Maker<'_>, session: &mut Session) {
+    let mut blobs = al_builtins::stream::SessionCopies::default();
     for (i, n) in m.arena.nodes.iter().enumerate() {
         m.made[i] = match n {
             Node::Instance(inst) => Some(Made::Instance(al_builtins::instance_cycles::shared(Instance {
@@ -335,9 +347,9 @@ fn make_shells(m: &mut Maker<'_>, session: &mut Session) {
             Node::Dictionary(_) => Some(Made::Dictionary(Rc::default())),
             Node::Library(kind, _) => Some(Made::Library(kind.clone(), Rc::default())),
             Node::Query(q) => Some(Made::Query(Rc::new(RefCell::new(QueryState::new(q.object))))),
-            Node::Blob(buf) => Some(Made::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
-                buf.clone(),
-            )))),
+            Node::Blob(buf) => Some(Made::Blob(al_builtins::stream::BlobRef::of(
+                al_builtins::stream::BlobCell::new(blobs.copy(buf)),
+            ))),
             Node::TempTable(_) => Some(Made::TempTable(session.new_temp_id())),
             Node::Globals { .. } => Some(Made::Globals(TableGlobals::new_shared())),
             Node::DotNet(d) => Some(Made::DotNet(Rc::new(al_builtins::value::DotNetObject::new(match d {

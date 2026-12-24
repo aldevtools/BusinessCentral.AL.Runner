@@ -110,3 +110,46 @@ fn the_accent_is_written_as_the_acute_accent_by_write_text_only() {
     assert_eq!(accent_fit(Encoding::MsDos, "e\u{300}".to_string()), "e\u{300}");
     assert_eq!(Encoding::MsDos.encode("\u{301}"), b"?".to_vec());
 }
+
+/// A write shorter than the stored content, into the Blob a temporary record's own Get handed out: the write, a length of the
+/// other holder and a copy flag nothing; a read of the content does, also through the copy a row stores, until a write reaches
+/// the end of the stored content (al-runner issue 11082). The write into another holder's copy is pinned and never flagged.
+#[test]
+fn a_shorter_write_into_a_temporary_own_read_is_flagged_at_the_content_read() {
+    use crate::assumptions::{Assumption, clear_hits, take_hits};
+    let opened = |own: bool| {
+        let row = new_blob();
+        write_bytes(&row, b"hello");
+        let b = copy_blob_temp_row(&row);
+        // What `CreateOutStream` leaves behind.
+        let mut buf = b.borrow_mut();
+        buf.own_temp_read = own;
+        buf.render_pending = Some(UNLOADED_WRITE.into());
+        buf.loaded = true;
+        drop(buf);
+        b
+    };
+    let flagged = || take_hits() == vec![Assumption::BlobCompareRecordStates];
+    clear_hits();
+    let own = opened(true);
+    write_bytes(&own, b"ab");
+    let (stored, held) = (copy_blob(&own, true), copy_for_assignment(&own));
+    assert_eq!(take_hits(), vec![], "no read yet");
+    for b in [&own, &stored, &held] {
+        assert!(b.borrow().observe().is_ok());
+        assert!(flagged());
+        assert_eq!(InState::live(b.clone(), Encoding::Utf8).rest(), b"ab");
+        assert!(flagged());
+    }
+    write_bytes(&own, b"c");
+    assert!(own.borrow().observe().is_ok());
+    assert!(flagged(), "`abc` is shorter than the stored content too");
+    write_bytes(&own, b"de");
+    assert!(own.borrow().observe().is_ok());
+    assert_eq!(take_hits(), vec![], "`abcde` is the content under either reading");
+
+    let other = opened(false);
+    write_bytes(&other, b"ab");
+    assert!(other.borrow().observe().is_ok());
+    assert_eq!((other.borrow().bytes.as_slice(), take_hits()), (&b"ab"[..], vec![]));
+}

@@ -22,6 +22,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
+use al_builtins::stream::own_contents;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
@@ -1464,6 +1465,8 @@ impl Session {
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)
             }
+            // A duplicate of a temporary RecordRef is temporary and sees the same rows (record/
+            // corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
             "Duplicate" => self.rr_duplicate(&rec),
             "SystemIdNo" | "SystemCreatedAtNo" | "SystemCreatedByNo" | "SystemModifiedAtNo" | "SystemModifiedByNo" => {
                 let field = method.trim_end_matches("No").replace("SystemIdNo", "SystemId");
@@ -1645,6 +1648,7 @@ impl Session {
         self.copied_crm_record_check(rec)?;
         let mut copy = rec.borrow().clone();
         copy.crm_opened.into_new_record();
+        own_contents(&mut copy.fields);
         Ok(handle(
             "RecordRef",
             LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
@@ -1766,8 +1770,9 @@ impl Session {
                 d.version_entry = entry;
             }
             // The Blobs move as `BlobMove::set_table` says.
-            if let Some(how) = BlobMove::set_table(args.len(), share) {
-                self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
+            match BlobMove::set_table(args.len(), share) {
+                Some(how) => self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?,
+                None => own_contents(&mut d.fields),
             }
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
             d.filters = s.filters.clone();

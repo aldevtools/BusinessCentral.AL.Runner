@@ -563,6 +563,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         LibraryValue::OutStream(blob, ..) if docx_mark => {
             let mut buf = blob.borrow_mut();
             buf.bytes.clear();
+            buf.content_written();
             buf.loaded = true;
             buf.written = true;
             buf.render_pending = Some(crate::stream::MEDIA_DOCX_REZIPPED.into());
@@ -597,6 +598,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             // gives no encoder: the stream's buffer is marked like an unproduced report (ADR-040) and any look at it is refused.
             let mut buf = blob.borrow_mut();
             buf.bytes.clear();
+            buf.content_written();
             buf.loaded = true;
             buf.written = true;
             buf.render_pending = Some(crate::stream::MEDIA_REENCODED.into());

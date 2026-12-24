@@ -2843,14 +2843,31 @@ impl Session {
                 // Pinned for a Page-typed handler that calls SetRecord (Saved Segment Criteria List: ReuseCriteria reads the record it passed):
                 // corpus:"LT THR Tests"/RunModalWithRecord_HandlerSetRecord_LookupOK, with Cancel and with no
                 // SetRecord as the contrast (:RunModalWithRecord_HandlerSetRecord_Cancel, :RunModalWithRecord_NoSetRecord_LookupOK).
-                let lookup_ok = matches!(v, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK"));
-                if let (true, Some(r), true) = (lookup_ok, &record, self.has_source(st)) {
+                // OK, Yes, No and LookupCancel hand it back too, and a call as a statement hands nothing back, whatever the
+                // answer (`blob-compare-record-states`, corpus PR 2574: values and Blobs).
+                let answer = match v {
+                    Value::Option(n, m) => m.get(*n as usize).map_or("", String::as_str),
+                    _ => "",
+                };
+                let used = !st.borrow().statement_run;
+                let answered = matches!(answer, "OK" | "LookupOK" | "LookupCancel" | "Yes" | "No");
+                if let (true, Some(r), true) = (answered, &record, self.has_source(st)) {
                     let page_rec = self.page_rec(st);
                     if page_rec.borrow().table == r.borrow().table
                         && page_rec.borrow().fields.len() == r.borrow().fields.len()
                     {
                         let fields = page_rec.borrow().fields.clone();
-                        if !Value::all_identical(&fields, &r.borrow().fields) {
+                        // `identical` misses the state a Modify in the page saved, so the values are always taken.
+                        let observable = !Value::all_identical(&fields, &r.borrow().fields)
+                            || fields.iter().any(|f| matches!(f, Value::Blob(_)));
+                        // Without the corpus: every used answer but LookupOK, and a LookupOK as a statement, which hands
+                        // nothing back where the pinned rule above did.
+                        if observable && used != (answer == "LookupOK") {
+                            al_builtins::assumptions::assume(
+                                al_builtins::assumptions::Assumption::BlobCompareRecordStates,
+                            );
+                        }
+                        if used {
                             r.borrow_mut().fields = fields;
                         }
                     }

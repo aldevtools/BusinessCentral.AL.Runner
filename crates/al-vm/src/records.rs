@@ -1896,6 +1896,10 @@ impl Session {
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;
         for &pos in positions {
+            // CalcFields leaves the value the row's read, not the one this variable saved (`blob_compare`).
+            if let Value::Blob(b) = &mut rec.borrow_mut().fields[pos] {
+                b.set_saved(false);
+            }
             let buf = match rec.borrow().fields[pos].clone() {
                 Value::Blob(buf) => buf,
                 // A platform row's column no corpus test pins: its own reason.
@@ -1983,21 +1987,28 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, (pending, replaced_longer), (inserted, call_stack_text)) = match stored
+                .as_ref()
+                .map(|row| row[pos].clone())
+            {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, (false, false))
+                    (Vec::new(), (None, None), (false, false))
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
                     let marks = (src.inserted, src.call_stack_text);
-                    (src.bytes.clone(), src.render_pending.clone(), marks)
+                    (
+                        src.bytes.clone(),
+                        (src.render_pending.clone(), src.replaced_longer),
+                        marks,
+                    )
                 }
-                _ => (Vec::new(), None, (false, false)),
+                _ => (Vec::new(), (None, None), (false, false)),
             };
             let mut b = buf.borrow_mut();
             (b.inserted, b.call_stack_text) = (inserted, call_stack_text);
@@ -2010,6 +2021,7 @@ impl Session {
             b.fetched = true;
             // ADR-040: the stored row carries the mark of an output that was never produced.
             b.render_pending = pending;
+            b.replaced_longer = replaced_longer;
             b.loaded = true;
             b.refetch = false;
             drop(b);
@@ -2018,11 +2030,14 @@ impl Session {
         Ok(())
     }
 
-    /// A save makes the Blobs of the buffer what is stored: none counts as written any more.
+    /// A successful Insert or Modify makes the Blobs of the buffer what is stored: none counts as written any more, and the
+    /// loaded ones show this variable's saved state (`BlobRef::saved`).
     fn clear_blob_written(rec: &Rec) {
-        for v in &rec.borrow().fields {
-            if let Value::Blob(b) = v {
-                let mut b = b.borrow_mut();
+        for v in &mut rec.borrow_mut().fields {
+            if let Value::Blob(slot) = v {
+                let loaded = slot.borrow().loaded;
+                slot.set_saved(loaded);
+                let mut b = slot.borrow_mut();
                 b.written = false;
                 b.written_base = None;
                 b.assigned_unsaved = false;

@@ -80,6 +80,7 @@ pub(crate) struct Walker<'a> {
     found: Vec<usize>,
     paths: Vec<String>,
     todo: Vec<NodeId>,
+    blobs: al_builtins::stream::SessionCopies,
     /// The instances `singletons` holds, by object index, and the live bindings, as nodes.
     pub(crate) singletons: Vec<(usize, NodeId)>,
     pub(crate) bindings: Vec<NodeId>,
@@ -99,6 +100,7 @@ impl<'a> Walker<'a> {
             found: Vec::new(),
             paths: Vec::new(),
             todo: Vec::new(),
+            blobs: Default::default(),
             singletons: Vec::new(),
             bindings: Vec::new(),
             temp_blob_fields: Vec::new(),
@@ -228,7 +230,7 @@ impl<'a> Walker<'a> {
                 let lv = borrowed(cell.try_borrow(), &path, "library value")?;
                 Ok(Node::Library(kind.clone(), self.library(&kind, &cell, &lv, &path)?))
             }
-            Holder::Blob(b) => Ok(Node::Blob(b.borrow().clone())),
+            Holder::Blob(b) => Ok(Node::Blob(self.blobs.copy(&b.borrow()))),
             Holder::TempTable(t) => {
                 let t = t.clone();
                 self.temp_table(&t, &path).map(Node::TempTable)
@@ -390,12 +392,21 @@ impl<'a> Walker<'a> {
         for (i, v) in items.iter().enumerate() {
             let at = format!("{path}, field [{i}]");
             out.push(match v {
-                Value::Blob(b) => Frozen::Node(self.handle(Holder::Blob(b.clone()), 1, at)),
+                Value::Blob(b) => self.blob_slot(b, at),
                 Value::Library(al_builtins::library_kind::LibraryKind::RecordId, _) => self.value(v, &at)?,
                 _ => Frozen::Plain(Plain::of(v).ok_or_else(|| no_form(&at, "a field value"))?),
             });
         }
         Ok(out)
+    }
+
+    /// One holder's Blob: the buffer's node, and what the holder itself knows about a save.
+    fn blob_slot(&mut self, b: &al_builtins::stream::BlobRef, path: String) -> Frozen {
+        let id = self.handle(Holder::Blob(b.clone()), 1, path);
+        match b.saved_at() {
+            Some(count) => Frozen::SavedBlob(id, count),
+            None => Frozen::Node(id),
+        }
     }
 
     /// A value. Every variant is named, so a new one is a compile error here and has to get a rule (as in
@@ -412,7 +423,7 @@ impl<'a> Walker<'a> {
                 self.json_kind(Some(kind), cell, path)?;
                 node(self, Holder::Library(kind.clone(), cell.clone()))
             }
-            Value::Blob(b) => node(self, Holder::Blob(b.clone())),
+            Value::Blob(b) => Ok(self.blob_slot(b, path.to_string())),
             Value::Query(q) => node(self, Holder::Query(q.clone())),
             // The check is the one owner of which objects have an exact form (state_render.rs): one it renders as opaque is
             // an object of the .NET process, a handle of this session. Of those it renders exactly, `dotnet` takes the

@@ -49,8 +49,8 @@ pub fn recordref_copy(rec: &RecordState) -> RecordState {
     copy
 }
 
-/// A Blob of a stored row whose bytes were not read yet gets its own copy, so the copy and the record do not share it (as
-/// RecordRef.GetTable does).
+/// Every Blob gets its own buffer, so the copy and the record do not share it: a Blob of a stored row whose bytes were not
+/// read yet as RecordRef.GetTable gives it, any other as [`crate::blob_copies::proven_own_content`] says.
 pub fn own_unloaded_blobs(copy: &mut RecordState) {
     // A shared buffer holds no Blob (`Fields`); walking it mutably would only copy it.
     if copy.fields.is_shared() {
@@ -62,9 +62,10 @@ pub fn own_unloaded_blobs(copy: &mut RecordState) {
                 let b = b.borrow();
                 b.db_row && !b.loaded
             };
-            if unloaded {
-                *b = crate::stream::copy_blob_db_row(b);
-            }
+            *b = match unloaded {
+                true => crate::stream::copy_blob_db_row(b),
+                false => crate::blob_copies::proven_own_content(b),
+            };
         }
     }
 }

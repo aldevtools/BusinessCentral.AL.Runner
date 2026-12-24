@@ -2035,10 +2035,10 @@ impl Session {
                             .fields
                             .iter()
                             .map(|f| match f {
-                                Value::Blob(b) => {
-                                    let b = b.borrow();
-                                    Value::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
-                                        al_builtins::stream::BlobBuf {
+                                Value::Blob(slot) => {
+                                    let b = slot.borrow();
+                                    let mut copy = al_builtins::stream::BlobRef::of(
+                                        al_builtins::stream::BlobCell::new(al_builtins::stream::BlobBuf {
                                             bytes: b.bytes.clone(),
                                             write_pos: 0,
                                             // A copy shows the bytes (and a stream over it reads them, streams/
@@ -2058,15 +2058,19 @@ impl Session {
                                             written: b.written,
                                             written_base: b.written_base.clone(),
                                             render_pending: b.render_pending.clone(),
+                                            replaced_longer: b.replaced_longer,
                                             call_stack_text: b.call_stack_text,
                                             inserted: b.inserted,
-                                            // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
+                                            // The first write into a copy of an unloaded Blob takes its content's place (`UNLOADED_WRITE`).
                                             db_row: false,
                                             utf16_binary: b.utf16_binary,
                                             // Every other field starts as a new buffer's (not persisted, no stream).
                                             ..Default::default()
-                                        },
-                                    )))
+                                        }),
+                                    );
+                                    // corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow.
+                                    copy.set_saved(slot.saved());
+                                    Value::Blob(copy)
                                 }
                                 other => other.clone(),
                             })
@@ -2179,11 +2183,13 @@ impl Session {
                         .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)
                 }
             }
-            // A Blob assigned to a local Variant: the Variant holds a copy (`blob_transfer::moved`), whatever field or holder
-            // the Blob came from. A field read stored in another Variant is moved before it comes here
-            // (`blob_transfer::FieldRead`, `Op::BlobFieldRead`).
-            Value::Blob(_)
-                if assign && matches!(p, ir::Place::Local(_)) && matches!(self.place_type(p, f), RtType::Variant) =>
+            // A Blob assigned to a Variant: the Variant holds a copy (`blob_transfer::moved`), whatever Variant it is and
+            // whatever field or holder the Blob came from. A field read that `Op::BlobFieldRead` moved already
+            // (`blob_transfer::FieldRead`) has no other holder.
+            Value::Blob(b)
+                if assign
+                    && (matches!(p, ir::Place::Local(_)) || std::sync::Arc::strong_count(b) > 1)
+                    && matches!(self.place_type(p, f), RtType::Variant) =>
             {
                 let how = BlobMove::Variant;
                 crate::blob_transfer::moved(None, v, how, Holder::Other, || FieldKind::Plain)?

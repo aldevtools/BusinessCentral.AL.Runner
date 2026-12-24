@@ -1,7 +1,8 @@
-//! Records that platform code filled, or that are not the declared variables the Blob copy probes measured (cells F10, F12,
-//! F15, F22, F23 of the round-3 review of al-runner PR 7951): passed by value they share their Blob with the callee, as before
-//! the pinned Blob copy cells (al-vm `blob_transfer.rs`). Each test ends with `Error('OBS ...')` of what the caller reads after the callee wrote
-//! 'zz': `zz` at the start is the shared Blob.
+//! By-value records whose source is not a declared local or global of a codeunit: a record a page filled, a page action's
+//! local, a named return value and an `OnRun` `Rec` (cells F10, F12, F15, F22, F23 of the round-3 review of al-runner PR
+//! 7951). Each gets its own Blob content. Measured on a local BC of the 28 series, minor 5, as a standalone app; the cells
+//! are in corpus PR 2574 (`Y49BlobByValueSources.al`, codeunit "LT Y49 Blob Src Tests"). Each test ends with `Error('OBS ...')` of what the caller reads
+//! after the callee wrote 'zz': `zz` at the start would be a shared Blob.
 
 const SRC: &str = r#"
 table 50460 "RV Row"
@@ -121,18 +122,23 @@ fn a_written_local_record_by_value_keeps_its_blob() {
 }
 
 /// F10: `Page.RunModal(Id, Rec)` answered LookupOK hands the picked row to the record. F12: `CurrPage.SetSelectionFilter(Rec)`
-/// fills a local record of a page action. No probe measures a record after either.
+/// fills a local record of a page action.
 #[test]
-fn a_record_a_page_filled_shares_by_value_as_before() {
-    assert_eq!(observed("F10_PageRunModalLookup_ClearWrite_ByValue"), "OBS hv:zzta one");
-    assert_eq!(observed("F12_PageSetSelectionFilter_ClearWrite_ByValue"), "OBS hv:zzta");
+fn a_record_a_page_filled_keeps_its_blob_by_value() {
+    // Cell: corpus PR 2574, Y49BlobByValueSources.al, "LT Y49 Blob Src Tests"/F10_PageRunModalLookup_ClearWrite_ByValue.
+    assert_eq!(observed("F10_PageRunModalLookup_ClearWrite_ByValue"), "OBS hv:beta one");
+    // Cell: corpus PR 2574, Y49BlobByValueSources.al, "LT Y49 Blob Src Tests"/F12_PageSetSelectionFilter_ClearWrite_ByValue.
+    assert_eq!(observed("F12_PageSetSelectionFilter_ClearWrite_ByValue"), "OBS hv:beta");
 }
 
 /// F15: a local of a page action trigger. F22: a named return value. F23: Rec of an OnRun trigger, handed in by
-/// `Codeunit.Run(Id, Rec)`. The probes' sources are local variables of codeunit procedures and codeunit globals.
+/// `Codeunit.Run(Id, Rec)`.
 #[test]
-fn a_record_that_is_not_a_measured_variable_shares_by_value_as_before() {
-    assert_eq!(observed("F15_PageLocalBaseline"), "OBS hv:zzta");
-    assert_eq!(observed("F22_NamedReturnValue_ByValue"), "OBS hv:zzpha");
-    assert_eq!(observed("F23_CodeunitRunRec_ByValueInside"), "OBS hv:zzpha");
+fn a_record_that_is_no_codeunit_variable_keeps_its_blob_by_value() {
+    // Cell: corpus PR 2574, Y49BlobByValueSources.al, "LT Y49 Blob Src Tests"/F15_PageLocalBaseline.
+    assert_eq!(observed("F15_PageLocalBaseline"), "OBS hv:beta");
+    // Cell: corpus PR 2574, Y49BlobByValueSources.al, "LT Y49 Blob Src Tests"/F22_NamedReturnValue_ByValue.
+    assert_eq!(observed("F22_NamedReturnValue_ByValue"), "OBS hv:alpha");
+    // Cell: corpus PR 2574, Y49BlobByValueSources.al, "LT Y49 Blob Src Tests"/F23_CodeunitRunRec_ByValueInside.
+    assert_eq!(observed("F23_CodeunitRunRec_ByValueInside"), "OBS hv:alpha");
 }

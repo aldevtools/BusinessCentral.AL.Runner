@@ -222,7 +222,7 @@ impl Session {
         {
             let mut copy = b.borrow().clone();
             copy.inserted = false;
-            *recv = Some(Value::Blob(Arc::new(BlobCell::new(copy))));
+            *recv = Some(Value::Blob(al_builtins::stream::BlobRef::of(BlobCell::new(copy))));
             p.open.detached = true;
             return Ok(pending);
         }

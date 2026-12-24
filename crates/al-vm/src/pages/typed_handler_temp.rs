@@ -28,6 +28,7 @@ impl Session {
         r.temporary = true;
         r.temp_id = h.temp_id.clone();
         r.fields = h.fields.clone();
+        al_builtins::stream::own_contents(&mut r.fields);
         r.filters = h.filters.clone();
         r.key = h.key;
         r.ascending = h.ascending;

@@ -1403,6 +1403,7 @@ impl RecordState {
     /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
     pub fn take_buffer(&mut self, src: &RecordState) {
         self.fields = src.fields.clone();
+        crate::blob_copies::own_contents(&mut self.fields);
         self.take_buffer_marks(src);
     }
 
@@ -1460,8 +1461,12 @@ impl RecordState {
     /// [`RecordState::security_filtering_unmeasured_copy`] as well, and so does a copy of an element of an array declared with
     /// the attribute (the probe reads such elements only directly). Going back to the declared value is what `Clear` does, so a
     /// declared value that came with an unmeasured copy stays unpinned here too.
-    pub fn copy_as_new_variable(&self) -> RecordState {
+    ///
+    /// Its Blobs have their own content (`blob_copies::proven_own_content`, which names the pins), whatever routine or object the parameter is of.
+    /// `blobs`: the positions of the table's Blob fields.
+    pub fn copy_as_new_variable(&self, blobs: impl IntoIterator<Item = usize>) -> RecordState {
         let mut st = self.clone();
+        crate::blob_copies::proven_own_contents(&mut st.fields, blobs);
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
@@ -1495,8 +1500,8 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
-    pub fn copy_as_unmeasured_variable(&self) -> RecordState {
-        let mut st = self.copy_as_new_variable();
+    pub fn copy_as_unmeasured_variable(&self, blobs: impl IntoIterator<Item = usize>) -> RecordState {
+        let mut st = self.copy_as_new_variable(blobs);
         st.security_filtering_unmeasured_copy(self);
         st
     }
@@ -2502,6 +2507,7 @@ impl Value {
                     && a.persisted == b.persisted
                     && a.written == b.written
                     && a.render_pending == b.render_pending
+                    && a.replaced_longer == b.replaced_longer
                     && a.first_write_truncates == b.first_write_truncates
             }
             (Codeunit(_), Codeunit(_))
