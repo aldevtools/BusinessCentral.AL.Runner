@@ -305,6 +305,25 @@ impl Session {
         started && self.part_without_link(st).is_some_and(|pc| pc.list_part)
     }
 
+    /// Whether the open page `host` has a ListPart whose link is not applied, on a line typed below a typed row and not saved:
+    /// the page closes as the test method ends, and the error of a save that fails is the test's, also after an error of the
+    /// test itself (`S_KL_E_SetNextSet`, `S_DL_E_SetNextSet`, `T_KL_NewSetNextSet`; `Close()`: `T_KL_SetNextSetClose`).
+    pub(in crate::pages) fn holds_typed_line_below_without_link(&mut self, host: &St) -> Result<bool, Signal> {
+        if !host.borrow().open {
+            return Ok(false);
+        }
+        for (_, child) in Self::open_parts_with_hidden(host) {
+            // A step that could not save it left it `refused`: then the page closes without a word (`T_KL_SetNextSetPrev`).
+            if self.part_without_link(&child).is_some_and(|pc| pc.list_part)
+                && !child.borrow().refused
+                && self.line_without_link(&child)? == Line::TypedBelow
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Does `step` on the ListPart `st`, whose link is not applied, as `step_on` says.
     fn step_without_link(&mut self, st: &St, step: Step) -> Result<bool, Signal> {
         let line = self.line_without_link(st)?;

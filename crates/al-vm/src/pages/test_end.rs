@@ -5,6 +5,8 @@
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
 //! (corpus:"LT Y86 Close Order"). A host of an unlinked part served at its open on no row does not close; its part reads the
 //! row it stands on as `open/unlinked_part.rs` says (`unlinked_parts_read_at_test_end`).
+//! A page whose part holds an unsaved line below a typed row, its link not applied, closes also after an error of the test
+//! (`holds_typed_line_below_without_link`).
 
 use super::*;
 
@@ -17,13 +19,22 @@ impl Session {
         routine: &al_ir::Routine,
         outcome: Result<(), Signal>,
     ) -> Result<(), Signal> {
-        if outcome.is_err()
-            // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
-            || self.frames.len() != self.test_frame_base()
+        // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
+        if self.frames.len() != self.test_frame_base()
             || !routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
         {
             return outcome;
         }
+        if matches!(outcome, Ok(()) | Err(Signal::Error(_))) {
+            for v in frame.locals.iter().take(routine.locals.len()) {
+                if let Value::TestPage(st) = v
+                    && self.holds_typed_line_below_without_link(st_of(st))?
+                {
+                    self.page_close(st_of(st))?;
+                }
+            }
+        }
+        outcome?;
         // A host of an unlinked part served at its open on no row reads that part's row as the test ends
         // (`open/unlinked_part.rs`); it does not close.
         for v in frame.locals.iter().take(routine.locals.len()) {
@@ -70,7 +81,7 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        outcome
+        Ok(())
     }
 
     /// Whether an open TestPage closes at the end of the test. A page that declares a close trigger and was opened with
