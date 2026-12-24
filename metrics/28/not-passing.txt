@@ -2192,7 +2192,6 @@
 75191 TSDC_RecRefDelete
 75191 TSDC_RecRefDeleteAll
 75210 FieldValue_HtmlBody
-75210 FieldValue_LongTextWithBreaksAndMarkup
 75210 Html_Body_EmailMessageAndEmailItem
 75210 Html_Body_StreamAndBlobRoundTrips
 75210 Html_Body_TextMoves
