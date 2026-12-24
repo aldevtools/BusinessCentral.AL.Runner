@@ -189,3 +189,63 @@ codeunit 69975 C
         "a page saves a row that code changed after the page read it",
     );
 }
+
+/// What refuses the next save is a stored row that the validation changed. An edit the page holds and has not saved is
+/// not that (the pending-edit cell `List_DirectOwn_Stored_NoteFirst`, corpus PR 2605), and on a List a control with its
+/// own OnValidate saves over the write (`List_SelfModOwn_Stored`).
+#[test]
+fn a_save_after_an_empty_error_is_stored_when_bc_stores_it() {
+    let src = r#"
+table 69976 "EK Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Plain; Boolean) { trigger OnValidate() begin Error(''); end; }
+        field(3; SelfMod; Boolean) { trigger OnValidate() begin Note := 'byMod'; Modify(); Error(''); end; }
+        field(4; Note; Text[30]) { }
+    }
+    keys { key(PK; Id) { } }
+}
+page 69977 "EK Doc"
+{
+    PageType = Document; SourceTable = "EK Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Plain; Rec.Plain) { } field(Note; Rec.Note) { } } }
+}
+page 69978 "EK List"
+{
+    PageType = List; SourceTable = "EK Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(SelfMod; Rec.SelfMod) { trigger OnValidate() begin end; } field(Note; Rec.Note) { } } } }
+}
+codeunit 69979 C
+{
+    procedure PendingEdit(): Text
+    var R: Record "EK Row"; P: TestPage "EK Doc";
+    begin
+        R.Id := 1; R.Insert(); Commit();
+        P.OpenEdit();
+        P.Note.SetValue('first');
+        P.Plain.SetValue(true);
+        P.Note.SetValue('later');
+        P.Close();
+        R.Get(1);
+        exit(R.Note);
+    end;
+    procedure OwnTriggerOnList(): Text
+    var R: Record "EK Row"; P: TestPage "EK List";
+    begin
+        R.Id := 1; R.Insert(); Commit();
+        P.OpenEdit();
+        P.First();
+        P.SelfMod.SetValue(true);
+        P.Note.SetValue('later');
+        P.Close();
+        R.Get(1);
+        exit(R.Note);
+    end;
+}
+"#;
+    for proc in ["PendingEdit", "OwnTriggerOnList"] {
+        assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", proc)), "later", "{proc}");
+    }
+}

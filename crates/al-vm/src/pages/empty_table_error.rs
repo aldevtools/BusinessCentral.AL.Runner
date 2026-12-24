@@ -66,6 +66,7 @@ impl Session {
         st: &St,
         own_onvalidate: bool,
         measured_raiser: bool,
+        stored_before: Result<Option<Vec<Value>>, Signal>,
     ) -> Result<bool, Signal> {
         let engine = self.engine();
         let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
@@ -108,22 +109,52 @@ impl Session {
             return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableValidateEmptyError);
-        self.note_row_written_under_page(st)?;
+        self.note_row_written_under_page(st, stored_before?)?;
         Ok(true)
+    }
+
+    /// The stored image of the page's current row before a validation, for `note_row_written_under_page`; the page's own
+    /// buffer is no substitute, it holds the edits the page has not saved. None where the next save of a row the
+    /// validation wrote is not refused: a top-level List's control with its own OnValidate, where BC saves over the write
+    /// (corpus PR 2605, cell `List_SelfModOwn_Stored`). The read is not one AL code makes and is not counted.
+    pub(super) fn stored_before_validation(
+        &mut self,
+        st: &St,
+        own_onvalidate: bool,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let top_list = st.borrow().host.is_none()
+            && matches!(
+                self.engine.object_facts[st.borrow().object as usize].page_type,
+                Some(al_ir::PageType::List)
+            );
+        if (own_onvalidate && top_list) || !self.has_source(st) {
+            return Ok(None);
+        }
+        self.stored_image(st)
+    }
+
+    fn stored_image(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let pk = table.primary_key(&rec.borrow().fields);
+        let cx = self.cx_for(&rec, &table)?;
+        (self.store_for(&rec)?.get(&cx, &table, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
     /// Notes a current row that the validation wrote (`Rec.Modify`) before its `Error('')`. The stored row keeps the write
     /// and the page holds the row as before, so BC refuses the page's next save of it, "... some information on the page is
     /// not up-to-date" (probe cells `*_tab_Flag_mod_Stored_Edit`, which save again after the error, run on a local BC for
     /// corpus PR 2605). Where and with which error code BC raises it is not measured, so that save is refused
-    /// (`save_row_outcome`). The read is not one AL code makes and is not counted.
-    fn note_row_written_under_page(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let pk = table.primary_key(&rec.borrow().fields);
-        let cx = self.cx_for(&rec, &table)?;
-        let stored = (self.store_for(&rec)?.get(&cx, &table, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
-        if stored.is_some_and(|row| !Self::same_values(&row, &rec.borrow().fields)) {
+    /// (`save_row_outcome`).
+    fn note_row_written_under_page(&mut self, st: &St, stored_before: Option<Vec<Value>>) -> Result<(), Signal> {
+        let Some(before) = stored_before else {
+            return Ok(());
+        };
+        if self
+            .stored_image(st)?
+            .is_some_and(|row| !Self::same_values(&row, &before))
+        {
+            let rec = self.page_rec(st);
             st.borrow_mut().row_written_under_page = Some(self.row_key(&rec)?);
         }
         Ok(())

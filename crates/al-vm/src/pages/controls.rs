@@ -1025,6 +1025,11 @@ impl Session {
         // Set when the validation raised outside the control's own trigger: the table, a page event, a page extension trigger.
         let from_validation = std::cell::Cell::new(false);
         let measured_type = super::empty_table_error::measured_value_type(&parsed);
+        // A failure to read it counts only where the quiet end needs it.
+        let stored_before = match measured_type && rec_bound {
+            true => self.stored_before_validation(st, ctl.trigger("onvalidate").is_some()),
+            false => Ok(None),
+        };
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
         let result = (|| -> Result<(), Signal> {
@@ -1124,6 +1129,7 @@ impl Session {
                         st,
                         ctl.trigger("onvalidate").is_some(),
                         from_validation.get() && measured_type,
+                        stored_before,
                     )?
                 {
                     return self.end_set_value_quietly(*e);
