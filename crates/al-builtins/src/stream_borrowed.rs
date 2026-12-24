@@ -379,7 +379,11 @@ pub fn past_the_copy(blob: &BlobRef) {
     let mut buf = blob.borrow_mut();
     if std::mem::take(&mut buf.dotnet_ahead) {
         assume(Assumption::GZipReadContent);
-        buf.write_pos = buf.live_view.copied_end.clamp(buf.write_pos, buf.bytes.len());
+        let len = buf.bytes.len();
+        buf.write_pos = match buf.live_view.copied_end {
+            0 => len,
+            end => end.max(buf.write_pos).min(len),
+        };
     }
 }
 

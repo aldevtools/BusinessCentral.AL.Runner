@@ -40,7 +40,8 @@ pub struct LiveView {
     reloads: u32,
     /// Where the DotNet `GZipStream`s made on this Blob stand. No part of a stored form: they end with their session.
     pub(crate) dotnet: Option<crate::stream_borrowed::Stand>,
-    /// The end of the bytes a DotNet `GZipStream.CopyTo` wrote last (`stream_borrowed::write_in_place`).
+    /// The end of the bytes a DotNet `GZipStream.CopyTo` wrote last (`stream_borrowed::write_in_place`); 0 in a Blob
+    /// loaded from its stored form.
     pub(crate) copied_end: usize,
 }
 
@@ -276,6 +277,7 @@ pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal>
         }
         new.write_pos = at;
         new.dotnet_ahead = old.dotnet_ahead;
+        new.live_view.copied_end = old.live_view.copied_end;
     }
     *b = next;
     Ok(())

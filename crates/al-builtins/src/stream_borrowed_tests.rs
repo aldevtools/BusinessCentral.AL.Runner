@@ -205,6 +205,14 @@ fn a_write_after_a_copy_goes_where_its_route_says() {
             "{route:?}"
         );
         assert!(marked(), "{route:?}");
+        // A Blob loaded from its stored form has lost where the copy ended: main's position is its end.
+        if route == Route::Unmeasured {
+            b.borrow_mut().write_pos = 0;
+            b.borrow_mut().dotnet_ahead = true;
+            b.borrow_mut().live_view.copied_end = 0;
+            write_routed(&b, b"!", route);
+            assert_eq!(&b.borrow().bytes[..], b"abcdXY!");
+        }
         // Without a copy in front every route is the plain write.
         let plain = blob(b"");
         write_routed(&plain, b"XY", route);
