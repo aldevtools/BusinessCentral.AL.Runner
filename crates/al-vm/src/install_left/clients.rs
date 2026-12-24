@@ -93,6 +93,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
         host_objects_opened: _,
         watched_calls,
+        handler_run,
         client_depth,
         code_close_vetoes,
         open_vetoed,
@@ -140,6 +141,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
         && watched_calls.is_none()
+        && handler_run.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
@@ -220,6 +222,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         marked_uses,
         raise_watch,
         global_setups: _,
+        database_writes,
         failed_asks,
     } = e;
     let crate::platform::EventStats {
@@ -291,6 +294,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
         reads::elsewhere(db_setup_ask.is_none(), "events.db_setup_ask", BOOKKEEPING),
+        reads::elsewhere(database_writes.is_empty(), "events.database_writes", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
     ]
@@ -384,6 +388,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_quit,
         report_trigger,
         report_flow,
+        quit_at_pre_rendering,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
         // Set by a failed column and taken by the SaveAs whose run set it; cleared at the start of each run.
@@ -440,6 +445,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
+        && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
         && request_handler.is_none()
         && weaks.none(report_executed, reads::lives)
