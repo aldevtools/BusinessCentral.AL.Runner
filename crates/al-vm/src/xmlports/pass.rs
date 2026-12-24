@@ -709,7 +709,7 @@ pub(super) enum RowsRead {
 ///
 /// `MaxOccurs = Once` takes the first record only, a skipped one too, and a table element that is not nested then holds the
 /// second record, which a table element linked to it reads; after a Break it holds the first (assumption
-/// `xmlport-text-once-element`, corpus:"LT XTM Once Tests").
+/// `xmlport-text-once-element`, corpus-pr2678:"LT XTM Once Tests").
 pub(super) fn for_each_row(
     me: &mut Session,
     inst: &Inst,
