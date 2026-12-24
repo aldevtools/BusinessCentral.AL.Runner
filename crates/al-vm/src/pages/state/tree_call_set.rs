@@ -45,6 +45,11 @@ impl TreeCallSet {
         self.written_between
     }
 
+    /// Whether the page itself took a call `is` holds for.
+    pub fn page_any(&self, mut is: impl FnMut(&TestCall) -> bool) -> bool {
+        self.calls.iter().any(|(part, call)| part.is_none() && is(call))
+    }
+
     /// Whether `allowed` holds for every call, given the part it was made on.
     pub fn all(&self, mut allowed: impl FnMut(Option<usize>, TestCall) -> bool) -> bool {
         self.calls.iter().all(|&(part, call)| allowed(part, call))

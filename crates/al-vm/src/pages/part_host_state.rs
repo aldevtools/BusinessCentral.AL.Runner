@@ -32,7 +32,8 @@
 //!   source table and a ListPart linked by `field(..)` entries: PartEditableMatrix.al, the groups with Editable = false and
 //!   Enabled = false around each of its part controls); the other links and hosts `group_over_other_link_measured` names,
 //!   whatever rows they show (PartUnderGroupRowState.al, corpus PR 2588), a `filter(..)` view only as `filter_view_cell`
-//!   names it (PartFilterViewNoRow.al, corpus PR 2619);
+//!   names it (PartFilterViewNoRow.al, corpus PR 2619); that view also under a group expression or a true group inside a
+//!   false one, and `const(..)` and `sorting(..)` views on a Document (PartGroupViewShapes.al, corpus PR 2652);
 //! - the CardPart on no row: unlinked, linked by `field(..)` entries, also with a `SubPageView`
 //!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; unlinked or linked
 //!   by `const(..)` also behind the literal true, on a Card, Document and ListPlus with and without a source table
@@ -117,6 +118,35 @@ impl PartControl {
         self.props == Props::None && !self.extension
     }
 
+    /// The part controls a host without a source table opened with OpenView shows as opened for edit, with or without a
+    /// part row (see the module header).
+    fn reads_as_edit_whatever_its_row(&self) -> bool {
+        (matches!(self.link, Link::None | Link::Const) && self.plain())
+            || ((self.card_host || self.document_host) && self.link == Link::None && !self.extension && self.matrix_props())
+            // A ListPlus (`CtlP_OpenView` `LinesTrue`, al-runner issue 11237): an unlinked ListPart behind `Editable = true`.
+            || (!self.card_host
+                && !self.document_host
+                && self.list_part
+                && self.link == Link::None
+                && !self.extension
+                && self.props == Props::EditableTrue
+                && !self.host.borrow().editable_off)
+            // A Card: an unlinked ListPart behind `Enabled = true`, or one an extension adds (`Ctl_OpenView` `LinesEn`,
+            // `ExtPart`, corpus PR 2588).
+            || (self.card_host
+                && self.list_part
+                && self.link == Link::None
+                && (self.props == Props::EnabledTrue || (self.extension && self.props == Props::None))
+                && !self.host.borrow().editable_off)
+    }
+
+    /// After OpenView the part is in view mode, so `Editable()` reads No without a rule, unless the host has no source
+    /// table and its part control reads as opened for edit: a CardPart on no row then needs no assumption here.
+    fn view_reads_no_already(&self) -> bool {
+        let shown_as_edit = !self.host_has_source && self.reads_as_edit_whatever_its_row();
+        self.host.borrow().test_open_view() && !shown_as_edit
+    }
+
     /// The routes measured for a CardPart on no row linked by `const(..)` or behind a literal true: OpenEdit and OpenView
     /// on every host (PartFilterViewNoRow.al `LT PGF Row Tests`, corpus PR 2619), OpenNew and `SetRecord` then `Run` only
     /// on a Card with a source table (there, and PartUnderGroupRowState.al, corpus PR 2588).
@@ -181,7 +211,8 @@ impl Session {
                 && !pc.extension
                 && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue)
                 && !pc.new_record
-                && pc.literal_true_route_measured());
+                && pc.literal_true_route_measured()
+                && !pc.view_reads_no_already());
         if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);
@@ -286,30 +317,21 @@ impl Session {
         let Some(pc) = self.measured_host_part(st, true) else {
             return Ok(false);
         };
-        let part_control = (matches!(pc.link, Link::None | Link::Const) && pc.plain())
-            || ((pc.card_host || pc.document_host) && pc.link == Link::None && !pc.extension && pc.matrix_props())
-            // A ListPlus (`CtlP_OpenView` `LinesTrue`, al-runner issue 11237): an unlinked ListPart behind `Editable = true`.
-            || (!pc.card_host
-                && !pc.document_host
-                && pc.list_part
-                && pc.link == Link::None
-                && !pc.extension
-                && pc.props == Props::EditableTrue
-                && !pc.host.borrow().editable_off)
-            // A Card: an unlinked ListPart behind `Enabled = true`, or one an extension adds (`Ctl_OpenView` `LinesEn`,
-            // `ExtPart`, corpus PR 2588).
-            || (pc.card_host
-                && pc.list_part
-                && pc.link == Link::None
-                && (pc.props == Props::EnabledTrue || (pc.extension && pc.props == Props::None))
-                && !pc.host.borrow().editable_off)
-            // An unlinked or `const(..)`-linked CardPart behind the literal true, on all three hosts
-            // (PartFilterViewNoRow.al `CardNS_Match_OpenView`, `DocNS_*`, `PlusNS_*`: `UEd`, `CEn`, corpus PR 2619).
-            || (!pc.list_part
-                && matches!(pc.link, Link::None | Link::Const)
-                && !pc.extension
-                && matches!(pc.props, Props::EditableTrue | Props::EnabledTrue)
-                && !pc.host.borrow().editable_off);
+        // An unlinked or `const(..)`-linked CardPart behind the literal true, on all three hosts
+        // (PartFilterViewNoRow.al `CardNS_Match_OpenView`, `DocNS_*`, `PlusNS_*`: `UEd`, `CEn`, corpus PR 2619). Record
+        // fields on a row only: on no row they keep view mode and read No, and a page variable reads its own answer.
+        let binds_record = matches!(
+            page_of(&self.engine(), st).controls[read].binding,
+            ir::Binding::Field(_)
+        );
+        let literal_true_card_part = !pc.list_part
+            && matches!(pc.link, Link::None | Link::Const)
+            && !pc.extension
+            && matches!(pc.props, Props::EditableTrue | Props::EnabledTrue)
+            && !pc.host.borrow().editable_off
+            && binds_record
+            && st.borrow().cursor != Cursor::None;
+        let part_control = literal_true_card_part || pc.reads_as_edit_whatever_its_row();
         let applies = part_control
             && !pc.host_has_source
             && pc.host.borrow().test_open_view()

@@ -188,14 +188,16 @@ impl Session {
     fn host_record_measured(&self, host: &St) -> bool {
         let over_table = self.has_source(host);
         let h = host.borrow();
-        let moved = h.test_calls.iter().any(moves_host);
+        // `tree_call_set` never fills up: a count of calls is no shape.
+        let calls = &h.tree_call_set;
+        let moved = calls.page_any(moves_host);
         let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (h.test_open_edit() && !moved);
         stands
             && (!moved || h.test_open_edit())
-            && !h.test_calls_overflow
-            && h.test_calls.iter().all(|c| {
-                moves_host(c)
-                    || takes_view_action(c)
+            && calls.all(|part, c| {
+                part.is_some()
+                    || moves_host(&c)
+                    || takes_view_action(&c)
                     || matches!(
                         c,
                         TestCall::Read
@@ -210,8 +212,8 @@ impl Session {
                     )
             })
             // The one action the cells invoke is the built-in View, which switches the mode.
-            && (!h.test_calls.iter().any(takes_view_action)
-                || h.switched_from_edit_to_view() && !h.tree_call_set.control_invoked())
+            && (!calls.page_any(takes_view_action)
+                || h.switched_from_edit_to_view() && !calls.control_invoked())
             && (!h.test_open_new() || over_table)
     }
 

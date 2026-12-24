@@ -271,7 +271,7 @@ page 50799 "NHL Ro Card"
     PageType = Card;
     SourceTable = "NHL Head";
     Editable = false;
-    layout { area(Content) { part(Lines; "NHL Ro Part") { SubPageLink = Head = field("No."); } } }
+    layout { area(Content) { field("No."; Rec."No.") { } part(Lines; "NHL Ro Part") { SubPageLink = Head = field("No."); } } }
     actions { area(Processing) { action(Noop) { trigger OnAction() begin end; } } }
 }
 
@@ -362,6 +362,39 @@ page 50804 "NHL Route Doc"
             }
         }
     }
+}
+
+page 50805 "NHL Group Forms"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            group(ByExpr)
+            {
+                Editable = Flag;
+                part(Expr1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                part(Expr0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+            }
+            group(Outer)
+            {
+                Editable = false;
+                group(Inner)
+                {
+                    Editable = true;
+                    part(Nest1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                    part(Nest0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+                }
+            }
+        }
+    }
+
+    var
+        Flag: Boolean;
 }
 
 codeunit 50790 "NHL Tests"
@@ -1032,8 +1065,10 @@ codeunit 50790 "NHL Tests"
     begin
         Init();
         TP.OpenView();
-        if Format(TP.CardTrue.Note.Editable()) <> 'No' then
-            Error('Served_View_Plus_CardTrue: got %1, want No', Format(TP.CardTrue.Note.Editable()));
+        if Format(TP.CardTrue.Note.Editable()) <> 'Yes' then
+            Error('Served_View_Plus_CardTrue: got %1, want Yes', Format(TP.CardTrue.Note.Editable()));
+        if Format(TP.CardTrue.Quantity.Editable()) <> 'Yes' then
+            Error('Served_View_Plus_CardTrue: Quantity got %1, want Yes', Format(TP.CardTrue.Quantity.Editable()));
     end;
 
     [Test]
@@ -1414,6 +1449,108 @@ codeunit 50790 "NHL Tests"
         TP.New();
         if Format(TP.FltLines.Quantity.Editable()) <> 'Yes' then
             Error('Keep_Doc_NewCall_FilterGroup: got %1, want Yes', Format(TP.FltLines.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_View_Plus_CardTrue_NoRow()
+    var
+        TP: TestPage "NHL Ctl Plus";
+        Line: Record "NHL Line";
+    begin
+        Init();
+        Line.DeleteAll();
+        TP.OpenView();
+        if Format(TP.CardTrue.Note.Editable()) <> 'Yes' then
+            Error('Keep_View_Plus_CardTrue_NoRow: Note got %1, want Yes', Format(TP.CardTrue.Note.Editable()));
+        if Format(TP.CardTrue.Quantity.Editable()) <> 'No' then
+            Error('Keep_View_Plus_CardTrue_NoRow: Quantity got %1, want No', Format(TP.CardTrue.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Ro_ViewEditView()
+    var
+        TP: TestPage "NHL Ro Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.View().Invoke();
+        TP.Edit().Invoke();
+        TP.View().Invoke();
+        if Format(TP.Lines.Note.Editable()) <> 'Yes' then
+            Error('Keep_Ro_ViewEditView: got %1, want Yes', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Ro_EditBeforeView()
+    var
+        TP: TestPage "NHL Ro Card";
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.Edit().Invoke();
+        TP.View().Invoke();
+        if Format(TP.Lines.Note.Editable()) <> 'Yes' then
+            Error('Keep_Ro_EditBeforeView: got %1, want Yes', Format(TP.Lines.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Ro_ViewManyHostReads()
+    var
+        TP: TestPage "NHL Ro Card";
+        I: Integer;
+        Read: Text;
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.View().Invoke();
+        for I := 1 to 300 do
+            Read := TP."No.".Value();
+        if TP.Lines.Note.Editable() then
+            Error('Served_Ro_ViewManyHostReads: Yes after %1', Read);
+    end;
+
+    [Test]
+    procedure Served_Forms_Filter_Expr1()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Expr1.Quantity.Editable()) <> 'No' then
+            Error('Served_Forms_Filter_Expr1: got %1, want No', Format(TP.Expr1.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Forms_Filter_Expr0()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Expr0.Quantity.Editable()) <> 'No' then
+            Error('Served_Forms_Filter_Expr0: got %1, want No', Format(TP.Expr0.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Forms_Filter_Nest1()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Nest1.Quantity.Editable()) <> 'No' then
+            Error('Served_Forms_Filter_Nest1: got %1, want No', Format(TP.Nest1.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Forms_Filter_Nest0()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Nest0.Quantity.Editable()) <> 'No' then
+            Error('Served_Forms_Filter_Nest0: got %1, want No', Format(TP.Nest0.Quantity.Editable()));
     end;
 
     [PageHandler]
