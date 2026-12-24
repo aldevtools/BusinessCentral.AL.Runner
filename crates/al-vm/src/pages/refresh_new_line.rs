@@ -117,7 +117,7 @@ impl Session {
     ///
     /// The page of `get_record_only_cell` does not leave the line: BC stays on it, blank, and Next answers No (BC 28.5, probe
     /// cells H1_ListIns_NoneBlank and H1_WsIns_NoneBlank, runner issue 11565). The runner does not build that line over a view
-    /// with rows, so main's answer stays (`None`).
+    /// with rows, so `None` leaves the refusal of `run_refresh`.
     pub(super) fn validate_refresh_start(&mut self, st: &St, without_curr: bool) -> Result<Option<bool>, Signal> {
         let cursor = st.borrow().cursor;
         match cursor {
