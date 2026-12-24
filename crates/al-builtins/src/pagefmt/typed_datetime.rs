@@ -362,7 +362,6 @@ mod tests {
                     "noon",
                     "not a datetime",
                     "P5",
-                    "a/b/c",
                     "today!",
                     "am 5",
                     "t noon",
@@ -452,8 +451,43 @@ mod tests {
             "w.1",
             "today.",
             "w1",
+            "c 0",
+            "c 45",
+            "c0204",
+            "c2/4",
+            "Sept 4 2027",
+            "Febr 4 2027",
+            "Thu Feb 4 2027",
+            "a 17:06",
+            "a/b/c",
+            "bad dec 5",
+            "02/04/27 dec",
+            "45 dec",
+            "4-Dec-2027",
+            "13/Dec/27",
+            "2/004x",
+            "\"dec\"",
         ] {
             assert_eq!(read(text, &f()), Typed::Other, "{text}");
+        }
+        let german = ControlFormat {
+            language: Some(1031),
+            ..f()
+        };
+        for text in [
+            "u 45",
+            "u45",
+            "Mai 4 2027",
+            "März 4 2027",
+            "4 Dez 2027",
+            "Okt 5",
+            "Dez",
+            "Do Dez 4 2027",
+            "Thu Feb 4 2027",
+            "02/04/27 Dez",
+            "45 Dez",
+        ] {
+            assert_eq!(read(text, &german), Typed::Other, "{text}");
         }
         for text in [
             "t1",

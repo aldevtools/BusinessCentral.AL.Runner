@@ -920,6 +920,160 @@ codeunit 70345 "NB DT Tests"
         CardRefuses('c5 x', 'is not an acceptable value');
     end;
 
+    [Test]
+    procedure Unchanged_ClosingLetterBlankNoDay()
+    begin
+        CardRefuses('c 45', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_ClosingLetterBlankZero()
+    begin
+        CardRefuses('c 0', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_ClosingLetterNoYear()
+    begin
+        CardRefuses('c2/4', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_MonthName_Sept()
+    begin
+        CardRefuses('Sept 4 2027', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_MonthName_Febr()
+    begin
+        CardRefuses('Febr 4 2027', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_DayAndMonthName()
+    begin
+        CardRefuses('Thu Feb 4 2027', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_MonthNameAfterDate()
+    begin
+        CardRefuses('02/04/27 dec', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_MonthNameInDate()
+    begin
+        CardRefuses('4-Dec-2027', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_LetterAFirst()
+    begin
+        CardRefuses('a 17:06', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_DayOfThreeDigitsWithLetter()
+    begin
+        CardRefuses('2/004x', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_WordNotMeasured()
+    begin
+        CardRefuses('hello', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Language1031_ClosingLetterBlankNoDay_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('u 45');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1031_Month_Dez_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('Dez 4 2027');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1031_Month_Mai_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('Mai 4 2027');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1031_Month_Maerz_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('März 4 2027');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1031_DayThenMonth_Dez_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('4 Dez 2027');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1031_Month_Okt_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('Okt 5');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1031_MonthAlone_Dez_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('Dez');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1031_WeekdayMonth_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('Do Dez 4 2027');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
     // Refused by main.
 
     [Test]

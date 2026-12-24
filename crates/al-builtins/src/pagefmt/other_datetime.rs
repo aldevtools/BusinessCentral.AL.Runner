@@ -1,5 +1,6 @@
 //! The typed texts a DateTime control does not serve (`typed_datetime.rs`): which of them BC reads, so that they refuse, and which
-//! error the others raise. Measured by corpus-pr2681:"TP DateTime Other Texts"; a text of no measured kind keeps the plain refusal.
+//! error the others raise. Measured by corpus-pr2681:"TP DateTime Other Texts"; a text of no measured kind keeps the plain refusal,
+//! and so does every text with a word no cell has: `Dez` may be a month where `noon` is nothing.
 //!
 //! BC reads the text up to the first blank as the date and the rest as the time. In the date only the groups of digits count
 //! (`02/04/27x`, `5h` and `02:04:27` are dates), and a word may be cut short (`tod`, `mon`).
@@ -17,8 +18,15 @@ struct Words {
     days: [&'static str; 9],
     /// Read as a date only as written here.
     short_days: &'static [&'static str],
-    /// Read as the time of now after a date, also when cut short.
-    time: &'static str,
+    /// Texts that start with a letter and name no date, as the cells have them
+    /// (corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_WordThatIsNoDate_NotEvaluated,
+    /// corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_WordThatIsNoDateWithMore_NotEvaluated,
+    /// corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValueUnderGlobalLanguage1031_WordThatIsNoDate_NotEvaluated,
+    /// corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_DateWords_Refused).
+    no_date: &'static [&'static str],
+    /// Words the cells have in or after a date, apart from AM, PM, A, P and Z. None is part of a time
+    /// (corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_TextAfterDate_NotEvaluated).
+    no_time: &'static [&'static str],
     /// Read although a digit follows: `t1` is the Tuesday of week 1. Other days and weeks are not measured.
     numbered: &'static [&'static str],
     /// Asks for a closing date.
@@ -38,7 +46,71 @@ const ENGLISH: Words = Words {
         "sunday",
     ],
     short_days: &[],
-    time: "time",
+    no_date: &[
+        "noon",
+        "now",
+        "no",
+        "n",
+        "bad",
+        "abc",
+        "x",
+        "h",
+        "a",
+        "p",
+        "am",
+        "pm",
+        "jan",
+        "feb",
+        "yesterday",
+        "tomorrow",
+        "tom",
+        "ti",
+        "today!",
+        "todayx",
+        "todaz",
+        "workdatex",
+        "mondays",
+        "sundays",
+        "heute",
+        "montag",
+        "di",
+        "date",
+        "datetime",
+        "time",
+        "true",
+        "null",
+        "undefined",
+        "cc",
+        "cx",
+        "closing",
+        "marry",
+        "b",
+        "z",
+        "é",
+        "d1",
+        "P5",
+        "x02/04/27",
+        "not a datetime",
+        "abc def",
+        "bad 5 PM",
+        "bad 17:06",
+        "bad 13 PM",
+        "x 5",
+        "y 5",
+        "noon 5 PM",
+        "now 17:06",
+        "to day",
+        "work date",
+        "p 17:06",
+        "am 5",
+        "z 5",
+        "gmt 5",
+        "bad may 5",
+        "mayor 5",
+    ],
+    no_time: &[
+        "noon", "x", "now", "today", "abc", "def", "m", "M", "h", "é", "t", "T", "w", "D", "PP", "PMx",
+    ],
     // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_FormsOfOneText_Read
     numbered: &["t1", "t-1", "t/1"],
     closing: 'c',
@@ -58,26 +130,49 @@ const GERMAN: Words = Words {
         "sonntag",
     ],
     short_days: &["tu", "we", "th", "su"],
-    time: "zeit",
+    no_date: &[
+        "noon",
+        "bad",
+        "x",
+        "b",
+        "c",
+        "c5",
+        "heute",
+        "HEUTE",
+        "heutex",
+        "to",
+        "tod",
+        "wo",
+        "work",
+        "monday",
+        "tue",
+        "tuesday",
+        "wed",
+        "friday",
+        "yesterday",
+        "morgen",
+        "gestern",
+        "sonnabend",
+        "arbeitsdatumx",
+        "ul",
+        "ultimo",
+        "ux",
+        "true",
+        "x 5",
+        "heute 17:06",
+        "t",
+        "T",
+        "today",
+        "w",
+        "workdate",
+        "t 17:06",
+        "w 05:06 PM",
+    ],
+    no_time: &["noon", "x", "t"],
     // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValueUnderGlobalLanguage1031_GermanDayNames_Read
     numbered: &["d1"],
     closing: 'u',
 };
-
-const MONTHS: [&str; 12] = [
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-];
 
 /// What stands before the first blank.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,58 +202,61 @@ pub(super) fn outcome(t: &str, f: &ControlFormat) -> Typed {
     if first.is_ascii_digit() {
         return digits_first(t, date, time, words, f);
     }
-    if first.eq_ignore_ascii_case(&words.closing) && date.len() == 1 {
-        // Measured are the letter alone and `c 5`.
-        let measured = time.is_empty() || digits(time, 1..=2);
-        return if measured { Typed::Closing } else { Typed::Other };
-    }
-    let letters = date.split(|c: char| !c.is_alphabetic()).next().unwrap_or_default();
-    if letters.is_empty() {
-        let symbol = first.is_ascii_punctuation() && time.is_empty();
-        return if symbol { Typed::NotEvaluated } else { Typed::Other };
-    }
-    let day_word = words.days.iter().any(|w| starts(w, letters));
-    if letters.len() < date.len() {
-        if words.numbered.iter().any(|w| w.eq_ignore_ascii_case(date)) && time.is_empty() {
-            return Typed::NotModelled;
+    if first.eq_ignore_ascii_case(&words.closing) {
+        let closing = closing_date(&date[1..], time, words, f);
+        if closing != Typed::Other {
+            return closing;
         }
-        let after = &date[letters.len()..];
-        if letters.len() == 1 && first.eq_ignore_ascii_case(&words.closing) {
-            // `c020427`, unless the date does not exist (corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_ClosingDateLetterWithDayThatDoesNotExist_NotEvaluated). A sign or a time after it is not measured.
-            let number = time.is_empty() && after.starts_with(|c: char| c.is_ascii_digit());
-            return match date_of(&digit_groups(after), f).filter(|_| number) {
-                Some(Date::Missing) => Typed::NotEvaluated,
-                Some(_) => Typed::Closing,
-                None => Typed::Other,
-            };
-        }
-        // A sign or a digit after a word that is read is measured for `today!` only.
-        let other = day_word && after != "!"
-            // `a/b/c` and `P5` are measured, `a5` is not.
-            || designator(letters).is_some_and(|d| d != "p") && after.contains(|c: char| c.is_ascii_digit())
-            || is_month(letters)
-            || letters.eq_ignore_ascii_case("z");
-        return if other { Typed::Other } else { Typed::NotEvaluated };
     }
-    if day_word || words.short_days.iter().any(|w| w.eq_ignore_ascii_case(date)) {
+    if words.no_date.contains(&t) {
+        return Typed::NotEvaluated;
+    }
+    if words.numbered.iter().any(|w| w.eq_ignore_ascii_case(t)) {
+        return Typed::NotModelled;
+    }
+    let day_word = words.days.iter().any(|w| starts(w, date));
+    if (day_word || words.short_days.iter().any(|w| w.eq_ignore_ascii_case(date))) && has_cells(time, words) {
         return with_time(Date::Word, time, words);
     }
-    // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_NameOfAMonth_NotValid:
-    // `a 17:06`, `Feb 4 2027` and, under 1031, `Thu Feb 4 2027` have the plain refusal.
-    let half = matches!(
-        (designator(date), digits(time, 1..=2)),
-        (Some("a" | "pm"), _) | (Some("am"), false)
-    );
-    let day_of_week = ENGLISH.days.iter().any(|w| starts(w, date)) && runs(time).next().is_some_and(is_month);
-    if !time.is_empty() && (half || is_month(date) || day_of_week) {
+    // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_SymbolFirst_NotEvaluated
+    if "?*./:-+<%#(\"$=".contains(first) && time.is_empty() && runs(t).next().is_none() {
+        return Typed::NotEvaluated;
+    }
+    Typed::Other
+}
+
+/// `after` and `time` follow the letter that asks for a closing date, `after` without a blank. A number of a day, six digits and
+/// `m/d/y` are measured, and with a blank `c 5` alone
+/// (corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_ClosingDateLetter_ClosingDateRefused,
+/// corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValueUnderGlobalLanguage1031_ClosingDateLetter_ClosingDateRefused).
+fn closing_date(after: &str, time: &str, words: &Words, f: &ControlFormat) -> Typed {
+    if after.is_empty() && matches!(time, "" | "5") {
+        return Typed::Closing;
+    }
+    let english = words.closing == 'c';
+    // `c1x`, `c020427x`
+    let number = after.strip_suffix('x').filter(|_| english).unwrap_or(after);
+    let slashes = after.bytes().all(|b| b.is_ascii_digit() || b == b'/') && after.split('/').count() == 3;
+    let measured = digits(number, 1..=2) || english && digits(number, 6..=6) || slashes;
+    if !measured || !time.is_empty() {
         return Typed::Other;
     }
-    Typed::NotEvaluated
+    match date_of(&digit_groups(number), f) {
+        // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_ClosingDateLetterWithDayThatDoesNotExist_NotEvaluated
+        Some(Date::Missing) if english && number == after && !digits(number, 6..=6) => Typed::NotEvaluated,
+        Some(Date::DayAlone | Date::Digits | Date::Whole) => Typed::Closing,
+        _ => Typed::Other,
+    }
 }
 
 /// A text that starts with a digit.
 fn digits_first(t: &str, date: &str, time: &str, words: &Words, f: &ControlFormat) -> Typed {
     let groups = digit_groups(date);
+    if !has_cells(t, words) {
+        // `02/04/27 jan` is measured, and no other name of a month after a whole date.
+        let january = words.closing == 'c' && time == "jan" && date_of(&groups, f) == Some(Date::Whole);
+        return if january { Typed::NotEvaluated } else { Typed::Other };
+    }
     if date.chars().find(|c| !c.is_ascii_digit()) == Some(':') {
         return clock_first(t, date, time, &groups, words, f);
     }
@@ -186,7 +284,7 @@ fn digits_first(t: &str, date: &str, time: &str, words: &Words, f: &ControlForma
     {
         return Typed::NotModelled;
     }
-    // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_YearInFront_NotValidExceptIso: `2027-02-04 T17:06` has the plain refusal; `2/004x` has the other one, which is not served.
+    // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_YearInFront_NotValidExceptIso: `2027-02-04 T17:06` has the plain refusal. A day of three digits with a sign or a letter after it has no cell.
     let iso = iso_date(date);
     let one_long_day = groups.len() == 2 && groups[1].len() == 3;
     if iso && time.starts_with(['T', 't']) || one_long_day && date.ends_with(|c: char| !c.is_ascii_digit()) {
@@ -202,7 +300,6 @@ fn digits_first(t: &str, date: &str, time: &str, words: &Words, f: &ControlForma
                 Typed::Other
             }
         }
-        Some(Date::Missing) if runs(time).any(is_month) => Typed::Other,
         Some(Date::Missing) => Typed::NotEvaluated,
         Some(date) => with_time(date, time, words),
         None => Typed::Other,
@@ -277,7 +374,11 @@ fn date_of(groups: &[&str], f: &ControlFormat) -> Option<Date> {
 
 /// What BC does with `time` after a date it reads.
 fn with_time(date: Date, time: &str, words: &Words) -> Typed {
-    if time.is_empty() || starts(words.time, time) || date != Date::Word && time.eq_ignore_ascii_case("z") {
+    if time.eq_ignore_ascii_case("t") && words.closing == 'c' {
+        // `02/04/27 t` is measured under 1031 only.
+        return Typed::Other;
+    }
+    if time.is_empty() || date != Date::Word && time.eq_ignore_ascii_case("z") {
         return Typed::NotModelled;
     }
     if let Some(half) = designator(time) {
@@ -285,11 +386,6 @@ fn with_time(date: Date, time: &str, words: &Words) -> Typed {
             (Date::Word | Date::Digits, _) | (_, "p") | (Date::DayAndMonth, "am" | "pm") => Typed::NotEvaluated,
             _ => Typed::Other,
         };
-    }
-    // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_NameOfAMonth_NotValid:
-    // `4 Feb 2027`.
-    if date != Date::Whole && runs(time).any(is_month) {
-        return Typed::Other;
     }
     let iso_time = time
         .strip_prefix(['T', 't'])
@@ -358,6 +454,11 @@ fn numbers(date: Date, body: &str, half: Option<&str>) -> Typed {
     }
 }
 
+/// Whether the cells have every word of `t`; if not, main's error stays.
+fn has_cells(t: &str, words: &Words) -> bool {
+    runs(t).all(|w| designator(w).is_some() || w.eq_ignore_ascii_case("z") || words.no_time.contains(&w))
+}
+
 /// Whether a word other than AM, PM, A, P and Z stands in a time.
 fn has_other_words(time: &str) -> bool {
     runs(time).any(|w| designator(w).is_none() && !w.eq_ignore_ascii_case("z"))
@@ -375,12 +476,6 @@ fn runs(t: &str) -> impl Iterator<Item = &str> {
 
 fn designator(w: &str) -> Option<&'static str> {
     ["am", "pm", "a", "p"].into_iter().find(|d| w.eq_ignore_ascii_case(d))
-}
-
-fn is_month(w: &str) -> bool {
-    MONTHS
-        .iter()
-        .any(|m| w.eq_ignore_ascii_case(m) || w.eq_ignore_ascii_case(&m[..3]))
 }
 
 /// Whether `short` is `word` or its start, in any case.
