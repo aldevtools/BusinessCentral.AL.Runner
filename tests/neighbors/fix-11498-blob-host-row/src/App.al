@@ -196,6 +196,20 @@ codeunit 87090 "LT BH Tests"
         Log: Codeunit "LT QJ Log";
 
     [Test]
+    procedure ChangedBlob_StoredRow()
+    var
+        TP: TestPage "LT QN Note Host Card";
+    begin
+        Seed(); FillBlob();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Log.Take();
+        TP.Lines.AmtF.SetValue(7);
+        CheckHostRead(Log.Take());
+        TP.Close();
+    end;
+
+    [Test]
     procedure EmptyBlob_StoredRow()
     var
         TP: TestPage "LT QN Note Host Card";
@@ -400,20 +414,6 @@ codeunit 87090 "LT BH Tests"
         Check('lines-after-part', '10000:q=1,a=1', Got_lines_after_part);
         Check('log-close', '', Got_log_close);
         Check('lines-after-close', '10000:q=1,a=1', Got_lines_after_close);
-    end;
-
-    [Test]
-    procedure ChangedBlob_StoredRow()
-    var
-        TP: TestPage "LT QN Note Host Card";
-    begin
-        Seed(); FillBlob();
-        TP.OpenEdit();
-        TP.GoToKey('H1');
-        Log.Take();
-        TP.Lines.AmtF.SetValue(7);
-        CheckHostRead(Log.Take());
-        TP.Close();
     end;
 
     local procedure CheckHostRead(Got: Text)

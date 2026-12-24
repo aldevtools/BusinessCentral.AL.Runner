@@ -5,4 +5,3 @@ LT BH Tests::FilledBlob_StoredRow	PINNED corpus:"LT QJ Part Propagation Tests"/Q
 LT BH Tests::FilledBlob_NewRow	PINNED corpus:"LT QJ Part Propagation Tests"/QN_Card_NewPartRow_PartUpdate_HostRowUnchanged
 LT BH Tests::FilledMedia_StoredRow	PINNED corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged
 LT BH Tests::FilledMedia_NewRow	PINNED corpus:"LT QJ Part Propagation Tests"/QN_Card_NewPartRow_PartUpdate_HostRowUnchanged
-LT BH Tests::ChangedBlob_StoredRow	PINNED corpus:"LT QJ Part Propagation Tests"/QJ_Default_PartModifiesHost main passes it too, flagged only because it runs after a refused test
