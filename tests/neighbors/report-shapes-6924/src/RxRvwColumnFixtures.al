@@ -340,6 +340,11 @@ report 97260 "RX Rvw N TopTemp"
                 DataItemLink = Ref = field(Id);
                 column(LineCol; Id) { }
             }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
         }
     }
 }
@@ -360,6 +365,11 @@ report 97261 "RX Rvw N ColumnObsolete"
             {
                 DataItemLink = Ref = field(Id);
                 column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
             }
         }
     }
@@ -382,6 +392,11 @@ report 97262 "RX Rvw N LineMaxIteration"
                 DataItemLink = Ref = field(Id);
                 MaxIteration = 5;
                 column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
             }
         }
     }

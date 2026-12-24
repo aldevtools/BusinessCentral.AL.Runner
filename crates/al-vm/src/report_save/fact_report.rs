@@ -212,9 +212,19 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         "printonlyifdetail",
         "calcfields",
     ];
-    const TABLE: &[&str] = &["dataitemlink", "dataitemlinkreference", "dataitemtableview", "usetemporary"];
+    const TABLE: &[&str] = &[
+        "dataitemlink",
+        "dataitemlinkreference",
+        "dataitemtableview",
+        "usetemporary",
+    ];
     const INTEGER: &[&str] = &["dataitemlinkreference", "dataitemtableview"];
-    const COLUMN: &[&str] = &["includecaption", "autoformattype", "autoformatexpression", "decimalplaces"];
+    const COLUMN: &[&str] = &[
+        "includecaption",
+        "autoformattype",
+        "autoformatexpression",
+        "decimalplaces",
+    ];
     let only = |stated: &[String], measured: &[&str]| stated.iter().all(|p| measured.contains(&p.as_str()));
     let states = |i: &al_ir::ReportItem, name: &str| i.stated_properties.iter().any(|p| p == name);
     let below = |i: &al_ir::ReportItem| {
@@ -236,9 +246,8 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         && app_table_without_type(program, top)
         && only(&top.stated_properties, TOP)
         && rest.iter().all(below)
-        && columns.all(|c| {
-            only(&c.stated_properties, COLUMN) && c.unsupported.is_none() && c.value_unsupported.is_none()
-        })
+        && columns
+            .all(|c| only(&c.stated_properties, COLUMN) && c.unsupported.is_none() && c.value_unsupported.is_none())
         && report.on_post.is_none()
         && report.on_pre_rendering.is_none()
 }
