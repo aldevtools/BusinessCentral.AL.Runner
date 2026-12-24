@@ -1622,8 +1622,8 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], named: Named) -> Result<Value,
     if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
         return translated_caption::field(c, a, named);
     }
-    // An OptionCaption that repeats the member names (fifth argument 3): a number past the members reads as captions do, every
-    // other text as a field without these captions (`option_text::same_as_names_number`).
+    // An OptionCaption that repeats the member names (fifth argument 3): a number past the members, below 0 or
+    // that is itself a member name reads as captions do, every other text as a field without these captions (`option_text::same_as_names_number`).
     if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES)))
         && !option_text::same_as_names_number(c, a, direct)
     {

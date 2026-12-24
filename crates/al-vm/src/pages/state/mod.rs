@@ -576,6 +576,8 @@ pub struct PageState {
     pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
+    /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
+    pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
@@ -1917,12 +1919,15 @@ pub struct ControlRef {
 
 /// What `TestPage.GetField` found by a control id (`get_field.rs`): a field control of the page; a field whose Value only the
 /// cells measure (a page extension's field on BC 27, a field control on a Worksheet, a ListPlus or a CardPart a TestPart shows);
-/// or a part, a cuegroup, a fixed or a grid, whose field reads empty.
+/// a part, a cuegroup, a fixed or a grid, whose field reads empty; an actionref, whose Value reads empty; or a RoleCenter's
+/// field in a cuegroup, whose Value raises that it is not found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ById {
     Field,
     ValueOnly,
     Empty,
+    ActionRef,
+    RoleCenterCue,
 }
 
 #[cfg(test)]
