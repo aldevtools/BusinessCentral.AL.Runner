@@ -266,6 +266,7 @@ impl Session {
         self.tx.phase = TxPhase::Fresh;
         self.keep_type_at_commit();
         self.moment_after_commit();
+        self.tx.open.calls = crate::transaction_type::TxCalls::started();
         Ok(())
     }
 
@@ -994,6 +995,8 @@ impl Session {
         self.tasks.put_back(tasks);
         self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
+        // What the subscriber called says nothing about the calls that set the caller's phase.
+        self.note_other_tx_call();
         self.note_restarts_rolled_back();
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
@@ -1035,7 +1038,9 @@ impl Session {
         self.tx.committed_row_version = self.next_row_version;
         self.note_restamped_committed();
         // A transaction a lock opened counts as one that wrote: MinimumActiveRowVersion after it is not pinned.
-        self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write || self.tx.open.locks.lock_tx;
+        self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write
+            || self.tx.open.locks.lock_tx
+            || self.refused_line_save_open();
         self.tx.last_commit = Some(crate::state::LastCommit {
             ended: self.tx.ended + 1,
             statement: false,
