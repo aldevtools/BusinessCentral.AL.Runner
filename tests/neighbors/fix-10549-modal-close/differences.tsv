@@ -10,6 +10,7 @@ CRD Close Tests 64722::Dialog_RunModal_Vetoed_SecondRunAfterHandlerReturned	ASSU
 NB Close Shapes 64760::Clear_WithHeldHandle_AsksOnceMore	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Shapes 64760::Close_WithHeldHandle_AsksOnce_HandleStays	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Shapes 64760::GetRecord_AfterRefusedRun	REFUSED Page.GetRecord after a Run whose close was refused
+NB Close Shapes 64760::ListRunModal_Allowed_TestPageClose	REFUSED a TestPage.Close() in a ModalPageHandler of a page type or run other than
 NB Close Shapes 64760::ListRunModal_TestPageClose_Action	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Shapes 64760::RunModal_ExtAllows_HandlerClose	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Shapes 64760::RunModal_ExtRefuses_HandlerClose	ASSUMED dialog-close-refused (corpus PR 2634)

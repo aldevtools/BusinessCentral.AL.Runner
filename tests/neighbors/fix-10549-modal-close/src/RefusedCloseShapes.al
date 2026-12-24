@@ -513,18 +513,6 @@ codeunit 64760 "NB Close Shapes 64760"
     end;
 
     [Test]
-    [HandlerFunctions('HList')]
-    procedure ListRun_Allowed_GlobalsAfter()
-    var
-        List: Page "CRS List";
-    begin
-        Start('');
-        List.SetDetails('hello');
-        List.Run();
-        Show(List.GetDetails());
-    end;
-
-    [Test]
     [HandlerFunctions('HWorksheet')]
     procedure WorksheetRun_Refused()
     var
@@ -591,12 +579,6 @@ codeunit 64760 "NB Close Shapes 64760"
     end;
 
     [PageHandler]
-    procedure HList(var List: TestPage "CRS List")
-    begin
-        Log.Add('handler');
-    end;
-
-    [PageHandler]
     procedure HWorksheet(var Worksheet: TestPage "CRS Worksheet")
     begin
         Log.Add('handler');
@@ -606,6 +588,38 @@ codeunit 64760 "NB Close Shapes 64760"
     procedure MCloseList(var List: TestPage "CRS List")
     begin
         List.Close();
+        Log.Add('handler');
+    end;
+}
+
+// Own codeunit: no refused test runs before it.
+codeunit 64770 "NB Close Kept 64770"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "CRD Log";
+        Mode: Codeunit "CRS Mode";
+
+    // Not in the matrix (an allowed Run of a List): main's answer stays, the globals keep their values.
+    [Test]
+    [HandlerFunctions('HList')]
+    procedure ListRun_Allowed_GlobalsAfter()
+    var
+        List: Page "CRS List";
+    begin
+        Log.Reset();
+        Mode.Set('');
+        ClearLastError();
+        List.SetDetails('hello');
+        List.Run();
+        Error('%1 | %2 | %3', Log.Get(), GetLastErrorCode(), List.GetDetails());
+    end;
+
+    [PageHandler]
+    procedure HList(var List: TestPage "CRS List")
+    begin
         Log.Add('handler');
     end;
 }
