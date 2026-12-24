@@ -2112,6 +2112,11 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64, place: Place) -
     }
     let mut tmp = vec![current, a[1].clone(), Value::Integer(number as i32)];
     // A Date field names any text in the date error, letters too (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText, `abc`).
+    // The lowering knows only the FieldRef: a field that is no number is read as at any other place (an Enum gate asks for it).
+    let place = match tmp[0] {
+        Value::Decimal(_) | Value::Integer(_) | Value::BigInteger(_) => place,
+        _ => Place::Other,
+    };
     let ok = evaluate_with_max(c, &mut tmp, !target.option_caption, max, true, place)?;
     if matches!(ok, Value::Boolean(true)) {
         let v = crate::ops::convert(tmp.swap_remove(0), &target.ty)?;
