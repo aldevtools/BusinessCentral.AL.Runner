@@ -849,9 +849,11 @@ codeunit 50100 "NCF Tests"
         Q: Query "NCF Code Const";
     begin
         Seed();
+        Q.SetRange(Id, 1);
+        Q.SetRange(Contact, 'C2');
         Q.SetFilter(Contact, 'C1|C2');
         Same('C1|C2', Q.GetFilter(Contact));
-        Same('Contact: C1|C2', Q.GetFilters());
+        Same('Id: 1, Contact: C1|C2', Q.GetFilters());
     end;
 
     [Test]
@@ -860,10 +862,11 @@ codeunit 50100 "NCF Tests"
         Q: Query "NCF Code Const";
     begin
         Seed();
+        Q.SetRange(Id, 1);
         Q.SetFilter(Contact, 'C1|C2');
         Q.SetRange(Contact);
         Same('', Q.GetFilter(Contact));
-        Same('', Q.GetFilters());
+        Same('Id: 1', Q.GetFilters());
     end;
 
     [Test]
@@ -913,6 +916,82 @@ codeunit 50100 "NCF Tests"
         Same('2', Format(Q.Id));
         if Q.Read() then
             Error('a third row');
+    end;
+
+    [Test]
+    procedure AssumedGetter_RangeOnACodeColumn()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetRange(Contact, 'C1', 'C2');
+        Same('C1..C2', Q.GetFilter(Contact));
+        Same('Contact: C1..C2', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_RangeOnAnIntegerColumn()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Kind, 1, 9);
+        Same('1..9', Q.GetFilter(Kind));
+        Same('Id: 2, Kind: 1..9', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_RangeOnAFilterElement()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(IdF, 1, 9);
+        Same('1..9', Q.GetFilter(IdF));
+        Same('Id: 1..9, Kind: >1&<4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ValueOnAnIntegerColumn()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Kind, 4);
+        Same('4', Q.GetFilter(Kind));
+    end;
+
+    [Test]
+    procedure AssumedGetter_RangeOnACountColumn()
+    var
+        Q: Query "NCF Count";
+    begin
+        Seed();
+        Q.SetRange(Qty, 1, 3);
+        Same('1..3', Q.GetFilter(Qty));
+        Same('Qty: 1..3', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_CodeColumnFilteredAlone()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2');
+        Same('C1|C2', Q.GetFilter(Contact));
+    end;
+
+    [Test]
+    procedure AssumedGetter_FirstColumnSetTwice()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetRange(Id, 1);
+        Q.SetRange(Id, 2);
+        Q.SetFilter(Contact, 'C1|C2');
+        Same('Id: 2, Contact: C1|C2', Q.GetFilters());
     end;
 
     [Test]

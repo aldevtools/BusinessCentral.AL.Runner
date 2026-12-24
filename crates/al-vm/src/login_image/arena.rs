@@ -5,6 +5,7 @@
 //! by its types.
 
 use super::plain::{Plain, PlainFilterExpr};
+use al_builtins::value::ColumnFilterCall;
 
 /// The number of a node: its index in [`Arena::nodes`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,8 +101,9 @@ pub(crate) enum DotNetNode {
 #[derive(Debug)]
 pub(crate) struct QueryNode {
     pub(crate) object: u32,
-    pub(crate) filters: Vec<(usize, PlainFilterExpr)>,
+    pub(crate) filters: Vec<(usize, PlainFilterExpr, ColumnFilterCall)>,
     pub(crate) filter_replaced: bool,
+    pub(crate) filter_calls: Vec<(usize, ColumnFilterCall)>,
     pub(crate) top: Option<i32>,
     pub(crate) security_filtering: Option<i32>,
     pub(crate) instance: Option<NodeId>,

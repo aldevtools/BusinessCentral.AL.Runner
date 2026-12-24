@@ -1876,3 +1876,53 @@ fn a_test_page_a_call_touched_or_another_value_shares_is_refused_as_before() {
         assert_eq!(why.map_err(|w| w.reason()), Err(reason.to_string()), "{routine}");
     }
 }
+
+// A login-created SingleInstance codeunit whose query variable has a run-time filter (al-runner issue 11363): what a removal
+// and a getter rest on depends on the calls made before, so the image keeps them.
+const QUERY_SRC: &str = r#"
+table 50110 Row
+{
+    fields { field(1; Id; Integer) { } field(2; Contact; Code[10]) { } }
+    keys { key(PK; Id) { } }
+}
+query 50111 ConstQ
+{
+    elements { dataitem(R; Row) { column(Id; Id) { } column(Contact; Contact) { ColumnFilter = Contact = const('C1'); } } }
+}
+codeunit 50112 Holder
+{
+    SingleInstance = true;
+    var Q: Query ConstQ;
+    procedure Filter() begin Q.SetRange(Id, 1); Q.SetFilter(Contact, 'C1|C2'); end;
+    procedure FilterRange() begin Q.SetRange(Id, 1); Q.SetRange(Contact, 'C1', 'C2'); end;
+    procedure RemoveAndRead(): Text begin Q.SetRange(Contact); exit(Q.GetFilters()); end;
+}
+"#;
+
+#[test]
+fn a_query_filter_keeps_the_call_that_set_it() {
+    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+    for (set_up, assumed) in [("Filter", false), ("FilterRange", true)] {
+        let l = al_testkit::compile(QUERY_SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let holder = engine
+            .program
+            .objects
+            .iter()
+            .position(|o| o.name == "Holder")
+            .expect("Holder");
+        let mut s = Session::new(engine);
+        answer(&mut s, holder, set_up);
+        let mut twin = round_trip(&mut s);
+        for (session, name) in [(&mut s, "login"), (&mut twin, "image")] {
+            clear_hits();
+            assert_eq!(
+                answer(session, holder, "RemoveAndRead"),
+                "Text(\"Id: 1\")",
+                "{set_up}, {name}"
+            );
+            let marked = take_hits().contains(&Assumption::QueryColumnFilterRemoval);
+            assert_eq!(marked, assumed, "{set_up}, {name}");
+        }
+    }
+}

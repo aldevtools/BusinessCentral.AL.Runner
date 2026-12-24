@@ -322,23 +322,26 @@ impl std::fmt::Debug for DotNetObject {
 #[derive(Debug, Clone)]
 pub enum ColumnFilterState {
     /// The run-time filter and the call that set it; it replaces the static ColumnFilter.
-    Set(crate::filter::FilterExpr, FilterSetter),
+    Set(crate::filter::FilterExpr, ColumnFilterCall),
     /// A call without a filter took the static ColumnFilter away, and a run-time filter with it
     /// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved). `assumed`: the removal rests on
     /// assumption `query-column-filter-removal`, so every reader of the state marks it, in a later test too.
     Removed { assumed: bool },
 }
 
-/// The call that set a run-time filter on a query column.
+/// The form of a `SetRange` or `SetFilter` call on a query column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FilterSetter {
+pub enum ColumnFilterCall {
+    /// `SetFilter(Column, Text)`.
     SetFilter,
+    /// `SetFilter(Column, '')`.
+    SetFilterBlank,
+    /// `SetRange(Column)`.
+    SetRangeBlank,
     /// `SetRange(Column, Value)`.
     SetRangeValue,
     /// `SetRange(Column, From, To)`.
     SetRangeFromTo,
-    /// Not kept: the state came out of the login image.
-    Unknown,
 }
 
 /// What a query variable carries (corpus query/). The definition is in the IR; the VM
@@ -353,6 +356,9 @@ pub struct QueryState {
     /// A `SetRange` or `SetFilter` replaced or removed a filter set before, so `filters` no longer
     /// holds the order in which each filter was first set.
     pub filter_replaced: bool,
+    /// The first `SetRange` and `SetFilter` calls on the variable, one more than any state the corpus reads a filter
+    /// getter in (al-vm `query_getter_pins`).
+    pub filter_calls: Vec<(usize, ColumnFilterCall)>,
     /// `TopNumberOfRows(n)`; `None` leaves the property in force.
     pub top: Option<i32>,
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
@@ -379,6 +385,7 @@ impl QueryState {
             object,
             filters: Vec::new(),
             filter_replaced: false,
+            filter_calls: Vec::new(),
             top: None,
             security_filtering: None,
             run: None,

@@ -468,9 +468,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
-- `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
+- `queries.rs`: Query objects. Entry: `query_op`.
+- `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
-- `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
+- `query_reopen.rs`: Pinned second Query.Open. Entry: `query_reopen_step`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
