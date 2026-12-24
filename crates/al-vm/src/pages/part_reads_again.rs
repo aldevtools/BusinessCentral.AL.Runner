@@ -693,6 +693,7 @@ impl Session {
         };
         let link = page_of(&engine, host).controls[control].part_link.as_ref();
         Ok(host_ok
+            && self.has_source(host)
             && part_ok
             && link.is_none_or(|l| l.provider.is_none())
             && engine.object_facts[object]
