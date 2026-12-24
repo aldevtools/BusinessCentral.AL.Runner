@@ -948,12 +948,15 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
 fn assumed_tables(ws: &Workspace) -> Vec<(u32, al_builtins::assumptions::Assumption)> {
     use al_builtins::assumptions::Assumption;
     let ids = |tables: Vec<usize>, a: Assumption| tables.into_iter().map(move |t| (t as u32, a));
-    let mut out: Vec<_> = ids(ws.moved_table_stubs_beyond_pin(), Assumption::MovedTableStubOfDependency)
-        .chain(ids(
-            ws.moved_tables_bound_over_unseen(),
-            Assumption::MovedTableWithoutLiveApp,
-        ))
-        .collect();
+    let mut out: Vec<_> = ids(
+        ws.moved_table_stubs_beyond_pin(),
+        Assumption::MovedTableStubOfDependency,
+    )
+    .chain(ids(
+        ws.moved_tables_bound_over_unseen(),
+        Assumption::MovedTableWithoutLiveApp,
+    ))
+    .collect();
     out.sort_unstable();
     out.dedup();
     out

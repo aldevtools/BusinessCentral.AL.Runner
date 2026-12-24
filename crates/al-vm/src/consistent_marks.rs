@@ -136,11 +136,7 @@ pub(crate) enum RunArg {
 impl RunArg {
     /// The argument of a run whose record argument is `v`; `field_facts` are the facts of each table's fields, `tables` the
     /// schema of each table.
-    pub(crate) fn of(
-        v: Option<&Value>,
-        field_facts: &[Vec<FieldFacts>],
-        tables: &crate::tables::Tables,
-    ) -> RunArg {
+    pub(crate) fn of(v: Option<&Value>, field_facts: &[Vec<FieldFacts>], tables: &crate::tables::Tables) -> RunArg {
         match v {
             None => RunArg::None,
             Some(Value::Record(r)) => {

@@ -318,10 +318,7 @@ fn extension_shape(
 /// Whether every data item is as the false answers measured it (corpus:report:"RXD Decl Word"): it declares
 /// no OnPreDataItem, OnAfterGetRecord or OnPostDataItem, and every column's source is a stored field of the item's own table
 /// (`column(RowId; Id)`, `column(RowTxt; Txt)`), so a run before the false answer runs no AL code.
-pub(super) fn data_items_as_measured_for_false(
-    schema: &Schema,
-    tables: &crate::tables::Tables,
-) -> bool {
+pub(super) fn data_items_as_measured_for_false(schema: &Schema, tables: &crate::tables::Tables) -> bool {
     schema.report().items.iter().all(|i| {
         let table = i.table.and_then(|t| tables.get(t)?.as_deref());
         i.on_pre.is_none()

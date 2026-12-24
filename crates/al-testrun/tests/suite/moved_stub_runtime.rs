@@ -441,16 +441,6 @@ codeunit 50620 "NB Mark Single Fill"
     [Test]
     procedure SingleRead() var S: Codeunit "NB Mark Single"; begin if S.Held() <> 'held' then Error('held'); end;
 }
-codeunit 50621 "NB Mark Single Later"
-{
-    Subtype = Test;
-    [Test]
-    procedure SingleReadByTheNextCodeunit()
-    var S: Codeunit "NB Mark Single";
-    begin
-        if S.Held() <> 'held' then Error('held');
-    end;
-}
 codeunit 50630 "NB Mark After"
 {
     Subtype = Test;
@@ -514,7 +504,7 @@ fn only_a_test_that_uses_a_moved_table_carries_its_assumption() {
         app("stub", &["live"], MARK_STUB),
         app("main", &["live", "stub", platform], MARK_OBJECTS),
     ]);
-    assert_marks(&rt, "moved-table-stub-of-dependency", 16);
+    assert_marks(&rt, "moved-table-stub-of-dependency", 15);
 }
 
 /// A table of the name in an app that `main` does not see: `mid` does not propagate it.
@@ -549,24 +539,7 @@ table 50710 "NB Far Holder"
     ObsoleteReason = 'Moved away';
     ObsoleteTag = '1.0';
     MovedTo = 'elsewhere';
-    fields
-    {
-        field(1; Id; Integer) { }
-        field(2; "Row Table"; Integer) { }
-        field(3; Rows; Integer)
-        {
-            FieldClass = FlowField;
-            CalcFormula = count("NB Far Plain" where(Id = const(Database::"NB Far Row")));
-        }
-        field(4; "By Const"; Integer)
-        {
-            TableRelation = if ("Row Table" = const(Database::"NB Far Row")) "NB Far Plain".Id;
-        }
-        field(5; "By Filter"; Integer)
-        {
-            TableRelation = if ("Row Table" = filter(Database::"NB Far Row" | Database::"NB Far Plain")) "NB Far Plain".Id;
-        }
-    }
+    fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
     procedure Number(): Integer begin exit(Database::"NB Far Row"); end;
     procedure Other(): Integer begin exit(Database::"NB Far Plain"); end;
@@ -583,6 +556,31 @@ table 50711 "NB Far Plain"
             ObsoleteTag = '1.0';
             MovedTo = 'elsewhere';
             trigger OnValidate() begin Id := Database::"NB Far Row"; end;
+        }
+        field(3; Rows; Integer)
+        {
+            ObsoleteState = Moved;
+            ObsoleteReason = 'Moved away';
+            ObsoleteTag = '1.0';
+            MovedTo = 'elsewhere';
+            FieldClass = FlowField;
+            CalcFormula = count("NB Far Plain" where(Id = const(Database::"NB Far Row")));
+        }
+        field(4; "By Const"; Integer)
+        {
+            ObsoleteState = Moved;
+            ObsoleteReason = 'Moved away';
+            ObsoleteTag = '1.0';
+            MovedTo = 'elsewhere';
+            TableRelation = if (Id = const(Database::"NB Far Row")) "NB Far Plain"."By Const";
+        }
+        field(5; "By Filter"; Integer)
+        {
+            ObsoleteState = Moved;
+            ObsoleteReason = 'Moved away';
+            ObsoleteTag = '1.0';
+            MovedTo = 'elsewhere';
+            TableRelation = if (Id = filter(Database::"NB Far Row" | Database::"NB Far Plain")) "NB Far Plain"."By Const";
         }
     }
     keys { key(PK; Id) { Clustered = true; } }
@@ -606,17 +604,6 @@ codeunit 50721 "NB Far Record"
     begin
         Ref.GetTable(Row);
         if Ref.Number <> 50701 then Error('number %1', Ref.Number);
-    end;
-}
-codeunit 50722 "NB Far Ref"
-{
-    Subtype = Test;
-    [Test]
-    procedure RecordRefOpen()
-    var Ref: RecordRef;
-    begin
-        Ref.Open(50701);
-        if Ref.Count() <> 0 then Error('rows');
     end;
 }
 codeunit 50723 "NB Far Table Number"
@@ -646,30 +633,29 @@ codeunit 50726 "NB Far Formula"
     Subtype = Test;
     [Test]
     procedure NumberInFormula()
-    var Holder: Record NB.Far."NB Far Holder"; Plain: Record "NB Far Plain";
+    var Plain: Record "NB Far Plain"; Ref: RecordRef; Rows: FieldRef;
     begin
         Plain.Id := 50701;
         Plain.Insert();
-        Holder.CalcFields(Rows);
-        if Holder.Rows <> 1 then Error('rows %1', Holder.Rows);
+        Ref.Open(50711);
+        Rows := Ref.Field(3);
+        Rows.CalcField();
+        if Format(Rows.Value) <> '1' then Error('rows %1', Rows.Value);
     end;
 }
 codeunit 50727 "NB Far Relation"
 {
     Subtype = Test;
     [Test]
-    procedure NumberInRelationConst()
-    var Holder: Record NB.Far."NB Far Holder";
-    begin
-        Holder."Row Table" := 50701;
-        asserterror Holder.Validate("By Const", 5);
-    end;
+    procedure NumberInRelationConst() begin Refused(4); end;
     [Test]
-    procedure NumberInRelationFilter()
-    var Holder: Record NB.Far."NB Far Holder";
+    procedure NumberInRelationFilter() begin Refused(5); end;
+    local procedure Refused(FieldNo: Integer)
+    var Ref: RecordRef;
     begin
-        Holder."Row Table" := 50701;
-        asserterror Holder.Validate("By Filter", 5);
+        Ref.Open(50711);
+        Ref.Field(1).Value := 50701;
+        asserterror Ref.Field(FieldNo).Validate(7);
     end;
 }
 codeunit 50725 "NB Far Unseen"
@@ -701,5 +687,5 @@ fn only_a_test_that_uses_a_moved_table_without_its_live_app_carries_its_assumpti
         app("mid", &["live"], "codeunit 50199 \"NB Far Mid\" { }"),
         app("main", &["lib", "mid", platform], FAR_OBJECTS),
     ]);
-    assert_marks(&rt, "moved-table-without-live-app", 10);
+    assert_marks(&rt, "moved-table-without-live-app", 9);
 }

@@ -458,6 +458,26 @@ impl Workspace {
             })
     }
 
+    /// Whether a name in app `from` binds the Moved table `moved` ([`Self::binds_moved_table`]) where the runner's wider view
+    /// finds another table of `group`, the tables of that name (of that id, when `by_id`).
+    fn bound_over_unseen(&self, from: usize, moved: usize, by_id: bool, group: &[usize]) -> bool {
+        self.binds_moved_table(from, moved, by_id)
+            && group
+                .iter()
+                .any(|&o| o != moved && self.sees(from, self.objects[o].app))
+    }
+
+    /// Whether `Database::` and the name of table number `id` in app `from` names a table of
+    /// [`Self::moved_tables_bound_over_unseen`]. The number looks no table up at run time, so the lowering marks the place
+    /// that holds it (`Lowerer::object_number`, `Lowerer::table_number_assumed`).
+    pub(crate) fn moved_number_over_unseen(&self, from: usize, id: u32) -> bool {
+        self.by_id.get(&(ObjKind::Table, id)).into_iter().flatten().any(|&t| {
+            self.by_name
+                .get(&(ObjKind::Table, fold_name(&self.objects[t].name)))
+                .is_some_and(|group| group.len() > 1 && self.bound_over_unseen(from, t, false, group))
+        })
+    }
+
     /// The Moved tables that a name of the workspace binds where main bound another table: the Moved table is alone in an
     /// app's view ([`Self::binds_moved_table`]) and the runner's wider view finds a table of the same name or id in an app
     /// that BC does not let that app see, and a file of that app names the table ([`Self::names_table`]). Where such a name
@@ -479,21 +499,12 @@ impl Workspace {
         let bound = |moved: usize, by_id: bool, group: &[usize]| {
             self.is_moved_table(moved)
                 && (0..self.apps.len()).any(|from| {
-                    self.binds_moved_table(from, moved, by_id)
-                        && self.names_table(from, moved, by_id)
-                        && group
-                            .iter()
-                            .any(|&o| o != moved && self.sees(from, self.objects[o].app))
+                    self.bound_over_unseen(from, moved, by_id, group) && self.names_table(from, moved, by_id)
                 })
         };
         by_id
             .chain(by_name)
-            .flat_map(|(by_id, group)| {
-                group
-                    .iter()
-                    .copied()
-                    .filter(move |&moved| bound(moved, by_id, group))
-            })
+            .flat_map(|(by_id, group)| group.iter().copied().filter(move |&moved| bound(moved, by_id, group)))
             .flat_map(|moved| std::iter::once(moved).chain(self.moved_table_of_dependency(moved)))
             .collect()
     }

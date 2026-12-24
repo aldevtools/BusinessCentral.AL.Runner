@@ -40,7 +40,10 @@ fn beyond_pin(stub_src: &str, live_src: &str, extra: &[(&str, &str)], kinds: Vec
     let pair = (0..ws.objects.len()).find_map(|i| Some([i, ws.moved_table_of_dependency(i)?]));
     let marked = ws.moved_table_stubs_beyond_pin();
     // Both tables of the pair or none.
-    assert!(marked.is_empty() || marked == pair.expect("the fixture is a stub pair"), "{marked:?}");
+    assert!(
+        marked.is_empty() || marked == pair.expect("the fixture is a stub pair"),
+        "{marked:?}"
+    );
     !marked.is_empty()
 }
 
