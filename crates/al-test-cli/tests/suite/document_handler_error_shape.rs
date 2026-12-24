@@ -34,6 +34,8 @@ codeunit 50503 "D Log"
     procedure Closed() begin Add('C'); if F = 'close' then Error('close error'); end;
 }
 page 50504 "D Lines" { PageType = ListPart; SourceTable = "D Line"; layout { area(Content) { repeater(R) { field(LineNo; Rec.LineNo) { } field(Qty; Rec.Qty) { } field(Pieces; Rec.Pieces) { } } } } }
+report 50507 "D Ask" { ProcessingOnly = true; UseRequestPage = true; requestpage { layout { area(Content) { } } } }
+report 50508 "D Plain" { ProcessingOnly = true; UseRequestPage = false; trigger OnPreReport() var L: Codeunit "D Log"; begin L.Add('plain'); end; }
 page 50505 "D Info" { PageType = CardPart; SourceTable = "D Row"; layout { area(Content) { field(Note; Rec.Note) { } } } }
 "#;
 
@@ -69,7 +71,7 @@ const PAGES: [(&str, &str, &str, &str, &str, &str); 8] = [
 
 /// Handler modes of "D Doc" that type into a line: 12 as mode 12 of `CemDocModal`, the others differ from it in one fact.
 const DOC_LINE_MODES: &str = "
-        12, 60, 61, 62, 63, 64, 65: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        12, 60, 61, 62, 63, 64, 65, 66, 67: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         50: begin asserterror Error('unrelated'); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         51: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.Cancel().Invoke(); end;
         52: begin P.Lines.First(); P.Lines.Pieces.SetValue(-1); P.OK().Invoke(); end;
@@ -173,6 +175,8 @@ codeunit 50590 "D Tests"
             if Mode = 60 then Log.Add(Format(Database.IsInWriteTransaction()));
             if Mode = 61 then Log.Add(GetLastErrorText());
             if Mode = 64 then Res := Page.RunModal(Page::"D {name}", Row);
+            if Mode = 66 then Report.RunModal(Report::"D Ask");
+            if Mode = 67 then Report.RunModal(Report::"D Plain");
             Error('RunModal %1', Res);
         end;
         Error('OBS %1 | %2 | %3', GetLastErrorText(), GetLastErrorCode(), Log.Take());
@@ -323,14 +327,23 @@ fn ok_over_a_refused_line_outside_the_cells_keeps_mains_refusal() {
 
 /// What the cells do not show after that OK is refused: what the handler does next (an error 56, a caught error 57, a write
 /// 58, a read of the page 59), whether a write transaction is open (60), the last error (61) and
-/// the next modal run (64).
+/// the next modal run (64) or a report run with its request page (66), which BC stops in a write transaction
+/// (corpus:"Test TxModel Report Run"/TxReportRun_Test05_RequestPageReportRunModalWithPendingWriteIsRefused). A report without
+/// one runs whether or not a write is pending (67,
+/// corpus:"Test TxModel Report Run"/TxReportRun_Test03_PlainReportWithPendingWriteRunsAndIsNotACommit).
 #[test]
 fn what_follows_ok_over_a_refused_line_is_refused() {
     for mode in [56, 57, 58, 59] {
         assert_refused("Doc", "none", mode, "does after OK closed a Document");
     }
     assert_refused("Doc", "none", 64, "a page run modally after OK closed a Document");
-    assert_refused("Doc", "none", 60, "starts a write transaction");
+    for mode in [60, 66] {
+        assert_refused("Doc", "none", mode, "starts a write transaction");
+    }
+    assert_eq!(
+        run("Doc", "none", 67),
+        Outcome::Fail("OBS RunModal None | Dialog | L-mod; plain; ".into())
+    );
     assert_refused(
         "Doc",
         "none",
