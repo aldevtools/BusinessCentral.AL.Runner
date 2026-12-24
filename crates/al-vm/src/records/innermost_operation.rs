@@ -130,6 +130,7 @@ impl Session {
     /// - `Record.Validate` from a bare `[Test]`'s own codeunit, alone or nested in others, no record method on Rec since the
     ///   innermost one started (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger;
     ///   an assigned field is no touch, corpus:"XRR Tests"/AfterEvent_TriggerAssigns_TableProc), or at another site ([`Self::pinned_site`]);
+    ///   the outer one of a nest also from the callers of [`Self::outer_callers_measured`] (corpus:"XNV Tests");
     /// - the field OnValidate of the table, or that or the OnAfterValidate of an extension, of the one `Record.Validate` of Rec calls
     ///   the procedure itself (corpus:"XTP XRec Table Proc Tests"/Stored, /Fresh, record/validate/XRecTableProcCalls.al:186-339) or
     ///   through a procedure of the table and a codeunit ([`Self::through_own_procedure`]): who called the Validate, what ran on
@@ -165,7 +166,9 @@ impl Session {
                     && self.pinned_host(v.depth, table, RecordOp::Validate)
             }
             ([], [v]) => {
-                let from_al = self.al_validates_at(handle, v.depth).is_some() && untouched(v) && from_test(v.depth);
+                let from_al = self.al_validates_at(handle, v.depth).is_some()
+                    && untouched(v)
+                    && (from_test(v.depth) || (by_validate && self.outer_callers_measured(v.depth)));
                 (from_al || self.pinned_site(v, rc, table))
                     && self.pinned_host(v.depth, table, RecordOp::Validate)
                     && hops(v.depth, top, false)
@@ -173,7 +176,7 @@ impl Session {
             ([], [outer, .., inner]) => {
                 self.al_validates_at(handle, inner.depth).is_some()
                     && untouched(inner)
-                    && from_test(outer.depth)
+                    && (from_test(outer.depth) || self.outer_callers_measured(outer.depth))
                     && validates
                         .iter()
                         .all(|v| self.pinned_host(v.depth, table, RecordOp::Validate))
