@@ -136,7 +136,7 @@ fn a_call_of_the_handler_that_writes_a_table_is_refused_after_the_close() {
     refused(
         "OpenEdit",
         "Calls.Write(); Look.Close();",
-        "after a call of the handler did more than write to a codeunit's memory",
+        "after a call of the handler did more than the cells measured",
     );
 }
 

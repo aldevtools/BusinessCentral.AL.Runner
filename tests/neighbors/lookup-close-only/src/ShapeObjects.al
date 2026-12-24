@@ -1,0 +1,196 @@
+// Review round 1 of runner PR 11348: typed new rows, properties of the looked-up field, relation targets, called procedures.
+codeunit 53800 "NB9 Work"
+{
+    var
+        Log: Codeunit "NB9 Seen";
+
+    procedure Raise()
+    begin
+        OnWork();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnWork()
+    begin
+    end;
+}
+
+table 53801 "NB9 Rel s2"
+{
+    LookupPageId = "NB9 Look s2";
+
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[50]) { }
+        field(3; Alt; Code[20]) { }
+        field(4; Sec; Code[20]) { }
+        field(5; Short; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+        key(SK; Sec) { }
+    }
+}
+
+table 53802 "NB9 Rel tmp"
+{
+    TableType = Temporary;
+    LookupPageId = "NB9 Look tmp";
+
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+table 53803 "NB9 Host S"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; NotEditable; Code[20]) { TableRelation = "NB9 Rel s2"."No."; Editable = false; }
+        field(5; NotEnabled; Code[20]) { TableRelation = "NB9 Rel s2"."No."; Enabled = false; }
+        field(6; IsEnabled; Code[20]) { TableRelation = "NB9 Rel s2"."No."; Enabled = true; }
+        field(7; NotBlankRef; Code[20]) { TableRelation = "NB9 Rel s2"."No."; NotBlank = true; }
+        field(8; NoValidate; Code[20]) { TableRelation = "NB9 Rel s2"."No."; ValidateTableRelation = false; TestTableRelation = false; }
+        field(9; NumericRef; Code[20]) { TableRelation = "NB9 Rel s2"."No."; Numeric = true; }
+        field(10; InitRef; Code[20]) { TableRelation = "NB9 Rel s2"."No."; InitValue = 'R1'; }
+        field(11; Captioned; Code[20]) { TableRelation = "NB9 Rel s2"."No."; Caption = 'Ref'; DataClassification = CustomerContent; }
+        field(12; Allowed; Code[20]) { TableRelation = "NB9 Rel s2"."No."; CharAllowed = 'AZ09'; }
+        field(13; NonKey; Code[20]) { TableRelation = "NB9 Rel s2".Alt; }
+        field(14; SecKey; Code[20]) { TableRelation = "NB9 Rel s2".Sec; }
+        field(15; TempRef; Code[20]) { TableRelation = "NB9 Rel tmp"."No."; }
+        field(16; ShortRef; Code[20]) { TableRelation = "NB9 Rel s2".Short; }
+        field(17; Day; Date) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53804 "NB9 Look s2"
+{
+    PageType = List;
+    SourceTable = "NB9 Rel s2";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Name"; Rec."Name") { }
+            }
+        }
+    }
+}
+
+page 53805 "NB9 Look tmp"
+{
+    PageType = List;
+    SourceTable = "NB9 Rel tmp";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Name"; Rec."Name") { }
+            }
+        }
+    }
+}
+
+page 53806 "NB9 Host S List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host S";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("NotEditable"; Rec."NotEditable") { }
+                field("NotEnabled"; Rec."NotEnabled") { }
+                field("IsEnabled"; Rec."IsEnabled") { }
+                field("NotBlankRef"; Rec."NotBlankRef") { }
+                field("NoValidate"; Rec."NoValidate") { }
+                field("NumericRef"; Rec."NumericRef") { }
+                field("InitRef"; Rec."InitRef") { }
+                field("Captioned"; Rec."Captioned") { }
+                field("Allowed"; Rec."Allowed") { }
+                field("NonKey"; Rec."NonKey") { }
+                field("SecKey"; Rec."SecKey") { }
+                field("TempRef"; Rec."TempRef") { }
+                field("ShortRef"; Rec."ShortRef") { }
+            }
+        }
+    }
+}
+
+page 53807 "NB9 Host S Locked"
+{
+    PageType = List;
+    SourceTable = "NB9 Host S";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                Enabled = false;
+                field("No."; Rec."No.") { }
+                field("Ref"; Rec."Ref") { }
+            }
+        }
+    }
+}
+
+page 53809 "NB9 Other S List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host S";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+            }
+        }
+    }
+}

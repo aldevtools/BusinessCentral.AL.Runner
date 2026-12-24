@@ -214,10 +214,10 @@ impl Session {
             self.relation_origin(st, idx, field, &related)?
         };
         related.borrow_mut().relation_origin = origin;
-        let before = close_only.then(|| self.relation_footprint());
+        let before = close_only.then(|| self.relation_footprint(st));
         let ran = self.run_page_ui(&related, Some(blank), true);
         if let Some(before) = before {
-            self.relation_close_only_ran(&related, before, &ran)?;
+            self.relation_close_only_ran(st, idx, &related, before, &ran)?;
         }
         let outcome = match ran {
             Ok(v) => v,

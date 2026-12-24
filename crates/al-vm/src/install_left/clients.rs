@@ -54,6 +54,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_rows,
         saved_row_pending,
         traps,
+        // Only ever compared with itself around a lookup (`relation_lookup_close_only.rs`).
+        test_calls_made: _,
         scope_unpinned,
         unlinked_part_unserved,
         bg_worker,
