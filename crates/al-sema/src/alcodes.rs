@@ -718,7 +718,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
                 let globals = report_variable_columns(ws, o.file, &obj);
                 report_columns(ws, o.file, obj.sections(), &globals, &mut out);
                 for (column, member) in crate::reports::column_source_members(ws, o.file, &obj) {
-                    let at = offset_of(column.syntax());
+                    let at = column.arg_offset(1).unwrap_or_else(|| offset_of(column.syntax()));
                     let message = format!("'Decimal' does not contain a definition for '{member}'");
                     push(&mut out, ws, o.file, at, "AL0132", message);
                 }

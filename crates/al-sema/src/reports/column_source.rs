@@ -17,6 +17,8 @@ use crate::members::FieldInfo;
 /// `Owner::columns`, `caption_sources` and the gates of this module (issue 9449 moves the others here).
 pub(super) struct ColumnSource {
     pub parts: Vec<String>,
+    /// The parts as written: quotes, letter case and blanks kept.
+    pub written: Vec<String>,
     /// Every part is a name: an identifier or a quoted identifier (the tokens `ast::Section::arg_name_parts` reads).
     names: bool,
 }
@@ -28,6 +30,7 @@ impl ColumnSource {
         ColumnSource {
             names: raw_parts.iter().all(|p| is_name(p.trim())),
             parts: raw_parts.iter().map(|p| ast::unquote_ident(p.trim())).collect(),
+            written: raw_parts.iter().map(|p| p.to_string()).collect(),
         }
     }
 
@@ -283,12 +286,11 @@ pub(super) fn unknown_decimal_members(ws: &Workspace, file: usize, obj: &ast::Ob
         }
         let qualifier = format!("\"{name}\"");
         for column in item.sections().filter(|c| c.name().eq_ignore_ascii_case("column")) {
-            let args = column.args_raw();
-            if args.len() != 2 || column.properties().next().is_some() {
+            if column.args_raw().len() != 2 || column_shape(&column) != Some(ColumnShape::NoProperty) {
                 continue;
             }
-            let parts = crate::scan::split_names(args[1].trim(), '.');
-            let [q, field, member] = parts.as_slice() else {
+            let source = ColumnSource::of(&column);
+            let [q, field, member] = source.written.as_slice() else {
                 continue;
             };
             if **q != *qualifier || !plain_name(field) || !plain_name(member) {
@@ -310,7 +312,8 @@ fn plain_name(p: &str) -> bool {
     !p.starts_with('"') && is_name(p)
 }
 
-/// Whether table `table` declares the field `name`, so written, as a Decimal without any property.
+/// Whether table `table` declares the field `name`, so written, as a Decimal without any property. Read from the syntax:
+/// `alcodes.rs` has no member table, so `FieldInfo` and `plain_own_field` are not at hand.
 fn decimal_field(table: &ast::Object, name: &str) -> bool {
     table
         .sections()
@@ -327,7 +330,7 @@ fn decimal_field(table: &ast::Object, name: &str) -> bool {
 
 /// Whether the catalog has a method `name` of a Decimal, in any version.
 fn decimal_method(name: &str) -> bool {
-    let catalog = al_builtins::catalog::Catalog::load();
+    let catalog = al_builtins::catalog::Catalog::shared();
     !catalog.overloads("Decimal", name).is_empty() || !catalog.hidden("Decimal", name).is_empty()
 }
 

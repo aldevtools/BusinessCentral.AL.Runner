@@ -2828,6 +2828,21 @@ fn al0132_member_of_a_decimal_field_in_a_report_column_source() {
         let c = format!("column(X; {source}.Qty.Foo) {{ }}");
         assert!(found(&t, &report(item, &c)).is_empty(), "{item}");
     }
+    // A reportextension that adds such a column.
+    let base = report("\"Dq. Row\"", "");
+    let ext = format!("reportextension 50002 RE extends R {{ dataset {{ add(\"Dq. Row\") {{ {column} }} }} }}");
+    assert!(codes(&[&t, &base, &ext]).is_empty());
+    // The diagnostic points at the source, also where the column spans lines.
+    let split = report("\"Dq. Row\"", "column(X;\n \"Dq. Row\".Qty.Foo) { }");
+    let ws = load(&[&t, &split]);
+    let checked = crate::check::check(&ws, &crate::members::build(&ws), &Catalog::load());
+    let at = checked
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "AL0132")
+        .expect("AL0132")
+        .offset;
+    assert_eq!(Some(at), split.find("\"Dq. Row\".Qty"));
     // A column of a nested data item that names its parent.
     let nested = report("\"Dq. Row\"", &format!("dataitem(Child; T) {{ {column} }}"));
     assert!(found(&t, &nested).is_empty());
